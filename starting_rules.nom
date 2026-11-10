@@ -75,6 +75,7 @@ when (submit proposal $code) from $player:
     }
     print "\$player proposed:\n    \($code, with "\n" -> "\n    ")"
     print "Please vote on this proposal using (vote yes) or (vote no)"
+    check voting results for $game.proposal
 
 ### Rule 6: voting
 when (vote yes) from $player:
@@ -108,11 +109,14 @@ public:
         if ($prop.votes.$player != (nil)): fail "You have already voted. No takesies backsies!"
 
         $prop.votes.$player = $vote
-
         summarize votes for $prop
+        check voting results for $prop
 
+    (voters) means ($p for ($p = $_) in $game.players)
+
+    (check voting results for $prop) means:
         $yeas = (votes in favor of $prop)
-        if ($yeas > ($game.player_count/2)):
+        if ($yeas > (#(voters) / 2)):
             $game.proposal = (nil)
             print "Congratulations \($prop.author)! Your proposal has been accepted!"
             give 1 point to $prop.author
@@ -121,13 +125,10 @@ public:
             return
 
         $nays = (votes against $prop)
-        if ($nays >= ($game.player_count/2)):
+        if ($nays >= (#(voters) / 2)):
             $game.proposal = (nil)
             print "Sorry \($prop.author), your proposal has been rejected!"
             return
-
-        ### Vote still in progress
-        return
 
     ### Win condition
     (winning point threshold) means (100)
