@@ -5,13 +5,14 @@ $handlers = {}
     $handler = $handlers.($event.request.type)
     $args = $event.request.args
     if $handler:
-        $handler $event.player (unpack $args 1 $args.n)
+        return ($handler $event.player (unpack $args 1 $args.n))
     ..else:
         send to $event.player "Nothing handles \"\($event.request.type)\" requests."
 
 ### Rule 1: the game's state, and how it handles requests. (when (wave at $other) from $player: ...)
 ### defines the action (wave at $other), which sends a request to the game, and what the
-### game does when it gets that request.
+### game does when it gets that request. What that returns is the action's answer, like
+### (when (my score) from $player: return $scores.$player).
 $game = {
     ### Map of name => {.name, .points}
     .players = {},

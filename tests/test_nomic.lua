@@ -244,6 +244,68 @@ expect(string.find(loaded:rules()[1], "Rule 5", 1, true)
     and string.find(loaded:rules()[count], "Rule " .. count .. ": enacted", 1, true),
     "the rules are the starting rules, then the enacted ones")
 
+-- Actions return what the game's handlers return, so players can ask the game things
+local answering = new_game()
+answering:join("alice", reply)
+answering:submit("alice", [[
+propose:
+    $scores = {.alice = 7}
+    when (my score) from $player: return ($scores.$player or 0)
+    when (the scores) from $player: return $scores
+    when (cheat) from $player: return (-> 1)
+    when (oops) from $player: fail "oops"
+    when (bump) from $player:
+        $scores.$player += 1
+        return $scores.$player]], reply)
+replies = {}
+answering:submit("alice", "print (my score)", reply)
+expect(has(replies, "result: 7"), "actions return the game's answer")
+replies = {}
+answering:submit("alice", [[
+$scores = (the scores)
+$scores.alice = 99
+print (my score)]], reply)
+expect(has(replies, "result: 7"), "an answer is a copy, which can't change the game")
+replies = {}
+answering:submit("alice", "print (bump)\nprint (bump)", reply)
+expect(has(replies, "result: 8\n9"), "each request is handled when it's sent")
+replies = {}
+answering:submit("alice", "oops\nbump\nprint \"after\"", reply)
+expect(has(replies, "error: The game had an error: oops") and not has(replies, "after"),
+    "a request that fails stops the code that sent it")
+expect(inspect(answering, "print $scores.alice") == "9", "requests after a failed one aren't sent")
+replies = {}
+answering:submit("alice", "print (cheat)", reply)
+expect(has(replies, "error: The game had an error: A sandbox value can only be plain data"),
+    "answers can only be plain data")
+replies = {}
+answering:submit("alice", [[
+propose:
+    when (everything) from $player:
+        $text = "x"
+        repeat 17 times: $text = "\$text\$text"
+        return $text]], reply)
+answering:submit("alice", "print (everything)", reply)
+expect(has(replies, "error: The game's answer can't be sent: it's too big"), "answers can't be too big")
+replies = {}
+answering:submit("alice", [[
+try: oops
+..if it fails with $e: print "caught: \$e"
+print (my score)]], reply)
+expect(has(replies, "result: caught: ") and has(replies, "The game had an error: oops") and has(replies, "\n9"),
+    "players can catch a request's error")
+-- Handling a request is the game's work, which doesn't count against the player's limits
+answering:submit("alice", [[
+propose:
+    when (work) from $player:
+        repeat 20000 times: do nothing
+        return "done"]], reply)
+replies = {}
+answering:submit("alice", "repeat 10 times: print (work)", reply)
+expect(has(replies, "result: " .. string.rep("done\n", 9) .. "done") and not has(replies, "error: "),
+    "requests don't count against the player's limits")
+expect(inspect(new_game(answering.history), "print $scores.alice") == "9", "replaying gives the same answers")
+
 -- Printing is only seen by the player, and saying is seen by everyone
 local talking = new_game()
 talking:join("alice", reply)

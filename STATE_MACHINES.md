@@ -23,10 +23,13 @@ These are what the machines below exist to keep true.
 | I5 | `game.joined[p]` is true exactly when the history has a `join` request from `p`. | `Game:note` |
 | I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when ... from $player)` rules define, which send requests. | `Sandbox.for_player` |
 
-## G1: Handling a request (`Game:handle`, lib/nomic.lua)
+## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
-One pass of this machine for each request: from `Game:join`, and for each request that a
-submission sends (up to `MAX_REQUESTS`).
+One pass of this machine for each request: from `Game:join` (through `Game:handle`, which
+replies with the problem), and for each request that a submission sends (up to
+`MAX_REQUESTS`), while the player's code waits for the answer. It runs outside the
+player's limits (`Limits.run_unlimited`), so the game's sandbox gets its own, and how much
+of the player's budget is left can't change what the game does (I1).
 
 | From | Event | To |
 |---|---|---|
@@ -35,7 +38,10 @@ submission sends (up to `MAX_REQUESTS`).
 | running | the rules finish, or fail (error or limit) | **handled**: the sandbox may have changed, either way |
 | handled | `Game:note` | **noted**: in `history`, `recent` and `joined` |
 | noted | `record` (H1) | **recorded** |
-| recorded | | tell each recipient what was sent to them, log what was printed, send the rules if there are more of them, reply with the error if the rules failed |
+| recorded | | tell each recipient what was sent to them, log what was printed, send the rules if there are more of them |
+| | the rules failed | **failed**: returns the problem. In a submission, the action that sent the request raises it, which stops the player's code unless it catches it. |
+| | the answer (what `(handle $event)` returned, as a plain copy) is over `MAX_ANSWER` | **failed**: returns that problem |
+| | otherwise | **answered**: returns the answer, which the action returns to the player's code |
 
 Between **running** and **recorded** nothing may raise an error, or I1 breaks: the sandbox
 has changed, but the history doesn't say why.
@@ -49,7 +55,7 @@ Fields that change: `effects`, `tries`, `rules`, `nomsu.limits`, and `RUNTIME_EN
 |---|---|---|---|
 | game | `Game.new`, once | `REPLAYED_LIMITS` (instructions and memory, no time limit) | live (G1), or `replaying(entry)` at startup |
 | fork | `Game:fork`, for each try | `REPLAYED_LIMITS` while it replays the history, then `LIVE_LIMITS` (adds a 1 second limit) | `SILENT` |
-| player's | `Sandbox.for_player`, for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: what it prints, and the requests it sends |
+| player's | `Sandbox.for_player`, for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: what it prints, and the requests it sends, which the game handles (G1) before the action returns |
 
 | From | Event | To |
 |---|---|---|
@@ -192,6 +198,11 @@ like submissions.
   than a run can use under its instruction limit; tried retaining 80,000 entries with
   garbage left around, and live and replay agreed. If the limit is lowered, run a full
   `collectgarbage()` before each run of the game's sandbox, or count memory another way.
+- **The time that the game takes to answer counts against the player's time limit.**
+  Handling a request doesn't count against the player's instructions or memory (G1), but
+  `nomsu_limits` times a run from when it started, so a submission that sends many slow
+  requests can run out of its second partway through. This only affects the player's
+  code, not the game's history: each request that was handled is in it.
 - **A silently dead client keeps its name.** There is no read timeout or ping, so if a
   client's network drops without closing (a laptop sleeping), its connection stays
   **playing** until TCP gives up or the writer times out sending to it. Meanwhile the

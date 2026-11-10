@@ -8,15 +8,16 @@
 --                          sandbox.
 --   (send to $recipient $message)
 --                          Send a message to one player, by name.
---   (send $request)        Send a request (plain data) to the game. (The game's sandbox
---                          ignores what it sends.)
+--   (send $request)        Send a request (plain data) to the game, and return its answer.
+--                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox.
 --   (try enacting $code)   Try running some code in a copy of the game, and return the
 --                          problem with it (or nil if there isn't one).
 --   propose: ...           Turn the code in the block into text, and pass it to
 --                          (submit proposal $code).
 --   when (action $x) from $player: ...
---                          Define (action $x), which sends a request to the game, pass
+--                          Define (action $x), which sends a request to the game and
+--                          returns what the body returns for it, pass
 --                          what to do about that request to
 --                          (set the handler for $type to $handler), and let players use
 --                          (action $x).
@@ -26,9 +27,10 @@
 -- The game has a persistent sandbox, which runs everything that happens in the game,
 -- once. Code that a player submits runs in a sandbox of their own, which has none of the
 -- game in it: only Nomsu, (print $text), propose, and the actions that
--- (when ... from $player) rules define, which send requests. After the player's code
--- finishes, the game handles those requests with (handle $event). That is the only way
--- to affect the game, or to learn about it (other than its rules, which are public).
+-- (when ... from $player) rules define, which send requests. The game handles each
+-- request with (handle $event) when it's sent, and the action returns what that returns
+-- (as plain data), like a score. That is the only way to affect the game, or to learn
+-- about it (other than its rules, which are public).
 --
 -- Replaying history has to give the same results every time, so everything that gets
 -- replayed runs with limits that don't depend on how fast the server is.
@@ -45,6 +47,7 @@ local store = require("store")
 local Buffer = require("buffer")
 
 local MAX_REQUEST = 64 * 1024
+local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
 local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_RECENT = 100        -- announcements shown to players when they connect
@@ -131,7 +134,7 @@ end
 -- for each run:
 --   print: fn(text), called with what the code prints
 --   message: fn(recipient, text), called with the messages that the code sends to players
---   send: fn(request), called with the requests that the code sends
+--   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code), returns the problem with some code, or nil
 local function ignore() end
 
@@ -219,7 +222,7 @@ function Sandbox.for_player(game)
     for stub, fn in pairs(game.player_actions) do
         local n = debug.getinfo(fn, "u").nparams
         local action = function(...)
-            self.effects.send({type=stub, args={n=n, ...}})
+            return self.effects.send({type=stub, args={n=n, ...}})
         end
         runtime[Text.as_lua_id(stub)] = action
         self.origins[action] = fn
@@ -310,13 +313,15 @@ function Sandbox:run(code, effects)
     return a, b
 end
 
--- The rules handle a player's request
+-- The rules handle a player's request. Returns whether they did, and their answer (a
+-- plain copy of what (handle $event) returns, which a sealed runtime's run makes), or the
+-- error.
 function Sandbox:handle(entry, effects)
     local runtime = self.nomsu.environment.RUNTIME_ENV
     runtime.event = {player=entry.player, request=nomsu.plain_copy(entry.request)}
-    local ok, err = self:run("handle $event", effects)
+    local ok, result = self:run("return (handle $event)", effects)
     runtime.event = nil
-    return ok, err
+    return ok, result
 end
 
 -- Returns the errors that happened, as {entry=number, err=error}
@@ -399,48 +404,67 @@ function Game.new(opts)
     return self
 end
 
--- The game handles a request. Problems are reported with reply(text, "error"). Returns
--- whether some code that the rules tried enacting couldn't be compiled.
-function Game:handle(player, request, reply)
+-- The game handles a request. Returns whether it did, and its answer or the problem
+-- (as text), and whether some code that the rules tried enacting couldn't be compiled.
+-- Handling it is the game's work, so if some player's code is running, it doesn't count
+-- against that code's limits (and the game's sandbox gets its own).
+function Game:answer(player, request)
     local ok, text = pcall(store.serialize, request)
     if not ok or #text > MAX_REQUEST then
-        return reply("That request can't be sent: " .. (ok and "it's too big" or text), "error")
+        return false, "That request can't be sent: " .. (ok and "it's too big" or text), false
     end
-    local printed, said, said_size = Buffer.new(), {}, 0
-    local recorded, uncompiled = {}, false
-    local entry = {player=player, request=request, recorded=recorded}
-    local rule_count = #self.sandbox.rules
-    local run_ok, err = self.sandbox:handle(entry, {
-        print=function(text) printed:write(text) end,
-        message=function(recipient, text)
-            said_size = said_size + #recipient + #text
-            if said_size > MAX_MESSAGES then return end
-            said[recipient] = said[recipient] or Buffer.new()
-            said[recipient]:write(text .. "\n")
-        end,
-        send=ignore,
-        try=function(code)
-            local problem, problem_uncompiled = self:trial(code)
-            uncompiled = uncompiled or problem_uncompiled
-            table.insert(recorded, problem or false)
-            return problem
-        end,
-    })
-    for recipient, buf in pairs(said) do
-        entry.said = entry.said or {}
-        entry.said[recipient] = buf:flush()
-    end
-    self:note(entry)
-    self.record(entry)
-    for _, message in ipairs(messages(entry)) do self.tell(message.to, message.text, #self.history) end
-    local output = printed:flush()
-    if output ~= "" then self.log("the game printed, handling " .. player .. "'s request: " .. output) end
-    if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
-    if not run_ok then
-        local kind = type(request) == "table" and tostring(request.type) or type(request)
-        self.log("the game failed to handle " .. player .. "'s \"" .. kind .. "\" request: " .. describe(err))
-        reply("The game had an error: " .. short(err), "error")
-    end
+    return Limits.run_unlimited(function()
+        local printed, said, said_size = Buffer.new(), {}, 0
+        local recorded, uncompiled = {}, false
+        local entry = {player=player, request=request, recorded=recorded}
+        local rule_count = #self.sandbox.rules
+        local run_ok, result = self.sandbox:handle(entry, {
+            print=function(text) printed:write(text) end,
+            message=function(recipient, text)
+                said_size = said_size + #recipient + #text
+                if said_size > MAX_MESSAGES then return end
+                said[recipient] = said[recipient] or Buffer.new()
+                said[recipient]:write(text .. "\n")
+            end,
+            send=ignore,
+            try=function(code)
+                local problem, problem_uncompiled = self:trial(code)
+                uncompiled = uncompiled or problem_uncompiled
+                table.insert(recorded, problem or false)
+                return problem
+            end,
+        })
+        for recipient, buf in pairs(said) do
+            entry.said = entry.said or {}
+            entry.said[recipient] = buf:flush()
+        end
+        self:note(entry)
+        self.record(entry)
+        for _, message in ipairs(messages(entry)) do self.tell(message.to, message.text, #self.history) end
+        local output = printed:flush()
+        if output ~= "" then self.log("the game printed, handling " .. player .. "'s request: " .. output) end
+        if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
+        if not run_ok then
+            local kind = type(request) == "table" and tostring(request.type) or type(request)
+            self.log("the game failed to handle " .. player .. "'s \"" .. kind .. "\" request: " .. describe(result))
+            return false, "The game had an error: " .. short(result), uncompiled
+        end
+        if result ~= nil then
+            local serialized_ok, serialized = pcall(store.serialize, result)
+            if not serialized_ok or #serialized > MAX_ANSWER then
+                return false, "The game's answer can't be sent: " .. (serialized_ok and "it's too big" or serialized), uncompiled
+            end
+        end
+        return true, result, uncompiled
+    end)
+end
+
+-- The game handles a request, like Game:answer, and reports problems with
+-- reply(text, "error"). Returns whether some code that the rules tried enacting couldn't
+-- be compiled.
+function Game:handle(player, request, reply)
+    local ok, problem, uncompiled = self:answer(player, request)
+    if not ok then reply(problem, "error") end
     return uncompiled
 end
 
@@ -466,31 +490,31 @@ function Game:join(player, reply)
 end
 
 -- A player submits some code, which runs in a sandbox of their own (see
--- Sandbox.for_player) and reports back with
--- reply(text, kind). Then the game handles the requests they sent. Returns whether the
--- code, or code that the game tried enacting for it (like a proposal), couldn't be
--- compiled, so the player can fix it.
+-- Sandbox.for_player) and reports back with reply(text, kind). The game handles each
+-- request that the code sends when it's sent, and the code gets the answer, or fails
+-- with the problem. Returns whether the code, or code that the game tried enacting for
+-- it (like a proposal), couldn't be compiled, so the player can fix it.
 function Game:submit(player, code, reply)
     local buf = Buffer.new()
-    local requests = {}
+    local requests, uncompiled = 0, false
     local ok, err = Sandbox.for_player(self.sandbox):run(code, {
         print=function(text) buf:write(text) end,
         send=function(request)
-            if #requests >= MAX_REQUESTS then error("That's too many requests at once.", 0) end
-            requests[#requests + 1] = nomsu.plain_copy(request)
+            if requests >= MAX_REQUESTS then error("That's too many requests at once.", 0) end
+            requests = requests + 1
+            local answered, result, request_uncompiled = self:answer(player, nomsu.plain_copy(request))
+            uncompiled = uncompiled or request_uncompiled
+            if not answered then error(result, 0) end
+            return result
         end,
     })
     local output = buf:flush()
     if output ~= "" then reply(output, "result") end
-    local uncompiled = false
     if not ok then
         self.log(player .. "'s code failed: " .. describe(err))
-        local problem
-        problem, uncompiled = short(err)
+        local problem, problem_uncompiled = short(err)
+        uncompiled = uncompiled or problem_uncompiled
         reply(problem, "error")
-    end
-    for _, request in ipairs(requests) do
-        uncompiled = self:handle(player, request, reply) or uncompiled
     end
     return uncompiled
 end
