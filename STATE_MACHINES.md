@@ -31,11 +31,11 @@ submission sends (up to `MAX_REQUESTS`).
 | From | Event | To |
 |---|---|---|
 | start | request doesn't serialize, or is over `MAX_REQUEST` | **refused**: reply with an error. Nothing changes. |
-| start | request is plain data | **running** in the game's sandbox, with effects that print into a buffer and call `Game:trial` for tries |
+| start | request is plain data | **running** in the game's sandbox, with effects that collect messages for each recipient, collect what's printed (for the server's log), and call `Game:trial` for tries |
 | running | the rules finish, or fail (error or limit) | **handled**: the sandbox may have changed, either way |
 | handled | `Game:note` | **noted**: in `history`, `recent` and `joined` |
 | noted | `record` (H1) | **recorded** |
-| recorded | | announce what was said, send the rules if there are more of them, reply with the error if the rules failed |
+| recorded | | tell each recipient what was sent to them, log what was printed, send the rules if there are more of them, reply with the error if the rules failed |
 
 Between **running** and **recorded** nothing may raise an error, or I1 breaks: the sandbox
 has changed, but the history doesn't say why.
@@ -75,7 +75,7 @@ make the same tries. They do if I1 holds before the entry.
 
 ## G4: Recent announcements (`game.recent`)
 
-A list of `{seq, text}`, at most `MAX_RECENT`, oldest first. `seq` is the position of the
+A list of `{seq, to, text}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `seq` is the position of the
 entry in `game.history`, so it goes up by at least 1 each time, and is the same after a
 restart (it's rebuilt by replaying). The same seq comes with the live announcement.
 

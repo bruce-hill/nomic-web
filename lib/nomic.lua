@@ -4,7 +4,11 @@
 -- players can change. This file is only a small kernel, which gives the rules a few
 -- things that can't be done in a sandbox:
 --   (print $text)          Show some text to whoever is watching this sandbox: the player
---                          whose code is running, or everyone if it's the game's sandbox.
+--                          whose code is running, or the server's log if it's the game's
+--                          sandbox.
+--   (send to $recipient $message)
+--                          Send a message to one player, by name. In a player's sandbox,
+--                          only messages to that player are shown (to them).
 --   (send $request)        Send a request (plain data) to the game. After the player's
 --                          code finishes, the game handles it with (handle $event).
 --   (enact $code)          Run some code (as text) in this sandbox.
@@ -30,6 +34,10 @@ package.path = "/usr/local/share/nomsu/8.0.0/?.lua;" .. package.path
 local nomsu = require("nomsu")
 local Limits = require("nomsu_limits")
 local NOMSU_DIRECTORY = require("nomsu_environment").NOMSU_DIRECTORY
+-- Nomsu shows errors with the code where they happened, and finds the code of its own
+-- library (like "lib/core/control_flow.nom") from NOMSU_PREFIX, which only nomsu's
+-- command line sets. Without it, those errors become "Can't find file".
+NOMSU_PREFIX = NOMSU_PREFIX or string.match(NOMSU_DIRECTORY, "^(.*)/share/nomsu/[^/]*$")
 local Text = require("text")
 local store = require("store")
 local Buffer = require("buffer")
@@ -38,6 +46,7 @@ local MAX_REQUEST = 64 * 1024
 local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_RECENT = 100        -- announcements shown to players when they connect
+local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request can send
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 
@@ -47,6 +56,8 @@ local kernel = [[
 public:
     (print (*extra arguments*)) means:
         say (*extra arguments*)
+    (send to $recipient $message) means:
+        SEND MESSAGE $recipient "\$message"
     (propose $code) compiles to:
         $statements = ($code if ($code.type == "Block") else {$code})
         $text = (("\($ as nomsu)" for $ in $statements) joined with "\n")
@@ -93,7 +104,12 @@ local function short(err)
         return "Couldn't compile this code: " .. (message or "unknown error"), true
     end
     -- Otherwise the message is in a box under the code, indented two spaces and wrapped
-    -- across lines, and it can be followed by a suggestion
+    -- across lines, and it can be followed by a suggestion. When the Lua that Nomsu made
+    -- won't load, the box shows that Lua, then what Lua says about it.
+    local lua_says = string.match(err, "\n  Lua says: (.-)\n  Suggestion:")
+    if lua_says then
+        return "Couldn't compile this code: " .. string.match(string.gsub(lua_says, "%s+", " "), "^(.-) ?$"), true
+    end
     local first_line = string.match(err, "[^\n]*")
     local words = {}
     for line in string.gmatch(err, "[^\n]+") do
@@ -110,6 +126,7 @@ end
 -- Sandboxed code can only reach the outside world through its effects, which are given
 -- for each run:
 --   print: fn(text), called with what the code prints
+--   message: fn(recipient, text), called with the messages that the code sends to players
 --   send: fn(request), called with the requests that the code sends
 --   try: fn(code), returns the problem with some code, or nil
 local function ignore() end
@@ -121,14 +138,14 @@ local function describe(err)
     return tostring(err)
 end
 
-local SILENT = {print=ignore, send=ignore, try=function()
+local SILENT = {print=ignore, message=ignore, send=ignore, try=function()
     error("A copy of the game can't try enacting anything.", 0)
 end}
 
 -- Running something from the game's history again gives the same results as the first time
 local function replaying(entry)
     local tries = 0
-    return {print=ignore, send=ignore, try=function()
+    return {print=ignore, message=ignore, send=ignore, try=function()
         tries = tries + 1
         return entry.recorded[tries] or nil
     end}
@@ -145,6 +162,12 @@ function Sandbox.new()
         print=function(text) self.effects.print(text) end,
         environment={
             send=function(request) self.effects.send(request) end,
+            SEND_MESSAGE=function(recipient, text)
+                if type(recipient) ~= "string" then
+                    error("Messages can only be sent to a player's name, not " .. type(recipient) .. ".", 0)
+                end
+                self.effects.message(recipient, tostring(text))
+            end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
         },
@@ -280,6 +303,17 @@ function Game:trial(code)
     end)
 end
 
+-- Who an entry's messages went to, in order, as a list of {to, text}. entry.said maps
+-- each recipient to what was sent to them. (Older games said everything to everyone,
+-- with entry.said as text, which is {to=nil, text}.)
+local function messages(entry)
+    if type(entry.said) == "string" then return {{text=entry.said}} end
+    local list = {}
+    for to, text in pairs(entry.said or {}) do list[#list + 1] = {to=to, text=text} end
+    table.sort(list, function(a, b) return a.to < b.to end)
+    return list
+end
+
 -- Add something that happened to what the game knows about. This must not fail: the
 -- game's sandbox has already handled the entry, so it has to be in the history too.
 -- Requests can be any plain data, like a number, not just tables.
@@ -287,23 +321,25 @@ function Game:note(entry)
     table.insert(self.history, entry)
     local request = entry.request
     if type(request) == "table" and request.type == "join" then self.joined[entry.player] = true end
-    if entry.said then
-        self.recent[#self.recent + 1] = {seq=#self.history, text=entry.said}
+    for _, said in ipairs(messages(entry)) do
+        self.recent[#self.recent + 1] = {seq=#self.history, to=said.to, text=said.text}
         if #self.recent > MAX_RECENT then table.remove(self.recent, 1) end
     end
 end
 
 -- opts:
 --   entries: what happened in earlier sessions (the entries passed to record)
---   announce: fn(text, seq), called with what the game says to everyone, and its entry's
---             position in the history (announcements in self.recent have the same seq)
+--   tell: fn(recipient, text, seq), called with what the game says to a player, and its
+--         entry's position in the history (announcements in self.recent have the same
+--         seq, and a recipient as `to`, or nil if they're for everyone)
 --   record: fn(entry), called with each new entry, which must be saved to replay later
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
---   log: fn(text), optional, called with the whole of each error, to help debug it
+--   log: fn(text), optional, called with the whole of each error, to help debug it, and
+--        with what the game's sandbox prints
 function Game.new(opts)
     local self = setmetatable({}, Game)
     self.history, self.recent, self.joined = {}, {}, {}
-    self.announce, self.record, self.rules_changed = opts.announce, opts.record, opts.rules_changed
+    self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.log = opts.log or ignore
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self.sandbox = Sandbox.new()
@@ -320,12 +356,18 @@ function Game:handle(player, request, reply)
     if not ok or #text > MAX_REQUEST then
         return reply("That request can't be sent: " .. (ok and "it's too big" or text), "error")
     end
-    local buf = Buffer.new()
+    local printed, said, said_size = Buffer.new(), {}, 0
     local recorded, uncompiled = {}, false
     local entry = {player=player, request=request, recorded=recorded}
     local rule_count = #self.sandbox.rules
     local run_ok, err = self.sandbox:handle(entry, {
-        print=function(text) buf:write(text) end,
+        print=function(text) printed:write(text) end,
+        message=function(recipient, text)
+            said_size = said_size + #recipient + #text
+            if said_size > MAX_MESSAGES then return end
+            said[recipient] = said[recipient] or Buffer.new()
+            said[recipient]:write(text .. "\n")
+        end,
         send=ignore,
         try=function(code)
             local problem, problem_uncompiled = self:trial(code)
@@ -334,11 +376,15 @@ function Game:handle(player, request, reply)
             return problem
         end,
     })
-    local said = buf:flush()
-    if said ~= "" then entry.said = said end
+    for recipient, buf in pairs(said) do
+        entry.said = entry.said or {}
+        entry.said[recipient] = buf:flush()
+    end
     self:note(entry)
     self.record(entry)
-    if entry.said then self.announce(said, #self.history) end
+    for _, message in ipairs(messages(entry)) do self.tell(message.to, message.text, #self.history) end
+    local output = printed:flush()
+    if output ~= "" then self.log("the game printed, handling " .. player .. "'s request: " .. output) end
     if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
     if not run_ok then
         local kind = type(request) == "table" and tostring(request.type) or type(request)
@@ -373,6 +419,9 @@ function Game:submit(player, code, reply)
     local requests = {}
     local ok, err = self:fork():run(code, {
         print=function(text) buf:write(text) end,
+        message=function(recipient, text)
+            if recipient == player then buf:write(text .. "\n") end
+        end,
         send=function(request)
             if #requests >= MAX_REQUESTS then error("That's too many requests at once.", 0) end
             requests[#requests + 1] = nomsu.plain_copy(request)

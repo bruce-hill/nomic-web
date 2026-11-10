@@ -8,7 +8,7 @@ public:
         if $handler:
             $handler $event.player (unpack $args 1 $args.n)
         ..else:
-            print "Nothing handles \"\($event.request.type)\" requests."
+            send to $event.player "Nothing handles \"\($event.request.type)\" requests."
 
 ### Rule 1: the game's state, and how it handles requests. (when (wave at $other) from $player: ...)
 ### defines the action (wave at $other), which sends a request to the game, and what the
@@ -22,6 +22,12 @@ public $game = {
 }
 
 public:
+    ### Messages go to one player with (send to $player $message), or to everyone with this
+    (announce $message) means:
+        for $player = $_ in $game.players:
+            send to $player $message
+
+public:
     ### Rule 2: anyone who connects becomes a player
     (starting points) means (10)
 
@@ -32,10 +38,10 @@ when (join) from $player:
         .points = (starting points),
     }
     $game.player_count += 1
-    print "\$player joined the game."
+    announce "\$player joined the game."
 
 when (say $message) from $player:
-    print "@\($game.players.$player.name): \$message"
+    announce "@\($game.players.$player.name): \$message"
 
 public:
     ### Rule 3: giving points
@@ -44,7 +50,7 @@ public:
         $player_info = $game.players.$username
         unless $player_info: fail "\$username is not a player"
         $player_info.points += $n
-        print "\$username has been given \$n point\("" if ($n == 1) else "s") (now: \($player_info.points))"
+        announce "\$username has been given \$n point\("" if ($n == 1) else "s") (now: \($player_info.points))"
         check for winner
 
     ### Rule 4: deducting points
@@ -54,7 +60,7 @@ public:
         unless $player_info: fail "\$username is not a player"
         unless ($player_info.points > $n): fail "\$username does not have \$n points to deduct"
         $player_info.points -= $n
-        print "\$username has lost \$n point\("" if ($n == 1) else "s") (now: \($player_info.points))"
+        announce "\$username has lost \$n point\("" if ($n == 1) else "s") (now: \($player_info.points))"
         check for winner
 
 ### Rule 5: proposing rule changes
@@ -65,7 +71,7 @@ when (submit proposal $code) from $player:
 
     $problem = (try enacting $code)
     if $problem:
-        print "\$player's proposal was rejected, since it has a problem: \$problem"
+        announce "\$player's proposal was rejected, since it has a problem: \$problem"
         return
 
     $game.proposal = {
@@ -73,8 +79,8 @@ when (submit proposal $code) from $player:
         .author = $player,
         .votes = { .$player = (yes) },
     }
-    print "\$player proposed:\n    \($code, with "\n" -> "\n    ")"
-    print "Please vote on this proposal using (vote yes) or (vote no)"
+    announce "\$player proposed:\n    \($code, with "\n" -> "\n    ")"
+    announce "Please vote on this proposal using (vote yes) or (vote no)"
     check voting results for $game.proposal
 
 ### Rule 6: voting
@@ -101,7 +107,7 @@ public:
     (summarize votes for $prop) means:
         $yeas = (votes in favor of $prop)
         $nays = (votes against $prop)
-        print "\$yeas votes in favor, \$nays votes against"
+        announce "\$yeas votes in favor, \$nays votes against"
 
     (record $vote vote from $player) means:
         $prop = $game.proposal
@@ -118,16 +124,16 @@ public:
         $yeas = (votes in favor of $prop)
         if ($yeas > (#(voters) / 2)):
             $game.proposal = (nil)
-            print "Congratulations \($prop.author)! Your proposal has been accepted!"
+            announce "Congratulations \($prop.author)! Your proposal has been accepted!"
             give 1 point to $prop.author
-            print "Enacting proposal now..."
+            announce "Enacting proposal now..."
             enact $prop.code
             return
 
         $nays = (votes against $prop)
         if ($nays >= (#(voters) / 2)):
             $game.proposal = (nil)
-            print "Sorry \($prop.author), your proposal has been rejected!"
+            announce "Sorry \($prop.author), your proposal has been rejected!"
             return
 
     ### Win condition
@@ -146,6 +152,6 @@ public:
             end the game
 
     (end the game) means:
-        print "GAME OVER!"
-        print "\(winner) wins!"
+        announce "GAME OVER!"
+        announce "\(winner) wins!"
 

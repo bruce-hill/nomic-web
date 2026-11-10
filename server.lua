@@ -114,7 +114,7 @@ local function play(server, ws, name)
     queue_json(conn, {type="rules", rules=game:rules()})
     queue_json(conn, {type="actions", actions=game:actions()})
     for _, said in ipairs(game.recent) do
-        send(name, said.text, "announce", said.seq)
+        if said.to == nil or said.to == name then send(name, said.text, "announce", said.seq) end
     end
     -- Like submitting, joining must not skip the cleanup below if it fails
     local ok, err = xpcall(game.join, debug.traceback, game, name, function(text, kind) send(name, text, kind) end)
@@ -190,8 +190,12 @@ if dropped then
 end
 game = Game.new({
     entries=entries,
-    announce=function(text, seq)
-        for _, name in ipairs(user_order) do send(name, text, "announce", seq) end
+    tell=function(recipient, text, seq)
+        if recipient == nil then
+            for _, name in ipairs(user_order) do send(name, text, "announce", seq) end
+        else
+            send(recipient, text, "announce", seq)
+        end
     end,
     record=function(entry)
         local ok, err = history:append(entry, game.history)
