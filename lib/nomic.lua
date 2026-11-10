@@ -67,136 +67,17 @@ public:
         ")
 ]]
 
--- The rules the game starts with. Rules run in order, so later rules (like ones that
--- proposals add) can redefine anything that earlier rules defined.
-local initial_rules = {
-    [[
-public:
-    $handlers = {}
-    (set the handler for $type to $handler) means:
-        $handlers.$type = $handler
-    (handle $event) means:
-        $handler = $handlers.($event.request.type)
-        $args = $event.request.args
-        if $handler:
-            $handler $event.player (unpack $args 1 $args.n)
-        ..else:
-            print "Nothing handles \"\($event.request.type)\" requests."]],
-    [[
-### Rule 1: the game's state, and how it handles requests. (on (wave at $other) from $player: ...)
-### defines the action (wave at $other), which sends a request to the game, and what the
-### game does when it gets that request.
-public $game = {
-    ### Map of name => {.name, .points}
-    .players = {},
-    .player_count = 0,
-    ### Proposal has {.code, .votes, .author}
-    .proposal = (nil),
-}
-
-### Rule 2: anyone who connects becomes a player
-(starting points) means (10)
-
-on (join) from $player:
-    if ($game.players has $player): return
-    $game.players.(#$game.players + 1) = {
-        .name = $player,
-        .points = (starting points),
-    }
-    $game.player_count += 1
-    print "\$player joined the game."
-
-on (say $message) from $player:
-    print "@\$player: \$message"
-
-### Rule 3: giving points
-{give $username $n points, give $n points to $username} all mean:
-    unless ($n > 0): fail "\$n must be positive points"
-    $player_info = $game.players.$username
-    unless $player_info: fail "\$username is not a player"
-    $player_info.points += $n
-    print "\$username has been given \$n point\("" if $n == 1 else "s") (now: \($player_info.points))"
-
-### Rule 4: deducting points
-(deduct $n points from $username) means:
-    unless ($n > 0): fail "\$n must be positive points"
-    $player_info = $game.players.$username
-    unless $player_info: fail "\$username is not a player"
-    unless ($player_info.points > $n): fail "\$username does not have \$n points to deduct"
-    $player_info.points -= $n
-    print "\$username has lost \$n point\("" if $n == 1 else "s") (now: \($player_info.points))"
-
-### Rule 5: proposing rule changes
-on (submit proposal $code) from $player:
-    if $game.proposal:
-        fail "There is already a pending proposal!"
-
-    $problem = (try enacting $code)
-    if $problem:
-        print "\$player's proposal was rejected, since it has a problem: \$problem"
-        return
-
-    $game.proposal = {
-        .code = $code,
-        .author = $player,
-        .votes = { .$player = (yes) },
-    }
-    print "\$player proposed:\n    \($code, with "\n" -> "\n    ")"
-    print "Please vote on this proposal using (vote yes) or (vote no)"
-
-### Rule 6: voting
-on (vote yes) from $player:
-    record (yes) vote from $player
-on (vote no) from $player:
-    record (no) vote from $player
-
-(votes in favor of $prop) means:
-    $count = 0
-    for $_ = $vote in $prop.votes:
-        if $vote:
-            $count += 1
-    return $count
-
-(votes against $prop) means:
-    $count = 0
-    for $_ = $vote in $prop.votes:
-        if ($vote == (no)):
-            $count += 1
-    return $count
-
-(summarize votes for $prop) means:
-    $yeas = (votes in favor of $prop)
-    $nays = (votes against $prop)
-    print "\$yeas votes in favor, \$nays votes against"
-
-(record $vote vote from $player) means:
-    $prop = $game.proposal
-    unless $prop: fail "There is no current proposal"
-    if ($prop.votes.$player != (nil)): fail "You have already voted. No takesies backsies!"
-
-    $prop.votes.$player = $vote
-
-    summarize votes for $prop
-
-    $yeas = (votes in favor of $prop)
-    if ($yeas > ($game.player_count/2)):
-        $game.proposal = (nil)
-        print "Congratulations \($prop.author)! Your proposal has been accepted!"
-        give 1 point to $prop.author
-        print "Enacting proposal now..."
-        enact $prop.code
-        return
-
-    $nays = (votes against $prop)
-    if ($nays >= ($game.player_count/2)):
-        $game.proposal = (nil)
-        print "Sorry \($prop.author), your proposal has been rejected!"
-        return
-
-    ### Vote still in progress
-    return
-    ]],
-}
+-- The rules the game starts with, from starting_rules.nom in the directory above this
+-- file's. Rules run in order, so later rules (like ones that proposals add) can redefine
+-- anything that earlier rules defined.
+local initial_rules = {}
+do
+    local dir = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
+    local path = dir .. "../starting_rules.nom"
+    local f = assert(io.open(path, "rb"))
+    initial_rules[1] = f:read("a")
+    f:close()
+end
 
 -- Nomsu's error messages show the code where the error happened. Just keep the message,
 -- and whether the error was that the code couldn't be compiled.
@@ -232,6 +113,13 @@ end
 --   send: fn(request), called with the requests that the code sends
 --   try: fn(code), returns the problem with some code, or nil
 local function ignore() end
+
+-- The whole of an error, for the server's log, which (unlike what players see) keeps the
+-- code where it happened
+local function describe(err)
+    if type(err) == "table" and err.limit then return "went over the " .. tostring(err.limit) .. " limit" end
+    return tostring(err)
+end
 
 local SILENT = {print=ignore, send=ignore, try=function()
     error("A copy of the game can't try enacting anything.", 0)
@@ -358,8 +246,14 @@ function Sandbox:handle(entry, effects)
     return ok, err
 end
 
+-- Returns the errors that happened, as {entry=number, err=error}
 function Sandbox:replay(history)
-    for _, entry in ipairs(history) do self:handle(entry, replaying(entry)) end
+    local errors = {}
+    for i, entry in ipairs(history) do
+        local ok, err = self:handle(entry, replaying(entry))
+        if not ok then errors[#errors + 1] = {entry=i, err=err} end
+    end
+    return errors
 end
 
 local Game = {}
@@ -379,7 +273,10 @@ end
 function Game:trial(code)
     return Limits.run_unlimited(function()
         local ok, err = self:fork():run(code, SILENT)
-        if not ok then return short(err) end
+        if not ok then
+            self.log("trying some code failed: " .. describe(err))
+            return short(err)
+        end
     end)
 end
 
@@ -402,13 +299,17 @@ end
 --             position in the history (announcements in self.recent have the same seq)
 --   record: fn(entry), called with each new entry, which must be saved to replay later
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
+--   log: fn(text), optional, called with the whole of each error, to help debug it
 function Game.new(opts)
     local self = setmetatable({}, Game)
     self.history, self.recent, self.joined = {}, {}, {}
     self.announce, self.record, self.rules_changed = opts.announce, opts.record, opts.rules_changed
+    self.log = opts.log or ignore
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self.sandbox = Sandbox.new()
-    self.sandbox:replay(self.history)
+    for _, failed in ipairs(self.sandbox:replay(self.history)) do
+        self.log("replaying entry " .. failed.entry .. " failed: " .. describe(failed.err))
+    end
     return self
 end
 
@@ -439,7 +340,11 @@ function Game:handle(player, request, reply)
     self.record(entry)
     if entry.said then self.announce(said, #self.history) end
     if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
-    if not run_ok then reply("The game had an error: " .. short(err), "error") end
+    if not run_ok then
+        local kind = type(request) == "table" and tostring(request.type) or type(request)
+        self.log("the game failed to handle " .. player .. "'s \"" .. kind .. "\" request: " .. describe(err))
+        reply("The game had an error: " .. short(err), "error")
+    end
     return uncompiled
 end
 
@@ -478,6 +383,7 @@ function Game:submit(player, code, reply)
     if output ~= "" then reply(output, "result") end
     local uncompiled = false
     if not ok then
+        self.log(player .. "'s code failed: " .. describe(err))
         local problem
         problem, uncompiled = short(err)
         reply(problem, "error")

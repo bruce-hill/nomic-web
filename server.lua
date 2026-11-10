@@ -117,12 +117,12 @@ local function play(server, ws, name)
         send(name, said.text, "announce", said.seq)
     end
     -- Like submitting, joining must not skip the cleanup below if it fails
-    local ok, err = pcall(game.join, game, name, function(text, kind) send(name, text, kind) end)
+    local ok, err = xpcall(game.join, debug.traceback, game, name, function(text, kind) send(name, text, kind) end)
     if not ok then log("internal error:", tostring(err)) end
 
     for text in ws:each() do
         if #text > config.max_message then break end
-        local ok, err = pcall(game.submit, game, name, text, function(reply, kind) send(name, reply, kind) end)
+        local ok, err = xpcall(game.submit, debug.traceback, game, name, text, function(reply, kind) send(name, reply, kind) end)
         if not ok then
             log("internal error:", tostring(err))
         elseif err then
@@ -201,6 +201,7 @@ game = Game.new({
         broadcast({type="rules", rules=rules})
         broadcast({type="actions", actions=game:actions()})
     end,
+    log=function(text) log(text) end,
 })
 if #entries > 0 then log("replayed", #entries, "events from", config.history_file) end
 
