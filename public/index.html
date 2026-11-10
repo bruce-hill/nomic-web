@@ -637,6 +637,31 @@ function typeText(text) {
   }
 }
 
+// Whether a line opens a block, parens, table, or text, so the lines after it are indented further
+const opensBlock = (line) => !line.trimStart().startsWith("###") && /(?:[:({]|\(")$/.test(line.trimEnd());
+
+// Re-indent multi-line pastes to sit at the indentation of the line being pasted into
+code.addEventListener("paste", (e) => {
+  const text = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+  if (!text.includes("\n")) return;
+  e.preventDefault();
+  const lineStart = code.value.lastIndexOf("\n", code.selectionStart - 1) + 1;
+  const base = code.value.slice(lineStart).match(/^ */)[0];
+  const lines = text.split("\n");
+  const indentOf = (line) => line.match(/^ */)[0].length;
+  const rest = lines.slice(1).filter(line => line.trim());
+  let common = Math.min(...rest.map(indentOf));
+  if (indentOf(lines[0]) > 0) {
+    common = Math.min(common, indentOf(lines[0]));
+  } else if (opensBlock(lines[0])) {
+    // The first line's indentation was probably left out of the copy, so guess it from the lines after it
+    common = Math.max(0, common - 4);
+  }
+  if (!isFinite(common)) common = 0;
+  typeText([lines[0].slice(Math.min(common, indentOf(lines[0]))),
+    ...lines.slice(1).map(line => line.trim() ? base + line.slice(common) : "")].join("\n"));
+});
+
 code.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (e.key !== "Tab" && e.key !== "Shift") cycle = null;
@@ -655,8 +680,7 @@ code.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       // Keep the indentation, and indent further after a line that opens a block, parens, table, or text
       e.preventDefault();
-      const opens = !before.trimStart().startsWith("###") && /(?:[:({]|\(")$/.test(before.trimEnd());
-      typeText("\n" + before.match(/^ */)[0] + (opens ? "    " : ""));
+      typeText("\n" + before.match(/^ */)[0] + (opensBlock(before) ? "    " : ""));
     } else if (start === code.selectionEnd && /^ {4,}\.$/.test(before)) {
       // A line starting with ".." (like "..else:") goes back to the indentation of the line it continues
       e.preventDefault();
@@ -676,15 +700,42 @@ code.addEventListener("keydown", (e) => {
       }
     }
   } else if (e.key === "Tab" && e.shiftKey) {
-    if (cycle) {
-      e.preventDefault();
-      complete(-1);
-    }
+    e.preventDefault();
+    if (cycle) complete(-1);
+    else shiftLines(-1);
   } else if (e.key === "Tab") {
     e.preventDefault();
-    if (code.selectionStart !== code.selectionEnd || !complete()) typeText("    ");
+    if (code.value.slice(code.selectionStart, code.selectionEnd).includes("\n")) shiftLines(1);
+    else if (code.selectionStart !== code.selectionEnd || !complete()) typeText("    ");
   }
 });
+
+// Indent (dir > 0) or dedent (dir < 0) every line touched by the selection by one level, keeping them selected
+function shiftLines(dir) {
+  const {selectionStart: start, selectionEnd: end, value} = code;
+  const from = value.lastIndexOf("\n", start - 1) + 1;
+  // A selection ending at the very start of a line doesn't include that line
+  let to = value.indexOf("\n", end > start && value[end - 1] === "\n" ? end - 1 : end);
+  if (to < 0) to = value.length;
+  const lines = value.slice(from, to).split("\n");
+  const shifted = lines.map(line => {
+    if (!line.trim()) return line;
+    if (dir > 0) return "    " + line;
+    const n = line.match(/^ */)[0].length;
+    return line.slice(Math.min(n, n % 4 || 4));
+  }).join("\n");
+  if (shifted === lines.join("\n")) return;
+  code.setSelectionRange(from, to);
+  typeText(shifted);
+  if (start === end) {
+    // With no selection, keep the cursor in the same place relative to the text of its line
+    const moved = shifted.length - (to - from);
+    code.setSelectionRange(Math.max(from, start + moved), Math.max(from, start + moved));
+  } else {
+    code.setSelectionRange(from, from + shifted.length);
+  }
+  updateHint();
+}
 </script>
 </body>
 </html>
