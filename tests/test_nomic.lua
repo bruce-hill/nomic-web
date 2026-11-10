@@ -103,8 +103,7 @@ announced, rule_updates = {}, {}
 local rule_count = #game:rules()
 game:submit("bob", [[
 propose:
-    public:
-        (greeting) means "hi"]], reply)
+    (greeting) means "hi"]], reply)
 expect(has(announced, "bob proposed:"), "proposals are announced")
 replies = {}
 game:submit("carol", [[print (greeting)]], reply)
@@ -134,8 +133,7 @@ expect(has(replies, "There is no current proposal"), "voting needs a proposal")
 announced = {}
 game:submit("alice", [[
 propose:
-    public:
-        (greeting) means "bye"]], reply)
+    (greeting) means "bye"]], reply)
 game:submit("bob", "vote no", reply)
 game:submit("carol", "vote no", reply)
 expect(has(announced, "Sorry alice, your proposal has been rejected!"), "proposals can be voted down")
@@ -253,7 +251,7 @@ trying:submit("alice", 'propose:\n    announce "hello from a rule"', reply)
 expect(has(announced, "hello from a rule"), "what an enacted proposal announces is announced")
 
 -- The copy has the proposals that were enacted before
-trying:submit("alice", 'propose:\n    public:\n        (zork) means 1', reply)
+trying:submit("alice", 'propose:\n    (zork) means 1', reply)
 announced = {}
 trying:submit("alice", 'propose:\n    $x = (zork)', reply)
 expect(not has(announced, "rejected"), "proposals can use what earlier proposals defined")
@@ -280,9 +278,8 @@ odd:join("alice", reply)
 odd:submit("alice", [[
 propose:
     $game.events = 0
-    public:
-        (handle $event) means:
-            $game.events += 1]], reply)
+    (handle $event) means:
+        $game.events += 1]], reply)
 saved = {}
 for _, request in ipairs({"5", "(yes)", '"text"'}) do
     local ok, err = pcall(odd.submit, odd, "alice", "send " .. request, reply)

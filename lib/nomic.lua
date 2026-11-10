@@ -53,29 +53,28 @@ local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 -- The kernel's syntax
 local kernel = [[
 #!/usr/bin/env nomsu -V8.0.0
-public:
-    (print (*extra arguments*)) means:
-        say (*extra arguments*)
-    (send to $recipient $message) means:
-        SEND MESSAGE $recipient "\$message"
-    (propose $code) compiles to:
-        $statements = ($code if ($code.type == "Block") else {$code})
-        $text = (("\($ as nomsu)" for $ in $statements) joined with "\n")
-        return (Lua "submit_proposal(\($text, as lua))")
-    (when $pattern from $player $body) compiles to:
-        lua> ("
-            local stub = \$pattern:get_stub()
-            local \$params = {\$player, unpack(\$pattern:get_args())}
-            local names = {}
-            for i, arg in ipairs(\$pattern:get_args()) do
-                names[i] = \(nomsu environment):compile(arg):text()
-            end
-            local names_text = table.concat(names, ", ")
-            return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
-                stub:as_lua(), ", args={n=", tostring(#names), ", ", names_text, "}}) end;\\n",
-                "set_the_handler_for_1_to(", stub:as_lua(), ", ",
-                \(\(\$params -> \$body) as lua), ");")
-        ")
+(print (*extra arguments*)) means:
+    say (*extra arguments*)
+(send to $recipient $message) means:
+    SEND MESSAGE $recipient "\$message"
+(propose $code) compiles to:
+    $statements = ($code if ($code.type == "Block") else {$code})
+    $text = (("\($ as nomsu)" for $ in $statements) joined with "\n")
+    return (Lua "submit_proposal(\($text, as lua))")
+(when $pattern from $player $body) compiles to:
+    lua> ("
+        local stub = \$pattern:get_stub()
+        local \$params = {\$player, unpack(\$pattern:get_args())}
+        local names = {}
+        for i, arg in ipairs(\$pattern:get_args()) do
+            names[i] = \(nomsu environment):compile(arg):text()
+        end
+        local names_text = table.concat(names, ", ")
+        return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
+            stub:as_lua(), ", args={n=", tostring(#names), ", ", names_text, "}}) end;\\n",
+            "set_the_handler_for_1_to(", stub:as_lua(), ", ",
+            \(\(\$params -> \$body) as lua), ");")
+    ")
 ]]
 
 -- The rules the game starts with, from starting_rules.nom in the directory above this
