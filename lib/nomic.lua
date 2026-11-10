@@ -12,7 +12,7 @@
 --                          problem with it (or nil if there isn't one).
 --   propose: ...           Turn the code in the block into text, and pass it to
 --                          (submit proposal $code).
---   on (action $x) from $player: ...
+--   when (action $x) from $player: ...
 --                          Define (action $x), which sends a request to the game, and
 --                          pass what to do about that request to
 --                          (set the handler for $type to $handler).
@@ -51,7 +51,7 @@ public:
         $statements = ($code if ($code.type == "Block") else {$code})
         $text = (("\($ as nomsu)" for $ in $statements) joined with "\n")
         return (Lua "submit_proposal(\($text, as lua))")
-    (on $pattern from $player $body) compiles to:
+    (when $pattern from $player $body) compiles to:
         lua> ("
             local stub = \$pattern:get_stub()
             local \$params = {\$player, unpack(\$pattern:get_args())}

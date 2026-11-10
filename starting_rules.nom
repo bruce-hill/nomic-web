@@ -10,7 +10,7 @@ public:
         ..else:
             print "Nothing handles \"\($event.request.type)\" requests."
 
-### Rule 1: the game's state, and how it handles requests. (on (wave at $other) from $player: ...)
+### Rule 1: the game's state, and how it handles requests. (when (wave at $other) from $player: ...)
 ### defines the action (wave at $other), which sends a request to the game, and what the
 ### game does when it gets that request.
 public $game = {
@@ -25,7 +25,7 @@ public:
     ### Rule 2: anyone who connects becomes a player
     (starting points) means (10)
 
-on (join) from $player:
+when (join) from $player:
     if $game.players.$player: return
     $game.players.$player = {
         .name = $player,
@@ -34,8 +34,8 @@ on (join) from $player:
     $game.player_count += 1
     print "\$player joined the game."
 
-on (say $message) from $player:
-    print "@\$player: \$message"
+when (say $message) from $player:
+    print "@\($game.players.$player.name): \$message"
 
 public:
     ### Rule 3: giving points
@@ -58,7 +58,7 @@ public:
         check for winner
 
 ### Rule 5: proposing rule changes
-on (submit proposal $code) from $player:
+when (submit proposal $code) from $player:
     assume (not (game over))
     if $game.proposal:
         fail "There is already a pending proposal!"
@@ -77,9 +77,9 @@ on (submit proposal $code) from $player:
     print "Please vote on this proposal using (vote yes) or (vote no)"
 
 ### Rule 6: voting
-on (vote yes) from $player:
+when (vote yes) from $player:
     record (yes) vote from $player
-on (vote no) from $player:
+when (vote no) from $player:
     record (no) vote from $player
 
 public:
