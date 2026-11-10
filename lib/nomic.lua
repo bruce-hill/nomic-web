@@ -10,7 +10,6 @@
 --   (enact $code)          Run some code (as text) in this sandbox.
 --   (try enacting $code)   Try running some code in a copy of the game, and return the
 --                          problem with it (or nil if there isn't one).
---   (current rules)        The text of the rules: the starting ones, then what was enacted.
 --   propose: ...           Turn the code in the block into text, and pass it to
 --                          (submit proposal $code).
 --   on (action $x) from $player: ...
@@ -72,12 +71,8 @@ public:
 -- proposals add) can redefine anything that earlier rules defined.
 local initial_rules = {
     [[
-### Rule 1: the game's state, and how it handles requests. (on (wave at $other) from $player: ...)
-### defines the action (wave at $other), which sends a request to the game, and what the
-### game does when it gets that request.
-public $game = {.players = {}}
-public $handlers = {}
 public:
+    $handlers = {}
     (set the handler for $type to $handler) means:
         $handlers.$type = $handler
     (handle $event) means:
@@ -88,30 +83,119 @@ public:
         ..else:
             print "Nothing handles \"\($event.request.type)\" requests."]],
     [[
+### Rule 1: the game's state, and how it handles requests. (on (wave at $other) from $player: ...)
+### defines the action (wave at $other), which sends a request to the game, and what the
+### game does when it gets that request.
+public $game = {
+    ### Map of name => {.name, .points}
+    .players = {},
+    .player_count = 0,
+    ### Proposal has {.code, .votes, .author}
+    .proposal = (nil),
+}
+
 ### Rule 2: anyone who connects becomes a player
+(starting points) means (10)
+
 on (join) from $player:
     if ($game.players has $player): return
-    $game.players.(#$game.players + 1) = $player
-    print "\$player joined the game."]],
-    [[
-### Rule 3: any player can propose a change to the rules, and it's enacted right away,
-### unless its code has an error
+    $game.players.(#$game.players + 1) = {
+        .name = $player,
+        .points = (starting points),
+    }
+    $game.player_count += 1
+    print "\$player joined the game."
+
+on (say $message) from $player:
+    print "@\$player: \$message"
+
+### Rule 3: giving points
+{give $username $n points, give $n points to $username} all mean:
+    unless ($n > 0): fail "\$n must be positive points"
+    $player_info = $game.players.$username
+    unless $player_info: fail "\$username is not a player"
+    $player_info.points += $n
+    print "\$username has been given \$n point\("" if $n == 1 else "s") (now: \($player_info.points))"
+
+### Rule 4: deducting points
+(deduct $n points from $username) means:
+    unless ($n > 0): fail "\$n must be positive points"
+    $player_info = $game.players.$username
+    unless $player_info: fail "\$username is not a player"
+    unless ($player_info.points > $n): fail "\$username does not have \$n points to deduct"
+    $player_info.points -= $n
+    print "\$username has lost \$n point\("" if $n == 1 else "s") (now: \($player_info.points))"
+
+### Rule 5: proposing rule changes
 on (submit proposal $code) from $player:
+    if $game.proposal:
+        fail "There is already a pending proposal!"
+
     $problem = (try enacting $code)
     if $problem:
         print "\$player's proposal was rejected, since it has a problem: \$problem"
         return
-    print "\$player enacted:\n    \($code, with "\n" -> "\n    ")"
-    enact $code]],
-    [[
-### Rule 4: players can talk to each other. Printing from a handler shows it to everyone.
-on (say $message) from $player:
-    print "@\$player: \$message"]],
-    [[
-### Rule 5: how to play
-public:
-    (help) means:
-        print "Your code runs in your own copy of the game. Only requests affect the real game:\n  say \"hello\"\n  propose:\n      on (wave at $other) from $player:\n          print \"\\$player waves at \\$other\"\nTo look around, use print, which only you can see:\n  print $game.players\n  print (current rules)\nTab completes actions as you type, and the Rules panel lists all of them."]],
+
+    $game.proposal = {
+        .code = $code,
+        .author = $player,
+        .votes = { .$player = (yes) },
+    }
+    print "\$player proposed:\n    \($code, with "\n" -> "\n    ")"
+    print "Please vote on this proposal using (vote yes) or (vote no)"
+
+### Rule 6: voting
+on (vote yes) from $player:
+    record (yes) vote from $player
+on (vote no) from $player:
+    record (no) vote from $player
+
+(votes in favor of $prop) means:
+    $count = 0
+    for $_ = $vote in $prop.votes:
+        if $vote:
+            $count += 1
+    return $count
+
+(votes against $prop) means:
+    $count = 0
+    for $_ = $vote in $prop.votes:
+        if ($vote == (no)):
+            $count += 1
+    return $count
+
+(summarize votes for $prop) means:
+    $yeas = (votes in favor of $prop)
+    $nays = (votes against $prop)
+    print "\$yeas votes in favor, \$nays votes against"
+
+(record $vote vote from $player) means:
+    $prop = $game.proposal
+    unless $prop: fail "There is no current proposal"
+    if ($prop.votes.$player != (nil)): fail "You have already voted. No takesies backsies!"
+
+    $prop.votes.$player = $vote
+
+    summarize votes for $prop
+
+    $yeas = (votes in favor of $prop)
+    if ($yeas > ($game.player_count/2)):
+        $game.proposal = (nil)
+        print "Congratulations \($prop.author)! Your proposal has been accepted!"
+        give 1 point to $prop.author
+        print "Enacting proposal now..."
+        enact $prop.code
+        return
+
+    $nays = (votes against $prop)
+    if ($nays >= ($game.player_count/2)):
+        $game.proposal = (nil)
+        print "Sorry \($prop.author), your proposal has been rejected!"
+        return
+
+    ### Vote still in progress
+    return
+    ]],
 }
 
 -- Nomsu's error messages show the code where the error happened. Just keep the message,
@@ -175,7 +259,6 @@ function Sandbox.new()
             send=function(request) self.effects.send(request) end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
-            current_rules=function() return table.concat(self.rules, "\n\n") end,
         },
         modules={kernel=kernel},
         limits=REPLAYED_LIMITS,
