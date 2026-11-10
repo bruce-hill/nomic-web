@@ -21,7 +21,7 @@ These are what the machines below exist to keep true.
 | I3 | Every player in `by_name` has a connection that is reading, and is listed once in `user_order`. | S1 |
 | I4 | A client shows each announcement once. | C2 |
 | I5 | `game.joined[p]` is true exactly when the history has a `join` request from `p`. | `Game:note` |
-| I6 | A player's sandbox (a fork) never changes the game: the only way out is the requests it sends. | G2 effects |
+| I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when ... from $player)` rules define, which send requests. | `Sandbox.for_player` |
 
 ## G1: Handling a request (`Game:handle`, lib/nomic.lua)
 
@@ -48,7 +48,8 @@ Fields that change: `effects`, `tries`, `rules`, `nomsu.limits`, and `RUNTIME_EN
 | Kind | Made by | Limits | Effects |
 |---|---|---|---|
 | game | `Game.new`, once | `REPLAYED_LIMITS` (instructions and memory, no time limit) | live (G1), or `replaying(entry)` at startup |
-| fork | `Game:fork`, for each submission and each try | `REPLAYED_LIMITS` while it replays the history, then `LIVE_LIMITS` (adds a 1 second limit) | the player's, or `SILENT` for a try |
+| fork | `Game:fork`, for each try | `REPLAYED_LIMITS` while it replays the history, then `LIVE_LIMITS` (adds a 1 second limit) | `SILENT` |
+| player's | `Sandbox.for_player`, for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: what it prints, and the requests it sends |
 
 | From | Event | To |
 |---|---|---|
@@ -67,8 +68,8 @@ A fork's `SILENT.try` raises an error, so trying something in a try can't recurs
 |---|---|
 | the game, live | `Game:trial(code)`, run in a fork outside the limits of the running code; its result (or `false`) is appended to `entry.recorded` |
 | the game, replaying | the next result from `entry.recorded` (`false` gives nil) |
-| a player's fork | `Game:trial(code)`, which isn't recorded, since forks aren't saved |
 | a try's fork | an error |
+| a player's sandbox | nothing: it has no `try enacting` |
 
 The live and replayed runs see the same results in the same order, as long as the rules
 make the same tries. They do if I1 holds before the entry.

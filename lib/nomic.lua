@@ -7,26 +7,28 @@
 --                          whose code is running, or the server's log if it's the game's
 --                          sandbox.
 --   (send to $recipient $message)
---                          Send a message to one player, by name. In a player's sandbox,
---                          only messages to that player are shown (to them).
---   (send $request)        Send a request (plain data) to the game. After the player's
---                          code finishes, the game handles it with (handle $event).
+--                          Send a message to one player, by name.
+--   (send $request)        Send a request (plain data) to the game. (The game's sandbox
+--                          ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox.
 --   (try enacting $code)   Try running some code in a copy of the game, and return the
 --                          problem with it (or nil if there isn't one).
 --   propose: ...           Turn the code in the block into text, and pass it to
 --                          (submit proposal $code).
 --   when (action $x) from $player: ...
---                          Define (action $x), which sends a request to the game, and
---                          pass what to do about that request to
---                          (set the handler for $type to $handler).
+--                          Define (action $x), which sends a request to the game, pass
+--                          what to do about that request to
+--                          (set the handler for $type to $handler), and let players use
+--                          (action $x).
 --                          (This and propose are syntax, which sandboxed code can't
 --                          define.)
 --
 -- The game has a persistent sandbox, which runs everything that happens in the game,
--- once. Code that a player submits runs in a sandbox of their own: a copy of the game,
--- made by running the game's history again in a new sandbox. The only way to affect the
--- game is to send requests.
+-- once. Code that a player submits runs in a sandbox of their own, which has none of the
+-- game in it: only Nomsu, (print $text), propose, and the actions that
+-- (when ... from $player) rules define, which send requests. After the player's code
+-- finishes, the game handles those requests with (handle $event). That is the only way
+-- to affect the game, or to learn about it (other than its rules, which are public).
 --
 -- Replaying history has to give the same results every time, so everything that gets
 -- replayed runs with limits that don't depend on how fast the server is.
@@ -50,17 +52,19 @@ local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request ca
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 
--- The kernel's syntax
-local kernel = [[
+-- The kernel's syntax. Players' sandboxes have only the first part.
+local player_kernel = [[
 #!/usr/bin/env nomsu -V8.0.0
 (print (*extra arguments*)) means:
     say (*extra arguments*)
-(send to $recipient $message) means:
-    SEND MESSAGE $recipient "\$message"
 (propose $code) compiles to:
     $statements = ($code if ($code.type == "Block") else {$code})
     $text = (("\($ as nomsu)" for $ in $statements) joined with "\n")
     return (Lua "submit_proposal(\($text, as lua))")
+]]
+local kernel = player_kernel .. [[
+(send to $recipient $message) means:
+    SEND MESSAGE $recipient "\$message"
 (when $pattern from $player $body) compiles to:
     lua> ("
         local stub = \$pattern:get_stub()
@@ -73,7 +77,8 @@ local kernel = [[
         return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
             stub:as_lua(), ", args={n=", tostring(#names), ", ", names_text, "}}) end;\\n",
             "set_the_handler_for_1_to(", stub:as_lua(), ", ",
-            \(\(\$params -> \$body) as lua), ");")
+            \(\(\$params -> \$body) as lua), ");\\n",
+            "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ");")
     ")
 ]]
 
@@ -156,7 +161,10 @@ Sandbox.__index = Sandbox
 -- Make a sandbox with the kernel's functions and the starting rules
 function Sandbox.new()
     -- rule_numbers: which rule some code that was run is, by its text
-    local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, effects=SILENT}, Sandbox)
+    -- player_actions: the actions that players can use, by stub, as the functions that
+    --                 (when ... from $player) defined here
+    local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
+        origins={}, effects=SILENT}, Sandbox)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={
@@ -169,6 +177,12 @@ function Sandbox.new()
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
+            PLAYER_ACTION=function(stub, fn)
+                if type(stub) ~= "string" or type(fn) ~= "function" then
+                    error("A player's action needs a stub and a function.", 0)
+                end
+                self.player_actions[stub] = fn
+            end,
         },
         modules={kernel=kernel},
         limits=REPLAYED_LIMITS,
@@ -179,6 +193,36 @@ function Sandbox.new()
     for number, rule in ipairs(initial_rules) do
         self.rule_numbers[rule] = number
         assert(self:run(rule, SILENT))
+    end
+    return self
+end
+
+-- A sandbox for a player's code, with Nomsu (except for defining actions), the first
+-- part of the kernel, and the
+-- actions that players can use in the game's sandbox. Those send the same requests as
+-- they do there, but nothing else of the game is here. origins maps each of them to the
+-- function in the game's sandbox that it stands for.
+function Sandbox.for_player(game)
+    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, origins={}, game=game,
+        effects=SILENT}, Sandbox)
+    self.nomsu = nomsu.Runtime{
+        print=function(text) self.effects.print(text) end,
+        modules={kernel=player_kernel},
+        limits=LIVE_LIMITS,
+    }
+    assert(self.nomsu:run("use \"kernel\""))
+    self.nomsu:seal()
+    -- Players can only use actions, not define them
+    local rules = self.nomsu.environment.COMPILE_RULES
+    rules["1 means"], rules["1 all mean"] = nil, nil
+    local runtime = self.nomsu.environment.RUNTIME_ENV
+    for stub, fn in pairs(game.player_actions) do
+        local n = debug.getinfo(fn, "u").nparams
+        local action = function(...)
+            self.effects.send({type=stub, args={n=n, ...}})
+        end
+        runtime[Text.as_lua_id(stub)] = action
+        self.origins[action] = fn
     end
     return self
 end
@@ -211,6 +255,14 @@ local function is_the_games(fn)
     return string.sub(source, 1, 1) == "@" and string.sub(source, 2, #NOMSU_DIRECTORY + 1) ~= NOMSU_DIRECTORY
 end
 
+-- The number of the rule that defines a function, if one does. Nomsu keeps the code that
+-- it ran from each chunk, which is named like "<anonymous file #3>", and functions know
+-- which chunk they're from.
+function Sandbox:rule_of(fn)
+    local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
+    return chunk and self.rule_numbers[self.nomsu.environment.SOURCES[chunk]]
+end
+
 -- The actions that can be used in this sandbox, sorted, as {pattern=text, game=boolean,
 -- rule=number}, where pattern is how the action is used, like "greet $who nicely", game
 -- is whether the kernel or the rules define it (otherwise it's part of Nomsu), and rule
@@ -221,14 +273,13 @@ function Sandbox:actions()
         if type(stub) ~= "string" or type(fn) ~= "function" or stub == "" or string.match(stub, "^[%u_ ]+$") then
             return
         end
-        local pattern = action_pattern(stub, fn, skip)
+        -- A player's action is described by the function it stands for in the game
+        local origin = self.origins[fn]
+        local pattern = action_pattern(stub, origin or fn, skip)
         if seen[pattern] then return end
         seen[pattern] = true
-        -- Nomsu keeps the code that it ran from each chunk, which is named like
-        -- "<anonymous file #3>", and functions know which chunk they're from
-        local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
-        local rule = chunk and self.rule_numbers[env.SOURCES[chunk]]
-        found[#found + 1] = {pattern=pattern, game=is_the_games(fn), rule=rule}
+        local rule = origin and self.game:rule_of(origin) or self:rule_of(fn)
+        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_the_games(fn), rule=rule}
     end
     for name, fn in pairs(env.RUNTIME_ENV) do
         if type(name) == "string" then add(Text.from_lua_id(name), fn, 0) end
@@ -400,7 +451,7 @@ end
 
 -- The actions that players can use (see Sandbox:actions)
 function Game:actions()
-    return self.sandbox:actions()
+    return Sandbox.for_player(self.sandbox):actions()
 end
 
 -- A player joins the game, if they haven't already
@@ -409,23 +460,20 @@ function Game:join(player, reply)
     self:handle(player, {type="join", args={}}, reply)
 end
 
--- A player submits some code, which runs in their own sandbox and reports back with
+-- A player submits some code, which runs in a sandbox of their own (see
+-- Sandbox.for_player) and reports back with
 -- reply(text, kind). Then the game handles the requests they sent. Returns whether the
 -- code, or code that the game tried enacting for it (like a proposal), couldn't be
 -- compiled, so the player can fix it.
 function Game:submit(player, code, reply)
     local buf = Buffer.new()
     local requests = {}
-    local ok, err = self:fork():run(code, {
+    local ok, err = Sandbox.for_player(self.sandbox):run(code, {
         print=function(text) buf:write(text) end,
-        message=function(recipient, text)
-            if recipient == player then buf:write(text .. "\n") end
-        end,
         send=function(request)
             if #requests >= MAX_REQUESTS then error("That's too many requests at once.", 0) end
             requests[#requests + 1] = nomsu.plain_copy(request)
         end,
-        try=function(trial_code) return self:trial(trial_code) end,
     })
     local output = buf:flush()
     if output ~= "" then reply(output, "result") end
