@@ -21,12 +21,13 @@ public $game = {
     .proposal = (nil),
 }
 
-### Rule 2: anyone who connects becomes a player
-(starting points) means (10)
+public:
+    ### Rule 2: anyone who connects becomes a player
+    (starting points) means (10)
 
 on (join) from $player:
-    if ($game.players has $player): return
-    $game.players.(#$game.players + 1) = {
+    if $game.players.$player: return
+    $game.players.$player = {
         .name = $player,
         .points = (starting points),
     }
@@ -36,25 +37,29 @@ on (join) from $player:
 on (say $message) from $player:
     print "@\$player: \$message"
 
-### Rule 3: giving points
-{give $username $n points, give $n points to $username} all mean:
-    unless ($n > 0): fail "\$n must be positive points"
-    $player_info = $game.players.$username
-    unless $player_info: fail "\$username is not a player"
-    $player_info.points += $n
-    print "\$username has been given \$n point\("" if $n == 1 else "s") (now: \($player_info.points))"
+public:
+    ### Rule 3: giving points
+    {give $username $n point, give $n point to $username, give $username $n points, give $n points to $username} all mean:
+        unless ($n > 0): fail "\$n must be positive points"
+        $player_info = $game.players.$username
+        unless $player_info: fail "\$username is not a player"
+        $player_info.points += $n
+        print "\$username has been given \$n point\("" if ($n == 1) else "s") (now: \($player_info.points))"
+        check for winner
 
-### Rule 4: deducting points
-(deduct $n points from $username) means:
-    unless ($n > 0): fail "\$n must be positive points"
-    $player_info = $game.players.$username
-    unless $player_info: fail "\$username is not a player"
-    unless ($player_info.points > $n): fail "\$username does not have \$n points to deduct"
-    $player_info.points -= $n
-    print "\$username has lost \$n point\("" if $n == 1 else "s") (now: \($player_info.points))"
+    ### Rule 4: deducting points
+    {deduct $n point from $username, deduct $n points from $username} all mean:
+        unless ($n > 0): fail "\$n must be positive points"
+        $player_info = $game.players.$username
+        unless $player_info: fail "\$username is not a player"
+        unless ($player_info.points > $n): fail "\$username does not have \$n points to deduct"
+        $player_info.points -= $n
+        print "\$username has lost \$n point\("" if ($n == 1) else "s") (now: \($player_info.points))"
+        check for winner
 
 ### Rule 5: proposing rule changes
 on (submit proposal $code) from $player:
+    assume (not (game over))
     if $game.proposal:
         fail "There is already a pending proposal!"
 
@@ -77,48 +82,69 @@ on (vote yes) from $player:
 on (vote no) from $player:
     record (no) vote from $player
 
-(votes in favor of $prop) means:
-    $count = 0
-    for $_ = $vote in $prop.votes:
-        if $vote:
-            $count += 1
-    return $count
+public:
+    (votes in favor of $prop) means:
+        $count = 0
+        for $_ = $vote in $prop.votes:
+            if $vote:
+                $count += 1
+        return $count
 
-(votes against $prop) means:
-    $count = 0
-    for $_ = $vote in $prop.votes:
-        if ($vote == (no)):
-            $count += 1
-    return $count
+    (votes against $prop) means:
+        $count = 0
+        for $_ = $vote in $prop.votes:
+            if ($vote == (no)):
+                $count += 1
+        return $count
 
-(summarize votes for $prop) means:
-    $yeas = (votes in favor of $prop)
-    $nays = (votes against $prop)
-    print "\$yeas votes in favor, \$nays votes against"
+    (summarize votes for $prop) means:
+        $yeas = (votes in favor of $prop)
+        $nays = (votes against $prop)
+        print "\$yeas votes in favor, \$nays votes against"
 
-(record $vote vote from $player) means:
-    $prop = $game.proposal
-    unless $prop: fail "There is no current proposal"
-    if ($prop.votes.$player != (nil)): fail "You have already voted. No takesies backsies!"
+    (record $vote vote from $player) means:
+        $prop = $game.proposal
+        unless $prop: fail "There is no current proposal"
+        if ($prop.votes.$player != (nil)): fail "You have already voted. No takesies backsies!"
 
-    $prop.votes.$player = $vote
+        $prop.votes.$player = $vote
 
-    summarize votes for $prop
+        summarize votes for $prop
 
-    $yeas = (votes in favor of $prop)
-    if ($yeas > ($game.player_count/2)):
-        $game.proposal = (nil)
-        print "Congratulations \($prop.author)! Your proposal has been accepted!"
-        give 1 point to $prop.author
-        print "Enacting proposal now..."
-        enact $prop.code
+        $yeas = (votes in favor of $prop)
+        if ($yeas > ($game.player_count/2)):
+            $game.proposal = (nil)
+            print "Congratulations \($prop.author)! Your proposal has been accepted!"
+            give 1 point to $prop.author
+            print "Enacting proposal now..."
+            enact $prop.code
+            return
+
+        $nays = (votes against $prop)
+        if ($nays >= ($game.player_count/2)):
+            $game.proposal = (nil)
+            print "Sorry \($prop.author), your proposal has been rejected!"
+            return
+
+        ### Vote still in progress
         return
 
-    $nays = (votes against $prop)
-    if ($nays >= ($game.player_count/2)):
-        $game.proposal = (nil)
-        print "Sorry \($prop.author), your proposal has been rejected!"
-        return
+    ### Win condition
+    (winning point threshold) means (100)
 
-    ### Vote still in progress
-    return
+    (winner) means:
+        for $p = $info in $game.players:
+            if ($info.points >= (winning point threshold)):
+                return $p
+        return (nil)
+
+    (game over) means ((winner) != (nil))
+
+    (check for winner) means:
+        if (game over):
+            end the game
+
+    (end the game) means:
+        print "GAME OVER!"
+        print "\(winner) wins!"
+
