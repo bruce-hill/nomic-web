@@ -112,7 +112,7 @@ local function play(server, ws, name)
     queue_json(conn, {type="welcome", name=name, seq=#game.history})
     broadcast({type="users", users=user_order})
     queue_json(conn, {type="rules", rules=game:rules()})
-    queue_json(conn, {type="actions", actions=game:actions()})
+    queue_json(conn, {type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
     for _, said in ipairs(game.recent) do
         if said.to == nil or said.to == name then send(name, said.text, "announce", said.seq) end
     end
@@ -203,7 +203,7 @@ game = Game.new({
     end,
     rules_changed=function(rules)
         broadcast({type="rules", rules=rules})
-        broadcast({type="actions", actions=game:actions()})
+        broadcast({type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
     end,
     log=function(text) log(text) end,
 })

@@ -207,6 +207,15 @@ expect(not action("when $pattern from $player $body") and not action("announce $
     and not action("send $request"), "the game's other actions aren't listed")
 expect(not action("$action means $body") and not action("$actions all mean $body"),
     "defining actions isn't listed")
+-- Proposals can use what the rules can, so those actions are listed too
+local function rule_action(pattern)
+    for _, a in ipairs(game:rule_actions()) do
+        if a.pattern == pattern then return a end
+    end
+end
+expect(rule_action("announce $message") and rule_action("announce $message").rule == 1
+    and rule_action("$action means $body") and rule_action("when $pattern from $player $body").game,
+    "the actions that rules can use are listed")
 expect(action("$list joined with $glue") and not action("$list joined with $glue").game,
     "Nomsu's actions are listed")
 expect(action("$ isn't empty"), "actions are listed the way they're typed")

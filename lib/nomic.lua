@@ -454,6 +454,11 @@ function Game:actions()
     return Sandbox.for_player(self.sandbox):actions()
 end
 
+-- The actions that the rules can use, like ones in a proposal (see Sandbox:actions)
+function Game:rule_actions()
+    return self.sandbox:actions()
+end
+
 -- A player joins the game, if they haven't already
 function Game:join(player, reply)
     if self.joined[player] then return end
