@@ -72,7 +72,9 @@ local function write_messages(conn)
 end
 
 local function broadcast(value)
-    for _, name in ipairs(user_order) do queue_json(by_name[name], value) end
+    for _, name in ipairs(user_order) do
+        queue_json(by_name[name], value)
+    end
 end
 
 -- Sends a message to one player. Announcements have a seq (their position in the
@@ -111,7 +113,9 @@ local function play(server, ws, name)
     broadcast({type="users", users=user_order})
     queue_json(conn, {type="rules", rules=game:rules()})
     queue_json(conn, {type="actions", actions=game:actions()})
-    for _, said in ipairs(game.recent) do send(name, said.text, "announce", said.seq) end
+    for _, said in ipairs(game.recent) do
+        send(name, said.text, "announce", said.seq)
+    end
     -- Like submitting, joining must not skip the cleanup below if it fails
     local ok, err = pcall(game.join, game, name, function(text, kind) send(name, text, kind) end)
     if not ok then log("internal error:", tostring(err)) end
@@ -119,13 +123,19 @@ local function play(server, ws, name)
     for text in ws:each() do
         if #text > config.max_message then break end
         local ok, err = pcall(game.submit, game, name, text, function(reply, kind) send(name, reply, kind) end)
-        if not ok then log("internal error:", tostring(err))
-        elseif err then queue_json(conn, {type="uncompiled", text=text}) end
+        if not ok then
+            log("internal error:", tostring(err))
+        elseif err then
+            queue_json(conn, {type="uncompiled", text=text})
+        end
     end
 
     by_name[name] = nil
     for i, n in ipairs(user_order) do
-        if n == name then table.remove(user_order, i); break end
+        if n == name then
+            table.remove(user_order, i)
+            break
+        end
     end
     conn.closed = true
     conn.wake:signal()
