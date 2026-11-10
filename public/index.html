@@ -705,8 +705,8 @@ code.addEventListener("keydown", (e) => {
     else shiftLines(-1);
   } else if (e.key === "Tab") {
     e.preventDefault();
-    if (code.value.slice(code.selectionStart, code.selectionEnd).includes("\n")) shiftLines(1);
-    else if (code.selectionStart !== code.selectionEnd || !complete()) typeText("    ");
+    if (code.selectionStart !== code.selectionEnd) shiftLines(1);
+    else if (!complete()) typeText("    ");
   }
 });
 
@@ -727,10 +727,10 @@ function shiftLines(dir) {
   if (shifted === lines.join("\n")) return;
   code.setSelectionRange(from, to);
   typeText(shifted);
-  if (start === end) {
-    // With no selection, keep the cursor in the same place relative to the text of its line
+  if (lines.length === 1) {
+    // Within a single line, keep the cursor or selection in the same place relative to the text of the line
     const moved = shifted.length - (to - from);
-    code.setSelectionRange(Math.max(from, start + moved), Math.max(from, start + moved));
+    code.setSelectionRange(Math.max(from, start + moved), Math.max(from, end + moved));
   } else {
     code.setSelectionRange(from, from + shifted.length);
   }
