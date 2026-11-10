@@ -13,7 +13,7 @@ export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 LUA_SOURCES := server.lua $(wildcard lib/*.lua) $(wildcard tests/*.lua)
 TESTS := $(wildcard tests/test_*.lua)
 
-.PHONY: run check test
+.PHONY: run check test clean
 
 run:
 	$(LUA) server.lua --host $(HOST) --port $(PORT)
@@ -25,3 +25,6 @@ check:
 
 test: check
 	@for t in $(TESTS); do $(LUA) "$$t" || exit 1; done
+
+clean:
+	rm -f state/history.lua
