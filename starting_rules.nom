@@ -1,18 +1,6 @@
-$handlers = {}
-(set the handler for $type to $handler) means:
-    $handlers.$type = $handler
-(handle $event) means:
-    $handler = $handlers.($event.request.type)
-    $args = $event.request.args
-    if $handler:
-        return ($handler $event.player (unpack $args 1 $args.n))
-    ..else:
-        send to $event.player "Nothing handles \"\($event.request.type)\" requests."
-
 ### Rule 1: the game's state, and how it handles requests. (when (wave at $other) from $player: ...)
 ### defines the action (wave at $other), which sends a request to the game, and what the
 ### game does when it gets that request. What that returns is the action's answer, like
-### (when (my score) from $player: return $scores.$player).
 $game = {
     ### Map of name => {.name, .points}
     .players = {},
@@ -26,6 +14,9 @@ $game = {
     for $player = $_ in $game.players:
         send to $player $message
 
+when (say $message) from $player:
+    announce "@\($game.players.$player.name): \$message"
+
 ### Rule 2: anyone who connects becomes a player
 (starting points) means (10)
 
@@ -38,8 +29,13 @@ when (join) from $player:
     $game.player_count += 1
     announce "\$player joined the game."
 
-when (say $message) from $player:
-    announce "@\($game.players.$player.name): \$message"
+when (my score) from $player:
+    return ($game.players.$player.points or 0)
+
+when (show scoreboard) from $player:
+    send to $player "Scores:"
+    for $p = $info in $game.players:
+        send to $player "\$p: \($info.points)"
 
 ### Rule 3: giving points
 {give $username $n point, give $n point to $username, give $username $n points, give $n points to $username} all mean:

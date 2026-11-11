@@ -21,6 +21,9 @@
 --                          what to do about that request to
 --                          (set the handler for $type to $handler), and let players use
 --                          (action $x).
+--   (handle $event)        Do what the handler for $event.request says, with
+--                          $event.player and the request's arguments. Rules can redefine
+--                          this to change how every request is handled.
 --                          (This and propose are syntax, which sandboxed code can't
 --                          define.)
 --
@@ -168,6 +171,8 @@ function Sandbox.new()
     --                 (when ... from $player) defined here
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
         origins={}, effects=SILENT}, Sandbox)
+    -- What to do about each type of request, which (when ... from $player) rules set
+    local handlers = {}
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={
@@ -185,6 +190,18 @@ function Sandbox.new()
                     error("A player's action needs a stub and a function.", 0)
                 end
                 self.player_actions[stub] = fn
+            end,
+            set_the_handler_for_1_to=function(type, handler) handlers[type] = handler end,
+            handle=function(event)
+                local request = event.request
+                local handler = type(request) == "table" and handlers[request.type]
+                if not handler then
+                    local kind = type(request) == "table" and tostring(request.type) or type(request)
+                    self.effects.message(event.player, "Nothing handles \"" .. kind .. "\" requests.")
+                    return
+                end
+                local args = type(request.args) == "table" and request.args or {}
+                return handler(event.player, table.unpack(args, 1, args.n or #args))
             end,
         },
         modules={kernel=kernel},
