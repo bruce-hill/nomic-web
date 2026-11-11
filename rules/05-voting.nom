@@ -52,7 +52,12 @@ when $player says (reject):
     and trigger an announcement.
 (announce new proposal) means:
     $prop = $CURRENT_PROPOSAL
-    announce "\($prop.author) proposed:\n    \($prop.code, with "\n" -> "\n    ")"
+    announce ("
+        \($prop.author) proposed:
+        ```nomsu
+        \($prop.code)
+        ```
+    ")
     tally "approve" vote from $prop.author
     if $CURRENT_PROPOSAL:
-        announce "Vote on the proposal using (approve) or (reject)"
+        announce "Vote on the proposal using `approve` or `reject`"

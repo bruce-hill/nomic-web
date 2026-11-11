@@ -312,15 +312,17 @@ function Sandbox:is_the_games(stub)
     return type(fn) == "function" and (self.origins[fn] ~= nil or is_the_games(fn))
 end
 
--- Whether what a player sent is code, rather than table talk. It's code if it's more
--- than one line, starts with "do:", or uses a variable (like $x, but not $5) or any of
+-- Whether what a player sent is code, rather than table talk. It's code if it has an
+-- indented line (like a block's), starts with "do:", or uses a variable (like $x, but not $5) or any of
 -- the game's actions (like (approve) or (print $text)), even if some of it doesn't parse,
 -- so that mistakes in code are only shown to the player who made them. (Blocks don't make
 -- it code, since smileys like ":P" are blocks, and neither do names like @alice, which
--- are in table talk like "thanks @alice".)
+-- are in table talk like "thanks @alice".) Table talk can show code in a fenced block,
+-- which starts with a line of ``` (or ```nomsu), so a line like that means it isn't code.
 function Sandbox:is_code(text)
     text = string.match(text, "^%s*(.-)%s*$")
-    if string.find(text, "\n") or string.match(text, "^do%s*:") then return true end
+    if string.find("\n" .. text, "\n%s*```") then return false end
+    if string.find(text, "\n[ \t]+%S") or string.match(text, "^do%s*:") then return true end
     local ok, tree = pcall(self.nomsu.environment._1_parsed, text)
     if not ok then return false end
     local function is_code(t)

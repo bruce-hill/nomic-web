@@ -234,6 +234,16 @@ game:submit("dave", 'thanks @alice', reply)
 game:submit("dave", '@alice', reply)
 expect(has(told, "alice: @dave: thanks @alice") and has(told, "alice: @dave: @alice"),
     "names with @ are table talk")
+told = {}
+game:submit("dave", 'can I do\n```nomsu\ncode blocks\n```\nnow?', reply)
+expect(has(told, "alice: @dave: can I do\n```nomsu\ncode blocks\n```\nnow?"), "code blocks are table talk")
+told, replies = {}, {}
+game:submit("dave", 'this is some prose\n\nand another paragraph', reply)
+expect(has(told, "alice: @dave: this is some prose\n\nand another paragraph"), "lines of prose are table talk")
+game:submit("dave", 'print "one"\nprint "two"', reply)
+expect(has(replies, "result: one\ntwo") and not has(told, 'print "one"'), "lines of code are code")
+game:submit("dave", 'here is a block:\n    of something', reply)
+expect(not has(told, "here is a block"), "indented lines are code")
 
 -- Players can see which actions exist, and which are the game's rather than Nomsu's
 local function action(pattern)
@@ -380,15 +390,15 @@ expect(has(announced, "alice shouts hey there!"), "table talk is handled like sa
 local chatting = new_game()
 for _, name in ipairs({"alice", "bob"}) do chatting:join(name, reply) end
 for _, text in ipairs({"nice proposal!", "hmm, maybe (or not)", 'she said "no"', "stop", "$5 is a lot", "ok.",
-        "lol :)", "give me 5 points :P", "note: brb"}) do
+        "lol :)", "give me 5 points :P", "note: brb", "zork\nzork"}) do
     told, replies, inputs = {}, {}, {}
     expect(not chatting:submit("alice", "  " .. text .. "\n", reply) and has(told, "bob: @alice: " .. text)
         and #replies == 0 and #inputs == 0, "(" .. text .. ") is table talk, which isn't shown back as input")
 end
--- What uses the game's actions, has a block, or is more than one line is code, even if
--- it doesn't parse, and its problems are only shown to the player
+-- What uses the game's actions, has a block or an indented line, or uses variables is
+-- code, even if it doesn't parse, and its problems are only shown to the player
 for _, code in ipairs({"approve", 'print "hi"', 'say "I have \\(my points) points"', "print (foo }",
-        "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork\nzork"}) do
+        "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork:\n    zork"}) do
     told, replies, inputs = {}, {}, {}
     chatting:submit("alice", code, reply)
     expect(not has(told, "@alice: " .. code) and inputs[1] == code, "(" .. code .. ") is code, which is shown back as input")
