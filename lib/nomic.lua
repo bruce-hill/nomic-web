@@ -28,6 +28,17 @@
 --                          for $type to $handler), and let players use
 --                          (...action...). Actions defined with (asks for) are
 --                          questions, which the list of actions marks as such.
+--   show panel $name to $viewer: ...
+--                          Define a panel, which every player who has joined sees, and
+--                          which shows what the body returns for them: nil hides it, or
+--                          it's a part, or a list of parts, each of which is one of
+--                          {.text = $text}, {.code = $code},
+--                          {.table = {.columns = {...}, .rows = {{...}, ...}}}, and
+--                          {.buttons = {{.label = $label, .run = $code}, ...}}, where
+--                          a button runs code as if the player typed it (or with .fill
+--                          instead of .run, puts it in their editor). Defining a panel
+--                          with the name of one replaces it, in its place.
+--   (remove panel $name)   Stop showing a panel.
 --   (handle $event)        Do what the handler for $event.request says, with
 --                          $event.player and the request's arguments. Rules can redefine
 --                          this to change how every request is handled.
@@ -64,6 +75,7 @@ local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_RECENT = 100        -- announcements shown to players when they connect
 local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request can send
+local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one player
 local CHAT = "say"            -- the type of request that table talk is sent as, like (say $message)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
@@ -95,6 +107,10 @@ local kernel = player_kernel .. [[
     SEND MESSAGE $recipient "\$message" $player $recipient
     if ($player != $recipient):
         SEND MESSAGE $player "\$message" $player $recipient
+(show panel $name to $viewer $body) compiles to:
+    return (Lua "PANEL(\($name as lua expr), \(\($viewer -> \$body) as lua))")
+(remove panel $name) means:
+    REMOVE PANEL $name
 {
     when $player says $pattern $body,
     when $player asks for $pattern $body,
@@ -193,6 +209,11 @@ local SILENT = {print=ignore, message=ignore, send=ignore, try=function()
     error("A copy of the game can't try enacting anything.", 0)
 end}
 
+-- What panels can do while they're worked out: nothing but look at the game
+local VIEWING = {print=ignore, message=ignore, send=ignore, try=function()
+    error("A panel can't try enacting anything.", 0)
+end}
+
 -- Running something from the game's history again gives the same results as the first time
 local function replaying(entry)
     local tries = 0
@@ -211,8 +232,12 @@ function Sandbox.new()
     -- player_actions: the actions that players can use, by stub, as the functions that
     --                 (when $player says ...) defined here
     -- questions: which of those (when $player asks for ...) defined, by stub
+    -- panels: what (show panel ...) defined, as a list of {name, fn}, in the order they
+    --         were first defined
+    -- viewers: who has joined, sorted, which this sandbox's history says (not who's online)
+    -- views: what each viewer sees, worked out after each entry (see Sandbox:view)
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
-        questions={}, origins={}, effects=SILENT}, Sandbox)
+        questions={}, origins={}, effects=SILENT, panels={}, viewers={}, views={}}, Sandbox)
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
     self.nomsu = nomsu.Runtime{
@@ -239,6 +264,31 @@ function Sandbox.new()
                 end
                 self.player_actions[stub] = fn
                 self.questions[stub] = asks or nil
+            end,
+            PANEL=function(name, fn)
+                if type(name) ~= "string" or type(fn) ~= "function" then
+                    error("A panel needs a name and a function.", 0)
+                end
+                for _, panel in ipairs(self.panels) do
+                    if panel.name == name then
+                        panel.fn = fn
+                        return
+                    end
+                end
+                self.panels[#self.panels + 1] = {name=name, fn=fn}
+            end,
+            REMOVE_PANEL=function(name)
+                for i, panel in ipairs(self.panels) do
+                    if panel.name == name then
+                        table.remove(self.panels, i)
+                        return
+                    end
+                end
+            end,
+            VIEW_PANEL=function()
+                local viewing = self.viewing
+                if not viewing then error("Panels can only be worked out by the game.", 0) end
+                return viewing.fn(viewing.viewer)
             end,
             set_the_handler_for_1_to=function(type, handler) handlers[type] = handler end,
             handle=function(event)
@@ -395,6 +445,7 @@ function Sandbox:actions()
 end
 
 function Sandbox:enact(code)
+    if self.viewing then error("A panel can't enact anything.", 0) end
     local ok, err = self.nomsu:run(code)
     if not ok then error(err, 0) end
     local number = #self.rules + 1
@@ -415,14 +466,70 @@ function Sandbox:run(code, effects)
     return a, b
 end
 
--- The rules handle a player's request. Returns whether they did, and their answer (a
--- plain copy of what (handle $event) returns, which a sealed runtime's run makes), or the
--- error.
+-- What one panel shows one player: {name, parts}, where parts is a list (empty if the
+-- panel is hidden), or {name, error} if working it out failed
+local PART_KINDS = {"text", "code", "table", "buttons"}
+local function is_part(value)
+    for _, kind in ipairs(PART_KINDS) do
+        if value[kind] ~= nil then return true end
+    end
+    return false
+end
+
+function Sandbox:view_panel(panel, viewer)
+    self.viewing = {fn=panel.fn, viewer=viewer}
+    local ok, result = self:run("return (VIEW PANEL)", VIEWING)
+    self.viewing = nil
+    if ok and result ~= nil and type(result) ~= "table" then
+        ok, result = false, "A panel can only show a part or a list of parts, not " .. type(result) .. "."
+    elseif ok and result ~= nil and not is_part(result) then
+        -- Anything else would be sent as a list of parts that isn't a list, which can't be shown
+        for key in pairs(result) do
+            if math.type(key) ~= "integer" or key < 1 or key > #result then
+                ok, result = false, "A panel can only show a part (with .text, .code, .table or .buttons) or a list of parts."
+                break
+            end
+        end
+    end
+    if ok then
+        local serialized_ok, serialized = pcall(store.serialize, result)
+        if not serialized_ok or #serialized > MAX_PANEL then
+            ok, result = false, "What this panel shows can't be sent: " .. (serialized_ok and "it's too big" or serialized)
+        end
+    end
+    if not ok then return {name=panel.name, error=(short(result))} end
+    if result == nil then return {name=panel.name, parts={}} end
+    return {name=panel.name, parts=is_part(result) and {result} or result}
+end
+
+-- Work out what every viewer sees. Panels run in the game's sandbox, and could change the
+-- game, so this is part of handling every entry, live and in replays (I7). Panels are
+-- copied first, in case one defines or removes panels.
+function Sandbox:view()
+    local panels = {table.unpack(self.panels)}
+    for _, viewer in ipairs(self.viewers) do
+        local view = {}
+        for _, panel in ipairs(panels) do view[#view + 1] = self:view_panel(panel, viewer) end
+        self.views[viewer] = view
+    end
+end
+
+-- The rules handle a player's request, and then panels are worked out for everyone who
+-- has joined (including the player, if that's what this was). Returns whether the rules
+-- handled it, and their answer (a plain copy of what (handle $event) returns, which a
+-- sealed runtime's run makes), or the error.
 function Sandbox:handle(entry, effects)
     local runtime = self.nomsu.environment.RUNTIME_ENV
     runtime.event = {player=entry.player, request=nomsu.plain_copy(entry.request)}
     local ok, result = self:run("return (handle $event)", effects)
     runtime.event = nil
+    local request = entry.request
+    if type(request) == "table" and request.type == "join the game" and not self.views[entry.player] then
+        self.views[entry.player] = {}
+        self.viewers[#self.viewers + 1] = entry.player
+        table.sort(self.viewers)
+    end
+    self:view()
     return ok, result
 end
 
@@ -508,13 +615,17 @@ end
 --         self.recent are the same, with a recipient as `to`, or nil if they're for everyone.
 --   record: fn(entry), called with each new entry, which must be saved to replay later
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
+--   panels_changed: fn(player, panels), optional, called with what a player sees (see
+--                   Game:panels) when it changes
 --   log: fn(text), optional, called with the whole of each error, to help debug it, and
 --        with what the game's sandbox prints
 function Game.new(opts)
     local self = setmetatable({}, Game)
     self.history, self.recent, self.joined = {}, {}, {}
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
-    self.log = opts.log or ignore
+    self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
+    -- What each player was last shown, serialized, to tell when it changes
+    self.shown = {}
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self.sandbox = Sandbox.new()
     for _, failed in ipairs(self.sandbox:replay(self.history)) do
@@ -567,6 +678,7 @@ function Game:answer(player, request)
         local output = printed:flush()
         if output ~= "" then self.log("the game printed, handling " .. player .. "'s request: " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
+        self:show_panels()
         if not run_ok then
             local kind = type(request) == "table" and tostring(request.type) or type(request)
             self.log("the game failed to handle " .. player .. "'s \"" .. kind .. "\" request: " .. describe(result))
@@ -589,6 +701,25 @@ function Game:handle(player, request, reply)
     local ok, problem, uncompiled = self:answer(player, request)
     if not ok then reply(problem, "error") end
     return uncompiled
+end
+
+-- Tell each player whose panels changed what they see now. Each panel was serialized
+-- when it was worked out, so the whole view can be too.
+function Game:show_panels()
+    for player, view in pairs(self.sandbox.views) do
+        local ok, text = pcall(store.serialize, view)
+        if ok and text ~= self.shown[player] then
+            self.shown[player] = text
+            self.panels_changed(player, view)
+        end
+    end
+end
+
+-- What a player sees: the panels, in order, as a list of {name, parts} (where parts is a
+-- list of tables like {text=...}, and is empty if the panel is hidden), or {name, error}
+-- if working out the panel failed
+function Game:panels(player)
+    return self.sandbox.views[player] or {}
 end
 
 -- The rules in force, as a list of code, in the order they took effect

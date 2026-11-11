@@ -64,3 +64,10 @@ $WINNER_ANNOUNCED = (no)
         announce "GAME OVER!"
         announce "The winner is @\(the winner)"
         $WINNER_ANNOUNCED = (yes)
+
+### Everyone can always see the scoreboard
+show panel "Scoreboard" to $viewer:
+    $rows = {}
+    for $p in ($PLAYERS sorted by $p -> -$POINTS.$p):
+        add {"@\$p", "\($POINTS.$p)"} to $rows
+    return {.table = {.columns = {"Player", "Points"}, .rows = $rows}}

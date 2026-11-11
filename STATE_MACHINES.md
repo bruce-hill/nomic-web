@@ -22,6 +22,7 @@ These are what the machines below exist to keep true.
 | I4 | A client shows each announcement once. | C2 |
 | I5 | `game.joined[p]` is true exactly when the history has a `join` request from `p`. | `Game:note` |
 | I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `Sandbox.for_player` |
+| I7 | Working out panels is part of handling each entry: after the rules handle it, every panel is worked out for every player who had joined by then (by the history, not who's online), in the same order, live, in replays and in forks. So a panel that changes the game changes it the same way every time. | `Sandbox:handle` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
@@ -36,9 +37,10 @@ of the player's budget is left can't change what the game does (I1).
 | start | request doesn't serialize, or is over `MAX_REQUEST` | **refused**: reply with an error. Nothing changes. |
 | start | request is plain data | **running** in the game's sandbox, with effects that collect messages for each recipient, collect what's printed (for the server's log), and call `Game:trial` for tries |
 | running | the rules finish, or fail (error or limit) | **handled**: the sandbox may have changed, either way |
-| handled | `Game:note` | **noted**: in `history`, `recent` and `joined` |
+| handled | `Sandbox:view`, with `VIEWING` effects (I7) | **viewed**: `views` has what each player who has joined sees. Each panel runs on its own, and one that fails (or tries to enact) shows its problem. |
+| viewed | `Game:note` | **noted**: in `history`, `recent` and `joined` |
 | noted | `record` (H1) | **recorded** |
-| recorded | | tell each recipient what was sent to them, log what was printed, send the rules if there are more of them |
+| recorded | | tell each recipient what was sent to them, log what was printed, send the rules if there are more of them, and send each player their panels if they changed (`Game:show_panels`) |
 | | the rules failed | **failed**: returns the problem. In a submission, the action that sent the request raises it, which stops the player's code unless it catches it. |
 | | the answer (what `(handle $event)` returned, as a plain copy) is over `MAX_ANSWER` | **failed**: returns that problem |
 | | otherwise | **answered**: returns the answer, which the action returns to the player's code |
@@ -48,8 +50,9 @@ has changed, but the history doesn't say why.
 
 ## G2: A sandbox (`Sandbox`, lib/nomic.lua)
 
-Fields that change: `effects`, `tries`, `rules`, `nomsu.limits`, and `RUNTIME_ENV.event`
-(set only while it handles an event).
+Fields that change: `effects`, `tries`, `rules`, `nomsu.limits`, `RUNTIME_ENV.event`
+(set only while it handles an event), `panels`, `viewers`, `views`, and `viewing` (set
+only while a panel is worked out, when `enact` fails).
 
 | Kind | Made by | Limits | Effects |
 |---|---|---|---|
@@ -66,7 +69,9 @@ Fields that change: `effects`, `tries`, `rules`, `nomsu.limits`, and `RUNTIME_EN
 | running | `try enacting`, after `MAX_TRIES` | the run fails |
 | running | finishes or fails | **ready**. `effects` still points to the last run's effects, which nothing calls between runs. |
 
-A fork's `SILENT.try` raises an error, so trying something in a try can't recurse.
+A fork's `SILENT.try` raises an error, so trying something in a try can't recurse. While
+panels are worked out (in any kind of sandbox but a player's), the effects are `VIEWING`:
+messages and prints go nowhere, and trying or enacting anything fails.
 
 ## G3: Tries (`Game:trial`, recorded in `entry.recorded`)
 
@@ -85,6 +90,15 @@ make the same tries. They do if I1 holds before the entry.
 A list of `{seq, time, to, text, from, private}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `from` is the player who said it, for chat, or nil for a message from the game (older games have only those), and `private` is the player that chat was just to (`to`, or who `to` said it to). `time` is when its entry happened (nil in older games). `seq` is the position of the
 entry in `game.history`, so it goes up by at least 1 each time, and is the same after a
 restart (it's rebuilt by replaying). The same seq comes with the live announcement.
+
+## G5: What each player sees (`views`, `Game.shown`)
+
+`sandbox.views[player]` is a list of `{name, parts}` (empty parts: the panel is hidden) or
+`{name, error}`, for each player who has joined, worked out after every entry (I7). Each
+panel's result is checked like an answer (serializable, at most `MAX_PANEL`). `Game.shown`
+is what each player was last sent, serialized; it starts empty, so after a restart each
+player is sent their panels after the next entry, and a player who connects gets
+`Game:panels` straight away.
 
 ## H1: The history file (`History`, lib/history.lua)
 
@@ -126,6 +140,14 @@ the old WebSocket is still closing.
 | sending | sent | waiting, or sending the next one |
 | sending | failed or timed out | shuts down the socket if it's open, which ends S1's read: **done** |
 | waiting | `conn.closed` and nothing is queued | **done** |
+
+## C3: Panels in the browser (`showPanels`, public/index.html)
+
+Panels are the Game tab of the sidebar, beside the Rules tab (actions and rules) and How to play; which
+tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
+replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can be closed, which is remembered by its name. A button
+with `run` sends its code like the Run button (`send`); one with `fill` puts it in the
+editor. Buttons are disabled while offline.
 
 ## C1: The browser's connection (public/index.html)
 
@@ -217,6 +239,10 @@ like submissions.
   **playing** until TCP gives up or the writer times out sending to it. Meanwhile the
   player gets "already taken". Fixing it needs pings, and a read timeout that doesn't
   count the pongs that lua-http swallows.
+- **Panels cost something for every entry, in every replay.** Each entry works out every
+  panel for every player who has joined, and each try's fork does it again for the whole
+  history. That's players × panels small runs per entry (about 50µs each for the starting
+  rules), so it's fine for a table of players, but a slow panel slows everything.
 - **A connection's message queue (`conn.out`) has no limit.** A client that reads just
   fast enough to avoid `send_timeout` lets it grow.
 - **Closing and writing at the same time.** When S1 starts **leaving**, `ws:close()` can

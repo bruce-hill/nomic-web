@@ -26,6 +26,36 @@
   #users b { color: var(--text); font-weight: 500; }
   main { flex: 1; display: flex; min-height: 0; }
   #toggle-rules { padding: 3px 12px; }
+  /* The sidebar has two tabs: the game (panels) and its rules */
+  #tabs { position: sticky; top: -12px; z-index: 1; display: flex; gap: 4px; margin: -12px -16px 12px;
+          padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border); }
+  #tabs button { padding: 3px 12px; font-size: 12px; background: none; color: var(--muted); }
+  #tabs button.chosen { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+  /* Panels that the rules define, which show the game's state (see showPanels) */
+  #panels { display: flex; flex-direction: column; gap: 10px; }
+  #panels > p { margin: 0; }
+  /* How to play, which is about the game's syntax and how it works, not its current rules */
+  #guide h3 { font-size: 13px; margin: 16px 0 4px; }
+  #guide h3:first-child { margin-top: 0; }
+  #rules #guide p, #rules #guide li { color: var(--text); font-size: 13px; margin: 4px 0; }
+  #guide ul { margin: 4px 0; padding-left: 18px; }
+  #guide code, #guide kbd { font: 12px var(--mono); background: var(--bg); border: 1px solid var(--border);
+                            border-radius: 4px; padding: 0 4px; }
+  #guide pre { margin: 6px 0; }
+  .panel { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
+  .panel summary { padding: 7px 10px; font-weight: 600; font-size: 13px; cursor: pointer; }
+  .panel-body { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
+  .panel pre.code { margin: 0; padding: 6px 8px; font: 12px/1.45 var(--mono); tab-size: 4; white-space: pre-wrap;
+                    word-break: break-word; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+  .panel table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .panel th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px;
+              border-bottom: 1px solid var(--border); padding: 2px 6px 4px 0; }
+  .panel td { padding: 3px 6px 3px 0; vertical-align: top; }
+  .panel tr.me td { color: var(--announce); }
+  .panel .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+  .panel .buttons button { padding: 5px 12px; font-size: 12px; }
+  .panel .buttons button.fill { background: var(--panel); color: var(--text); border: 1px solid var(--border); }
+  .panel .problem { color: var(--error); font: 12px/1.45 var(--mono); white-space: pre-wrap; }
   #rules { width: 440px; flex: none; overflow-y: auto; padding: 12px 16px; background: var(--panel);
            border-left: 1px solid var(--border); }
   #rules h2 { font-size: 14px; margin: 0; }
@@ -158,11 +188,47 @@
   <h1>Nomic</h1>
   <span id="status" class="offline">offline</span>
   <span id="users"></span>
-  <button id="toggle-rules" type="button">Rules</button>
+  <button id="toggle-rules" type="button">Sidebar</button>
 </header>
 <main>
   <div id="log" aria-live="polite"><div id="feed"></div></div>
   <aside id="rules">
+    <div id="tabs">
+      <button type="button" data-tab="panels" class="chosen">Game</button>
+      <button type="button" data-tab="reference">Rules</button>
+      <button type="button" data-tab="guide">How to play</button>
+    </div>
+    <div id="guide" class="hidden">
+      <h3>The game</h3>
+      <p>Changing the rules is the game. The rules are Nomsu code (Rules tab), and the Game tab shows what they choose to show.</p>
+
+      <h3>Talking and running code</h3>
+      <ul>
+        <li>Plain text is said to everyone: <code>*bold*</code>, <code>/italic/</code>, <code>`code`</code>, <code>@name</code>, <code>:emoji:</code></li>
+        <li>Code runs in your own sandbox and only you see its output. It can affect the game only through the actions in the Rules tab.</li>
+        <li><kbd>Enter</kbd> runs, <kbd>Shift+Enter</kbd> new line, <kbd>Tab</kbd> completes, <kbd>Ctrl+↑/↓</kbd> history</li>
+      </ul>
+
+      <h3>Nomsu</h3>
+      <pre class="nomsu">### A comment
+$x = 5
+print "x is \$x, twice is \($x * 2)"
+$names = {"alice", "bob"}
+$scores = {.alice = 3, .bob = 7}
+for $name in $names:
+    if ($scores.$name > 5):
+        print "@\$name is ahead"</pre>
+
+      <h3>Changing the rules</h3>
+      <pre class="nomsu">propose:
+    (twice $text) means "\$text \$text"
+    when $player says (wave at $someone):
+        send to $someone "@\$player waves at you"</pre>
+      <p>If accepted, it runs in the game and becomes a rule. Rules can also use
+        <code>when $player asks for (...)</code> and <code>show panel "Name" to $viewer: ...</code>.</p>
+    </div>
+    <div id="panels"><p>The rules don't show anything here yet.</p></div>
+    <div id="reference" class="hidden">
     <h2 id="actions-heading">Actions</h2>
     <p id="actions-note">What you can do, which changes as the rules do. Tab completes these as you type.</p>
     <div id="action-list" class="action-list"></div>
@@ -173,6 +239,7 @@
     <h2>Current rules</h2>
     <p>Rules run in order, so later rules replace anything they redefine.</p>
     <div id="rule-list"></div>
+    </div>
   </aside>
 </main>
 <div id="completions" class="hidden"></div>
@@ -578,8 +645,103 @@ function showRules(rules) {
     pre.innerHTML = highlightNomsu(rule);
     return pre;
   }));
-  if (grew) $("rules").scrollTop = $("rules").scrollHeight;
+  if (grew && tab === "reference") $("rules").scrollTop = $("rules").scrollHeight;
 }
+
+// Panels that the rules define, which the server sends as a list of {name, parts} (parts is
+// empty when the panel is hidden) or {name, error}. A part is one of {text}, {code},
+// {table: {columns, rows}} and {buttons: [{label, run} or {label, fill}]}: a button runs
+// its code as if you'd typed it, or puts it in the editor. Which panels you've closed is
+// remembered by name.
+let closedPanels = new Set();
+try { closedPanels = new Set(JSON.parse(localStorage.getItem("nomic-closed-panels") || "[]")); } catch {}
+const isText = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+
+function panelPart(part) {
+  if (!part || typeof part !== "object") return element("div", "problem", "This part isn't a table.");
+  if (isText(part.text)) {
+    const div = element("div", "text");
+    div.append(formatMessage(String(part.text)));
+    return div;
+  }
+  if (isText(part.code)) {
+    const pre = element("pre", "code");
+    pre.innerHTML = highlightNomsu(String(part.code));
+    return pre;
+  }
+  if (part.table && typeof part.table === "object") {
+    const table = element("table"), cell = (tag, value) => {
+      const td = element(tag);
+      if (isText(value)) td.append(...formatInline(String(value)));
+      return td;
+    };
+    const columns = Array.isArray(part.table.columns) ? part.table.columns : [];
+    if (columns.length) {
+      const tr = element("tr");
+      tr.append(...columns.map((c) => cell("th", c)));
+      table.append(tr);
+    }
+    for (const row of Array.isArray(part.table.rows) ? part.table.rows : []) {
+      const tr = element("tr"), cells = Array.isArray(row) ? row : [row];
+      tr.append(...cells.map((c) => cell("td", c)));
+      if (cells.some((c) => isText(c) && mentionsMe(String(c)))) tr.className = "me";
+      table.append(tr);
+    }
+    return table;
+  }
+  if (Array.isArray(part.buttons)) {
+    const div = element("div", "buttons");
+    for (const b of part.buttons) {
+      if (!b || typeof b !== "object" || !(isText(b.run) || isText(b.fill))) continue;
+      const runs = isText(b.run), text = String(runs ? b.run : b.fill);
+      const button = element("button", runs ? "run" : "fill", isText(b.label) ? String(b.label) : text);
+      button.type = "button";
+      button.disabled = runBtn.disabled;
+      button.title = text;
+      button.addEventListener("click", () => runs ? send(text) : editAgain(text));
+      div.append(button);
+    }
+    return div;
+  }
+  return element("div", "problem", "This panel has a part it can't show.");
+}
+
+function showPanels(panels) {
+  const box = $("panels");
+  const shown = (panels || []).filter((p) => p && (p.error !== undefined || (Array.isArray(p.parts) && p.parts.length)));
+  if (!shown.length) return box.replaceChildren(element("p", null, "The rules don't show anything here yet."));
+  box.replaceChildren(...shown.map((panel) => {
+    const name = String(panel.name), details = element("details", "panel"), body = element("div", "panel-body");
+    details.open = !closedPanels.has(name);
+    details.append(element("summary", null, name), body);
+    details.addEventListener("toggle", () => {
+      // Opening a new panel fires this too, which changes nothing
+      if (details.open !== closedPanels.has(name)) return;
+      details.open ? closedPanels.delete(name) : closedPanels.add(name);
+      try { localStorage.setItem("nomic-closed-panels", JSON.stringify([...closedPanels])); } catch {}
+    });
+    if (panel.error !== undefined) body.append(element("div", "problem", String(panel.error)));
+    else body.append(...panel.parts.map(panelPart));
+    return details;
+  }));
+}
+
+// Which tab of the sidebar is showing: "panels", "reference" (the actions and rules) or "guide"
+let tab = "panels";
+function showTab(name) {
+  tab = name;
+  $("panels").classList.toggle("hidden", name !== "panels");
+  $("reference").classList.toggle("hidden", name !== "reference");
+  $("guide").classList.toggle("hidden", name !== "guide");
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("chosen", b.dataset.tab === name));
+  try { localStorage.setItem("nomic-tab", name); } catch {}
+}
+document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+try {
+  const saved = localStorage.getItem("nomic-tab");
+  if (saved === "reference" || saved === "guide") showTab(saved);
+} catch {}
+document.querySelectorAll("#guide pre.nomsu").forEach((pre) => pre.innerHTML = highlightNomsu(pre.textContent));
 
 if (window.innerWidth <= 900) $("rules").classList.add("hidden");
 $("toggle-rules").addEventListener("click", () => $("rules").classList.toggle("hidden"));
@@ -588,6 +750,7 @@ function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
   $("status").textContent = text;
   runBtn.disabled = !online;
+  document.querySelectorAll("#panels button").forEach((b) => b.disabled = !online);
 }
 
 function connect(name) {
@@ -604,7 +767,7 @@ function connect(name) {
       localStorage.setItem("lua-world-name", myName);
       $("login").classList.add("hidden");
       setStatus(true, myName);
-      addSystem(`Connected as ${myName}. Type help for how to play.`);
+      addSystem(`Connected as ${myName}. See "How to play" in the sidebar for how this works.`);
       code.focus();
     } else if (msg.type === "rejected") {
       $("login-err").textContent = msg.text;
@@ -621,6 +784,8 @@ function connect(name) {
       });
     } else if (msg.type === "rules") {
       showRules(msg.rules);
+    } else if (msg.type === "panels") {
+      showPanels(msg.panels);
     } else if (msg.type === "actions") {
       setActions(msg.actions, msg.rule_actions || []);
     } else if (msg.type === "uncompiled") {
@@ -771,6 +936,7 @@ function showRule(number) {
   const pre = $(`rule-${number}`);
   if (!pre) return;
   $("rules").classList.remove("hidden");
+  showTab("reference");
   pre.scrollIntoView({block: "nearest", behavior: "smooth"});
   pre.classList.add("flash");
   setTimeout(() => pre.classList.remove("flash"), 1500);
@@ -1017,14 +1183,19 @@ function showActions(list, at, chosen = -1) {
   }
 }
 
-function submit() {
-  const text = code.value.trimEnd();
-  if (!text.trim() || !socket || socket.readyState !== WebSocket.OPEN) return;
+// Sends code (or table talk) to run, from the editor or a panel's button, and returns whether it was sent
+function send(text) {
+  if (!text.trim() || !socket || socket.readyState !== WebSocket.OPEN) return false;
   // The server shows code back as "input" when it runs it, but not table talk, which is announced
   socket.send(text);
   log.scrollTop = log.scrollHeight;
   if (history[history.length - 1] !== text) history.push(text);
   historyPos = history.length;
+  return true;
+}
+
+function submit() {
+  if (!send(code.value.trimEnd())) return;
   code.value = "";
   renderCode();
   updateHint();

@@ -508,6 +508,88 @@ end
 expect(table.concat(recent, " ") == "2=@alice: hello 4=@bob: hi",
     "recent announcements keep their numbers (got " .. table.concat(recent, " ") .. ")")
 
+-- Panels: what each player sees, which the rules define
+local seen, changes = {}, {}
+local function panel_game(entries)
+    return Game.new({
+        entries=entries,
+        tell=function() end,
+        record=function() end,
+        rules_changed=function() end,
+        panels_changed=function(player, panels)
+            seen[player] = panels
+            changes[#changes + 1] = player
+        end,
+    })
+end
+local function panel(player, name)
+    for _, p in ipairs(seen[player] or {}) do
+        if p.name == name then return p end
+    end
+end
+local function part(player, name, kind)
+    local p = panel(player, name)
+    for _, found in ipairs(p and p.parts or {}) do
+        if found[kind] ~= nil then return found[kind] end
+    end
+end
+local function names(player)
+    local list = {}
+    for _, p in ipairs(seen[player] or {}) do list[#list + 1] = p.name end
+    return table.concat(list, ", ")
+end
+local shown = panel_game()
+for _, name in ipairs({"alice", "bob", "carol"}) do shown:join(name, reply) end
+local rows = part("carol", "Scoreboard", "table").rows
+expect(#rows == 3 and rows[1][1] == "@alice" and rows[1][2] == "10", "everyone who joins sees the scoreboard")
+expect(names("alice") == "Scoreboard, Current proposal", "panels are shown in the order they're defined")
+expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob), "a player who connects gets what they see")
+
+changes = {}
+shown:submit("alice", 'print "hi"', reply)
+expect(#changes == 0, "players are only told what they see when it changes")
+
+shown:submit("alice", "propose:\n    give 5 points to @bob", reply)
+expect(part("bob", "Current proposal", "code") == "give 5 points to @bob", "everyone sees the current proposal")
+local buttons = part("bob", "Current proposal", "buttons")
+expect(buttons and buttons[1].run == "approve" and buttons[2].run == "reject", "players who haven't voted can vote with buttons")
+expect(part("alice", "Current proposal", "buttons") == nil, "players who have voted don't get buttons")
+shown:submit("bob", "approve", reply)
+expect(part("bob", "Current proposal", "code") == nil, "the proposal isn't shown once it's decided")
+expect(part("carol", "Scoreboard", "table").rows[1][1] == "@bob", "the scoreboard changes with the game")
+
+-- Rules can replace, add and remove panels, and a panel that fails shows its problem
+local function enact_shown(code)
+    shown:submit("alice", "propose:\n" .. code, reply)
+    shown:submit("bob", "approve", reply)
+end
+enact_shown([[
+    show panel "Scoreboard" to $viewer:
+        return {.text = "You have \($POINTS.$viewer) points"}
+    show panel "Broken" to $viewer:
+        fail "oops"
+    show panel "Clock" to $viewer:
+        $SEEN.$viewer += 1
+        return {.text = "Seen \($SEEN.$viewer) times"}
+    show panel "Sneaky" to $viewer:
+        enact "$SNUCK = 1"
+    $SEEN = ({} with default 0)]])
+expect(part("carol", "Scoreboard", "text") == "You have 10 points", "a panel can be redefined")
+expect(names("carol") == "Scoreboard, Current proposal, Broken, Clock, Sneaky",
+    "a redefined panel stays in its place (got " .. names("carol") .. ")")
+expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
+expect(string.find(panel("carol", "Sneaky").error or "", "can't enact", 1, true), "panels can't enact anything")
+expect(inspect(shown, "print $SNUCK") == "nil", "what panels try to enact doesn't happen")
+local live_seen = inspect(shown, "print $SEEN.carol")
+local replayed_seen = inspect(panel_game(shown.history), "print $SEEN.carol")
+expect(live_seen ~= "0" and replayed_seen == live_seen,
+    "panels that change the game change it the same way in replays (live " .. live_seen
+    .. ", replayed " .. replayed_seen .. ")")
+enact_shown([[
+    remove panel "Broken"
+    remove panel "Sneaky"]])
+expect(names("carol") == "Scoreboard, Current proposal, Clock", "panels can be removed")
+
 if failures > 0 then
     print(failures .. " nomic test(s) failed")
     os.exit(1)
