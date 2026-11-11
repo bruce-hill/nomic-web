@@ -641,6 +641,9 @@ function actionBeforeCursor() {
     else if (")}]".includes(c)) { tokens = stack.pop() || []; tokens.push(null); i++; }
     else if (";:,".includes(c)) { tokens = []; i++; }
     else if (c === "$") { tokens.push(null); i += 1 + match(NOMSU_WORD, i + 1); }
+    // A name like @alice is an argument, and so is @(...), whose parens are one
+    else if (c === "@" && (n = match(MENTION, i))) { tokens.push(null); i += n; }
+    else if (c === "@" && line[i + 1] === "(") i++;
     // An index, like the ".players" in "$game.players", is part of the argument before it
     else if (c === ".") i += 1 + (tokens[tokens.length - 1] === null ? match(NOMSU_WORD, i + 1) : 0);
     else if (/[0-9]/.test(c) && (n = match(NOMSU_NUM, i))) { tokens.push(null); i += n; }
