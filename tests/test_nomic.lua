@@ -16,7 +16,12 @@ local function new_game(entries)
         rules_changed=function(rules) rule_updates[#rule_updates + 1] = #rules end,
     })
 end
-local function reply(text, kind) replies[#replies + 1] = kind .. ": " .. text end
+-- What's shown back to players as their input, which isn't a reply to it
+local inputs = {}
+local function reply(text, kind)
+    if kind == "input" then inputs[#inputs + 1] = text
+    else replies[#replies + 1] = kind .. ": " .. text end
+end
 
 local game = new_game()
 local failures = 0
@@ -57,12 +62,12 @@ expect(not has(announced, "alice has 5"), "sandbox output isn't announced")
 replies = {}
 game:submit("alice", [[print $game]], reply)
 expect(has(replies, "result: nil"), "players can't see the game's state")
-game:submit("alice", [[$POINTS = {.alice = 99}]], reply)
+game:submit("alice", [[do: $POINTS = {.alice = 99}]], reply)
 expect(inspect(game, "print $POINTS.alice") == "10", "players can't change the game's state")
 for _, code in ipairs({'give 5 points to "alice"', 'announce "hi"', 'enact "do nothing"',
         'send {.type = "join the game", .args = {}}', 'send to "bob" "hi"', 'try enacting "do nothing"'}) do
     replies = {}
-    game:submit("alice", code, reply)
+    game:submit("alice", "do: " .. code, reply)
     expect(has(replies, "is not defined"), "players can't use (" .. code .. ")")
 end
 expect(inspect(game, "print $POINTS.alice") == "10", "players can't use the game's other actions")
@@ -181,7 +186,7 @@ told, replies = {}, {}
 expect(game:submit("bob", 'propose:\n    stop', reply), "proposals that don't compile are reported")
 expect(has(told, "bob: Your proposal was rejected, since it has a problem: Couldn't compile this code: break outside loop"),
     "proposals that don't compile say why")
-expect(game:submit("bob", 'stop', reply), "code that doesn't compile is reported")
+expect(game:submit("bob", 'do: stop', reply), "code that doesn't compile is reported")
 expect(has(replies, "error: Couldn't compile this code: break outside loop"), "code that doesn't compile says why")
 expect(game:submit("bob", 'print (foo }', reply), "code that doesn't parse is reported")
 expect(#game:rules() == rule_count + 1, "proposals that don't compile don't join the rules")
@@ -344,6 +349,34 @@ propose:
 announced = {}
 talking:submit("alice", 'say "hey"', reply)
 expect(has(announced, "alice shouts hey!"), "proposals can redefine say")
+announced = {}
+talking:submit("alice", "hey there", reply)
+expect(has(announced, "alice shouts hey there!"), "table talk is handled like say")
+
+-- What isn't code is table talk, which is said to everyone, even if it doesn't parse
+local chatting = new_game()
+for _, name in ipairs({"alice", "bob"}) do chatting:join(name, reply) end
+for _, text in ipairs({"nice proposal!", "hmm, maybe (or not)", 'she said "no"', "stop", "$5 is a lot", "ok.",
+        "lol :)", "give me 5 points :P", "note: brb"}) do
+    told, replies, inputs = {}, {}, {}
+    expect(not chatting:submit("alice", "  " .. text .. "\n", reply) and has(told, "bob: @alice: " .. text)
+        and #replies == 0 and #inputs == 0, "(" .. text .. ") is table talk, which isn't shown back as input")
+end
+-- What uses the game's actions, has a block, or is more than one line is code, even if
+-- it doesn't parse, and its problems are only shown to the player
+for _, code in ipairs({"approve", 'print "hi"', 'say "I have \\(my points) points"', "print (foo }",
+        "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork\nzork"}) do
+    told, replies, inputs = {}, {}, {}
+    chatting:submit("alice", code, reply)
+    expect(not has(told, "@alice: " .. code) and inputs[1] == code, "(" .. code .. ") is code, which is shown back as input")
+end
+expect(has(told, "alice: ") == false and has(replies, "error: "), "problems with code are only shown to the player")
+-- Code that doesn't parse is still code, so it comes back to be fixed
+for _, code in ipairs({"$x = [1, 2", "do: (", "print (foo }", "if (yes):\n    print (foo }"}) do
+    told, replies, inputs = {}, {}, {}
+    expect(chatting:submit("alice", code, reply) and has(replies, "error: Couldn't parse")
+        and not has(told, "@alice: "), "(" .. code .. ") doesn't parse, and comes back to be fixed")
+end
 
 -- A proposal is tried in a copy of the game, which can print
 local trying = new_game()
@@ -407,7 +440,7 @@ local numbered = Game.new({
 })
 numbered:join("alice", reply)
 numbered:submit("alice", 'say "hello"', reply)
-numbered:submit("alice", "do nothing", reply)
+numbered:submit("alice", 'print "quietly"', reply)
 numbered:join("bob", reply)
 numbered:submit("bob", 'say "hi"', reply)
 expect(table.concat(seqs, " ") == "2 4", "announcements are numbered by history entry (got "

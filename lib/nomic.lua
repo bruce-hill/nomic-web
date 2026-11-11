@@ -35,7 +35,9 @@
 -- (when $player says ...) rules define, which send requests. The game handles each
 -- request with (handle $event) when it's sent, and the action returns what that returns
 -- (as plain data), like a score. That is the only way to affect the game, or to learn
--- about it (other than its rules, which are public).
+-- about it (other than its rules, which are public). What a player sends that isn't code
+-- (see Sandbox:is_code), like "nice proposal!", is table talk, which the game handles as
+-- a request to (say $message).
 --
 -- Replaying history has to give the same results every time, so everything that gets
 -- replayed runs with limits that don't depend on how fast the server is.
@@ -57,6 +59,7 @@ local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_RECENT = 100        -- announcements shown to players when they connect
 local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request can send
+local CHAT = "say"            -- the type of request that table talk is sent as, like (say $message)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 
@@ -291,6 +294,36 @@ end
 local function is_the_games(fn)
     local source = debug.getinfo(fn, "S").source
     return string.sub(source, 1, 1) == "@" and string.sub(source, 2, #NOMSU_DIRECTORY + 1) ~= NOMSU_DIRECTORY
+end
+
+-- Whether an action is the game's, in this sandbox: one of the game's actions that
+-- players can use, or one that the kernel or the rules define, rather than part of Nomsu
+function Sandbox:is_the_games(stub)
+    local env = self.nomsu.environment
+    local fn = rawget(env.COMPILE_RULES, stub) or rawget(env.RUNTIME_ENV, Text.as_lua_id(stub))
+    return type(fn) == "function" and (self.origins[fn] ~= nil or is_the_games(fn))
+end
+
+-- Whether what a player sent is code, rather than table talk. It's code if it's more
+-- than one line, starts with "do:", or uses a variable (like $x, but not $5) or any of
+-- the game's actions (like (approve) or (print $text)), even if some of it doesn't parse,
+-- so that mistakes in code are only shown to the player who made them. (Blocks don't make
+-- it code, since smileys like ":P" are blocks.)
+function Sandbox:is_code(text)
+    text = string.match(text, "^%s*(.-)%s*$")
+    if string.find(text, "\n") or string.match(text, "^do%s*:") then return true end
+    local ok, tree = pcall(self.nomsu.environment._1_parsed, text)
+    if not ok then return false end
+    local function is_code(t)
+        if type(t) ~= "table" then return false end
+        if t.type == "Var" and (type(t[1]) ~= "string" or string.match(t[1], "^[%a_]")) then return true end
+        if t.type == "Action" and self:is_the_games(t:get_stub()) then return true end
+        for _, child in ipairs(t) do
+            if is_code(child) then return true end
+        end
+        return false
+    end
+    return is_code(tree)
 end
 
 -- The number of the rule that defines a function, if one does. Nomsu keeps the code that
@@ -531,10 +564,18 @@ end
 -- request that the code sends when it's sent, and the code gets the answer, or fails
 -- with the problem. Returns whether the code, or code that the game tried enacting for
 -- it (like a proposal), couldn't be compiled, so the player can fix it.
+-- If what they submit isn't code (see Sandbox:is_code), it's table talk, which the game
+-- handles like (say $message), so players don't have to quote what they say. Code is
+-- shown back to them first, with reply(code, "input").
 function Game:submit(player, code, reply)
+    local sandbox = Sandbox.for_player(self.sandbox)
+    if not sandbox:is_code(code) then
+        return self:handle(player, {type=CHAT, args={n=1, string.match(code, "^%s*(.-)%s*$")}}, reply)
+    end
+    reply(code, "input")
     local buf = Buffer.new()
     local requests, uncompiled = 0, false
-    local ok, err = Sandbox.for_player(self.sandbox):run(code, {
+    local ok, err = sandbox:run(code, {
         print=function(text) buf:write(text) end,
         send=function(request)
             if requests >= MAX_REQUESTS then error("That's too many requests at once.", 0) end

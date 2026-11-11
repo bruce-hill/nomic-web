@@ -138,7 +138,7 @@
 <form id="editor">
   <div id="code-wrap">
     <pre id="code-hl" aria-hidden="true"></pre>
-    <textarea id="code" spellcheck="false" autocomplete="off" placeholder="say &quot;hello&quot;   — Ctrl+Enter to run"></textarea>
+    <textarea id="code" spellcheck="false" autocomplete="off" placeholder="Say something, or run code like (approve)   — Shift+Enter for a new line"></textarea>
   </div>
   <button id="run" type="submit" disabled>Run</button>
 </form>
@@ -644,10 +644,10 @@ function showActions(list, at, chosen = -1) {
 }
 
 function submit() {
-  const text = code.value;
+  const text = code.value.trimEnd();
   if (!text.trim() || !socket || socket.readyState !== WebSocket.OPEN) return;
+  // The server shows code back as "input" when it runs it, but not table talk, which is announced
   socket.send(text);
-  addLine(text, "input");
   log.scrollTop = log.scrollHeight;
   if (history[history.length - 1] !== text) history.push(text);
   historyPos = history.length;
@@ -692,6 +692,15 @@ function typeText(text) {
 // Whether a line opens a block, parens, table, or text, so the lines after it are indented further
 const opensBlock = (line) => !line.trimStart().startsWith("###") && /(?:[:({]|\(")$/.test(line.trimEnd());
 
+// Whether a line leaves parens, brackets, or braces open, not counting ones in text or comments
+function leavesOpen(line) {
+  let depth = 0;
+  for (const part of line.replace(/###.*/, "").split(/"(?:[^"\\]|\\.)*"/)) {
+    for (const c of part) depth += "({[".includes(c) ? 1 : ")}]".includes(c) ? -1 : 0;
+  }
+  return depth > 0;
+}
+
 // Re-indent multi-line pastes to sit at the indentation of the line being pasted into
 code.addEventListener("paste", (e) => {
   const text = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
@@ -726,14 +735,33 @@ code.addEventListener("keydown", (e) => {
     historyPos = Math.max(0, Math.min(history.length, historyPos + (e.key === "ArrowUp" ? -1 : 1)));
     code.value = historyPos === history.length ? draft : history[historyPos];
     renderCode();
-  } else if ((e.key === "Enter" || e.key === ".") && !mod && !e.shiftKey && !e.altKey && !e.isComposing) {
+  } else if (e.key === "Enter" && !mod && !e.altKey && !e.isComposing) {
+    // Enter sends what's typed, unless it's clearly unfinished: a line that opens a block or
+    // leaves parens open gets a new, further indented line, an indented line gets another
+    // one like it, and a blank indented line is dedented. So pressing Enter on a blank line
+    // sends it. Shift+Enter always starts a new line.
+    e.preventDefault();
+    const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
+    let lineEnd = code.value.indexOf("\n", start);
+    if (lineEnd < 0) lineEnd = code.value.length;
+    const before = code.value.slice(lineStart, start), line = code.value.slice(lineStart, lineEnd);
+    const indent = line.match(/^ */)[0], opens = opensBlock(before) || leavesOpen(before);
+    if (e.shiftKey || opens || (indent && line.trim())) {
+      typeText("\n" + indent + (opens ? "    " : ""));
+    } else if (indent) {
+      code.setSelectionRange(lineStart, lineEnd);
+      if (!document.execCommand("delete")) {
+        code.setRangeText("", lineStart, lineEnd, "end");
+        renderCode();
+      }
+      updateHint();
+    } else {
+      submit();
+    }
+  } else if (e.key === "." && !mod && !e.shiftKey && !e.altKey && !e.isComposing) {
     const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
     const before = code.value.slice(lineStart, start);
-    if (e.key === "Enter") {
-      // Keep the indentation, and indent further after a line that opens a block, parens, table, or text
-      e.preventDefault();
-      typeText("\n" + before.match(/^ */)[0] + (opensBlock(before) ? "    " : ""));
-    } else if (start === code.selectionEnd && /^ {4,}\.$/.test(before)) {
+    if (start === code.selectionEnd && /^ {4,}\.$/.test(before)) {
       // A line starting with ".." (like "..else:") goes back to the indentation of the line it continues
       e.preventDefault();
       code.setSelectionRange(lineStart, start);
