@@ -72,6 +72,14 @@ local player_kernel = [[
     $statements = ($code if ($code.type == "Block") else {$code})
     $text = (("\($ as nomsu)" for $ in $statements) joined with "\n")
     return (Lua "submit_proposal(\($text, as lua))")
+(@ $name) compiles to:
+    unless (($name.type == "Action") and ((#$name) == 1) and ($name.1 is text)):
+        at $name fail ("
+            Compile error: "@" needs a player's name after it.
+            Hint: Write it like: @alice
+        ")
+    $text = ("Text" tree from $name.source with $name.1)
+    return (\(player named \$text) as lua)
 ]]
 local kernel = player_kernel .. [[
 (send to $recipient $message) means:
@@ -308,7 +316,8 @@ end
 -- than one line, starts with "do:", or uses a variable (like $x, but not $5) or any of
 -- the game's actions (like (approve) or (print $text)), even if some of it doesn't parse,
 -- so that mistakes in code are only shown to the player who made them. (Blocks don't make
--- it code, since smileys like ":P" are blocks.)
+-- it code, since smileys like ":P" are blocks, and neither do names like @alice, which
+-- are in table talk like "thanks @alice".)
 function Sandbox:is_code(text)
     text = string.match(text, "^%s*(.-)%s*$")
     if string.find(text, "\n") or string.match(text, "^do%s*:") then return true end
@@ -316,6 +325,7 @@ function Sandbox:is_code(text)
     if not ok then return false end
     local function is_code(t)
         if type(t) ~= "table" then return false end
+        if t.type == "Action" and t:get_stub() == "@" then return false end
         if t.type == "Var" and (type(t[1]) ~= "string" or string.match(t[1], "^[%a_]")) then return true end
         if t.type == "Action" and self:is_the_games(t:get_stub()) then return true end
         for _, child in ipairs(t) do
@@ -551,6 +561,14 @@ end
 -- The actions that the rules can use, like ones in a proposal (see Sandbox:actions)
 function Game:rule_actions()
     return self.sandbox:actions()
+end
+
+-- The names of everyone who has joined the game, in alphabetical order
+function Game:players()
+    local names = {}
+    for name in pairs(self.joined) do names[#names + 1] = name end
+    table.sort(names)
+    return names
 end
 
 -- A player joins the game, if they haven't already

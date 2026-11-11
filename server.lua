@@ -95,6 +95,11 @@ end
 
 local game = nil
 
+-- Who's online, and everyone who has joined the game (which clients complete @names from)
+local function broadcast_users()
+    broadcast({type="users", users=user_order, players=game:players()})
+end
+
 local function respond(stream, status, content_type, body)
     local headers = http_headers.new()
     headers:append(":status", status)
@@ -110,7 +115,6 @@ local function play(server, ws, name)
     server.cq:wrap(write_messages, conn)
     log(name, "connected")
     queue_json(conn, {type="welcome", name=name, seq=#game.history})
-    broadcast({type="users", users=user_order})
     queue_json(conn, {type="rules", rules=game:rules()})
     queue_json(conn, {type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
     for _, said in ipairs(game.recent) do
@@ -119,6 +123,7 @@ local function play(server, ws, name)
     -- Like submitting, joining must not skip the cleanup below if it fails
     local ok, err = xpcall(game.join, debug.traceback, game, name, function(text, kind) send(name, text, kind) end)
     if not ok then log("internal error:", tostring(err)) end
+    broadcast_users()
 
     for text in ws:each() do
         if #text > config.max_message then break end
@@ -141,7 +146,7 @@ local function play(server, ws, name)
     conn.wake:signal()
     ws:close()
     log(name, "disconnected")
-    broadcast({type="users", users=user_order})
+    broadcast_users()
 end
 
 local function on_stream(server, stream)

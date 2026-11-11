@@ -54,6 +54,7 @@ expect(inspect(game, 'print ($PLAYERS joined with ", ")') == "alice, bob, carol"
 local joins = #saved
 game:join("alice", reply)
 expect(#saved == joins, "joining again does nothing")
+expect(table.concat(game:players(), ", ") == "alice, bob, carol", "the game lists who has joined")
 
 -- Players' code can't see or change the game, only use the actions that it lets them
 game:submit("alice", [[print "alice has \(2 + 3)"]], reply)
@@ -211,6 +212,28 @@ enact("bob", [[
         announce "\$player rated \$thing: \$stars, \$note."]])
 game:submit("carol", 'rate "soup" with (nil) and "salty"', reply)
 expect(has(announced, "carol rated soup: nil, salty."), "nil arguments keep their position")
+
+-- @alice is short for (player named "alice"), in players' code and in the rules
+announced, replies = {}, {}
+game:submit("carol", 'wave at @alice', reply)
+expect(has(announced, "carol waves at alice."), "players' code can name players with @")
+game:submit("carol", 'wave at @zed', reply)
+expect(has(replies, "There is no player named zed.") and not has(announced, "waves at zed"),
+    "names with @ have to be players")
+replies = {}
+game:submit("carol", 'wave at (@ (1 + 2))', reply)
+expect(has(replies, '"@" needs a player\'s name after it.'), "@ needs a name")
+expect(inspect(game, 'print (@alice)') == "alice", "the rules can name players with @")
+announced = {}
+game:submit("carol", 'propose:\n    wave at @alice', reply)
+expect(has(announced, "wave at @alice"), "proposals keep names with @ as they're written")
+game:submit("alice", "reject", reply)
+game:submit("bob", "reject", reply)
+told = {}
+game:submit("dave", 'thanks @alice', reply)
+game:submit("dave", '@alice', reply)
+expect(has(told, "alice: @dave: thanks @alice") and has(told, "alice: @dave: @alice"),
+    "names with @ are table talk")
 
 -- Players can see which actions exist, and which are the game's rather than Nomsu's
 local function action(pattern)

@@ -9,3 +9,12 @@ when $player says (join the game):
 ### Anyone can see the list of players:
 when $player asks for (players):
     return $PLAYERS
+
+### Return a player by name. Note: `@name` is shorthand for `(player named "name")`
+when $player asks for (player named $name):
+    return (player named $name)
+
+(player named $name) means:
+    unless ($PLAYERS has $name):
+        fail "There is no player named \$name."
+    return $name
