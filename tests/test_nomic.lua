@@ -498,12 +498,13 @@ numbered:submit("alice", 'say "hello"', reply)
 numbered:submit("alice", 'print "quietly"', reply)
 numbered:join("bob", reply)
 numbered:submit("bob", 'say "hi"', reply)
-expect(table.concat(seqs, " ") == "2 4", "announcements are numbered by history entry (got "
+-- 1 and 3 are announcing that alice and bob joined
+expect(table.concat(seqs, " ") == "1 2 3 4", "announcements are numbered by history entry (got "
     .. table.concat(seqs, " ") .. ")")
 local renumbered = new_game(numbered.history)
 local recent = {}
 for i, said in ipairs(renumbered.recent) do
-    if said.to == "alice" then recent[#recent + 1] = said.seq .. "=@" .. said.from .. ": " .. said.text end
+    if said.to == "alice" and said.from then recent[#recent + 1] = said.seq .. "=@" .. said.from .. ": " .. said.text end
 end
 expect(table.concat(recent, " ") == "2=@alice: hello 4=@bob: hi",
     "recent announcements keep their numbers (got " .. table.concat(recent, " ") .. ")")
