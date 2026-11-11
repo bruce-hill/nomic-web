@@ -36,9 +36,17 @@ when $player says (show scoreboard):
     if ($n < 0):
         fail "You can only take a positive number of points from a player"
     if ($POINTS.$player < $n):
-        fail "\$player doesn't have \$n points to lose"
+        $n = $POINTS.$player
     $POINTS.$player -= $n
     announce "\$player lost \$n points (now: \($POINTS.$player))"
+    check for winner
+
+### Set points exactly
+(set $player's points to $n) means:
+    if ($n < 0):
+        fail "Players cannot have negative points"
+    $POINTS.$player = $n
+    announce "\$player now has \$n points"
     check for winner
 
 ### If someone exceeds the winning point threshold, they win
