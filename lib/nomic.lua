@@ -7,7 +7,11 @@
 --                          whose code is running, or the server's log if it's the game's
 --                          sandbox.
 --   (send to $recipient $message)
---                          Send a message to one player, by name.
+--                          Send a message from the game to one player, by name.
+--   (send to $recipient $message from $player)
+--   (privately send to $recipient $message from $player)
+--                          Send a player's chat message (table talk) to one player,
+--                          which shows as said by $player, to everyone or just to them.
 --   (send $request)        Send a request (plain data) to the game, and return its answer.
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox.
@@ -84,6 +88,10 @@ local player_kernel = [[
 local kernel = player_kernel .. [[
 (send to $recipient $message) means:
     SEND MESSAGE $recipient "\$message"
+(send to $recipient $message from $player) means:
+    SEND MESSAGE $recipient "\$message" $player
+(privately send to $recipient $message from $player) means:
+    SEND MESSAGE $recipient "\$message" $player (yes)
 {
     when $player says $pattern $body,
     when $player asks for $pattern $body,
@@ -163,7 +171,9 @@ end
 -- Sandboxed code can only reach the outside world through its effects, which are given
 -- for each run:
 --   print: fn(text), called with what the code prints
---   message: fn(recipient, text), called with the messages that the code sends to players
+--   message: fn(recipient, text, from, private), called with the messages that the code
+--            sends to players: from is the player who said it, for chat, or nil if it's
+--            from the game, and private is true if it's chat just to the recipient
 --   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code), returns the problem with some code, or nil
 local function ignore() end
@@ -205,11 +215,14 @@ function Sandbox.new()
         print=function(text) self.effects.print(text) end,
         environment={
             send=function(request) self.effects.send(request) end,
-            SEND_MESSAGE=function(recipient, text)
+            SEND_MESSAGE=function(recipient, text, from, private)
                 if type(recipient) ~= "string" then
                     error("Messages can only be sent to a player's name, not " .. type(recipient) .. ".", 0)
                 end
-                self.effects.message(recipient, tostring(text))
+                if from ~= nil and type(from) ~= "string" then
+                    error("Messages can only be from a player's name, not " .. type(from) .. ".", 0)
+                end
+                self.effects.message(recipient, tostring(text), from, from and private and true or nil)
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
@@ -440,14 +453,23 @@ function Game:trial(code)
     end)
 end
 
--- Who an entry's messages went to, in order, as a list of {to, text}. entry.said maps
--- each recipient to what was sent to them. (Older games said everything to everyone,
--- with entry.said as text, which is {to=nil, text}.)
+-- The messages that an entry sent, in order, as a list of {to, text, from, private} (see
+-- the effects above). entry.said maps each recipient to a list of {text, from, private}
+-- that was sent to them, where messages in a row from the same sender are joined into one.
+-- (Older games said only text from the game: to each recipient as text, or before that
+-- to everyone, with entry.said as text, which is {to=nil, text}.)
 local function messages(entry)
     if type(entry.said) == "string" then return {{text=entry.said}} end
-    local list = {}
-    for to, text in pairs(entry.said or {}) do list[#list + 1] = {to=to, text=text} end
-    table.sort(list, function(a, b) return a.to < b.to end)
+    local recipients, list = {}, {}
+    for to in pairs(entry.said or {}) do recipients[#recipients + 1] = to end
+    table.sort(recipients)
+    for _, to in ipairs(recipients) do
+        local said = entry.said[to]
+        if type(said) == "string" then said = {{text=said}} end
+        for _, message in ipairs(said) do
+            list[#list + 1] = {to=to, text=message.text, from=message.from, private=message.private}
+        end
+    end
     return list
 end
 
@@ -458,17 +480,23 @@ function Game:note(entry)
     table.insert(self.history, entry)
     local request = entry.request
     if type(request) == "table" and request.type == "join the game" then self.joined[entry.player] = true end
-    for _, said in ipairs(messages(entry)) do
-        self.recent[#self.recent + 1] = {seq=#self.history, to=said.to, text=said.text}
+    local said = {}
+    for _, message in ipairs(messages(entry)) do
+        message.seq, message.time = #self.history, entry.time
+        said[#said + 1] = message
+        self.recent[#self.recent + 1] = message
         if #self.recent > MAX_RECENT then table.remove(self.recent, 1) end
     end
+    return said
 end
 
 -- opts:
 --   entries: what happened in earlier sessions (the entries passed to record)
---   tell: fn(recipient, text, seq), called with what the game says to a player, and its
---         entry's position in the history (announcements in self.recent have the same
---         seq, and a recipient as `to`, or nil if they're for everyone)
+--   tell: fn(recipient, message), called with each message that the game sends to a
+--         player, as {to, text, from, private, seq, time}: from and private are as the
+--         effects above get them, seq is its entry's position in the history, and time
+--         is when that happened (os.time(), or nil in older games). The announcements in
+--         self.recent are the same, with a recipient as `to`, or nil if they're for everyone.
 --   record: fn(entry), called with each new entry, which must be saved to replay later
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
 --   log: fn(text), optional, called with the whole of each error, to help debug it, and
@@ -496,17 +524,24 @@ function Game:answer(player, request)
         return false, "That request can't be sent: " .. (ok and "it's too big" or text), false
     end
     return Limits.run_unlimited(function()
-        local printed, said, said_size = Buffer.new(), {}, 0
+        local printed, said, said_size = Buffer.new(), nil, 0
         local recorded, uncompiled = {}, false
-        local entry = {player=player, request=request, recorded=recorded}
+        local entry = {player=player, request=request, recorded=recorded, time=os.time()}
         local rule_count = #self.sandbox.rules
         local run_ok, result = self.sandbox:handle(entry, {
             print=function(text) printed:write(text) end,
-            message=function(recipient, text)
-                said_size = said_size + #recipient + #text
+            message=function(recipient, text, from, private)
+                said_size = said_size + #recipient + #text + #(from or "")
                 if said_size > MAX_MESSAGES then return end
-                said[recipient] = said[recipient] or Buffer.new()
-                said[recipient]:write(text .. "\n")
+                said = said or {}
+                said[recipient] = said[recipient] or {}
+                local list = said[recipient]
+                local last = list[#list]
+                if last and last.from == from and last.private == private then
+                    last.text = last.text .. "\n" .. text
+                else
+                    list[#list + 1] = {text=text, from=from, private=private}
+                end
             end,
             send=ignore,
             try=function(code)
@@ -516,13 +551,10 @@ function Game:answer(player, request)
                 return problem
             end,
         })
-        for recipient, buf in pairs(said) do
-            entry.said = entry.said or {}
-            entry.said[recipient] = buf:flush()
-        end
-        self:note(entry)
+        entry.said = said
+        local sent = self:note(entry)
         self.record(entry)
-        for _, message in ipairs(messages(entry)) do self.tell(message.to, message.text, #self.history) end
+        for _, message in ipairs(sent) do self.tell(message.to, message) end
         local output = printed:flush()
         if output ~= "" then self.log("the game printed, handling " .. player .. "'s request: " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end

@@ -3,10 +3,15 @@
     for $player in $PLAYERS:
         send to $player $message
 
+### And pass on what a player says to everyone, as chat:
+(broadcast $message from $speaker) means:
+    for $player in $PLAYERS:
+        send to $player $message from $speaker
+
 ### Players can send messages to everyone:
 when $player says (say $message):
-    announce "@\$player: \$message"
+    broadcast $message from $player
 
 ### Players can send private messages:
 when $player says (tell $someone $message):
-    send to $someone "(just to you) @\$player: \$message"
+    privately send to $someone $message from $player

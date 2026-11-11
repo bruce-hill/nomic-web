@@ -82,7 +82,7 @@ make the same tries. They do if I1 holds before the entry.
 
 ## G4: Recent announcements (`game.recent`)
 
-A list of `{seq, to, text}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `seq` is the position of the
+A list of `{seq, time, to, text, from, private}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `from` is the player who said it, for chat, or nil for a message from the game (older games have only those), and `private` is whether that chat was just to `to`. `time` is when its entry happened (nil in older games). `seq` is the position of the
 entry in `game.history`, so it goes up by at least 1 each time, and is the same after a
 restart (it's rebuilt by replaying). The same seq comes with the live announcement.
 
@@ -111,7 +111,7 @@ at the end (a write that was cut short).
 | request | `/ws` upgrade | **accepted** |
 | accepted | the name is invalid or someone online has it | sends `rejected`, closes with 1008: **closed** |
 | accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_name` and `user_order`; a writer (S2) starts; queues `welcome` (with the history's length as `seq`), `users` to everyone, `rules`, the recent announcements, then `Game:join` (protected like submissions) |
-| playing | a text message of at most `max_message` bytes | `Game:submit` (protected): playing |
+| playing | a text message of at most `max_message` bytes | `Game:submit` (protected), then queues `done`: playing |
 | playing | a message that's too long, the client closes, or the socket fails (S2 shuts it down) | **leaving**: out of `by_name` and `user_order`, `conn.closed`, wakes the writer, closes the WebSocket (this yields) |
 | leaving | | **closed**: sends `users` to everyone |
 
@@ -141,6 +141,15 @@ The code input's history (Ctrl+Up/Down) is separate: `historyPos` is between 0 a
 `history.length`; at `history.length` the input shows the unsent draft.
 
 ## C2: Announcements in the browser
+
+Announcements are messages from the game (`announce`) or chat (`chat`, with `from`), and
+messages in a row from the same sender, within 5 minutes, with nothing else between them,
+share one header. Your code is shown back as `input`, which opens a cell with the prompt
+`[*]`; `result` and `error` replies go in the open cell (or on their own if none is open,
+like a problem with table talk), and `done` (or a new cell, or a note about the connection)
+closes it, which numbers its prompt. Announcements that the code caused come after its
+cell, as they do for everyone else.
+
 
 `lastSeq` is the seq of the last announcement shown. An announcement with a seq at or
 below it is skipped, since it's already in the log. A `welcome` whose seq (the history's

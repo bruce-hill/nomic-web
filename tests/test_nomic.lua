@@ -7,7 +7,10 @@ local announced, replies, saved, rule_updates, told, logged = {}, {}, {}, {}, {}
 local function new_game(entries)
     return Game.new({
         entries=entries,
-        tell=function(recipient, text)
+        tell=function(recipient, message)
+            -- Chat shows who said it, like "@dave: hello", and private chat is marked
+            local text = (message.private and "(privately) " or "")
+                .. (message.from and "@" .. message.from .. ": " or "") .. message.text
             announced[#announced + 1] = text
             told[#told + 1] = recipient .. ": " .. text
         end,
@@ -93,6 +96,13 @@ game:join("dave", reply)
 told, logged = {}, {}
 game:submit("dave", 'say "hello"', reply)
 expect(has(told, "alice: @dave: hello") and has(told, "dave: @dave: hello"), "announcements go to every player")
+told = {}
+game:submit("dave", 'tell @alice "psst"', reply)
+expect(#told == 1 and told[1] == "alice: (privately) @dave: psst", "players can say things privately")
+told = {}
+game:submit("dave", "show scoreboard", reply)
+expect(#told == 1 and string.match(told[1], "^dave: PLAYER POINTS\n"),
+    "messages in a row from the game are joined into one, without saying who they're from")
 told = {}
 game:handle("bob", {type="dance", args={}}, reply)
 expect(has(told, 'bob: Nothing handles "dance" requests.') and #told == 1, "messages can go to one player")
@@ -295,6 +305,15 @@ local loaded_state = inspect(loaded, state)
 expect(live_state == "hi 28" and loaded_state == live_state,
     "replaying history restores the game (live " .. live_state .. ", replayed " .. loaded_state .. ")")
 expect(#loaded.recent > 0, "recent announcements are restored")
+
+-- Older games' entries said only text from the game: to each recipient, or to everyone
+local old = new_game({
+    {player="alice", request={type="join the game", args={}}, recorded={}, said={alice="hello\nthere"}},
+    {player="bob", request={type="join the game", args={}}, recorded={}, said="for everyone"},
+})
+expect(#old.recent == 2 and old.recent[1].to == "alice" and old.recent[1].text == "hello\nthere"
+    and old.recent[1].from == nil and old.recent[2].to == nil and old.recent[2].text == "for everyone",
+    "older games' messages are loaded as messages from the game")
 expect(#loaded:rules() == count, "replaying history restores the list of rules")
 expect(string.find(loaded:rules()[1], "No one is winning yet.", 1, true)
     and string.find(loaded:rules()[count], "Rule " .. count .. ": enacted", 1, true),
@@ -467,7 +486,7 @@ expect(live_events == "3" and replayed_events == live_events,
 -- Announcements are numbered by their place in the history, the same after replaying
 local seqs = {}
 local numbered = Game.new({
-    tell=function(recipient, _, seq) if recipient == "alice" then seqs[#seqs + 1] = seq end end,
+    tell=function(recipient, message) if recipient == "alice" then seqs[#seqs + 1] = message.seq end end,
     record=function() end,
     rules_changed=function() end,
 })
@@ -481,7 +500,7 @@ expect(table.concat(seqs, " ") == "2 4", "announcements are numbered by history 
 local renumbered = new_game(numbered.history)
 local recent = {}
 for i, said in ipairs(renumbered.recent) do
-    if said.to == "alice" then recent[#recent + 1] = said.seq .. "=" .. said.text end
+    if said.to == "alice" then recent[#recent + 1] = said.seq .. "=@" .. said.from .. ": " .. said.text end
 end
 expect(table.concat(recent, " ") == "2=@alice: hello 4=@bob: hi",
     "recent announcements keep their numbers (got " .. table.concat(recent, " ") .. ")")

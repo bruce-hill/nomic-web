@@ -77,16 +77,24 @@ local function broadcast(value)
     end
 end
 
--- Sends a message to one player. Announcements have a seq (their position in the
--- game's history), so a client that reconnects can skip the ones it already has.
-local function send(name, text, kind, seq)
+-- Sends some text to one player: a reply to their code, of some kind ("input", "result"
+-- or "error"), or a message from the game, which is "chat" if a player said it (see
+-- Game.new's tell). Messages from the game have a seq (their position in the game's
+-- history), so a client that reconnects can skip the ones it already has.
+local function send(name, text, kind, message)
     local conn = by_name[name]
     if not conn then return false end
     if #text > config.max_output then
         text = string.sub(text, 1, config.max_output) .. "\n... (truncated)"
     end
-    queue_json(conn, {type="message", kind=kind, text=text, seq=seq})
+    message = message or {}
+    queue_json(conn, {type="message", kind=kind, text=text, from=message.from, private=message.private,
+        seq=message.seq, time=message.time})
     return true
+end
+
+local function tell(name, message)
+    return send(name, message.text, message.from and "chat" or "announce", message)
 end
 
 local function valid_name(name)
@@ -118,7 +126,7 @@ local function play(server, ws, name)
     queue_json(conn, {type="rules", rules=game:rules()})
     queue_json(conn, {type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
     for _, said in ipairs(game.recent) do
-        if said.to == nil or said.to == name then send(name, said.text, "announce", said.seq) end
+        if said.to == nil or said.to == name then tell(name, said) end
     end
     -- Like submitting, joining must not skip the cleanup below if it fails
     local ok, err = xpcall(game.join, debug.traceback, game, name, function(text, kind) send(name, text, kind) end)
@@ -133,6 +141,8 @@ local function play(server, ws, name)
         elseif err then
             queue_json(conn, {type="uncompiled", text=text})
         end
+        -- Everything that the submission sent this player has been queued
+        queue_json(conn, {type="done"})
     end
 
     by_name[name] = nil
@@ -195,11 +205,11 @@ if dropped then
 end
 game = Game.new({
     entries=entries,
-    tell=function(recipient, text, seq)
+    tell=function(recipient, message)
         if recipient == nil then
-            for _, name in ipairs(user_order) do send(name, text, "announce", seq) end
+            for _, name in ipairs(user_order) do tell(name, message) end
         else
-            send(recipient, text, "announce", seq)
+            tell(recipient, message)
         end
     end,
     record=function(entry)
