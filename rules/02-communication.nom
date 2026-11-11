@@ -1,0 +1,12 @@
+### The server can announce things to all players:
+(announce $message) means:
+    for $player in $PLAYERS:
+        send to $player $message
+
+### Players can send messages to everyone:
+when $player says (say $message):
+    announce "@\$player: \$message"
+
+### Players can send private messages:
+when $player says (tell $someone $message):
+    send to $someone "(just to you) @\$player: \$message"

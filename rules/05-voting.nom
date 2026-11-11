@@ -1,0 +1,58 @@
+### Map from player to "approve"/"reject"
+$VOTES = {}
+
+### Players can approve proposals
+when $player says (approve):
+    tally "approve" vote from $player
+
+### Players can reject proposals
+when $player says (reject):
+    tally "reject" vote from $player
+
+### Tally a player's vote and check the result
+(tally $vote vote from $player) means:
+    if ($CURRENT_PROPOSAL == (nil)):
+        fail "There is no current proposal"
+    if $VOTES.$player:
+        fail "You have already voted!"
+
+    $VOTES.$player = $vote
+    $counts = (vote counts)
+    announce "Votes: \($counts.approve) for, \($counts.reject) against"
+    check the proposal
+
+### Count the votes
+(vote counts) means:
+    $counts = ({} with default 0)
+    for $p in $PLAYERS:
+        when $VOTES.$p is:
+            "approve": $counts.approve += 1
+            "reject": $counts.reject += 1
+            else: $counts.undecided += 1
+    return $counts
+
+### Threshold to pass a proposal (>50%)
+(proposal pass threshold) means (#$PLAYERS / 2)
+
+### See if a proposal passes or fails
+(check the proposal) means:
+    $votes = (vote counts)
+    if ($votes.approve > (proposal pass threshold)):
+        enact current proposal
+        $VOTES = {}
+        return
+
+    ### If it's impossible to exceed the pass threshold even with all
+        the pending votes, then reject it.
+    unless (($votes.approve + $votes.undecided) > (proposal pass threshold)):
+        reject current proposal
+        $VOTES = {}
+
+### New proposals automatically get an approval from the author
+    and trigger an announcement.
+(announce new proposal) means:
+    $prop = $CURRENT_PROPOSAL
+    announce "\($prop.author) proposed:\n    \($prop.code, with "\n" -> "\n    ")"
+    tally "approve" vote from $prop.author
+    if $CURRENT_PROPOSAL:
+        announce "Vote on the proposal using (approve) or (reject)"

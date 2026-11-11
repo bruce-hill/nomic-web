@@ -15,12 +15,13 @@
 --                          problem with it (or nil if there isn't one).
 --   propose: ...           Turn the code in the block into text, and pass it to
 --                          (submit proposal $code).
---   when (action $x) from $player: ...
---                          Define (action $x), which sends a request to the game and
---                          returns what the body returns for it, pass
---                          what to do about that request to
---                          (set the handler for $type to $handler), and let players use
---                          (action $x).
+--   when $player says (...action...): ...
+--   when $player asks for (...action...): ...
+--                          Define (...action...), which sends a request to the
+--                          game and returns what the body returns for it, pass
+--                          what to do about that request to (set the handler
+--                          for $type to $handler), and let players use
+--                          (...action...).
 --   (handle $event)        Do what the handler for $event.request says, with
 --                          $event.player and the request's arguments. Rules can redefine
 --                          this to change how every request is handled.
@@ -30,7 +31,7 @@
 -- The game has a persistent sandbox, which runs everything that happens in the game,
 -- once. Code that a player submits runs in a sandbox of their own, which has none of the
 -- game in it: only Nomsu, (print $text), propose, and the actions that
--- (when ... from $player) rules define, which send requests. The game handles each
+-- (when $player says ...) rules define, which send requests. The game handles each
 -- request with (handle $event) when it's sent, and the action returns what that returns
 -- (as plain data), like a score. That is the only way to affect the game, or to learn
 -- about it (other than its rules, which are public).
@@ -71,7 +72,10 @@ local player_kernel = [[
 local kernel = player_kernel .. [[
 (send to $recipient $message) means:
     SEND MESSAGE $recipient "\$message"
-(when $pattern from $player $body) compiles to:
+{
+    when $player says $pattern $body,
+    when $player asks for $pattern $body,
+} all compile to:
     lua> ("
         local stub = \$pattern:get_stub()
         local \$params = {\$player, unpack(\$pattern:get_args())}
@@ -88,16 +92,26 @@ local kernel = player_kernel .. [[
     ")
 ]]
 
--- The rules the game starts with, from starting_rules.nom in the directory above this
--- file's. Rules run in order, so later rules (like ones that proposals add) can redefine
--- anything that earlier rules defined.
+-- The rules the game starts with, one per file named like rules/00-game.nom in the
+-- directory above this file's, in the order of their numbers. Rules run in order, so
+-- later rules (like ones that proposals add) can redefine anything that earlier rules
+-- defined.
 local initial_rules = {}
 do
     local dir = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
-    local path = dir .. "../starting_rules.nom"
-    local f = assert(io.open(path, "rb"))
-    initial_rules[1] = f:read("a")
-    f:close()
+    local rules_dir = dir .. "../rules"
+    local paths = {}
+    for _, path in ipairs(assert(require("files").list(rules_dir), "Couldn't list " .. rules_dir)) do
+        if string.match(path, "/%d%d%-[^/]*%.nom$") then
+            table.insert(paths, path)
+        end
+    end
+    table.sort(paths)
+    for _, path in ipairs(paths) do
+        local f = assert(io.open(path, "rb"))
+        table.insert(initial_rules, f:read("a"))
+        f:close()
+    end
 end
 
 -- Nomsu's error messages show the code where the error happened. Just keep the message,
@@ -168,10 +182,10 @@ Sandbox.__index = Sandbox
 function Sandbox.new()
     -- rule_numbers: which rule some code that was run is, by its text
     -- player_actions: the actions that players can use, by stub, as the functions that
-    --                 (when ... from $player) defined here
+    --                 (when $player says ...) defined here
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
         origins={}, effects=SILENT}, Sandbox)
-    -- What to do about each type of request, which (when ... from $player) rules set
+    -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
@@ -392,7 +406,7 @@ end
 function Game:note(entry)
     table.insert(self.history, entry)
     local request = entry.request
-    if type(request) == "table" and request.type == "join" then self.joined[entry.player] = true end
+    if type(request) == "table" and request.type == "join the game" then self.joined[entry.player] = true end
     for _, said in ipairs(messages(entry)) do
         self.recent[#self.recent + 1] = {seq=#self.history, to=said.to, text=said.text}
         if #self.recent > MAX_RECENT then table.remove(self.recent, 1) end
@@ -503,7 +517,7 @@ end
 -- A player joins the game, if they haven't already
 function Game:join(player, reply)
     if self.joined[player] then return end
-    self:handle(player, {type="join", args={}}, reply)
+    self:handle(player, {type="join the game", args={}}, reply)
 end
 
 -- A player submits some code, which runs in a sandbox of their own (see

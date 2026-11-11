@@ -1,0 +1,11 @@
+### A list of player usernames in the game:
+$PLAYERS = {}
+
+### Anyone can join:
+when $player says (join the game):
+    unless ($PLAYERS has $player):
+        add $player to $PLAYERS
+
+### Anyone can see the list of players:
+when $player asks for (players):
+    return $PLAYERS

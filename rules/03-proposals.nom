@@ -1,0 +1,45 @@
+### Players can propose rule changes:
+$CURRENT_PROPOSAL = (nil)
+
+when $player says (submit proposal $code):
+    if (the game is over):
+        fail "The game is over"
+
+    if ($CURRENT_PROPOSAL != (nil)):
+        fail "There's already a pending proposal!"
+
+    $problem = (try enacting $code)
+    if $problem:
+        send to $player "Your proposal was rejected, since it has a problem: \$problem"
+        return
+
+    $CURRENT_PROPOSAL = {
+        .code = $code,
+        .author = $player,
+    }
+    announce new proposal
+
+### This is a placeholder, it will be filled in later
+(announce new proposal) means:
+    do nothing
+
+### Players can see what the current proposal is and who wrote it:
+when $player asks for (the current proposal):
+    if $CURRENT_PROPOSAL:
+        return {.code = $CURRENT_PROPOSAL.code, .author = $CURRENT_PROPOSAL.author}
+
+### Once the proposal is enacted, do some bookkeeping and run it
+(enact current proposal) means:
+    assume $CURRENT_PROPOSAL
+    $prop = $CURRENT_PROPOSAL
+    $CURRENT_PROPOSAL = (nil)
+    announce "Congratulations \($prop.author)! Your proposal has been accepted!"
+    give 3 points to $prop.author
+    announce "Enacting proposal now..."
+    enact $prop.code
+    announce "Enacted!"
+
+### If a proposal is rejected, clean up
+(reject current proposal) means:
+    announce "Sorry \($CURRENT_PROPOSAL.author), your proposal was rejected."
+    $CURRENT_PROPOSAL = (nil)

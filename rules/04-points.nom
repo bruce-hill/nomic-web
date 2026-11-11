@@ -1,0 +1,62 @@
+### Each player has some number of points, starting at 10
+$POINTS = ({} with default 10)
+
+### Points are publicly visible
+when $player asks for ($x's points):
+    return $POINTS.$x
+
+when $player asks for (my points):
+    return $POINTS.$player
+
+### See everyone's sore
+when $player says (show scoreboard):
+    $top = ($PLAYERS sorted by $p -> -$POINTS.$p)
+    send to $player "PLAYER POINTS"
+    for $p in $top:
+        send to $player "\$p: \($POINTS.$p)"
+
+### Give points
+{
+    give $n points to $player
+    give $n point to $player
+    give $player $n points
+    give $player $n point
+} all mean:
+    if ($n < 0):
+        fail "You can only give a player a positive number of points"
+    $POINTS.$player += $n
+    announce "\$player gained \$n points (now: \($POINTS.$player))"
+    check for winner
+
+### Take points away
+{
+    take $n points from $player
+    take $n point from $player
+} all mean:
+    if ($n < 0):
+        fail "You can only take a positive number of points from a player"
+    if ($POINTS.$player < $n):
+        fail "\$player doesn't have \$n points to lose"
+    $POINTS.$player -= $n
+    announce "\$player lost \$n points (now: \($POINTS.$player))"
+    check for winner
+
+### If someone exceeds the winning point threshold, they win
+(the winning point threshold) means 100
+(the winner) means:
+    $leader = (max of $PLAYERS by $p -> $POINTS.$p)
+    if ($leader and ($POINTS.$leader > (the winning point threshold))):
+        return $leader
+    ..else:
+        return (nil)
+
+$WINNER_ANNOUNCED = (no)
+(check for winner) means:
+    if ((the game is over) and (not $WINNER_ANNOUNCED)):
+        announce "GAME OVER!"
+        announce "The winner is \(the winner)"
+        $WINNER_ANNOUNCED = (yes)
+
+### Players can force a win condition check
+when $player says (check for winner):
+    check for winner

@@ -45,7 +45,7 @@ local function inspect(g, code)
 end
 
 for _, name in ipairs({"alice", "bob", "carol"}) do game:join(name, reply) end
-expect(has(announced, "alice joined the game."), "players can join")
+expect(inspect(game, 'print ($PLAYERS joined with ", ")') == "alice, bob, carol", "players can join")
 local joins = #saved
 game:join("alice", reply)
 expect(#saved == joins, "joining again does nothing")
@@ -57,15 +57,15 @@ expect(not has(announced, "alice has 5"), "sandbox output isn't announced")
 replies = {}
 game:submit("alice", [[print $game]], reply)
 expect(has(replies, "result: nil"), "players can't see the game's state")
-game:submit("alice", [[$game = {.players = {.alice = {.points = 99}}}]], reply)
-expect(inspect(game, "print $game.players.alice.points") == "10", "players can't change the game's state")
+game:submit("alice", [[$POINTS = {.alice = 99}]], reply)
+expect(inspect(game, "print $POINTS.alice") == "10", "players can't change the game's state")
 for _, code in ipairs({'give 5 points to "alice"', 'announce "hi"', 'enact "do nothing"',
-        'send {.type = "join", .args = {}}', 'send to "bob" "hi"', 'try enacting "do nothing"'}) do
+        'send {.type = "join the game", .args = {}}', 'send to "bob" "hi"', 'try enacting "do nothing"'}) do
     replies = {}
     game:submit("alice", code, reply)
     expect(has(replies, "is not defined"), "players can't use (" .. code .. ")")
 end
-expect(inspect(game, "print $game.players.alice.points") == "10", "players can't use the game's other actions")
+expect(inspect(game, "print $POINTS.alice") == "10", "players can't use the game's other actions")
 replies = {}
 game:submit("alice", "(ten) means 10\nprint (ten)", reply)
 expect(has(replies, "error: ") and not has(replies, "result: 10"), "players can't define actions")
@@ -76,22 +76,22 @@ local function enact(author, code)
     local votes = 0
     for _, name in ipairs({"alice", "bob", "carol", "dave"}) do
         if name ~= author and votes < 2 then
-            game:submit(name, "vote yes", reply)
+            game:submit(name, "approve", reply)
             votes = votes + 1
         end
     end
 end
 
 -- The game sends messages to one player, or to everyone with (announce $message)
-told, logged = {}, {}
 game:join("dave", reply)
-expect(has(told, "alice: dave joined the game.") and has(told, "dave: dave joined the game."),
-    "announcements go to every player")
+told, logged = {}, {}
+game:submit("dave", 'say "hello"', reply)
+expect(has(told, "alice: @dave: hello") and has(told, "dave: @dave: hello"), "announcements go to every player")
 told = {}
 game:handle("bob", {type="dance", args={}}, reply)
 expect(has(told, 'bob: Nothing handles "dance" requests.') and #told == 1, "messages can go to one player")
 enact("bob", [[
-    when (whisper $message to $other) from $player:
+    when $player says (whisper $message to $other):
         send to $other "\$player whispers: \$message"
         print "\$player whispered to \$other"]])
 told, logged, replies = {}, {}, {}
@@ -100,7 +100,7 @@ expect(#told == 1 and has(told, "alice: carol whispers: psst"), "a message only 
 expect(has(logged, "carol whispered to alice") and not has(announced, "carol whispered"),
     "what the game's sandbox prints goes to the log")
 enact("bob", [[
-    when (poke $other) from $player:
+    when $player says (poke $other):
         send to $other "poke"]])
 replies = {}
 game:submit("carol", 'poke 5', reply)
@@ -127,46 +127,60 @@ propose:
 expect(has(announced, "bob proposed:"), "proposals are announced")
 expect(inspect(game, "print (greeting)") ~= "hi", "proposals aren't enacted before the vote")
 replies = {}
-game:submit("bob", "vote yes", reply)
-expect(has(replies, "You have already voted"), "a proposal's author has already voted for it")
+game:submit("bob", "approve", reply)
+expect(has(replies, "You have already voted!"), "a proposal's author has already voted for it")
 replies = {}
 game:submit("alice", 'propose:\n    do nothing', reply)
-expect(has(replies, "There is already a pending proposal!"), "there's one proposal at a time")
+expect(has(replies, "There's already a pending proposal!"), "there's one proposal at a time")
 announced = {}
-game:submit("alice", "vote yes", reply)
-expect(has(announced, "2 votes in favor, 0 votes against") and not has(announced, "accepted"),
+game:submit("alice", "approve", reply)
+expect(has(announced, "Votes: 2 for, 0 against") and not has(announced, "accepted"),
     "half of the players isn't enough")
-game:submit("carol", "vote yes", reply)
+game:submit("carol", "approve", reply)
 expect(has(announced, "Congratulations bob! Your proposal has been accepted!"), "a majority passes a proposal")
 expect(inspect(game, "print (greeting)") == "hi", "a passed proposal is enacted")
+told = {}
+game:submit("dave", "show scoreboard", reply)
+expect(#told == 1 and told[1]:match("^dave: PLAYER POINTS\nbob: 19\n") and #told[1]:gsub("[^\n]", "") == 4,
+    "the scoreboard shows the leader first, just to the player who asked")
 expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "enacted proposals join the rules")
 expect(string.find(game:rules()[rule_count + 1], 'means "hi"', 1, true), "the rules show what was enacted")
 replies = {}
-game:submit("dave", "vote yes", reply)
+game:submit("dave", "approve", reply)
 expect(has(replies, "There is no current proposal"), "voting needs a proposal")
+replies = {}
+game:submit("dave", "print (the current proposal)", reply)
+expect(has(replies, "result: nil"), "there's no current proposal after one is enacted")
 
--- Half of the players voting against a proposal rejects it
-announced = {}
+-- A proposal is rejected once it can't get most of the votes
+announced, replies = {}, {}
 game:submit("alice", [[
 propose:
     (greeting) means "bye"]], reply)
-game:submit("bob", "vote no", reply)
-game:submit("carol", "vote no", reply)
-expect(has(announced, "Sorry alice, your proposal has been rejected!"), "proposals can be voted down")
+game:submit("bob", "$p = (the current proposal)\nprint \"\\($p.author): \\($p.code)\"", reply)
+expect(has(replies, 'result: alice: (greeting) means "bye"'),
+    "players can see the current proposal")
+game:submit("bob", "reject", reply)
+expect(has(announced, "Votes: 1 for, 1 against") and not has(announced, "Sorry"),
+    "a proposal that could still pass isn't rejected")
+game:submit("carol", "reject", reply)
+expect(has(announced, "Sorry alice, your proposal was rejected."), "proposals can be voted down")
 expect(inspect(game, "print (greeting)") == "hi" and #game:rules() == rule_count + 1,
     "rejected proposals aren't enacted")
 
--- A proposal with an error doesn't change anything
-announced = {}
+-- A proposal with an error doesn't change anything, and only its author is told
+told = {}
 game:submit("bob", 'propose:\n    print (1 + {})', reply)
-expect(has(announced, "rejected"), "proposals with errors are rejected")
+expect(#told == 1 and has(told, "bob: Your proposal was rejected, since it has a problem: "),
+    "proposals with errors are rejected")
 expect(#game:rules() == rule_count + 1, "proposals with errors don't join the rules")
 expect(not game:submit("bob", 'propose:\n    print (1 + {})', reply), "errors when running aren't compile errors")
 
 -- Code that can't be compiled says why, and the player is told so they can fix it
-announced, replies = {}, {}
+told, replies = {}, {}
 expect(game:submit("bob", 'propose:\n    stop', reply), "proposals that don't compile are reported")
-expect(has(announced, "Couldn't compile this code: break outside loop"), "proposals that don't compile say why")
+expect(has(told, "bob: Your proposal was rejected, since it has a problem: Couldn't compile this code: break outside loop"),
+    "proposals that don't compile say why")
 expect(game:submit("bob", 'stop', reply), "code that doesn't compile is reported")
 expect(has(replies, "error: Couldn't compile this code: break outside loop"), "code that doesn't compile says why")
 expect(game:submit("bob", 'print (foo }', reply), "code that doesn't parse is reported")
@@ -177,18 +191,18 @@ announced = {}
 game:handle("bob", {type="dance", args={}}, reply)
 expect(has(announced, 'Nothing handles "dance" requests.'), "unknown requests are reported")
 
--- One (when ...) defines both the action and its handler
+-- One (when $player says ...) defines both the action and its handler
 announced = {}
 enact("bob", [[
-    when (wave at $other) from $player:
+    when $player says (wave at $other):
         announce "\$player waves at \$other."]])
 game:submit("carol", 'wave at "alice"', reply)
-expect(has(announced, "carol waves at alice."), "(when ...) defines a request with arguments")
+expect(has(announced, "carol waves at alice."), "(when $player says ...) defines a request with arguments")
 
 -- Handlers receive their arguments unpacked, in position even if some are nil
 announced = {}
 enact("bob", [[
-    when (rate $thing with $stars and $note) from $player:
+    when $player says (rate $thing with $stars and $note):
         announce "\$player rated \$thing: \$stars, \$note."]])
 game:submit("carol", 'rate "soup" with (nil) and "salty"', reply)
 expect(has(announced, "carol rated soup: nil, salty."), "nil arguments keep their position")
@@ -201,9 +215,10 @@ local function action(pattern)
 end
 expect(action("rate $thing with $stars and $note").game, "the rules' actions are listed")
 expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
-expect(action("join").rule == 1, "the starting rules' actions say which rule defines them")
+expect(action("join the game").rule == 2 and action("say $message").rule == 3,
+    "the starting rules' actions say which rule defines them")
 expect(action("propose $code") and action("propose $code").game, "the kernel's actions are listed")
-expect(not action("when $pattern from $player $body") and not action("announce $message")
+expect(not action("when $player says $pattern $body") and not action("announce $message")
     and not action("send $request"), "the game's other actions aren't listed")
 expect(not action("$action means $body") and not action("$actions all mean $body"),
     "defining actions isn't listed")
@@ -213,8 +228,9 @@ local function rule_action(pattern)
         if a.pattern == pattern then return a end
     end
 end
-expect(rule_action("announce $message") and rule_action("announce $message").rule == 1
-    and rule_action("$action means $body") and rule_action("when $pattern from $player $body").game,
+expect(rule_action("announce $message") and rule_action("announce $message").rule == 3
+    and rule_action("$action means $body") and rule_action("when $player says $pattern $body").game
+    and rule_action("when $player asks for $pattern $body").game,
     "the actions that rules can use are listed")
 expect(action("$list joined with $glue") and not action("$list joined with $glue").game,
     "Nomsu's actions are listed")
@@ -225,22 +241,22 @@ game:handle("carol", {type="shrug", args={"sadly"}}, reply)
 expect(has(announced, "carol shrugs sadly."), "handlers can be registered directly")
 
 announced = {}
-game:submit("carol", "join", reply)
-expect(not has(announced, "joined"), "players can't join twice")
+game:submit("carol", "join the game", reply)
+expect(inspect(game, "print #$PLAYERS") == "4", "players can't join twice")
 
 -- Loaded from what was saved, the game has the same rules and state
 local entries = {}
 for i, text in ipairs(saved) do entries[i] = store.deserialize(text) end
 local count = #game:rules()
-local state = [[print "\(greeting) \($game.players.bob.points)"]]
+local state = [[print "\(greeting) \($POINTS.bob)"]]
 local live_state = inspect(game, state)
 local loaded = new_game(entries)
 local loaded_state = inspect(loaded, state)
-expect(live_state == "hi 16" and loaded_state == live_state,
+expect(live_state == "hi 28" and loaded_state == live_state,
     "replaying history restores the game (live " .. live_state .. ", replayed " .. loaded_state .. ")")
 expect(#loaded.recent > 0, "recent announcements are restored")
 expect(#loaded:rules() == count, "replaying history restores the list of rules")
-expect(string.find(loaded:rules()[1], "Rule 5", 1, true)
+expect(string.find(loaded:rules()[1], "No one is winning yet.", 1, true)
     and string.find(loaded:rules()[count], "Rule " .. count .. ": enacted", 1, true),
     "the rules are the starting rules, then the enacted ones")
 
@@ -250,11 +266,11 @@ answering:join("alice", reply)
 answering:submit("alice", [[
 propose:
     $scores = {.alice = 7}
-    when (my score) from $player: return ($scores.$player or 0)
-    when (the scores) from $player: return $scores
-    when (cheat) from $player: return (-> 1)
-    when (oops) from $player: fail "oops"
-    when (bump) from $player:
+    when $player asks for (my score): return ($scores.$player or 0)
+    when $player asks for (the scores): return $scores
+    when $player asks for (cheat): return (-> 1)
+    when $player says (oops): fail "oops"
+    when $player says (bump):
         $scores.$player += 1
         return $scores.$player]], reply)
 replies = {}
@@ -281,7 +297,7 @@ expect(has(replies, "error: The game had an error: A sandbox value can only be p
 replies = {}
 answering:submit("alice", [[
 propose:
-    when (everything) from $player:
+    when $player asks for (everything):
         $text = "x"
         repeat 17 times: $text = "\$text\$text"
         return $text]], reply)
@@ -297,7 +313,7 @@ expect(has(replies, "result: caught: ") and has(replies, "The game had an error:
 -- Handling a request is the game's work, which doesn't count against the player's limits
 answering:submit("alice", [[
 propose:
-    when (work) from $player:
+    when $player asks for (work):
         repeat 20000 times: do nothing
         return "done"]], reply)
 replies = {}
@@ -321,7 +337,7 @@ expect(not has(replies, "hi all"), "say doesn't print locally")
 -- What saying means can be changed by a proposal
 talking:submit("alice", [[
 propose:
-    when (say $message) from $player:
+    when $player says (say $message):
         announce "\$player shouts \$message!"]], reply)
 announced = {}
 talking:submit("alice", 'say "hey"', reply)
@@ -350,7 +366,7 @@ expect(has(announced, "can't try enacting"), "a copy of the game can't try enact
 -- Requests sent while replaying history aren't handled again
 trying:submit("alice", [[
 propose:
-    when (ping) from $player:
+    when $player says (ping):
         say "pong"]], reply)
 trying:submit("alice", "ping", reply)
 announced = {}
@@ -363,19 +379,19 @@ local odd = new_game()
 odd:join("alice", reply)
 odd:submit("alice", [[
 propose:
-    $game.events = 0
+    $EVENTS = 0
     (handle $event) means:
-        $game.events += 1]], reply)
+        $EVENTS += 1]], reply)
 saved = {}
 for _, request in ipairs({5, true, "text"}) do
     local ok, err = pcall(odd.handle, odd, "alice", request, reply)
     expect(ok, "handling " .. tostring(request) .. " doesn't fail (got " .. tostring(err) .. ")")
 end
 expect(#saved == 3, "requests that aren't tables are saved")
-local live_events = inspect(odd, "print $game.events")
+local live_events = inspect(odd, "print $EVENTS")
 entries = {}
 for _, entry in ipairs(odd.history) do entries[#entries + 1] = store.deserialize(store.serialize(entry)) end
-local replayed_events = inspect(new_game(entries), "print $game.events")
+local replayed_events = inspect(new_game(entries), "print $EVENTS")
 expect(live_events == "3" and replayed_events == live_events,
     "replaying requests that aren't tables gives the same state (live "
     .. live_events .. ", replayed " .. replayed_events .. ")")
@@ -388,17 +404,18 @@ local numbered = Game.new({
     rules_changed=function() end,
 })
 numbered:join("alice", reply)
+numbered:submit("alice", 'say "hello"', reply)
 numbered:submit("alice", "do nothing", reply)
 numbered:join("bob", reply)
 numbered:submit("bob", 'say "hi"', reply)
-expect(table.concat(seqs, " ") == "1 2 3", "announcements are numbered by history entry (got "
+expect(table.concat(seqs, " ") == "2 4", "announcements are numbered by history entry (got "
     .. table.concat(seqs, " ") .. ")")
 local renumbered = new_game(numbered.history)
 local recent = {}
 for i, said in ipairs(renumbered.recent) do
     if said.to == "alice" then recent[#recent + 1] = said.seq .. "=" .. said.text end
 end
-expect(table.concat(recent, " ") == "1=alice joined the game. 2=bob joined the game. 3=@bob: hi",
+expect(table.concat(recent, " ") == "2=@alice: hello 4=@bob: hi",
     "recent announcements keep their numbers (got " .. table.concat(recent, " ") .. ")")
 
 if failures > 0 then

@@ -21,7 +21,7 @@ These are what the machines below exist to keep true.
 | I3 | Every player in `by_name` has a connection that is reading, and is listed once in `user_order`. | S1 |
 | I4 | A client shows each announcement once. | C2 |
 | I5 | `game.joined[p]` is true exactly when the history has a `join` request from `p`. | `Game:note` |
-| I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when ... from $player)` rules define, which send requests. | `Sandbox.for_player` |
+| I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `Sandbox.for_player` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 

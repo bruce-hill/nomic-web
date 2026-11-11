@@ -1,0 +1,5 @@
+### No one is winning yet.
+(the winner) means (nil)
+
+### And the game is not over.
+(the game is over) means ((the winner) != (nil))
