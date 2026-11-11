@@ -24,6 +24,8 @@
   #status.offline::before { content: "● "; color: var(--error); }
   #users { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
   #users b { color: var(--text); font-weight: 500; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 2px; }
   main { flex: 1; display: flex; min-height: 0; }
   #toggle-rules { padding: 3px 12px; }
   /* The sidebar has two tabs: the game (panels) and its rules */
@@ -90,7 +92,6 @@
   .row.private { background: rgba(187,154,247,.07); box-shadow: inset 3px 0 rgba(187,154,247,.6); }
   .row.mentioned { background: rgba(224,175,104,.08); box-shadow: inset 3px 0 var(--announce); }
   /* Formatting in messages (see formatMessage) */
-  .text a { color: var(--accent); }
   .text code, .text pre.fenced { font-family: var(--mono); font-size: 12.5px; color: var(--text);
                                  background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
   .text code { padding: 0 4px; }
@@ -233,7 +234,7 @@ for $name in $names:
 
       <h3>Changing the rules</h3>
       <p>
-      The first rule you might want to use is <pre>propose</p>, which looks
+      The first rule you might want to use is <code>propose</code>, which looks
       like this:
       </p>
 
@@ -241,8 +242,8 @@ for $name in $names:
     when $player says (wave at $someone):
         send to $someone "@\$player waves at you"</pre>
       <p>If this proposal is accepted by the other players, it will become part
-      of the game's rules and after this point, any player can say <pre>wave at
-      @Alice</pre> and it will send a "waved at you" message to the recipient
+      of the game's rules and after this point, any player can say <code>wave at
+      @Alice</code> and it will send a "waved at you" message to the recipient
       instead of posting directly to chat.</p>
     </div>
     <div id="panels" class="hidden"><p>The rules don't show anything here yet.</p></div>
