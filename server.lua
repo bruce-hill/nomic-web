@@ -169,8 +169,8 @@ local function on_stream(server, stream)
     local path, query = string.match(request:get(":path"), "^([^?]*)%??(.*)$")
 
     if path == "/" or path == "/index.html" then
-        local f = io.open(dir .. "public/index.html", "rb")
-        if not f then return respond(stream, "500", "text/plain", "Missing public/index.html\n") end
+        local f = io.open(dir .. "static/index.html", "rb")
+        if not f then return respond(stream, "500", "text/plain", "Missing static/index.html\n") end
         local body = f:read("*a")
         f:close()
         return respond(stream, "200", "text/html; charset=utf-8", body)

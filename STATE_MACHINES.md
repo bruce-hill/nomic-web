@@ -141,7 +141,7 @@ the old WebSocket is still closing.
 | sending | failed or timed out | shuts down the socket if it's open, which ends S1's read: **done** |
 | waiting | `conn.closed` and nothing is queued | **done** |
 
-## C3: Panels in the browser (`showPanels`, public/index.html)
+## C3: Panels in the browser (`showPanels`, static/index.html)
 
 Panels are the Game tab of the sidebar, beside the Rules tab (actions and rules) and How to play; which
 tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
@@ -149,7 +149,7 @@ replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can b
 with `run` sends its code like the Run button (`send`); one with `fill` puts it in the
 editor. Buttons are disabled while offline.
 
-## C1: The browser's connection (public/index.html)
+## C1: The browser's connection (static/index.html)
 
 | From | Event | To |
 |---|---|---|
