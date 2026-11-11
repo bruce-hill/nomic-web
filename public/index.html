@@ -619,7 +619,7 @@ function choose() {
 function updateHint() {
   if (cycle) return;
   const found = fitsBeforeCursor();
-  showActions(found && found.fits.length <= 3 ? found.fits.map((f) => f.action) : [], found && found.at);
+  showActions(found && found.fits.length <= 5 ? found.fits.map((f) => f.action) : [], found && found.at);
 }
 
 // Show some actions, with their word or argument number `at` underlined, and the one
