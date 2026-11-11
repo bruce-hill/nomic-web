@@ -891,6 +891,13 @@ function complete(step = 1) {
     }
     return true;
   }
+  const emoji = emojiBeforeCursor();
+  if (emoji) {
+    cycle = {fits: emoji.fits, at: -1, chosen: step > 0 ? 0 : emoji.fits.length - 1, start: emoji.start,
+             end: code.selectionStart, lead: ""};
+    choose();
+    return true;
+  }
   const found = fitsBeforeCursor();
   if (!found) return false;
   const {typed, fits} = found;
@@ -932,6 +939,38 @@ function mentionBeforeCursor() {
   return fits.length ? {start: start - m[1].length, fits} : null;
 }
 
+// Emoji shortcodes, like :cry:, as [name, emoji], from GitHub's list (gemoji). Typing the
+// closing ":" of one turns it into its emoji, and Tab completes them.
+let emojiNames = [];
+const emojiByName = new Map();
+import("https://cdn.jsdelivr.net/npm/gemoji@8.1.0/index.js").then(({gemoji}) => {
+  for (const {emoji, names} of gemoji) for (const name of names) emojiNames.push([name, emoji]), emojiByName.set(name, emoji);
+}).catch(() => {});
+
+// The :shortcode being typed before the cursor, as {start, fits}: start is where its ":" is,
+// and fits are the emoji whose names start with what's typed, like the actions that fit,
+// where text is the emoji. Returns null if none is being typed, or none fits.
+function emojiBeforeCursor() {
+  const start = code.selectionStart;
+  if (start !== code.selectionEnd) return null;
+  const m = code.value.slice(0, start).match(/(?:^|\s):([a-z0-9_+-]+)$/);
+  if (!m) return null;
+  const fits = emojiNames.filter(([name]) => name.startsWith(m[1]))
+    .sort((a, b) => a[0].length - b[0].length)
+    .map(([name, emoji]) => ({action: {pattern: `${emoji} :${name}:`, game: true}, text: emoji}));
+  return fits.length ? {start: start - m[1].length - 1, fits} : null;
+}
+
+// Turn a :shortcode: that was just finished into its emoji
+function replaceEmoji() {
+  const start = code.selectionStart;
+  if (start !== code.selectionEnd) return;
+  const m = code.value.slice(0, start).match(/(?:^|\s):([a-z0-9_+-]+):$/);
+  if (!m || !emojiByName.has(m[1])) return;
+  code.setSelectionRange(start - m[1].length - 2, start);
+  typeText(emojiByName.get(m[1]));
+}
+
 // Type what the action that Tab is at adds, in place of what Tab typed before
 function choose() {
   code.setSelectionRange(cycle.start, cycle.end);
@@ -951,6 +990,8 @@ function updateHint() {
   if (cycle) return;
   const mention = mentionBeforeCursor();
   if (mention) return showActions(mention.fits.map((f) => f.action), -1);
+  const emoji = emojiBeforeCursor();
+  if (emoji) return showActions(emoji.fits.map((f) => f.action), -1);
   const found = fitsBeforeCursor();
   showActions(found && found.fits.length <= 5 ? found.fits.map((f) => f.action) : [], found && found.at);
 }
@@ -1010,7 +1051,7 @@ function syncScroll() {
   $("code-hl").scrollTop = code.scrollTop;
   $("code-hl").scrollLeft = code.scrollLeft;
 }
-code.addEventListener("input", () => { renderCode(); updateHint(); });
+code.addEventListener("input", (e) => { if (e.data === ":") replaceEmoji(); renderCode(); updateHint(); });
 code.addEventListener("click", () => { cycle = null; updateHint(); });
 code.addEventListener("keyup", (e) => { if (e.key !== "Tab" && e.key !== "Shift") updateHint(); });
 code.addEventListener("scroll", syncScroll);
