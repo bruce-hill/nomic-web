@@ -365,10 +365,11 @@ function hueOf(name) {
 const mentionsMe = (text) => !!myName && new RegExp(`(?:^|[^A-Za-z0-9_-])@${myName}(?![A-Za-z0-9_-])`).test(text);
 
 // A message from the server, {text, from, private, time}: chat that the player `from` said
-// (just to you, if it's private), or a message from the game if there's no `from`
+// (just to the player `private`, if there is one: you, or who you said it to), or a message
+// from the game if there's no `from`
 function addMessage(msg) {
   const time = msg.time || Date.now() / 1000;
-  const sender = msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
+  const sender = msg.from ? (msg.private ? `private ${msg.private} ` : "chat ") + msg.from : "game";
   keepPinned(() => {
     const row = element("div", "row " + (msg.from ? "chat" : "game"));
     row.classList.toggle("private", !!msg.private);
@@ -383,7 +384,12 @@ function addMessage(msg) {
       gutter.append(element("div", "avatar", msg.from ? [...msg.from][0].toUpperCase() : "§"));
       const head = element("div", "head");
       head.append(element("span", "name", msg.from || "Game"));
-      if (msg.private) head.append(element("span", "tag", "just to you"));
+      if (msg.private) {
+        const tag = element("span", "tag", "just to ");
+        if (msg.private === myName) tag.append("you");
+        else tag.append(...formatInline("@" + msg.private));
+        head.append(tag);
+      }
       head.append(timeElement(time));
       body.append(head);
     }

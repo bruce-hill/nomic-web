@@ -11,7 +11,8 @@
 --   (send to $recipient $message from $player)
 --   (privately send to $recipient $message from $player)
 --                          Send a player's chat message (table talk) to one player,
---                          which shows as said by $player, to everyone or just to them.
+--                          which shows as said by $player. Sent privately, it's just to
+--                          them, and $player sees it too.
 --   (send $request)        Send a request (plain data) to the game, and return its answer.
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox.
@@ -91,7 +92,9 @@ local kernel = player_kernel .. [[
 (send to $recipient $message from $player) means:
     SEND MESSAGE $recipient "\$message" $player
 (privately send to $recipient $message from $player) means:
-    SEND MESSAGE $recipient "\$message" $player (yes)
+    SEND MESSAGE $recipient "\$message" $player $recipient
+    if ($player != $recipient):
+        SEND MESSAGE $player "\$message" $player $recipient
 {
     when $player says $pattern $body,
     when $player asks for $pattern $body,
@@ -173,7 +176,8 @@ end
 --   print: fn(text), called with what the code prints
 --   message: fn(recipient, text, from, private), called with the messages that the code
 --            sends to players: from is the player who said it, for chat, or nil if it's
---            from the game, and private is true if it's chat just to the recipient
+--            from the game, and private is the player that chat is just to, if it is
+--            (the recipient, or who the recipient said it to)
 --   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code), returns the problem with some code, or nil
 local function ignore() end
@@ -216,13 +220,16 @@ function Sandbox.new()
         environment={
             send=function(request) self.effects.send(request) end,
             SEND_MESSAGE=function(recipient, text, from, private)
+                if private ~= nil and type(private) ~= "string" then
+                    error("Messages can only be private to a player's name, not " .. type(private) .. ".", 0)
+                end
                 if type(recipient) ~= "string" then
                     error("Messages can only be sent to a player's name, not " .. type(recipient) .. ".", 0)
                 end
                 if from ~= nil and type(from) ~= "string" then
                     error("Messages can only be from a player's name, not " .. type(from) .. ".", 0)
                 end
-                self.effects.message(recipient, tostring(text), from, from and private and true or nil)
+                self.effects.message(recipient, tostring(text), from, from and private or nil)
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
@@ -456,6 +463,7 @@ end
 -- The messages that an entry sent, in order, as a list of {to, text, from, private} (see
 -- the effects above). entry.said maps each recipient to a list of {text, from, private}
 -- that was sent to them, where messages in a row from the same sender are joined into one.
+-- (Games before private was a name have it as true, for chat just to the recipient.)
 -- (Older games said only text from the game: to each recipient as text, or before that
 -- to everyone, with entry.said as text, which is {to=nil, text}.)
 local function messages(entry)
@@ -467,7 +475,8 @@ local function messages(entry)
         local said = entry.said[to]
         if type(said) == "string" then said = {{text=said}} end
         for _, message in ipairs(said) do
-            list[#list + 1] = {to=to, text=message.text, from=message.from, private=message.private}
+            local private = message.private == true and to or message.private
+            list[#list + 1] = {to=to, text=message.text, from=message.from, private=private}
         end
     end
     return list

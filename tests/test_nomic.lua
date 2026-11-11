@@ -9,7 +9,7 @@ local function new_game(entries)
         entries=entries,
         tell=function(recipient, message)
             -- Chat shows who said it, like "@dave: hello", and private chat is marked
-            local text = (message.private and "(privately) " or "")
+            local text = (message.private and "(privately to " .. message.private .. ") " or "")
                 .. (message.from and "@" .. message.from .. ": " or "") .. message.text
             announced[#announced + 1] = text
             told[#told + 1] = recipient .. ": " .. text
@@ -98,7 +98,8 @@ game:submit("dave", 'say "hello"', reply)
 expect(has(told, "alice: @dave: hello") and has(told, "dave: @dave: hello"), "announcements go to every player")
 told = {}
 game:submit("dave", 'tell @alice "psst"', reply)
-expect(#told == 1 and told[1] == "alice: (privately) @dave: psst", "players can say things privately")
+expect(#told == 2 and has(told, "alice: (privately to alice) @dave: psst")
+    and has(told, "dave: (privately to alice) @dave: psst"), "players can say things privately, and see what they said")
 told = {}
 game:submit("dave", "show scoreboard", reply)
 expect(#told == 1 and string.match(told[1], "^dave: PLAYER POINTS\n"),
@@ -310,8 +311,10 @@ expect(#loaded.recent > 0, "recent announcements are restored")
 local old = new_game({
     {player="alice", request={type="join the game", args={}}, recorded={}, said={alice="hello\nthere"}},
     {player="bob", request={type="join the game", args={}}, recorded={}, said="for everyone"},
+    {player="bob", request={type="say", args={n=1, "hi"}}, recorded={}, said={alice={{text="psst", from="bob", private=true}}}},
 })
-expect(#old.recent == 2 and old.recent[1].to == "alice" and old.recent[1].text == "hello\nthere"
+expect(old.recent[3].private == "alice", "older games' private chat is private to its recipient")
+expect(#old.recent == 3 and old.recent[1].to == "alice" and old.recent[1].text == "hello\nthere"
     and old.recent[1].from == nil and old.recent[2].to == nil and old.recent[2].text == "for everyone",
     "older games' messages are loaded as messages from the game")
 expect(#loaded:rules() == count, "replaying history restores the list of rules")
