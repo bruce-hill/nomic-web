@@ -194,22 +194,34 @@
   <div id="log" aria-live="polite"><div id="feed"></div></div>
   <aside id="rules">
     <div id="tabs">
-      <button type="button" data-tab="panels" class="chosen">Game</button>
+      <button type="button" data-tab="guide" class="chosen">How to play</button>
+      <button type="button" data-tab="panels">Game</button>
       <button type="button" data-tab="reference">Rules</button>
-      <button type="button" data-tab="guide">How to play</button>
     </div>
-    <div id="guide" class="hidden">
+    <div id="guide">
       <h3>The game</h3>
-      <p>Changing the rules is the game. The rules are Nomsu code (Rules tab), and the Game tab shows what they choose to show.</p>
+      <p>
+      Nomic is a game with self-modifying rules. Gameplay revolves around
+      proposing rule changes and the game evolves over time. You can see
+      the current rules in the (Rules tab). The current game state (scores,
+      proposals, etc.) is in the (Game tab).
+      </p>
 
       <h3>Talking and running code</h3>
       <ul>
-        <li>Plain text is said to everyone: <code>*bold*</code>, <code>/italic/</code>, <code>`code`</code>, <code>@name</code>, <code>:emoji:</code></li>
-        <li>Code runs in your own sandbox and only you see its output. It can affect the game only through the actions in the Rules tab.</li>
-        <li><kbd>Enter</kbd> runs, <kbd>Shift+Enter</kbd> new line, <kbd>Tab</kbd> completes, <kbd>Ctrl+↑/↓</kbd> history</li>
+        <li>If you type plain text into the chat area, it's sent as a chat message.</li>
+        <li>The server recognizes certain text patterns as code and executes
+          the corresponding behavior.</li>
+        <li><kbd>Enter</kbd> runs, <kbd>Shift+Enter</kbd> new line,
+          <kbd>Tab</kbd> completes, <kbd>Ctrl+↑/↓</kbd> history</li>
       </ul>
 
       <h3>Nomsu</h3>
+
+      <p>
+      Game code is written in <a href="https://nomsu.bruce-hill.com">Nomsu</a>,
+      which uses a natural language syntax:
+      </p>
       <pre class="nomsu">### A comment
 $x = 5
 print "x is \$x, twice is \($x * 2)"
@@ -220,14 +232,20 @@ for $name in $names:
         print "@\$name is ahead"</pre>
 
       <h3>Changing the rules</h3>
+      <p>
+      The first rule you might want to use is <pre>propose</p>, which looks
+      like this:
+      </p>
+
       <pre class="nomsu">propose:
-    (twice $text) means "\$text \$text"
     when $player says (wave at $someone):
         send to $someone "@\$player waves at you"</pre>
-      <p>If accepted, it runs in the game and becomes a rule. Rules can also use
-        <code>when $player asks for (...)</code> and <code>show panel "Name" to $viewer: ...</code>.</p>
+      <p>If this proposal is accepted by the other players, it will become part
+      of the game's rules and after this point, any player can say <pre>wave at
+      @Alice</pre> and it will send a "waved at you" message to the recipient
+      instead of posting directly to chat.</p>
     </div>
-    <div id="panels"><p>The rules don't show anything here yet.</p></div>
+    <div id="panels" class="hidden"><p>The rules don't show anything here yet.</p></div>
     <div id="reference" class="hidden">
     <h2 id="actions-heading">Actions</h2>
     <p id="actions-note">What you can do, which changes as the rules do. Tab completes these as you type.</p>
@@ -727,19 +745,19 @@ function showPanels(panels) {
 }
 
 // Which tab of the sidebar is showing: "panels", "reference" (the actions and rules) or "guide"
-let tab = "panels";
+let tab = "guide";
 function showTab(name) {
   tab = name;
+  $("guide").classList.toggle("hidden", name !== "guide");
   $("panels").classList.toggle("hidden", name !== "panels");
   $("reference").classList.toggle("hidden", name !== "reference");
-  $("guide").classList.toggle("hidden", name !== "guide");
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("chosen", b.dataset.tab === name));
   try { localStorage.setItem("nomic-tab", name); } catch {}
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 try {
   const saved = localStorage.getItem("nomic-tab");
-  if (saved === "reference" || saved === "guide") showTab(saved);
+  if (saved === "reference" || saved === "panels") showTab(saved);
 } catch {}
 document.querySelectorAll("#guide pre.nomsu").forEach((pre) => pre.innerHTML = highlightNomsu(pre.textContent));
 
