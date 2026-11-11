@@ -5,6 +5,7 @@ $PLAYERS = {}
 when $player says (join the game):
     unless ($PLAYERS has $player):
         add $player to $PLAYERS
+        broadcast "@\$player has joined the game!"
 
 ### Anyone can see the list of players:
 when $player asks for (players):
