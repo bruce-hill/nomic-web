@@ -140,7 +140,7 @@ local rule_count = #game:rules()
 game:submit("bob", [[
 propose:
     (greeting) means "hi"]], reply)
-expect(has(announced, "bob proposed:"), "proposals are announced")
+expect(has(announced, "@bob proposed:"), "proposals are announced")
 expect(inspect(game, "print (greeting)") ~= "hi", "proposals aren't enacted before the vote")
 replies = {}
 game:submit("bob", "approve", reply)
@@ -153,11 +153,11 @@ game:submit("alice", "approve", reply)
 expect(has(announced, "Votes: 2 for, 0 against") and not has(announced, "accepted"),
     "half of the players isn't enough")
 game:submit("carol", "approve", reply)
-expect(has(announced, "Congratulations bob! Your proposal has been accepted!"), "a majority passes a proposal")
+expect(has(announced, "Congratulations @bob! Your proposal has been accepted!"), "a majority passes a proposal")
 expect(inspect(game, "print (greeting)") == "hi", "a passed proposal is enacted")
 told = {}
 game:submit("dave", "show scoreboard", reply)
-expect(#told == 1 and told[1]:match("^dave: PLAYER POINTS\nbob: 19\n") and #told[1]:gsub("[^\n]", "") == 4,
+expect(#told == 1 and told[1]:match("^dave: PLAYER POINTS\n@bob: 19\n") and #told[1]:gsub("[^\n]", "") == 4,
     "the scoreboard shows the leader first, just to the player who asked")
 expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "enacted proposals join the rules")
 expect(string.find(game:rules()[rule_count + 1], 'means "hi"', 1, true), "the rules show what was enacted")
@@ -180,7 +180,7 @@ game:submit("bob", "reject", reply)
 expect(has(announced, "Votes: 1 for, 1 against") and not has(announced, "Sorry"),
     "a proposal that could still pass isn't rejected")
 game:submit("carol", "reject", reply)
-expect(has(announced, "Sorry alice, your proposal was rejected."), "proposals can be voted down")
+expect(has(announced, "Sorry @alice, your proposal was rejected."), "proposals can be voted down")
 expect(inspect(game, "print (greeting)") == "hi" and #game:rules() == rule_count + 1,
     "rejected proposals aren't enacted")
 

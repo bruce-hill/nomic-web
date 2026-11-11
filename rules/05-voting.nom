@@ -53,7 +53,7 @@ when $player says (reject):
 (announce new proposal) means:
     $prop = $CURRENT_PROPOSAL
     announce ("
-        \($prop.author) proposed:
+        @\($prop.author) proposed:
         ```nomsu
         \($prop.code)
         ```

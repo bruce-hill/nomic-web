@@ -33,7 +33,7 @@ when $player asks for (the current proposal):
     assume $CURRENT_PROPOSAL
     $prop = $CURRENT_PROPOSAL
     $CURRENT_PROPOSAL = (nil)
-    announce "Congratulations \($prop.author)! Your proposal has been accepted!"
+    announce "Congratulations @\($prop.author)! Your proposal has been accepted!"
     give 3 points to $prop.author
     announce "Enacting proposal now..."
     enact $prop.code
@@ -41,5 +41,5 @@ when $player asks for (the current proposal):
 
 ### If a proposal is rejected, clean up
 (reject current proposal) means:
-    announce "Sorry \($CURRENT_PROPOSAL.author), your proposal was rejected."
+    announce "Sorry @\($CURRENT_PROPOSAL.author), your proposal was rejected."
     $CURRENT_PROPOSAL = (nil)

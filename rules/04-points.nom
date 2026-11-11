@@ -13,7 +13,7 @@ when $player says (show scoreboard):
     $top = ($PLAYERS sorted by $p -> -$POINTS.$p)
     send to $player "PLAYER POINTS"
     for $p in $top:
-        send to $player "\$p: \($POINTS.$p)"
+        send to $player "@\$p: \($POINTS.$p)"
 
 ### Give points
 {
@@ -25,7 +25,7 @@ when $player says (show scoreboard):
     if ($n < 0):
         fail "You can only give a player a positive number of points"
     $POINTS.$player += $n
-    announce "\$player gained \$n points (now: \($POINTS.$player))"
+    announce "@\$player gained \$n points (now: \($POINTS.$player))"
     check for winner
 
 ### Take points away
@@ -38,7 +38,7 @@ when $player says (show scoreboard):
     if ($POINTS.$player < $n):
         $n = $POINTS.$player
     $POINTS.$player -= $n
-    announce "\$player lost \$n points (now: \($POINTS.$player))"
+    announce "@\$player lost \$n points (now: \($POINTS.$player))"
     check for winner
 
 ### Set points exactly
@@ -46,7 +46,7 @@ when $player says (show scoreboard):
     if ($n < 0):
         fail "Players cannot have negative points"
     $POINTS.$player = $n
-    announce "\$player now has \$n points"
+    announce "@\$player now has \$n points"
     check for winner
 
 ### If someone exceeds the winning point threshold, they win
@@ -62,5 +62,5 @@ $WINNER_ANNOUNCED = (no)
 (check for winner) means:
     if ((the game is over) and (not $WINNER_ANNOUNCED)):
         announce "GAME OVER!"
-        announce "The winner is \(the winner)"
+        announce "The winner is @\(the winner)"
         $WINNER_ANNOUNCED = (yes)
