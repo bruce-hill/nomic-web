@@ -56,7 +56,3 @@ $WINNER_ANNOUNCED = (no)
         announce "GAME OVER!"
         announce "The winner is \(the winner)"
         $WINNER_ANNOUNCED = (yes)
-
-### Players can force a win condition check
-when $player says (check for winner):
-    check for winner

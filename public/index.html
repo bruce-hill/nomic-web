@@ -366,10 +366,11 @@ try { $("name").value = localStorage.getItem("lua-world-name") || ""; } catch {}
 $("name").focus();
 
 // Completing actions. The server sends the actions that players can use, and the ones that
-// the rules can use (which code in a proposal can), as lists of {pattern, game, rule}, where
-// pattern is how the action is typed, like "greet $who nicely", game is whether the game
-// defines it (otherwise it's part of Nomsu), and rule is the rule that defines it, if one
-// does. Tab completes the words of an action up to its next argument.
+// the rules can use (which code in a proposal can), as lists of {pattern, game, rule, asks},
+// where pattern is how the action is typed, like "greet $who nicely", game is whether the
+// game defines it (otherwise it's part of Nomsu), rule is the rule that defines it, if one
+// does, and asks is whether it's a question, like "my points", which the sidebar leaves
+// out. Tab completes the words of an action up to its next argument.
 let playerActions = [], ruleActions = [], inRule = false, actions = playerActions;
 const PATTERN_TOKEN = new RegExp(String.raw`\$\([^)]*\)|\$(?:\.\.\.|${NOMSU_WORD_CHAR}*)|[^\s$]+`, "g");
 
@@ -439,7 +440,7 @@ function showActionList() {
     }
     return div;
   };
-  $("action-list").replaceChildren(...actions.filter((a) => a.game).map(row));
+  $("action-list").replaceChildren(...actions.filter((a) => a.game && !a.asks).map(row));
   $("language-actions").replaceChildren(...actions.filter((a) => !a.game).map(row));
 }
 

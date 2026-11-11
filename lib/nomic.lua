@@ -21,7 +21,8 @@
 --                          game and returns what the body returns for it, pass
 --                          what to do about that request to (set the handler
 --                          for $type to $handler), and let players use
---                          (...action...).
+--                          (...action...). Actions defined with (asks for) are
+--                          questions, which the list of actions marks as such.
 --   (handle $event)        Do what the handler for $event.request says, with
 --                          $event.player and the request's arguments. Rules can redefine
 --                          this to change how every request is handled.
@@ -84,11 +85,12 @@ local kernel = player_kernel .. [[
             names[i] = \(nomsu environment):compile(arg):text()
         end
         local names_text = table.concat(names, ", ")
+        local asks = \(this tree):get_stub() == "when 1 asks for"
         return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
             stub:as_lua(), ", args={n=", tostring(#names), ", ", names_text, "}}) end;\\n",
             "set_the_handler_for_1_to(", stub:as_lua(), ", ",
             \(\(\$params -> \$body) as lua), ");\\n",
-            "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ");")
+            "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ", ", tostring(asks), ");")
     ")
 ]]
 
@@ -183,8 +185,9 @@ function Sandbox.new()
     -- rule_numbers: which rule some code that was run is, by its text
     -- player_actions: the actions that players can use, by stub, as the functions that
     --                 (when $player says ...) defined here
+    -- questions: which of those (when $player asks for ...) defined, by stub
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
-        origins={}, effects=SILENT}, Sandbox)
+        questions={}, origins={}, effects=SILENT}, Sandbox)
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
     self.nomsu = nomsu.Runtime{
@@ -199,11 +202,12 @@ function Sandbox.new()
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
-            PLAYER_ACTION=function(stub, fn)
+            PLAYER_ACTION=function(stub, fn, asks)
                 if type(stub) ~= "string" or type(fn) ~= "function" then
                     error("A player's action needs a stub and a function.", 0)
                 end
                 self.player_actions[stub] = fn
+                self.questions[stub] = asks or nil
             end,
             set_the_handler_for_1_to=function(type, handler) handlers[type] = handler end,
             handle=function(event)
@@ -237,8 +241,8 @@ end
 -- they do there, but nothing else of the game is here. origins maps each of them to the
 -- function in the game's sandbox that it stands for.
 function Sandbox.for_player(game)
-    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, origins={}, game=game,
-        effects=SILENT}, Sandbox)
+    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, questions=game.questions,
+        origins={}, game=game, effects=SILENT}, Sandbox)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         modules={kernel=player_kernel},
@@ -298,9 +302,10 @@ function Sandbox:rule_of(fn)
 end
 
 -- The actions that can be used in this sandbox, sorted, as {pattern=text, game=boolean,
--- rule=number}, where pattern is how the action is used, like "greet $who nicely", game
--- is whether the kernel or the rules define it (otherwise it's part of Nomsu), and rule
--- is the number of the rule that defines it, if one does.
+-- rule=number, asks=boolean}, where pattern is how the action is used, like "greet $who
+-- nicely", game is whether the kernel or the rules define it (otherwise it's part of
+-- Nomsu), rule is the number of the rule that defines it, if one does, and asks is
+-- whether it's a question that (when $player asks for ...) defined.
 function Sandbox:actions()
     local env, found, seen = self.nomsu.environment, {}, {}
     local function add(stub, fn, skip)
@@ -313,7 +318,8 @@ function Sandbox:actions()
         if seen[pattern] then return end
         seen[pattern] = true
         local rule = origin and self.game:rule_of(origin) or self:rule_of(fn)
-        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_the_games(fn), rule=rule}
+        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_the_games(fn), rule=rule,
+            asks=self.questions[stub]}
     end
     for name, fn in pairs(env.RUNTIME_ENV) do
         if type(name) == "string" then add(Text.from_lua_id(name), fn, 0) end

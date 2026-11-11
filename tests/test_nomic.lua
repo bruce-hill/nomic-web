@@ -218,6 +218,8 @@ expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actio
 expect(action("join the game").rule == 2 and action("say $message").rule == 3,
     "the starting rules' actions say which rule defines them")
 expect(action("propose $code") and action("propose $code").game, "the kernel's actions are listed")
+expect(action("my points").asks and action("players").asks and not action("say $message").asks
+    and not action("join the game").asks, "questions are marked in the list of actions")
 expect(not action("when $player says $pattern $body") and not action("announce $message")
     and not action("send $request"), "the game's other actions aren't listed")
 expect(not action("$action means $body") and not action("$actions all mean $body"),
