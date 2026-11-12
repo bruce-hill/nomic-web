@@ -78,6 +78,12 @@ local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local store = require("store")
 local Buffer = require("buffer")
+local unistd = require("posix.unistd")
+local poll = require("posix.poll")
+local signal = require("posix.signal")
+local wait = require("posix.sys.wait")
+local time = require("posix.time")
+local errno = require("posix.errno")
 
 local MAX_REQUEST = 64 * 1024
 local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
@@ -665,23 +671,81 @@ end
 local Game = {}
 Game.__index = Game
 
--- A throwaway copy of the game, made by running its history again
-function Game:fork()
-    local sandbox = Sandbox.new()
-    sandbox:replay(self.history)
-    sandbox.nomsu.limits = LIVE_LIMITS
-    return sandbox
+-- Longest a trial's process can take, in seconds of real time, before it's killed. Its
+-- code stops itself after LIVE_LIMITS, so this is only for a process that's stuck.
+Game.trial_timeout = 10
+
+local function now()
+    local t = time.clock_gettime(time.CLOCK_MONOTONIC)
+    return t.tv_sec + t.tv_nsec / 1e9
 end
 
 -- Try running some code in a copy of the game, and return the problem with it (or nil
 -- if there isn't one), and whether the problem is that it couldn't be compiled.
--- Building the copy is the kernel's work, so it doesn't count against the limits.
+-- The copy is a fork of this process, made while the game's sandbox is handling an
+-- entry, so it's the game as it is then, partway through that entry. The child runs the
+-- code, sends back {problem, uncompiled, description} over a pipe, and exits without
+-- touching anything else it inherited (like the server's sockets). Making the copy is
+-- the kernel's work, so it doesn't count against the limits of the running code.
 function Game:trial(code)
     return Limits.run_unlimited(function()
-        local ok, err = self:fork():run(code, SILENT)
-        if not ok then
-            self.log("trying some code failed: " .. describe(err))
-            return short(err)
+        local r, w = unistd.pipe()
+        local pid, why = nil, "couldn't make a pipe"
+        if r then pid, why = unistd.fork() end
+        if pid == 0 then
+            unistd.close(r)
+            pcall(function()
+                local sandbox = self.sandbox
+                sandbox.nomsu.limits = LIVE_LIMITS
+                local result = {}
+                local ok, err = sandbox:run(code, SILENT)
+                if not ok then
+                    local problem, uncompiled = short(err)
+                    result = {problem, uncompiled == true, describe(err)}
+                end
+                local text = store.serialize(result)
+                local sent = 0
+                while sent < #text do
+                    local n = unistd.write(w, string.sub(text, sent + 1))
+                    if not n then break end
+                    sent = sent + n
+                end
+            end)
+            unistd._exit(0)
+        end
+        if w then unistd.close(w) end
+        -- Read what the child sends until it exits (which closes the pipe), or it's stuck
+        local chunks = {}
+        if pid then
+            why = "the copy of the game didn't answer"
+            local deadline = now() + self.trial_timeout
+            while true do
+                local left = deadline - now()
+                local ready, _, code = nil, nil, nil
+                if left > 0 then ready, _, code = poll.rpoll(r, math.ceil(left * 1000)) end
+                if ready == 1 then
+                    local chunk = unistd.read(r, 64 * 1024)
+                    if not chunk or chunk == "" then break end
+                    chunks[#chunks + 1] = chunk
+                elseif ready ~= 0 and code ~= errno.EINTR then
+                    -- Out of time, or poll failed
+                    signal.kill(pid, signal.SIGKILL)
+                    why = left > 0 and "couldn't wait for the copy of the game" or "the copy of the game took too long"
+                    break
+                end
+            end
+        end
+        -- Closed before waiting, so a child that's still writing gets an error instead of waiting too
+        if r then unistd.close(r) end
+        if pid then wait.wait(pid) end
+        local ok, result = pcall(store.deserialize, table.concat(chunks))
+        if not ok or type(result) ~= "table" then
+            self.log("trying some code failed: " .. tostring(why))
+            return "Trying that in a copy of the game didn't work."
+        end
+        if result[1] then
+            self.log("trying some code failed: " .. tostring(result[3]))
+            return result[1], result[2]
         end
     end)
 end

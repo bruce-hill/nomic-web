@@ -22,7 +22,7 @@ These are what the machines below exist to keep true.
 | I4 | A client shows each announcement once. | C2 |
 | I5 | `game.joined[p]` is true exactly when the history has a `join` request from `p`. | `Game:note` |
 | I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `Sandbox.for_player` |
-| I7 | Working out panels is part of handling each entry: after the rules handle it, every panel is worked out for every player who had joined by then (by the history, not who's online), in the same order, live, in replays and in forks. So a panel that changes the game changes it the same way every time. | `Sandbox:handle` |
+| I7 | Working out panels is part of handling each entry: after the rules handle it, every panel is worked out for every player who had joined by then (by the history, not who's online), in the same order, live and in replays. So a panel that changes the game changes it the same way every time. | `Sandbox:handle` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
@@ -57,7 +57,7 @@ only while a panel is worked out, when `enact` fails).
 | Kind | Made by | Limits | Effects |
 |---|---|---|---|
 | game | `Game.new`, once | `REPLAYED_LIMITS` (instructions and memory, no time limit) | live (G1), or `replaying(entry)` at startup |
-| fork | `Game:fork`, for each try | `REPLAYED_LIMITS` while it replays the history, then `LIVE_LIMITS` (adds a 1 second limit) | `SILENT` |
+| a try's copy | `Game:trial`, for each try: a fork of the server's process, with the game's sandbox as it is partway through the entry that tries | `LIVE_LIMITS` (adds a 1 second limit) | `SILENT` |
 | player's | `Sandbox.for_player`, for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: what it prints, and the requests it sends, which the game handles (G1) before the action returns |
 
 | From | Event | To |
@@ -69,7 +69,7 @@ only while a panel is worked out, when `enact` fails).
 | running | `try enacting`, after `MAX_TRIES` | the run fails |
 | running | finishes or fails | **ready**. `effects` still points to the last run's effects, which nothing calls between runs. |
 
-A fork's `SILENT.try` raises an error, so trying something in a try can't recurse. While
+A try's copy runs with `SILENT`, whose `try` raises an error, so trying something in a try can't recurse. While
 panels are worked out (in any kind of sandbox but a player's), the effects are `VIEWING`:
 messages and prints go nowhere, and trying or enacting anything fails.
 
@@ -77,13 +77,16 @@ messages and prints go nowhere, and trying or enacting anything fails.
 
 | Where | What `try enacting` gives |
 |---|---|
-| the game, live | `Game:trial(code)`, run in a fork outside the limits of the running code; its result (or `false`) is appended to `entry.recorded` |
+| the game, live | `Game:trial(code)`: forks the process, and the child runs the code in its copy of the game's sandbox, outside the limits of the running code, sends back the problem over a pipe and exits (`_exit`, so it touches nothing it inherited). The parent waits for it (at most `trial_timeout` seconds by the monotonic clock, then kills it; a failed fork, or a child that dies or is killed, gives "Trying that in a copy of the game didn't work."). The result (or `false`) is appended to `entry.recorded` |
 | the game, replaying | the next result from `entry.recorded` (`false` gives nil) |
-| a try's fork | an error |
+| a try's copy | an error |
 | a player's sandbox | nothing: it has no `try enacting` |
 
 The live and replayed runs see the same results in the same order, as long as the rules
-make the same tries. They do if I1 holds before the entry.
+make the same tries. They do if I1 holds before the entry. The copy sees what the entry
+has done so far (like a variable the handler set before it tried), which a replay can't
+reproduce, and doesn't need to, since it uses the recorded results. Nothing the copy does
+reaches the game: it's another process.
 
 ## G4: Recent announcements (`game.recent`)
 
@@ -225,7 +228,7 @@ like submissions.
 
 - **The memory limit depends on the garbage collector.** `nomsu_limits` measures memory as
   `collectgarbage("count")` minus the count when the run started. Garbage left over from
-  before (a fork, say) is in the starting count, and if it's collected during the run,
+  before (from an earlier entry, say) is in the starting count, and if it's collected during the run,
   the run can use that much more. So the same handler could pass live and fail on replay,
   breaking I1. Not reached in practice: `memory = 256 * 1024` is in KB (256 MB), far more
   than a run can use under its instruction limit; tried retaining 80,000 entries with
@@ -242,8 +245,7 @@ like submissions.
   player gets "already taken". Fixing it needs pings, and a read timeout that doesn't
   count the pongs that lua-http swallows.
 - **Panels cost something for every entry, in every replay.** Each entry works out every
-  panel for every player who has joined, and each try's fork does it again for the whole
-  history. That's players × panels small runs per entry (about 50µs each for the starting
+  panel for every player who has joined. That's players × panels small runs per entry (about 50µs each for the starting
   rules), so it's fine for a table of players, but a slow panel slows everything.
 - **A connection's message queue (`conn.out`) has no limit.** A client that reads just
   fast enough to avoid `send_timeout` lets it grow.

@@ -42,11 +42,13 @@ local function has(list, text)
     end
     return false
 end
--- What some code prints in a copy of a game, which can see the game's state (players can't)
+-- What some code prints in a copy of a game, made by replaying its history, which can see
+-- the game's state (players can't)
 local function inspect(g, code)
     local printed = {}
     local function ignore() end
-    local ok, err = g:fork():run(code, {print=function(text) printed[#printed + 1] = text end,
+    local copy = Game.new({entries=g.history, tell=ignore, record=ignore, rules_changed=ignore})
+    local ok, err = copy.sandbox:run(code, {print=function(text) printed[#printed + 1] = text end,
         message=ignore, send=ignore, try=ignore})
     if not ok then return "error: " .. tostring(err) end
     return (string.gsub(table.concat(printed), "\n$", ""))
@@ -480,6 +482,51 @@ expect(not has(announced, "rejected"), "proposals can use what earlier proposals
 announced = {}
 trying:submit("alice", 'propose:\n    try enacting "do nothing"', reply)
 expect(has(announced, "can't try enacting"), "a copy of the game can't try enacting")
+
+-- The copy is the game as it is partway through the entry that tries something, and
+-- nothing done in it changes the game
+trying:submit("alice", [[
+propose:
+    $PROBED = (nil)
+    $MIDWAY = (nil)
+    when $player says (probe):
+        $MIDWAY = "yes"
+        $problem = (try enacting "assume $MIDWAY\n$PROBED = 1")
+        send to $player "probed: \($problem or "fine")"
+        $problem = (try enacting "repeat: do nothing")
+        send to $player "looped: \$problem"]], reply)
+announced = {}
+trying:submit("alice", "probe", reply)
+expect(has(announced, "probed: fine"), "a copy sees what the entry that tries it has done so far")
+expect(inspect(trying, "print $PROBED") == "nil", "what's done in a copy doesn't change the game")
+expect(has(announced, "looped: That went over the"), "code tried in a copy has limits")
+local replayed_trying = new_game(trying.history)
+expect(inspect(replayed_trying, "print $PROBED") == "nil", "replaying a game with tries gives the same state")
+
+-- A copy that's stuck is killed, and one that dies without answering is a problem with
+-- what was tried (as is not being able to make one, which goes the same way)
+local stuck = new_game()
+stuck.trial_timeout = 0.2
+local clock = require("posix.time")
+local function now()
+    local t = clock.clock_gettime(clock.CLOCK_MONOTONIC)
+    return t.tv_sec + t.tv_nsec / 1e9
+end
+stuck.sandbox.run = function() while true do end end
+logged = {}
+local started = now()
+local problem = stuck:trial("do nothing")
+local took = now() - started
+expect(problem == "Trying that in a copy of the game didn't work." and has(logged, "took too long"),
+    "a copy that's stuck is a problem (got " .. tostring(problem) .. ")")
+expect(took >= 0.2 and took < 2, "a copy that's stuck is killed after trial_timeout (took " .. took .. ")")
+stuck.sandbox.run = function() require("posix.unistd")._exit(1) end
+logged = {}
+problem = stuck:trial("do nothing")
+expect(problem == "Trying that in a copy of the game didn't work." and has(logged, "didn't answer"),
+    "a copy that dies without answering is a problem")
+stuck.sandbox.run = nil
+expect(stuck:trial("do nothing") == nil, "trying works again after a copy failed")
 
 -- Requests sent while replaying history aren't handled again
 trying:submit("alice", [[
