@@ -1,20 +1,20 @@
 ### Each proposal tracks its votes and starts with the author's approval
 (start voting on the proposal) means:
     $game.proposal.votes = {}
-    tally "approve" vote from $game.proposal.author
+    tally "approve" from $game.proposal.author
     if $game.proposal:
         announce "Vote on the proposal using `approve` or `reject`"
 
 ### Players can approve proposals
 when $player says (approve):
-    tally "approve" vote from $player
+    tally "approve" from $player
 
 ### Players can reject proposals
 when $player says (reject):
-    tally "reject" vote from $player
+    tally "reject" from $player
 
 ### Tally a player's vote and check the result
-(tally $vote vote from $player) means:
+(tally $vote from $player) means:
     if ($game.proposal == (nil)):
         fail "There is no pending proposal"
     if ($player's vote):
