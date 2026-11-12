@@ -208,7 +208,8 @@ local function short(err)
     local first_line = string.match(err, "[^\n]*")
     local words = {}
     for line in string.gmatch(err, "[^\n]+") do
-        local text = string.match(line, "^  (%S.-)%s*$")
+        -- Lines of the code around the error, like "  7|    stop", are padded to line up
+        local text = not string.match(line, "^%s*%d+|") and string.match(line, "^  (%S.-)%s*$")
         if text and string.match(text, "^Suggestion:") then break end
         if text then words[#words + 1] = text
         elseif #words > 0 then break end

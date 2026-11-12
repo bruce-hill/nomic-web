@@ -1,5 +1,6 @@
-### No one is winning yet.
-(the winner) means (nil)
+### Data can be stored on $game:
+$game = {}
+$game.winner = (nil)
 
-### And the game is not over.
-(the game is over) means ((the winner) != (nil))
+### The game is over when someone is the winner:
+(the game is over) means ($game.winner != (nil))

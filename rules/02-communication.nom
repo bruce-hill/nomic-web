@@ -1,11 +1,11 @@
 ### The server can announce things to all players:
 (announce $message) means:
-    for $player in $PLAYERS:
+    for $player in $game.players:
         send to $player $message
 
 ### And pass on what a player says to everyone, as chat:
 (broadcast $message from $speaker) means:
-    for $player in $PLAYERS:
+    for $player in $game.players:
         send to $player $message from $speaker
 
 ### Players can send messages to everyone:

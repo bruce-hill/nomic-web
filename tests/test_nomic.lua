@@ -55,7 +55,7 @@ local function inspect(g, code)
 end
 
 for _, name in ipairs({"alice", "bob", "carol"}) do game:join(name, reply) end
-expect(inspect(game, 'print ($PLAYERS joined with ", ")') == "alice, bob, carol", "players can join")
+expect(inspect(game, 'print ($game.players joined with ", ")') == "alice, bob, carol", "players can join")
 local joins = #saved
 game:join("alice", reply)
 expect(#saved == joins, "joining again does nothing")
@@ -68,15 +68,15 @@ expect(not has(announced, "alice has 5"), "sandbox output isn't announced")
 replies = {}
 game:submit("alice", [[print $game]], reply)
 expect(has(replies, "result: nil"), "players can't see the game's state")
-game:submit("alice", [[do: $POINTS = {.alice = 99}]], reply)
-expect(inspect(game, "print $POINTS.alice") == "10", "players can't change the game's state")
+game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
+expect(inspect(game, "print $game.points.alice") == "10", "players can't change the game's state")
 for _, code in ipairs({'give 5 points to "alice"', 'announce "hi"', 'enact "do nothing"',
         'send {.type = "join the game", .args = {}}', 'send to "bob" "hi"', 'try enacting "do nothing"'}) do
     replies = {}
     game:submit("alice", "do: " .. code, reply)
     expect(has(replies, "is not defined"), "players can't use (" .. code .. ")")
 end
-expect(inspect(game, "print $POINTS.alice") == "10", "players can't use the game's other actions")
+expect(inspect(game, "print $game.points.alice") == "10", "players can't use the game's other actions")
 replies = {}
 game:submit("alice", "(ten) means 10\nprint (ten)", reply)
 expect(has(replies, "error: ") and not has(replies, "result: 10"), "players can't define actions")
@@ -102,9 +102,13 @@ told = {}
 game:submit("dave", 'tell @alice "psst"', reply)
 expect(#told == 2 and has(told, "alice: (privately to alice) @dave: psst")
     and has(told, "dave: (privately to alice) @dave: psst"), "players can say things privately, and see what they said")
+enact("bob", [[
+    when $player says (greet me):
+        send to $player "hello"
+        send to $player "there"]])
 told = {}
-game:submit("dave", "show scoreboard", reply)
-expect(#told == 1 and string.match(told[1], "^dave: PLAYER POINTS\n"),
+game:submit("dave", "greet me", reply)
+expect(#told == 1 and told[1] == "dave: hello\nthere",
     "messages in a row from the game are joined into one, without saying who they're from")
 told = {}
 game:handle("bob", {type="dance", args={}}, reply)
@@ -186,10 +190,7 @@ expect(has(announced, "Votes: 2 for, 0 against") and not has(announced, "accepte
 game:submit("carol", "approve", reply)
 expect(has(announced, "Congratulations @bob! Your proposal has been accepted!"), "a majority passes a proposal")
 expect(inspect(game, "print (greeting)") == "hi", "a passed proposal is enacted")
-told = {}
-game:submit("dave", "show scoreboard", reply)
-expect(#told == 1 and told[1]:match("^dave: PLAYER POINTS\n@bob: 19\n") and #told[1]:gsub("[^\n]", "") == 4,
-    "the scoreboard shows the leader first, just to the player who asked")
+expect(inspect(game, 'print ("bob"\'s points)') == "22", "a passed proposal's author gets points")
 expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "enacted proposals join the rules")
 expect(string.find(game:rules()[rule_count + 1], 'means "hi"', 1, true), "the rules show what was enacted")
 replies = {}
@@ -297,7 +298,7 @@ expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actio
 expect(action("join the game").rule == 2 and action("say $message").rule == 3,
     "the starting rules' actions say which rule defines them")
 expect(action("propose $code") and action("propose $code").game, "the kernel's actions are listed")
-expect(action("my points").asks and action("players").asks and not action("say $message").asks
+expect(action("the current proposal").asks and action("players").asks and not action("say $message").asks
     and not action("join the game").asks, "questions are marked in the list of actions")
 expect(not action("when $player says $pattern $body") and not action("announce $message")
     and not action("send $request"), "the game's other actions aren't listed")
@@ -323,17 +324,17 @@ expect(has(announced, "carol shrugs sadly."), "handlers can be registered direct
 
 announced = {}
 game:submit("carol", "join the game", reply)
-expect(inspect(game, "print #$PLAYERS") == "4", "players can't join twice")
+expect(inspect(game, "print #$game.players") == "4", "players can't join twice")
 
 -- Loaded from what was saved, the game has the same rules and state
 local entries = {}
 for i, text in ipairs(saved) do entries[i] = store.deserialize(text) end
 local count = #game:rules()
-local state = [[print "\(greeting) \($POINTS.bob)"]]
+local state = [[print "\(greeting) \($game.points.bob)"]]
 local live_state = inspect(game, state)
 local loaded = new_game(entries)
 local loaded_state = inspect(loaded, state)
-expect(live_state == "hi 28" and loaded_state == live_state,
+expect(live_state == "hi 31" and loaded_state == live_state,
     "replaying history restores the game (live " .. live_state .. ", replayed " .. loaded_state .. ")")
 expect(#loaded.recent > 0, "recent announcements are restored")
 
@@ -348,7 +349,7 @@ expect(#old.recent == 3 and old.recent[1].to == "alice" and old.recent[1].text =
     and old.recent[1].from == nil and old.recent[2].to == nil and old.recent[2].text == "for everyone",
     "older games' messages are loaded as messages from the game")
 expect(#loaded:rules() == count, "replaying history restores the list of rules")
-expect(string.find(loaded:rules()[1], "No one is winning yet.", 1, true)
+expect(string.find(loaded:rules()[1], "Data can be stored on $game", 1, true)
     and string.find(loaded:rules()[count], "Rule " .. count .. ": enacted", 1, true),
     "the rules are the starting rules, then the enacted ones")
 
@@ -449,7 +450,7 @@ for _, text in ipairs({"nice proposal!", "hmm, maybe (or not)", 'she said "no"',
 end
 -- What uses the game's actions, has a block or an indented line, or uses variables is
 -- code, even if it doesn't parse, and its problems are only shown to the player
-for _, code in ipairs({"approve", 'print "hi"', 'say "I have \\(my points) points"', "print (foo }",
+for _, code in ipairs({"approve", 'print "hi"', 'say "We are \\(players)"', "print (foo }",
         "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork:\n    zork"}) do
     told, replies, inputs = {}, {}, {}
     chatting:submit("alice", code, reply)
@@ -641,7 +642,7 @@ local function enact_shown(code)
 end
 enact_shown([[
     show panel "Scoreboard" to $viewer:
-        return {.text = "You have \($POINTS.$viewer) points"}
+        return {.text = "You have \($viewer's points) points"}
     show panel "Broken" to $viewer:
         fail "oops"
     show panel "Clock" to $viewer:

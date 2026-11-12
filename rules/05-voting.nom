@@ -1,5 +1,7 @@
 ### Map from player to "approve"/"reject"
-$VOTES = {}
+$game.votes = {}
+
+($someone's vote) means $game.votes.$someone
 
 ### Players can approve proposals
 when $player says (approve):
@@ -11,12 +13,12 @@ when $player says (reject):
 
 ### Tally a player's vote and check the result
 (tally $vote vote from $player) means:
-    if ($CURRENT_PROPOSAL == (nil)):
+    if ($game.proposal == (nil)):
         fail "There is no current proposal"
-    if $VOTES.$player:
+    if ($player's vote):
         fail "You have already voted!"
 
-    $VOTES.$player = $vote
+    $game.votes.$player = $vote
     $counts = (vote counts)
     announce "Votes: \($counts.approve) for, \($counts.reject) against"
     check the proposal
@@ -24,34 +26,34 @@ when $player says (reject):
 ### Count the votes
 (vote counts) means:
     $counts = ({} with default 0)
-    for $p in $PLAYERS:
-        when $VOTES.$p is:
+    for $p in $game.players:
+        when ($p's vote) is:
             "approve": $counts.approve += 1
             "reject": $counts.reject += 1
             else: $counts.undecided += 1
     return $counts
 
 ### Threshold to pass a proposal (>50%)
-(proposal pass threshold) means (#$PLAYERS / 2)
+(proposal pass threshold) means (#$game.players / 2)
 
 ### See if a proposal passes or fails
 (check the proposal) means:
     $votes = (vote counts)
     if ($votes.approve > (proposal pass threshold)):
         enact current proposal
-        $VOTES = {}
+        $game.votes = {}
         return
 
     ### If it's impossible to exceed the pass threshold even with all
         the pending votes, then reject it.
     unless (($votes.approve + $votes.undecided) > (proposal pass threshold)):
         reject current proposal
-        $VOTES = {}
+        $game.votes = {}
 
 ### New proposals automatically get an approval from the author
     and trigger an announcement.
 (announce new proposal) means:
-    $prop = $CURRENT_PROPOSAL
+    $prop = $game.proposal
     announce ("
         @\($prop.author) proposed:
         ```nomsu
@@ -59,12 +61,12 @@ when $player says (reject):
         ```
     ")
     tally "approve" vote from $prop.author
-    if $CURRENT_PROPOSAL:
+    if $game.proposal:
         announce "Vote on the proposal using `approve` or `reject`"
 
 ### Everyone can see the current proposal, and vote on it
 show panel "Current proposal" to $viewer:
-    $prop = $CURRENT_PROPOSAL
+    $prop = $game.proposal
     unless $prop:
         return {
             {.text = "There's no proposal right now."},
@@ -76,8 +78,8 @@ show panel "Current proposal" to $viewer:
         {.code = $prop.code},
         {.text = "Votes: \($counts.approve) for, \($counts.reject) against, \($counts.undecided) undecided"},
     }
-    if $VOTES.$viewer:
-        add {.text = "You voted to *\($VOTES.$viewer)*."} to $parts
+    if ($viewer's vote):
+        add {.text = "You voted to *\($viewer's vote)*."} to $parts
     ..else:
         add {.buttons = {{.label = "Approve", .run = "approve"}, {.label = "Reject", .run = "reject"}}} to $parts
     return $parts

@@ -1,21 +1,21 @@
 ### A list of player usernames in the game:
-$PLAYERS = {}
+$game.players = {}
 
 ### Anyone can join:
 when $player says (join the game):
-    unless ($PLAYERS has $player):
-        add $player to $PLAYERS
+    unless ($game.players has $player):
+        add $player to $game.players
         announce "@\$player has joined the game!"
 
 ### Anyone can see the list of players:
 when $player asks for (players):
-    return $PLAYERS
+    return $game.players
 
 ### Return a player by name. Note: `@name` is shorthand for `(player named "name")`
 when $player asks for (player named $name):
     return (player named $name)
 
 (player named $name) means:
-    unless ($PLAYERS has $name):
+    unless ($game.players has $name):
         fail "There is no player named \$name."
     return $name
