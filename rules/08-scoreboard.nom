@@ -1,0 +1,6 @@
+### Everyone can always see the scoreboard
+show panel "Scoreboard" to $viewer:
+    $rows = {}
+    for $p in ($game.players sorted by $p -> -($p's points)):
+        add {"@\$p", "\($p's points)"} to $rows
+    return {.table = {.columns = {"Player", "Points"}, .rows = $rows}}

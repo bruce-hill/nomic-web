@@ -1,0 +1,32 @@
+### Each proposal tracks its votes and starts with the author's approval
+(start voting on the proposal) means:
+    $game.proposal.votes = {}
+    tally "approve" vote from $game.proposal.author
+    if $game.proposal:
+        announce "Vote on the proposal using `approve` or `reject`"
+
+### Players can approve proposals
+when $player says (approve):
+    tally "approve" vote from $player
+
+### Players can reject proposals
+when $player says (reject):
+    tally "reject" vote from $player
+
+### Tally a player's vote and check the result
+(tally $vote vote from $player) means:
+    if ($game.proposal == (nil)):
+        fail "There is no pending proposal"
+    if ($player's vote):
+        fail "You have already voted!"
+
+    $game.proposal.votes.$player = $vote
+    $counts = (vote counts)
+    announce "Votes: \($counts.approve) for, \($counts.reject) against"
+    check the proposal
+
+($someone's vote) means:
+    if ($game.proposal and $game.proposal.votes):
+        return $game.proposal.votes.$someone
+    ..else:
+        return (nil)

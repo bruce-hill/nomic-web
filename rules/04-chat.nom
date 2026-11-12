@@ -1,12 +1,7 @@
-### The server can announce things to all players:
-(announce $message) means:
-    for $player in $game.players:
-        send to $player $message
-
 ### Players can send messages to everyone:
 when $player says (say $message):
-    for $recipient in $game.players:
-        send to $recipient $message from $player
+    for $listener in $game.players:
+        send to $listener $message from $player
 
 ### Players can send private messages, which other players can't see in their code:
 when $player says (tell $someone $message) secretly:

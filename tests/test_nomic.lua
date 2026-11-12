@@ -69,14 +69,14 @@ replies = {}
 game:submit("alice", [[print $game]], reply)
 expect(has(replies, "result: nil"), "players can't see the game's state")
 game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
-expect(inspect(game, "print $game.points.alice") == "10", "players can't change the game's state")
+expect(inspect(game, 'print ("alice"\'s points)') == "10", "players can't change the game's state")
 for _, code in ipairs({'give 5 points to "alice"', 'announce "hi"', 'enact "do nothing"',
         'send {.type = "join the game", .args = {}}', 'send to "bob" "hi"', 'try enacting "do nothing"'}) do
     replies = {}
     game:submit("alice", "do: " .. code, reply)
     expect(has(replies, "is not defined"), "players can't use (" .. code .. ")")
 end
-expect(inspect(game, "print $game.points.alice") == "10", "players can't use the game's other actions")
+expect(inspect(game, 'print ("alice"\'s points)') == "10", "players can't use the game's other actions")
 replies = {}
 game:submit("alice", "(ten) means 10\nprint (ten)", reply)
 expect(has(replies, "error: ") and not has(replies, "result: 10"), "players can't define actions")
@@ -295,7 +295,7 @@ local function action(pattern)
 end
 expect(action("rate $thing with $stars and $note").game, "the rules' actions are listed")
 expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
-expect(action("join the game").rule == 2 and action("say $message").rule == 3,
+expect(action("join the game").rule == 2 and action("say $message").rule == 5,
     "the starting rules' actions say which rule defines them")
 expect(action("propose $code") and action("propose $code").game, "the kernel's actions are listed")
 expect(action("the current proposal").asks and action("players").asks and not action("say $message").asks
@@ -310,7 +310,7 @@ local function rule_action(pattern)
         if a.pattern == pattern then return a end
     end
 end
-expect(rule_action("announce $message") and rule_action("announce $message").rule == 3
+expect(rule_action("announce $message") and rule_action("announce $message").rule == 4
     and rule_action("$action means $body") and rule_action("when $player says $pattern $body").game
     and rule_action("when $player asks for $pattern $body").game,
     "the actions that rules can use are listed")

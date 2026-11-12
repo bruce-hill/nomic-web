@@ -1,0 +1,16 @@
+### Once the proposal is enacted, do some bookkeeping and run it
+(enact current proposal) means:
+    unless $game.proposal: fail "There is no pending proposal"
+    $prop = $game.proposal
+    $game.proposal = (nil)
+    announce "Congratulations @\($prop.author)! Your proposal has been accepted!"
+    give rewards for passing $prop
+    enact $prop.code
+
+(give rewards for passing $proposal) means:
+    give 3 points to $proposal.author
+
+### If a proposal is rejected, clean up
+(reject current proposal) means:
+    announce "Sorry @\($game.proposal.author), your proposal was rejected."
+    $game.proposal = (nil)

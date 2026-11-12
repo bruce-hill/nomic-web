@@ -1,0 +1,35 @@
+### Players can propose rule changes:
+when $player says (submit proposal $code):
+    check that $player can propose $code
+
+    $problem = (try enacting $code)
+    if $problem:
+        send to $player "Your proposal was rejected, since it has a problem: \$problem"
+        return
+
+    $game.proposal = {
+        .code = $code,
+        .author = $player,
+    }
+    announce new proposal
+    start voting on the proposal
+
+### There's one proposal at a time, until the game is over
+(check that $player can propose $code) means:
+    if (the game is over):
+        fail "The game is over"
+    if ($game.proposal != (nil)):
+        fail "There's already a pending proposal!"
+
+(announce new proposal) means:
+    announce ("
+        @\($game.proposal.author) proposed:
+        ```nomsu
+        \($game.proposal.code)
+        ```
+    ")
+
+### Players can see what the current proposal is and who wrote it:
+when $player asks for (the current proposal):
+    if $game.proposal:
+        return {.code = $game.proposal.code, .author = $game.proposal.author}
