@@ -1,6 +1,7 @@
 ### Each player has some number of points
 $game.points = {}
 
-($someone's points) means ($game.points.$someone or (starting points))
+($someone's points) means
+    $game.points.$someone or (starting points)
 
 (starting points) means 10

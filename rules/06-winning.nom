@@ -1,14 +1,24 @@
 ### If someone exceeds the winning point threshold, they win
 (check for winner) means:
-    if (the game is over): return
+    if $game.winner: return
 
     for $p in $game.players:
         if ($p has won):
             $game.winner = $p
-            announce "GAME OVER!"
-            announce "The winner is @\($game.winner)"
+            end the game
             return
 
-($player has won) means (($player's points) > (winning points))
+($player has won) means
+    ($player's points) > (winning points)
 
 (winning points) means 100
+
+(end the game) means:
+    $text = ("
+
+        🎉 *GAME OVER!* 🎉
+
+        The winner is: @\($game.winner) 🏆
+    ")
+    announce $text
+    show panel "Game Over" to $viewer {.text = $text}
