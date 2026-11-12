@@ -4,12 +4,7 @@ $game.points = ({} with default 10)
 ($someone's points) means $game.points.$someone
 
 ### Give points
-{
-    give $n points to $player
-    give $n point to $player
-    give $player $n points
-    give $player $n point
-} all mean:
+(give $n points to $player) means:
     if ($n < 0):
         fail "You can only give a player a positive number of points"
     $game.points.$player += $n
@@ -17,10 +12,7 @@ $game.points = ({} with default 10)
     check for winner
 
 ### Take points away
-{
-    take $n points from $player
-    take $n point from $player
-} all mean:
+(take $n points from $player) means:
     if ($n < 0):
         fail "You can only take a positive number of points from a player"
     if (($player's points) < $n):
@@ -40,14 +32,17 @@ $game.points = ({} with default 10)
 ### If someone exceeds the winning point threshold, they win
 (winning points) means 100
 
+($player has won) means (($player's points) > (winning points))
+
 (check for winner) means:
     if (the game is over): return
 
-    $leader = (max of $game.players by $p -> ($p's points))
-    if ($leader and (($leader's points) > (winning points))):
-        $game.winner = $leader
-        announce "GAME OVER!"
-        announce "The winner is @\($game.winner)"
+    for $p in $game.players:
+        if ($p has won):
+            $game.winner = $p
+            announce "GAME OVER!"
+            announce "The winner is @\($game.winner)"
+            return
 
 ### Everyone can always see the scoreboard
 show panel "Scoreboard" to $viewer:

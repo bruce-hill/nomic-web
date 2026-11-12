@@ -1,7 +1,15 @@
-### Map from player to "approve"/"reject"
-$game.votes = {}
+### Each proposal tracks its votes and starts with the author's approval
+(start voting on the proposal) means:
+    $game.proposal.votes = {}
+    tally "approve" vote from $game.proposal.author
+    if $game.proposal:
+        announce "Vote on the proposal using `approve` or `reject`"
 
-($someone's vote) means $game.votes.$someone
+($someone's vote) means:
+    if ($game.proposal and $game.proposal.votes):
+        return $game.proposal.votes.$someone
+    ..else:
+        return (nil)
 
 ### Players can approve proposals
 when $player says (approve):
@@ -14,11 +22,11 @@ when $player says (reject):
 ### Tally a player's vote and check the result
 (tally $vote vote from $player) means:
     if ($game.proposal == (nil)):
-        fail "There is no current proposal"
+        fail "There is no pending proposal"
     if ($player's vote):
         fail "You have already voted!"
 
-    $game.votes.$player = $vote
+    $game.proposal.votes.$player = $vote
     $counts = (vote counts)
     announce "Votes: \($counts.approve) for, \($counts.reject) against"
     check the proposal
@@ -36,33 +44,21 @@ when $player says (reject):
 ### Threshold to pass a proposal (>50%)
 (proposal pass threshold) means (#$game.players / 2)
 
+(the proposal passes) means ((vote counts).approve > (proposal pass threshold))
+
+### A proposal can still pass if the undecided votes could push it over the threshold
+(the proposal can still pass) means:
+    $votes = (vote counts)
+    return (($votes.approve + $votes.undecided) > (proposal pass threshold))
+
 ### See if a proposal passes or fails
 (check the proposal) means:
-    $votes = (vote counts)
-    if ($votes.approve > (proposal pass threshold)):
+    if (the proposal passes):
         enact current proposal
-        $game.votes = {}
         return
 
-    ### If it's impossible to exceed the pass threshold even with all
-        the pending votes, then reject it.
-    unless (($votes.approve + $votes.undecided) > (proposal pass threshold)):
+    unless (the proposal can still pass):
         reject current proposal
-        $game.votes = {}
-
-### New proposals automatically get an approval from the author
-    and trigger an announcement.
-(announce new proposal) means:
-    $prop = $game.proposal
-    announce ("
-        @\($prop.author) proposed:
-        ```nomsu
-        \($prop.code)
-        ```
-    ")
-    tally "approve" vote from $prop.author
-    if $game.proposal:
-        announce "Vote on the proposal using `approve` or `reject`"
 
 ### Everyone can see the current proposal, and vote on it
 show panel "Current proposal" to $viewer:

@@ -195,7 +195,7 @@ expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "e
 expect(string.find(game:rules()[rule_count + 1], 'means "hi"', 1, true), "the rules show what was enacted")
 replies = {}
 game:submit("dave", "approve", reply)
-expect(has(replies, "There is no current proposal"), "voting needs a proposal")
+expect(has(replies, "There is no pending proposal"), "voting needs a proposal")
 replies = {}
 game:submit("dave", "print (the current proposal)", reply)
 expect(has(replies, "result: nil"), "there's no current proposal after one is enacted")

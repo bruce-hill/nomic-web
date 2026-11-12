@@ -1,6 +1,5 @@
 ### Data can be stored on $game:
 $game = {}
-$game.winner = (nil)
 
 ### The game is over when someone is the winner:
 (the game is over) means ($game.winner != (nil))
