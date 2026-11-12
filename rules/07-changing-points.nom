@@ -1,25 +1,11 @@
 ### Give points
-(give $n points to $player) means:
-    if ($n < 0):
-        fail "You can only give a player a positive number of points"
-    $game.points.$player = (($player's points) + $n)
-    announce "@\$player gained \$n points (now: \($player's points))"
-    check for winner
-
-### Take points away
-(take $n points from $player) means:
-    if ($n < 0):
-        fail "You can only take a positive number of points from a player"
-    if (($player's points) < $n):
-        $n = ($player's points)
-    $game.points.$player = (($player's points) - $n)
-    announce "@\$player lost \$n points (now: \($player's points))"
-    check for winner
+(give $player $n points) means:
+    announce "@\$player got \$n points"
+    set $player's points to (($player's points) + $n)
 
 ### Set points exactly
 (set $player's points to $n) means:
-    if ($n < 0):
-        fail "Players cannot have negative points"
+    if ($n < 0): $n = 0
     $game.points.$player = $n
     announce "@\$player now has \$n points"
     check for winner

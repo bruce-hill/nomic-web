@@ -70,7 +70,7 @@ game:submit("alice", [[print $game]], reply)
 expect(has(replies, "result: nil"), "players can't see the game's state")
 game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
 expect(inspect(game, 'print ("alice"\'s points)') == "10", "players can't change the game's state")
-for _, code in ipairs({'give 5 points to "alice"', 'announce "hi"', 'enact "do nothing"',
+for _, code in ipairs({'give "alice" 5 points', 'announce "hi"', 'enact "do nothing"',
         'send {.type = "join the game", .args = {}}', 'send to "bob" "hi"', 'try enacting "do nothing"'}) do
     replies = {}
     game:submit("alice", "do: " .. code, reply)
@@ -217,17 +217,16 @@ expect(inspect(game, "print (greeting)") == "hi" and #game:rules() == rule_count
     "rejected proposals aren't enacted")
 
 -- A proposal with an error doesn't change anything, and only its author is told
-told = {}
+told, replies = {}, {}
 game:submit("bob", 'propose:\n    print (1 + {})', reply)
-expect(#told == 1 and has(told, "bob: Your proposal was rejected, since it has a problem: "),
-    "proposals with errors are rejected")
+expect(#told == 0 and has(replies, "error: The game had an error: Your proposal has a problem: "), "proposals with errors are rejected")
 expect(#game:rules() == rule_count + 1, "proposals with errors don't join the rules")
 expect(not game:submit("bob", 'propose:\n    print (1 + {})', reply), "errors when running aren't compile errors")
 
 -- Code that can't be compiled says why, and the player is told so they can fix it
 told, replies = {}, {}
 expect(game:submit("bob", 'propose:\n    stop', reply), "proposals that don't compile are reported")
-expect(has(told, "bob: Your proposal was rejected, since it has a problem: Couldn't compile this code: break outside loop"),
+expect(has(replies, "error: The game had an error: Your proposal has a problem: Couldn't compile this code: break outside loop"),
     "proposals that don't compile say why")
 expect(game:submit("bob", 'do: stop', reply), "code that doesn't compile is reported")
 expect(has(replies, "error: Couldn't compile this code: break outside loop"), "code that doesn't compile says why")
@@ -480,9 +479,9 @@ trying:submit("alice", 'propose:\n    $x = (zork)', reply)
 expect(not has(announced, "rejected"), "proposals can use what earlier proposals defined")
 
 -- The copy can't start another trial
-announced = {}
+replies = {}
 trying:submit("alice", 'propose:\n    try enacting "do nothing"', reply)
-expect(has(announced, "can't try enacting"), "a copy of the game can't try enacting")
+expect(has(replies, "can't try enacting"), "a copy of the game can't try enacting")
 
 -- The copy is the game as it is partway through the entry that tries something, and
 -- nothing done in it changes the game
@@ -626,8 +625,8 @@ changes = {}
 shown:submit("alice", 'print "hi"', reply)
 expect(#changes == 0, "players are only told what they see when it changes")
 
-shown:submit("alice", "propose:\n    give 5 points to @bob", reply)
-expect(part("bob", "Current proposal", "code") == "give 5 points to @bob", "everyone sees the current proposal")
+shown:submit("alice", "propose:\n    give @bob 5 points", reply)
+expect(part("bob", "Current proposal", "code") == "give @bob 5 points", "everyone sees the current proposal")
 local buttons = part("bob", "Current proposal", "buttons")
 expect(buttons and buttons[1].run == "approve" and buttons[2].run == "reject", "players who haven't voted can vote with buttons")
 expect(part("alice", "Current proposal", "buttons") == nil, "players who have voted don't get buttons")

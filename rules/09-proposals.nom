@@ -3,9 +3,7 @@ when $player says (submit proposal $code):
     check that $player can propose $code
 
     $problem = (try enacting $code)
-    if $problem:
-        send to $player "Your proposal was rejected, since it has a problem: \$problem"
-        return
+    if $problem: fail "Your proposal has a problem: \$problem"
 
     $game.proposal = {
         .code = $code,

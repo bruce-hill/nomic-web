@@ -185,6 +185,8 @@ do
     end
 end
 
+local GENERIC_TITLES = {Error=true, Failure=true, ["Compile error"]=true, ["Parse error"]=true}
+
 -- Nomsu's error messages show the code where the error happened. Just keep the message,
 -- and whether the error was that the code couldn't be compiled.
 local function short(err)
@@ -215,6 +217,12 @@ local function short(err)
         elseif #words > 0 then break end
     end
     local message = #words > 0 and table.concat(words, " ") or first_line
+    -- (fail "Title: message") puts the title before where the error happened, like
+    -- "Title at <anonymous file #3>:6,18", so keep titles that aren't Nomsu's usual ones
+    local title = string.match(first_line, "^(.-) at .-:%d+,%d+$")
+    if #words > 0 and title and not GENERIC_TITLES[title] then
+        message = title .. ": " .. message
+    end
     return message, string.find(first_line, "Parse error at", 1, true) ~= nil
         or string.find(first_line, "Compile error at", 1, true) ~= nil
 end
