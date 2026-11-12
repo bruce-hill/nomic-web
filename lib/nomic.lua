@@ -20,6 +20,9 @@
 --                          problem with it (or nil if there isn't one).
 --   propose: ...           Turn the code in the block into text, and pass it to
 --                          (submit proposal $code).
+--   secret: ...            Run the code in the block, which other players don't see:
+--                          they see the code with the block left out, and nothing it
+--                          prints, or the problem if it fails.
 --   when $player says (...action...): ...
 --   when $player asks for (...action...): ...
 --                          Define (...action...), which sends a request to the
@@ -28,6 +31,12 @@
 --                          for $type to $handler), and let players use
 --                          (...action...). Actions defined with (asks for) are
 --                          questions, which the list of actions marks as such.
+--                          With "secretly" after the action, like
+--                          (when $player says (tell $who $what) secretly: ...), it's
+--                          always secret where players use it, like in a secret block,
+--                          and other players don't see it at all: the statement that
+--                          uses it is left out of the code they see, and if that's all
+--                          the code, they see nothing of it.
 --   show panel $name to $viewer: ...
 --                          Define a panel, which every player who has joined sees, and
 --                          which shows what the body returns for them: nil hides it, or
@@ -66,6 +75,7 @@ local NOMSU_DIRECTORY = require("nomsu_environment").NOMSU_DIRECTORY
 -- command line sets. Without it, those errors become "Can't find file".
 NOMSU_PREFIX = NOMSU_PREFIX or string.match(NOMSU_DIRECTORY, "^(.*)/share/nomsu/[^/]*$")
 local Text = require("text")
+local LuaCode = require("code_obj").LuaCode
 local store = require("store")
 local Buffer = require("buffer")
 
@@ -97,6 +107,16 @@ local player_kernel = [[
         ")
     $text = ("Text" tree from $name.source with $name.1)
     return (\(player named \$text) as lua)
+(secret $body) compiles to:
+    $lua = ($body as lua)
+    $lua.is_scope = (yes)
+    return Lua ("
+        SECRET(1)
+        do
+            \$lua
+        end -- secret
+        SECRET(-1)
+    ")
 ]]
 local kernel = player_kernel .. [[
 (send to $recipient $message) means:
@@ -114,6 +134,8 @@ local kernel = player_kernel .. [[
 {
     when $player says $pattern $body,
     when $player asks for $pattern $body,
+    when $player says $pattern secretly $body,
+    when $player asks for $pattern secretly $body,
 } all compile to:
     lua> ("
         local stub = \$pattern:get_stub()
@@ -123,12 +145,15 @@ local kernel = player_kernel .. [[
             names[i] = \(nomsu environment):compile(arg):text()
         end
         local names_text = table.concat(names, ", ")
-        local asks = \(this tree):get_stub() == "when 1 asks for"
+        local how = \(this tree):get_stub()
+        local asks = how == "when 1 asks for" or how == "when 1 asks for 2 secretly"
+        local secret = how == "when 1 says 2 secretly" or how == "when 1 asks for 2 secretly"
         return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
             stub:as_lua(), ", args={n=", tostring(#names), ", ", names_text, "}}) end;\\n",
             "set_the_handler_for_1_to(", stub:as_lua(), ", ",
             \(\(\$params -> \$body) as lua), ");\\n",
-            "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ", ", tostring(asks), ");")
+            "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ", ", tostring(asks), ", ",
+            tostring(secret), ");")
     ")
 ]]
 
@@ -232,12 +257,13 @@ function Sandbox.new()
     -- player_actions: the actions that players can use, by stub, as the functions that
     --                 (when $player says ...) defined here
     -- questions: which of those (when $player asks for ...) defined, by stub
+    -- secrets: which of those were defined (... secretly), by stub
     -- panels: what (show panel ...) defined, as a list of {name, fn}, in the order they
     --         were first defined
     -- viewers: who has joined, sorted, which this sandbox's history says (not who's online)
     -- views: what each viewer sees, worked out after each entry (see Sandbox:view)
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
-        questions={}, origins={}, effects=SILENT, panels={}, viewers={}, views={}}, Sandbox)
+        questions={}, secrets={}, secret_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={}}, Sandbox)
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
     self.nomsu = nomsu.Runtime{
@@ -258,13 +284,16 @@ function Sandbox.new()
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
-            PLAYER_ACTION=function(stub, fn, asks)
+            PLAYER_ACTION=function(stub, fn, asks, secret)
                 if type(stub) ~= "string" or type(fn) ~= "function" then
                     error("A player's action needs a stub and a function.", 0)
                 end
                 self.player_actions[stub] = fn
                 self.questions[stub] = asks or nil
+                self.secrets[stub] = secret or nil
             end,
+            -- Secret blocks only matter where players run code
+            SECRET=ignore,
             PANEL=function(name, fn)
                 if type(name) ~= "string" or type(fn) ~= "function" then
                     error("A panel needs a name and a function.", 0)
@@ -320,12 +349,21 @@ end
 -- part of the kernel, and the
 -- actions that players can use in the game's sandbox. Those send the same requests as
 -- they do there, but nothing else of the game is here. origins maps each of them to the
--- function in the game's sandbox that it stands for.
+-- function in the game's sandbox that it stands for. secret is how many secret blocks
+-- and secret actions the code is in (see Sandbox:redact), and secret_rules are the
+-- compile rules that make secret actions secret.
 function Sandbox.for_player(game)
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, questions=game.questions,
-        origins={}, game=game, effects=SILENT}, Sandbox)
+        secrets=game.secrets, secret_rules={}, origins={}, game=game, effects=SILENT, secret=0}, Sandbox)
+    local function secret(n) self.secret = math.max(0, self.secret + n) end
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
+        environment={SECRET=secret, SECRET_CALL=function(fn)
+            secret(1)
+            local results = table.pack(fn())
+            secret(-1)
+            return table.unpack(results, 1, results.n)
+        end},
         modules={kernel=player_kernel},
         limits=LIVE_LIMITS,
     }
@@ -339,6 +377,22 @@ function Sandbox.for_player(game)
         local n = debug.getinfo(fn, "u").nparams
         local action = function(...)
             return self.effects.send({type=stub, args={n=n, ...}})
+        end
+        -- A secret action's arguments are secret too, so where it's used, it's worked
+        -- out in a secret, like SECRET_CALL(function() return tell(...) end)
+        if game.secrets[stub] then
+            local id = Text.as_lua_id(stub)
+            local compile_rule = function(compiler, tree, ...)
+                local lua = LuaCode:from(tree.source, "SECRET_CALL(function() return ", id, "(")
+                for i, arg in ipairs({...}) do
+                    if i > 1 then lua:add(", ") end
+                    lua:add(compiler:compile(arg))
+                end
+                lua:add(") end)")
+                return lua
+            end
+            rules[stub] = compile_rule
+            self.secret_rules[compile_rule] = true
         end
         runtime[Text.as_lua_id(stub)] = action
         self.origins[action] = fn
@@ -408,6 +462,70 @@ function Sandbox:is_code(text)
     return is_code(tree)
 end
 
+-- What other players see of some code: the code with each secret block left out, like
+-- "secret: ...redacted...", and each statement that uses a secret action left out
+-- entirely (or the statement around it, if it's the only one in its block). Returns nil
+-- if there's nothing to see, or if the code can't be parsed (even in part), since then
+-- what's secret isn't known, and whether anything was left out.
+local REDACTED = "...redacted..."
+function Sandbox:redact(code)
+    local ok, tree = pcall(self.nomsu.environment._1_parsed, code)
+    if not ok or not tree then return nil end
+    -- What to replace, as {start, stop, text} (stop is just past the end)
+    local cuts = {}
+    local unparsed = false
+    -- statement is the one that t is in, which is left out if t uses a secret action
+    local function walk(t, hidden, statement)
+        if type(t) ~= "table" then return end
+        if t.type == "Error" then unparsed = true end
+        if not hidden and t.type == "Action" and self.secrets[t:get_stub()] then
+            hidden = true
+            local start, stop = statement.source.start, statement.source.stop
+            -- The statement's line goes too
+            local before = string.match(string.sub(code, 1, start - 1), "\n[ \t]*$")
+            if before then start = start - #before
+            else stop = stop + #string.match(string.sub(code, stop), "^[ \t]*\n?") end
+            cuts[#cuts + 1] = {start, stop, ""}
+        elseif not hidden and t.type == "Action" and t:get_stub() == "secret" then
+            hidden = true
+            -- Everything from the first argument (and its parenthesis) to the end. A
+            -- block's source starts with its ":".
+            for _, arg in ipairs(t) do
+                if type(arg) == "table" then
+                    local start = arg.source.start
+                    if string.sub(code, start - 1, start - 1) == "(" then start = start - 1 end
+                    local colon = string.sub(code, start, start) == ":" and ": " or ""
+                    cuts[#cuts + 1] = {start, t.source.stop, colon .. REDACTED}
+                    break
+                end
+            end
+        end
+        local statements = t.type == "File" or t.type == "Block"
+        for _, child in ipairs(t) do
+            walk(child, hidden, (statements and (#t > 1 or not statement)) and child or statement)
+        end
+    end
+    local whole = tree.type ~= "File" and tree.type ~= "Block"
+    walk(tree, false, whole and tree or nil)
+    if unparsed then return nil end
+    -- A statement that's left out can have a secret block in it
+    table.sort(cuts, function(a, b) return a[1] < b[1] or (a[1] == b[1] and a[2] > b[2]) end)
+    local parts, pos = {}, 1
+    for _, cut in ipairs(cuts) do
+        if cut[1] >= pos then
+            parts[#parts + 1] = string.sub(code, pos, cut[1] - 1)
+            parts[#parts + 1] = cut[3]
+            pos = cut[2]
+        elseif cut[2] > pos then
+            pos = cut[2]
+        end
+    end
+    parts[#parts + 1] = string.sub(code, pos)
+    local shared = string.match(table.concat(parts), "^%s*(.-)%s*$")
+    if shared == "" then return nil, true end
+    return shared, #cuts > 0
+end
+
 -- The number of the rule that defines a function, if one does. Nomsu keeps the code that
 -- it ran from each chunk, which is named like "<anonymous file #3>", and functions know
 -- which chunk they're from.
@@ -424,7 +542,8 @@ end
 function Sandbox:actions()
     local env, found, seen = self.nomsu.environment, {}, {}
     local function add(stub, fn, skip)
-        if type(stub) ~= "string" or type(fn) ~= "function" or stub == "" or string.match(stub, "^[%u_ ]+$") then
+        if type(stub) ~= "string" or type(fn) ~= "function" or stub == "" or string.match(stub, "^[%u_ ]+$")
+                or self.secret_rules[fn] then
             return
         end
         -- A player's action is described by the function it stands for in the game
@@ -752,23 +871,31 @@ function Game:join(player, reply)
 end
 
 -- A player submits some code, which runs in a sandbox of their own (see
--- Sandbox.for_player) and reports back with reply(text, kind). The game handles each
+-- Sandbox.for_player) and reports back with reply(text, kind, shared), where shared is
+-- what other players see of it (nil if they don't see it). The game handles each
 -- request that the code sends when it's sent, and the code gets the answer, or fails
 -- with the problem. Returns whether the code, or code that the game tried enacting for
 -- it (like a proposal), couldn't be compiled, so the player can fix it.
 -- If what they submit isn't code (see Sandbox:is_code), it's table talk, which the game
 -- handles like (say $message), so players don't have to quote what they say. Code is
--- shown back to them first, with reply(code, "input").
+-- shown back to them first, with reply(code, "input", shared), and other players see it
+-- with what's secret left out (see Sandbox:redact), and what it printed outside of
+-- secrets. If it fails in a secret, or it has secrets and couldn't be compiled (which
+-- could say what's in them), they don't see the problem.
 function Game:submit(player, code, reply)
     local sandbox = Sandbox.for_player(self.sandbox)
     if not sandbox:is_code(code) then
         return self:handle(player, {type=CHAT, args={n=1, string.match(code, "^%s*(.-)%s*$")}}, reply)
     end
-    reply(code, "input")
-    local buf = Buffer.new()
+    local shared, has_secrets = sandbox:redact(code)
+    reply(code, "input", shared)
+    local buf, public = Buffer.new(), Buffer.new()
     local requests, uncompiled = 0, false
     local ok, err = sandbox:run(code, {
-        print=function(text) buf:write(text) end,
+        print=function(text)
+            buf:write(text)
+            if sandbox.secret == 0 then public:write(text) end
+        end,
         send=function(request)
             if requests >= MAX_REQUESTS then error("That's too many requests at once.", 0) end
             requests = requests + 1
@@ -778,13 +905,14 @@ function Game:submit(player, code, reply)
             return result
         end,
     })
-    local output = buf:flush()
-    if output ~= "" then reply(output, "result") end
+    local output, public_output = buf:flush(), public:flush()
+    if output ~= "" then reply(output, "result", shared and public_output ~= "" and public_output or nil) end
     if not ok then
         self.log(player .. "'s code failed: " .. describe(err))
         local problem, problem_uncompiled = short(err)
         uncompiled = uncompiled or problem_uncompiled
-        reply(problem, "error")
+        local secret = sandbox.secret > 0 or (has_secrets and problem_uncompiled)
+        reply(problem, "error", shared and not secret and problem or nil)
     end
     return uncompiled
 end

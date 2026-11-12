@@ -1,4 +1,4 @@
--- JSON encoding for messages to the browser. Output is forced to valid UTF-8
+-- JSON for messages to and from the browser. Output is forced to valid UTF-8
 -- because browsers drop WebSocket connections that receive invalid UTF-8 in
 -- text frames, and cjson passes invalid bytes straight through.
 local cjson = require("cjson").new()
@@ -24,6 +24,12 @@ end
 
 function json.encode(v)
     return json.utf8_sanitize(cjson.encode(v))
+end
+
+-- The value that some JSON text encodes, or nil if it isn't valid
+function json.decode(text)
+    local ok, value = pcall(cjson.decode, text)
+    if ok then return value end
 end
 
 return json

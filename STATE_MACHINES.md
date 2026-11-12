@@ -125,7 +125,7 @@ at the end (a write that was cut short).
 | request | `/ws` upgrade | **accepted** |
 | accepted | the name is invalid or someone online has it | sends `rejected`, closes with 1008: **closed** |
 | accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_name` and `user_order`; a writer (S2) starts; queues `welcome` (with the history's length as `seq`), `users` to everyone, `rules`, the recent announcements, then `Game:join` (protected like submissions) |
-| playing | a text message of at most `max_message` bytes | `Game:submit` (protected), then queues `done`: playing |
+| playing | a message of at most `max_message` bytes, JSON `{code}` (anything else is ignored) | `Game:submit` (protected). Replies are `from` the player. From the `input` on, everyone else online gets what they can see of each one (its `shared` text, with secrets left out), if anything. Then queues `done` for the player and everyone who saw the input: playing |
 | playing | a message that's too long, the client closes, or the socket fails (S2 shuts it down) | **leaving**: out of `by_name` and `user_order`, `conn.closed`, wakes the writer, closes the WebSocket (this yields) |
 | leaving | | **closed**: sends `users` to everyone |
 
@@ -166,10 +166,12 @@ The code input's history (Ctrl+Up/Down) is separate: `historyPos` is between 0 a
 
 Announcements are messages from the game (`announce`) or chat (`chat`, with `from`), and
 messages in a row from the same sender, within 5 minutes, with nothing else between them,
-share one header. Your code is shown back as `input`, which opens a cell with the prompt
-`[*]`; `result` and `error` replies go in the open cell (or on their own if none is open,
-like a problem with table talk), and `done` (or a new cell, or a note about the connection)
-closes it, which numbers its prompt. Announcements that the code caused come after its
+share one header. Code that someone ran comes as `input` (yours, and other players', with
+`...redacted...` for what's secret), which opens a cell: one line with who ran it and its first line, which opens
+to show all of it; "running…" shows until it's done. `result` and `error` replies go in the
+open cell (under it for yours, inside it for others', which flags that it has output or an
+error), or on their own if none is open, like a problem with table talk. `done` (or a new
+cell, or a note about the connection) closes it. Announcements that the code caused come after its
 cell, as they do for everyone else.
 
 

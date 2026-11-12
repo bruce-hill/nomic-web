@@ -135,7 +135,35 @@ replies = {}
 game:submit("alice", [[print "still here"]], reply)
 expect(has(replies, "result: still here"), "the game still works after errors")
 
--- A proposal is enacted once most players vote for it
+-- Other players see code and what it printed, except for what's secret
+local shared = {}
+local function share(text, kind, seen)
+    reply(text, kind)
+    shared[#shared + 1] = kind .. ": " .. (seen or "(not shared)")
+end
+shared = {}
+game:submit("alice", 'print "a"\nsecret:\n    print "b"\nprint "c"', share)
+expect(shared[1] == 'input: print "a"\nsecret: ...redacted...\nprint "c"' and shared[2] == "result: a\nc",
+    "secret blocks and what they print aren't shared (got " .. table.concat(shared, " | ") .. ")")
+shared = {}
+game:submit("alice", 'secret:\n    print (1 + {})', share)
+expect(shared[2] == "error: (not shared)", "problems in secrets aren't shared")
+shared = {}
+game:submit("alice", 'print "x"\nprint (', share)
+expect(shared[1] == "input: (not shared)", "code that can't be parsed isn't shared")
+shared, told = {}, {}
+game:submit("alice", 'tell @nobody "psst"', share)
+expect(shared[1] == "input: (not shared)" and shared[2] == "error: (not shared)",
+    "secret actions, and problems with their arguments, aren't shared (got " .. table.concat(shared, " | ") .. ")")
+shared, told = {}, {}
+game:submit("alice", 'print "a"\nif (yes):\n    tell @bob "psst"\nprint "b"', share)
+expect(has(told, "bob: (privately to bob) @alice: psst"), "secret actions still work")
+expect(shared[1] == 'input: print "a"\nprint "b"' and shared[2] == "result: a\nb",
+    "statements with secret actions are left out (got " .. table.concat(shared, " | ") .. ")")
+shared = {}
+game:submit("alice", 'print (1 + {})', share)
+expect(shared[2] and shared[2]:match("^error: .*arithmetic"), "other problems are shared")
+
 announced, rule_updates = {}, {}
 local rule_count = #game:rules()
 game:submit("bob", [[
