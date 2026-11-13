@@ -1,8 +1,15 @@
 ### Players can send messages to everyone:
-when $player says (say $message):
+when $person says (say $message):
+    check that $person can talk
     for $listener in $game.players:
-        send to $listener $message from $player
+        send to $listener $message from $person
 
 ### Players can send private messages:
-when $player says (tell $someone $message):
-    privately send to $someone $message from $player
+when $person says (tell $someone $message):
+    check that $person can talk
+    privately send to $someone $message from $person
+
+### Only players can talk
+(check that $person can talk) means:
+    unless ($person is a player):
+        fail "Only players can talk. To join the game, say: join the game"

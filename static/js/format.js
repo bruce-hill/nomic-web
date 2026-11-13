@@ -1,11 +1,11 @@
-import {knownPlayers, myName} from "./players.js";
+import {knownNames, myName, PERSON_TEXT, personNode} from "./people.js";
 import {highlightNomsu, MENTION} from "./nomsu.js";
 
 // Light formatting for messages, which include table talk: `code`, fenced code blocks
 // (highlighted if they start with ```nomsu), *bold*, /italic/, _underline_,
-// [links](https://example.com), bare links, and @names. The markers of *bold* and the
-// others only count at the edges of words, so 2*3*4, and/or, and snake_case are left as
-// they are, and they don't go past the end of a line.
+// [links](https://example.com), bare links, @names, and people (see people.js). The
+// markers of *bold* and the others only count at the edges of words, so 2*3*4, and/or,
+// and snake_case are left as they are, and they don't go past the end of a line.
 const FENCE = /^\s*```([\w-]*)\s*$/, FENCE_END = /^\s*```\s*$/;
 export function formatMessage(text) {
   const out = document.createDocumentFragment(), lines = text.split("\n");
@@ -47,7 +47,7 @@ function linkElement(url, label) {
   return a;
 }
 
-// The code, link, or @name at i in some text, as {length, node}, or null if there isn't one.
+// The code, link, @name or person at i in some text, as {length, node}, or null if there isn't one.
 // Formatting inside these isn't looked for, and *bold* (and the others) can't end in them.
 function formattedAt(text, i) {
   const match = (re) => { re.lastIndex = i; return re.exec(text); };
@@ -57,6 +57,7 @@ function formattedAt(text, i) {
     code.textContent = m[1];
     return {length: m[0].length, node: code};
   }
+  if (text.startsWith("𓊆", i) && (m = match(PERSON_TEXT))) return {length: m[0].length, node: personNode(m[1], m[0])};
   if (text[i] === "[" && (m = match(LINK))) return {length: m[0].length, node: linkElement(m[2], m[1])};
   if (text[i] === "h" && (i === 0 || /\W/.test(text[i - 1])) && (m = match(BARE_LINK))) {
     // Punctuation at the end, like a period or a ")" that wasn't opened, isn't part of a link
@@ -69,7 +70,7 @@ function formattedAt(text, i) {
     if (/^https?:\/\/./.test(url)) return {length: url.length, node: linkElement(url, url)};
   }
   if (text[i] === "@" && (i === 0 || /[^A-Za-z0-9_-]/.test(text[i - 1])) && (m = match(MENTION))
-      && knownPlayers.has(m[1])) {
+      && knownNames.has(m[1])) {
     const span = document.createElement("span");
     span.className = m[1] === myName ? "nt-mention me" : "nt-mention";
     span.textContent = m[0];
@@ -96,6 +97,18 @@ function emphasisAt(text, i) {
     }
   }
   return null;
+}
+
+// Some plain text, with its people shown, as a list of nodes
+export function withPeople(text) {
+  const nodes = [];
+  let start = 0;
+  for (const m of text.matchAll(/𓊆([^𓊇\n]+)𓊇/gu)) {
+    nodes.push(document.createTextNode(text.slice(start, m.index)), personNode(m[1], m[0]));
+    start = m.index + m[0].length;
+  }
+  nodes.push(document.createTextNode(text.slice(start)));
+  return nodes;
 }
 
 // Some text without code blocks, formatted, as a list of nodes

@@ -1,5 +1,5 @@
 import {$} from "./dom.js";
-import {knownPlayers} from "./players.js";
+import {knownNames} from "./people.js";
 import {NOMSU_WORD, NOMSU_NUM, MENTION} from "./nomsu.js";
 import {code, typeText, deleteText} from "./editor.js";
 import {actions, useActionsHere, patternElement} from "./actions.js";
@@ -155,7 +155,7 @@ export function complete(step = 1) {
 }
 
 // The @name being typed before the cursor, outside of text and comments, as {start, fits}:
-// start is where the name starts, after the "@", and fits are the players whose names
+// start is where the name starts, after the "@", and fits are the people whose usernames
 // start with what's typed (ignoring case), like the actions that fit, where text is the
 // whole name and a space. Returns null if no name is being typed, or none fits.
 function mentionBeforeCursor() {
@@ -165,7 +165,7 @@ function mentionBeforeCursor() {
   const m = line.match(/(?:^|[\s(){}\[\];:,])@([A-Za-z0-9_-]*)$/);
   if (!m) return null;
   const typed = m[1].toLowerCase(), space = code.value[start] === " " ? "" : " ";
-  const fits = [...knownPlayers].filter((name) => name.toLowerCase().startsWith(typed))
+  const fits = [...knownNames].filter((name) => name.toLowerCase().startsWith(typed))
     .map((name) => ({action: {pattern: "@" + name, game: true}, text: name + space}));
   return fits.length ? {start: start - m[1].length, fits} : null;
 }

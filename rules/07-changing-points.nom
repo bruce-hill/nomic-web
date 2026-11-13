@@ -1,11 +1,11 @@
 ### Give points
 (give $player $n points) means:
-    announce "@\$player got \$n points"
+    announce "\$player got \$n points"
     set $player's points to (($player's points) + $n)
 
 ### Set points exactly
 (set $player's points to $n) means:
     if ($n < 0): $n = 0
     $game.points.$player = $n
-    announce "@\$player now has \$n points"
+    announce "\$player now has \$n points"
     check for winner

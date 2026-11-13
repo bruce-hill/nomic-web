@@ -1,4 +1,4 @@
-import {knownPlayers} from "./players.js";
+import {knownNames, PERSON_TEXT, PERSON_CODE, personHTML} from "./people.js";
 
 // Syntax highlighting for Nomsu 8 (see nomsu.8.peg). This is a lexer rather than a parser:
 // it only tells words, operators, values, text, and comments apart, and tracks nesting well
@@ -8,7 +8,7 @@ export const NOMSU_WORD = new RegExp(NOMSU_WORD_CHAR + "+", "y");
 export const NOMSU_OP = /[#'`~@^&*+=<>?\/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
 export const NOMSU_NUM = /-?(?:0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?)/y;
 export const NOMSU_ESCAPE = /\\(?:["\\abtnvfr]|[xX][0-9a-fA-F]{2}|[0-9]{1,3})/y;
-// "@" and a player's whole name (see valid_name in server.lua), like "@alice"
+// "@" and a person's whole username (see identify in server.lua), like "@alice"
 export const MENTION = /@([A-Za-z0-9_-]+)(?![A-Za-z0-9_-])/y;
 
 // If `mentions` is a list, the [start, end] of each @name in the code is added to it. If
@@ -30,6 +30,19 @@ export function highlightNomsu(src, mentions, links) {
     i += len;
   };
   const match = (re, pos = i) => { re.lastIndex = pos; const m = re.exec(src); return m ? m[0].length : 0; };
+  // A person, in text or code (see people.js), who shows as their name, except in the
+  // editor (which passes `mentions`), where the text has to line up with what's typed
+  const person = (re) => {
+    if (mentions) return false;
+    re.lastIndex = i;
+    const m = re.exec(src);
+    if (!m) return false;
+    html += personHTML(m[1], m[0]);
+    i += m[0].length;
+    return true;
+  };
+  // A run of text up to one of `stops`, or a person's cartouche (which is two characters)
+  const textRun = (stops) => take("text", Math.max(src.startsWith("𓊆", i) ? 2 : 1, src.slice(i).search(stops)));
   const lineStart = (pos) => src.lastIndexOf("\n", pos - 1) + 1;
   const indentAt = (pos) => { let n = 0; while (src[pos + n] === " ") n++; return n; };
   const eol = (pos) => { const e = src.indexOf("\n", pos); return e < 0 ? src.length : e; };
@@ -59,7 +72,8 @@ export function highlightNomsu(src, mentions, links) {
       else if (c === "\n") stack.pop(); // Missing its closing quote
       else if ((n = match(NOMSU_ESCAPE))) take("esc", n);
       else if (c === "\\" && interpolation()) {}
-      else take("text", Math.max(1, src.slice(i).search(/["\\\n]|$/)));
+      else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) {}
+      else textRun(/["\\\n]|𓊆|$/);
     } else if (top.mode === "block text") {
       if (c === "\n") { take(null, 1); continue; }
       if (i === lineStart(i)) {
@@ -75,7 +89,8 @@ export function highlightNomsu(src, mentions, links) {
       }
       if (src.startsWith("\\\\", i)) take("esc", 2);
       else if (c === "\\" && interpolation()) {}
-      else take("text", Math.max(1, src.slice(i).search(/[\\\n]|$/)));
+      else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) {}
+      else textRun(/[\\\n]|𓊆|$/);
     } else {
       let n;
       if (c === " " || c === "\n" || c === "\t" || c === "\r") take(null, 1);
@@ -104,11 +119,12 @@ export function highlightNomsu(src, mentions, links) {
         take("punct", 1);
         if ((n = match(NOMSU_WORD) || match(NOMSU_OP)) && !/[0-9]/.test(src[i])) take("key", n);
       }
+      else if (c === "(" && person(PERSON_CODE)) {}
       else if (c === "(" || c === "{") { take("punct", 1); stack.push({mode: "code", close: c === "(" ? ")" : "}"}); }
       else if ((c === ")" || c === "}") && top.close === c) { take(top.cls || "punct", 1); stack.pop(); }
       else if (":,)}".includes(c)) take("punct", 1);
       else if (c === "@" && (i === 0 || /[\s(){}\[\];:,]/.test(src[i - 1]))
-               && (MENTION.lastIndex = i, n = MENTION.exec(src)) && knownPlayers.has(n[1])) {
+               && (MENTION.lastIndex = i, n = MENTION.exec(src)) && knownNames.has(n[1])) {
         if (mentions) mentions.push([i, i + n[0].length]);
         take("mention", n[0].length);
       }

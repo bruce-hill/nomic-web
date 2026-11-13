@@ -1,5 +1,5 @@
 #!/usr/bin/env lua
--- A multiplayer game of Nomic: players connect over WebSockets and send Nomsu
+-- A multiplayer game of Nomic: people connect over WebSockets and send Nomsu
 -- code, and the rules of the game (which are also Nomsu code) decide what it does.
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--history state/history.lua]
@@ -46,8 +46,8 @@ local function log(...)
     io.stderr:write(os.date("[%H:%M:%S] "), table.concat({...}, " "), "\n")
 end
 
-local by_name = {}       -- username -> connection
-local user_order = {}    -- usernames in join order
+local by_id = {}         -- person's ID -> connection
+local user_order = {}    -- people's IDs in the order they connected
 
 -- Messages are queued and written by each connection's own coroutine, so that
 -- game code never waits on a slow client.
@@ -72,17 +72,17 @@ local function write_messages(conn)
 end
 
 local function broadcast(value)
-    for _, name in ipairs(user_order) do
-        queue_json(by_name[name], value)
+    for _, id in ipairs(user_order) do
+        queue_json(by_id[id], value)
     end
 end
 
--- Sends some text to one player: a reply to some code, of some kind ("input", "result"
--- or "error", from the player who ran it), or a message from the game, which is "chat" if a player said it (see
+-- Sends some text to one person: a reply to some code, of some kind ("input", "result"
+-- or "error", from the person who ran it), or a message from the game, which is "chat" if someone said it (see
 -- Game.new's tell). Messages from the game have a seq (their position in the game's
 -- history), so a client that reconnects can skip the ones it already has.
-local function send(name, text, kind, message)
-    local conn = by_name[name]
+local function send(id, text, kind, message)
+    local conn = by_id[id]
     if not conn then return false end
     if #text > config.max_output then
         text = string.sub(text, 1, config.max_output) .. "\n... (truncated)"
@@ -93,19 +93,30 @@ local function send(name, text, kind, message)
     return true
 end
 
-local function tell(name, message)
-    return send(name, message.text, message.from and "chat" or "announce", message)
+local function tell(id, message)
+    return send(id, message.text, message.from and "chat" or "announce", message)
 end
 
-local function valid_name(name)
-    return name and #name >= 1 and #name <= 20 and string.match(name, "^[%w_-]+$")
+-- Who's connecting, from the query of their WebSocket's URL: their ID and profile (see
+-- Game:set_profile), or nil and the problem. For now, anyone can play as a guest, with
+-- any name, to try the game out.
+local function identify(query)
+    local name
+    for k, v in http_util.query_args(query) do
+        if k == "name" then name = v end
+    end
+    if not (name and #name >= 1 and #name <= 20 and string.match(name, "^[%w_-]+$")) then
+        return nil, "Usernames must be 1-20 letters, digits, '_' or '-'"
+    end
+    return "guest:" .. name, {username=name}
 end
 
 local game = nil
 
--- Who's online, and everyone who has joined the game (which clients complete @names from)
+-- Who's online, and the profiles of everyone who has come to the game (which clients
+-- complete @names from), by ID
 local function broadcast_users()
-    broadcast({type="users", users=user_order, players=game:players()})
+    broadcast({type="users", users=user_order, profiles=game:profiles()})
 end
 
 local function respond(stream, status, content_type, body)
@@ -138,32 +149,33 @@ local function serve_static(stream, path)
     return respond(stream, "200", content_types[ext], body)
 end
 
-local function play(server, ws, name)
-    local conn = {ws=ws, name=name, out={}, wake=condition.new()}
-    by_name[name] = conn
-    user_order[#user_order + 1] = name
+local function play(server, ws, id, profile)
+    local conn = {ws=ws, id=id, out={}, wake=condition.new()}
+    by_id[id] = conn
+    user_order[#user_order + 1] = id
     server.cq:wrap(write_messages, conn)
-    log(name, "connected")
-    queue_json(conn, {type="welcome", name=name, seq=#game.history})
+    log(id, "connected")
+    -- Like submitting, this must not skip the cleanup below if it fails
+    local ok, err = xpcall(game.set_profile, debug.traceback, game, id, profile)
+    if not ok then log("internal error:", tostring(err)) end
+    queue_json(conn, {type="welcome", id=id, name=profile.username, seq=#game.history})
     queue_json(conn, {type="rules", rules=game:rules(), links=game:rule_links(), replaced=game:replaced()})
     queue_json(conn, {type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
-    queue_json(conn, {type="panels", panels=game:panels(name)})
-    for _, said in ipairs(game.recent) do
-        if said.to == nil or said.to == name then tell(name, said) end
-    end
-    -- Like submitting, joining must not skip the cleanup below if it fails
-    local ok, err = xpcall(game.join, debug.traceback, game, name, function(text, kind) send(name, text, kind) end)
-    if not ok then log("internal error:", tostring(err)) end
+    queue_json(conn, {type="panels", panels=game:panels(id)})
+    -- Before the messages, so that clients know the names of the people in them
     broadcast_users()
+    for _, said in ipairs(game.recent) do
+        if said.to == nil or said.to == id then tell(id, said) end
+    end
 
-    -- Each message is {code}, which only the player who sent it sees, with what it
+    -- Each message is {code}, which only the person who sent it sees, with what it
     -- printed and its errors
     for text in ws:each() do
         if #text > config.max_message then break end
         local message = json.decode(text)
         if type(message) == "table" and type(message.code) == "string" then
-            local function reply(reply_text, kind) send(name, reply_text, kind) end
-            local ok, err = xpcall(game.submit, debug.traceback, game, name, message.code, reply)
+            local function reply(reply_text, kind) send(id, reply_text, kind) end
+            local ok, err = xpcall(game.submit, debug.traceback, game, id, message.code, reply)
             if not ok then
                 log("internal error:", tostring(err))
             elseif err then
@@ -174,9 +186,9 @@ local function play(server, ws, name)
         end
     end
 
-    by_name[name] = nil
+    by_id[id] = nil
     for i, n in ipairs(user_order) do
-        if n == name then
+        if n == id then
             table.remove(user_order, i)
             break
         end
@@ -184,7 +196,7 @@ local function play(server, ws, name)
     conn.closed = true
     conn.wake:signal()
     ws:close()
-    log(name, "disconnected")
+    log(id, "disconnected")
     broadcast_users()
 end
 
@@ -202,22 +214,15 @@ local function on_stream(server, stream)
     if not ws then return respond(stream, "400", "text/plain", "Expected a WebSocket upgrade\n") end
     assert(ws:accept())
 
-    local name
-    for k, v in http_util.query_args(query) do
-        if k == "name" then name = v end
-    end
-    local problem
-    if not valid_name(name) then
-        problem = "Usernames must be 1-20 letters, digits, '_' or '-'"
-    elseif by_name[name] then
-        problem = "The name '" .. name .. "' is already taken"
-    end
+    local id, profile = identify(query)
+    local problem = not id and profile
+    if id and by_id[id] then problem = "'" .. profile.username .. "' is already connected" end
     if problem then
         ws:send(json.encode({type="rejected", text=problem}), "text", config.send_timeout)
         ws:close(1008, "invalid username")
         return
     end
-    play(server, ws, name)
+    play(server, ws, id, profile)
 end
 
 local history, entries, dropped = History.open(config.history_file)
@@ -228,7 +233,7 @@ game = Game.new({
     entries=entries,
     tell=function(recipient, message)
         if recipient == nil then
-            for _, name in ipairs(user_order) do tell(name, message) end
+            for _, id in ipairs(user_order) do tell(id, message) end
         else
             tell(recipient, message)
         end
@@ -241,8 +246,8 @@ game = Game.new({
         broadcast({type="rules", rules=rules, links=game:rule_links(), replaced=game:replaced()})
         broadcast({type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
     end,
-    panels_changed=function(name, panels)
-        if by_name[name] then queue_json(by_name[name], {type="panels", panels=panels}) end
+    panels_changed=function(id, panels)
+        if by_id[id] then queue_json(by_id[id], {type="panels", panels=panels}) end
     end,
     log=function(text) log(text) end,
 })

@@ -6,15 +6,16 @@
         announce "Vote on the proposal using `approve` or `reject`"
 
 ### Players can approve proposals
-when $player says (approve):
-    tally "approve" from $player
+when $person says (approve):
+    tally "approve" from $person
 
 ### Players can reject proposals
-when $player says (reject):
-    tally "reject" from $player
+when $person says (reject):
+    tally "reject" from $person
 
 ### Tally a player's vote and check the result
 (tally $vote from $player) means:
+    check that $player can vote
     if ($game.proposal == (nil)):
         fail "There is no pending proposal"
     if ($player's vote):
@@ -24,6 +25,9 @@ when $player says (reject):
     $counts = (vote counts)
     announce "Votes: \($counts.approve) for, \($counts.reject) against"
     check the proposal
+
+(check that $person can vote) means:
+    check $person is a player
 
 ($someone's vote) means:
     if ($game.proposal and $game.proposal.votes):

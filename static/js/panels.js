@@ -1,5 +1,5 @@
 import {$, element, load, save} from "./dom.js";
-import {mentionsMe} from "./players.js";
+import {mentionsMe} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
 import {run, editAgain} from "./input.js";

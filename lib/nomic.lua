@@ -3,58 +3,69 @@
 -- Almost everything about the game is defined by its rules, which are Nomsu code that
 -- players can change. This file is only a small kernel, which gives the rules a few
 -- things that can't be done in a sandbox:
---   (print $text)          Show some text to whoever is watching this sandbox: the player
+-- People are everyone who has come to the game, and players are the people that the
+-- rules say are playing it (like the ones who said (join the game)).
+--   (print $text)          Show some text to whoever is watching this sandbox: the person
 --                          whose code is running, or the server's log if it's the game's
 --                          sandbox.
+--   (person with ID $id)   The person with some ID, like "guest:alice". Each person is one
+--                          object, so people can be compared and used as keys, and
+--                          $person.id, $person.username and the rest of their profile
+--                          (see Game:set_profile) can be read but not changed. As text,
+--                          a person is their ID in a cartouche, like "𓊆guest:alice𓊇",
+--                          which clients show as @alice.
 --   (send to $recipient $message)
---                          Send a message from the game to one player, by name.
---   (send to $recipient $message from $player)
---   (privately send to $recipient $message from $player)
---                          Send a player's chat message (table talk) to one player,
---                          which shows as said by $player. Sent privately, it's just to
---                          them, and $player sees it too.
+--                          Send a message from the game to one person.
+--   (send to $recipient $message from $person)
+--   (privately send to $recipient $message from $person)
+--                          Send someone's chat message (table talk) to one person,
+--                          which shows as said by $person. Sent privately, it's just to
+--                          them, and $person sees it too.
 --   (send $request)        Send a request (plain data) to the game, and return its answer.
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox.
 --   (try enacting $code)   Try running some code in a copy of the game, and return the
 --                          problem with it (or nil if there isn't one), which can
 --                          be that it calls an action that nothing defines.
---   when $player says (...action...): ...
---   when $player asks for (...action...): ...
+--   when $person says (...action...): ...
+--   when $person asks for (...action...): ...
 --                          Define (...action...), which sends a request to the
 --                          game and returns what the body returns for it, pass
 --                          what to do about that request to (set the handler
---                          for $type to $handler), and let players use
+--                          for $type to $handler), and let people use
 --                          (...action...). Actions defined with (asks for) are
 --                          questions, which the list of actions marks as such.
---                          An argument that's a block, like (when $player says (propose: $code): ...), is
---                          code: players give it a block (or other code), and $code is
+--                          An argument that's a block, like (when $person says (propose: $code): ...), is
+--                          code: people give it a block (or other code), and $code is
 --                          its text.
 --   show panel $name to $viewer: ...
---                          Define a panel, which every player who has joined sees, and
+--                          Define a panel, which everyone who has come to the game sees, and
 --                          which shows what the body returns for them: nil hides it, or
 --                          it's a part, or a list of parts, each of which is one of
 --                          {.text = $text}, {.code = $code},
 --                          {.table = {.columns = {...}, .rows = {{...}, ...}}}, and
 --                          {.buttons = {{.label = $label, .run = $code}, ...}}, where
---                          a button runs code as if the player typed it (or with .fill
+--                          a button runs code as if the person typed it (or with .fill
 --                          instead of .run, puts it in their editor). Defining a panel
 --                          with the name of one replaces it, in its place.
 --   (remove panel $name)   Stop showing a panel.
 --   (handle $event)        Do what the handler for $event.request says, with
---                          $event.player and the request's arguments. Rules can redefine
+--                          $event.person and the request's arguments. Rules can redefine
 --                          this to change how every request is handled.
 --                          (This is syntax, which sandboxed code can't define.)
 --
 -- The game has a persistent sandbox, which runs everything that happens in the game,
--- once. Code that a player submits runs in a sandbox of their own, which has none of the
--- game in it: only Nomsu, (print $text), (@ $name), and the actions that
--- (when $player says ...) rules define, which send requests. The game handles each
+-- once. Code that a person submits runs in a sandbox of their own, which has none of the
+-- game in it: only Nomsu, (print $text), (@ $name), (person with ID $id), and the actions that
+-- (when $person says ...) rules define, which send requests. The game handles each
 -- request with (handle $event) when it's sent, and the action returns what that returns
 -- (as plain data), like a score. That is the only way to affect the game, or to learn
--- about it (other than its rules, which are public). What a player sends that isn't code
+-- about it (other than its rules, which are public). What a person sends that isn't code
 -- (see Sandbox:is_code), like "nice proposal!", is table talk, which the game handles as
 -- a request to (say $message).
+--
+-- People leave a sandbox (in requests, answers and panels) as their text, which is plain
+-- data, and come back in as the same people.
 --
 -- Replaying history has to give the same results every time, so everything that gets
 -- replayed runs with limits that don't depend on how fast the server is.
@@ -67,6 +78,7 @@ local NOMSU_DIRECTORY = require("nomsu_environment").NOMSU_DIRECTORY
 -- command line sets. Without it, those errors become "Can't find file".
 NOMSU_PREFIX = NOMSU_PREFIX or string.match(NOMSU_DIRECTORY, "^(.*)/share/nomsu/[^/]*$")
 local Text = require("text")
+local SyntaxTree = require("syntax_tree")
 local LuaCode = require("code_obj").LuaCode
 local tree_to_nomsu = require("nomsu_decompiler").tree_to_nomsu
 local tree_to_inline_nomsu = require("nomsu_decompiler").tree_to_inline_nomsu
@@ -84,14 +96,17 @@ local MAX_REQUEST = 64 * 1024
 local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
 local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
-local MAX_RECENT = 100        -- announcements shown to players when they connect
+local MAX_RECENT = 100        -- announcements shown to people when they connect
 local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request can send
-local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one player
+local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
 local CHAT = "say"            -- the type of request that table talk is sent as, like (say $message)
+local MAX_COPY = 1e6           -- values in one copy of what leaves a sandbox
+local MAX_PROFILE = 16        -- fields in a person's profile
+local MAX_FIELD = 1024        -- bytes of a person's ID, or one field of their profile
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 
--- The kernel's syntax. Players' sandboxes have only the first part.
+-- The kernel's syntax. People's sandboxes have only the first part.
 local player_kernel = [[
 #!/usr/bin/env nomsu -V8.0.0
 (print (*extra arguments*)) means:
@@ -104,23 +119,24 @@ local player_kernel = [[
         ")
     $text = ("Text" tree from $name.source with $name.1)
     return (\(player named \$text) as lua)
+(person with ID $id) means (PERSON $id)
 ]]
 local kernel = player_kernel .. [[
 (send to $recipient $message) means:
     SEND MESSAGE $recipient "\$message"
-(send to $recipient $message from $player) means:
-    SEND MESSAGE $recipient "\$message" $player
-(privately send to $recipient $message from $player) means:
-    SEND MESSAGE $recipient "\$message" $player $recipient
-    if ($player != $recipient):
-        SEND MESSAGE $player "\$message" $player $recipient
+(send to $recipient $message from $person) means:
+    SEND MESSAGE $recipient "\$message" $person
+(privately send to $recipient $message from $person) means:
+    SEND MESSAGE $recipient "\$message" $person $recipient
+    if ($person != $recipient):
+        SEND MESSAGE $person "\$message" $person $recipient
 (show panel $name to $viewer $body) compiles to:
     return (Lua "PANEL(\($name as lua expr), \(\($viewer -> \$body) as lua))")
 (remove panel $name) means:
     REMOVE PANEL $name
 {
-    when $player says $pattern $body,
-    when $player asks for $pattern $body,
+    when $person says $pattern $body,
+    when $person asks for $pattern $body,
 } all compile to:
     lua> ("
         local stub = \$pattern:get_stub()
@@ -133,7 +149,7 @@ local kernel = player_kernel .. [[
             names[i] = \(nomsu environment):compile(args[i]):text()
             quoted[i] = tostring(is_code)
         end
-        local \$params = {\$player, unpack(args)}
+        local \$params = {\$person, unpack(args)}
         local names_text = table.concat(names, ", ")
         local asks = \(this tree):get_stub() == "when 1 asks for"
         return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
@@ -213,14 +229,14 @@ end
 -- for each run:
 --   print: fn(text), called with what the code prints
 --   message: fn(recipient, text, from, private), called with the messages that the code
---            sends to players: from is the player who said it, for chat, or nil if it's
---            from the game, and private is the player that chat is just to, if it is
+--            sends to people, by ID: from is who said it, for chat, or nil if it's
+--            from the game, and private is who that chat is just to, if it is
 --            (the recipient, or who the recipient said it to)
 --   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code), returns the problem with some code, or nil
 local function ignore() end
 
--- The whole of an error, for the server's log, which (unlike what players see) keeps the
+-- The whole of an error, for the server's log, which (unlike what people see) keeps the
 -- code where it happened
 local function describe(err)
     if type(err) == "table" and err.limit then return "went over the " .. tostring(err.limit) .. " limit" end
@@ -248,6 +264,116 @@ end
 local Sandbox = {}
 Sandbox.__index = Sandbox
 
+-- A person as text: their ID in an Egyptian cartouche, like "𓊆guest:alice𓊇"
+local OPEN, CLOSE = "𓊆", "𓊇"
+local function mention(id) return OPEN .. id .. CLOSE end
+
+-- The people of a game, which its sandboxes share:
+--   ids: each person's ID, by the person
+--   objects: each person, by their ID
+--   profiles: what the game knows about each person, like their username, by their ID
+--             (see Game:set_profile)
+local function new_people()
+    -- Weak, so that people whom nothing refers to (like ones made up by someone's code) don't
+    -- pile up: one that's made again is a new object, but nothing could tell it apart.
+    local people = {ids=setmetatable({}, {__mode="k"}), objects=setmetatable({}, {__mode="v"}), profiles={}}
+    people.meta = {
+        __index=function(person, key)
+            local id = people.ids[person]
+            if key == "id" then return id end
+            local profile = people.profiles[id]
+            return profile and profile[key]
+        end,
+        __newindex=function() error("People can't be changed.", 2) end,
+        __tostring=function(person) return mention(people.ids[person]) end,
+        __lt=function(a, b) return people.ids[a] < people.ids[b] end,
+        __metatable=false,
+    }
+    return people
+end
+
+-- Whether some value can be a person's ID
+local function is_id(id)
+    return type(id) == "string" and id ~= "" and #id <= MAX_FIELD and not string.find(id, OPEN, 1, true)
+        and not string.find(id, CLOSE, 1, true)
+end
+
+-- The person with some ID, which is always the same object
+function Sandbox:person(id)
+    if not is_id(id) then
+        error("A person's ID has to be some text, not " .. (type(id) == "string" and string.format("%q", id) or type(id)) .. ".", 0)
+    end
+    local people = self.people
+    local person = people.objects[id]
+    if not person then
+        person = setmetatable({}, people.meta)
+        people.objects[id], people.ids[person] = person, id
+    end
+    return person
+end
+
+-- The ID of the one person with some username, if there is one
+function Sandbox:id_named(name)
+    local found
+    for id, profile in pairs(self.people.profiles) do
+        if profile.username == name then
+            if found then return nil end
+            found = id
+        end
+    end
+    return found
+end
+
+-- A copy of some value that's leaving a sandbox, with each person as their text, or an
+-- error if it isn't plain data
+function Sandbox:plain(value, seen, count)
+    if type(value) ~= "table" then return nomsu.plain_copy(value) end
+    local id = self.people.ids[value]
+    if id then return mention(id) end
+    if getmetatable(value) ~= nil then
+        error("A sandbox value can only be a plain table (one with no metatable).", 0)
+    end
+    seen, count = seen or {}, count or {n=0}
+    if seen[value] then error("A sandbox value can't contain a cycle.", 0) end
+    seen[value] = true
+    local copy = {}
+    for k, v in pairs(value) do
+        count.n = count.n + 1
+        if count.n > MAX_COPY then error("Sandbox value is too big to copy.", 0) end
+        copy[self:plain(k, seen, count)] = self:plain(v, seen, count)
+    end
+    seen[value] = nil
+    return copy
+end
+
+-- A copy of some plain data that's coming into a sandbox, with each person's text as
+-- the person
+function Sandbox:from_plain(value)
+    if type(value) == "string" then
+        local id = string.match(value, "^" .. OPEN .. "(.+)" .. CLOSE .. "$")
+        if is_id(id) then return self:person(id) end
+        return value
+    end
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for k, v in pairs(value) do copy[self:from_plain(k)] = self:from_plain(v) end
+    return copy
+end
+
+-- Some code with each @name of a person replaced by (person with ID "..."), so that it
+-- means the same person even if they change their name
+function Sandbox:pinned(tree)
+    return tree:with(function(t)
+        if t.type ~= "Action" or t:get_stub() ~= "@" then return end
+        local name = t[2]
+        if type(name) ~= "table" or name.type ~= "Action" or #name ~= 1 or type(name[1]) ~= "string" then return end
+        local id = self:id_named(name[1])
+        if not id then return end
+        return SyntaxTree{type="Action", source=t.source, "person", "with", "ID",
+            SyntaxTree{type="Text", source=t.source, id}}
+    end)
+end
+
 -- The text of some code that's passed to an action, like the block in (propose: ...),
 -- which is its statements, one per line
 local function code_text(tree)
@@ -267,27 +393,31 @@ function Sandbox.new()
     --         booleans, by stub
     -- panels: what (show panel ...) defined, as a list of {name, fn}, in the order they
     --         were first defined
-    -- viewers: who has joined, sorted, which this sandbox's history says (not who's online)
+    -- viewers: the IDs of everyone who has come to the game, sorted, which this sandbox's
+    --          history says (not who's online)
     -- views: what each viewer sees, worked out after each entry (see Sandbox:view)
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
-        questions={}, quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={}}, Sandbox)
+        questions={}, quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
+        people=new_people()}, Sandbox)
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={
             send=function(request) self.effects.send(request) end,
+            PERSON=function(id) return self:person(id) end,
             SEND_MESSAGE=function(recipient, text, from, private)
-                if private ~= nil and type(private) ~= "string" then
-                    error("Messages can only be private to a player's name, not " .. type(private) .. ".", 0)
+                local ids = self.people.ids
+                if private ~= nil and not ids[private] then
+                    error("Messages can only be private to a person, not " .. type(private) .. ".", 0)
                 end
-                if type(recipient) ~= "string" then
-                    error("Messages can only be sent to a player's name, not " .. type(recipient) .. ".", 0)
+                if not ids[recipient] then
+                    error("Messages can only be sent to a person, not " .. type(recipient) .. ".", 0)
                 end
-                if from ~= nil and type(from) ~= "string" then
-                    error("Messages can only be from a player's name, not " .. type(from) .. ".", 0)
+                if from ~= nil and not ids[from] then
+                    error("Messages can only be from a person, not " .. type(from) .. ".", 0)
                 end
-                self.effects.message(recipient, tostring(text), from, from and private or nil)
+                self.effects.message(ids[recipient], tostring(text), ids[from], from and ids[private] or nil)
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
@@ -330,11 +460,12 @@ function Sandbox.new()
                 local handler = type(request) == "table" and handlers[request.type]
                 if not handler then
                     local kind = type(request) == "table" and tostring(request.type) or type(request)
-                    self.effects.message(event.player, "Nothing handles \"" .. kind .. "\" requests.")
+                    local id = self.people.ids[event.person]
+                    if id then self.effects.message(id, "Nothing handles \"" .. kind .. "\" requests.") end
                     return
                 end
                 local args = type(request.args) == "table" and request.args or {}
-                return handler(event.player, table.unpack(args, 1, args.n or #args))
+                return handler(event.person, table.unpack(args, 1, args.n or #args))
             end,
         },
         modules={kernel=kernel},
@@ -350,7 +481,7 @@ function Sandbox.new()
     return self
 end
 
--- A sandbox for a player's code, with Nomsu (except for defining actions), the first
+-- A sandbox for a person's code, with Nomsu (except for defining actions), the first
 -- part of the kernel, and the
 -- actions that players can use in the game's sandbox. Those send the same requests as
 -- they do there, but nothing else of the game is here. origins maps each of them to the
@@ -358,9 +489,10 @@ end
 -- rules for those actions.
 function Sandbox.for_player(game)
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, questions=game.questions,
-        quoted=game.quoted, action_rules={}, origins={}, game=game, effects=SILENT}, Sandbox)
+        quoted=game.quoted, action_rules={}, origins={}, game=game, effects=SILENT, people=game.people}, Sandbox)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
+        environment={PERSON=function(id) return self:person(id) end},
         modules={kernel=player_kernel},
         limits=LIVE_LIMITS,
     }
@@ -376,13 +508,13 @@ function Sandbox.for_player(game)
             return self.effects.send({type=stub, args={n=n, ...}})
         end
         -- Where it's used, an argument that's code is passed as its text, like
-        -- propose("do nothing")
+        -- propose("do nothing"), with people's names pinned to who they are now
         local id, quoted = Text.as_lua_id(stub), game.quoted[stub]
         local compile_rule = function(compiler, tree, ...)
             local call = LuaCode:from(tree.source, id, "(")
             for i, arg in ipairs({...}) do
                 if i > 1 then call:add(", ") end
-                call:add(quoted[i] and Text.as_lua(code_text(arg)) or compiler:compile(arg))
+                call:add(quoted[i] and Text.as_lua(code_text(self:pinned(arg))) or compiler:compile(arg))
             end
             call:add(")")
             return call
@@ -736,14 +868,22 @@ function Sandbox:try_enacting(code)
     return self.effects.try(code)
 end
 
+-- Run some code, and return whether it worked, and what it returned (see Sandbox:plain)
+-- or the error. A sealed runtime would copy what it returns with nomsu.plain_copy, which
+-- refuses people, since they have a metatable, so it's copied here instead.
+-- HACK: this relies on Nomsu's Runtime:run only copying what code returns when it's sealed.
 function Sandbox:run(code, effects)
     self.effects, self.tries = effects, 0
+    local sealed = self.nomsu.sealed
+    self.nomsu.sealed = false
     local ok, a, b = pcall(self.nomsu.run, self.nomsu, code)
+    self.nomsu.sealed = sealed
     if not ok then return false, a end
-    return a, b
+    if not a then return a, b end
+    return pcall(self.plain, self, b)
 end
 
--- What one panel shows one player: {name, parts}, where parts is a list (empty if the
+-- What one panel shows one person: {name, parts}, where parts is a list (empty if the
 -- panel is hidden), or {name, error} if working it out failed
 local PART_KINDS = {"text", "code", "table", "buttons"}
 local function is_part(value)
@@ -786,26 +926,31 @@ function Sandbox:view()
     local panels = {table.unpack(self.panels)}
     for _, viewer in ipairs(self.viewers) do
         local view = {}
-        for _, panel in ipairs(panels) do view[#view + 1] = self:view_panel(panel, viewer) end
+        for _, panel in ipairs(panels) do view[#view + 1] = self:view_panel(panel, self:person(viewer)) end
         self.views[viewer] = view
     end
 end
 
--- The rules handle a player's request, and then panels are worked out for everyone who
--- has joined (including the player, if that's what this was). Returns whether the rules
--- handled it, and their answer (a plain copy of what (handle $event) returns, which a
--- sealed runtime's run makes), or the error.
+-- The rules handle a person's request, and then panels are worked out for everyone who
+-- has come to the game. Returns whether the rules handled it, and their answer (a plain
+-- copy of what (handle $event) returns), or the error. An entry with a profile instead of
+-- a request changes the person's profile (the first one is how they come to the game),
+-- and the rules don't handle it.
 function Sandbox:handle(entry, effects)
+    if entry.profile then
+        self.people.profiles[entry.person] = entry.profile
+        if not self.views[entry.person] then
+            self.views[entry.person] = {}
+            self.viewers[#self.viewers + 1] = entry.person
+            table.sort(self.viewers)
+        end
+        self:view()
+        return true
+    end
     local runtime = self.nomsu.environment.RUNTIME_ENV
-    runtime.event = {player=entry.player, request=nomsu.plain_copy(entry.request)}
+    runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
     local ok, result = self:run("return (handle $event)", effects)
     runtime.event = nil
-    local request = entry.request
-    if type(request) == "table" and request.type == "join the game" and not self.views[entry.player] then
-        self.views[entry.player] = {}
-        self.viewers[#self.viewers + 1] = entry.player
-        table.sort(self.viewers)
-    end
     self:view()
     return ok, result
 end
@@ -814,7 +959,10 @@ end
 function Sandbox:replay(history)
     local errors = {}
     for i, entry in ipairs(history) do
-        local ok, err = self:handle(entry, replaying(entry))
+        -- An entry that can't be handled at all (like one from an older version of the
+        -- game) is one of the errors, rather than stopping the replay
+        local handled, ok, err = pcall(self.handle, self, entry, replaying(entry))
+        if not handled then ok, err = false, ok end
         if not ok then errors[#errors + 1] = {entry=i, err=err} end
     end
     return errors
@@ -939,7 +1087,6 @@ end
 function Game:note(entry)
     table.insert(self.history, entry)
     local request = entry.request
-    if type(request) == "table" and request.type == "join the game" then self.joined[entry.player] = true end
     local said = {}
     for _, message in ipairs(messages(entry)) do
         message.seq, message.time = #self.history, entry.time
@@ -953,22 +1100,22 @@ end
 -- opts:
 --   entries: what happened in earlier sessions (the entries passed to record)
 --   tell: fn(recipient, message), called with each message that the game sends to a
---         player, as {to, text, from, private, seq, time}: from and private are as the
+--         person, as {to, text, from, private, seq, time}: from and private are as the
 --         effects above get them, seq is its entry's position in the history, and time
 --         is when that happened (os.time(), or nil in older games). The announcements in
 --         self.recent are the same, with a recipient as `to`, or nil if they're for everyone.
 --   record: fn(entry), called with each new entry, which must be saved to replay later
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
---   panels_changed: fn(player, panels), optional, called with what a player sees (see
+--   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
 --   log: fn(text), optional, called with the whole of each error, to help debug it, and
 --        with what the game's sandbox prints
 function Game.new(opts)
     local self = setmetatable({}, Game)
-    self.history, self.recent, self.joined = {}, {}, {}
+    self.history, self.recent = {}, {}
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
-    -- What each player was last shown, serialized, to tell when it changes
+    -- What each person was last shown, serialized, to tell when it changes
     self.shown = {}
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self.sandbox = Sandbox.new()
@@ -980,9 +1127,9 @@ end
 
 -- The game handles a request. Returns whether it did, and its answer or the problem
 -- (as text), and whether some code that the rules tried enacting couldn't be compiled.
--- Handling it is the game's work, so if some player's code is running, it doesn't count
+-- Handling it is the game's work, so if some person's code is running, it doesn't count
 -- against that code's limits (and the game's sandbox gets its own).
-function Game:answer(player, request)
+function Game:answer(person, request)
     local ok, text = pcall(store.serialize, request)
     if not ok or #text > MAX_REQUEST then
         return false, "That request can't be sent: " .. (ok and "it's too big" or text), false
@@ -990,7 +1137,7 @@ function Game:answer(player, request)
     return Limits.run_unlimited(function()
         local printed, said, said_size = Buffer.new(), nil, 0
         local recorded, uncompiled = {}, false
-        local entry = {player=player, request=request, recorded=recorded, time=os.time()}
+        local entry = {person=person, request=request, recorded=recorded, time=os.time()}
         local rule_count = #self.sandbox.rules
         local run_ok, result = self.sandbox:handle(entry, {
             print=function(text) printed:write(text) end,
@@ -1020,12 +1167,12 @@ function Game:answer(player, request)
         self.record(entry)
         for _, message in ipairs(sent) do self.tell(message.to, message) end
         local output = printed:flush()
-        if output ~= "" then self.log("the game printed, handling " .. player .. "'s request: " .. output) end
+        if output ~= "" then self.log("the game printed, handling " .. person .. "'s request: " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
         self:show_panels()
         if not run_ok then
             local kind = type(request) == "table" and tostring(request.type) or type(request)
-            self.log("the game failed to handle " .. player .. "'s \"" .. kind .. "\" request: " .. describe(result))
+            self.log("the game failed to handle " .. person .. "'s \"" .. kind .. "\" request: " .. describe(result))
             return false, "The game had an error: " .. short(result), uncompiled
         end
         if result ~= nil then
@@ -1041,29 +1188,29 @@ end
 -- The game handles a request, like Game:answer, and reports problems with
 -- reply(text, "error"). Returns whether some code that the rules tried enacting couldn't
 -- be compiled.
-function Game:handle(player, request, reply)
-    local ok, problem, uncompiled = self:answer(player, request)
+function Game:handle(person, request, reply)
+    local ok, problem, uncompiled = self:answer(person, request)
     if not ok then reply(problem, "error") end
     return uncompiled
 end
 
--- Tell each player whose panels changed what they see now. Each panel was serialized
+-- Tell each person whose panels changed what they see now. Each panel was serialized
 -- when it was worked out, so the whole view can be too.
 function Game:show_panels()
-    for player, view in pairs(self.sandbox.views) do
+    for person, view in pairs(self.sandbox.views) do
         local ok, text = pcall(store.serialize, view)
-        if ok and text ~= self.shown[player] then
-            self.shown[player] = text
-            self.panels_changed(player, view)
+        if ok and text ~= self.shown[person] then
+            self.shown[person] = text
+            self.panels_changed(person, view)
         end
     end
 end
 
--- What a player sees: the panels, in order, as a list of {name, parts} (where parts is a
+-- What a person sees: the panels, in order, as a list of {name, parts} (where parts is a
 -- list of tables like {text=...}, and is empty if the panel is hidden), or {name, error}
 -- if working out the panel failed
-function Game:panels(player)
-    return self.sandbox.views[player] or {}
+function Game:panels(person)
+    return self.sandbox.views[person] or {}
 end
 
 -- The rules in force, as a list of code, in the order they took effect
@@ -1091,7 +1238,7 @@ function Game:replaced()
     return replaced
 end
 
--- The actions that players can use (see Sandbox:actions)
+-- The actions that people can use (see Sandbox:actions)
 function Game:actions()
     return Sandbox.for_player(self.sandbox):actions()
 end
@@ -1101,32 +1248,50 @@ function Game:rule_actions()
     return self.sandbox:actions()
 end
 
--- The names of everyone who has joined the game, in alphabetical order
-function Game:players()
-    local names = {}
-    for name in pairs(self.joined) do names[#names + 1] = name end
-    table.sort(names)
-    return names
+-- What the game knows about each person, like their username, by their ID
+function Game:profiles()
+    return self.sandbox.people.profiles
 end
 
--- A player joins the game, if they haven't already
-function Game:join(player, reply)
-    if self.joined[player] then return end
-    self:handle(player, {type="join the game", args={}}, reply)
+-- Set what the game knows about a person, like their username, which the rules can read
+-- as $person.username. It's a table of text, by text. Changing it is part of the history,
+-- so replaying the history gives the same game.
+function Game:set_profile(person, profile)
+    local fields, copy = 0, {}
+    for k, v in pairs(profile) do
+        fields = fields + 1
+        if type(k) ~= "string" or type(v) ~= "string" or #k > MAX_FIELD or #v > MAX_FIELD or fields > MAX_PROFILE then
+            error("A person's profile has to be a few fields of text.", 2)
+        end
+        copy[k] = v
+    end
+    profile = copy
+    local current = self.sandbox.people.profiles[person]
+    if current and store.serialize(current) == store.serialize(profile) then return end
+    local entry = {person=person, profile=profile, time=os.time()}
+    self.sandbox:handle(entry)
+    self:note(entry)
+    self.record(entry)
+    self:show_panels()
 end
 
--- A player submits some code, which runs in a sandbox of their own (see
+-- A person submits some code, which runs in a sandbox of their own (see
 -- Sandbox.for_player) and reports back to them with reply(text, kind). The game handles each
 -- request that the code sends when it's sent, and the code gets the answer, or fails
 -- with the problem. Returns whether the code, or code that the game tried enacting for
--- it (like a proposal), couldn't be compiled, so the player can fix it.
+-- it (like a proposal), couldn't be compiled, so the person can fix it.
 -- If what they submit isn't code (see Sandbox:is_code), it's table talk, which the game
--- handles like (say $message), so players don't have to quote what they say. Code is
--- shown back to them first, with reply(code, "input"). Other players don't see it.
-function Game:submit(player, code, reply)
+-- handles like (say $message), so people don't have to quote what they say, with each
+-- @name of a person as that person's text. Code is shown back to them first, with
+-- reply(code, "input"). Other people don't see it.
+function Game:submit(person, code, reply)
     local sandbox = Sandbox.for_player(self.sandbox)
     if not sandbox:is_code(code) then
-        return self:handle(player, {type=CHAT, args={n=1, string.match(code, "^%s*(.-)%s*$")}}, reply)
+        local text = string.gsub(" " .. string.match(code, "^%s*(.-)%s*$"), "([^%w_%-])@([%w_%-]+)", function(before, name)
+            local id = self.sandbox:id_named(name)
+            return id and before .. mention(id)
+        end)
+        return self:handle(person, {type=CHAT, args={n=1, string.sub(text, 2)}}, reply)
     end
     reply(code, "input")
     local buf = Buffer.new()
@@ -1136,16 +1301,16 @@ function Game:submit(player, code, reply)
         send=function(request)
             if requests >= MAX_REQUESTS then error("That's too many requests at once.", 0) end
             requests = requests + 1
-            local answered, result, request_uncompiled = self:answer(player, nomsu.plain_copy(request))
+            local answered, result, request_uncompiled = self:answer(person, self.sandbox:plain(request))
             uncompiled = uncompiled or request_uncompiled
             if not answered then error(result, 0) end
-            return result
+            return self.sandbox:from_plain(result)
         end,
     })
     local output = buf:flush()
     if output ~= "" then reply(output, "result") end
     if not ok then
-        self.log(player .. "'s code failed: " .. describe(err))
+        self.log(person .. "'s code failed: " .. describe(err))
         local problem, problem_uncompiled = short(err)
         uncompiled = uncompiled or problem_uncompiled
         reply(problem, "error")

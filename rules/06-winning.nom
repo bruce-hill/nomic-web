@@ -18,7 +18,7 @@
 
         🎉 *GAME OVER!* 🎉
 
-        The winner is: @\($game.winner) 🏆
+        The winner is: \($game.winner) 🏆
     ")
     announce $text
     show panel "Game Over" to $viewer {.text = $text}

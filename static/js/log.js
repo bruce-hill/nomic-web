@@ -1,12 +1,12 @@
 import {$, element} from "./dom.js";
-import {myName, hueOf, mentionsMe} from "./players.js";
+import {myId, hueOf, mentionsMe, nameOf, nameNode, personNode} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
-import {formatMessage, formatInline} from "./format.js";
+import {formatMessage, withPeople} from "./format.js";
 import {editAgain} from "./input.js";
 
 const log = $("log"), feed = $("feed");
 
-// The log has three kinds of rows: messages from the game and chat from players (addMessage),
+// The log has three kinds of rows: messages from the game and chat from people (addMessage),
 // cells with code you ran and its output (addCell, addOutput), and notes about the connection
 // (addSystem).
 const GROUP_SECONDS = 5 * 60;
@@ -37,9 +37,9 @@ function timeElement(seconds) {
   return node;
 }
 
-// A message from the server, {text, from, private, time}: chat that the player `from` said
-// (just to the player `private`, if there is one: you, or who you said it to), or a message
-// from the game if there's no `from`
+// A message from the server, {text, from, private, time}: chat that the person `from` said
+// (just to the person `private`, if there is one: you, or who you said it to), or a message
+// from the game if there's no `from`. People are their IDs.
 export function addMessage(msg) {
   const time = msg.time || Date.now() / 1000;
   const sender = msg.from ? (msg.private ? `private ${msg.private} ` : "chat ") + msg.from : "game";
@@ -54,13 +54,13 @@ export function addMessage(msg) {
       gutter.append(timeElement(time));
     } else {
       row.classList.add("first");
-      gutter.append(element("div", "avatar", msg.from ? [...msg.from][0].toUpperCase() : "§"));
+      gutter.append(element("div", "avatar", msg.from ? [...nameOf(msg.from)][0].toUpperCase() : "§"));
       const head = element("div", "head");
-      head.append(element("span", "name", msg.from || "Game"));
+      head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
       if (msg.private) {
         const tag = element("span", "tag", "just to ");
-        if (msg.private === myName) tag.append("you");
-        else tag.append(...formatInline("@" + msg.private));
+        if (msg.private === myId) tag.append("you");
+        else tag.append(personNode(msg.private, ""));
         head.append(tag);
       }
       head.append(timeElement(time));
@@ -81,7 +81,7 @@ export function addCell(msg) {
   const text = msg.text;
   keepPinned(() => {
     const row = element("div", "row cell running"), body = element("div", "body");
-    row.style.setProperty("--hue", hueOf(myName));
+    row.style.setProperty("--hue", hueOf(myId));
     const input = element("details", "cell-in"), summary = element("summary"), out = element("div", "cell-out");
     const lines = text.split("\n"), snippet = element("span", "snippet");
     snippet.innerHTML = highlightNomsu(lines[0]);
@@ -115,7 +115,8 @@ export function finishCell() {
 // with table talk)
 export function addOutput(text, kind) {
   keepPinned(() => {
-    const out = element("div", "out " + kind, text);
+    const out = element("div", "out " + kind);
+    out.append(...withPeople(text));
     if (openCell) return openCell.out.append(out);
     const row = element("div", "row first"), body = element("div", "body");
     body.append(out);

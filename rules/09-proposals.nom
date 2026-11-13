@@ -1,19 +1,20 @@
 ### Players can propose rule changes:
-when $player says (propose: $code):
-    check that $player can propose $code
+when $person says (propose: $code):
+    check that $person can propose $code
 
     $problem = (try enacting $code)
     if $problem: fail "Your proposal has a problem: \$problem"
 
     $game.proposal = {
         .code = $code,
-        .author = $player,
+        .author = $person,
     }
     announce new proposal
     start voting on the proposal
 
-### There's one proposal at a time, until the game is over
-(check that $player can propose $code) means:
+### Players can propose one thing at a time, until the game is over
+(check that $person can propose $code) means:
+    check $person is a player
     if (the game is over):
         fail "The game is over"
     if ($game.proposal != (nil)):
@@ -21,13 +22,13 @@ when $player says (propose: $code):
 
 (announce new proposal) means:
     announce ("
-        @\($game.proposal.author) proposed:
+        \($game.proposal.author) proposed:
         ```nomsu
         \($game.proposal.code)
         ```
     ")
 
 ### Players can see what the current proposal is and who wrote it:
-when $player asks for (the current proposal):
+when $person asks for (the current proposal):
     if $game.proposal:
         return {.code = $game.proposal.code, .author = $game.proposal.author}

@@ -1,6 +1,6 @@
 // Joining the game, and showing what the server sends
 import {$, element, load, save} from "./dom.js";
-import {setMyName, setKnownPlayers} from "./players.js";
+import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
 import {code, renderCode} from "./editor.js";
 import {addMessage, addCell, addOutput, addSystem, finishCell} from "./log.js";
@@ -23,11 +23,14 @@ function setStatus(online, text) {
   document.querySelectorAll("#panels button").forEach((b) => b.disabled = !online);
 }
 
+// Who's online, by ID
 function showUsers(users) {
   $("users").replaceChildren("Online: ");
-  users.forEach((u, i) => {
+  users.forEach((id, i) => {
     if (i) $("users").append(", ");
-    $("users").append(element("b", null, u));
+    const b = element("b");
+    b.append(nameNode(id, ""));
+    $("users").append(b);
   });
 }
 
@@ -36,7 +39,7 @@ function join(name) {
   connect(name, (msg) => {
     if (msg.type === "welcome") {
       welcomed = true;
-      setMyName(msg.name);
+      setMe(msg.id, msg.name);
       // A shorter history means the server started a new game
       if (msg.seq < lastSeq) lastSeq = 0;
       save("lua-world-name", msg.name);
@@ -47,7 +50,7 @@ function join(name) {
     } else if (msg.type === "rejected") {
       $("login-err").textContent = msg.text;
     } else if (msg.type === "users") {
-      setKnownPlayers(msg.players || []);
+      setPeople(msg.profiles);
       renderCode();
       showUsers(msg.users);
     } else if (msg.type === "rules") {

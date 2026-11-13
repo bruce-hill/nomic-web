@@ -8,7 +8,7 @@ show panel "Current proposal" to $viewer:
         }
     $counts = (vote counts)
     $parts = {
-        {.text = "@\($prop.author) proposed:"},
+        {.text = "\($prop.author) proposed:"},
         {.code = $prop.code},
         {.text = "Votes: \($counts.approve) for, \($counts.reject) against, \($counts.undecided) undecided"},
     }
