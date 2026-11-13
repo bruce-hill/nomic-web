@@ -177,6 +177,10 @@
   .action-list .built-in { color: var(--muted); font: 11px var(--sans); white-space: nowrap; }
   #rules summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-bottom: 4px; }
   #rules pre.flash { outline: 2px solid var(--accent); }
+  /* Definitions that have been replaced since, collapsed to their first line */
+  #rule-list details.replaced { display: block; margin: 0; opacity: .5; }
+  #rule-list details.replaced > summary { display: block; font: inherit; color: inherit; margin: 0; }
+  #rule-list details.replaced > summary::after { content: "  (replaced)"; color: var(--muted); font: 11px var(--sans); }
   ::highlight(defined) { background-color: rgba(122,162,247,.35); }
   ::highlight(action) { background-color: rgba(122,162,247,.18); }
   /* Words of actions in the rules, which go to the rule that defines them */
@@ -715,8 +719,9 @@ function formatInline(text) {
 
 // The rules, where `links` has a list of [start, stop, rule, action_start, action_stop,
 // defined_start, defined_stop] for each, which are the actions' words that link to where
-// a rule defines them, and the actions they're in, as byte offsets
-function showRules(rules, links) {
+// a rule defines them, and the actions they're in, as byte offsets, and `replaced` has a
+// list of [start, stop] for each, its definitions that have been replaced since
+function showRules(rules, links, replaced) {
   const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
   list.replaceChildren(...rules.map((rule, i) => {
     const pre = document.createElement("pre");
@@ -728,9 +733,33 @@ function showRules(rules, links) {
                                    defined: defined.length === 2 && defined});
     }
     pre.innerHTML = highlightNomsu(rule, null, linked);
+    for (const [start, stop] of replaced[i] || []) collapse(pre, rule, at.get(start), at.get(stop));
     return pre;
   }));
   if (grew && tab === "reference") $("rules").scrollTop = $("rules").scrollHeight;
+}
+
+// Collapse the text from `from` to `to` (indexes in `text`, which `pre` shows) to its first
+// line, which shows the rest when clicked. The text stays in order, so byte offsets still
+// work, but the line breaks after the first line and the last are hidden, since the
+// details element is a block and they'd leave blank lines.
+function collapse(pre, text, from, to) {
+  if (from === undefined || to === undefined) return;
+  if (text[to] === "\n") to++;
+  const whole = rangeOfIndexes(pre, from, to);
+  if (!whole) return;
+  const details = element("details", "replaced"), summary = element("summary"), rest = element("span");
+  rest.append(whole.extractContents());
+  const lineEnd = text.indexOf("\n", from);
+  summary.append(rangeOfIndexes(rest, 0, (lineEnd < 0 || lineEnd >= to ? to : lineEnd) - from).extractContents());
+  if (rest.textContent.startsWith("\n")) {
+    const lineBreak = element("span");
+    lineBreak.hidden = true;
+    lineBreak.append(rangeOfIndexes(rest, 0, 1).extractContents());
+    rest.prepend(lineBreak);
+  }
+  details.append(summary, ...rest.childNodes);
+  whole.insertNode(details);
 }
 
 // Where each UTF-8 byte offset in some text is, as a Map to its index in the text
@@ -899,7 +928,7 @@ function connect(name) {
         $("users").append(b);
       });
     } else if (msg.type === "rules") {
-      showRules(msg.rules, msg.links || []);
+      showRules(msg.rules, msg.links || [], msg.replaced || []);
     } else if (msg.type === "panels") {
       showPanels(msg.panels);
     } else if (msg.type === "actions") {
@@ -1057,6 +1086,9 @@ function showRule(number, defined) {
   $("rules").classList.remove("hidden");
   showTab("reference");
   const range = defined && rangeOfBytes(pre, ...defined);
+  // What it goes to might be collapsed
+  for (let d = range && range.startContainer.parentElement.closest("details"); d; d = d.parentElement.closest("details"))
+    d.open = true;
   clearTimeout(flashed);
   if (range && window.CSS && CSS.highlights) {
     const box = $("rules"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
@@ -1074,8 +1106,13 @@ function showRule(number, defined) {
 function rangeOfBytes(node, start, stop) {
   const at = indexesOfBytes(node.textContent);
   if (!at.has(start) || !at.has(stop)) return null;
+  return rangeOfIndexes(node, at.get(start), at.get(stop));
+}
+
+// The Range of some text in an element, from indexes in its text, or null
+function rangeOfIndexes(node, from, to) {
   const range = document.createRange(), walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-  let from = at.get(start), to = at.get(stop), text;
+  let text;
   while ((text = walker.nextNode())) {
     const length = text.data.length;
     if (from >= 0 && from <= length) range.setStart(text, from);

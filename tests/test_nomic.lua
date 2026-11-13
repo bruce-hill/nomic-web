@@ -683,6 +683,32 @@ enact_shown([[
     remove panel "Sneaky"]])
 expect(names("carol") == "Scoreboard, Current proposal, Clock", "panels can be removed")
 
+do
+    -- Definitions that have been replaced since, with their comments, are found
+    local function replaced(game)
+        local list = {}
+        for i, rule in ipairs(game:rules()) do
+            for _, range in ipairs(game:replaced()[i]) do
+                list[#list + 1] = i .. ": " .. string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
+            end
+        end
+        return table.concat(list, ", ")
+    end
+    local scoreboard
+    for i, rule in ipairs(shown:rules()) do
+        if string.find(rule, 'show panel "Scoreboard"', 1, true) then scoreboard = scoreboard or i end
+    end
+    local rule = #shown:rules() - 1
+    expect(replaced(shown) == scoreboard .. ': show panel "Scoreboard" to $viewer:, '
+        .. rule .. ': show panel "Broken" to $viewer: fail "oops", ' .. rule .. ': show panel "Sneaky" to $viewer:',
+        "redefined and removed panels' definitions have been replaced (got " .. replaced(shown) .. ")")
+    expect(replaced(panel_game(shown.history)) == replaced(shown), "replaying a game replaces the same definitions")
+    enact_shown("    (a) means 1\n    (a) means 2\n    {(a), (b)} all mean 3\n    (b) means 4\n    (c) means 5")
+    local number = #shown:rules()
+    expect(string.match(replaced(shown), number .. ".*") == number .. ": (a) means 1, " .. number .. ": (a) means 2",
+        "definitions are replaced when everything they define is (got " .. replaced(shown) .. ")")
+end
+
 if failures > 0 then
     print(failures .. " nomic test(s) failed")
     os.exit(1)

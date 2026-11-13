@@ -584,6 +584,22 @@ local DEFINERS = {["1 means"]=true, ["1 all mean"]=true, ["1 compiles to"]=true,
     ["when 1 says"]=true, ["when 1 asks for"]=true, ["when 1 says 2 secretly"]=true,
     ["when 1 asks for 2 secretly"]=true}
 
+-- The actions that a defining action defines: the first argument that's an action, or
+-- the actions in it, like {(a), (b)} all mean ...
+local function defined_by(definer)
+    local found = {}
+    for _, arg in ipairs(definer) do
+        if type(arg) == "table" and arg.type == "Action" then return {arg} end
+        if type(arg) == "table" and arg.type ~= "Var" then
+            for _, item in ipairs(arg) do
+                if type(item) == "table" and item.type == "Action" then found[#found + 1] = item end
+            end
+            break
+        end
+    end
+    return found
+end
+
 -- Where some code defines actions, as a table of {start, stop} by stub, where start and
 -- stop are the byte offsets of the action (from 0, with stop just past its end). If code
 -- defines an action more than once, this is where it does last.
@@ -591,26 +607,84 @@ function Sandbox:definitions(code)
     local ok, tree = pcall(self.nomsu.environment._1_parsed, code)
     if not ok or not tree then return {} end
     local found = {}
-    local function add(action)
-        found[action:get_stub()] = {action.source.start - 1, action.source.stop - 1}
-    end
     local function walk(t)
         if type(t) ~= "table" then return end
         if t.type == "Action" and DEFINERS[t:get_stub()] then
-            -- The first argument that's an action, or the actions in it, like {(a), (b)} all mean ...
-            for _, arg in ipairs(t) do
-                if type(arg) == "table" and arg.type == "Action" then add(arg) break end
-                if type(arg) == "table" and arg.type ~= "Var" then
-                    for _, item in ipairs(arg) do
-                        if type(item) == "table" and item.type == "Action" then add(item) end
-                    end
-                    break
-                end
+            for _, action in ipairs(defined_by(t)) do
+                found[action:get_stub()] = {action.source.start - 1, action.source.stop - 1}
             end
         end
         for _, child in ipairs(t) do walk(child) end
     end
     walk(tree)
+    return found
+end
+
+-- Where some code (rule number `number`) has definitions that have been replaced since,
+-- by later rules or later in it, or removed, as a list of {start, stop} byte offsets
+-- (from 0, with stop just past the end), which include the comment just before one
+-- (unless it's the first, which is the rule's title). A definition is an action's (see
+-- DEFINERS) or a panel's, at the top level of the code, and it's replaced when
+-- everything it defines is. Empty if the code can't be parsed.
+function Sandbox:replaced(code, number)
+    local env = self.nomsu.environment
+    local ok, tree = pcall(env._1_parsed, code)
+    if not ok or not tree then return {} end
+    local function current_rule(stub)
+        local fn = rawget(env.COMPILE_RULES, stub) or rawget(env.RUNTIME_ENV, Text.as_lua_id(stub))
+        return type(fn) == "function" and self:rule_of(fn)
+    end
+    local function player_rule(stub)
+        local fn = self.player_actions[stub]
+        return type(fn) == "function" and self:rule_of(fn)
+    end
+    local function panel_rule(name)
+        for _, panel in ipairs(self.panels) do
+            if panel.name == name then return self:rule_of(panel.fn) end
+        end
+    end
+    -- What each statement defines, as keys like "action greet 1", "player action approve"
+    -- and "panel Scoreboard", with the rule that defines it now,
+    -- and which statement defines each last
+    local defines, last = {}, {}
+    for i, statement in ipairs(tree) do
+        local keys = {}
+        if type(statement) == "table" and statement.type == "Action" then
+            local stub = statement:get_stub()
+            if DEFINERS[stub] then
+                -- (when $player says ...) defines what players can do, which a function
+                -- with the same name doesn't replace
+                local players = string.match(stub, "^when ")
+                for _, action in ipairs(defined_by(statement)) do
+                    local defined = action:get_stub()
+                    keys[#keys + 1] = players
+                        and {"player action " .. defined, player_rule(defined)}
+                        or {"action " .. defined, current_rule(defined)}
+                end
+            elseif stub == "show panel 1 to" then
+                -- Its name, if it's plain text
+                local name = statement[3]
+                if type(name) == "table" and name.type == "Text" and #name == 1 and type(name[1]) == "string" then
+                    keys[1] = {"panel " .. name[1], panel_rule(name[1])}
+                end
+            end
+        end
+        for _, key in ipairs(keys) do last[key[1]] = i end
+        defines[i] = keys
+    end
+    local found = {}
+    for i, keys in ipairs(defines) do
+        local replaced = #keys > 0
+        for _, key in ipairs(keys) do
+            if last[key[1]] == i and key[2] == number then replaced = false end
+        end
+        if replaced then
+            -- The rule's first comment is its title, so it stays
+            local before = i > 2 and tree[i - 1]
+            local start = (type(before) == "table" and before.type == "Comment" and before or tree[i]).source.start
+            found[#found + 1] = {start - 1, tree[i].source.stop - 1}
+        end
+    end
     return found
 end
 
@@ -1007,6 +1081,14 @@ function Game:rule_links()
         links[i] = self.sandbox:rule_links(rule, i, definitions)
     end
     return links
+end
+
+-- Where each rule has definitions that have been replaced since, as a list for each rule
+-- (see Sandbox:replaced)
+function Game:replaced()
+    local replaced = {}
+    for i, rule in ipairs(self.sandbox.rules) do replaced[i] = self.sandbox:replaced(rule, i) end
+    return replaced
 end
 
 -- The actions that players can use (see Sandbox:actions)

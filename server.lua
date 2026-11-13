@@ -123,7 +123,7 @@ local function play(server, ws, name)
     server.cq:wrap(write_messages, conn)
     log(name, "connected")
     queue_json(conn, {type="welcome", name=name, seq=#game.history})
-    queue_json(conn, {type="rules", rules=game:rules(), links=game:rule_links()})
+    queue_json(conn, {type="rules", rules=game:rules(), links=game:rule_links(), replaced=game:replaced()})
     queue_json(conn, {type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
     queue_json(conn, {type="panels", panels=game:panels(name)})
     for _, said in ipairs(game.recent) do
@@ -240,7 +240,7 @@ game = Game.new({
         if not ok then log("saving the game failed (it'll be saved in full next time):", tostring(err)) end
     end,
     rules_changed=function(rules)
-        broadcast({type="rules", rules=rules, links=game:rule_links()})
+        broadcast({type="rules", rules=rules, links=game:rule_links(), replaced=game:replaced()})
         broadcast({type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
     end,
     panels_changed=function(name, panels)
