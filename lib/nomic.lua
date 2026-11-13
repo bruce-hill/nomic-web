@@ -14,6 +14,7 @@
 --                          (see Game:set_profile) can be read but not changed. As text,
 --                          a person is their ID in a cartouche, like "𓊆guest:alice𓊇",
 --                          which clients show as @alice.
+--   (everyone)             Everyone who has come to the game, sorted by ID.
 --   (send to $recipient $message)
 --                          Send a message from the game to one person.
 --   (send to $recipient $message from $person)
@@ -122,6 +123,7 @@ local player_kernel = [[
 (person with ID $id) means (PERSON $id)
 ]]
 local kernel = player_kernel .. [[
+(everyone) means (EVERYONE)
 (send to $recipient $message) means:
     SEND MESSAGE $recipient "\$message"
 (send to $recipient $message from $person) means:
@@ -406,6 +408,14 @@ function Sandbox.new()
         environment={
             send=function(request) self.effects.send(request) end,
             PERSON=function(id) return self:person(id) end,
+            EVERYONE=function()
+                local ids = {}
+                for id in pairs(self.people.profiles) do ids[#ids + 1] = id end
+                table.sort(ids)
+                local list = {}
+                for i, id in ipairs(ids) do list[i] = self:person(id) end
+                return list
+            end,
             SEND_MESSAGE=function(recipient, text, from, private)
                 local ids = self.people.ids
                 if private ~= nil and not ids[private] then

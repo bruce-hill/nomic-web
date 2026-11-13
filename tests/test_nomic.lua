@@ -666,7 +666,12 @@ local shown = panel_game()
 for _, name in ipairs({"alice", "bob", "carol"}) do join(shown, name) end
 local rows = part("carol", "Scoreboard", "table").rows
 expect(#rows == 3 and rows[1][1] == "𓊆alice𓊇" and rows[1][2] == "10", "everyone who joins sees the scoreboard")
-expect(names("alice") == "Scoreboard, Current proposal", "panels are shown in the order they're defined")
+expect(names("alice") == "Scoreboard, Current proposal, Players", "panels are shown in the order they're defined")
+expect(part("alice", "Players", "text") == "*Playing:* 𓊆alice𓊇, 𓊆bob𓊇, 𓊆carol𓊇", "everyone sees who's playing")
+shown:set_profile("dave", {username="dave"})
+local players = panel("dave", "Players")
+expect(players and players.parts[2] and players.parts[2].text == "*Watching:* 𓊆dave𓊇",
+    "people who come to the game see the panels, and who's only watching")
 expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob), "a player who connects gets what they see")
 
 changes = {}
@@ -699,7 +704,7 @@ enact_shown([[
         enact "$SNUCK = 1"
     $SEEN = ({} with default 0)]])
 expect(part("carol", "Scoreboard", "text") == "You have 10 points", "a panel can be redefined")
-expect(names("carol") == "Scoreboard, Current proposal, Broken, Clock, Sneaky",
+expect(names("carol") == "Scoreboard, Current proposal, Players, Broken, Clock, Sneaky",
     "a redefined panel stays in its place (got " .. names("carol") .. ")")
 expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
 expect(string.find(panel("carol", "Sneaky").error or "", "can't enact", 1, true), "panels can't enact anything")
@@ -712,7 +717,7 @@ expect(live_seen ~= "0" and replayed_seen == live_seen,
 enact_shown([[
     remove panel "Broken"
     remove panel "Sneaky"]])
-expect(names("carol") == "Scoreboard, Current proposal, Clock", "panels can be removed")
+expect(names("carol") == "Scoreboard, Current proposal, Players, Clock", "panels can be removed")
 
 do
     -- Definitions that have been replaced since, with their comments, are found
