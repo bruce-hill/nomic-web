@@ -1,9 +1,9 @@
 ### Everyone can see who's playing, and who's only watching
 show panel "Players" to $viewer:
-    $parts = {{.text = "*Playing:* \(list of $game.players)"}}
+    $parts = {{.text = "*Playing:* \($game.players as a people list)"}}
     $watching = (people watching)
     if ($watching isn't empty):
-        add {.text = "*Watching:* \(list of $watching)"} to $parts
+        add {.text = "*Watching:* \($watching as a people list)"} to $parts
     return $parts
 
 ### The people who have come to the game but haven't joined it
@@ -13,6 +13,5 @@ show panel "Players" to $viewer:
         unless ($p is a player): add $p to $watching
     return $watching
 
-(list of $people) means:
-    if ($people is empty): return "nobody yet"
-    return ($people joined with ", ")
+($people as a people list) means
+    "nobody yet" if ($people is empty) else ($people joined with ", ")
