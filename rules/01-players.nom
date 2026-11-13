@@ -6,7 +6,3 @@ when $player says (join the game):
     unless ($game.players has $player):
         add $player to $game.players
         announce "@\$player has joined the game!"
-
-### Anyone can see the list of players:
-when $player asks for (players):
-    return $game.players
