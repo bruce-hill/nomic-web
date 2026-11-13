@@ -134,26 +134,13 @@ local function play(server, ws, name)
     if not ok then log("internal error:", tostring(err)) end
     broadcast_users()
 
-    -- Each message is {code}. Other players who are online see the code, with what it
-    -- printed and its errors, so they can learn from it, except for what's secret (see
-    -- Game:submit). Replies before the code is shown back (like a problem with table
-    -- talk) are just for the player who sent it.
+    -- Each message is {code}, which only the player who sent it sees, with what it
+    -- printed and its errors
     for text in ws:each() do
         if #text > config.max_message then break end
         local message = json.decode(text)
         if type(message) == "table" and type(message.code) == "string" then
-            local others = {}
-            local function reply(reply_text, kind, shared)
-                if kind == "input" and shared then
-                    for _, n in ipairs(user_order) do
-                        if n ~= name then others[#others + 1] = n end
-                    end
-                end
-                send(name, reply_text, kind, {from=name})
-                if shared then
-                    for _, n in ipairs(others) do send(n, shared, kind, {from=name}) end
-                end
-            end
+            local function reply(reply_text, kind) send(name, reply_text, kind) end
             local ok, err = xpcall(game.submit, debug.traceback, game, name, message.code, reply)
             if not ok then
                 log("internal error:", tostring(err))
@@ -162,9 +149,6 @@ local function play(server, ws, name)
             end
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
-            for _, n in ipairs(others) do
-                if by_name[n] then queue_json(by_name[n], {type="done"}) end
-            end
         end
     end
 

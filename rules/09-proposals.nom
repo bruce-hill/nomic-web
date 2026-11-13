@@ -1,5 +1,5 @@
 ### Players can propose rule changes:
-when $player says (submit proposal $code):
+when $player says (propose: $code):
     check that $player can propose $code
 
     $problem = (try enacting $code)

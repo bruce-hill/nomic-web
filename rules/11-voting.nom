@@ -6,11 +6,11 @@
         announce "Vote on the proposal using `approve` or `reject`"
 
 ### Players can approve proposals
-when $player says (approve) secretly:
+when $player says (approve):
     tally "approve" from $player
 
 ### Players can reject proposals
-when $player says (reject) secretly:
+when $player says (reject):
     tally "reject" from $player
 
 ### Tally a player's vote and check the result

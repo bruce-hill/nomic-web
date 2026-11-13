@@ -141,35 +141,6 @@ replies = {}
 game:submit("alice", [[print "still here"]], reply)
 expect(has(replies, "result: still here"), "the game still works after errors")
 
--- Other players see code and what it printed, except for what's secret
-local shared = {}
-local function share(text, kind, seen)
-    reply(text, kind)
-    shared[#shared + 1] = kind .. ": " .. (seen or "(not shared)")
-end
-shared = {}
-game:submit("alice", 'print "a"\nsecret:\n    print "b"\nprint "c"', share)
-expect(shared[1] == 'input: print "a"\nsecret: ...redacted...\nprint "c"' and shared[2] == "result: a\nc",
-    "secret blocks and what they print aren't shared (got " .. table.concat(shared, " | ") .. ")")
-shared = {}
-game:submit("alice", 'secret:\n    print (1 + {})', share)
-expect(shared[2] == "error: (not shared)", "problems in secrets aren't shared")
-shared = {}
-game:submit("alice", 'print "x"\nprint (', share)
-expect(shared[1] == "input: (not shared)", "code that can't be parsed isn't shared")
-shared, told = {}, {}
-game:submit("alice", 'tell @nobody "psst"', share)
-expect(shared[1] == "input: (not shared)" and shared[2] == "error: (not shared)",
-    "secret actions, and problems with their arguments, aren't shared (got " .. table.concat(shared, " | ") .. ")")
-shared, told = {}, {}
-game:submit("alice", 'print "a"\nif (yes):\n    tell @bob "psst"\nprint "b"', share)
-expect(has(told, "bob: (privately to bob) @alice: psst"), "secret actions still work")
-expect(shared[1] == 'input: print "a"\nprint "b"' and shared[2] == "result: a\nb",
-    "statements with secret actions are left out (got " .. table.concat(shared, " | ") .. ")")
-shared = {}
-game:submit("alice", 'print (1 + {})', share)
-expect(shared[2] and shared[2]:match("^error: .*arithmetic"), "other problems are shared")
-
 announced, rule_updates = {}, {}
 local rule_count = #game:rules()
 game:submit("bob", [[
@@ -271,6 +242,7 @@ enact("bob", [[
 game:submit("carol", 'rate "soup" with (nil) and "salty"', reply)
 expect(has(announced, "carol rated soup: nil, salty."), "nil arguments keep their position")
 
+
 -- @alice is short for (player named "alice"), in players' code and in the rules
 announced, replies = {}, {}
 game:submit("carol", 'wave at @alice', reply)
@@ -313,7 +285,7 @@ expect(action("rate $thing with $stars and $note").game, "the rules' actions are
 expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
 expect(action("join the game").rule == 2 and action("say $message").rule == 5,
     "the starting rules' actions say which rule defines them")
-expect(action("propose $code") and action("propose $code").game, "the kernel's actions are listed")
+expect(action("propose: $code") and action("propose: $code").rule == 10, "actions that take code are listed with a colon")
 expect(action("the current proposal").asks and action("players").asks and not action("say $message").asks
     and not action("join the game").asks, "questions are marked in the list of actions")
 expect(not action("when $player says $pattern $body") and not action("announce $message")
@@ -368,6 +340,16 @@ expect(#loaded:rules() == count, "replaying history restores the list of rules")
 expect(string.find(loaded:rules()[1], "Data can be stored on $game", 1, true)
     and string.find(loaded:rules()[count], "Rule " .. count .. ": enacted", 1, true),
     "the rules are the starting rules, then the enacted ones")
+
+-- An argument that's a block is code, which the handler gets as text
+announced = {}
+enact("bob", [[
+    when $player says (show $who: $code):
+        announce "\$player shows \$who: \$code"]])
+game:submit("carol", 'show "alice":\n    print 1\n    print (2 + 3)', reply)
+expect(has(announced, "carol shows alice: print 1\nprint (2 + 3)"), "blocks are passed as their code")
+game:submit("carol", 'show "bob": say $x', reply)
+expect(has(announced, "carol shows bob: say $x"), "inline blocks are passed as their code")
 
 -- Actions return what the game's handlers return, so players can ask the game things
 local answering = new_game()

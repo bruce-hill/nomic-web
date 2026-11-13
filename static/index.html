@@ -97,9 +97,8 @@
   .text code { padding: 0 4px; }
   .text pre.fenced { margin: 4px 0; padding: 7px 10px; tab-size: 4; white-space: pre-wrap; line-height: 1.45; }
   .nt-mention.me { color: var(--announce); background: rgba(224,175,104,.16); box-shadow: 0 0 0 1px rgba(224,175,104,.4); }
-  /* A cell: code that someone ran, as one line (who ran it and its first line), which
-     opens to show all of it. What your code printed is always shown under it, and what
-     other players' code printed is shown when it's open. */
+  /* A cell: code that you ran, as one line (its first line), which opens to show all of
+     it. What it printed is shown under it. */
   .row.cell { padding-top: 1px; padding-bottom: 1px; }
   .cell-in { border-left: 2px solid hsl(var(--hue) 55% 60% / .7); border-radius: 0 4px 4px 0; }
   .cell-in summary { display: flex; align-items: baseline; gap: 8px; padding: 1px 6px 1px 8px; cursor: pointer;
@@ -113,14 +112,8 @@
                       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cell-in[open] .snippet { visibility: hidden; }
   .cell-in .note { font-size: 11px; white-space: nowrap; }
-  .redacted { font: 11px var(--sans); font-style: italic; color: var(--muted); padding: 0 6px;
-              border: 1px dashed var(--border); border-radius: 4px; }
   .cell-in .status { color: var(--announce); display: none; }
   .row.cell.running .status { display: inline; }
-  .cell-in .flag { display: none; }
-  .row.cell.has-error .flag.error { display: inline; color: var(--error); }
-  .row.cell.has-result:not(.has-error) .flag.result { display: inline; color: var(--result); }
-  .cell-in[open] .flag { display: none !important; }
   .cell-in pre { margin: 2px 0 4px 8px; padding: 6px 10px; font: 13px/1.45 var(--mono); tab-size: 4;
                  white-space: pre-wrap; word-break: break-word; background: var(--panel);
                  border: 1px solid var(--border); border-radius: 4px; }
@@ -243,11 +236,8 @@
           the corresponding behavior.</li>
         <li><kbd>Enter</kbd> runs, <kbd>Shift+Enter</kbd> new line,
           <kbd>Tab</kbd> completes, <kbd>Ctrl+↑/↓</kbd> history</li>
-        <li>Everyone sees the code you run and what it prints, so you can learn from
-          each other (click someone's code to see all of it, or Copy it). Put code in
-          a <code>secret:</code> block to keep it, and what it prints, to yourself.
-          Others see <code>secret: ...redacted...</code>. Some actions, like
-          <code>tell</code>, are always secret, and others don't see them at all.</li>
+        <li>Only you see the code you run and what it prints. Other players see
+          what it does in the game, like announcements and chat.</li>
       </ul>
 
       <h3>Nomsu</h3>
@@ -529,43 +519,32 @@ function addMessage(msg) {
   });
 }
 
-// Code that someone ran (msg.from, or you if there's none), which the server shows to
-// everyone (with what's secret left out), in a cell that its output goes in
+// Code that you ran, which the server shows back to you, in a cell that its output goes under
 function addCell(msg) {
   finishCell();
-  const text = msg.text, from = msg.from || myName, mine = from === myName;
+  const text = msg.text;
   keepPinned(() => {
     const row = element("div", "row cell running"), body = element("div", "body");
-    row.style.setProperty("--hue", hueOf(from));
+    row.style.setProperty("--hue", hueOf(myName));
     const input = element("details", "cell-in"), summary = element("summary"), out = element("div", "cell-out");
     const lines = text.split("\n"), snippet = element("span", "snippet");
-    snippet.innerHTML = highlightCell(lines[0], mine);
-    summary.append(element("span", "who", mine ? "You" : from), snippet);
+    snippet.innerHTML = highlightNomsu(lines[0]);
+    summary.append(element("span", "who", "You"), snippet);
     if (lines.length > 1) summary.append(element("span", "note", `+${lines.length - 1} lines`));
-    summary.append(element("span", "note status", "running…"), element("span", "note flag error", "error"),
-                   element("span", "note flag result", "output"));
-    const edit = element("button", "cell-edit", mine ? "Edit" : "Copy");
+    summary.append(element("span", "note status", "running…"));
+    const edit = element("button", "cell-edit", "Edit");
     edit.type = "button";
     edit.title = "Put this code in the editor";
     edit.addEventListener("click", (e) => { e.preventDefault(); editAgain(text); });
     summary.append(edit);
     const pre = element("pre");
-    pre.innerHTML = highlightCell(text, mine);
+    pre.innerHTML = highlightNomsu(text);
     input.append(summary, pre);
-    // Other players' output is only shown when their cell is open
-    if (mine) body.append(input, out);
-    else { input.append(out); body.append(input); }
+    body.append(input, out);
     row.append(element("div", "gutter"), body);
     feed.append(row);
     openCell = {row, out};
   });
-}
-
-// Highlighted code for a cell, where what the server left out of other players' code, as
-// "...redacted...", is marked
-function highlightCell(text, mine) {
-  if (mine) return highlightNomsu(text);
-  return text.split("...redacted...").map(highlightNomsu).join('<span class="redacted">redacted</span>');
 }
 
 // The server is done running some code
@@ -581,10 +560,7 @@ function finishCell() {
 function addOutput(text, kind) {
   keepPinned(() => {
     const out = element("div", "out " + kind, text);
-    if (openCell) {
-      openCell.row.classList.add("has-" + kind);
-      return openCell.out.append(out);
-    }
+    if (openCell) return openCell.out.append(out);
     const row = element("div", "row first"), body = element("div", "body");
     body.append(out);
     row.append(element("div", "gutter"), body);
@@ -1365,7 +1341,7 @@ function showActions(list, at, chosen = -1) {
 }
 
 // Sends code (or table talk) to run, from the editor or a panel's button, and returns whether it was sent.
-// Everyone sees code that's run, and what it printed, except for what's secret.
+// Only you see code that you run, and what it printed.
 function send(text) {
   if (!text.trim() || !socket || socket.readyState !== WebSocket.OPEN) return false;
   // The server shows code as "input" when it runs it, but not table talk, which is announced

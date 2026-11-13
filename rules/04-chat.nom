@@ -3,6 +3,6 @@ when $player says (say $message):
     for $listener in $game.players:
         send to $listener $message from $player
 
-### Players can send private messages, which other players can't see in their code:
-when $player says (tell $someone $message) secretly:
+### Players can send private messages:
+when $player says (tell $someone $message):
     privately send to $someone $message from $player
