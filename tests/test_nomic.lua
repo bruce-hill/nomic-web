@@ -221,6 +221,24 @@ expect(has(replies, "error: Couldn't compile this code: break outside loop"), "c
 expect(game:submit("bob", 'print (foo }', reply), "code that doesn't parse is reported")
 expect(#game:rules() == rule_count + 1, "proposals that don't compile don't join the rules")
 
+-- Calling an action that isn't defined is caught, even where it hasn't run yet, and
+-- the kernel's internals aren't suggested instead
+told, replies = {}, {}
+expect(game:submit("bob", 'propose:\n    when $player says (do thing): anounce "hi"', reply),
+    "proposals with undefined actions are reported to be fixed")
+expect(has(replies, "Your proposal has a problem: The action (anounce \"hi\") isn't defined. Maybe you meant (announce $message)?"),
+    "proposals with undefined actions say which, and suggest others")
+expect(#told == 0 and #game:rules() == rule_count + 1, "proposals with undefined actions are rejected")
+expect(game:trial('(f) means: SEND_MESAGE "a" "b"') == "The action (SEND_MESAGE \"a\" \"b\") isn't defined.",
+    "the kernel's internals aren't suggested")
+expect(game:trial('(f) means: (5 + 4 * zork)') == "The action (5 + 4 * zork) isn't defined.",
+    "undefined actions are shown as they're written")
+-- What code defines counts, even after where it's used, or as a local action
+expect(game:trial('when $p says (doop): do thing\n(do thing) means: announce "defined after"') == nil,
+    "actions defined later in the same code are defined")
+expect(game:trial('(scoped) means:\n    local $(inner)\n    (inner) means: do nothing\n    inner') == nil,
+    "local actions are defined")
+
 -- Requests that nothing handles are reported
 announced = {}
 game:handle("bob", {type="dance", args={}}, reply)

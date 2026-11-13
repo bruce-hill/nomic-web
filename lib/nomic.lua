@@ -17,7 +17,8 @@
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox.
 --   (try enacting $code)   Try running some code in a copy of the game, and return the
---                          problem with it (or nil if there isn't one).
+--                          problem with it (or nil if there isn't one), which can
+--                          be that it calls an action that nothing defines.
 --   when $player says (...action...): ...
 --   when $player asks for (...action...): ...
 --                          Define (...action...), which sends a request to the
@@ -68,6 +69,8 @@ NOMSU_PREFIX = NOMSU_PREFIX or string.match(NOMSU_DIRECTORY, "^(.*)/share/nomsu/
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local tree_to_nomsu = require("nomsu_decompiler").tree_to_nomsu
+local tree_to_inline_nomsu = require("nomsu_decompiler").tree_to_inline_nomsu
+local find_suggestions = require("error_handling").find_suggestions
 local store = require("store")
 local Buffer = require("buffer")
 local unistd = require("posix.unistd")
@@ -465,13 +468,12 @@ function Sandbox:rule_of(fn)
     return chunk and self.rule_numbers[self.nomsu.environment.SOURCES[chunk]]
 end
 
--- The actions that can be used in this sandbox, sorted, as {pattern=text, game=boolean,
--- rule=number, asks=boolean}, where pattern is how the action is used, like "greet $who
--- nicely", game is whether the kernel or the rules define it (otherwise it's part of
--- Nomsu), rule is the number of the rule that defines it, if one does, and asks is
--- whether it's a question that (when $player asks for ...) defined.
-function Sandbox:actions()
-    local env, found, seen = self.nomsu.environment, {}, {}
+-- Call visit(stub, fn, pattern, origin) for each action that can be used in this
+-- sandbox, where fn is the function or compile rule for it, pattern is how it's used
+-- (see action_pattern), and origin is the function in the game that a player's action
+-- stands for. The kernel's internals, like PLAYER_ACTION, are left out.
+function Sandbox:each_action(visit)
+    local env = self.nomsu.environment
     local function add(stub, fn, skip)
         if type(stub) ~= "string" or type(fn) ~= "function" or stub == "" or string.match(stub, "^[%u_ ]+$")
                 or self.action_rules[fn] then
@@ -479,17 +481,28 @@ function Sandbox:actions()
         end
         -- A player's action is described by the function it stands for in the game
         local origin = self.origins[fn]
-        local pattern = action_pattern(stub, origin or fn, skip, origin and self.quoted[stub])
-        if seen[pattern] then return end
-        seen[pattern] = true
-        local rule = origin and self.game:rule_of(origin) or self:rule_of(fn)
-        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_the_games(fn), rule=rule,
-            asks=self.questions[stub]}
+        visit(stub, fn, action_pattern(stub, origin or fn, skip, origin and self.quoted[stub]), origin)
     end
     for name, fn in pairs(env.RUNTIME_ENV) do
         if type(name) == "string" then add(Text.from_lua_id(name), fn, 0) end
     end
     for stub, rule in pairs(env.COMPILE_RULES) do add(stub, rule, 2) end
+end
+
+-- The actions that can be used in this sandbox, sorted, as {pattern=text, game=boolean,
+-- rule=number, asks=boolean}, where pattern is how the action is used, like "greet $who
+-- nicely", game is whether the kernel or the rules define it (otherwise it's part of
+-- Nomsu), rule is the number of the rule that defines it, if one does, and asks is
+-- whether it's a question that (when $player asks for ...) defined.
+function Sandbox:actions()
+    local found, seen = {}, {}
+    self:each_action(function(stub, fn, pattern, origin)
+        if seen[pattern] then return end
+        seen[pattern] = true
+        local rule = origin and self.game:rule_of(origin) or self:rule_of(fn)
+        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_the_games(fn), rule=rule,
+            asks=self.questions[stub]}
+    end)
     table.sort(found, function(a, b) return a.pattern < b.pattern end)
     return found
 end
@@ -645,6 +658,69 @@ function Sandbox:rule_links(code, number, definitions)
     return links
 end
 
+-- Call fn, and return what it returns. While it runs, each action that this sandbox
+-- compiles into a call of a function (rather than with a compile rule) is added to
+-- `calls`, as its syntax tree.
+-- HACK: this wraps Nomsu's compile function, and relies on its internals: that it
+-- compiles nested code with self:compile, and that a call's LuaCode starts with the
+-- function's name and "(". If those change, the tests of undefined actions fail.
+function Sandbox:with_calls_gathered(calls, fn)
+    local env = self.nomsu.environment
+    local compile = env.compile
+    env.compile = function(compiler, tree, ...)
+        local lua = compile(compiler, tree, ...)
+        if type(tree) == "table" and tree.type == "Action" and lua.bits[2] == "("
+                and lua.bits[1] == Text.as_lua_id(tree:get_stub()) then
+            calls[#calls + 1] = tree
+        end
+        return lua
+    end
+    local results = table.pack(pcall(fn))
+    env.compile = compile
+    if not results[1] then error(results[2], 0) end
+    return table.unpack(results, 2, results.n)
+end
+
+-- The problem with some code, if it calls an action that nothing defines, like a
+-- misspelled one in an action's body, which wouldn't fail until it's used. `calls` is
+-- the actions that running the code called (see Sandbox:with_calls_gathered). An action
+-- counts as defined if this sandbox has it after the code ran, or if the code defines it
+-- anywhere (like a local action). Nil if there's no problem.
+function Sandbox:problem_with_calls(calls, code)
+    local env, defined = self.nomsu.environment, self:definitions(code)
+    local missing
+    for _, tree in ipairs(calls) do
+        local stub = tree:get_stub()
+        if not defined[stub] and type(env.RUNTIME_ENV[Text.as_lua_id(stub)]) ~= "function" then
+            missing = tree
+            break
+        end
+    end
+    if not missing then return nil end
+    -- The action as it was written, if its code is known
+    local source = env.SOURCES[missing.source.filename]
+    local written = source and string.sub(source, missing.source.start, missing.source.stop - 1)
+        or tree_to_inline_nomsu(missing):text()
+    local problem = "The action (" .. written .. ") isn't defined."
+    -- Suggest actions with similar names, as they're used
+    local names, patterns = {}, {}
+    self:each_action(function(stub, _, pattern)
+        names[#names + 1], patterns[stub] = Text.as_lua_id(stub), "(" .. pattern .. ")"
+    end)
+    local suggestions, seen = {}, {}
+    for _, stub in ipairs(find_suggestions(missing:get_stub(), names, {})) do
+        if not seen[patterns[stub]] then
+            seen[patterns[stub]] = true
+            suggestions[#suggestions + 1] = patterns[stub]
+        end
+    end
+    if #suggestions > 0 then
+        table.sort(suggestions)
+        problem = problem .. " Maybe you meant " .. table.concat(suggestions, " or ") .. "?"
+    end
+    return problem
+end
+
 function Sandbox:enact(code)
     if self.viewing then error("A panel can't enact anything.", 0) end
     local ok, err = self.nomsu:run(code)
@@ -757,7 +833,8 @@ local function now()
 end
 
 -- Try running some code in a copy of the game, and return the problem with it (or nil
--- if there isn't one), and whether the problem is that it couldn't be compiled.
+-- if there isn't one), and whether it's a mistake in the code to fix: that it couldn't be
+-- compiled, or that it calls an action that nothing defines.
 -- The copy is a fork of this process, made while the game's sandbox is handling an
 -- entry, so it's the game as it is then, partway through that entry. The child runs the
 -- code, sends back {problem, uncompiled, description} over a pipe, and exits without
@@ -774,10 +851,18 @@ function Game:trial(code)
                 local sandbox = self.sandbox
                 sandbox.nomsu.limits = LIVE_LIMITS
                 local result = {}
-                local ok, err = sandbox:run(code, SILENT)
+                local calls = {}
+                local ok, err = sandbox:with_calls_gathered(calls, function()
+                    return sandbox:run(code, SILENT)
+                end)
                 if not ok then
                     local problem, uncompiled = short(err)
                     result = {problem, uncompiled == true, describe(err)}
+                else
+                    -- Calling an action that isn't defined is a mistake to fix, like code
+                    -- that doesn't compile
+                    local problem = sandbox:problem_with_calls(calls, code)
+                    if problem then result = {problem, true, problem} end
                 end
                 local text = store.serialize(result)
                 local sent = 0
