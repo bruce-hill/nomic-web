@@ -193,6 +193,23 @@ expect(inspect(game, "print (greeting)") == "hi", "a passed proposal is enacted"
 expect(inspect(game, 'print ("bob"\'s points)') == "22", "a passed proposal's author gets points")
 expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "enacted proposals join the rules")
 expect(string.find(game:rules()[rule_count + 1], 'means "hi"', 1, true), "the rules show what was enacted")
+do
+    -- Each word of an action that a rule defines links to where it's defined, except in
+    -- its definition
+    local number = rule_count + 1
+    local rule = game:rules()[number]
+    local function words(code)
+        local list = {}
+        for _, link in ipairs(game.sandbox:rule_links(code, number, {[number]=game.sandbox:definitions(rule)})) do
+            list[#list + 1] = string.sub(code, link[1] + 1, link[2]) .. " " .. link[3] .. " "
+                .. string.sub(rule, link[6] + 1, link[7])
+        end
+        return table.concat(list, ", ")
+    end
+    expect(words(rule) == "", "the rules don't link actions in their definitions")
+    expect(words("print (greeting)") == "greeting " .. number .. " greeting",
+        "the rules link actions to where they're defined")
+end
 replies = {}
 game:submit("dave", "approve", reply)
 expect(has(replies, "There is no pending proposal"), "voting needs a proposal")

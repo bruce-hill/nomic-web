@@ -578,6 +578,84 @@ function Sandbox:actions()
     return found
 end
 
+-- The actions that defining ones define, like (greeting) in ((greeting) means "hi"), by
+-- the stubs of those
+local DEFINERS = {["1 means"]=true, ["1 all mean"]=true, ["1 compiles to"]=true, ["1 parses as"]=true,
+    ["when 1 says"]=true, ["when 1 asks for"]=true, ["when 1 says 2 secretly"]=true,
+    ["when 1 asks for 2 secretly"]=true}
+
+-- Where some code defines actions, as a table of {start, stop} by stub, where start and
+-- stop are the byte offsets of the action (from 0, with stop just past its end). If code
+-- defines an action more than once, this is where it does last.
+function Sandbox:definitions(code)
+    local ok, tree = pcall(self.nomsu.environment._1_parsed, code)
+    if not ok or not tree then return {} end
+    local found = {}
+    local function add(action)
+        found[action:get_stub()] = {action.source.start - 1, action.source.stop - 1}
+    end
+    local function walk(t)
+        if type(t) ~= "table" then return end
+        if t.type == "Action" and DEFINERS[t:get_stub()] then
+            -- The first argument that's an action, or the actions in it, like {(a), (b)} all mean ...
+            for _, arg in ipairs(t) do
+                if type(arg) == "table" and arg.type == "Action" then add(arg) break end
+                if type(arg) == "table" and arg.type ~= "Var" then
+                    for _, item in ipairs(arg) do
+                        if type(item) == "table" and item.type == "Action" then add(item) end
+                    end
+                    break
+                end
+            end
+        end
+        for _, child in ipairs(t) do walk(child) end
+    end
+    walk(tree)
+    return found
+end
+
+-- Where some code (rule number `number`) uses actions that rules define, as a list of
+-- {start, stop, rule, action_start, action_stop, defined_start, defined_stop}, one for
+-- each of an action's words, where start and stop are the word's byte offsets (from 0,
+-- with stop just past its end), rule is the number of the rule that defines the action
+-- now, action_start and action_stop are where the action is, with its arguments, and
+-- defined_start and defined_stop are where in that rule it does, if that's known (see
+-- Sandbox:definitions), from `definitions`, which has them for each rule. Words in an
+-- action's own definition aren't included. Empty if the code can't be parsed.
+function Sandbox:rule_links(code, number, definitions)
+    local env = self.nomsu.environment
+    local ok, tree = pcall(env._1_parsed, code)
+    if not ok or not tree then return {} end
+    local links = {}
+    local function walk(t)
+        if type(t) ~= "table" then return end
+        if t.type == "Action" then
+            local stub = t:get_stub()
+            local fn = rawget(env.COMPILE_RULES, stub) or rawget(env.RUNTIME_ENV, Text.as_lua_id(stub))
+            local rule = type(fn) == "function" and self:rule_of(fn)
+            local defined = rule and definitions[rule] and definitions[rule][stub] or {}
+            local own = rule == number and defined[1] == t.source.start - 1
+            -- Trees only know where their arguments are, so each word is looked for
+            -- after the argument before it
+            local pos = t.source.start
+            for _, child in ipairs(t) do
+                if type(child) == "table" then
+                    pos = child.source.stop
+                elseif rule and not own then
+                    local start, stop = string.find(code, child, pos, true)
+                    if not start or start >= t.source.stop then break end
+                    links[#links + 1] = {start - 1, stop, rule, t.source.start - 1, t.source.stop - 1,
+                        defined[1], defined[2]}
+                    pos = stop + 1
+                end
+            end
+        end
+        for _, child in ipairs(t) do walk(child) end
+    end
+    walk(tree)
+    return links
+end
+
 function Sandbox:enact(code)
     if self.viewing then error("A panel can't enact anything.", 0) end
     local ok, err = self.nomsu:run(code)
@@ -917,6 +995,18 @@ end
 -- The rules in force, as a list of code, in the order they took effect
 function Game:rules()
     return self.sandbox.rules
+end
+
+-- Where each rule uses actions that rules define, as a list for each rule (see
+-- Sandbox:rule_links)
+function Game:rule_links()
+    local links = {}
+    local definitions = {}
+    for i, rule in ipairs(self.sandbox.rules) do definitions[i] = self.sandbox:definitions(rule) end
+    for i, rule in ipairs(self.sandbox.rules) do
+        links[i] = self.sandbox:rule_links(rule, i, definitions)
+    end
+    return links
 end
 
 -- The actions that players can use (see Sandbox:actions)

@@ -177,6 +177,11 @@
   .action-list .built-in { color: var(--muted); font: 11px var(--sans); white-space: nowrap; }
   #rules summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-bottom: 4px; }
   #rules pre.flash { outline: 2px solid var(--accent); }
+  ::highlight(defined) { background-color: rgba(122,162,247,.35); }
+  ::highlight(action) { background-color: rgba(122,162,247,.18); }
+  /* Words of actions in the rules, which go to the rule that defines them */
+  #rule-list .def { cursor: pointer; }
+  #rule-list .def:hover { text-decoration: underline; text-decoration-color: var(--accent); }
   textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
   button { background: var(--accent); color: #11131a; border: 0; border-radius: 6px; padding: 0 18px;
            font-weight: 600; cursor: pointer; }
@@ -326,14 +331,22 @@ const NOMSU_ESCAPE = /\\(?:["\\abtnvfr]|[xX][0-9a-fA-F]{2}|[0-9]{1,3})/y;
 // "@" and a player's whole name (see valid_name in server.lua), like "@alice"
 const MENTION = /@([A-Za-z0-9_-]+)(?![A-Za-z0-9_-])/y;
 
-// If `mentions` is a list, the [start, end] of each @name in the code is added to it
-function highlightNomsu(src, mentions) {
+// If `mentions` is a list, the [start, end] of each @name in the code is added to it. If
+// `links` is a Map, the words that start at its keys and end at their {stop} link to {rule},
+// and to where in it {defined} (as a [start, stop] of byte offsets), if that's known, and
+// {action} is where the action they're in is (likewise).
+function highlightNomsu(src, mentions, links) {
   let html = "", i = 0;
   const stack = [{mode: "code"}];
   // Add the next `len` characters to the output with the class `cls`
   const take = (cls, len) => {
     const text = src.slice(i, i + len).replace(/[&<>]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"})[c]);
-    html += cls ? `<span class="nt-${cls}">${text}</span>` : text;
+    const link = links && (cls === "word" || cls === "op") && links.get(i);
+    if (link && link.stop === i + len)
+      html += `<span class="nt-${cls} def" data-rule="${link.rule}" data-defined="${link.defined || ""}"`
+        + ` data-action="${link.action}"`
+        + ` title="Rule ${link.rule}">${text}</span>`;
+    else html += cls ? `<span class="nt-${cls}">${text}</span>` : text;
     i += len;
   };
   const match = (re, pos = i) => { re.lastIndex = pos; const m = re.exec(src); return m ? m[0].length : 0; };
@@ -700,16 +713,56 @@ function formatInline(text) {
   return nodes;
 }
 
-function showRules(rules) {
+// The rules, where `links` has a list of [start, stop, rule, action_start, action_stop,
+// defined_start, defined_stop] for each, which are the actions' words that link to where
+// a rule defines them, and the actions they're in, as byte offsets
+function showRules(rules, links) {
   const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
   list.replaceChildren(...rules.map((rule, i) => {
     const pre = document.createElement("pre");
     pre.id = `rule-${i + 1}`;
-    pre.innerHTML = highlightNomsu(rule);
+    const at = indexesOfBytes(rule), linked = new Map();
+    for (const [start, stop, number, actionStart, actionStop, ...defined] of links[i] || []) {
+      if (at.has(start) && at.has(stop))
+        linked.set(at.get(start), {stop: at.get(stop), rule: number, action: [actionStart, actionStop],
+                                   defined: defined.length === 2 && defined});
+    }
+    pre.innerHTML = highlightNomsu(rule, null, linked);
     return pre;
   }));
   if (grew && tab === "reference") $("rules").scrollTop = $("rules").scrollHeight;
 }
+
+// Where each UTF-8 byte offset in some text is, as a Map to its index in the text
+function indexesOfBytes(text) {
+  const at = new Map();
+  let bytes = 0;
+  for (let i = 0; i < text.length; ) {
+    at.set(bytes, i);
+    const c = text.codePointAt(i);
+    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+    i += c > 0xFFFF ? 2 : 1;
+  }
+  at.set(bytes, text.length);
+  return at;
+}
+
+$("rule-list").addEventListener("click", (e) => {
+  const def = e.target.closest(".def");
+  if (!def) return;
+  const [start, stop] = def.dataset.defined.split(",").map(Number);
+  showRule(Number(def.dataset.rule), def.dataset.defined ? [start, stop] : null);
+});
+// Pointing at an action's word highlights the whole action, with its arguments
+$("rule-list").addEventListener("mouseover", (e) => {
+  const def = e.target.closest(".def");
+  if (!def || !window.CSS || !CSS.highlights) return;
+  const range = rangeOfBytes(def.closest("pre"), ...def.dataset.action.split(",").map(Number));
+  if (range) CSS.highlights.set("action", new Highlight(range));
+});
+$("rule-list").addEventListener("mouseout", (e) => {
+  if (e.target.closest(".def") && window.CSS && CSS.highlights) CSS.highlights.delete("action");
+});
 
 // Panels that the rules define, which the server sends as a list of {name, parts} (parts is
 // empty when the panel is hidden) or {name, error}. A part is one of {text}, {code},
@@ -846,7 +899,7 @@ function connect(name) {
         $("users").append(b);
       });
     } else if (msg.type === "rules") {
-      showRules(msg.rules);
+      showRules(msg.rules, msg.links || []);
     } else if (msg.type === "panels") {
       showPanels(msg.panels);
     } else if (msg.type === "actions") {
@@ -995,14 +1048,42 @@ function patternElement(action, at) {
   return span;
 }
 
-function showRule(number) {
+// Show a rule, or if `defined` is the [start, stop] of something in it (as byte offsets),
+// show that
+let flashed = null;
+function showRule(number, defined) {
   const pre = $(`rule-${number}`);
   if (!pre) return;
   $("rules").classList.remove("hidden");
   showTab("reference");
-  pre.scrollIntoView({block: "nearest", behavior: "smooth"});
-  pre.classList.add("flash");
-  setTimeout(() => pre.classList.remove("flash"), 1500);
+  const range = defined && rangeOfBytes(pre, ...defined);
+  clearTimeout(flashed);
+  if (range && window.CSS && CSS.highlights) {
+    const box = $("rules"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    box.scrollBy({top: top - box.clientHeight / 3, behavior: "smooth"});
+    CSS.highlights.set("defined", new Highlight(range));
+    flashed = setTimeout(() => CSS.highlights.delete("defined"), 1500);
+  } else {
+    pre.scrollIntoView({block: "nearest", behavior: "smooth"});
+    pre.classList.add("flash");
+    flashed = setTimeout(() => pre.classList.remove("flash"), 1500);
+  }
+}
+
+// The Range of some text in an element, from byte offsets in its text, or null
+function rangeOfBytes(node, start, stop) {
+  const at = indexesOfBytes(node.textContent);
+  if (!at.has(start) || !at.has(stop)) return null;
+  const range = document.createRange(), walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let from = at.get(start), to = at.get(stop), text;
+  while ((text = walker.nextNode())) {
+    const length = text.data.length;
+    if (from >= 0 && from <= length) range.setStart(text, from);
+    if (to >= 0 && to <= length) { range.setEnd(text, to); return range; }
+    from -= length;
+    to -= length;
+  }
+  return null;
 }
 
 // The action being typed on the current line before the cursor, inside whatever parens,
