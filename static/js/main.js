@@ -1,0 +1,102 @@
+// Joining the game, and showing what the server sends
+import {$, element, load, save} from "./dom.js";
+import {setMyName, setKnownPlayers} from "./players.js";
+import {connect} from "./connection.js";
+import {code, renderCode} from "./editor.js";
+import {addMessage, addCell, addOutput, addSystem, finishCell} from "./log.js";
+import {showRules, initRules} from "./rules.js";
+import {showPanels} from "./panels.js";
+import {initSidebar} from "./sidebar.js";
+import {setActions} from "./actions.js";
+import {updateHint} from "./completion.js";
+import {loadEmoji} from "./emoji.js";
+import {initInput} from "./input.js";
+
+// The seq of the last announcement shown. On connecting, the server sends its recent
+// announcements again, and the ones already in the log are skipped.
+let lastSeq = 0;
+
+function setStatus(online, text) {
+  $("status").className = online ? "online" : "offline";
+  $("status").textContent = text;
+  $("run").disabled = !online;
+  document.querySelectorAll("#panels button").forEach((b) => b.disabled = !online);
+}
+
+function showUsers(users) {
+  $("users").replaceChildren("Online: ");
+  users.forEach((u, i) => {
+    if (i) $("users").append(", ");
+    $("users").append(element("b", null, u));
+  });
+}
+
+function join(name) {
+  let welcomed = false;
+  connect(name, (msg) => {
+    if (msg.type === "welcome") {
+      welcomed = true;
+      setMyName(msg.name);
+      // A shorter history means the server started a new game
+      if (msg.seq < lastSeq) lastSeq = 0;
+      save("lua-world-name", msg.name);
+      $("login").classList.add("hidden");
+      setStatus(true, msg.name);
+      addSystem(`Connected as ${msg.name}. See "How to play" in the sidebar for how this works.`);
+      code.focus();
+    } else if (msg.type === "rejected") {
+      $("login-err").textContent = msg.text;
+    } else if (msg.type === "users") {
+      setKnownPlayers(msg.players || []);
+      renderCode();
+      showUsers(msg.users);
+    } else if (msg.type === "rules") {
+      showRules(msg.rules, msg.links || [], msg.replaced || []);
+    } else if (msg.type === "panels") {
+      showPanels(msg.panels);
+    } else if (msg.type === "actions") {
+      setActions(msg.actions, msg.rule_actions || []);
+      updateHint();
+    } else if (msg.type === "uncompiled") {
+      // Code that couldn't be compiled comes back to be fixed, unless something else was typed
+      if (!code.value) {
+        code.value = msg.text;
+        renderCode();
+        updateHint();
+      }
+    } else if (msg.type === "message") {
+      if (msg.seq !== undefined) {
+        if (msg.seq <= lastSeq) return;
+        lastSeq = msg.seq;
+      }
+      if (msg.kind === "chat" || msg.kind === "announce") addMessage(msg);
+      else if (msg.kind === "input") addCell(msg);
+      else addOutput(msg.text, msg.kind);
+    } else if (msg.type === "done") {
+      finishCell();
+    }
+  }, () => {
+    setStatus(false, "offline");
+    $("users").textContent = "";
+    if (welcomed) {
+      addSystem("Disconnected from server.");
+      $("login-err").textContent = "Disconnected. Reconnect?";
+    } else if (!$("login-err").textContent) {
+      $("login-err").textContent = "Couldn't connect to the server.";
+    }
+    $("login").classList.remove("hidden");
+  });
+}
+
+initSidebar();
+initRules();
+initInput();
+loadEmoji();
+
+$("login").querySelector("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  $("login-err").textContent = "";
+  join($("name").value.trim());
+});
+$("name").value = load("lua-world-name") || "";
+$("name").focus();

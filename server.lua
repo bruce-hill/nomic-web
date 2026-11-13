@@ -116,6 +116,28 @@ local function respond(stream, status, content_type, body)
     stream:write_chunk(body, true)
 end
 
+local content_types = {
+    html="text/html; charset=utf-8",
+    css="text/css; charset=utf-8",
+    js="text/javascript; charset=utf-8",
+}
+
+-- The page and the files it loads, which are in static/
+local function serve_static(stream, path)
+    if path == "/" then path = "/index.html" end
+    -- Only plain names, so that ".." can't reach outside of static/
+    local ext = string.match(path, "^/[%w_-]+[%w_/-]*%.(%w+)$")
+    if not ext or not content_types[ext] then
+        return respond(stream, "404", "text/plain", "Not found\n")
+    end
+    local f = io.open(dir .. "static" .. path, "rb")
+    if not f then return respond(stream, "404", "text/plain", "Not found\n") end
+    local body = f:read("*a")
+    f:close()
+    if not body then return respond(stream, "404", "text/plain", "Not found\n") end
+    return respond(stream, "200", content_types[ext], body)
+end
+
 local function play(server, ws, name)
     local conn = {ws=ws, name=name, out={}, wake=condition.new()}
     by_name[name] = conn
@@ -174,15 +196,7 @@ local function on_stream(server, stream)
     end
     local path, query = string.match(request:get(":path"), "^([^?]*)%??(.*)$")
 
-    if path == "/" or path == "/index.html" then
-        local f = io.open(dir .. "static/index.html", "rb")
-        if not f then return respond(stream, "500", "text/plain", "Missing static/index.html\n") end
-        local body = f:read("*a")
-        f:close()
-        return respond(stream, "200", "text/html; charset=utf-8", body)
-    elseif path ~= "/ws" then
-        return respond(stream, "404", "text/plain", "Not found\n")
-    end
+    if path ~= "/ws" then return serve_static(stream, path) end
 
     local ws = websocket.new_from_stream(stream, request)
     if not ws then return respond(stream, "400", "text/plain", "Expected a WebSocket upgrade\n") end

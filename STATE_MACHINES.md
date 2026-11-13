@@ -123,7 +123,8 @@ at the end (a write that was cut short).
 | From | Event | To |
 |---|---|---|
 | request | not a GET | 405 |
-| request | `/` or `/index.html` | the page |
+| request | `/`, or an html, css, or js file in static/ | the page, or that file |
+| request | anything else but `/ws` | 404 |
 | request | `/ws`, but not an upgrade | 400 |
 | request | `/ws` upgrade | **accepted** |
 | accepted | the name is invalid or someone online has it | sends `rejected`, closes with 1008: **closed** |
@@ -144,15 +145,15 @@ the old WebSocket is still closing.
 | sending | failed or timed out | shuts down the socket if it's open, which ends S1's read: **done** |
 | waiting | `conn.closed` and nothing is queued | **done** |
 
-## C3: Panels in the browser (`showPanels`, static/index.html)
+## C3: Panels in the browser (`showPanels`, static/js/panels.js)
 
 Panels are the Game tab of the sidebar, beside the Rules tab (actions and rules) and How to play; which
 tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
 replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can be closed, which is remembered by its name. A button
-with `run` sends its code like the Run button (`send`); one with `fill` puts it in the
+with `run` sends its code like the Run button (`run`); one with `fill` puts it in the
 editor. Buttons are disabled while offline.
 
-## C1: The browser's connection (static/index.html)
+## C1: The browser's connection (static/js/main.js)
 
 | From | Event | To |
 |---|---|---|

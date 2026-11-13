@@ -1,0 +1,22 @@
+form#editor { display: flex; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--border);
+              background: var(--panel); }
+/* The textarea's text is invisible, and a highlighted copy of it shows through from behind */
+#code-wrap { flex: 1; min-width: 0; position: relative; display: flex; }
+textarea, #code-hl { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+                     font: 13px/1.45 var(--mono); tab-size: 4; white-space: pre-wrap;
+                     overflow-wrap: break-word; word-break: normal; scrollbar-gutter: stable; }
+textarea { flex: 1; min-height: 84px; max-height: 40vh; resize: none; position: relative;
+           background: transparent; color: transparent; caret-color: var(--text); }
+textarea::placeholder { color: var(--muted); }
+textarea::selection { background: rgba(122,162,247,.3); color: transparent; }
+#code-hl { position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none;
+           background: var(--bg); border-color: transparent; color: var(--text); }
+#completions { display: flex; flex-wrap: wrap; gap: 2px 18px; max-height: 30vh; overflow-y: auto;
+               padding: 6px 16px; border-top: 1px solid var(--border); background: var(--panel);
+               font: 12px/1.5 var(--mono); }
+#completions .language { opacity: .6; }
+#completions .more { color: var(--muted); }
+#completions .chosen { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+@media (max-width: 600px) {
+  form#editor { flex-direction: column; }
+}

@@ -1,0 +1,130 @@
+import {$, element} from "./dom.js";
+import {myName, hueOf, mentionsMe} from "./players.js";
+import {highlightNomsu} from "./nomsu.js";
+import {formatMessage, formatInline} from "./format.js";
+import {editAgain} from "./input.js";
+
+const log = $("log"), feed = $("feed");
+
+// The log has three kinds of rows: messages from the game and chat from players (addMessage),
+// cells with code you ran and its output (addCell, addOutput), and notes about the connection
+// (addSystem).
+const GROUP_SECONDS = 5 * 60;
+// The last message's sender and time, and its row, which the next message from the same
+// sender joins if it comes soon after and nothing else came between them
+let lastGroup = null;
+// The cell that replies to code go in, from when the server shows it as "input" until it
+// says it's "done", as {row, out}
+let openCell = null;
+
+// Make a change to the log, keeping it scrolled to the bottom if it was
+function keepPinned(change) {
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  change();
+  while (feed.children.length > 2000) feed.firstElementChild.remove();
+  if (atBottom) log.scrollTop = log.scrollHeight;
+}
+
+// A time (in seconds), like "4:05 PM", with the date if it isn't today
+function timeElement(seconds) {
+  const date = new Date(seconds * 1000), node = element("time");
+  node.dateTime = date.toISOString();
+  node.title = date.toLocaleString();
+  node.textContent = date.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  if (date.toDateString() !== new Date().toDateString()) {
+    node.textContent = date.toLocaleDateString([], {month: "short", day: "numeric"}) + ", " + node.textContent;
+  }
+  return node;
+}
+
+// A message from the server, {text, from, private, time}: chat that the player `from` said
+// (just to the player `private`, if there is one: you, or who you said it to), or a message
+// from the game if there's no `from`
+export function addMessage(msg) {
+  const time = msg.time || Date.now() / 1000;
+  const sender = msg.from ? (msg.private ? `private ${msg.private} ` : "chat ") + msg.from : "game";
+  keepPinned(() => {
+    const row = element("div", "row " + (msg.from ? "chat" : "game"));
+    row.classList.toggle("private", !!msg.private);
+    row.classList.toggle("mentioned", mentionsMe(msg.text));
+    if (msg.from) row.style.setProperty("--hue", hueOf(msg.from));
+    const gutter = element("div", "gutter"), body = element("div", "body");
+    if (lastGroup && lastGroup.sender === sender && time - lastGroup.time < GROUP_SECONDS
+        && lastGroup.row === feed.lastElementChild) {
+      gutter.append(timeElement(time));
+    } else {
+      row.classList.add("first");
+      gutter.append(element("div", "avatar", msg.from ? [...msg.from][0].toUpperCase() : "§"));
+      const head = element("div", "head");
+      head.append(element("span", "name", msg.from || "Game"));
+      if (msg.private) {
+        const tag = element("span", "tag", "just to ");
+        if (msg.private === myName) tag.append("you");
+        else tag.append(...formatInline("@" + msg.private));
+        head.append(tag);
+      }
+      head.append(timeElement(time));
+      body.append(head);
+    }
+    const text = element("div", "text");
+    text.append(formatMessage(msg.text));
+    body.append(text);
+    row.append(gutter, body);
+    feed.append(row);
+    lastGroup = {sender, time, row};
+  });
+}
+
+// Code that you ran, which the server shows back to you, in a cell that its output goes under
+export function addCell(msg) {
+  finishCell();
+  const text = msg.text;
+  keepPinned(() => {
+    const row = element("div", "row cell running"), body = element("div", "body");
+    row.style.setProperty("--hue", hueOf(myName));
+    const input = element("details", "cell-in"), summary = element("summary"), out = element("div", "cell-out");
+    const lines = text.split("\n"), snippet = element("span", "snippet");
+    snippet.innerHTML = highlightNomsu(lines[0]);
+    summary.append(element("span", "who", "You"), snippet);
+    if (lines.length > 1) summary.append(element("span", "note", `+${lines.length - 1} lines`));
+    summary.append(element("span", "note status", "running…"));
+    const edit = element("button", "cell-edit", "Edit");
+    edit.type = "button";
+    edit.title = "Put this code in the editor";
+    edit.addEventListener("click", (e) => { e.preventDefault(); editAgain(text); });
+    summary.append(edit);
+    const pre = element("pre");
+    pre.innerHTML = highlightNomsu(text);
+    input.append(summary, pre);
+    body.append(input, out);
+    row.append(element("div", "gutter"), body);
+    feed.append(row);
+    openCell = {row, out};
+  });
+}
+
+// The server is done running some code
+export function finishCell() {
+  if (!openCell) return;
+  openCell.row.classList.remove("running");
+  openCell = null;
+}
+
+// A reply to what you sent, like what your code printed ("result") or a problem ("error"),
+// which goes in the cell for your code, or on its own if there isn't one (like a problem
+// with table talk)
+export function addOutput(text, kind) {
+  keepPinned(() => {
+    const out = element("div", "out " + kind, text);
+    if (openCell) return openCell.out.append(out);
+    const row = element("div", "row first"), body = element("div", "body");
+    body.append(out);
+    row.append(element("div", "gutter"), body);
+    feed.append(row);
+  });
+}
+
+export function addSystem(text) {
+  finishCell();
+  keepPinned(() => feed.append(element("div", "row system", text)));
+}

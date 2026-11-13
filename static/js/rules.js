@@ -1,0 +1,94 @@
+import {$, element} from "./dom.js";
+import {highlightNomsu} from "./nomsu.js";
+import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
+import {showTab, tab} from "./sidebar.js";
+
+// The rules, where `links` has a list of [start, stop, rule, action_start, action_stop,
+// defined_start, defined_stop] for each, which are the actions' words that link to where
+// a rule defines them, and the actions they're in, as byte offsets, and `replaced` has a
+// list of [start, stop] for each, its definitions that have been replaced since
+export function showRules(rules, links, replaced) {
+  const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
+  list.replaceChildren(...rules.map((rule, i) => {
+    const pre = document.createElement("pre");
+    pre.id = `rule-${i + 1}`;
+    const at = indexesOfBytes(rule), linked = new Map();
+    for (const [start, stop, number, actionStart, actionStop, ...defined] of links[i] || []) {
+      if (at.has(start) && at.has(stop))
+        linked.set(at.get(start), {stop: at.get(stop), rule: number, action: [actionStart, actionStop],
+                                   defined: defined.length === 2 && defined});
+    }
+    pre.innerHTML = highlightNomsu(rule, null, linked);
+    for (const [start, stop] of replaced[i] || []) collapse(pre, rule, at.get(start), at.get(stop));
+    return pre;
+  }));
+  if (grew && tab === "reference") $("rules").scrollTop = $("rules").scrollHeight;
+}
+
+// Collapse the text from `from` to `to` (indexes in `text`, which `pre` shows) to its first
+// line, which shows the rest when clicked. The text stays in order, so byte offsets still
+// work, but the line breaks after the first line and the last are hidden, since the
+// details element is a block and they'd leave blank lines.
+function collapse(pre, text, from, to) {
+  if (from === undefined || to === undefined) return;
+  if (text[to] === "\n") to++;
+  const whole = rangeOfIndexes(pre, from, to);
+  if (!whole) return;
+  const details = element("details", "replaced"), summary = element("summary"), rest = element("span");
+  rest.append(whole.extractContents());
+  const lineEnd = text.indexOf("\n", from);
+  summary.append(rangeOfIndexes(rest, 0, (lineEnd < 0 || lineEnd >= to ? to : lineEnd) - from).extractContents());
+  if (rest.textContent.startsWith("\n")) {
+    const lineBreak = element("span");
+    lineBreak.hidden = true;
+    lineBreak.append(rangeOfIndexes(rest, 0, 1).extractContents());
+    rest.prepend(lineBreak);
+  }
+  details.append(summary, ...rest.childNodes);
+  whole.insertNode(details);
+}
+
+// Show a rule, or if `defined` is the [start, stop] of something in it (as byte offsets),
+// show that
+let flashed = null;
+export function showRule(number, defined) {
+  const pre = $(`rule-${number}`);
+  if (!pre) return;
+  $("rules").classList.remove("hidden");
+  showTab("reference");
+  const range = defined && rangeOfBytes(pre, ...defined);
+  // What it goes to might be collapsed
+  for (let d = range && range.startContainer.parentElement.closest("details"); d; d = d.parentElement.closest("details"))
+    d.open = true;
+  clearTimeout(flashed);
+  if (range && window.CSS && CSS.highlights) {
+    const box = $("rules"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    box.scrollBy({top: top - box.clientHeight / 3, behavior: "smooth"});
+    CSS.highlights.set("defined", new Highlight(range));
+    flashed = setTimeout(() => CSS.highlights.delete("defined"), 1500);
+  } else {
+    pre.scrollIntoView({block: "nearest", behavior: "smooth"});
+    pre.classList.add("flash");
+    flashed = setTimeout(() => pre.classList.remove("flash"), 1500);
+  }
+}
+
+// Words of actions in the rules go to where they're defined
+export function initRules() {
+  $("rule-list").addEventListener("click", (e) => {
+    const def = e.target.closest(".def");
+    if (!def) return;
+    const [start, stop] = def.dataset.defined.split(",").map(Number);
+    showRule(Number(def.dataset.rule), def.dataset.defined ? [start, stop] : null);
+  });
+  // Pointing at an action's word highlights the whole action, with its arguments
+  $("rule-list").addEventListener("mouseover", (e) => {
+    const def = e.target.closest(".def");
+    if (!def || !window.CSS || !CSS.highlights) return;
+    const range = rangeOfBytes(def.closest("pre"), ...def.dataset.action.split(",").map(Number));
+    if (range) CSS.highlights.set("action", new Highlight(range));
+  });
+  $("rule-list").addEventListener("mouseout", (e) => {
+    if (e.target.closest(".def") && window.CSS && CSS.highlights) CSS.highlights.delete("action");
+  });
+}
