@@ -6,6 +6,7 @@
     announce "Congratulations @\($prop.author)! Your proposal has been accepted!"
     give rewards for passing $prop
     enact $prop.code
+    check for winner
 
 (give rewards for passing $proposal) means:
     give $proposal.author 3 points
