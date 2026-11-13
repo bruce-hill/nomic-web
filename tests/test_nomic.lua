@@ -304,7 +304,7 @@ expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actio
 expect(action("join the game").rule == 2 and action("say $message").rule == 5,
     "the starting rules' actions say which rule defines them")
 expect(action("propose: $code") and action("propose: $code").rule == 10, "actions that take code are listed with a colon")
-expect(action("the current proposal").asks and action("players").asks and not action("say $message").asks
+expect(action("the current proposal").asks and not action("say $message").asks
     and not action("join the game").asks, "questions are marked in the list of actions")
 expect(not action("when $player says $pattern $body") and not action("announce $message")
     and not action("send $request"), "the game's other actions aren't listed")
@@ -466,7 +466,7 @@ for _, text in ipairs({"nice proposal!", "hmm, maybe (or not)", 'she said "no"',
 end
 -- What uses the game's actions, has a block or an indented line, or uses variables is
 -- code, even if it doesn't parse, and its problems are only shown to the player
-for _, code in ipairs({"approve", 'print "hi"', 'say "We are \\(players)"', "print (foo }",
+for _, code in ipairs({"approve", 'print "hi"', 'say "See \\(the current proposal)"', "print (foo }",
         "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork:\n    zork"}) do
     told, replies, inputs = {}, {}, {}
     chatting:submit("alice", code, reply)

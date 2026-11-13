@@ -7,8 +7,8 @@ import {showRule} from "./rules.js";
 // the rules can use (which code in a proposal can), as lists of {pattern, game, rule, asks},
 // where pattern is how the action is typed, like "greet $who nicely", game is whether the
 // game defines it (otherwise it's part of Nomsu), rule is the rule that defines it, if one
-// does, and asks is whether it's a question, like "players", which the sidebar leaves
-// out. Tab completes the words of an action up to its next argument.
+// does, and asks is whether it's a question, like "the current proposal", which the
+// sidebar leaves out. Tab completes the words of an action up to its next argument.
 let playerActions = [], ruleActions = [], inRule = false;
 export let actions = playerActions;
 const PATTERN_TOKEN = new RegExp(String.raw`\$\([^)]*\)|\$(?:\.\.\.|${NOMSU_WORD_CHAR}*)|[^\s$]+`, "g");
