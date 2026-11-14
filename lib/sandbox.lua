@@ -450,13 +450,16 @@ function Sandbox.new()
                 if private ~= nil and not ids[private] then
                     error("Messages can only be private to a person, not " .. type(private) .. ".", 0)
                 end
+                if private ~= nil and from == nil then
+                    error("Only chat (a message from a person) can be private.", 0)
+                end
                 if not ids[recipient] then
                     error("Messages can only be sent to a person, not " .. type(recipient) .. ".", 0)
                 end
                 if from ~= nil and not ids[from] then
                     error("Messages can only be from a person, not " .. type(from) .. ".", 0)
                 end
-                self.effects.message(ids[recipient], tostring(text), ids[from], from and ids[private] or nil)
+                self.effects.message(ids[recipient], tostring(text), ids[from], ids[private])
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
