@@ -792,22 +792,38 @@ do
     enact_events('    after (the sky fell) do "panic": do nothing')
     expect(has(replies, "(the sky fell) isn't an event."), "rules can only do things after events")
 
-    local struck = {}
-    for i, rule in ipairs(events:rules()) do
-        for _, range in ipairs(events:replaced()[i]) do
-            struck[#struck + 1] = string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
+    local function replaced()
+        local struck = {}
+        for i, rule in ipairs(events:rules()) do
+            for _, range in ipairs(events:replaced()[i]) do
+                struck[#struck + 1] = string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
+            end
         end
+        return struck
     end
+    local struck = replaced()
     expect(#struck == 3 and struck[1] == "### Rules can say what to do after someone joins:"
         and string.find(struck[2], '"starting point"', 1, true) and string.find(struck[3], '"starting point"', 1, true),
         "what's no longer done after an event, and declarations of it, have been replaced (got "
         .. table.concat(struck, ", ") .. ")")
     expect(inspect(new_game(events.history), "print (@dave's points)") == "11", "replaying a game does the same after events")
 
-    enact_events('    ($person joined the game) means: announce "Hello, \\$person."')
+    enact_events('    after {($person joined the game), ($proposal was rejected)} do "noticed": announce "Noticed!"')
     announced = {}
     join(events, "gina")
-    expect(has(announced, "Hello, @gina.") and not has(announced, "Welcome"), "an event can be redefined like any action")
+    expect(has(announced, "Noticed!"), "rules can say what to do after each of a list of events")
+    enact_events('    stop doing "noticed" after {($person joined the game)}')
+    announced = {}
+    join(events, "hank")
+    expect(not has(announced, "Noticed!") and #replaced() == 3,
+        "rules can stop doing something after some of the events it's done after")
+    enact_events('    stop doing "noticed" after ($proposal was rejected)')
+    expect(#replaced() == 4, "what's done after a list of events is replaced once it's not done after any of them")
+
+    enact_events('    ($person joined the game) means: announce "Hello, \\$person."')
+    announced = {}
+    join(events, "ivy")
+    expect(has(announced, "Hello, @ivy.") and not has(announced, "Welcome"), "an event can be redefined like any action")
 end
 
 -- Someone wins once their points go over the winning points, which ends the game

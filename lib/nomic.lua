@@ -54,12 +54,14 @@
 --                          what rules say to do after it, in order. Declaring it again
 --                          keeps those.
 --   after $event do $name: ...
+--   after {$event, ...} do $name: ...
 --                          Do something (with the event's arguments) after an event,
---                          which is named, so that it can be replaced (by doing
---                          something else with that name) or stopped. If it fails, the
---                          person whose request it was is told, and the rest still happens.
---   (stop doing $name after $event)
---                          Stop doing something after an event.
+--                          or after each of a list of them, which is named, so that it
+--                          can be replaced (by doing something else with that name) or
+--                          stopped. If it fails, the person whose request it was is
+--                          told, and the rest still happens.
+--   (stop doing $name after $event), (stop doing $name after {$event, ...})
+--                          Stop doing something after an event, or a list of them.
 --   (handle $event)        Do what the handler for $event.request says, with
 --                          $event.person and the request's arguments. Rules can redefine
 --                          this to change how every request is handled.
@@ -160,21 +162,35 @@ local kernel = player_kernel .. [[
         return LuaCode(stub:as_lua_id(), " = EVENT(", stub:as_lua(), ", function(", params, ") FIRE(",
             stub:as_lua(), #names > 0 and ", " or "", params, ") end);")
     ")
-(after $event do $name $body) compiles to:
+(after $events do $name $body) compiles to:
     lua> ("
-        if \$event.type ~= "Action" then
-            at_1_fail(\$event, "Compile error: This needs an event, like (after ($person joined the game) do ...).")
+        local events = \$events.type == "Table" and \$events or {\$events}
+        if #events == 0 then at_1_fail(\$events, "Compile error: This needs at least one event.") end
+        local lua = LuaCode()
+        for i, event in ipairs(events) do
+            if event.type ~= "Action" then
+                at_1_fail(event, "Compile error: This needs an event, like (after ($person joined the game) do ...), or a list of them.")
+            end
+            local \$params = event:get_args()
+            if i > 1 then lua:add("\\n") end
+            lua:add("AFTER(", event:get_stub():as_lua(), ", ", \(nomsu environment):compile(\$name), ", ",
+                \(\(\$params -> \$body) as lua), ");")
         end
-        local \$params = \$event:get_args()
-        return LuaCode("AFTER(", \$event:get_stub():as_lua(), ", ", \(nomsu environment):compile(\$name), ", ",
-            \(\(\$params -> \$body) as lua), ");")
+        return lua
     ")
-(stop doing $name after $event) compiles to:
+(stop doing $name after $events) compiles to:
     lua> ("
-        if \$event.type ~= "Action" then
-            at_1_fail(\$event, "Compile error: This needs an event, like (stop doing ... after ($person joined the game)).")
+        local events = \$events.type == "Table" and \$events or {\$events}
+        if #events == 0 then at_1_fail(\$events, "Compile error: This needs at least one event.") end
+        local lua = LuaCode()
+        for i, event in ipairs(events) do
+            if event.type ~= "Action" then
+                at_1_fail(event, "Compile error: This needs an event, like (stop doing ... after ($person joined the game)), or a list of them.")
+            end
+            if i > 1 then lua:add("\\n") end
+            lua:add("STOP_DOING(", event:get_stub():as_lua(), ", ", \(nomsu environment):compile(\$name), ");")
         end
-        return LuaCode("STOP_DOING(", \$event:get_stub():as_lua(), ", ", \(nomsu environment):compile(\$name), ");")
+        return lua
     ")
 {
     when $person says $pattern $body,
@@ -839,12 +855,15 @@ function Sandbox:replaced(code, number)
                     keys[1] = {"panel " .. name[1], panel_rule(name[1])}
                 end
             elseif stub == "after 1 do" then
-                -- Its event and name, if the name is plain text
-                local event, name = statement[2], statement[4]
-                if type(event) == "table" and event.type == "Action" and type(name) == "table"
-                        and name.type == "Text" and #name == 1 and type(name[1]) == "string" then
-                    local event_stub = event:get_stub()
-                    keys[1] = {"listener " .. event_stub .. " " .. name[1], listener_rule(event_stub, name[1])}
+                -- Its events (one, or a list of them) and name, if the name is plain text
+                local events, name = statement[2], statement[4]
+                if type(name) == "table" and name.type == "Text" and #name == 1 and type(name[1]) == "string" then
+                    for _, event in ipairs(type(events) == "table" and events.type == "Table" and events or {events}) do
+                        if type(event) == "table" and event.type == "Action" then
+                            local event_stub = event:get_stub()
+                            keys[#keys + 1] = {"listener " .. event_stub .. " " .. name[1], listener_rule(event_stub, name[1])}
+                        end
+                    end
                 end
             end
         end
