@@ -54,7 +54,6 @@ function profileTrigger(id) {
   node.addEventListener("click", (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
-    e.stopPropagation();
     // A click with no mouse clicks in it came from the keyboard, like Enter on a link
     showProfile(id, node, e.detail === 0);
   });
@@ -113,26 +112,19 @@ function fillAvatar(node, id) {
 }
 
 // The popup with a person's picture, name and what else their profile says, beside
-// `anchor`, the name or picture that was clicked. If it was opened from the keyboard (`focus`),
-// focus goes to it, and back to the anchor when Escape closes it.
+// `anchor`, the name or picture that was clicked (see #profile in base.css). It's a popover,
+// so clicking outside it or pressing Escape closes it. If it was opened from the keyboard
+// (`focus`), focus goes to it, and the popover puts focus back when it closes.
 let popup = null, popupAnchor = null;
 export function showProfile(id, anchor, focus) {
   if (!popup) {
     popup = document.createElement("div");
     popup.id = "profile";
-    popup.className = "hidden";
+    popup.popover = "auto";
     popup.setAttribute("role", "dialog");
     popup.setAttribute("aria-labelledby", "profile-name");
     popup.tabIndex = -1;
     document.body.append(popup);
-    document.addEventListener("click", (e) => { if (!popup.contains(e.target)) hideProfile(); });
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || popup.classList.contains("hidden")) return;
-      if (popup.contains(document.activeElement)) popupAnchor.focus();
-      hideProfile();
-    });
-    window.addEventListener("resize", hideProfile);
-    document.getElementById("log").addEventListener("scroll", hideProfile, {passive: true});
   }
   const profile = profiles[id] || {}, url = profileUrl(id);
   const picture = document.createElement("div");
@@ -174,18 +166,11 @@ export function showProfile(id, anchor, focus) {
   popup.replaceChildren(picture, name, sub);
   if (facts.childElementCount) popup.append(facts);
   if (links.childElementCount) popup.append(links);
-  popup.classList.remove("hidden");
-  // Below the anchor, or above it if there's no room, and inside the window
-  const at = anchor.getBoundingClientRect(), box = popup.getBoundingClientRect();
-  const top = at.bottom + 6 + box.height <= innerHeight ? at.bottom + 6 : Math.max(8, at.top - 6 - box.height);
-  popup.style.top = `${top}px`;
-  popup.style.left = `${Math.max(8, Math.min(at.left, innerWidth - box.width - 8))}px`;
+  if (popupAnchor) popupAnchor.style.anchorName = "";
+  anchor.style.anchorName = "--profile-anchor";
   popupAnchor = anchor;
+  popup.showPopover();
   if (focus) popup.focus({preventScroll: true});
-}
-
-function hideProfile() {
-  if (popup) popup.classList.add("hidden");
 }
 
 // Each person's name and avatar have their own color
