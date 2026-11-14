@@ -745,6 +745,42 @@ do
         "definitions are replaced when everything they define is (got " .. replaced(shown) .. ")")
 end
 
+-- A rule that stops anyone from proposing can't be fixed by a proposal, but the game can be
+-- put back as it was before it
+do
+    local broken = new_game()
+    for _, name in ipairs({"alice", "bob", "carol"}) do join(broken, name) end
+    local function propose(author, code)
+        replies = {}
+        broken:submit(author, "propose:\n" .. code, reply)
+        for _, name in ipairs({"alice", "bob", "carol"}) do
+            if name ~= author then broken:submit(name, "approve", reply) end
+        end
+    end
+    local before = #broken.history
+    propose("alice", '    (check that $person can propose $code) means: fail "Broken!"')
+    local fixed_at = #broken.history
+    propose("bob", "    (be sneaky) means: do nothing")
+    expect(has(replies, "Broken!"), "a rule can stop anyone from proposing")
+    broken:set_profile("erin", {username="erin"})
+    local rules = #broken:rules()
+    announced, rule_updates = {}, {}
+    broken:revert("alice", before, "proposals were broken")
+    expect(#broken:rules() == rules - 1 and #rule_updates == 1, "reverting removes the rules enacted since")
+    expect(has(announced, "@alice put the game back as it was after entry " .. before .. ": proposals were broken"),
+        "everyone is told that the game was put back")
+    expect(has({inspect(broken, "print ((everyone) joined with \", \")")}, "@erin"), "reverting keeps the people who came since")
+    expect(inspect(broken, "print (@alice's points)") == "10", "reverting undoes what the rules did since")
+    propose("bob", "    (be nice) means: do nothing")
+    expect(inspect(broken, "print (@bob's points)") == "13", "proposals work again after reverting")
+    expect(inspect(new_game(broken.history), "print (@bob's points)") == "13" and
+        #new_game(broken.history):rules() == #broken:rules(), "replaying a revert gives the same game")
+    broken:revert("alice", fixed_at, "oops")
+    expect(inspect(broken, "print (@alice's points)") == "13" and #broken:rules() == rules,
+        "a later revert can undo an earlier one")
+    expect(not pcall(broken.revert, broken, "alice", #broken.history), "the game can only be put back to before now")
+end
+
 if failures > 0 then
     print(failures .. " nomic test(s) failed")
     os.exit(1)

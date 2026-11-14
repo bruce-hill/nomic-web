@@ -965,10 +965,12 @@ function Sandbox:handle(entry, effects)
     return ok, result
 end
 
--- Returns the errors that happened, as {entry=number, err=error}
-function Sandbox:replay(history)
+-- Replays the entries of the history at these indices, in order. Returns the errors that
+-- happened, as {entry=number, err=error}
+function Sandbox:replay(history, indices)
     local errors = {}
-    for i, entry in ipairs(history) do
+    for _, i in ipairs(indices) do
+        local entry = history[i]
         -- An entry that can't be handled at all (like one from an older version of the
         -- game) is one of the errors, rather than stopping the replay
         local handled, ok, err = pcall(self.handle, self, entry, replaying(entry))
@@ -976,6 +978,32 @@ function Sandbox:replay(history)
         if not ok then errors[#errors + 1] = {entry=i, err=err} end
     end
     return errors
+end
+
+-- Which entries of the history (as indices, in order) make the game as it is after entry
+-- `last`. A revert entry, {revert_to=N}, puts the game back as it was after entry N, except
+-- that people's profiles stay as they are, so it stands for the entries that make the
+-- game as it was after entry N, then the profile entries after N.
+local function effective(history, last)
+    local backward = {}
+    local i = last
+    while i >= 1 do
+        local to = history[i].revert_to
+        if to then
+            -- An older game's entry can't send this backward forever
+            to = math.max(0, math.min(math.tointeger(to) or 0, i - 1))
+            for j = i - 1, to + 1, -1 do
+                if history[j].profile then backward[#backward + 1] = j end
+            end
+            i = to
+        else
+            backward[#backward + 1] = i
+            i = i - 1
+        end
+    end
+    local indices = {}
+    for k = #backward, 1, -1 do indices[#indices + 1] = backward[k] end
+    return indices
 end
 
 local Game = {}
@@ -1128,11 +1156,42 @@ function Game.new(opts)
     -- What each person was last shown, serialized, to tell when it changes
     self.shown = {}
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
+    self:rebuild()
+    return self
+end
+
+-- Make the game's sandbox again, by replaying the history (see effective)
+function Game:rebuild()
     self.sandbox = Sandbox.new()
-    for _, failed in ipairs(self.sandbox:replay(self.history)) do
+    for _, failed in ipairs(self.sandbox:replay(self.history, effective(self.history, #self.history))) do
         self.log("replaying entry " .. failed.entry .. " failed: " .. describe(failed.err))
     end
-    return self
+end
+
+-- Put the game back as it was after entry `to` of its history (its seq), like before a
+-- rule that broke it was enacted, which the rules might not be able to fix (like one that
+-- makes every proposal fail). This is the kernel's, not the rules', so broken rules can't
+-- stop it. It's an entry of its own, so nothing is lost from the history, and a later
+-- revert to before this one undoes it. What was announced since stays announced, and
+-- everyone who has come to the game is told about it.
+function Game:revert(person, to, reason)
+    if math.type(to) ~= "integer" or to < 0 or to >= #self.history then
+        error("The game can only be put back to an earlier entry of its history.", 2)
+    end
+    if reason ~= nil and (type(reason) ~= "string" or #reason > MAX_FIELD) then
+        error("The reason for putting the game back has to be some text.", 2)
+    end
+    local text = mention(person) .. " put the game back as it was after entry " .. to
+        .. (reason and ": " .. reason or ".")
+    local said = {}
+    for _, viewer in ipairs(self.sandbox.viewers) do said[viewer] = {{text=text}} end
+    local entry = {person=person, revert_to=to, reason=reason, said=said, time=os.time()}
+    local sent = self:note(entry)
+    self.record(entry)
+    self:rebuild()
+    for _, message in ipairs(sent) do self.tell(message.to, message) end
+    self.rules_changed(self.sandbox.rules)
+    self:show_panels()
 end
 
 -- The game handles a request. Returns whether it did, and its answer or the problem

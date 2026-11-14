@@ -1,5 +1,5 @@
-// Your ID and username, once the server has welcomed you
-export let myId = null, myName = null;
+// Your ID and username, once the server has welcomed you, and whether you can revert the game
+export let myId = null, myName = null, amAdmin = false;
 // The profile, like {username, name, image}, of everyone who has come to the game, by their ID
 let profiles = {};
 // Everyone's usernames, which show as @name tags, and Tab completes after "@"
@@ -10,7 +10,7 @@ export let knownNames = new Set();
 export const PERSON_TEXT = /𓊆([^𓊇\n]+)𓊇/uy;
 export const PERSON_CODE = /\(person with ID "([^"\\\n]+)"\)/y;
 
-export function setMe(id, name) { myId = id; myName = name; }
+export function setMe(id, name, admin) { myId = id; myName = name; amAdmin = admin; }
 
 // Everyone's profiles, by ID. People already on the page show their names as they are now.
 export function setPeople(newProfiles) {

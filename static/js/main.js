@@ -43,7 +43,7 @@ function join(name) {
   connect(name, (msg) => {
     if (msg.type === "welcome") {
       welcomed = true;
-      setMe(msg.id, msg.name);
+      setMe(msg.id, msg.name, !!msg.admin);
       // A shorter history means the server started a new game
       if (msg.seq < lastSeq) lastSeq = 0;
       save("lua-world-name", msg.name);

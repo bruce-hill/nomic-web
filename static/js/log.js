@@ -1,8 +1,9 @@
 import {$, element} from "./dom.js";
-import {myId, hueOf, mentionsMe, avatarNode, nameNode, personNode} from "./people.js";
+import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode, personNode} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, withPeople} from "./format.js";
 import {editAgain} from "./input.js";
+import {sendRevert} from "./connection.js";
 
 const log = $("log"), feed = $("feed");
 
@@ -37,7 +38,19 @@ function timeElement(seconds) {
   return node;
 }
 
-// A message from the server, {text, from, private, time}: chat that the person `from` said
+// A button for admins that puts the game back as it was before the entry with this seq
+function revertButton(seq) {
+  const button = element("button", "revert", "Revert");
+  button.type = "button";
+  button.title = "Put the game back as it was before this";
+  button.addEventListener("click", () => {
+    const reason = prompt("Put the game back as it was before this, for everyone? Why:");
+    if (reason !== null) sendRevert(seq - 1, reason.trim() || undefined);
+  });
+  return button;
+}
+
+// A message from the server, {text, from, private, time, seq}: chat that the person `from` said
 // (just to the person `private`, if there is one: you, or who you said it to), or a message
 // from the game if there's no `from`. People are their IDs.
 export function addMessage(msg) {
@@ -70,6 +83,7 @@ export function addMessage(msg) {
     text.append(formatMessage(msg.text));
     body.append(text);
     row.append(gutter, body);
+    if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
     feed.append(row);
     lastGroup = {sender, time, row};
   });

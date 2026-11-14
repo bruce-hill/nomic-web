@@ -20,3 +20,11 @@ export function send(text) {
   socket.send(JSON.stringify({code: text}));
   return true;
 }
+
+// Put the game back as it was after the entry with seq `to` (only admins can), and return
+// whether it was sent
+export function sendRevert(to, reason) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+  socket.send(JSON.stringify({revert: to, reason}));
+  return true;
+}

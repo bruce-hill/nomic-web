@@ -56,6 +56,11 @@ button.cell-edit { padding: 0 8px; font-size: 11px; font-weight: 500; background
                    border: 1px solid var(--border); visibility: hidden; }
 .row.cell:hover button.cell-edit, button.cell-edit:focus { visibility: visible; }
 button.cell-edit:hover { color: var(--text); }
+/* For admins, on each message: put the game back as it was before it */
+button.revert { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
+                background: var(--bg); color: var(--muted); border: 1px solid var(--border); visibility: hidden; }
+.row:hover button.revert, button.revert:focus { visibility: visible; }
+button.revert:hover { color: var(--error); border-color: var(--error); }
 .cell-out .out { padding-left: 13px; }
 .out { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 6px 11px 0; }
 .out.error { color: var(--error); background: rgba(247,118,142,.08); border-left: 2px solid var(--error);

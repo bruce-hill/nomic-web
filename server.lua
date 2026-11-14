@@ -3,7 +3,7 @@
 -- code, and the rules of the game (which are also Nomsu code) decide what it does.
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--history state/history.lua]
---                        [--listen-fd N] [--session-key FILE] [--guests]
+--                        [--listen-fd N] [--session-key FILE] [--guests] [--admin ID]...
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket
 -- that it inherited as file descriptor N, instead of opening its own (see sandbox.sh).
@@ -11,6 +11,9 @@
 -- People log in with the login helper (auth.lua), which gives them a session cookie
 -- signed with the SESSION_KEY in the --session-key file (like secrets.env). With
 -- --guests, people can also play as guests, with any name, which is for trying it out.
+--
+-- Each --admin is the ID of a person (like "rc:1234") who can put the game back as it was
+-- earlier (see Game:revert), for when a rule breaks it, by sending {revert=SEQ, reason=TEXT}.
 --
 -- Everything that happens in the game is appended to the history file and replayed
 -- on startup. Delete it to start a fresh game.
@@ -36,6 +39,7 @@ local config = {
     max_message=64 * 1024,  -- largest code submission accepted, in bytes
     max_output=64 * 1024,   -- longest single message sent to a client
     send_timeout=10,        -- drop clients that stop reading for this many seconds
+    admins={},              -- IDs of the people who can revert the game
 }
 
 do
@@ -53,9 +57,10 @@ do
                 os.exit(1)
             end
         elseif flag == "--guests" then config.guests, i = true, i - 1
+        elseif flag == "--admin" and value then config.admins[value] = true
         else
             io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--history FILE] [--listen-fd N]"
-                .. " [--session-key FILE] [--guests]\n")
+                .. " [--session-key FILE] [--guests] [--admin ID]...\n")
             os.exit(1)
         end
         i = i + 2
@@ -197,7 +202,7 @@ local function play(server, ws, id, profile)
     -- Like submitting, this must not skip the cleanup below if it fails
     local ok, err = xpcall(game.set_profile, debug.traceback, game, id, profile)
     if not ok then log("internal error:", tostring(err)) end
-    queue_json(conn, {type="welcome", id=id, name=profile.username, seq=#game.history})
+    queue_json(conn, {type="welcome", id=id, name=profile.username, seq=#game.history, admin=config.admins[id]})
     queue_json(conn, {type="rules", rules=game:rules(), links=game:rule_links(), replaced=game:replaced()})
     queue_json(conn, {type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
     queue_json(conn, {type="panels", panels=game:panels(id)})
@@ -208,7 +213,7 @@ local function play(server, ws, id, profile)
     end
 
     -- Each message is {code}, which only the person who sent it sees, with what it
-    -- printed and its errors
+    -- printed and its errors, or from an admin, {revert, reason}
     for text in ws:each() do
         if #text > config.max_message then break end
         local message = json.decode(text)
@@ -222,6 +227,14 @@ local function play(server, ws, id, profile)
             end
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
+        elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then
+            local reason = type(message.reason) == "string" and message.reason or nil
+            local ok, err = pcall(game.revert, game, id, math.tointeger(message.revert), reason)
+            if ok then
+                log(id, "reverted the game to entry", tostring(math.tointeger(message.revert)))
+            else
+                send(id, tostring(err), "error")
+            end
         end
     end
 

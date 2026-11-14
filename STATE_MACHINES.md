@@ -16,7 +16,7 @@ These are what the machines below exist to keep true.
 
 | # | Invariant | Kept by |
 |---|---|---|
-| I1 | The game's sandbox is in the state you get by replaying `game.history` in a new sandbox. | G1: every request that the sandbox handles is added to the history, whatever happens. Replays use the tries that were recorded (G3), and limits that don't depend on time (G2). |
+| I1 | The game's sandbox is in the state you get by replaying `game.history` in a new sandbox (its effective entries: a revert entry `{revert_to=N}` stands for the entries up to N, then the profile entries after N; see `Game:revert`). | G1: every request that the sandbox handles is added to the history, whatever happens. Replays use the tries that were recorded (G3), and limits that don't depend on time (G2). |
 | I2 | The history file holds `game.history`, or will after the next save. | H1 |
 | I3 | Every player in `by_name` has a connection that is reading, and is listed once in `user_order`. | S1 |
 | I4 | A client shows each announcement once. | C2 |

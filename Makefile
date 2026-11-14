@@ -6,6 +6,9 @@ AUTH_PORT ?= 8081
 TUNNEL ?= nomic
 # The domain that the tunnel serves the game at, like example.com
 DOMAIN ?= nomic.party
+# IDs of the people who can revert the game, like "rc:1234 rc:5678" (see README.md)
+ADMINS ?=
+ADMIN_FLAGS := $(foreach id,$(ADMINS),--admin $(id))
 
 # Needs the rocks lua-cjson, luaposix, and http. Install http's dependencies yourself and
 # then http with --deps-mode=none: it lists bit32, which doesn't exist for 5.5
@@ -21,7 +24,7 @@ TESTS := $(wildcard tests/test_*.lua)
 
 # Run the server in a bubblewrap sandbox (see sandbox.sh), where anyone can play as a guest
 run:
-	./sandbox.sh $(HOST) $(PORT) --guests
+	./sandbox.sh $(HOST) $(PORT) --guests $(ADMIN_FLAGS)
 
 # Run the server, and the login helper (see auth.lua), which needs secrets.env, and serve
 # them at $(DOMAIN) through the Cloudflare Tunnel $(TUNNEL), which sends logins to the helper
@@ -36,7 +39,7 @@ live:
 	    '  - service: http://$(HOST):$(PORT)' > "$$ingress"; \
 	$(LUA) auth.lua --host $(HOST) --port $(AUTH_PORT) --public-url https://$(DOMAIN) & auth=$$!; \
 	cloudflared tunnel --config "$$ingress" run $(TUNNEL) & tunnel=$$!; \
-	./sandbox.sh $(HOST) $(PORT)
+	./sandbox.sh $(HOST) $(PORT) $(ADMIN_FLAGS)
 
 # Compile every file to bytecode (and discard it) to catch syntax errors
 check:
