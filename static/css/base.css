@@ -21,8 +21,9 @@ header h1 { font-size: 15px; margin: 0; font-weight: 600; }
 #users a { color: inherit; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
-/* Links in running text are underlined, so they don't stand out by color alone */
-p a, li a, .text a { text-decoration: underline; text-underline-offset: 2px; }
+/* Links in running text are underlined, so they don't stand out by color alone, but people's
+   names look like tags already */
+:is(p, li, .text) a:not(.nt-mention) { text-decoration: underline; text-underline-offset: 2px; }
 [role=button] { cursor: pointer; }
 main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 #panes { flex: 1; display: flex; min-height: 0; }

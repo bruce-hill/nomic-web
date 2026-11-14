@@ -1,4 +1,4 @@
-import {knownNames, myName, PERSON_TEXT, personNode} from "./people.js";
+import {knownNames, PERSON_TEXT, personNode, mentionNode} from "./people.js";
 import {highlightNomsu, MENTION} from "./nomsu.js";
 
 // Light formatting for messages, which include table talk: `code`, fenced code blocks
@@ -71,10 +71,7 @@ function formattedAt(text, i) {
   }
   if (text[i] === "@" && (i === 0 || /[^A-Za-z0-9_-]/.test(text[i - 1])) && (m = match(MENTION))
       && knownNames.has(m[1])) {
-    const span = document.createElement("span");
-    span.className = m[1] === myName ? "nt-mention me" : "nt-mention";
-    span.textContent = m[0];
-    return {length: m[0].length, node: span};
+    return {length: m[0].length, node: mentionNode(m[1], m[0])};
   }
   return null;
 }

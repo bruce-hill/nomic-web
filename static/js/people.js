@@ -2,8 +2,8 @@
 export let myId = null, myName = null, amAdmin = false;
 // The profile, like {username, name, image, pronouns, batches, location, github}, of everyone who has come to the game, by their ID
 let profiles = {};
-// Everyone's usernames, which show as @name tags, and Tab completes after "@"
-export let knownNames = new Set();
+// Everyone's usernames, which show as @name tags, and Tab completes after "@", and their IDs
+export let knownNames = new Map();
 
 // A person in text is their ID in a cartouche, like "𓊆guest:alice𓊇", and in code, it's
 // (person with ID "guest:alice")
@@ -15,8 +15,11 @@ export function setMe(id, name, admin) { myId = id; myName = name; amAdmin = adm
 // Everyone's profiles, by ID. People already on the page show their names as they are now.
 export function setPeople(newProfiles) {
   profiles = newProfiles && !Array.isArray(newProfiles) ? newProfiles : {};
-  knownNames = new Set(Object.keys(profiles).map(nameOf));
-  document.querySelectorAll(".person").forEach((el) => el.dataset.name = nameOf(el.dataset.id));
+  knownNames = new Map(Object.keys(profiles).map((id) => [nameOf(id), id]));
+  document.querySelectorAll(".person").forEach((el) => {
+    el.dataset.name = nameOf(el.dataset.id);
+    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", "@" + el.dataset.name);
+  });
   document.querySelectorAll(".person-name").forEach((el) => el.textContent = fullNameOf(el.dataset.id));
 }
 
@@ -72,10 +75,27 @@ export function personHTML(id, raw) {
     + ` data-name="${escape(nameOf(id))}"><span class="raw" aria-hidden="true">${escape(raw)}</span></span>`;
 }
 
+// Like personHTML, but it shows their profile when clicked
 export function personNode(id, raw) {
-  const span = document.createElement("span");
-  span.innerHTML = personHTML(id, raw);
-  return span.firstChild;
+  const node = profileTrigger(id), span = document.createElement("span");
+  node.className = id === myId ? "nt-mention person me" : "nt-mention person";
+  node.dataset.id = id;
+  node.dataset.name = nameOf(id);
+  // The name shows with CSS, which not everything reads
+  node.setAttribute("aria-label", "@" + node.dataset.name);
+  span.className = "raw";
+  span.setAttribute("aria-hidden", "true");
+  span.textContent = raw;
+  node.append(span);
+  return node;
+}
+
+// An @name in text, which shows their profile when clicked
+export function mentionNode(name, text) {
+  const node = profileTrigger(knownNames.get(name));
+  node.className = name === myName ? "nt-mention me" : "nt-mention";
+  node.textContent = text;
+  return node;
 }
 
 // A person's name, which changes if they change it, and shows their profile

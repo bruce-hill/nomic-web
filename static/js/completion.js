@@ -165,7 +165,7 @@ function mentionBeforeCursor() {
   const m = line.match(/(?:^|[\s(){}\[\];:,])@([A-Za-z0-9_-]*)$/);
   if (!m) return null;
   const typed = m[1].toLowerCase(), space = code.value[start] === " " ? "" : " ";
-  const fits = [...knownNames].filter((name) => name.toLowerCase().startsWith(typed))
+  const fits = [...knownNames.keys()].filter((name) => name.toLowerCase().startsWith(typed))
     .map((name) => ({action: {pattern: "@" + name, game: true}, text: name + space}));
   return fits.length ? {start: start - m[1].length, fits} : null;
 }
