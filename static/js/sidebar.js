@@ -1,7 +1,7 @@
 import {$, load, save} from "./dom.js";
 
-// Which tab of the sidebar is showing: "panels" (the game) or "reference" (the actions and rules)
-export let tab = "panels";
+// Which tab of the sidebar is showing: "game" (the panels) or "rules" (the actions and rules)
+export let tab = "game";
 const tabs = () => [...document.querySelectorAll("#tabs [role=tab]")];
 export function showTab(name) {
   tab = name;
@@ -16,8 +16,8 @@ export function showTab(name) {
 }
 
 export function showSidebar(shown) {
-  $("rules").classList.toggle("hidden", !shown);
-  $("toggle-rules").setAttribute("aria-expanded", shown);
+  $("sidebar").classList.toggle("hidden", !shown);
+  $("toggle-sidebar").setAttribute("aria-expanded", shown);
 }
 
 export function initSidebar() {
@@ -32,8 +32,8 @@ export function initSidebar() {
     next.focus();
   });
   const saved = load("nomic-tab");
-  if (saved === "reference") showTab(saved);
+  if (saved === "rules") showTab(saved);
 
   if (window.innerWidth <= 900) showSidebar(false);
-  $("toggle-rules").addEventListener("click", () => showSidebar($("rules").classList.contains("hidden")));
+  $("toggle-sidebar").addEventListener("click", () => showSidebar($("sidebar").classList.contains("hidden")));
 }

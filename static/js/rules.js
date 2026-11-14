@@ -23,7 +23,7 @@ export function showRules(rules, links, replaced) {
     for (const [start, stop] of replaced[i] || []) collapse(pre, rule, at.get(start), at.get(stop));
     return item;
   }));
-  if (grew && tab === "reference") $("rules").scrollTop = $("rules").scrollHeight;
+  if (grew && tab === "rules") $("sidebar").scrollTop = $("sidebar").scrollHeight;
 }
 
 // Collapse the text from `from` to `to` (indexes in `text`, which `pre` shows) to its first
@@ -56,7 +56,7 @@ export function showRule(number, defined) {
   const pre = $(`rule-${number}`);
   if (!pre) return;
   showSidebar(true);
-  showTab("reference");
+  showTab("rules");
   const range = defined && rangeOfBytes(pre, ...defined);
   // What it goes to might be collapsed
   for (let d = range && range.startContainer.parentElement.closest("details"); d; d = d.parentElement.closest("details"))
@@ -64,7 +64,7 @@ export function showRule(number, defined) {
   clearTimeout(flashed);
   const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   if (range && window.CSS && CSS.highlights) {
-    const box = $("rules"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    const box = $("sidebar"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
     box.scrollBy({top: top - box.clientHeight / 3, behavior});
     CSS.highlights.set("defined", new Highlight(range));
     flashed = setTimeout(() => CSS.highlights.delete("defined"), 1500);

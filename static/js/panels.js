@@ -69,7 +69,7 @@ function panelPart(part) {
 }
 
 export function showPanels(panels) {
-  const box = $("panels");
+  const box = $("game");
   const shown = (panels || []).filter((p) => p && (p.error !== undefined || (Array.isArray(p.parts) && p.parts.length)));
   if (!shown.length) return box.replaceChildren(element("p", null, "The rules don't show anything here yet."));
   box.replaceChildren(...shown.map((panel) => {

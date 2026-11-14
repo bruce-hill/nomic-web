@@ -17,18 +17,18 @@
   <h1>Nomic</h1>
   <span id="status" class="offline" role="status">offline</span>
   <span id="users"></span>
-  <button id="toggle-rules" type="button" aria-controls="rules" aria-expanded="true">Sidebar</button>
+  <button id="toggle-sidebar" type="button" aria-controls="sidebar" aria-expanded="true">Sidebar</button>
 </header>
 <main>
 <div id="panes">
   <div id="log" role="log" aria-label="Game log" tabindex="0"><div id="feed"></div></div>
-  <section id="rules" aria-label="Sidebar">
+  <section id="sidebar" aria-label="Sidebar">
     <div id="tabs" role="tablist" aria-label="Sidebar">
-      <button type="button" role="tab" id="tab-panels" data-tab="panels" aria-controls="panels" aria-selected="true">Game</button>
-      <button type="button" role="tab" id="tab-reference" data-tab="reference" aria-controls="reference" aria-selected="false" tabindex="-1">Rules</button>
+      <button type="button" role="tab" id="tab-game" data-tab="game" aria-controls="game" aria-selected="true">Game</button>
+      <button type="button" role="tab" id="tab-rules" data-tab="rules" aria-controls="rules" aria-selected="false" tabindex="-1">Rules</button>
     </div>
-    <div id="panels" role="tabpanel" aria-labelledby="tab-panels" tabindex="0"><p>The rules don't show anything here yet.</p></div>
-    <div id="reference" class="hidden" role="tabpanel" aria-labelledby="tab-reference" tabindex="0">
+    <div id="game" role="tabpanel" aria-labelledby="tab-game" tabindex="0"><p>The rules don't show anything here yet.</p></div>
+    <div id="rules" class="hidden" role="tabpanel" aria-labelledby="tab-rules" tabindex="0">
     <h2 id="actions-heading">Actions</h2>
     <p id="actions-note">What you can do, which changes as the rules do. Tab completes these as you type.</p>
     <ul id="action-list" class="action-list"></ul>
