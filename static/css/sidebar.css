@@ -6,15 +6,6 @@
 /* Panels that the rules define, which show the game's state (see showPanels in js/panels.js) */
 #panels { display: flex; flex-direction: column; gap: 10px; }
 #panels > p { margin: 0; }
-/* How to play, which is about the game's syntax and how it works, not its current rules */
-#rules #guide h2 { font-size: 13px; margin: 16px 0 4px; }
-#rules #guide h2:first-child { margin-top: 0; }
-#rules [role=tabpanel]:focus-visible { outline-offset: 4px; }
-#rules #guide p, #rules #guide li { color: var(--text); font-size: 13px; margin: 4px 0; }
-#guide ul { margin: 4px 0; padding-left: 18px; }
-#guide code, #guide kbd { font: 12px var(--mono); background: var(--bg); border: 1px solid var(--border);
-                          border-radius: 4px; padding: 0 4px; }
-#guide pre { margin: 6px 0; }
 .panel { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
 .panel summary { padding: 7px 10px; font-weight: 600; font-size: 13px; cursor: pointer; }
 .panel-body { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }

@@ -1,0 +1,35 @@
+### Everyone can see how to play, which proposals that change how it's played can change too
+show panel "How to play" to $viewer:
+    $guide = ("
+        *The game*
+        Nomic is a game with self-modifying rules. Gameplay revolves around proposing rule changes, and the game evolves over time. The current rules are in the Rules tab, and the game's state, like scores and proposals, is here in the Game tab.
+
+        *Talking and running code*
+        • Plain text that you type is sent as a chat message.
+        • Some text is recognized as code, and the server runs it.
+        • `Enter` runs, `Shift+Enter` starts a new line, `Tab` completes, and `Ctrl+↑/↓` go through what you've run.
+        • Only you see the code you run and what it prints. Other players see what it does in the game, like announcements and chat.
+
+        *Nomsu*
+        Game code is written in [Nomsu](https://nomsu.bruce-hill.com), which uses a natural language syntax:
+        ```nomsu
+        ### A comment
+        $x = 5
+        print "x is \\$x, twice is \\($x * 2)"
+        $names = {"alice", "bob"}
+        $scores = {.alice = 3, .bob = 7}
+        for $name in $names:
+            if ($scores.$name > 5):
+                print "@\\$name is ahead"
+        ```
+
+        *Changing the rules*
+        The first rule you might want to use is `propose`, which looks like this:
+        ```nomsu
+        propose:
+            when $player says (wave at $someone):
+                send to $someone "\\$player waves at you"
+        ```
+        If the other players accept this proposal, it becomes one of the game's rules, and after that, any player can say `wave at @Alice` to send Alice a message that they waved, instead of posting it to chat.
+    ")
+    return {.text = $guide}

@@ -1,8 +1,7 @@
 import {$, load, save} from "./dom.js";
-import {highlightNomsu} from "./nomsu.js";
 
-// Which tab of the sidebar is showing: "panels", "reference" (the actions and rules) or "guide"
-export let tab = "guide";
+// Which tab of the sidebar is showing: "panels" (the game) or "reference" (the actions and rules)
+export let tab = "panels";
 const tabs = () => [...document.querySelectorAll("#tabs [role=tab]")];
 export function showTab(name) {
   tab = name;
@@ -33,8 +32,7 @@ export function initSidebar() {
     next.focus();
   });
   const saved = load("nomic-tab");
-  if (saved === "reference" || saved === "panels") showTab(saved);
-  document.querySelectorAll("#guide pre.nomsu").forEach((pre) => pre.innerHTML = highlightNomsu(pre.textContent));
+  if (saved === "reference") showTab(saved);
 
   if (window.innerWidth <= 900) showSidebar(false);
   $("toggle-rules").addEventListener("click", () => showSidebar($("rules").classList.contains("hidden")));
