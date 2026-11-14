@@ -103,9 +103,10 @@ for $name in $names:
   <form>
     <h2>Join the game</h2>
     <p>The rules are Nomsu code running on a shared server, and changing them is the game.</p>
-    <input id="name" placeholder="username" maxlength="20" autocomplete="username" required
+    <a id="rc-login" class="hidden" href="/login">Log in with the Recurse Center</a>
+    <input id="name" class="hidden" placeholder="username" maxlength="20" autocomplete="username" required
            pattern="[A-Za-z0-9_\-]{1,20}" title="1-20 letters, digits, _ or -">
-    <button type="submit">Connect</button>
+    <button id="connect" class="hidden" type="submit">Connect</button>
     <div class="err" id="login-err"></div>
   </form>
 </div>

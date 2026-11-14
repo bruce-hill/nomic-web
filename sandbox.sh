@@ -1,20 +1,35 @@
 #!/bin/sh
 # Run the server inside a bubblewrap sandbox, for when it's exposed to the internet.
 #
-# Usage: ./sandbox.sh [HOST] [PORT]   (default 127.0.0.1 8080)
+# Usage: ./sandbox.sh [HOST [PORT [SERVER OPTIONS...]]]   (default 127.0.0.1 8080)
 #
 # systemd-socket-activate opens the listening socket outside the sandbox and hands
 # it to the server as file descriptor 3, so the sandbox can have no network at all:
 # the server can accept connections but can't open any of its own. Inside, it sees
 # a read-only system, a read-only copy of this project, and Lua libraries, and the
 # only place it can write is the state/ directory.
+#
+# It can't see secrets.env, which has the login helper's secrets, but only the
+# SESSION_KEY from it, which it checks people's session cookies with (see auth.lua).
 set -eu
 
 HOST=${1:-127.0.0.1}
 PORT=${2:-8080}
+if [ $# -ge 2 ]; then shift 2; else set --; fi
 DIR=$(cd "$(dirname "$0")" && pwd)
 ROCKS=$HOME/.luarocks
 mkdir -p "$DIR/state"
+
+# The session key goes in a file of its own, where only this user can read it
+KEY_FILE=${XDG_RUNTIME_DIR:-$DIR/state}/nomic-session.env
+HIDE_SECRETS=
+if [ -f "$DIR/secrets.env" ]; then
+    HIDE_SECRETS="--ro-bind /dev/null /nomic/secrets.env"
+    if grep -q '^[[:space:]]*\(export[[:space:]]\+\)\?SESSION_KEY[[:space:]]*=' "$DIR/secrets.env"; then
+        (umask 077 && grep '^[[:space:]]*\(export[[:space:]]\+\)\?SESSION_KEY[[:space:]]*=' "$DIR/secrets.env" > "$KEY_FILE")
+        set -- --session-key /run/session.env "$@"
+    fi
+fi
 
 case $HOST in
     *:*) ADDR="[$HOST]:$PORT" ;;
@@ -42,9 +57,12 @@ exec systemd-socket-activate --now --listen="$ADDR" \
     --ro-bind "$ROCKS/share/lua/5.5" /rocks/share/lua/5.5 \
     --ro-bind "$ROCKS/lib/lua/5.5" /rocks/lib/lua/5.5 \
     --ro-bind "$DIR" /nomic \
+    $HIDE_SECRETS \
     --bind "$DIR/state" /nomic/state \
     --proc /proc \
     --dev /dev \
     --tmpfs /tmp \
+    --dir /run \
+    --ro-bind-try "$KEY_FILE" /run/session.env \
     --chdir /nomic \
-    lua /nomic/server.lua --listen-fd 3
+    lua /nomic/server.lua --listen-fd 3 "$@"

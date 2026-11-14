@@ -3,10 +3,14 @@
 -- code, and the rules of the game (which are also Nomsu code) decide what it does.
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--history state/history.lua]
---                        [--listen-fd N]
+--                        [--listen-fd N] [--session-key FILE] [--guests]
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket
 -- that it inherited as file descriptor N, instead of opening its own (see sandbox.sh).
+--
+-- People log in with the login helper (auth.lua), which gives them a session cookie
+-- signed with the SESSION_KEY in the --session-key file (like secrets.env). With
+-- --guests, people can also play as guests, with any name, which is for trying it out.
 --
 -- Everything that happens in the game is appended to the history file and replayed
 -- on startup. Delete it to start a fresh game.
@@ -20,6 +24,8 @@ local websocket = require("http.websocket")
 local condition = require("cqueues.condition")
 local cqueues_socket = require("cqueues.socket")
 local json = require("json")
+local session = require("session")
+local read_secrets = require("secrets")
 local Game = require("nomic")
 local History = require("history")
 
@@ -40,8 +46,16 @@ do
         elseif flag == "--port" then config.port = assert(tonumber(value), "--port needs a number")
         elseif flag == "--history" then config.history_file = value
         elseif flag == "--listen-fd" then config.listen_fd = assert(tonumber(value), "--listen-fd needs a number")
+        elseif flag == "--session-key" then
+            config.session_key = read_secrets(value).SESSION_KEY
+            if not config.session_key or config.session_key == "" then
+                io.stderr:write(value, " has no SESSION_KEY\n")
+                os.exit(1)
+            end
+        elseif flag == "--guests" then config.guests, i = true, i - 1
         else
-            io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--history FILE] [--listen-fd N]\n")
+            io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--history FILE] [--listen-fd N]"
+                .. " [--session-key FILE] [--guests]\n")
             os.exit(1)
         end
         i = i + 2
@@ -103,18 +117,31 @@ local function tell(id, message)
     return send(id, message.text, message.from and "chat" or "announce", message)
 end
 
--- Who's connecting, from the query of their WebSocket's URL: their ID and profile (see
--- Game:set_profile), or nil and the problem. For now, anyone can play as a guest, with
--- any name, to try the game out.
-local function identify(query)
+-- Who's connecting, from their session cookie, or with --guests, the name in the query
+-- of their WebSocket's URL: their ID and profile (see Game:set_profile), or nil and the
+-- problem (which is "" if they haven't tried to log in).
+local function identify(request, query)
+    if config.session_key then
+        local value = session.cookie(request:get("cookie"), "session")
+        local id, profile = session.verify(config.session_key, value or "")
+        if id then return id, profile end
+    end
     local name
     for k, v in http_util.query_args(query) do
         if k == "name" then name = v end
     end
-    if not (name and #name >= 1 and #name <= 20 and string.match(name, "^[%w_-]+$")) then
+    if not (config.guests and name) then return nil, "" end
+    if not (#name >= 1 and #name <= 20 and string.match(name, "^[%w_-]+$")) then
         return nil, "Usernames must be 1-20 letters, digits, '_' or '-'"
     end
     return "guest:" .. name, {username=name}
+end
+
+-- Whether a request comes from this site's own page, so that other sites' pages can't
+-- connect with the cookies of someone who visits them
+local function same_origin(request)
+    local origin, host = request:get("origin"), request:get(":authority")
+    return origin ~= nil and host ~= nil and string.match(origin, "^https?://(.*)$") == host
 end
 
 local game = nil
@@ -129,6 +156,9 @@ local function respond(stream, status, content_type, body)
     local headers = http_headers.new()
     headers:append(":status", status)
     headers:append("content-type", content_type)
+    -- So that Cloudflare and browsers don't keep old versions of the page's files, and
+    -- Cloudflare doesn't add its analytics script to the page
+    headers:append("cache-control", "no-cache, no-transform")
     stream:write_headers(headers, false)
     stream:write_chunk(body, true)
 end
@@ -216,15 +246,18 @@ local function on_stream(server, stream)
 
     if path ~= "/ws" then return serve_static(stream, path) end
 
+    if not same_origin(request) then return respond(stream, "403", "text/plain", "Forbidden\n") end
     local ws = websocket.new_from_stream(stream, request)
     if not ws then return respond(stream, "400", "text/plain", "Expected a WebSocket upgrade\n") end
     assert(ws:accept())
 
-    local id, profile = identify(query)
+    local id, profile = identify(request, query)
     local problem = not id and profile
     if id and by_id[id] then problem = "'" .. profile.username .. "' is already connected" end
     if problem then
-        ws:send(json.encode({type="rejected", text=problem}), "text", config.send_timeout)
+        -- What the page can offer instead: logging in, or playing as a guest
+        ws:send(json.encode({type="rejected", text=problem, login=config.session_key ~= nil,
+            guests=config.guests == true}), "text", config.send_timeout)
         ws:close(1008, "invalid username")
         return
     end

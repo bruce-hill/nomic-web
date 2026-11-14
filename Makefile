@@ -2,6 +2,10 @@ LUA ?= lua
 LUAC ?= luac
 HOST ?= 127.0.0.1
 PORT ?= 8080
+AUTH_PORT ?= 8081
+TUNNEL ?= nomic
+# The domain that the tunnel serves the game at, like example.com
+DOMAIN ?= nomic.party
 
 # Needs the rocks lua-cjson, luaposix, and http. Install http's dependencies yourself and
 # then http with --deps-mode=none: it lists bit32, which doesn't exist for 5.5
@@ -10,13 +14,28 @@ PORT ?= 8080
 export LUA_PATH := $(shell luarocks --lua-version=5.5 path --lr-path);;
 export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 
-LUA_SOURCES := server.lua $(wildcard lib/*.lua) $(wildcard tests/*.lua)
+LUA_SOURCES := server.lua auth.lua $(wildcard lib/*.lua) $(wildcard tests/*.lua)
 TESTS := $(wildcard tests/test_*.lua)
 
-.PHONY: run check test clean
+.PHONY: run live check test clean
 
-# Run the server in a bubblewrap sandbox (see sandbox.sh)
+# Run the server in a bubblewrap sandbox (see sandbox.sh), where anyone can play as a guest
 run:
+	./sandbox.sh $(HOST) $(PORT) --guests
+
+# Run the server, and the login helper (see auth.lua), which needs secrets.env, and serve
+# them at $(DOMAIN) through the Cloudflare Tunnel $(TUNNEL), which sends logins to the helper
+live:
+	@test -n "$(DOMAIN)" || { echo "Set DOMAIN, like: make live DOMAIN=example.com" >&2; exit 1; }
+	@test -f secrets.env || { echo "Logging in needs secrets.env (see auth.lua)" >&2; exit 1; }
+	ingress=$$(mktemp); \
+	trap 'kill $$auth $$tunnel 2>/dev/null; rm -f "$$ingress"' EXIT; \
+	printf '%s\n' 'ingress:' \
+	    '  - path: ^/(login$$|auth/)' \
+	    '    service: http://$(HOST):$(AUTH_PORT)' \
+	    '  - service: http://$(HOST):$(PORT)' > "$$ingress"; \
+	$(LUA) auth.lua --host $(HOST) --port $(AUTH_PORT) --public-url https://$(DOMAIN) & auth=$$!; \
+	cloudflared tunnel --config "$$ingress" run $(TUNNEL) & tunnel=$$!; \
 	./sandbox.sh $(HOST) $(PORT)
 
 # Compile every file to bytecode (and discard it) to catch syntax errors

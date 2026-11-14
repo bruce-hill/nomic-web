@@ -1,12 +1,14 @@
 // The WebSocket to the server, which sends JSON messages with a `type`, and is sent code to run
 let socket = null;
 
-// Connect as `name`, dropping any connection there was, and call onMessage with each
-// message from the server, and onClose when the connection closes
+// Connect as whoever the session cookie says, or as a guest named `name`, dropping any
+// connection there was, and call onMessage with each message from the server, and
+// onClose when the connection closes
 export function connect(name, onMessage, onClose) {
   if (socket) socket.onclose = null, socket.close();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  socket = new WebSocket(`${proto}//${location.host}/ws?name=${encodeURIComponent(name)}`);
+  const query = name ? `?name=${encodeURIComponent(name)}` : "";
+  socket = new WebSocket(`${proto}//${location.host}/ws${query}`);
   socket.onmessage = (ev) => onMessage(JSON.parse(ev.data));
   socket.onclose = onClose;
 }

@@ -12,6 +12,9 @@ import {updateHint} from "./completion.js";
 import {loadEmoji} from "./emoji.js";
 import {initInput} from "./input.js";
 
+// Whether the server lets people play as guests, which it says when it turns someone away
+let guests = false;
+
 // The seq of the last announcement shown. On connecting, the server sends its recent
 // announcements again, and the ones already in the log are skipped.
 let lastSeq = 0;
@@ -34,8 +37,9 @@ function showUsers(users) {
   });
 }
 
+// Connect as whoever the session cookie says, or as a guest named `name`
 function join(name) {
-  let welcomed = false;
+  let welcomed = false, rejected = false;
   connect(name, (msg) => {
     if (msg.type === "welcome") {
       welcomed = true;
@@ -48,7 +52,14 @@ function join(name) {
       addSystem(`Connected as ${msg.name}. See "How to play" in the sidebar for how this works.`);
       code.focus();
     } else if (msg.type === "rejected") {
+      // Not logged in (which says nothing), or there was a problem
+      rejected = true;
+      guests = msg.guests;
       $("login-err").textContent = msg.text;
+      $("rc-login").classList.toggle("hidden", !msg.login);
+      $("name").classList.toggle("hidden", !guests);
+      $("connect").classList.toggle("hidden", !guests && !msg.text);
+      if (guests) $("name").focus();
     } else if (msg.type === "users") {
       setPeople(msg.profiles);
       renderCode();
@@ -84,9 +95,10 @@ function join(name) {
     if (welcomed) {
       addSystem("Disconnected from server.");
       $("login-err").textContent = "Disconnected. Reconnect?";
-    } else if (!$("login-err").textContent) {
+    } else if (!rejected) {
       $("login-err").textContent = "Couldn't connect to the server.";
     }
+    if (!rejected) $("connect").classList.remove("hidden");
     $("login").classList.remove("hidden");
   });
 }
@@ -99,7 +111,7 @@ loadEmoji();
 $("login").querySelector("form").addEventListener("submit", (e) => {
   e.preventDefault();
   $("login-err").textContent = "";
-  join($("name").value.trim());
+  join(guests ? $("name").value.trim() : null);
 });
 $("name").value = load("lua-world-name") || "";
-$("name").focus();
+join(null);
