@@ -130,8 +130,8 @@ at the end (a write that was cut short).
 | request | `/ws`, but not an upgrade | 400 |
 | request | `/ws` from another site's page (its `Origin` isn't this host) | 403 |
 | request | `/ws` upgrade | **accepted** |
-| accepted | no valid session cookie (or, with `--guests`, an invalid name), or someone online has the ID | sends `rejected`, closes with 1008: **closed** |
-| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order`; a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the history's length as `seq`), `rules`, `actions` and `panels`, then `users` to everyone, then the recent announcements that were to them or everyone |
+| accepted | no valid session cookie (or, with `--guests`, an invalid name), or it's a guest's ID that someone online has | sends `rejected`, closes with 1008: **closed** |
+| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the history's length as `seq`), `rules`, `actions` and `panels`, then `users` to everyone, then the recent announcements that were to them or everyone |
 | playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player, and `uncompiled` if their code couldn't be compiled. Then queues `done` for them: playing |
 | playing | `{revert, reason}` from an admin | `Game:revert` (protected), or an `error` reply: playing |
 | playing | `{ping=true}`, or anything else | ignored: playing |
@@ -151,6 +151,7 @@ the old WebSocket is still closing.
 | sending | failed or timed out | shuts down the socket if it's open, which ends S1's read: **done** |
 | any | more than `max_queued` bytes are queued (`queue_text` empties the queue and sets `conn.behind`) | shuts down the socket, likewise: **done** |
 | waiting | `conn.closed` and nothing is queued | **done** |
+| waiting | `conn.replaced` and nothing is queued | shuts down the socket, which ends S1's read (which only takes the person out of `by_id` and `user_order` if they haven't connected again): **done** |
 
 ## C3: Panels in the browser (`showPanels`, static/js/panels.js)
 
@@ -169,7 +170,8 @@ editor. Buttons are disabled while offline.
 | connecting | `rejected` | shows why; the server closes the socket |
 | connecting | closed | **logged out**: "Couldn't connect" unless a rejection is showing |
 | online | every 25 seconds | sends `{ping=true}`, so that the server knows it's still there (S1) |
-| online | closed | **logged out**: "Disconnected. Reconnect?" |
+| online | `replaced` (they connected somewhere else) | online, until it's closed |
+| online | closed | **logged out**: "Disconnected. Reconnect?", or if it was replaced, "Connected somewhere else. Reconnect here?" |
 
 The code input's history (Ctrl+Up/Down) is separate: `historyPos` is between 0 and
 `history.length`; at `history.length` the input shows the unsent draft.
@@ -210,9 +212,10 @@ Problems that were fixed are in the git history.
   `nomsu_limits` times a run from when it started, so a submission that sends many slow
   requests can run out of its second partway through. This only affects the player's
   code, not the game's history: each request that was handled is in it.
-- **A silently dead client keeps its name for a while.** If a client's network drops
-  without closing (a laptop sleeping), its connection stays **playing** until it has sent
-  nothing for `idle_timeout` (90 seconds). Meanwhile the person gets "already connected".
+- **A silently dead guest keeps their name for a while.** If a guest's network drops
+  without closing (a laptop sleeping), their connection stays **playing** until it has sent
+  nothing for `idle_timeout` (90 seconds). Meanwhile they get "already connected". (People
+  who logged in replace their old connection.)
 - **Panels cost something for every entry, in every replay.** Each entry works out every
   panel for every player who has joined. That's players × panels small runs per entry (about 50µs each for the starting
   rules), so it's fine for a table of players, but a slow panel slows everything.

@@ -39,7 +39,7 @@ function showUsers(users) {
 
 // Connect as whoever the session cookie says, or as a guest named `name`
 function join(name) {
-  let welcomed = false, rejected = false;
+  let welcomed = false, rejected = false, replaced = false;
   connect(name, (msg) => {
     if (msg.type === "welcome") {
       welcomed = true;
@@ -60,6 +60,9 @@ function join(name) {
       $("name").classList.toggle("hidden", !guests);
       $("connect").classList.toggle("hidden", !guests && !msg.text);
       if (guests) $("name").focus();
+    } else if (msg.type === "replaced") {
+      // They connected again somewhere else, like in another tab, and this one is closing
+      replaced = true;
     } else if (msg.type === "users") {
       setPeople(msg.profiles);
       renderCode();
@@ -92,7 +95,10 @@ function join(name) {
   }, () => {
     setStatus(false, "offline");
     $("users").textContent = "";
-    if (welcomed) {
+    if (replaced) {
+      addSystem("You connected somewhere else, like in another tab, so this one was disconnected.");
+      $("login-err").textContent = "Connected somewhere else. Reconnect here?";
+    } else if (welcomed) {
       addSystem("Disconnected from server.");
       $("login-err").textContent = "Disconnected. Reconnect?";
     } else if (!rejected) {

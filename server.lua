@@ -105,6 +105,8 @@ local function write_messages(conn)
             if not conn.ws:send(text, "text", config.send_timeout) then break end
         elseif conn.closed then
             return
+        elseif conn.replaced then
+            break
         else
             conn.wake:wait()
         end
@@ -201,8 +203,18 @@ end
 
 local function play(server, ws, id, profile)
     local conn = {ws=ws, id=id, out={}, queued=0, wake=condition.new()}
+    -- Someone who connects again, like from another tab, or after their laptop slept,
+    -- replaces their old connection, which is told why, and closed once it has been sent
+    -- what was queued for it. It keeps their place in user_order.
+    local old = by_id[id]
+    if old then
+        log(id, "connected again, which replaces their old connection")
+        old.replaced = true
+        queue_json(old, {type="replaced"})
+    else
+        user_order[#user_order + 1] = id
+    end
     by_id[id] = conn
-    user_order[#user_order + 1] = id
     server.cq:wrap(write_messages, conn)
     log(id, "connected")
     -- Like submitting, this must not skip the cleanup below if it fails
@@ -231,6 +243,8 @@ local function play(server, ws, id, profile)
             elseif errno == cqueues_errno.EMSGSIZE then log(id, "sent too long a message") end
             break
         end
+        -- What was sent before it was replaced, but is read after, isn't done
+        if conn.replaced then break end
         if #text > config.max_message then break end
         local message = json.decode(text)
         if type(message) == "table" and type(message.code) == "string" then
@@ -255,11 +269,13 @@ local function play(server, ws, id, profile)
         end
     end
 
-    by_id[id] = nil
-    for i, n in ipairs(user_order) do
-        if n == id then
-            table.remove(user_order, i)
-            break
+    if by_id[id] == conn then
+        by_id[id] = nil
+        for i, n in ipairs(user_order) do
+            if n == id then
+                table.remove(user_order, i)
+                break
+            end
         end
     end
     conn.closed = true
@@ -290,7 +306,10 @@ local function on_stream(server, stream)
     local id, profile = access.identify(request:get("cookie"), query,
         config.session_key, config.guests)
     local problem = not id and profile
-    if id and by_id[id] then problem = "'" .. profile.username .. "' is already connected" end
+    -- Anyone can say they're any guest, so a guest can't replace someone's connection (see play)
+    if id and by_id[id] and string.match(id, "^guest:") then
+        problem = "'" .. profile.username .. "' is already connected"
+    end
     if problem then
         -- What the page can offer instead: logging in, or playing as a guest
         ws:send(json.encode({type="rejected", text=problem, login=config.session_key ~= nil,
