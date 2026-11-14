@@ -431,6 +431,8 @@ function Sandbox.new()
     local handlers = {}
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
+        -- What the kernel uses, but people and rules aren't meant to, is named in capitals,
+        -- which keeps it out of the actions that people are shown (see analysis.each_action)
         environment={
             pairs=pairs_in_order,
             send=function(request) self.effects.send(request) end,
