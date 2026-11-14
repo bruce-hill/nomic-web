@@ -350,6 +350,8 @@ test("names with @", function()
     expect(has(told, "alice: @dave: thanks @alice") and has(told, "alice: @dave: @alice"),
         "names with @ are table talk")
     expect(game.recent[#game.recent].text == "𓊆alice𓊇", "table talk's names with @ are pinned to who they are")
+    game:submit("dave", 'mail dave@alice.com', reply)
+    expect(game.recent[#game.recent].text == "mail dave@alice.com", "an @ inside a word isn't a name")
     -- People's profiles are part of the history, so their names can change
     game:set_profile("alice", {username="alicia"})
     expect(inspect(game, "print (@alicia)") == "@alice"

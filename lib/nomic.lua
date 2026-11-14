@@ -348,12 +348,14 @@ end
 function Game:submit(person, code, reply)
     local sandbox = Sandbox.for_player(self.sandbox)
     if not sandbox:is_code(code) then
-        local said = " " .. string.match(code, "^%s*(.-)%s*$")
-        local text = string.gsub(said, "([^%w_%-])@([%w_%-]+)", function(before, name)
+        local said = string.match(code, "^%s*(.-)%s*$")
+        -- An @name that's part of a longer word, like in an email address, isn't anyone
+        local text = string.gsub(said, "()@([%w_%-]+)", function(at, name)
+            if string.find(string.sub(said, at - 1, at - 1), "^[%w_%-]$") then return nil end
             local id = self.sandbox:id_named(name)
-            return id and before .. mention(id)
+            return id and mention(id)
         end)
-        return self:handle(person, {type=CHAT, args={n=1, string.sub(text, 2)}}, reply)
+        return self:handle(person, {type=CHAT, args={n=1, text}}, reply)
     end
     reply(code, "input")
     local buf = Buffer.new()
