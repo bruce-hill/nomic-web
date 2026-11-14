@@ -6,7 +6,7 @@ the code it describes.
 
 The server is one process running one cqueues loop. Coroutines switch only where code
 yields (socket reads and writes, `condition:wait`). **Game code never yields**: `Game:submit`,
-`Game:join` and everything they call (sandboxes, the history file, queueing messages) run
+`Game:set_profile`, `Game:revert` and everything they call (sandboxes, the history file, queueing messages) run
 start to finish without another coroutine running. So the only concurrency is between
 the coroutines of the connections (S1, S2), not inside the game (G1 to G4).
 
@@ -18,16 +18,18 @@ These are what the machines below exist to keep true.
 |---|---|---|
 | I1 | The game's sandbox is in the state you get by replaying `game.history` in a new sandbox (its effective entries: a revert entry `{revert_to=N}` stands for the entries up to N, then the profile entries after N; see `Game:revert`). | G1: every request that the sandbox handles is added to the history, whatever happens. Replays use the tries that were recorded (G3), and limits that don't depend on time (G2). |
 | I2 | The history file holds `game.history`, or will after the next save. | H1 |
-| I3 | Every player in `by_name` has a connection that is reading, and is listed once in `user_order`. | S1 |
+| I3 | Every person in `by_id` has a connection that is reading, and is listed once in `user_order`. | S1 |
 | I4 | A client shows each announcement once. | C2 |
-| I5 | `game.joined[p]` is true exactly when the history has a `join` request from `p`. | `Game:note` |
+| I5 | Everyone whose code runs has come to the game first: the history has a profile entry for them before their first request, so the rules know their profile, and they're one of the `viewers`. | `play` (server.lua) calls `Game:set_profile` before reading any messages |
 | I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `Sandbox.for_player` |
+| I8 | The rules show everything in force: code that's enacted is one of the rules, even if it fails partway (what it did before failing stays done). | `Sandbox:enact` |
+| I9 | What the rules do doesn't depend on the order Lua keeps a table's keys in (which changes between runs, and for keys that are tables, between sandboxes): the game's sandbox loops over keys in a fixed order. | `ordered_pairs` (lib/sandbox.lua) |
 | I7 | Working out panels is part of handling each entry: after the rules handle it, every panel is worked out for every player who had joined by then (by the history, not who's online), in the same order, live and in replays. So a panel that changes the game changes it the same way every time. | `Sandbox:handle` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
-One pass of this machine for each request: from `Game:join` (through `Game:handle`, which
-replies with the problem), and for each request that a submission sends (up to
+One pass of this machine for each request: from `Game:handle` (table talk, which replies
+with the problem), and for each request that a submission sends (up to
 `MAX_REQUESTS`), while the player's code waits for the answer. It runs outside the
 player's limits (`Limits.run_unlimited`), so the game's sandbox gets its own, and how much
 of the player's budget is left can't change what the game does (I1).
@@ -35,7 +37,7 @@ of the player's budget is left can't change what the game does (I1).
 | From | Event | To |
 |---|---|---|
 | start | request doesn't serialize, or is over `MAX_REQUEST` | **refused**: reply with an error. Nothing changes. |
-| start | request is plain data | **running** in the game's sandbox, with effects that collect messages for each recipient, collect what's printed (for the server's log), and call `Game:trial` for tries |
+| start | request is plain data | **running** in the game's sandbox, with effects that collect messages for each recipient, collect what's printed (for the server's log), and call `Game:trial` (lib/trial.lua) for tries |
 | running | the rules finish, or fail (error or limit) | **handled**: the sandbox may have changed, either way |
 | handled | `Sandbox:view`, with `VIEWING` effects (I7) | **viewed**: `views` has what each player who has joined sees. Each panel runs on its own, and one that fails (or tries to enact) shows its problem. |
 | viewed | `Game:note` | **noted**: in `history`, `recent` and `joined` |
@@ -48,7 +50,7 @@ of the player's budget is left can't change what the game does (I1).
 Between **running** and **recorded** nothing may raise an error, or I1 breaks: the sandbox
 has changed, but the history doesn't say why.
 
-## G2: A sandbox (`Sandbox`, lib/nomic.lua)
+## G2: A sandbox (`Sandbox`, lib/sandbox.lua)
 
 Fields that change: `effects`, `tries`, `rules`, `nomsu.limits`, `RUNTIME_ENV.event`
 (set only while it handles an event), `panels`, `viewers`, `views`, and `viewing` (set
@@ -62,9 +64,9 @@ only while a panel is worked out, when `enact` fails).
 
 | From | Event | To |
 |---|---|---|
-| new | `Sandbox.new`: kernel, `seal()`, starting rules | **ready** with 5 rules |
+| new | `Sandbox.new`: kernel (lib/player_kernel.nom and lib/kernel.nom), `seal()`, the starting rules (rules/) | **ready** |
 | ready | `run(code, effects)` | **running** with those effects and `tries = 0` |
-| running | `enact` succeeds | running, with one more rule |
+| running | `enact` | running, with one more rule (I8); if the code failed, `enact` raises its error |
 | running | `try enacting`, while `tries <= MAX_TRIES` | running: calls `effects.try` |
 | running | `try enacting`, after `MAX_TRIES` | the run fails |
 | running | finishes or fails | **ready**. `effects` still points to the last run's effects, which nothing calls between runs. |
@@ -73,7 +75,7 @@ A try's copy runs with `SILENT`, whose `try` raises an error, so trying somethin
 panels are worked out (in any kind of sandbox but a player's), the effects are `VIEWING`:
 messages and prints go nowhere, and trying or enacting anything fails.
 
-## G3: Tries (`Game:trial`, recorded in `entry.recorded`)
+## G3: Tries (`Game:trial` and lib/trial.lua, recorded in `entry.recorded`)
 
 | Where | What `try enacting` gives |
 |---|---|
@@ -126,11 +128,14 @@ at the end (a write that was cut short).
 | request | `/`, or an html, css, or js file in static/ | the page, or that file |
 | request | anything else but `/ws` | 404 |
 | request | `/ws`, but not an upgrade | 400 |
+| request | `/ws` from another site's page (its `Origin` isn't this host) | 403 |
 | request | `/ws` upgrade | **accepted** |
-| accepted | the name is invalid or someone online has it | sends `rejected`, closes with 1008: **closed** |
-| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_name` and `user_order`; a writer (S2) starts; queues `welcome` (with the history's length as `seq`), `users` to everyone, `rules`, the recent announcements, then `Game:join` (protected like submissions) |
-| playing | a message of at most `max_message` bytes, JSON `{code}` (anything else is ignored) | `Game:submit` (protected). Replies go only to the player. Then queues `done` for them: playing |
-| playing | a message that's too long, the client closes, or the socket fails (S2 shuts it down) | **leaving**: out of `by_name` and `user_order`, `conn.closed`, wakes the writer, closes the WebSocket (this yields) |
+| accepted | no valid session cookie (or, with `--guests`, an invalid name), or someone online has the ID | sends `rejected`, closes with 1008: **closed** |
+| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order`; a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the history's length as `seq`), `rules`, `actions` and `panels`, then `users` to everyone, then the recent announcements that were to them or everyone |
+| playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player, and `uncompiled` if their code couldn't be compiled. Then queues `done` for them: playing |
+| playing | `{revert, reason}` from an admin | `Game:revert` (protected), or an `error` reply: playing |
+| playing | anything else | ignored: playing |
+| playing | a message that's too long, the client closes, or the socket fails (S2 shuts it down) | **leaving**: out of `by_id` and `user_order`, `conn.closed`, wakes the writer, closes the WebSocket (this yields) |
 | leaving | | **closed**: sends `users` to everyone |
 
 The name is free again once **leaving** starts, so the same player can reconnect while
@@ -184,47 +189,10 @@ length) is less than `lastSeq` means the server started a new game, so it resets
 
 ---
 
-## Problems found
+## Known risks, not fixed
 
-Found by reading the code above and confirmed by running it, unless it says otherwise.
-Listed by impact.
-
-### Issue 1: Things that happened in the game could be missing from its history (I1, I2) — fixed
-
-**1a. A request that isn't a table broke the game's history.** `Game:note` read
-`entry.request.type`, which raises an error for a number or boolean. Player code can send
-these (`send 5`). The error came after the game's sandbox handled the request, so the
-request changed the game but wasn't in the history or saved. After a restart, or in
-every player's fork, the game was different. Repro: enact a `(handle $event)` that counts
-events, then `send 5`. The live game counted 1, and replaying it counted 0.
-Fix: `Game:note` checks the request's type. Tests: "replaying requests that aren't tables
-gives the same state" (tests/test_nomic.lua).
-
-**1b. A failed save left the history file without the entry, or with part of it.**
-`save_entry` ignored errors from `f:close()`, which is where buffered writes fail (a
-full disk). After any failure it kept appending, so the file either lacked the entry for
-good (later entries replayed without it) or had part of it with the next entry glued on.
-**1c. A file ending with an unfinished entry stopped the server from starting** after
-the next append, since that glued entry doesn't parse. A crash in the middle of a write
-leaves this.
-Fix: lib/history.lua (H1). Tests: tests/test_history.lua.
-
-### Issue 2: Reconnecting showed the recent announcements again (I4) — fixed
-
-On connecting, the server sends up to 100 recent announcements, and the browser added
-them to its log, which still had them from before. Fix: announcements carry a seq (G4,
-C2). Tests: "announcements are numbered by history entry" and "recent announcements keep
-their numbers" (tests/test_nomic.lua). The browser's part has no automated test; it was
-checked by connecting twice with a WebSocket client and reading the seqs.
-
-### Issue 3: An error while joining would have left a ghost player (I3) — hardened
-
-`play` called `Game:join` unprotected, so an error from it would skip the cleanup: the
-name would stay taken and listed online until a restart. Nothing could be found that
-raises an error there now (1a was the closest), so this is a precaution. Fix: protect it
-like submissions.
-
-### Known risks, not fixed
+Found by reading the code above, and confirmed by running it unless it says otherwise.
+Problems that were fixed are in the git history.
 
 - **The memory limit depends on the garbage collector.** `nomsu_limits` measures memory as
   `collectgarbage("count")` minus the count when the run started. Garbage left over from
@@ -256,3 +224,14 @@ like submissions.
 - **A new game is only noticed if it has fewer entries.** If the server is started with a
   new history that has already grown past a client's `lastSeq` by the time it reconnects,
   that client skips announcements it hasn't seen.
+- **The text of a table lists its keys in Lua's order.** Text like `"\$t"` comes from
+  Nomsu's own `as_text`, which uses Lua's `pairs`, not the sandbox's (I9), so its order
+  can differ between replays. A rule that keeps that text in the game's state, or compares
+  it, could break I1. Fixing it means swapping out Lua's global `pairs` while the game's
+  sandbox runs.
+- **Slow work stops everything.** Game code never yields, so each try can hold up every
+  connection for up to `trial_timeout` (10 seconds) if the copy gets stuck, and a revert
+  replays the whole history before anyone else is served.
+- **Usernames aren't unique.** People who log in with the Recurse Center get their full name
+  without spaces, so two people can have the same one. Then `(player named ...)` gives the
+  first of them, and an @name in table talk isn't anyone.
