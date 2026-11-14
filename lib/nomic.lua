@@ -50,6 +50,16 @@
 --                          instead of .run, puts it in their editor). Defining a panel
 --                          with the name of one replaces it, in its place.
 --   (remove panel $name)   Stop showing a panel.
+--   ($event is an event)   Define ($event), like ($person joined the game), which does
+--                          what rules say to do after it, in order. Declaring it again
+--                          keeps those.
+--   after $event do $name: ...
+--                          Do something (with the event's arguments) after an event,
+--                          which is named, so that it can be replaced (by doing
+--                          something else with that name) or stopped. If it fails, the
+--                          person whose request it was is told, and the rest still happens.
+--   (stop doing $name after $event)
+--                          Stop doing something after an event.
 --   (handle $event)        Do what the handler for $event.request says, with
 --                          $event.person and the request's arguments. Rules can redefine
 --                          this to change how every request is handled.
@@ -136,6 +146,36 @@ local kernel = player_kernel .. [[
     return (Lua "PANEL(\($name as lua expr), \(\($viewer -> \$body) as lua))")
 (remove panel $name) means:
     REMOVE PANEL $name
+($event is an event) compiles to:
+    lua> ("
+        if \$event.type ~= "Action" then
+            at_1_fail(\$event, "Compile error: An event has to be an action.")
+        end
+        local stub = \$event:get_stub()
+        local names = {}
+        for i, arg in ipairs(\$event:get_args()) do
+            names[i] = \(nomsu environment):compile(arg):text()
+        end
+        local params = table.concat(names, ", ")
+        return LuaCode(stub:as_lua_id(), " = EVENT(", stub:as_lua(), ", function(", params, ") FIRE(",
+            stub:as_lua(), #names > 0 and ", " or "", params, ") end);")
+    ")
+(after $event do $name $body) compiles to:
+    lua> ("
+        if \$event.type ~= "Action" then
+            at_1_fail(\$event, "Compile error: This needs an event, like (after ($person joined the game) do ...).")
+        end
+        local \$params = \$event:get_args()
+        return LuaCode("AFTER(", \$event:get_stub():as_lua(), ", ", \(nomsu environment):compile(\$name), ", ",
+            \(\(\$params -> \$body) as lua), ");")
+    ")
+(stop doing $name after $event) compiles to:
+    lua> ("
+        if \$event.type ~= "Action" then
+            at_1_fail(\$event, "Compile error: This needs an event, like (stop doing ... after ($person joined the game)).")
+        end
+        return LuaCode("STOP_DOING(", \$event:get_stub():as_lua(), ", ", \(nomsu environment):compile(\$name), ");")
+    ")
 {
     when $person says $pattern $body,
     when $person asks for $pattern $body,
@@ -398,9 +438,11 @@ function Sandbox.new()
     -- viewers: the IDs of everyone who has come to the game, sorted, which this sandbox's
     --          history says (not who's online)
     -- views: what each viewer sees, worked out after each entry (see Sandbox:view)
+    -- events: what ($event is an event) declared, by stub, as the list of what to do after
+    --         it, as {name, fn}, in the order they were first added
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
         questions={}, quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
-        people=new_people()}, Sandbox)
+        events={}, people=new_people()}, Sandbox)
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
     self.nomsu = nomsu.Runtime{
@@ -458,6 +500,43 @@ function Sandbox.new()
                         return
                     end
                 end
+            end,
+            -- Declaring an event again keeps what's done after it
+            EVENT=function(stub, fn)
+                self.events[stub] = self.events[stub] or {}
+                return fn
+            end,
+            -- Each listener runs even if one before it fails, since a failure can't be
+            -- undone, and neither can what the event's rule did before firing it
+            FIRE=function(stub, ...)
+                for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
+                    local ok, err = pcall(listener.fn, ...)
+                    if not ok then
+                        if type(err) == "table" and err.limit then error(err, 0) end
+                        self:listener_failed(stub, listener, err)
+                    end
+                end
+            end,
+            AFTER=function(stub, name, fn)
+                local listeners = self.events[stub]
+                if not listeners then error("(" .. self:event_pattern(stub) .. ") isn't an event.", 0) end
+                if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
+                for _, listener in ipairs(listeners) do
+                    if listener.name == name then
+                        listener.fn = fn
+                        return
+                    end
+                end
+                listeners[#listeners + 1] = {name=name, fn=fn}
+            end,
+            STOP_DOING=function(stub, name)
+                for i, listener in ipairs(self.events[stub] or {}) do
+                    if listener.name == name then
+                        table.remove(self.events[stub], i)
+                        return
+                    end
+                end
+                error("Nothing called \"" .. tostring(name) .. "\" is done after (" .. self:event_pattern(stub) .. ").", 0)
             end,
             VIEW_PANEL=function()
                 local viewing = self.viewing
@@ -561,6 +640,23 @@ local function action_pattern(stub, fn, skip, quoted)
     return (string.gsub(string.gsub(pattern, " ' ", "'"), " : ", ": "))
 end
 
+-- How an event is used, like "$person joined the game"
+function Sandbox:event_pattern(stub)
+    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
+    if type(fn) == "function" then return action_pattern(stub, fn, 0) end
+    return (string.gsub(stub, "%f[%w]%d+%f[%W]", "$"))
+end
+
+-- Something that's done after an event failed, which the person whose request it was is
+-- told about, and which is printed for the server's log
+function Sandbox:listener_failed(stub, listener, err)
+    local what = "Doing \"" .. listener.name .. "\" after (" .. self:event_pattern(stub) .. ") failed: "
+    self.effects.print(what .. describe(err) .. "\n")
+    local event = self.nomsu.environment.RUNTIME_ENV.event
+    local id = event and self.people.ids[event.person]
+    if id then self.effects.message(id, what .. short(err)) end
+end
+
 -- Whether a function is the game's (defined by the kernel or the rules), rather than
 -- part of Nomsu, which is written in Nomsu's directory or in C
 local function is_the_games(fn)
@@ -652,7 +748,7 @@ end
 -- The actions that defining ones define, like (greeting) in ((greeting) means "hi"), by
 -- the stubs of those
 local DEFINERS = {["1 means"]=true, ["1 all mean"]=true, ["1 compiles to"]=true, ["1 parses as"]=true,
-    ["when 1 says"]=true, ["when 1 asks for"]=true}
+    ["when 1 says"]=true, ["when 1 asks for"]=true, ["1 is an event"]=true}
 
 -- The actions that a defining action defines: the first argument that's an action, or
 -- the actions in it, like {(a), (b)} all mean ...
@@ -694,8 +790,8 @@ end
 -- by later rules or later in it, or removed, as a list of {start, stop} byte offsets
 -- (from 0, with stop just past the end), which include the comment just before one
 -- (unless it's the first, which is the rule's title). A definition is an action's (see
--- DEFINERS) or a panel's, at the top level of the code, and it's replaced when
--- everything it defines is. Empty if the code can't be parsed.
+-- DEFINERS), a panel's or what's done after an event, at the top level of the code, and
+-- it's replaced when everything it defines is. Empty if the code can't be parsed.
 function Sandbox:replaced(code, number)
     local env = self.nomsu.environment
     local ok, tree = pcall(env._1_parsed, code)
@@ -713,8 +809,13 @@ function Sandbox:replaced(code, number)
             if panel.name == name then return self:rule_of(panel.fn) end
         end
     end
-    -- What each statement defines, as keys like "action greet 1", "player action approve"
-    -- and "panel Scoreboard", with the rule that defines it now,
+    local function listener_rule(stub, name)
+        for _, listener in ipairs(self.events[stub] or {}) do
+            if listener.name == name then return self:rule_of(listener.fn) end
+        end
+    end
+    -- What each statement defines, as keys like "action greet 1", "player action approve",
+    -- "panel Scoreboard" and "listener 1 joined the game give starting point", with the rule that defines it now,
     -- and which statement defines each last
     local defines, last = {}, {}
     for i, statement in ipairs(tree) do
@@ -736,6 +837,14 @@ function Sandbox:replaced(code, number)
                 local name = statement[3]
                 if type(name) == "table" and name.type == "Text" and #name == 1 and type(name[1]) == "string" then
                     keys[1] = {"panel " .. name[1], panel_rule(name[1])}
+                end
+            elseif stub == "after 1 do" then
+                -- Its event and name, if the name is plain text
+                local event, name = statement[2], statement[4]
+                if type(event) == "table" and event.type == "Action" and type(name) == "table"
+                        and name.type == "Text" and #name == 1 and type(name[1]) == "string" then
+                    local event_stub = event:get_stub()
+                    keys[1] = {"listener " .. event_stub .. " " .. name[1], listener_rule(event_stub, name[1])}
                 end
             end
         end

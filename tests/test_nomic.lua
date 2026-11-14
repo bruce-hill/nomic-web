@@ -745,6 +745,84 @@ do
         "definitions are replaced when everything they define is (got " .. replaced(shown) .. ")")
 end
 
+-- Rules can say what to do after an event, as well as what other rules say to do
+do
+    local events = new_game()
+    for _, name in ipairs({"alice", "bob", "carol"}) do join(events, name) end
+    local function enact_events(code)
+        replies = {}
+        events:submit("alice", "propose:\n" .. code, reply)
+        for _, name in ipairs(events.sandbox.viewers) do events:submit(name, "approve", reply) end
+    end
+    enact_events([[
+    after ($person joined the game) do "starting point": give $person 1 points
+    after ($person joined the game) do "welcome": announce "Welcome, \$person!"
+    after ($proposal was enacted) do "thanks": announce "Thanks, \($proposal.author)!"]])
+    expect(has(announced, "Thanks, @alice!"), "rules can say what to do after a proposal is enacted")
+    announced = {}
+    join(events, "dave")
+    expect(inspect(events, "print (@dave's points)") == "11" and has(announced, "Welcome, @dave!"),
+        "everything that rules say to do after an event is done")
+
+    enact_events('    after ($someone joined the game) do "starting point": fail "No points left"')
+    announced, told = {}, {}
+    join(events, "erin")
+    local failed = 'Doing "starting point" after ($person joined the game) failed: No points left'
+    local told_failed = {}
+    for _, line in ipairs(told) do
+        if string.find(line, failed, 1, true) then told_failed[#told_failed + 1] = string.match(line, "^%w+") end
+    end
+    expect(table.concat(told_failed, ", ") == "erin",
+        "the person whose request it was is told when something done after an event fails")
+    expect(has(announced, "Welcome, @erin!") and inspect(events, "print (@erin is a player)") == "yes",
+        "the rest still happens when something done after an event fails")
+    expect(inspect(events, "print (@erin's points)") == "10", "doing something with the same name replaces it")
+
+    enact_events([[
+    stop doing "starting point" after ($p joined the game)
+    ($person joined the game) is an event]])
+    announced, told = {}, {}
+    join(events, "frank")
+    expect(has(announced, "Welcome, @frank!") and not has(told, "failed"),
+        "rules can stop doing something after an event, and declaring it again keeps the rest")
+
+    enact_events('    stop doing "nothing" after ($p joined the game)')
+    expect(has(replies, 'Nothing called "nothing" is done after ($person joined the game).'),
+        "rules can't stop doing what isn't done")
+    enact_events('    after (the sky fell) do "panic": do nothing')
+    expect(has(replies, "(the sky fell) isn't an event."), "rules can only do things after events")
+
+    local struck = {}
+    for i, rule in ipairs(events:rules()) do
+        for _, range in ipairs(events:replaced()[i]) do
+            struck[#struck + 1] = string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
+        end
+    end
+    expect(#struck == 3 and struck[1] == "### Rules can say what to do after someone joins:"
+        and string.find(struck[2], '"starting point"', 1, true) and string.find(struck[3], '"starting point"', 1, true),
+        "what's no longer done after an event, and declarations of it, have been replaced (got "
+        .. table.concat(struck, ", ") .. ")")
+    expect(inspect(new_game(events.history), "print (@dave's points)") == "11", "replaying a game does the same after events")
+
+    enact_events('    ($person joined the game) means: announce "Hello, \\$person."')
+    announced = {}
+    join(events, "gina")
+    expect(has(announced, "Hello, @gina.") and not has(announced, "Welcome"), "an event can be redefined like any action")
+end
+
+-- Someone wins once their points go over the winning points, which ends the game
+do
+    local won = new_game()
+    for _, name in ipairs({"alice", "bob", "carol"}) do join(won, name) end
+    announced, replies = {}, {}
+    won:submit("alice", "propose:\n    give @bob 100 points", reply)
+    won:submit("bob", "approve", reply)
+    expect(has(announced, "The winner is: @bob") and inspect(won, "print $game.winner") == "@bob",
+        "a player wins when their points go over the winning points")
+    won:submit("carol", "propose:\n    do nothing", reply)
+    expect(has(replies, "The game is over"), "nobody can propose once the game is over")
+end
+
 -- A rule that stops anyone from proposing can't be fixed by a proposal, but the game can be
 -- put back as it was before it
 do

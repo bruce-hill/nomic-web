@@ -6,6 +6,7 @@
 ### Set points exactly
 (set $player's points to $n) means:
     if ($n < 0): $n = 0
+    $old = ($player's points)
     $game.points.$player = $n
     announce "\$player now has \$n points"
-    check for winner
+    $player's points changed from $old to $n

@@ -5,3 +5,6 @@ $game.points = {}
     $game.points.$someone or (starting points)
 
 (starting points) means 10
+
+### Rules can say what to do after someone's points change:
+($player's points changed from $old to $new) is an event

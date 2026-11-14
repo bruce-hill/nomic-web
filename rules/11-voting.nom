@@ -22,8 +22,16 @@ when $person says (reject):
         fail "You have already voted!"
 
     $game.proposal.votes.$player = $vote
+    $player voted $vote
+
+### Rules can say what to do after someone votes:
+($player voted $vote) is an event
+
+after ($player voted $vote) do "announce the votes":
     $counts = (vote counts)
     announce "Votes: \($counts.approve) for, \($counts.reject) against"
+
+after ($player voted $vote) do "check the proposal":
     check the proposal
 
 (check that $person can vote) means:

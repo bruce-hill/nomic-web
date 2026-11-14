@@ -5,20 +5,29 @@
     for $p in $game.players:
         if ($p has won):
             $game.winner = $p
-            end the game
+            $p won the game
             return
+
+after ($player's points changed from $old to $new) do "check for winner":
+    check for winner
 
 ($player has won) means
     ($player's points) > (winning points)
 
 (winning points) means 100
 
-(end the game) means:
-    $text = ("
+### Rules can say what to do after someone wins:
+($player won the game) is an event
 
-        🎉 *GAME OVER!* 🎉
+after ($player won the game) do "announce the winner":
+    announce (game over message)
 
-        The winner is: \($game.winner) 🏆
-    ")
-    announce $text
-    show panel "Game Over" to $viewer {.text = $text}
+after ($player won the game) do "show the winner":
+    show panel "Game Over" to $viewer {.text = (game over message)}
+
+(game over message) means ("
+
+    🎉 *GAME OVER!* 🎉
+
+    The winner is: \($game.winner) 🏆
+")
