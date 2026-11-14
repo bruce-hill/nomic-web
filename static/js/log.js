@@ -45,6 +45,7 @@ function revertButton(seq) {
   button.title = "Put the game back as it was before this";
   button.addEventListener("click", () => {
     const reason = prompt("Put the game back as it was before this, for everyone? Why:");
+    // As it was before this entry is as it was after the one before it
     if (reason !== null) sendRevert(seq - 1, reason.trim() || undefined);
   });
   return button;

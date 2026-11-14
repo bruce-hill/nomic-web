@@ -30,5 +30,6 @@ function sendJSON(message) {
 // The server shows code as "input" when it runs it, but not table talk, which is announced.
 export const send = (text) => sendJSON({code: text});
 
-// Put the game back as it was after the entry with seq `to` (only admins can)
-export const sendRevert = (to, reason) => sendJSON({revert: to, reason});
+// Put the game back as it was after the entry with seq `after` (see Game:revert), which
+// only admins can do
+export const sendRevert = (after, reason) => sendJSON({revert: after, reason});
