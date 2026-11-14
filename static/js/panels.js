@@ -58,7 +58,7 @@ function panelPart(part) {
       const runs = isText(b.run), text = String(runs ? b.run : b.fill);
       const button = element("button", runs ? "run" : "fill", isText(b.label) ? String(b.label) : text);
       button.type = "button";
-      button.disabled = $("run").disabled;
+      button.disabled = $("send").disabled;
       button.title = text;
       button.addEventListener("click", () => runs ? run(text) : editAgain(text));
       div.append(button);

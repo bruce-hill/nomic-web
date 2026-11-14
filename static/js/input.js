@@ -6,6 +6,8 @@ import {replaceEmoji} from "./emoji.js";
 
 const log = $("log");
 let history = [], historyPos = 0, draft = "";
+// On a touchscreen there's no Shift+Enter, so Enter always starts a new line, and the Send button sends
+const touch = window.matchMedia("(pointer: coarse) and (not (any-pointer: fine))").matches;
 
 export function editAgain(text) {
   code.focus();
@@ -119,7 +121,7 @@ export function initInput() {
       // leaves parens open gets a new, further indented line, an indented line gets another
       // one like it, and a blank indented line is dedented. So pressing Enter on a blank line
       // sends it. Shift+Enter always starts a new line, and so does Enter in a ``` block of
-      // table talk that hasn't been closed yet.
+      // table talk that hasn't been closed yet. On a touchscreen, Enter is always a new line.
       e.preventDefault();
       const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
       let lineEnd = code.value.indexOf("\n", start);
@@ -127,7 +129,7 @@ export function initInput() {
       const before = code.value.slice(lineStart, start), line = code.value.slice(lineStart, lineEnd);
       const indent = line.match(/^ */)[0], opens = opensBlock(before) || leavesOpen(before);
       const inFence = code.value.slice(0, start).split("\n").filter((l) => /^\s*```/.test(l)).length % 2 === 1;
-      if (e.shiftKey || opens || inFence || (indent && line.trim())) {
+      if (e.shiftKey || touch || opens || inFence || (indent && line.trim())) {
         typeText("\n" + indent + (opens ? "    " : ""));
       } else if (indent) {
         deleteText(lineStart, lineEnd);

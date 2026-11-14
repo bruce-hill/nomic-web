@@ -24,6 +24,16 @@ textarea::selection { background: rgb(from var(--accent) r g b / .3); color: tra
 #private-hint.problem { color: var(--error); background: rgb(from var(--error) r g b / .08);
                         border-left-color: var(--error); }
 form#editor.private textarea { border: 1px dashed var(--whisper); }
+#send { display: flex; align-items: center; gap: 6px; }
+#send svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* On a phone, the textarea starts one line tall and grows, and sending is a small round button
+   in its bottom corner, like other chat apps */
 @media (max-width: 600px) {
-  form#editor { flex-direction: column; }
+  form#editor { position: relative; padding: 8px 10px 10px; }
+  textarea { min-height: 0; }
+  textarea, #code-hl { padding-right: 42px; }
+  #send { position: absolute; right: 14px; bottom: 14px; width: 29px; height: 29px; padding: 0;
+          border-radius: 50%; justify-content: center; }
+  #send svg { width: 16px; height: 16px; }
+  #send span { display: none; }
 }

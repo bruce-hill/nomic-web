@@ -22,7 +22,7 @@ let lastSeq = 0;
 function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
   $("status").textContent = text;
-  $("run").disabled = !online;
+  $("send").disabled = !online;
   document.querySelectorAll("#game button").forEach((b) => b.disabled = !online);
 }
 
