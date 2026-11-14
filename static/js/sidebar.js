@@ -15,9 +15,59 @@ export function showTab(name) {
   save("nomic-tab", name);
 }
 
+const narrow = () => window.innerWidth <= 900;
+
 export function showSidebar(shown) {
   $("sidebar").classList.toggle("hidden", !shown);
   $("toggle-sidebar").setAttribute("aria-expanded", shown);
+  // On a narrow screen it covers the log, so whether it's showing there isn't remembered
+  if (!narrow()) save("nomic-sidebar", shown ? "shown" : "hidden");
+}
+
+// The sidebar's width: what was chosen, and what it is after leaving the log some room
+const DEFAULT_WIDTH = 440, MIN_WIDTH = 280, MIN_LOG = 320;
+let chosen = Number(load("nomic-sidebar-width")) || DEFAULT_WIDTH, width;
+function fitWidth() {
+  const max = Math.max(MIN_WIDTH, $("panes").clientWidth - MIN_LOG);
+  width = Math.round(Math.min(max, Math.max(MIN_WIDTH, chosen)));
+  $("panes").style.setProperty("--sidebar-width", `${width}px`);
+  const resizer = $("sidebar-resizer");
+  resizer.setAttribute("aria-valuenow", width);
+  resizer.setAttribute("aria-valuemax", max);
+}
+function resize(to) {
+  chosen = to;
+  fitWidth();
+  save("nomic-sidebar-width", chosen = width);
+}
+
+function initResizer() {
+  const resizer = $("sidebar-resizer");
+  resizer.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    resizer.setPointerCapture(e.pointerId);
+    resizer.classList.add("dragging");
+    document.body.classList.add("resizing");
+    const right = $("panes").getBoundingClientRect().right;
+    const move = (e) => resize(right - e.clientX);
+    resizer.addEventListener("pointermove", move);
+    resizer.addEventListener("lostpointercapture", () => {
+      resizer.classList.remove("dragging");
+      document.body.classList.remove("resizing");
+      resizer.removeEventListener("pointermove", move);
+    }, {once: true});
+  });
+  resizer.addEventListener("dblclick", () => resize(DEFAULT_WIDTH));
+  resizer.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? 80 : 20;
+    const to = {ArrowLeft: width + step, ArrowRight: width - step, Home: Infinity, End: MIN_WIDTH}[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    resize(to);
+  });
+  fitWidth();
+  window.addEventListener("resize", fitWidth);
 }
 
 export function initSidebar() {
@@ -34,6 +84,7 @@ export function initSidebar() {
   const saved = load("nomic-tab");
   if (saved === "rules") showTab(saved);
 
-  if (window.innerWidth <= 900) showSidebar(false);
+  if (narrow() || load("nomic-sidebar") === "hidden") showSidebar(false);
+  initResizer();
   $("toggle-sidebar").addEventListener("click", () => showSidebar($("sidebar").classList.contains("hidden")));
 }
