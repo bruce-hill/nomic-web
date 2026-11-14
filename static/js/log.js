@@ -1,5 +1,5 @@
 import {$, element} from "./dom.js";
-import {myId, hueOf, mentionsMe, nameOf, nameNode, personNode} from "./people.js";
+import {myId, hueOf, mentionsMe, avatarNode, nameNode, personNode} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, withPeople} from "./format.js";
 import {editAgain} from "./input.js";
@@ -54,7 +54,7 @@ export function addMessage(msg) {
       gutter.append(timeElement(time));
     } else {
       row.classList.add("first");
-      gutter.append(element("div", "avatar", msg.from ? [...nameOf(msg.from)][0].toUpperCase() : "§"));
+      gutter.append(msg.from ? avatarNode(msg.from) : element("div", "avatar", "§"));
       const head = element("div", "head");
       head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
       if (msg.private) {

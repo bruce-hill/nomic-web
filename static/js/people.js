@@ -1,6 +1,6 @@
 // Your ID and username, once the server has welcomed you
 export let myId = null, myName = null;
-// The profile, like {username}, of everyone who has come to the game, by their ID
+// The profile, like {username, name, image}, of everyone who has come to the game, by their ID
 let profiles = {};
 // Everyone's usernames, which show as @name tags, and Tab completes after "@"
 export let knownNames = new Set();
@@ -17,10 +17,29 @@ export function setPeople(newProfiles) {
   profiles = newProfiles && !Array.isArray(newProfiles) ? newProfiles : {};
   knownNames = new Set(Object.keys(profiles).map(nameOf));
   document.querySelectorAll(".person").forEach((el) => el.dataset.name = nameOf(el.dataset.id));
-  document.querySelectorAll(".person-name").forEach((el) => el.textContent = nameOf(el.dataset.id));
+  document.querySelectorAll(".person-name").forEach((el) => el.textContent = fullNameOf(el.dataset.id));
 }
 
 export const nameOf = (id) => (profiles[id] && profiles[id].username) || id;
+// The name that shows for a person, which is their full name if they have one
+export const fullNameOf = (id) => (profiles[id] && profiles[id].name) || nameOf(id);
+
+// The page about a person, which people who logged in with the Recurse Center have
+export function profileUrl(id) {
+  const m = /^rc:(\d+)$/.exec(id);
+  return m && `https://www.recurse.com/directory/${m[1]}`;
+}
+
+// A link to a person's page if they have one, or a span
+function linkTo(id) {
+  const url = profileUrl(id);
+  if (!url) return document.createElement("span");
+  const a = document.createElement("a");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener";
+  return a;
+}
 
 export const mentionsMe = (text) => !!myId && (text.includes(`𓊆${myId}𓊇`)
   || new RegExp(`(?:^|[^A-Za-z0-9_-])@${myName}(?![A-Za-z0-9_-])`).test(text));
@@ -40,13 +59,29 @@ export function personNode(id, raw) {
   return span.firstChild;
 }
 
-// A person's name, which changes if they change it
+// A person's name, which changes if they change it, and links to their page
 export function nameNode(id, className) {
-  const span = document.createElement("span");
-  span.className = className + " person-name";
-  span.dataset.id = id;
-  span.textContent = nameOf(id);
-  return span;
+  const node = linkTo(id);
+  node.className = className + " person-name";
+  node.dataset.id = id;
+  node.textContent = fullNameOf(id);
+  return node;
+}
+
+// A person's picture, or the first letter of their name if they don't have one, which
+// links to their page
+export function avatarNode(id) {
+  const node = linkTo(id), image = profiles[id] && profiles[id].image;
+  node.className = "avatar";
+  if (typeof image === "string" && image.startsWith("https://")) {
+    const img = document.createElement("img");
+    img.src = image;
+    img.alt = "";
+    node.append(img);
+  } else {
+    node.textContent = [...fullNameOf(id)][0].toUpperCase();
+  }
+  return node;
 }
 
 // Each person's name and avatar have their own color

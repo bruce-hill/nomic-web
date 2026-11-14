@@ -10,6 +10,8 @@
 .body { flex: 1; min-width: 0; }
 .avatar { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center;
           font-size: 16px; font-weight: 700; color: #11131a; background: hsl(var(--hue) 55% 70%); }
+.avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+a.avatar:hover { text-decoration: none; }
 .row.game .avatar { border-radius: 50%; color: var(--announce); background: var(--panel);
                     border: 1px solid rgba(224,175,104,.45); font-family: Georgia, serif; }
 .head { display: flex; align-items: baseline; gap: 8px; line-height: 1.3; }

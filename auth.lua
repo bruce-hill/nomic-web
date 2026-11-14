@@ -116,11 +116,14 @@ local function fetch_json(uri, form, token)
     return value
 end
 
--- The game's username for someone, which has to fit in an @name
+-- The game's username for someone, which is their full name, like "AliceAardvark",
+-- without what can't be in an @name, like spaces
 local function username(profile)
-    local name = string.gsub(tostring(profile.first_name or profile.name or ""), "[^%w_-]", "")
+    local full = type(profile.name) == "string" and profile.name
+        or table.concat({tostring(profile.first_name or ""), tostring(profile.last_name or "")}, " ")
+    local name = string.gsub(full, "[^%w_-]", "")
     if name == "" then name = "rc" .. tostring(profile.id) end
-    return string.sub(name, 1, 20)
+    return string.sub(name, 1, 40)
 end
 
 local function login(stream)
@@ -158,7 +161,9 @@ local function callback(stream, request, query)
 
     local profile = {username=username(me)}
     if type(me.name) == "string" then profile.name = me.name end
-    if type(me.image_path) == "string" then profile.image = me.image_path end
+    if type(me.image_path) == "string" and string.match(me.image_path, "^https://") then
+        profile.image = me.image_path
+    end
     local id = "rc:" .. tostring(me.id)
     local max_age = config.session_days * 24 * 60 * 60
     log(id, profile.username, "logged in")

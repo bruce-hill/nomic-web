@@ -17,6 +17,7 @@ header h1 { font-size: 15px; margin: 0; font-weight: 600; }
 #status.offline::before { content: "● "; color: var(--error); }
 #users { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
 #users b { color: var(--text); font-weight: 500; }
+#users a { color: inherit; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
 main { flex: 1; display: flex; min-height: 0; }
