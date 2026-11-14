@@ -3,6 +3,10 @@
 -- code, and the rules of the game (which are also Nomsu code) decide what it does.
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--history state/history.lua]
+--                        [--listen-fd N]
+--
+-- With --listen-fd, the server accepts connections on an already-listening socket
+-- that it inherited as file descriptor N, instead of opening its own (see sandbox.sh).
 --
 -- Everything that happens in the game is appended to the history file and replayed
 -- on startup. Delete it to start a fresh game.
@@ -14,6 +18,7 @@ local http_headers = require("http.headers")
 local http_util = require("http.util")
 local websocket = require("http.websocket")
 local condition = require("cqueues.condition")
+local cqueues_socket = require("cqueues.socket")
 local json = require("json")
 local Game = require("nomic")
 local History = require("history")
@@ -34,8 +39,9 @@ do
         if flag == "--host" then config.host = value
         elseif flag == "--port" then config.port = assert(tonumber(value), "--port needs a number")
         elseif flag == "--history" then config.history_file = value
+        elseif flag == "--listen-fd" then config.listen_fd = assert(tonumber(value), "--listen-fd needs a number")
         else
-            io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--history FILE]\n")
+            io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--history FILE] [--listen-fd N]\n")
             os.exit(1)
         end
         i = i + 2
@@ -253,15 +259,24 @@ game = Game.new({
 })
 if #entries > 0 then log("replayed", #entries, "events from", config.history_file) end
 
-local server = http_server.listen({
-    host=config.host,
-    port=config.port,
+local server_options = {
     tls=false,
     version=1.1,
-    reuseaddr=true,
     onstream=on_stream,
     onerror=function(_, _, op, err) log("http error:", tostring(op), tostring(err)) end,
-})
+}
+local server
+if config.listen_fd then
+    server_options.socket = assert(cqueues_socket.fdopen(config.listen_fd))
+    server = http_server.new(server_options)
+else
+    server_options.host, server_options.port, server_options.reuseaddr = config.host, config.port, true
+    server = http_server.listen(server_options)
+end
 assert(server:listen())
-log("listening on http://" .. config.host .. ":" .. config.port .. "/")
+if config.listen_fd then
+    log("listening on inherited socket", config.listen_fd)
+else
+    log("listening on http://" .. config.host .. ":" .. config.port .. "/")
+end
 assert(server:loop())

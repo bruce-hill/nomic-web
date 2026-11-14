@@ -15,8 +15,9 @@ TESTS := $(wildcard tests/test_*.lua)
 
 .PHONY: run check test clean
 
+# Run the server in a bubblewrap sandbox (see sandbox.sh)
 run:
-	$(LUA) server.lua --host $(HOST) --port $(PORT)
+	./sandbox.sh $(HOST) $(PORT)
 
 # Compile every file to bytecode (and discard it) to catch syntax errors
 check:
