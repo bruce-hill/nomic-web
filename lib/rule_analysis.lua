@@ -89,9 +89,11 @@ function analysis.each_action(sandbox, visit)
                 or sandbox.action_rules[fn] then
             return
         end
-        -- A player's action is described by the function it stands for in the game
+        -- A player's action is described by the function it stands for in the game, and
+        -- in the game, (when $person says ...) defined it, which says which arguments are code
         local origin = sandbox.origins[fn]
-        visit(stub, fn, action_pattern(stub, origin or fn, skip, origin and sandbox.quoted[stub]), origin)
+        local is_player_action = origin or sandbox.player_actions[stub] == fn
+        visit(stub, fn, action_pattern(stub, origin or fn, skip, is_player_action and sandbox.quoted[stub]), origin)
     end
     for name, fn in pairs(env.RUNTIME_ENV) do
         if type(name) == "string" then add(Text.from_lua_id(name), fn, 0) end

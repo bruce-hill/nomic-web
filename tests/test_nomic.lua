@@ -480,6 +480,8 @@ test("listing actions", function()
     expect(rule_action("announce $message") and rule_action("announce $message").rule == 3
         and rule_action("$action means $body") and rule_action("when $person says $pattern $body").game,
         "the actions that rules can use are listed")
+    expect(rule_action("propose: $code") and not rule_action("propose $code"),
+        "the players' actions that take code are listed with a colon for rules too")
     expect(action("$list joined with $glue") and not action("$list joined with $glue").game,
         "Nomsu's actions are listed")
     expect(rule_action("pairs $t") and not rule_action("pairs $t").game,

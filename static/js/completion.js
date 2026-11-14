@@ -45,7 +45,9 @@ function actionBeforeCursor() {
 }
 
 // What to type to finish an action's words up to its next argument, if what's been typed
-// (from actionBeforeCursor) fits it, or null if it doesn't fit
+// (from actionBeforeCursor) fits it, or null if it doesn't fit. It ends with a space only
+// if more of the action's words come after that argument, so "propose" is finished as
+// "propose:", and "say" as "say".
 function completion(words, tokens, partial) {
   if (tokens.length > words.length) return null;
   for (let i = 0; i < tokens.length; i++) {
@@ -56,7 +58,8 @@ function completion(words, tokens, partial) {
   const rest = [];
   while (i < words.length && words[i] !== null) rest.push(words[i++]);
   if (rest.length) text += (partial ? " " : "") + rest.join(" ");
-  if (i < words.length && (rest.length || partial)) text += " ";
+  const moreWords = words.slice(i).some((word) => word !== null);
+  if (moreWords && (rest.length || partial)) text += " ";
   else if (i === words.length && !partial && !rest.length) return null;
   return text;
 }
@@ -151,16 +154,16 @@ export function complete(step = 1) {
 // The @name being typed before the cursor, outside of text and comments, as {start, fits}:
 // start is where the name starts, after the "@", and fits are the people whose usernames
 // start with what's typed (ignoring case), like the actions that fit, where text is the
-// whole name and a space. Returns null if no name is being typed, or none fits.
+// whole name. Returns null if no name is being typed, or none fits.
 function mentionBeforeCursor() {
   const start = code.selectionStart;
   if (start !== code.selectionEnd || !actionBeforeCursor()) return null;
   const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
   const m = line.match(/(?:^|[\s(){}[\];:,])@([A-Za-z0-9_-]*)$/);
   if (!m) return null;
-  const typed = m[1].toLowerCase(), space = code.value[start] === " " ? "" : " ";
+  const typed = m[1].toLowerCase();
   const fits = [...knownNames.keys()].filter((name) => name.toLowerCase().startsWith(typed))
-    .map((name) => ({action: {pattern: "@" + name, game: true}, text: name + space}));
+    .map((name) => ({action: {pattern: "@" + name, game: true}, text: name}));
   return fits.length ? {start: start - m[1].length, fits} : null;
 }
 
