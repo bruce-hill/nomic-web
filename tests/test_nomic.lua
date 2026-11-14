@@ -31,10 +31,15 @@ local function reply(text, kind)
     if kind == "input" then inputs[#inputs + 1] = text
     else replies[#replies + 1] = kind .. ": " .. rendered(text) end
 end
+-- The game handles a request, as if someone's code sent it, and replies with the problem
+local function handle(g, person, request)
+    local ok, problem = g:answer(person, request)
+    if not ok then reply(problem, "error") end
+end
 -- Someone comes to a game, with their ID as their username, and joins it
 local function join(g, name)
     g:set_profile(name, {username=name})
-    g:handle(name, {type="join the game", args={}}, reply)
+    handle(g, name, {type="join the game", args={}})
 end
 -- A new game that these people have joined
 local function game_with(names)
@@ -142,7 +147,7 @@ test("messages", function()
     expect(#told == 1 and told[1] == "dave: hello\nthere",
         "messages in a row from the game are joined into one, without saying who they're from")
     told = {}
-    game:handle("bob", {type="dance", args={}}, reply)
+    handle(game, "bob", {type="dance", args={}})
     expect(has(told, 'bob: Nothing handles "dance" requests.') and #told == 1, "messages can go to one player")
     enact(game, "bob", [[
     when $player says (whisper $message to $other):
@@ -161,7 +166,7 @@ test("messages", function()
     expect(has(replies, "error: The game had an error: Messages can only be sent to a person, not number."),
         "recipients must be people")
     announced = {}
-    game:handle("bob", {type="dance", args={}}, reply)
+    handle(game, "bob", {type="dance", args={}})
     expect(has(announced, 'Nothing handles "dance" requests.'), "unknown requests are reported")
 end)
 
@@ -314,7 +319,7 @@ test("defining what players can say", function()
 
     enact(game, "bob", [[
     set the handler for "shrug" to ({$player, $how} -> (announce "\$player shrugs \$how."))]])
-    game:handle("carol", {type="shrug", args={"sadly"}}, reply)
+    handle(game, "carol", {type="shrug", args={"sadly"}})
     expect(has(announced, "carol shrugs sadly."), "handlers can be registered directly")
 end)
 
@@ -549,7 +554,7 @@ test("printing and saying", function()
         talking:submit("alice", code, reply)
         expect(has(replies, only_players), "people who haven't joined can't (" .. code .. ")")
     end
-    talking:handle("alice", {type="join the game", args={}}, reply)
+    handle(talking, "alice", {type="join the game", args={}})
     announced, replies = {}, {}
     talking:submit("alice", 'print "just for me"', reply)
     expect(has(replies, "result: just for me"), "print shows the text to the player")
@@ -662,7 +667,7 @@ propose:
         $EVENTS += 1]], reply)
     saved = {}
     for _, request in ipairs({5, true, "text"}) do
-        local ok, err = pcall(odd.handle, odd, "alice", request, reply)
+        local ok, err = pcall(handle, odd, "alice", request)
         expect(ok, "handling " .. tostring(request) .. " doesn't fail (got " .. tostring(err) .. ")")
     end
     expect(#saved == 3, "requests that aren't tables are saved")

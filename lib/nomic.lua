@@ -233,15 +233,6 @@ function Game:answer(person, request)
     end)
 end
 
--- The game handles a request, like Game:answer, and reports problems with
--- reply(text, "error"). Returns whether some code that the rules tried enacting couldn't
--- be compiled.
-function Game:handle(person, request, reply)
-    local ok, problem, uncompiled = self:answer(person, request)
-    if not ok then reply(problem, "error") end
-    return uncompiled
-end
-
 -- Tell each person whose panels changed what they see now. Each panel was serialized
 -- when it was worked out, so the whole view can be too.
 function Game:show_panels()
@@ -355,7 +346,9 @@ function Game:submit(person, code, reply)
             local id = self.sandbox:id_named(name)
             return id and mention(id)
         end)
-        return self:handle(person, {type=CHAT, args={n=1, text}}, reply)
+        local ok, problem, uncompiled = self:answer(person, {type=CHAT, args={n=1, text}})
+        if not ok then reply(problem, "error") end
+        return uncompiled
     end
     reply(code, "input")
     local buf = Buffer.new()

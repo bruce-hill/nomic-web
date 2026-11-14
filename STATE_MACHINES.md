@@ -28,7 +28,7 @@ These are what the machines below exist to keep true.
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
-One pass of this machine for each request: from `Game:handle` (table talk, which replies
+One pass of this machine for each request: from `Game:submit` for table talk (which replies
 with the problem), and for each request that a submission sends (up to
 `MAX_REQUESTS`), while the player's code waits for the answer. It runs outside the
 player's limits (`Limits.run_unlimited`), so the game's sandbox gets its own, and how much
