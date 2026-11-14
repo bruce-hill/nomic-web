@@ -168,11 +168,13 @@ local content_types = {
     css="text/css; charset=utf-8",
     js="text/javascript; charset=utf-8",
     svg="image/svg+xml",
+    txt="text/plain; charset=utf-8",
 }
 
 -- The page and the files it loads, which are in static/
 local function serve_static(stream, path)
     if path == "/" then path = "/index.html" end
+    if path == "/.well-known/security.txt" then path = "/security.txt" end
     -- Only plain names, so that ".." can't reach outside of static/
     local ext = string.match(path, "^/[%w_-]+[%w_/-]*%.(%w+)$")
     if not ext or not content_types[ext] then

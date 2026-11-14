@@ -1,0 +1,2 @@
+# This site has no ads, so no one is authorized to sell them
+placeholder.example.com, placeholder, DIRECT, placeholder

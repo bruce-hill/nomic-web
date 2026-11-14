@@ -1,0 +1,3 @@
+# The game is only for logged-in players, so there's nothing here to index
+User-agent: *
+Disallow: /
