@@ -35,7 +35,7 @@ const BARE_LINK = /https?:\/\/[^\s<>"`]+/y;
 const EMPHASIS = {"*": "strong", "/": "em", "_": "u"};
 // What can come before a marker that starts *bold* (or the others), and after one that ends
 // it, other than the start or end of the text or another kind of marker
-const BEFORE_EMPHASIS = /[\s(\[{"']/, AFTER_EMPHASIS = /[\s.,;:!?)\]}"'-]/;
+const BEFORE_EMPHASIS = /[\s([{"']/, AFTER_EMPHASIS = /[\s.,;:!?)\]}"'-]/;
 const MAX_EMPHASIS = 1000; // characters, so that long lines of markers don't take long
 // How many more characters emphasisAt can look through for where *bold* (or the others)
 // ends, while formatting one text. Each marker can look up to MAX_EMPHASIS ahead, so text

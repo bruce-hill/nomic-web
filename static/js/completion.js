@@ -9,7 +9,7 @@ import {emojiBeforeCursor} from "./emoji.js";
 // table, or list is open there, as {tokens, partial}: tokens is its words, with null for
 // each argument, and partial is whether the last word is still being typed. Returns null
 // if the cursor is in text or a comment.
-const TYPED_WORD = /[^\s"(){}\[\];:,$.]+/y, TYPED_TEXT = /"(?:[^"\\]|\\.)*"/y;
+const TYPED_WORD = /[^\s"(){}[\];:,$.]+/y, TYPED_TEXT = /"(?:[^"\\]|\\.)*"/y;
 function actionBeforeCursor() {
   const start = code.selectionStart;
   const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
@@ -156,7 +156,7 @@ function mentionBeforeCursor() {
   const start = code.selectionStart;
   if (start !== code.selectionEnd || !actionBeforeCursor()) return null;
   const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
-  const m = line.match(/(?:^|[\s(){}\[\];:,])@([A-Za-z0-9_-]*)$/);
+  const m = line.match(/(?:^|[\s(){}[\];:,])@([A-Za-z0-9_-]*)$/);
   if (!m) return null;
   const typed = m[1].toLowerCase(), space = code.value[start] === " " ? "" : " ";
   const fits = [...knownNames.keys()].filter((name) => name.toLowerCase().startsWith(typed))

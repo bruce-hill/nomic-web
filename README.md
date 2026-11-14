@@ -13,7 +13,8 @@ in the early/experimental stage of development.
   yourself, then `http` with `--deps-mode=none`: it lists `bit32`, which doesn't
   exist for 5.5 and which it doesn't use there.
 - To check the code (`make check`, which `make test` runs): luacheck, installed with
-  `luarocks --lua-version=5.4 install --local luacheck`, since it doesn't run on Lua 5.5
+  `luarocks --lua-version=5.4 install --local luacheck`, since it doesn't run on Lua 5.5,
+  and ESLint, installed with `npm install`
 - To run in the sandbox: `bwrap` (bubblewrap) and `systemd-socket-activate`
 - To serve it publicly: `cloudflared`, with a Cloudflare Tunnel
 

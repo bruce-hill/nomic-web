@@ -6,7 +6,7 @@ import {knownNames, PERSON_TEXT, PERSON_CODE, personHTML} from "./people.js";
 // enough to know when text interpolations and multi-line texts end.
 export const NOMSU_WORD_CHAR = "[A-Za-z0-9_\\u0080-\\u21FF\\u2300-\\u29FF\\u2B00-\\uFFFF]";
 export const NOMSU_WORD = new RegExp(NOMSU_WORD_CHAR + "+", "y");
-export const NOMSU_OP = /[#'`~@^&*+=<>?\/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
+export const NOMSU_OP = /[#'`~@^&*+=<>?/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
 export const NOMSU_NUM = /-?(?:0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?)/y;
 export const NOMSU_ESCAPE = /\\(?:["\\abtnvfr]|[xX][0-9a-fA-F]{2}|[0-9]{1,3})/y;
 // "@" and a person's whole username (see identify in server.lua), like "@alice"
@@ -72,8 +72,8 @@ export function highlightNomsu(src, mentions, links) {
       if (c === '"') { take("text", 1); stack.pop(); }
       else if (c === "\n") stack.pop(); // Missing its closing quote
       else if ((n = match(NOMSU_ESCAPE))) take("esc", n);
-      else if (c === "\\" && interpolation()) {}
-      else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) {}
+      else if (c === "\\" && interpolation()) { /* it took the interpolation */ }
+      else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) { /* it took the person */ }
       else textRun(/["\\\n]|𓊆|$/);
     } else if (top.mode === "block text") {
       if (c === "\n") { take(null, 1); continue; }
@@ -89,8 +89,8 @@ export function highlightNomsu(src, mentions, links) {
         continue;
       }
       if (src.startsWith("\\\\", i)) take("esc", 2);
-      else if (c === "\\" && interpolation()) {}
-      else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) {}
+      else if (c === "\\" && interpolation()) { /* it took the interpolation */ }
+      else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) { /* it took the person */ }
       else textRun(/[\\\n]|𓊆|$/);
     } else {
       let n;
@@ -120,11 +120,11 @@ export function highlightNomsu(src, mentions, links) {
         take("punct", 1);
         if ((n = match(NOMSU_WORD) || match(NOMSU_OP)) && !/[0-9]/.test(src[i])) take("key", n);
       }
-      else if (c === "(" && person(PERSON_CODE)) {}
+      else if (c === "(" && person(PERSON_CODE)) { /* it took the person */ }
       else if (c === "(" || c === "{") { take("punct", 1); stack.push({mode: "code", close: c === "(" ? ")" : "}"}); }
       else if ((c === ")" || c === "}") && top.close === c) { take(top.cls || "punct", 1); stack.pop(); }
       else if (":,)}".includes(c)) take("punct", 1);
-      else if (c === "@" && (i === 0 || /[\s(){}\[\];:,]/.test(src[i - 1]))
+      else if (c === "@" && (i === 0 || /[\s(){}[\];:,]/.test(src[i - 1]))
                && (MENTION.lastIndex = i, n = MENTION.exec(src)) && knownNames.has(n[1])) {
         if (mentions) mentions.push([i, i + n[0].length]);
         take("mention", n[0].length);

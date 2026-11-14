@@ -1,6 +1,7 @@
 LUA ?= lua
 LUAC ?= luac
 LUACHECK ?= luacheck
+ESLINT ?= node_modules/.bin/eslint
 HOST ?= 127.0.0.1
 PORT ?= 8080
 AUTH_PORT ?= 8081
@@ -43,12 +44,15 @@ live:
 	./sandbox.sh $(HOST) $(PORT) $(ADMIN_FLAGS)
 
 # Compile every file to bytecode (and discard it) to catch syntax errors, then lint them
-# with luacheck (see .luacheckrc). Install it for Lua 5.4, since it doesn't run on 5.5:
+# with luacheck (see .luacheckrc), and the page's scripts with ESLint (see eslint.config.js).
+# Install luacheck for Lua 5.4, since it doesn't run on 5.5:
 # luarocks --lua-version=5.4 install --local luacheck
+# and ESLint with: npm install
 check:
 	@for f in $(LUA_SOURCES); do $(LUAC) -p "$$f" || exit 1; done
 	@echo "syntax: ok"
 	@out=$$($(LUACHECK) -q --no-color $(LUA_SOURCES)) || { echo "$$out"; exit 1; }
+	@$(ESLINT) static/js eslint.config.js
 	@echo "lint: ok"
 
 test: check
