@@ -136,7 +136,7 @@ at the end (a write that was cut short).
 | playing | `{revert, reason}` from an admin | `Game:revert` (protected), or an `error` reply: playing |
 | playing | `{ping=true}`, or anything else | ignored: playing |
 | playing | nothing for `idle_timeout` seconds (the page sends `{ping=true}` every 25 seconds) | logs that they went quiet: **leaving** |
-| playing | a message that's too long (stopped as soon as it is, by `limit_messages`), the client closes, or the socket fails (S2 shuts it down) | **leaving**: out of `by_id` and `user_order`, `conn.closed`, wakes the writer, closes the WebSocket (this yields) |
+| playing | a message that's too long (stopped by `limit_messages` at the first frame that makes it too long, or after it's read, if a frame with a 16-bit length did), the client closes, or the socket fails (S2 shuts it down) | **leaving**: out of `by_id` and `user_order`, `conn.closed`, wakes the writer, closes the WebSocket (this yields) |
 | leaving | | **closed**: sends `users` to everyone |
 
 The name is free again once **leaving** starts, so the same player can reconnect while

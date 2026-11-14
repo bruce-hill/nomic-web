@@ -181,10 +181,15 @@ end
 -- lua-http reads the whole of a WebSocket message, however long it is, before returning
 -- it, so one client could make the server run out of memory. This wraps a WebSocket's socket
 -- so that reading a frame that would make the message longer than `max_message` fails
--- instead, which ends the connection. (lua-http reads each frame, with its mask, with one
--- fill(), and keeps the frames of the message so far in databuffer.)
+-- instead, which ends the connection. lua-http keeps the frames of the message so far in
+-- databuffer, and fills each frame's payload and its 4-byte mask with one fill(), so the
+-- limit allows for the mask. But for frames of 126 to 65535 bytes, which have a 16-bit
+-- length, it only fills the mask, so those can take a message up to 64KB past the limit
+-- before the next frame is stopped, and play checks the length of what it reads too.
 local function limit_messages(ws)
     local socket = ws.socket
+    -- lua-http calls the socket's methods on what it thinks is the socket, like
+    -- ws.socket:fill(...), so each one calls the real socket's method on the real socket
     local limited = setmetatable({}, {__index=function(_, key)
         local value = socket[key]
         if type(value) ~= "function" then return value end
@@ -245,7 +250,11 @@ local function play(server, ws, id, profile)
         end
         -- What was sent before it was replaced, but is read after, isn't done
         if conn.replaced then break end
-        if #text > config.max_message then break end
+        -- What limit_messages can let through
+        if #text > config.max_message then
+            log(id, "sent too long a message")
+            break
+        end
         local message = json.decode(text)
         if type(message) == "table" and type(message.code) == "string" then
             local function reply(reply_text, kind) send(id, reply_text, kind) end
