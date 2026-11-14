@@ -582,6 +582,7 @@ function Sandbox.new()
         modules={kernel=kernel},
         limits=REPLAYED_LIMITS,
     }
+    -- Random numbers that rules use have to come out the same in every replay (I1)
     assert(self.nomsu:run("seed random with 1"))
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
