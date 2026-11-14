@@ -163,6 +163,29 @@ local function serve_static(stream, path)
     return respond(stream, "200", content_type, body)
 end
 
+-- lua-http reads the whole of a WebSocket message, however long it is, before returning
+-- it, so one client could make the server run out of memory. This wraps a WebSocket's socket
+-- so that reading a frame that would make the message longer than `max_message` fails
+-- instead, which ends the connection. (lua-http reads each frame, with its mask, with one
+-- fill(), and keeps the frames of the message so far in databuffer.)
+local function limit_messages(ws)
+    local socket = ws.socket
+    local limited = setmetatable({}, {__index=function(_, key)
+        local value = socket[key]
+        if type(value) ~= "function" then return value end
+        return function(_, ...) return value(socket, ...) end
+    end})
+    function limited.fill(_, size, timeout)
+        local message = 0
+        for _, part in ipairs(ws.databuffer or {}) do message = message + #part end
+        if message + size > config.max_message + 4 then
+            return nil, "message too long", cqueues_errno.EMSGSIZE
+        end
+        return socket:fill(size, timeout)
+    end
+    ws.socket = limited
+end
+
 local function play(server, ws, id, profile)
     local conn = {ws=ws, id=id, out={}, wake=condition.new()}
     by_id[id] = conn
@@ -191,7 +214,8 @@ local function play(server, ws, id, profile)
     while true do
         local text, _, errno = ws:receive(config.idle_timeout)
         if not text then
-            if errno == cqueues_errno.ETIMEDOUT then log(id, "went quiet") end
+            if errno == cqueues_errno.ETIMEDOUT then log(id, "went quiet")
+            elseif errno == cqueues_errno.EMSGSIZE then log(id, "sent too long a message") end
             break
         end
         if #text > config.max_message then break end
@@ -248,6 +272,7 @@ local function on_stream(server, stream)
     local ws = websocket.new_from_stream(stream, request)
     if not ws then return respond(stream, "400", "text/plain", "Expected a WebSocket upgrade\n") end
     assert(ws:accept())
+    limit_messages(ws)
 
     local id, profile = access.identify(request:get("cookie"), query,
         config.session_key, config.guests)
