@@ -316,8 +316,6 @@ expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actio
 expect(action("join the game").rule == 1 and action("say $message").rule == 3,
     "the starting rules' actions say which rule defines them")
 expect(action("propose: $code") and action("propose: $code").rule == 6, "actions that take code are listed with a colon")
-expect(action("player named $name").asks and not action("say $message").asks
-    and not action("join the game").asks, "questions are marked in the list of actions")
 expect(not action("when $person says $pattern $body") and not action("announce $message")
     and not action("send $request"), "the game's other actions aren't listed")
 expect(not action("$action means $body") and not action("$actions all mean $body"),
@@ -329,8 +327,7 @@ local function rule_action(pattern)
     end
 end
 expect(rule_action("announce $message") and rule_action("announce $message").rule == 3
-    and rule_action("$action means $body") and rule_action("when $person says $pattern $body").game
-    and rule_action("when $person asks for $pattern $body").game,
+    and rule_action("$action means $body") and rule_action("when $person says $pattern $body").game,
     "the actions that rules can use are listed")
 expect(action("$list joined with $glue") and not action("$list joined with $glue").game,
     "Nomsu's actions are listed")
@@ -387,10 +384,10 @@ join(answering, "alice")
 answering:submit("alice", [[
 propose:
     $scores = {.alice = 7}
-    when $player asks for (my score): return ($scores.($player.username) or 0)
-    when $player asks for (the scores): return $scores
-    when $player asks for (cheat): return (-> 1)
-    when $player asks for (me): return {.me = $player}
+    when $player says (my score): return ($scores.($player.username) or 0)
+    when $player says (the scores): return $scores
+    when $player says (cheat): return (-> 1)
+    when $player says (me): return {.me = $player}
     when $player says (oops): fail "oops"
     when $player says (bump):
         $scores.($player.username) += 1
@@ -422,7 +419,7 @@ expect(has(replies, "error: The game had an error: A sandbox value can only be p
 replies = {}
 answering:submit("alice", [[
 propose:
-    when $player asks for (everything):
+    when $player says (everything):
         $text = "x"
         repeat 17 times: $text = "\$text\$text"
         return $text]], reply)
@@ -438,7 +435,7 @@ expect(has(replies, "result: caught: ") and has(replies, "The game had an error:
 -- Handling a request is the game's work, which doesn't count against the player's limits
 answering:submit("alice", [[
 propose:
-    when $player asks for (work):
+    when $player says (work):
         repeat 20000 times: do nothing
         return "done"]], reply)
 replies = {}

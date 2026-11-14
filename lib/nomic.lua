@@ -29,13 +29,11 @@
 --                          problem with it (or nil if there isn't one), which can
 --                          be that it calls an action that nothing defines.
 --   when $person says (...action...): ...
---   when $person asks for (...action...): ...
 --                          Define (...action...), which sends a request to the
 --                          game and returns what the body returns for it, pass
 --                          what to do about that request to (set the handler
 --                          for $type to $handler), and let people use
---                          (...action...). Actions defined with (asks for) are
---                          questions, which the list of actions marks as such.
+--                          (...action...).
 --                          An argument that's a block, like (when $person says (propose: $code): ...), is
 --                          code: people give it a block (or other code), and $code is
 --                          its text.
@@ -192,10 +190,7 @@ local kernel = player_kernel .. [[
         end
         return lua
     ")
-{
-    when $person says $pattern $body,
-    when $person asks for $pattern $body,
-} all compile to:
+(when $person says $pattern $body) compiles to:
     lua> ("
         local stub = \$pattern:get_stub()
         local args, names, quoted = \$pattern:get_args(), {}, {}
@@ -209,12 +204,11 @@ local kernel = player_kernel .. [[
         end
         local \$params = {\$person, unpack(args)}
         local names_text = table.concat(names, ", ")
-        local asks = \(this tree):get_stub() == "when 1 asks for"
         return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
             stub:as_lua(), ", args={n=", tostring(#names), ", ", names_text, "}}) end;\\n",
             "set_the_handler_for_1_to(", stub:as_lua(), ", ",
             \(\(\$params -> \$body) as lua), ");\\n",
-            "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ", ", tostring(asks), ", {",
+            "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ", {",
             table.concat(quoted, ", "), "});")
     ")
 ]]
@@ -446,7 +440,6 @@ function Sandbox.new()
     -- rule_numbers: which rule some code that was run is, by its text
     -- player_actions: the actions that players can use, by stub, as the functions that
     --                 (when $player says ...) defined here
-    -- questions: which of those (when $player asks for ...) defined, by stub
     -- quoted: which arguments of those are code, like (propose: $code), as a list of
     --         booleans, by stub
     -- panels: what (show panel ...) defined, as a list of {name, fn}, in the order they
@@ -457,7 +450,7 @@ function Sandbox.new()
     -- events: what ($event is an event) declared, by stub, as the list of what to do after
     --         it, as {name, fn}, in the order they were first added
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
-        questions={}, quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
+        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
         events={}, people=new_people()}, Sandbox)
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
@@ -489,12 +482,11 @@ function Sandbox.new()
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
-            PLAYER_ACTION=function(stub, fn, asks, quoted)
+            PLAYER_ACTION=function(stub, fn, quoted)
                 if type(stub) ~= "string" or type(fn) ~= "function" or type(quoted) ~= "table" then
                     error("A player's action needs a stub, a function, and which arguments are code.", 0)
                 end
                 self.player_actions[stub] = fn
-                self.questions[stub] = asks or nil
                 self.quoted[stub] = quoted
             end,
             PANEL=function(name, fn)
@@ -593,8 +585,7 @@ end
 -- function in the game's sandbox that it stands for, and action_rules are the compile
 -- rules for those actions.
 function Sandbox.for_player(game)
-    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, questions=game.questions,
-        quoted=game.quoted, action_rules={}, origins={}, game=game, effects=SILENT, people=game.people}, Sandbox)
+    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={}, origins={}, game=game, effects=SILENT, people=game.people}, Sandbox)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={PERSON=function(id) return self:person(id) end},
@@ -744,18 +735,16 @@ function Sandbox:each_action(visit)
 end
 
 -- The actions that can be used in this sandbox, sorted, as {pattern=text, game=boolean,
--- rule=number, asks=boolean}, where pattern is how the action is used, like "greet $who
--- nicely", game is whether the kernel or the rules define it (otherwise it's part of
--- Nomsu), rule is the number of the rule that defines it, if one does, and asks is
--- whether it's a question that (when $player asks for ...) defined.
+-- rule=number}, where pattern is how the action is used, like "greet $who nicely", game
+-- is whether the kernel or the rules define it (otherwise it's part of Nomsu), and rule
+-- is the number of the rule that defines it, if one does.
 function Sandbox:actions()
     local found, seen = {}, {}
     self:each_action(function(stub, fn, pattern, origin)
         if seen[pattern] then return end
         seen[pattern] = true
         local rule = origin and self.game:rule_of(origin) or self:rule_of(fn)
-        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_the_games(fn), rule=rule,
-            asks=self.questions[stub]}
+        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_the_games(fn), rule=rule}
     end)
     table.sort(found, function(a, b) return a.pattern < b.pattern end)
     return found
@@ -764,7 +753,7 @@ end
 -- The actions that defining ones define, like (greeting) in ((greeting) means "hi"), by
 -- the stubs of those
 local DEFINERS = {["1 means"]=true, ["1 all mean"]=true, ["1 compiles to"]=true, ["1 parses as"]=true,
-    ["when 1 says"]=true, ["when 1 asks for"]=true, ["1 is an event"]=true}
+    ["when 1 says"]=true, ["1 is an event"]=true}
 
 -- The actions that a defining action defines: the first argument that's an action, or
 -- the actions in it, like {(a), (b)} all mean ...

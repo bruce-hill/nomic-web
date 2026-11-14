@@ -4,11 +4,10 @@ import {code} from "./editor.js";
 import {showRule} from "./rules.js";
 
 // Completing actions. The server sends the actions that players can use, and the ones that
-// the rules can use (which code in a proposal can), as lists of {pattern, game, rule, asks},
+// the rules can use (which code in a proposal can), as lists of {pattern, game, rule},
 // where pattern is how the action is typed, like "greet $who nicely", game is whether the
 // game defines it (otherwise it's part of Nomsu), rule is the rule that defines it, if one
-// does, and asks is whether it's a question, like "the current proposal", which the
-// sidebar leaves out. Tab completes the words of an action up to its next argument.
+// does. Tab completes the words of an action up to its next argument.
 let playerActions = [], ruleActions = [], inRule = false;
 export let actions = playerActions;
 const PATTERN_TOKEN = new RegExp(String.raw`\$\([^)]*\)|\$(?:\.\.\.|${NOMSU_WORD_CHAR}*)|[^\s$]+`, "g");
@@ -73,7 +72,7 @@ function showActionList() {
     if (!action.rule && action.game) li.append(element("span", "built-in", "built in"));
     return li;
   };
-  $("action-list").replaceChildren(...actions.filter((a) => a.game && !a.asks).map(row));
+  $("action-list").replaceChildren(...actions.filter((a) => a.game).map(row));
   $("language-actions").replaceChildren(...actions.filter((a) => !a.game).map(row));
 }
 
