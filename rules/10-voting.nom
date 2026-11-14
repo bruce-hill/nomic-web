@@ -1,9 +1,16 @@
 ### Each proposal tracks its votes and starts with the author's approval
-(start voting on the proposal) means:
+after (new proposal $prop submitted) do "voting":
     $game.proposal.votes = {}
     tally "approve" from $game.proposal.author
+    ### If the author's vote wasn't enough to end voting:
     if $game.proposal:
         announce "Vote on the proposal using `approve` or `reject`"
+
+($someone's vote) means:
+    if ($game.proposal and $game.proposal.votes):
+        return $game.proposal.votes.$someone
+    ..else:
+        return (nil)
 
 ### Players can approve proposals
 when $person says (approve):
@@ -13,7 +20,10 @@ when $person says (approve):
 when $person says (reject):
     tally "reject" from $person
 
-### Tally a player's vote and check the result
+### Rules can say what to do after someone successfully votes:
+($player voted $vote) is an event
+
+### Check that a player's vote is valid and record if it is:
 (tally $vote from $player) means:
     check that $player can vote
     if ($game.proposal == (nil)):
@@ -24,21 +34,12 @@ when $person says (reject):
     $game.proposal.votes.$player = $vote
     $player voted $vote
 
-### Rules can say what to do after someone votes:
-($player voted $vote) is an event
+(check that $person can vote) means:
+    check $person is a player
 
-after ($player voted $vote) do "announce the votes":
+after ($player voted $vote) do "commentary":
     $counts = (vote counts)
     announce "Votes: \($counts.approve) for, \($counts.reject) against"
 
 after ($player voted $vote) do "check the proposal":
     check the proposal
-
-(check that $person can vote) means:
-    check $person is a player
-
-($someone's vote) means:
-    if ($game.proposal and $game.proposal.votes):
-        return $game.proposal.votes.$someone
-    ..else:
-        return (nil)

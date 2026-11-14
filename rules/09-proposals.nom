@@ -1,3 +1,5 @@
+(new proposal $prop submitted) is an event
+
 ### Players can propose rule changes:
 when $person says (propose: $code):
     check that $person can propose $code
@@ -9,8 +11,15 @@ when $person says (propose: $code):
         .code = $code,
         .author = $person,
     }
-    announce new proposal
-    start voting on the proposal
+    new proposal $prop submitted
+
+after (new proposal $prop submitted) do "commentary":
+    announce ("
+        \($game.proposal.author) proposed:
+        ```nomsu
+        \($game.proposal.code)
+        ```
+    ")
 
 ### Players can propose one thing at a time, until the game is over
 (check that $person can propose $code) means:
@@ -19,14 +28,6 @@ when $person says (propose: $code):
         fail "The game is over"
     if ($game.proposal != (nil)):
         fail "There's already a pending proposal!"
-
-(announce new proposal) means:
-    announce ("
-        \($game.proposal.author) proposed:
-        ```nomsu
-        \($game.proposal.code)
-        ```
-    ")
 
 ### Players can see what the current proposal is and who wrote it:
 when $person asks for (the current proposal):

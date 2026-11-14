@@ -1,6 +1,5 @@
 ### Give points
 (give $player $n points) means:
-    announce "\$player got \$n points"
     set $player's points to (($player's points) + $n)
 
 ### Set points exactly
@@ -8,5 +7,4 @@
     if ($n < 0): $n = 0
     $old = ($player's points)
     $game.points.$player = $n
-    announce "\$player now has \$n points"
     $player's points changed from $old to $n

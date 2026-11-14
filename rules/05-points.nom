@@ -8,3 +8,6 @@ $game.points = {}
 
 ### Rules can say what to do after someone's points change:
 ($player's points changed from $old to $new) is an event
+
+after ($player's points changed from $old to $new) do "commentary":
+    announce "\$player got \("+" if ($new > $old) else "")\($new - $old) points, now: \$new in total"

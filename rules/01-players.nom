@@ -15,5 +15,7 @@ $game.players = {}
 when $person says (join the game):
     unless ($person is a player):
         add $person to $game.players
-        announce "\$person has joined the game!"
         $person joined the game
+
+after ($person joined the game) do "commentary":
+    announce "\$person has joined the game!"
