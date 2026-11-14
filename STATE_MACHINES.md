@@ -134,7 +134,8 @@ at the end (a write that was cut short).
 | accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order`; a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the history's length as `seq`), `rules`, `actions` and `panels`, then `users` to everyone, then the recent announcements that were to them or everyone |
 | playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player, and `uncompiled` if their code couldn't be compiled. Then queues `done` for them: playing |
 | playing | `{revert, reason}` from an admin | `Game:revert` (protected), or an `error` reply: playing |
-| playing | anything else | ignored: playing |
+| playing | `{ping=true}`, or anything else | ignored: playing |
+| playing | nothing for `idle_timeout` seconds (the page sends `{ping=true}` every 25 seconds) | logs that they went quiet: **leaving** |
 | playing | a message that's too long, the client closes, or the socket fails (S2 shuts it down) | **leaving**: out of `by_id` and `user_order`, `conn.closed`, wakes the writer, closes the WebSocket (this yields) |
 | leaving | | **closed**: sends `users` to everyone |
 
@@ -166,6 +167,7 @@ editor. Buttons are disabled while offline.
 | connecting | `welcome` | **online**: saves the name, hides the login, enables Run |
 | connecting | `rejected` | shows why; the server closes the socket |
 | connecting | closed | **logged out**: "Couldn't connect" unless a rejection is showing |
+| online | every 25 seconds | sends `{ping=true}`, so that the server knows it's still there (S1) |
 | online | closed | **logged out**: "Disconnected. Reconnect?" |
 
 The code input's history (Ctrl+Up/Down) is separate: `historyPos` is between 0 and
@@ -207,11 +209,9 @@ Problems that were fixed are in the git history.
   `nomsu_limits` times a run from when it started, so a submission that sends many slow
   requests can run out of its second partway through. This only affects the player's
   code, not the game's history: each request that was handled is in it.
-- **A silently dead client keeps its name.** There is no read timeout or ping, so if a
-  client's network drops without closing (a laptop sleeping), its connection stays
-  **playing** until TCP gives up or the writer times out sending to it. Meanwhile the
-  player gets "already taken". Fixing it needs pings, and a read timeout that doesn't
-  count the pongs that lua-http swallows.
+- **A silently dead client keeps its name for a while.** If a client's network drops
+  without closing (a laptop sleeping), its connection stays **playing** until it has sent
+  nothing for `idle_timeout` (90 seconds). Meanwhile the person gets "already connected".
 - **Panels cost something for every entry, in every replay.** Each entry works out every
   panel for every player who has joined. That's players × panels small runs per entry (about 50µs each for the starting
   rules), so it's fine for a table of players, but a slow panel slows everything.

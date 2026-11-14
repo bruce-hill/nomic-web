@@ -24,6 +24,7 @@ local http_server = require("http.server")
 local http_headers = require("http.headers")
 local websocket = require("http.websocket")
 local condition = require("cqueues.condition")
+local cqueues_errno = require("cqueues.errno")
 local cqueues_socket = require("cqueues.socket")
 local json = require("json")
 local access = require("access")
@@ -39,6 +40,7 @@ local config = {
     max_message=64 * 1024,  -- largest code submission accepted, in bytes
     max_output=64 * 1024,   -- longest single message sent to a client
     send_timeout=10,        -- drop clients that stop reading for this many seconds
+    idle_timeout=90,        -- drop clients that send nothing for this many seconds (see play)
     admins={},              -- IDs of the people who can revert the game
 }
 
@@ -182,8 +184,16 @@ local function play(server, ws, id, profile)
     end
 
     -- Each message is {code}, which only the person who sent it sees, with what it
-    -- printed and its errors, or from an admin, {revert, reason}
-    for text in ws:each() do
+    -- printed and its errors, from an admin, {revert, reason}, or {ping=true}, which the
+    -- page sends every 25 seconds, so that a connection that has gone quiet (like from a
+    -- laptop that went to sleep without closing it) is dropped, and the person can connect
+    -- again. (WebSocket pings wouldn't do: lua-http answers the pongs to them by itself.)
+    while true do
+        local text, _, errno = ws:receive(config.idle_timeout)
+        if not text then
+            if errno == cqueues_errno.ETIMEDOUT then log(id, "went quiet") end
+            break
+        end
         if #text > config.max_message then break end
         local message = json.decode(text)
         if type(message) == "table" and type(message.code) == "string" then

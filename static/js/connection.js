@@ -1,16 +1,22 @@
 // The WebSocket to the server, which sends JSON messages with a `type`, and is sent code to run
-let socket = null;
+let socket = null, heartbeat = null;
+// How often to tell the server that the page is still here, which drops connections that
+// say nothing for 90 seconds (see play in server.lua). Browsers can slow timers in
+// background tabs down to once a minute, which is still often enough.
+const HEARTBEAT_MS = 25 * 1000;
 
 // Connect as whoever the session cookie says, or as a guest named `name`, dropping any
 // connection there was, and call onMessage with each message from the server, and
 // onClose when the connection closes
 export function connect(name, onMessage, onClose) {
   if (socket) socket.onclose = null, socket.close();
+  clearInterval(heartbeat);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const query = name ? `?name=${encodeURIComponent(name)}` : "";
   socket = new WebSocket(`${proto}//${location.host}/ws${query}`);
   socket.onmessage = (ev) => onMessage(JSON.parse(ev.data));
-  socket.onclose = onClose;
+  socket.onclose = (ev) => { clearInterval(heartbeat); onClose(ev); };
+  heartbeat = setInterval(() => sendJSON({ping: true}), HEARTBEAT_MS);
 }
 
 // Send a message to the server, and return whether it was sent
