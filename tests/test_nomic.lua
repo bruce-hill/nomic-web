@@ -428,6 +428,8 @@ test("listing actions", function()
         "the actions that rules can use are listed")
     expect(action("$list joined with $glue") and not action("$list joined with $glue").game,
         "Nomsu's actions are listed")
+    expect(rule_action("pairs $t") and not rule_action("pairs $t").game,
+        "what the game replaces of Nomsu's, like pairs, is still Nomsu's")
     expect(action("$ isn't empty"), "actions are listed the way they're typed")
 end)
 

@@ -410,9 +410,13 @@ function Sandbox.new()
     -- occurrences: the times each event happened, by stub, as lists of its arguments, with
     --              n (how many there are) and sequence (event_count when it happened)
     -- event_count: how many events have happened, of every kind
+    -- stand_ins: the functions that replace parts of Nomsu, like pairs, which are still
+    --            Nomsu's as far as people can tell (see analysis.actions)
+    local people = new_people()
+    local pairs_in_order = ordered_pairs(people)
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
-        events={}, occurrences={}, event_count=0, people=new_people()}, Sandbox)
+        events={}, occurrences={}, event_count=0, people=people, stand_ins={[pairs_in_order]=true}}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
@@ -428,7 +432,7 @@ function Sandbox.new()
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={
-            pairs=ordered_pairs(self.people),
+            pairs=pairs_in_order,
             send=function(request) self.effects.send(request) end,
             PERSON=function(id) return self:person(id) end,
             EVERYONE=function()
@@ -591,7 +595,7 @@ end
 -- rules for those actions.
 function Sandbox.for_player(game)
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={},
-        origins={}, game=game, effects=SILENT, people=game.people}, Sandbox)
+        origins={}, game=game, effects=SILENT, people=game.people, stand_ins={}}, Sandbox)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={PERSON=function(id) return self:person(id) end},
