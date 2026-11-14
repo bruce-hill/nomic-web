@@ -15,9 +15,8 @@ local function new_game(entries)
     return Game.new({
         entries=entries,
         tell=function(recipient, message)
-            -- Chat shows who said it, like "@dave: hello", and private chat is marked
-            local text = (message.private and "(privately to " .. message.private .. ") " or "")
-                .. (message.from and "@" .. message.from .. ": " or "") .. rendered(message.text)
+            -- Chat shows who said it, like "@dave: hello"
+            local text = (message.from and "@" .. message.from .. ": " or "") .. rendered(message.text)
             announced[#announced + 1] = text
             told[#told + 1] = recipient .. ": " .. text
         end,
@@ -135,9 +134,7 @@ test("messages", function()
     expect(has(told, "alice: @dave: hello") and has(told, "dave: @dave: hello"), "announcements go to every player")
     told = {}
     game:submit("dave", 'tell @alice "psst"', reply)
-    expect(#told == 2 and has(told, "alice: (privately to alice) @dave: psst")
-        and has(told, "dave: (privately to alice) @dave: psst"),
-        "players can say things privately, and see what they said")
+    expect(#told == 1 and has(told, "alice: @dave: psst"), "players can say things to one player")
     enact(game, "bob", [[
     when $player says (greet me):
         send to $player "hello"
@@ -469,7 +466,8 @@ test("older games' messages", function()
         {person="bob", request={type="say", args={n=1, "hi"}}, recorded={},
             said={alice={{text="psst", from="bob", private=true}}}},
     })
-    expect(old.recent[3].private == "alice", "older games' private chat is private to its recipient")
+    expect(old.recent[3].to == "alice" and old.recent[3].from == "bob" and old.recent[3].text == "psst",
+        "older games' private chat is loaded as chat")
     expect(#old.recent == 3 and old.recent[1].to == "alice" and old.recent[1].text == "hello\nthere"
         and old.recent[1].from == nil and old.recent[2].to == nil and old.recent[2].text == "for everyone",
         "older games' messages are loaded as messages from the game")

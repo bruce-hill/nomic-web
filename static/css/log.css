@@ -24,10 +24,7 @@ a.avatar:hover { text-decoration: none; }
    still get to them. */
 .gutter time { opacity: 0; padding-top: 3px; font-size: 10px; }
 .row:hover .gutter time, .row:focus-within .gutter time { opacity: 1; }
-.tag { font-size: 11px; color: var(--whisper); border: 1px solid rgb(from var(--whisper) r g b / .4); border-radius: 4px;
-       padding: 0 5px; }
 .text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
-.row.private { background: rgb(from var(--whisper) r g b / .07); box-shadow: inset 3px 0 rgb(from var(--whisper) r g b / .6); }
 .row.mentioned { background: rgb(from var(--announce) r g b / .08); box-shadow: inset 3px 0 var(--announce); }
 /* Formatting in messages (see formatMessage) */
 .text code, .text pre.fenced { font-family: var(--mono); font-size: 12.5px; color: var(--text);

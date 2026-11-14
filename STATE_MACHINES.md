@@ -92,7 +92,7 @@ reaches the game: it's another process.
 
 ## G4: Recent announcements (`game.recent`)
 
-A list of `{seq, time, to, text, from, private}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `from` is the player who said it, for chat, or nil for a message from the game (older games have only those), and `private` is the player that chat was just to (`to`, or who `to` said it to). `time` is when its entry happened (nil in older games). `seq` is the position of the
+A list of `{seq, time, to, text, from}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `from` is the player who said it, for chat, or nil for a message from the game (older games have only those). `time` is when its entry happened (nil in older games). `seq` is the position of the
 entry in `game.history`, so it goes up by at least 1 each time, and is the same after a
 restart (it's rebuilt by replaying). The same seq comes with the live announcement.
 

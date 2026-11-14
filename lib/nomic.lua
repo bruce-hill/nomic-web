@@ -79,10 +79,10 @@ function Game:trial(code)
     return trial(self.sandbox, code, self.trial_timeout, self.log)
 end
 
--- The messages that an entry sent, in order, as a list of {to, text, from, private} (see
--- the effects in sandbox.lua). entry.said maps each recipient to a list of {text, from, private}
--- that was sent to them, where messages in a row from the same sender are joined into one.
--- (Games before private was a name have it as true, for chat just to the recipient.)
+-- The messages that an entry sent, in order, as a list of {to, text, from} (see the
+-- effects in sandbox.lua). entry.said maps each recipient to a list of {text, from} that
+-- was sent to them, where messages in a row from the same sender are joined into one.
+-- (Older games' chat can also have `private`, which nothing uses now.)
 -- (Older games said only text from the game: to each recipient as text, or before that
 -- to everyone, with entry.said as text, which is {to=nil, text}.)
 local function messages(entry)
@@ -94,8 +94,7 @@ local function messages(entry)
         local said = entry.said[to]
         if type(said) == "string" then said = {{text=said}} end
         for _, message in ipairs(said) do
-            local private = message.private == true and to or message.private
-            list[#list + 1] = {to=to, text=message.text, from=message.from, private=private}
+            list[#list + 1] = {to=to, text=message.text, from=message.from}
         end
     end
     return list
@@ -119,8 +118,8 @@ end
 -- opts:
 --   entries: what happened in earlier sessions (the entries passed to record)
 --   tell: fn(recipient, message), called with each message that the game sends to a
---         person, as {to, text, from, private, seq, time}: from and private are as the
---         effects in sandbox.lua get them, seq is its entry's position in the history, and time
+--         person, as {to, text, from, seq, time}: from is as the effects in sandbox.lua
+--         get it, seq is its entry's position in the history, and time
 --         is when that happened (os.time(), or nil in older games). The announcements in
 --         self.recent are the same, with a recipient as `to`, or nil if they're for everyone.
 --   record: fn(entry), called with each new entry, which must be saved to replay later
@@ -190,17 +189,17 @@ function Game:answer(person, request)
         local rule_count = #self.sandbox.rules
         local run_ok, result = self.sandbox:handle(entry, {
             print=function(text) printed:write(text) end,
-            message=function(recipient, text, from, private)
+            message=function(recipient, text, from)
                 said_size = said_size + #recipient + #text + #(from or "")
                 if said_size > MAX_MESSAGES then return end
                 said = said or {}
                 said[recipient] = said[recipient] or {}
                 local list = said[recipient]
                 local last = list[#list]
-                if last and last.from == from and last.private == private then
+                if last and last.from == from then
                     last.text = last.text .. "\n" .. text
                 else
-                    list[#list + 1] = {text=text, from=from, private=private}
+                    list[#list + 1] = {text=text, from=from}
                 end
             end,
             send=ignore,

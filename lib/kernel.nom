@@ -3,10 +3,6 @@
     SEND MESSAGE $recipient "\$message"
 (send to $recipient $message from $person) means:
     SEND MESSAGE $recipient "\$message" $person
-(privately send to $recipient $message from $person) means:
-    SEND MESSAGE $recipient "\$message" $person $recipient
-    if ($person != $recipient):
-        SEND MESSAGE $person "\$message" $person $recipient
 (show panel $name to $viewer $body) compiles to:
     return (Lua "PANEL(\($name as lua expr), \(\($viewer -> \$body) as lua))")
 (remove panel $name) means:

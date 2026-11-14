@@ -9,10 +9,10 @@ when $person says (say $message):
     for $listener in $game.players:
         send to $listener $message from $person
 
-### Players can send private messages:
+### Players can send messages to one player:
 when $person says (tell $someone $message):
     check that $person can talk
-    privately send to $someone $message from $person
+    send to $someone $message from $person
 
 ### Only players can talk
 (check that $person can talk) means (check that $person is a player)

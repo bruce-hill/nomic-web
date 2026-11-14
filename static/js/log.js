@@ -1,5 +1,5 @@
 import {$, element, keepPinned} from "./dom.js";
-import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode, personNode} from "./people.js";
+import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, withPeople} from "./format.js";
 import {editAgain} from "./input.js";
@@ -51,15 +51,13 @@ function revertButton(seq) {
   return button;
 }
 
-// A message from the server, {text, from, private, time, seq}: chat that the person `from` said
-// (just to the person `private`, if there is one: you, or who you said it to), or a message
-// from the game if there's no `from`. People are their IDs.
+// A message from the server, {text, from, time, seq}: chat that the person `from` said, or
+// a message from the game if there's no `from`. People are their IDs.
 export function addMessage(msg) {
   const time = msg.time || Date.now() / 1000;
-  const sender = msg.from ? (msg.private ? `private ${msg.private} ` : "chat ") + msg.from : "game";
+  const sender = msg.from ? "chat " + msg.from : "game";
   changeLog(() => {
     const row = element("div", "row " + (msg.from ? "chat" : "game"));
-    row.classList.toggle("private", !!msg.private);
     row.classList.toggle("mentioned", mentionsMe(msg.text));
     if (msg.from) row.style.setProperty("--hue", hueOf(msg.from));
     const gutter = element("div", "gutter"), body = element("div", "body");
@@ -76,12 +74,6 @@ export function addMessage(msg) {
       }
       const head = element("div", "head");
       head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
-      if (msg.private) {
-        const tag = element("span", "tag", "just to ");
-        if (msg.private === myId) tag.append("you");
-        else tag.append(personNode(msg.private, ""));
-        head.append(tag);
-      }
       head.append(timeElement(time));
       body.append(head);
     }

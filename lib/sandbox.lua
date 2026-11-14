@@ -20,10 +20,8 @@
 --   (send to $recipient $message)
 --                          Send a message from the game to one person.
 --   (send to $recipient $message from $person)
---   (privately send to $recipient $message from $person)
 --                          Send someone's chat message (table talk) to one person,
---                          which shows as said by $person. Sent privately, it's just to
---                          them, and $person sees it too.
+--                          which shows as said by $person.
 --   (send $request)        Send a request (plain data) to the game, and return its answer.
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox.
@@ -202,10 +200,8 @@ end
 -- Sandboxed code can only reach the outside world through its effects, which are given
 -- for each run:
 --   print: fn(text), called with what the code prints
---   message: fn(recipient, text, from, private), called with the messages that the code
---            sends to people, by ID: from is who said it, for chat, or nil if it's
---            from the game, and private is who that chat is just to, if it is
---            (the recipient, or who the recipient said it to)
+--   message: fn(recipient, text, from), called with the messages that the code sends
+--            to people, by ID: from is who said it, for chat, or nil if it's from the game
 --   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code), returns the problem with some code, or nil
 local function ignore() end
@@ -445,21 +441,15 @@ function Sandbox.new()
                 for i, id in ipairs(ids) do list[i] = self:person(id) end
                 return list
             end,
-            SEND_MESSAGE=function(recipient, text, from, private)
+            SEND_MESSAGE=function(recipient, text, from)
                 local ids = self.people.ids
-                if private ~= nil and not ids[private] then
-                    error("Messages can only be private to a person, not " .. type(private) .. ".", 0)
-                end
-                if private ~= nil and from == nil then
-                    error("Only chat (a message from a person) can be private.", 0)
-                end
                 if not ids[recipient] then
                     error("Messages can only be sent to a person, not " .. type(recipient) .. ".", 0)
                 end
                 if from ~= nil and not ids[from] then
                     error("Messages can only be from a person, not " .. type(from) .. ".", 0)
                 end
-                self.effects.message(ids[recipient], tostring(text), ids[from], ids[private])
+                self.effects.message(ids[recipient], tostring(text), ids[from])
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
