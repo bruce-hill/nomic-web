@@ -67,8 +67,9 @@ local Game = {}
 Game.__index = Game
 
 -- Longest a trial's process can take, in seconds of real time, before it's killed. Its
--- code stops itself after LIVE_LIMITS, so this is only for a process that's stuck.
-Game.trial_timeout = 10
+-- code stops itself after LIVE_LIMITS (1 second), so this is only for a process that's
+-- stuck, and the whole server waits for it, so it's not much more than that.
+Game.trial_timeout = 2
 
 -- Try running some code in a copy of the game (see trial.lua), and return the problem with
 -- it (or nil if there isn't one), and whether it's a mistake in the code to fix

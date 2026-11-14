@@ -230,7 +230,7 @@ Problems that were fixed are in the git history.
   it, could break I1. Fixing it means swapping out Lua's global `pairs` while the game's
   sandbox runs.
 - **Slow work stops everything.** Game code never yields, so each try can hold up every
-  connection for up to `trial_timeout` (10 seconds) if the copy gets stuck, and a revert
+  connection for up to `trial_timeout` (2 seconds) if the copy gets stuck, and a revert
   replays the whole history before anyone else is served.
 - **Usernames aren't unique.** People who log in with the Recurse Center get their full name
   without spaces, so two people can have the same one. Then `(player named ...)` gives the
