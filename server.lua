@@ -49,7 +49,10 @@ do
     local i = 1
     while i <= #arg do
         local flag, value = arg[i], arg[i + 1]
-        if flag == "--host" then config.host = value
+        -- Each flag takes a value, but --guests
+        i = i + (flag == "--guests" and 1 or 2)
+        if flag == "--guests" then config.guests = true
+        elseif flag == "--host" then config.host = value
         elseif flag == "--port" then config.port = assert(tonumber(value), "--port needs a number")
         elseif flag == "--history" then config.history_file = value
         elseif flag == "--listen-fd" then config.listen_fd = assert(tonumber(value), "--listen-fd needs a number")
@@ -59,14 +62,12 @@ do
                 io.stderr:write(value, " has no SESSION_KEY\n")
                 os.exit(1)
             end
-        elseif flag == "--guests" then config.guests, i = true, i - 1
         elseif flag == "--admin" and value then config.admins[value] = true
         else
             io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--history FILE] [--listen-fd N]"
                 .. " [--session-key FILE] [--guests] [--admin ID]...\n")
             os.exit(1)
         end
-        i = i + 2
     end
 end
 
