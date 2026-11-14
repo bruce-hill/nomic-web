@@ -333,15 +333,16 @@ function Game:set_profile(person, profile)
 end
 
 -- Who some private table talk is for, as a list of their names, and what it says, if it
--- starts with who it's for, like "@alice: hi", "psst @alice: hi", or
--- "psst {@alice, @bob}: hi". Nil if it doesn't. This isn't parsed as Nomsu, which would
--- read what's after the colon as code, and change it, like "ok? (sure" to "ok? (sure)".
+-- starts with who it's for and a colon: @names, separated by commas or spaces, like
+-- "@alice: hi" or "@alice, @bob: hi", which "psst" can go before, or "psst {@alice, @bob}: hi".
+-- Nil if it doesn't. This isn't parsed as Nomsu, which would read what's after the colon
+-- as code, and change it, like "ok? (sure" to "ok? (sure)".
 local function private_talk(text)
-    local name, said = string.match(text, "^@([%w_%-]+):%s*(.*)$")
-    if name then return {name}, said end
-    local who
-    who, said = string.match(text, "^psst%s+(@[%w_%-]+)%s*:%s*(.*)$")
-    if not who then who, said = string.match(text, "^psst%s*{([^}]*)}%s*:%s*(.*)$") end
+    local who, said = string.match(text, "^psst%s*{([^}]*)}%s*:%s*(.*)$")
+    if not who then
+        local unprefixed = string.gsub(text, "^psst%s+", "", 1)
+        who, said = string.match(unprefixed, "^(@[^:\n]*):%s*(.*)$")
+    end
     if not who then return nil end
     local names = {}
     local rest = string.gsub(who, "@([%w_%-]+)", function(n) names[#names + 1] = n return "" end)

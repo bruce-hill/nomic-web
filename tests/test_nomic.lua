@@ -148,6 +148,17 @@ test("messages", function()
     expect(#told == 3 and has(told, "bob: (private) @dave: @alice, @bob: let's make a plot")
         and not has(told, "carol: (private) @dave: @alice, @bob: let's make a plot"),
         "psst {...}: is just for those people")
+    for _, text in ipairs({"@alice, @bob: let's make a plot", "@alice @bob: let's make a plot",
+            "psst @alice, @bob: let's make a plot"}) do
+        told = {}
+        game:submit("dave", text, reply)
+        expect(#told == 3 and has(told, "alice: (private) @dave: @alice, @bob: let's make a plot")
+            and has(told, "bob: (private) @dave: @alice, @bob: let's make a plot"),
+            "\"" .. text .. "\" is just for those people")
+    end
+    told = {}
+    game:submit("dave", "@alice and @bob: let's make a plot", reply)
+    expect(#told == 4, "table talk that starts with more than names isn't private")
     told = {}
     game:submit("dave", "psst @alice: approve", reply)
     expect(#told == 2 and has(told, "alice: (private) @dave: @alice: approve"),

@@ -6,7 +6,7 @@ show panel "How to play" to $viewer:
 
         *Talking and running code*
         • Plain text that you type is sent as a chat message.
-        • Start it with someone's name and a colon, like `@alice: let's make a plot`, to send it just to them, or with `psst {@alice, @bob}:` to send it to a few people.
+        • Start it with someone's name and a colon, like `@alice: let's make a plot`, to send it just to them, or with a few names, like `@alice, @bob:`, to send it to them.
         • Some text is recognized as code, and the server runs it.
         • `Enter` runs, `Shift+Enter` starts a new line, `Tab` completes, and `Ctrl+↑/↓` go through what you've run.
         • Only you see the code you run and what it prints. Other players see what it does in the game, like announcements and chat.
