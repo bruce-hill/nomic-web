@@ -76,10 +76,12 @@ local user_order = {}    -- people's IDs in the order they connected
 
 -- Messages are queued and written by each connection's own coroutine, so that
 -- game code never waits on a slow client.
-local function queue_json(conn, value)
-    conn.out[#conn.out + 1] = json.encode(value)
+local function queue_text(conn, text)
+    conn.out[#conn.out + 1] = text
     conn.wake:signal()
 end
+
+local function queue_json(conn, value) queue_text(conn, json.encode(value)) end
 
 local function write_messages(conn)
     while true do
@@ -97,8 +99,9 @@ local function write_messages(conn)
 end
 
 local function broadcast(value)
+    local text = json.encode(value)
     for _, id in ipairs(user_order) do
-        queue_json(by_id[id], value)
+        queue_text(by_id[id], text)
     end
 end
 
@@ -157,6 +160,13 @@ local function broadcast_users()
     broadcast({type="users", users=user_order, profiles=game:profiles()})
 end
 
+-- The rules, and the actions that people can use, as two messages
+local function rule_messages()
+    local info = game:rule_info()
+    return {type="rules", rules=info.rules, links=info.links, replaced=info.replaced},
+        {type="actions", actions=info.actions, rule_actions=info.rule_actions}
+end
+
 local function respond(stream, status, content_type, body)
     local headers = http_headers.new()
     headers:append(":status", status)
@@ -203,8 +213,9 @@ local function play(server, ws, id, profile)
     local ok, err = xpcall(game.set_profile, debug.traceback, game, id, profile)
     if not ok then log("internal error:", tostring(err)) end
     queue_json(conn, {type="welcome", id=id, name=profile.username, seq=#game.history, admin=config.admins[id]})
-    queue_json(conn, {type="rules", rules=game:rules(), links=game:rule_links(), replaced=game:replaced()})
-    queue_json(conn, {type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
+    local rules, actions = rule_messages()
+    queue_json(conn, rules)
+    queue_json(conn, actions)
     queue_json(conn, {type="panels", panels=game:panels(id)})
     -- Before the messages, so that clients know the names of the people in them
     broadcast_users()
@@ -297,9 +308,10 @@ game = Game.new({
         local ok, err = history:append(entry, game.history)
         if not ok then log("saving the game failed (it'll be saved in full next time):", tostring(err)) end
     end,
-    rules_changed=function(rules)
-        broadcast({type="rules", rules=rules, links=game:rule_links(), replaced=game:replaced()})
-        broadcast({type="actions", actions=game:actions(), rule_actions=game:rule_actions()})
+    rules_changed=function()
+        local rules, actions = rule_messages()
+        broadcast(rules)
+        broadcast(actions)
     end,
     panels_changed=function(id, panels)
         if by_id[id] then queue_json(by_id[id], {type="panels", panels=panels}) end

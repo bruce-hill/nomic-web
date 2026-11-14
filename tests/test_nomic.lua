@@ -929,6 +929,20 @@ propose:
         "a proposal that fails to be enacted isn't rewarded")
 end
 
+-- What's worked out from the rules is kept until they change
+do
+    local cached = new_game()
+    for _, name in ipairs({"alice", "bob"}) do join(cached, name) end
+    local info = cached:rule_info()
+    cached:submit("alice", 'say "hi"', reply)
+    expect(cached:rule_info() == info, "what's worked out from the rules is kept")
+    cached:submit("alice", "propose:\n    (wave) means: do nothing", reply)
+    cached:submit("bob", "approve", reply)
+    local changed = cached:rule_info()
+    expect(changed ~= info and #changed.rules == #changed.links and #changed.rules == #changed.replaced
+        and has({changed.rules[#changed.rules]}, "(wave) means"), "it's worked out again when the rules change")
+end
+
 -- A rule that stops anyone from proposing can't be fixed by a proposal, but the game can be
 -- put back as it was before it
 do

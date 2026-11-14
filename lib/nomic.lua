@@ -295,6 +295,19 @@ function Game:rule_actions()
     return analysis.actions(self.sandbox)
 end
 
+-- The rules and what's worked out from them, for showing people: {rules, links, replaced,
+-- actions, rule_actions}, from the methods above. Working them out takes a while, so it's
+-- only done again when the rules change (when one is enacted, or the game is put back).
+function Game:rule_info()
+    local sandbox, cached = self.sandbox, self.rule_info_cache
+    if not (cached and cached.sandbox == sandbox and cached.count == #sandbox.rules) then
+        cached = {sandbox=sandbox, count=#sandbox.rules, info={rules=self:rules(), links=self:rule_links(),
+            replaced=self:replaced(), actions=self:actions(), rule_actions=self:rule_actions()}}
+        self.rule_info_cache = cached
+    end
+    return cached.info
+end
+
 -- What the game knows about each person, like their username, by their ID
 function Game:profiles()
     return self.sandbox.people.profiles
