@@ -820,6 +820,57 @@ do
     expect(has(announced, "Hello, @ivy.") and not has(announced, "Welcome"), "an event can be redefined like any action")
 end
 
+-- What's done after an event can be only for some of its arguments, and rules can look
+-- back at the times events happened
+do
+    local occurred = new_game()
+    for _, name in ipairs({"alice", "bob", "carol"}) do join(occurred, name) end
+    local function enact(code)
+        announced, replies = {}, {}
+        occurred:submit("alice", "propose:\n" .. code, reply)
+        for _, name in ipairs({"bob", "carol"}) do occurred:submit(name, "approve", reply) end
+    end
+    enact([[
+    after ($player's points went from $old to 20) do "twenty": announce "\$player has twenty"
+    after ($player's points went from $same to $same) do "same": announce "\$player stayed at \$same"
+    after ($proposal was approved) do "seniority":
+        $prior = 0
+        for each time ($prev was approved):
+            if (($prev.author == $proposal.author) and ($prev != $proposal)):
+                $prior += 1
+        announce "\($proposal.author) has \$prior earlier proposals"]])
+    enact('    give @bob 10 points')
+    expect(has(announced, "@alice has 1 earlier proposals"), "a rule can look back at the times an event happened")
+    expect(has(announced, "@bob has twenty") and not has(announced, "@alice has twenty"),
+        "what's done after an event can be only for arguments equal to something")
+    enact('    give @carol 0 points')
+    expect(has(announced, "@carol stayed at 10") and not has(announced, "@alice stayed"),
+        "what's done after an event can be only for arguments that are equal to each other")
+    local function count(code) return inspect(occurred, "print " .. code) end
+    expect(count("(times ($person joined the game))") == "3", "rules can count the times an event happened")
+    expect(count("(times ($p was approved) when ($p.author == @alice))") == "3"
+        and count("(times ($p was approved) when ($p.author == @bob))") == "0",
+        "rules can count the times an event happened with some arguments")
+    expect(count("(times ($p's points went from $old to 20))") == "1", "counting events can match their arguments")
+    expect(count("(times ($p's points went from $old to $new) since ($q was approved))") == "2",
+        "rules can count the times an event happened since another one last did")
+    expect(count("(times ($p was approved) since ($q's points went from $old to 20))") == "1"
+        and count("(times ($p joined the game) since ($q's points went from 5 to $new))") == "3",
+        "counting since an event matches its arguments, and counts every time if it never happened")
+    expect(inspect(occurred, "for each time ($p's points went from $old to 20): print \"\\$old\"") == "10",
+        "rules can do something for each time an event happened")
+    expect(inspect(occurred, "for $i in (1 to 2):\n    for each time ($p joined the game):\n        if ($p == @bob): do next\n        print \"\\$p\"") == "@alice\n@carol\n@alice\n@carol",
+        "(do next) goes to the next time an event happened")
+    enact('    print (times (the sky fell))')
+    expect(has(replies, "(the sky fell) isn't an event."), "rules can only look back at events")
+    -- (inspect replays the game, so this is what the live game counted)
+    local live = {}
+    occurred.sandbox:run("print (times ($p was approved))", {print=function(text) live[#live + 1] = text end,
+        message=reply, send=reply, try=reply})
+    expect(string.match(table.concat(live), "^%d+") == "3" and count("(times ($p was approved))") == "3",
+        "replaying a game gives the same times events happened")
+end
+
 -- Someone wins once their points go over the winning points, which ends the game
 do
     local won = new_game()

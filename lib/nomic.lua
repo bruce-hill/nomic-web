@@ -57,9 +57,21 @@
 --                          or after each of a list of them, which is named, so that it
 --                          can be replaced (by doing something else with that name) or
 --                          stopped. If it fails, the person whose request it was is
---                          told, and the rest still happens.
+--                          told, and the rest still happens. Arguments of $event that
+--                          aren't variables, like 0 in ($player's points went from 0 to
+--                          $new), and variables used again, have to be equal to what it
+--                          happened with (or to each other), or nothing's done.
 --   (stop doing $name after $event), (stop doing $name after {$event, ...})
 --                          Stop doing something after an event, or a list of them.
+--   for each time $event: ...
+--   (times $event), (times $event when $condition)
+--   (times $event since $other), (times $event when $condition since $other)
+--                          Do something for each time an event has happened (in order,
+--                          including the one that's happening, if it is), or count the
+--                          times (since the last time $other happened, if it has), with
+--                          their arguments matched like (after $event ...).
+--                          Those are the same values the event happened with, so they're
+--                          as they are now, not as they were then.
 --   (handle $event)        Do what the handler for $event.request says, with
 --                          $event.person and the request's arguments. Rules can redefine
 --                          this to change how every request is handled.
@@ -166,27 +178,79 @@ local kernel = player_kernel .. [[
         if #events == 0 then at_1_fail(\$events, "Compile error: This needs at least one event.") end
         local lua = LuaCode()
         for i, event in ipairs(events) do
-            if event.type ~= "Action" then
+            local match = MATCH_EVENT(\(nomsu environment), event)
+            if not match then
                 at_1_fail(event, "Compile error: This needs an event, like (after ($person joined the game) do ...), or a list of them.")
             end
-            local \$params = event:get_args()
+            local \$params = match.vars
             if i > 1 then lua:add("\\n") end
-            lua:add("AFTER(", event:get_stub():as_lua(), ", ", \(nomsu environment):compile(\$name), ", ",
-                \(\(\$params -> \$body) as lua), ");")
+            lua:add("AFTER(", match.stub:as_lua(), ", ", \(nomsu environment):compile(\$name), ", ",
+                match.guard(\(\(\$params -> \$body) as lua)), ");")
         end
         return lua
     ")
+(for each time $event $body) compiles to:
+    lua> ("
+        local match = MATCH_EVENT(\(nomsu environment), \$event)
+        if not match then
+            at_1_fail(\$event, "Compile error: This needs an event, like (for each time ($person joined the game): ...).")
+        end
+        local lua = LuaCode("do\\n    local _occurrences = OCCURRENCES(", match.stub:as_lua(), ")\\n    for _i = 1, #_occurrences do")
+        if #match.args > 0 then
+            local values = {}
+            for i in ipairs(match.args) do values[i] = "_occurrences[_i][" .. i .. "]" end
+            lua:add("\\n        local ", table.concat(match.args, ", "), " = ", table.concat(values, ", "))
+        end
+        lua:add("\\n        if ", match.check or "true", " then")
+        local vars = {}
+        for i, var in ipairs(match.vars) do vars[i] = \(nomsu environment):compile(var):text() end
+        if #vars > 0 then
+            lua:add("\\n            local ", table.concat(vars, ", "), " = ", table.concat(match.bound, ", "))
+        end
+        -- (do next) and (do next $var) go to the end of the loop's body
+        local labels = {"::continue::"}
+        for i, var in ipairs(vars) do labels[i + 1] = "::continue_" .. var .. "::" end
+        lua:add("\\n            ", \(nomsu environment):compile(\$body), "\\n        end\\n        ",
+            table.concat(labels, " "), "\\n    end\\nend")
+        lua:remove_free_vars(vars)
+        return lua
+    ")
+(times $event when $condition) compiles to:
+    lua> ("
+        local match = MATCH_EVENT(\(nomsu environment), \$event)
+        if not match then
+            at_1_fail(\$event, "Compile error: This needs an event, like (times ($person joined the game)).")
+        end
+        local \$params = match.vars
+        return LuaCode("COUNT_OCCURRENCES(", match.stub:as_lua(), ", ",
+            match.guard(\(\(\$params -> \$condition) as lua), "false"), ")")
+    ")
+(times $event when $condition since $other) compiles to:
+    lua> ("
+        local match = MATCH_EVENT(\(nomsu environment), \$event)
+        local other = MATCH_EVENT(\(nomsu environment), \$other)
+        if not (match and other) then
+            at_1_fail(match and \$other or \$event, "Compile error: This needs an event, like (times ($p was approved) since ($q was rejected)).")
+        end
+        local \$params = match.vars
+        return LuaCode("COUNT_OCCURRENCES(", match.stub:as_lua(), ", ",
+            match.guard(\(\(\$params -> \$condition) as lua), "false"), ", LAST_SEQUENCE(",
+            other.stub:as_lua(), ", ", other.guard(LuaCode("function() return true end"), "false"), "))")
+    ")
+(times $event) parses as (times $event when (yes))
+(times $event since $other) parses as (times $event when (yes) since $other)
 (stop doing $name after $events) compiles to:
     lua> ("
         local events = \$events.type == "Table" and \$events or {\$events}
         if #events == 0 then at_1_fail(\$events, "Compile error: This needs at least one event.") end
         local lua = LuaCode()
         for i, event in ipairs(events) do
-            if event.type ~= "Action" then
+            local match = MATCH_EVENT(\(nomsu environment), event)
+            if not match then
                 at_1_fail(event, "Compile error: This needs an event, like (stop doing ... after ($person joined the game)), or a list of them.")
             end
             if i > 1 then lua:add("\\n") end
-            lua:add("STOP_DOING(", event:get_stub():as_lua(), ", ", \(nomsu environment):compile(\$name), ");")
+            lua:add("STOP_DOING(", match.stub:as_lua(), ", ", \(nomsu environment):compile(\$name), ");")
         end
         return lua
     ")
@@ -233,6 +297,39 @@ do
         table.insert(initial_rules, f:read("a"))
         f:close()
     end
+end
+
+-- How code (like (after ...) or (for each time ...)) matches an event, like
+-- ($player's points went from 0 to $new), as the event's stub, a Lua name for each of its
+-- arguments (args), the variables in it (vars, which each get the argument named in bound),
+-- and Lua code that's true when the other arguments match (check), or nil if they all do.
+-- An argument that isn't a variable, like 0, has to be equal to it, and so does an argument
+-- that's a variable used again, to what that variable got the first time. Returns nil if
+-- it isn't an event.
+local function match_event(env, event)
+    if type(event) ~= "table" or event.type ~= "Action" then return nil end
+    local match, bound_to, checks = {stub=event:get_stub(), args={}, vars={}, bound={}}, {}, {}
+    for i, arg in ipairs(event:get_args()) do
+        local name = "_event_arg_" .. i
+        match.args[i] = name
+        local var = arg.type == "Var" and env:compile(arg):text()
+        if var and not bound_to[var] then
+            bound_to[var] = name
+            match.vars[#match.vars + 1], match.bound[#match.bound + 1] = arg, name
+        else
+            checks[#checks + 1] = name .. " == " .. (bound_to[var] or env:_1_as_lua_expr(arg):text())
+        end
+    end
+    match.check = #checks > 0 and "(" .. table.concat(checks, ") and (") .. ")" or nil
+    -- A function (as Lua code) that's given the event's arguments, and calls `fn` with what
+    -- the vars get, if they match, or else returns `otherwise`
+    function match.guard(fn, otherwise)
+        if not match.check then return fn end
+        return LuaCode("(function(_guarded) return function(", table.concat(match.args, ", "),
+            ") if ", match.check, " then return _guarded(", table.concat(match.bound, ", "),
+            ") end return ", otherwise or "nil", " end end)(", fn, ")")
+    end
+    return match
 end
 
 local GENERIC_TITLES = {Error=true, Failure=true, ["Compile error"]=true, ["Parse error"]=true}
@@ -449,9 +546,22 @@ function Sandbox.new()
     -- views: what each viewer sees, worked out after each entry (see Sandbox:view)
     -- events: what ($event is an event) declared, by stub, as the list of what to do after
     --         it, as {name, fn}, in the order they were first added
+    -- occurrences: the times each event happened, by stub, as lists of its arguments, with
+    --              n (how many there are) and sequence (event_count when it happened)
+    -- event_count: how many events have happened, of every kind
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
-        events={}, people=new_people()}, Sandbox)
+        events={}, occurrences={}, event_count=0, people=new_people()}, Sandbox)
+    -- Fails unless ($event is an event) declared the event with this stub
+    local function check_is_event(stub)
+        if not self.events[stub] then error("(" .. self:event_pattern(stub) .. ") isn't an event.", 0) end
+    end
+    -- The times an event has happened, which are lists of its arguments, and which grows as
+    -- more happen
+    local function occurrences_of(stub)
+        check_is_event(stub)
+        return self.occurrences[stub]
+    end
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
     self.nomsu = nomsu.Runtime{
@@ -509,14 +619,22 @@ function Sandbox.new()
                     end
                 end
             end,
-            -- Declaring an event again keeps what's done after it
+            -- Declaring an event again keeps what's done after it, and the times it happened
             EVENT=function(stub, fn)
                 self.events[stub] = self.events[stub] or {}
+                self.occurrences[stub] = self.occurrences[stub] or {}
                 return fn
             end,
-            -- Each listener runs even if one before it fails, since a failure can't be
-            -- undone, and neither can what the event's rule did before firing it
+            -- Each time an event happens, it's numbered (counting every event) and kept
+            -- with its arguments (not copies of them), before what's done after it, so
+            -- that's done after it has happened. Each listener runs even if one before it
+            -- fails, since a failure can't be undone, and neither can what the event's
+            -- rule did before firing it
             FIRE=function(stub, ...)
+                self.event_count = self.event_count + 1
+                local occurrences = self.occurrences[stub]
+                occurrences[#occurrences + 1] = table.pack(...)
+                occurrences[#occurrences].sequence = self.event_count
                 for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
                     local ok, err = pcall(listener.fn, ...)
                     if not ok then
@@ -526,8 +644,8 @@ function Sandbox.new()
                 end
             end,
             AFTER=function(stub, name, fn)
+                check_is_event(stub)
                 local listeners = self.events[stub]
-                if not listeners then error("(" .. self:event_pattern(stub) .. ") isn't an event.", 0) end
                 if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
                 for _, listener in ipairs(listeners) do
                     if listener.name == name then
@@ -537,6 +655,30 @@ function Sandbox.new()
                 end
                 listeners[#listeners + 1] = {name=name, fn=fn}
             end,
+            OCCURRENCES=occurrences_of,
+            -- How many times an event has happened with arguments that `matches` is true for,
+            -- after the event numbered `since` (if it's given)
+            COUNT_OCCURRENCES=function(stub, matches, since)
+                local occurrences, count = occurrences_of(stub), 0
+                for i = 1, #occurrences do
+                    local args = occurrences[i]
+                    if args.sequence > (since or 0) and matches(table.unpack(args, 1, args.n)) then
+                        count = count + 1
+                    end
+                end
+                return count
+            end,
+            -- The number of the last time an event happened with arguments that `matches`
+            -- is true for, or 0 if it hasn't
+            LAST_SEQUENCE=function(stub, matches)
+                local occurrences = occurrences_of(stub)
+                for i = #occurrences, 1, -1 do
+                    local args = occurrences[i]
+                    if matches(table.unpack(args, 1, args.n)) then return args.sequence end
+                end
+                return 0
+            end,
+            MATCH_EVENT=match_event,
             STOP_DOING=function(stub, name)
                 for i, listener in ipairs(self.events[stub] or {}) do
                     if listener.name == name then
