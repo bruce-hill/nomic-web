@@ -47,10 +47,19 @@ function History.open(path)
     return self, entries
 end
 
+-- An entry as it's saved, or nil and why it can't be. Saving never raises an error,
+-- since the game has already happened by the time it's saved.
+local function saved(entry)
+    local ok, text = pcall(store.serialize, entry)
+    if not ok then return nil, "an entry can't be saved: " .. tostring(text) end
+    return text .. SEPARATOR
+end
+
 local function write_all(f, entries)
     for _, entry in ipairs(entries) do
-        local ok, err = f:write(store.serialize(entry), SEPARATOR)
-        if not ok then return nil, err end
+        local text, err = saved(entry)
+        if text then text, err = f:write(text) end
+        if not text then return nil, err end
     end
     return true
 end
@@ -75,13 +84,15 @@ end
 -- saved instead if an earlier save failed.
 function History:append(entry, entries)
     if self.broken then return self:rewrite(entries) end
-    local f, err = io.open(self.path, "ab")
+    local text, err = saved(entry)
+    local f
+    if text then f, err = io.open(self.path, "ab") end
     if not f then
         -- The file is missing this entry now, so it has to be rewritten too
         self.broken = true
         return nil, err
     end
-    local ok, write_err = f:write(store.serialize(entry), SEPARATOR)
+    local ok, write_err = f:write(text)
     -- Buffered writes can fail when the file is closed
     local closed, close_err = f:close()
     if not (ok and closed) then
