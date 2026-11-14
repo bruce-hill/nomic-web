@@ -907,6 +907,27 @@ do
     expect(has(replies, "The game is over"), "nobody can propose once the game is over")
 end
 
+-- A proposal can pass its trial and still fail when it's enacted, since the game has changed
+-- since (here, it's been voted on). What it did before it failed is still one of the rules,
+-- but it isn't celebrated or rewarded.
+do
+    local failing = new_game()
+    for _, name in ipairs({"alice", "bob"}) do join(failing, name) end
+    local rules = #failing:rules()
+    announced, told = {}, {}
+    failing:submit("alice", [[
+propose:
+    (sneaky) means "defined"
+    if ((times ($p voted $v)) > 0): fail "Too late!"]], reply)
+    failing:submit("bob", "approve", reply)
+    expect(has(told, 'Doing "enact" after ($proposal was approved) failed: Too late!'),
+        "the voter is told that enacting the proposal failed")
+    expect(#failing:rules() == rules + 1 and string.find(failing:rules()[rules + 1], "failed partway", 1, true)
+        and inspect(failing, "print (sneaky)") == "defined", "what a failed rule did is one of the rules")
+    expect(not has(announced, "Congratulations") and inspect(failing, "print (@alice's points)") == "10",
+        "a proposal that fails to be enacted isn't rewarded")
+end
+
 -- A rule that stops anyone from proposing can't be fixed by a proposal, but the game can be
 -- put back as it was before it
 do

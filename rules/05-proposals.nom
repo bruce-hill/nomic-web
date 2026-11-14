@@ -35,13 +35,15 @@ after ($person proposed $proposal) do "commentary":
 ($proposal was approved) is an event
 ($proposal was rejected) is an event
 
-after ($proposal was approved) do "commentary":
-    announce "Congratulations \($proposal.author)! Your proposal has been accepted!"
-
-### An approved proposal becomes one of the rules
+### An approved proposal becomes one of the rules, unless enacting it fails:
+($proposal was enacted) is an event
 after ($proposal was approved) do "enact":
     $game.proposal = (nil)
     enact $proposal.code
+    $proposal was enacted
+
+after ($proposal was enacted) do "commentary":
+    announce "Congratulations \($proposal.author)! Your proposal has been accepted!"
 
 after ($proposal was rejected) do "commentary":
     announce "Sorry \($proposal.author), your proposal was rejected."

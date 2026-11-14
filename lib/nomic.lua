@@ -1161,11 +1161,15 @@ end
 
 function Sandbox:enact(code)
     if self.viewing then error("A panel can't enact anything.", 0) end
-    local ok, err = self.nomsu:run(code)
-    if not ok then error(err, 0) end
+    -- Code that fails partway (or while compiling) has still done what it did before it
+    -- failed, like defining actions, so it's one of the rules either way, or the rules
+    -- wouldn't show everything that's in force
     local number = #self.rules + 1
-    self.rules[number] = "### Rule " .. number .. ": enacted during the game\n" .. code
     self.rule_numbers[code] = number
+    local ok, err = self.nomsu:run(code)
+    self.rules[number] = "### Rule " .. number .. ": enacted during the game"
+        .. (ok and "" or ", but it failed partway") .. "\n" .. code
+    if not ok then error(err, 0) end
 end
 
 function Sandbox:try_enacting(code)

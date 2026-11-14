@@ -1,3 +1,3 @@
-### Players get points when their proposals are approved
-after ($proposal was approved) do "reward":
+### Players get points when their proposals are enacted
+after ($proposal was enacted) do "reward":
     give $proposal.author 3 points
