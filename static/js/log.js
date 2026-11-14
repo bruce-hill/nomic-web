@@ -1,4 +1,4 @@
-import {$, element, keepPinned as pinned} from "./dom.js";
+import {$, element, keepPinned} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode, personNode} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, withPeople} from "./format.js";
@@ -19,8 +19,8 @@ let lastGroup = null;
 let openCell = null;
 
 // Make a change to the log, keeping it scrolled to the bottom if it was, and its length limited
-function keepPinned(change) {
-  pinned(log, () => {
+function changeLog(change) {
+  keepPinned(log, () => {
     change();
     while (feed.children.length > 2000) feed.firstElementChild.remove();
   });
@@ -56,7 +56,7 @@ function revertButton(seq) {
 export function addMessage(msg) {
   const time = msg.time || Date.now() / 1000;
   const sender = msg.from ? (msg.private ? `private ${msg.private} ` : "chat ") + msg.from : "game";
-  keepPinned(() => {
+  changeLog(() => {
     const row = element("div", "row " + (msg.from ? "chat" : "game"));
     row.classList.toggle("private", !!msg.private);
     row.classList.toggle("mentioned", mentionsMe(msg.text));
@@ -98,7 +98,7 @@ export function addMessage(msg) {
 export function addCell(msg) {
   finishCell();
   const text = msg.text;
-  keepPinned(() => {
+  changeLog(() => {
     const row = element("div", "row cell running"), body = element("div", "body");
     row.style.setProperty("--hue", hueOf(myId));
     const input = element("details", "cell-in"), summary = element("summary"), out = element("div", "cell-out");
@@ -133,7 +133,7 @@ export function finishCell() {
 // which goes in the cell for your code, or on its own if there isn't one (like a problem
 // with table talk)
 export function addOutput(text, kind) {
-  keepPinned(() => {
+  changeLog(() => {
     const out = element("div", "out " + kind);
     out.append(...withPeople(text));
     if (openCell) return openCell.out.append(out);
@@ -146,5 +146,5 @@ export function addOutput(text, kind) {
 
 export function addSystem(text) {
   finishCell();
-  keepPinned(() => feed.append(element("div", "row system", text)));
+  changeLog(() => feed.append(element("div", "row system", text)));
 }
