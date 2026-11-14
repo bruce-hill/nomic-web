@@ -41,6 +41,7 @@ local config = {
     max_output=64 * 1024,   -- longest single message sent to a client
     send_timeout=10,        -- drop clients that stop reading for this many seconds
     idle_timeout=90,        -- drop clients that send nothing for this many seconds (see play)
+    max_queued=16 * 1024 * 1024, -- drop clients that have this many bytes waiting to be sent to them
     admins={},              -- IDs of the people who can revert the game
 }
 
@@ -77,9 +78,18 @@ local by_id = {}         -- person's ID -> connection
 local user_order = {}    -- people's IDs in the order they connected
 
 -- Messages are queued and written by each connection's own coroutine, so that
--- game code never waits on a slow client.
+-- game code never waits on a slow client. A client that reads too slowly to keep up, even
+-- if it's fast enough not to time out, is dropped, rather than its queue growing forever.
+-- (Someone who connects is sent at most about 7MB at once: up to 100 recent messages of
+-- 64KB each, and the rules.)
 local function queue_text(conn, text)
+    if conn.behind then return end
     conn.out[#conn.out + 1] = text
+    conn.queued = conn.queued + #text
+    if conn.queued > config.max_queued then
+        log(conn.id, "fell too far behind")
+        conn.behind, conn.out, conn.queued = true, {}, 0
+    end
     conn.wake:signal()
 end
 
@@ -88,7 +98,10 @@ local function queue_json(conn, value) queue_text(conn, json.encode(value)) end
 local function write_messages(conn)
     while true do
         local text = table.remove(conn.out, 1)
-        if text then
+        if conn.behind then
+            break
+        elseif text then
+            conn.queued = conn.queued - #text
             if not conn.ws:send(text, "text", config.send_timeout) then break end
         elseif conn.closed then
             return
@@ -96,7 +109,7 @@ local function write_messages(conn)
             conn.wake:wait()
         end
     end
-    -- The client isn't reading. Shutting down the socket ends its read loop.
+    -- The client isn't reading, or not fast enough. Shutting down the socket ends its read loop.
     if conn.ws.readyState < 3 then conn.ws.socket:shutdown("rw") end
 end
 
@@ -187,7 +200,7 @@ local function limit_messages(ws)
 end
 
 local function play(server, ws, id, profile)
-    local conn = {ws=ws, id=id, out={}, wake=condition.new()}
+    local conn = {ws=ws, id=id, out={}, queued=0, wake=condition.new()}
     by_id[id] = conn
     user_order[#user_order + 1] = id
     server.cq:wrap(write_messages, conn)

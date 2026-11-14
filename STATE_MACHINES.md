@@ -149,6 +149,7 @@ the old WebSocket is still closing.
 | waiting | a message is queued | **sending** (yields; drops the connection after `send_timeout`) |
 | sending | sent | waiting, or sending the next one |
 | sending | failed or timed out | shuts down the socket if it's open, which ends S1's read: **done** |
+| any | more than `max_queued` bytes are queued (`queue_text` empties the queue and sets `conn.behind`) | shuts down the socket, likewise: **done** |
 | waiting | `conn.closed` and nothing is queued | **done** |
 
 ## C3: Panels in the browser (`showPanels`, static/js/panels.js)
@@ -215,8 +216,6 @@ Problems that were fixed are in the git history.
 - **Panels cost something for every entry, in every replay.** Each entry works out every
   panel for every player who has joined. That's players × panels small runs per entry (about 50µs each for the starting
   rules), so it's fine for a table of players, but a slow panel slows everything.
-- **A connection's message queue (`conn.out`) has no limit.** A client that reads just
-  fast enough to avoid `send_timeout` lets it grow.
 - **Closing and writing at the same time.** When S1 starts **leaving**, `ws:close()` can
   write a close frame while S2 is partway through writing a message on the same socket.
   Not confirmed whether cqueues can interleave the two frames. The result would be a
