@@ -22,12 +22,12 @@ package.path = dir .. "lib/?.lua;" .. package.path
 
 local http_server = require("http.server")
 local http_headers = require("http.headers")
-local http_util = require("http.util")
 local websocket = require("http.websocket")
 local condition = require("cqueues.condition")
 local cqueues_socket = require("cqueues.socket")
 local json = require("json")
-local session = require("session")
+local access = require("access")
+local rc_profile = require("rc_profile")
 local read_secrets = require("secrets")
 local Game = require("nomic")
 local History = require("history")
@@ -125,33 +125,6 @@ local function tell(id, message)
     return send(id, message.text, message.from and "chat" or "announce", message)
 end
 
--- Who's connecting, from their session cookie, or with --guests, the name in the query
--- of their WebSocket's URL: their ID and profile (see Game:set_profile), or nil and the
--- problem (which is "" if they haven't tried to log in).
-local function identify(request, query)
-    if config.session_key then
-        local value = session.cookie(request:get("cookie"), "session")
-        local id, profile = session.verify(config.session_key, value or "")
-        if id then return id, profile end
-    end
-    local name
-    for k, v in http_util.query_args(query) do
-        if k == "name" then name = v end
-    end
-    if not (config.guests and name) then return nil, "" end
-    if not (#name >= 1 and #name <= 20 and string.match(name, "^[%w_-]+$")) then
-        return nil, "Usernames must be 1-20 letters, digits, '_' or '-'"
-    end
-    return "guest:" .. name, {username=name}
-end
-
--- Whether a request comes from this site's own page, so that other sites' pages can't
--- connect with the cookies of someone who visits them
-local function same_origin(request)
-    local origin, host = request:get("origin"), request:get(":authority")
-    return origin ~= nil and host ~= nil and string.match(origin, "^https?://(.*)$") == host
-end
-
 local game = nil
 
 -- Who's online, and the profiles of everyone who has come to the game (which clients
@@ -178,29 +151,14 @@ local function respond(stream, status, content_type, body)
     stream:write_chunk(body, true)
 end
 
-local content_types = {
-    html="text/html; charset=utf-8",
-    css="text/css; charset=utf-8",
-    js="text/javascript; charset=utf-8",
-    svg="image/svg+xml",
-    txt="text/plain; charset=utf-8",
-}
-
 -- The page and the files it loads, which are in static/
 local function serve_static(stream, path)
-    if path == "/" then path = "/index.html" end
-    if path == "/.well-known/security.txt" then path = "/security.txt" end
-    -- Only plain names, so that ".." can't reach outside of static/
-    local ext = string.match(path, "^/[%w_-]+[%w_/-]*%.(%w+)$")
-    if not ext or not content_types[ext] then
-        return respond(stream, "404", "text/plain", "Not found\n")
-    end
-    local f = io.open(dir .. "static" .. path, "rb")
-    if not f then return respond(stream, "404", "text/plain", "Not found\n") end
-    local body = f:read("*a")
-    f:close()
+    local file, content_type = access.static_file(path)
+    local f = file and io.open(dir .. "static" .. file, "rb")
+    local body = f and f:read("a")
+    if f then f:close() end
     if not body then return respond(stream, "404", "text/plain", "Not found\n") end
-    return respond(stream, "200", content_types[ext], body)
+    return respond(stream, "200", content_type, body)
 end
 
 local function play(server, ws, id, profile)
@@ -274,12 +232,15 @@ local function on_stream(server, stream)
 
     if path ~= "/ws" then return serve_static(stream, path) end
 
-    if not same_origin(request) then return respond(stream, "403", "text/plain", "Forbidden\n") end
+    if not access.same_origin(request:get("origin"), request:get(":authority")) then
+        return respond(stream, "403", "text/plain", "Forbidden\n")
+    end
     local ws = websocket.new_from_stream(stream, request)
     if not ws then return respond(stream, "400", "text/plain", "Expected a WebSocket upgrade\n") end
     assert(ws:accept())
 
-    local id, profile = identify(request, query)
+    local id, profile = access.identify(request:get("cookie"), query,
+        config.session_key, config.guests)
     local problem = not id and profile
     if id and by_id[id] then problem = "'" .. profile.username .. "' is already connected" end
     if problem then
@@ -293,6 +254,8 @@ local function on_stream(server, stream)
 end
 
 local history, entries, dropped = History.open(config.history_file)
+-- Games from before IDs were fixed have IDs like "rc:1234.0", which are the same people
+for i, entry in ipairs(entries) do entries[i] = rc_profile.fixed_ids(entry) end
 if dropped then
     log("dropped an unfinished entry at the end of", config.history_file .. ":", string.format("%q", dropped))
 end

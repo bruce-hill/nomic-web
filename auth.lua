@@ -21,6 +21,7 @@ local http_util = require("http.util")
 local rand = require("openssl.rand")
 local json = require("json")
 local session = require("session")
+local rc_profile = require("rc_profile")
 local read_secrets = require("secrets")
 
 local RC = "https://www.recurse.com"
@@ -112,27 +113,6 @@ local function fetch_json(uri, form, token)
     return value
 end
 
--- The game's username for someone, which is their full name, like "AliceAardvark",
--- without what can't be in an @name, like spaces
-local function username(profile)
-    local full = type(profile.name) == "string" and profile.name
-        or table.concat({tostring(profile.first_name or ""), tostring(profile.last_name or "")}, " ")
-    local name = string.gsub(full, "[^%w_-]", "")
-    if name == "" then name = "rc" .. tostring(profile.id) end
-    return string.sub(name, 1, 40)
-end
-
--- The batches someone was in, like "Fall 2, 2024; Summer 1, 2025", or nil if they
--- weren't in any
-local function batches(profile)
-    local names = {}
-    for _, stint in ipairs(type(profile.stints) == "table" and profile.stints or {}) do
-        local batch = type(stint) == "table" and stint.batch
-        if type(batch) == "table" and type(batch.name) == "string" then names[#names + 1] = batch.name end
-    end
-    if #names > 0 then return table.concat(names, "; ") end
-end
-
 local function login(stream)
     local state = session.hex(rand.bytes(16))
     local query = http_util.dict_to_query({
@@ -164,20 +144,8 @@ local function callback(stream, request, query)
     end
     local me
     me, err = fetch_json(RC .. "/api/v1/profiles/me", nil, token.access_token)
-    if not me or me.id == nil then return fail(stream, err or "the Recurse Center didn't say who you are") end
-
-    local profile = {username=username(me)}
-    if type(me.name) == "string" then profile.name = me.name end
-    if type(me.image_path) == "string" and string.match(me.image_path, "^https://") then
-        profile.image = me.image_path
-    end
-    if type(me.pronouns) == "string" and me.pronouns ~= "" then profile.pronouns = me.pronouns end
-    if type(me.github) == "string" and me.github ~= "" then profile.github = me.github end
-    if type(me.current_location) == "table" and type(me.current_location.name) == "string" then
-        profile.location = me.current_location.name
-    end
-    profile.batches = batches(me)
-    local id = "rc:" .. tostring(me.id)
+    local id, profile = rc_profile.from(me)
+    if not id then return fail(stream, err or "the Recurse Center didn't say who you are") end
     local max_age = config.session_days * 24 * 60 * 60
     log(id, profile.username, "logged in")
     local cookie = session.sign(secrets.SESSION_KEY, id, profile, os.time() + max_age)
