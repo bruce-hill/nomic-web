@@ -237,9 +237,11 @@ function analysis.replaced(sandbox, code, number)
             if last[key[1]] == i and key[2] == number then replaced = false end
         end
         if replaced then
-            -- The rule's first comment is its title, so it stays
-            local before = i > 2 and tree[i - 1]
-            local start = (type(before) == "table" and before.type == "Comment" and before or tree[i]).source.start
+            -- The comment just before it goes with it, unless that's the rule's first
+            -- statement, which is its title, so it stays
+            local before = i > 1 and tree[i - 1]
+            local has_comment = type(before) == "table" and before.type == "Comment" and before ~= tree[1]
+            local start = (has_comment and before or tree[i]).source.start
             found[#found + 1] = {start - 1, tree[i].source.stop - 1}
         end
     end
