@@ -76,6 +76,7 @@ export function addMessage(msg) {
       }
       const head = element("div", "head");
       head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
+      if (msg.private) head.append(element("span", "tag", "private"));
       head.append(timeElement(time));
       body.append(head);
     }

@@ -26,8 +26,13 @@ a.avatar:hover { text-decoration: none; }
 .row:hover .gutter time, .row:focus-within .gutter time { opacity: 1; }
 .text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .row.mentioned { background: rgb(from var(--announce) r g b / .08); box-shadow: inset 3px 0 var(--announce); }
-/* After .mentioned, since private chat mentions who it's for */
-.row.private { background: rgb(from var(--whisper) r g b / .07); box-shadow: inset 3px 0 rgb(from var(--whisper) r g b / .6); }
+/* Private chat (see (psst $people $message)) is tinted, with a dashed edge and a tag, so
+   it's told apart by more than its color. After .mentioned, since it mentions who it's for. */
+.row.private { background: rgb(from var(--whisper) r g b / .17); box-shadow: none; padding-left: 13px;
+               border-left: 3px dashed rgb(from var(--whisper) r g b / .8); }
+.row.private .text { color: color-mix(in srgb, var(--text) 55%, var(--whisper)); }
+.tag { font-size: 11px; color: var(--whisper); border: 1px solid rgb(from var(--whisper) r g b / .5);
+       border-radius: 4px; padding: 0 5px; }
 /* Formatting in messages (see formatMessage) */
 .text code, .text pre.fenced { font-family: var(--mono); font-size: 12.5px; color: var(--text);
                                background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
