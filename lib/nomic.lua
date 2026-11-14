@@ -142,9 +142,8 @@ end
 -- Make the game's sandbox again, by replaying the history (see effective)
 function Game:rebuild()
     self.sandbox = Sandbox.new()
-    for _, failed in ipairs(self.sandbox:replay(self.history, effective(self.history, #self.history))) do
-        self.log("replaying entry " .. failed.entry .. " failed: " .. describe(failed.err))
-    end
+    local failures = self.sandbox:replay(self.history, effective(self.history, #self.history))
+    self.log("Replaying finished with "..#failures.." failures")
 end
 
 -- Put the game back as it was after entry `to` of its history (its seq), like before a
