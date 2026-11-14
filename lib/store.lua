@@ -1,7 +1,7 @@
--- Saving and restoring the rules' persistent `state` table. State must be
--- plain data (strings, numbers, booleans and tables of them) with no cycles,
--- shared tables or metatables, so it can be written out as a Lua literal and
--- read back exactly.
+-- Plain data (strings, numbers, booleans and tables of them, with no cycles, shared
+-- tables or metatables) as Lua source, and back exactly. It's how the history file is
+-- saved (see history.lua), and how what leaves the game's sandbox (requests, answers and
+-- panels) is checked and measured.
 local store = {}
 
 -- Lua can't parse table literals nested ~200 deep
@@ -41,8 +41,8 @@ local function key_less(a, b)
     return a < b
 end
 
--- Returns the state as Lua source, plus the set of tables it contains.
--- Raises an error naming the offending path if the state isn't plain data.
+-- Some plain data as Lua source. Raises an error naming where it isn't plain data, like
+-- "value.f is a function".
 function store.serialize(value)
     local out, seen = {}, {}
     local function write(v, path, depth)
@@ -55,10 +55,11 @@ function store.serialize(value)
             out[#out + 1] = tostring(v)
         elseif t == "table" then
             if seen[v] then
-                error(path .. " is the same table as " .. seen[v] .. " (state can't share tables or have cycles)", 0)
+                error(path .. " is the same table as " .. seen[v]
+                    .. " (plain data can't share tables or have cycles)", 0)
             end
             if debug.getmetatable(v) ~= nil then
-                error(path .. " has a metatable (state can only hold plain tables)", 0)
+                error(path .. " has a metatable (plain data can only have plain tables)", 0)
             end
             if depth > MAX_DEPTH then error(path .. " is nested too deeply", 0) end
             seen[v] = path
@@ -91,39 +92,19 @@ function store.serialize(value)
             end
             out[#out + 1] = indent .. "}"
         else
-            error(path .. " is a " .. t .. " (state can only hold strings, numbers, booleans and tables)", 0)
+            error(path .. " is a " .. t .. " (plain data can only be strings, numbers, booleans and tables)", 0)
         end
     end
-    write(value, "state", 0)
-    return table.concat(out), seen
+    write(value, "value", 0)
+    return table.concat(out)
 end
 
 function store.deserialize(text)
-    local fn, err = load("return " .. text, "=state", "t", {})
-    if not fn then error("corrupt state: " .. err, 0) end
+    local fn, err = load("return " .. text, "=data", "t", {})
+    if not fn then error("corrupt data: " .. err, 0) end
     local value = fn()
-    if type(value) ~= "table" then error("corrupt state: not a table", 0) end
+    if type(value) ~= "table" then error("corrupt data: not a table", 0) end
     return value
-end
-
--- Makes `target` match `source`, reusing nested tables listed in `owned`
--- (tables that were part of the state before) so rule code holding
--- references to them, like `local proposals = state.proposals`, stays valid.
-function store.restore_into(target, source, owned, used)
-    used = used or {[target]=true}
-    debug.setmetatable(target, nil)
-    for k in next, target do
-        if rawget(source, k) == nil then rawset(target, k, nil) end
-    end
-    for k, v in next, source do
-        local current = rawget(target, k)
-        if type(v) == "table" and type(current) == "table" and owned[current] and not used[current] then
-            used[current] = true
-            store.restore_into(current, v, owned, used)
-        else
-            rawset(target, k, v)
-        end
-    end
 end
 
 return store
