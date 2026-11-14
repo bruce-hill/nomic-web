@@ -1,8 +1,9 @@
 (everyone) means (EVERYONE)
-(send to $recipient $message) means:
-    SEND MESSAGE $recipient "\$message"
-(send to $recipient $message from $person) means:
-    SEND MESSAGE $recipient "\$message" $person
+(system message $text) means {.text = "\$text"}
+(chat message $text from $person) means {.text = "\$text", .from = $person}
+(private message $text from $person) means {.text = "\$text", .from = $person, .private = (yes)}
+(post $message to $people) means (POST $message $people)
+($value is a person) means (IS PERSON $value)
 (show panel $name to $viewer $body) compiles to:
     return (Lua "PANEL(\($name as lua expr), \(\($viewer -> \$body) as lua))")
 (remove panel $name) means:

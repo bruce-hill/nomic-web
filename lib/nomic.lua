@@ -32,6 +32,7 @@ local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_RECENT = 100        -- announcements shown to people when they connect
 local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request can send
 local CHAT = "say"            -- the type of request that table talk is sent as, like (say $message)
+local PRIVATE_CHAT = "psst"   -- and private table talk, like (psst $people $message)
 local MAX_PROFILE = 16        -- fields in a person's profile
 local MAX_FIELD = Sandbox.MAX_FIELD
 local short, describe, mention = Sandbox.short, Sandbox.describe, Sandbox.mention
@@ -79,10 +80,10 @@ function Game:trial(code)
     return trial(self.sandbox, code, self.trial_timeout, self.log)
 end
 
--- The messages that an entry sent, in order, as a list of {to, text, from} (see the
--- effects in sandbox.lua). entry.said maps each recipient to a list of {text, from} that
--- was sent to them, where messages in a row from the same sender are joined into one.
--- (Older games' chat can also have `private`, which nothing uses now.)
+-- The messages that an entry sent, in order, as a list of {to, text, from, private} (see
+-- the effects in sandbox.lua). entry.said maps each recipient to a list of {text, from,
+-- private} that was sent to them, where messages in a row from the same sender, and just
+-- as private, are joined into one. (Some older games have private as who it was to.)
 -- (Older games said only text from the game: to each recipient as text, or before that
 -- to everyone, with entry.said as text, which is {to=nil, text}.)
 local function messages(entry)
@@ -94,7 +95,8 @@ local function messages(entry)
         local said = entry.said[to]
         if type(said) == "string" then said = {{text=said}} end
         for _, message in ipairs(said) do
-            list[#list + 1] = {to=to, text=message.text, from=message.from}
+            local private = message.private ~= nil and message.private ~= false or nil
+            list[#list + 1] = {to=to, text=message.text, from=message.from, private=private}
         end
     end
     return list
@@ -118,8 +120,9 @@ end
 -- opts:
 --   entries: what happened in earlier sessions (the entries passed to record)
 --   tell: fn(recipient, message), called with each message that the game sends to a
---         person, as {to, text, from, seq, time}: from is as the effects in sandbox.lua
---         get it, seq is its entry's position in the history, and time
+--         person, as {to, text, from, private, seq, time}: from and private are as the
+--         effects in sandbox.lua get them (private is true or nil), seq is its entry's
+--         position in the history, and time
 --         is when that happened (os.time(), or nil in older games). The announcements in
 --         self.recent are the same, with a recipient as `to`, or nil if they're for everyone.
 --   record: fn(entry), called with each new entry, which must be saved to replay later
@@ -189,17 +192,18 @@ function Game:answer(person, request)
         local rule_count = #self.sandbox.rules
         local run_ok, result = self.sandbox:handle(entry, {
             print=function(text) printed:write(text) end,
-            message=function(recipient, text, from)
+            message=function(recipient, text, from, private)
+                private = private or nil
                 said_size = said_size + #recipient + #text + #(from or "")
                 if said_size > MAX_MESSAGES then return end
                 said = said or {}
                 said[recipient] = said[recipient] or {}
                 local list = said[recipient]
                 local last = list[#list]
-                if last and last.from == from then
+                if last and last.from == from and last.private == private then
                     last.text = last.text .. "\n" .. text
                 else
-                    list[#list + 1] = {text=text, from=from}
+                    list[#list + 1] = {text=text, from=from, private=private}
                 end
             end,
             send=ignore,
@@ -328,28 +332,68 @@ function Game:set_profile(person, profile)
     self:show_panels()
 end
 
+-- Who some private table talk is for, as a list of their names, and what it says, if it
+-- starts with who it's for, like "@alice: hi", "psst @alice: hi", or
+-- "psst {@alice, @bob}: hi". Nil if it doesn't. This isn't parsed as Nomsu, which would
+-- read what's after the colon as code, and change it, like "ok? (sure" to "ok? (sure)".
+local function private_talk(text)
+    local name, said = string.match(text, "^@([%w_%-]+):%s*(.*)$")
+    if name then return {name}, said end
+    local who
+    who, said = string.match(text, "^psst%s+(@[%w_%-]+)%s*:%s*(.*)$")
+    if not who then who, said = string.match(text, "^psst%s*{([^}]*)}%s*:%s*(.*)$") end
+    if not who then return nil end
+    local names = {}
+    local rest = string.gsub(who, "@([%w_%-]+)", function(n) names[#names + 1] = n return "" end)
+    if #names == 0 or not string.match(rest, "^[%s,]*$") then return nil end
+    return names, said
+end
+
+-- Some table talk with each @name of a person as that person's text, so that it means
+-- them even if they change their name. An @name that's part of a longer word, like in an
+-- email address, isn't anyone.
+function Game:pinned_talk(text)
+    return (string.gsub(text, "()@([%w_%-]+)", function(at, name)
+        if string.find(string.sub(text, at - 1, at - 1), "^[%w_%-]$") then return nil end
+        local id = self.sandbox:id_named(name)
+        return id and mention(id)
+    end))
+end
+
+-- The game handles table talk, like Game:answer, and replies with the problem
+function Game:talk(person, request, reply)
+    local ok, problem, uncompiled = self:answer(person, request)
+    if not ok then reply(problem, "error") end
+    return uncompiled
+end
+
 -- A person submits some code, which runs in a sandbox of their own (see
 -- Sandbox.for_player) and reports back to them with reply(text, kind). The game handles each
 -- request that the code sends when it's sent, and the code gets the answer, or fails
 -- with the problem. Returns whether the code, or code that the game tried enacting for
 -- it (like a proposal), couldn't be compiled, so the person can fix it.
 -- If what they submit isn't code (see Sandbox:is_code), it's table talk, which the game
--- handles like (say $message), so people don't have to quote what they say, with each
--- @name of a person as that person's text. Code is shown back to them first, with
--- reply(code, "input"). Other people don't see it.
+-- handles like (say $message), so people don't have to quote what they say, and if it
+-- starts with who it's for (see private_talk), like (psst $people $message). Code is shown
+-- back to them first, with reply(code, "input"). Other people don't see it.
 function Game:submit(person, code, reply)
+    local said = string.match(code, "^%s*(.-)%s*$")
+    local names, private = private_talk(said)
+    if names then
+        local people = {}
+        for i, name in ipairs(names) do
+            local id = self.sandbox:id_named(name)
+            if not id then
+                reply("@" .. name .. " isn't anyone here (or is more than one person), so that wasn't sent.", "error")
+                return false
+            end
+            people[i] = mention(id)
+        end
+        return self:talk(person, {type=PRIVATE_CHAT, args={n=2, people, self:pinned_talk(private)}}, reply)
+    end
     local sandbox = Sandbox.for_player(self.sandbox)
     if not sandbox:is_code(code) then
-        local said = string.match(code, "^%s*(.-)%s*$")
-        -- An @name that's part of a longer word, like in an email address, isn't anyone
-        local text = string.gsub(said, "()@([%w_%-]+)", function(at, name)
-            if string.find(string.sub(said, at - 1, at - 1), "^[%w_%-]$") then return nil end
-            local id = self.sandbox:id_named(name)
-            return id and mention(id)
-        end)
-        local ok, problem, uncompiled = self:answer(person, {type=CHAT, args={n=1, text}})
-        if not ok then reply(problem, "error") end
-        return uncompiled
+        return self:talk(person, {type=CHAT, args={n=1, self:pinned_talk(said)}}, reply)
     end
     reply(code, "input")
     local buf = Buffer.new()

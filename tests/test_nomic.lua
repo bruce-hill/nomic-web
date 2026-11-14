@@ -15,8 +15,9 @@ local function new_game(entries)
     return Game.new({
         entries=entries,
         tell=function(recipient, message)
-            -- Chat shows who said it, like "@dave: hello"
-            local text = (message.from and "@" .. message.from .. ": " or "") .. rendered(message.text)
+            -- Chat shows who said it, like "@dave: hello", and private chat is marked
+            local text = (message.private and "(private) " or "")
+                .. (message.from and "@" .. message.from .. ": " or "") .. rendered(message.text)
             announced[#announced + 1] = text
             told[#told + 1] = recipient .. ": " .. text
         end,
@@ -115,7 +116,8 @@ test("players' code can't see or change the game", function()
     game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
     expect(inspect(game, 'print (@alice\'s points)') == "10", "players can't change the game's state")
     for _, code in ipairs({'give "alice" 5 points', 'announce "hi"', 'enact "do nothing"',
-            'send {.type = "join the game", .args = {}}', 'send to "bob" "hi"', 'try enacting "do nothing"'}) do
+            'send {.type = "join the game", .args = {}}', 'post (system message "hi") to "bob"',
+            'try enacting "do nothing"'}) do
         replies = {}
         game:submit("alice", "do: " .. code, reply)
         expect(has(replies, "is not defined"), "players can't use (" .. code .. ")")
@@ -133,12 +135,35 @@ test("messages", function()
     game:submit("dave", 'say "hello"', reply)
     expect(has(told, "alice: @dave: hello") and has(told, "dave: @dave: hello"), "announcements go to every player")
     told = {}
-    game:submit("dave", 'tell @alice "psst"', reply)
-    expect(#told == 1 and has(told, "alice: @dave: psst"), "players can say things to one player")
+    game:submit("dave", 'psst @alice "psst"', reply)
+    expect(#told == 2 and has(told, "alice: (private) @dave: @alice: psst")
+        and has(told, "dave: (private) @dave: @alice: psst"),
+        "players can say things to some players, and see what they said")
+    told = {}
+    game:submit("dave", "@alice: what? (really", reply)
+    expect(#told == 2 and has(told, "alice: (private) @dave: @alice: what? (really"),
+        "table talk that starts with someone's name is just for them, as it's typed")
+    told = {}
+    game:submit("dave", "psst {@alice, @bob}: let's make a plot", reply)
+    expect(#told == 3 and has(told, "bob: (private) @dave: @alice, @bob: let's make a plot")
+        and not has(told, "carol: (private) @dave: @alice, @bob: let's make a plot"),
+        "psst {...}: is just for those people")
+    told = {}
+    game:submit("dave", "psst @alice: approve", reply)
+    expect(#told == 2 and has(told, "alice: (private) @dave: @alice: approve"),
+        "private table talk that looks like code is still table talk")
+    told, replies = {}, {}
+    game:submit("dave", "@zed: hi", reply)
+    expect(#told == 0
+        and has(replies, "error: @zed isn't anyone here (or is more than one person), so that wasn't sent."),
+        "private table talk to someone who isn't anyone isn't sent")
+    told = {}
+    game:submit("dave", "dave@alice.com: hi", reply)
+    expect(#told == 4, "an @name that isn't at the start doesn't make table talk private")
     enact(game, "bob", [[
     when $player says (greet me):
-        send to $player "hello"
-        send to $player "there"]])
+        post (system message "hello") to $player
+        post (system message "there") to $player]])
     told = {}
     game:submit("dave", "greet me", reply)
     expect(#told == 1 and told[1] == "dave: hello\nthere",
@@ -148,7 +173,7 @@ test("messages", function()
     expect(has(told, 'bob: Nothing handles "dance" requests.') and #told == 1, "messages can go to one player")
     enact(game, "bob", [[
     when $player says (whisper $message to $other):
-        send to $other "\$player whispers: \$message"
+        post (system message "\$player whispers: \$message") to $other
         print "\$player whispered to \$other"]])
     told, logged, replies = {}, {}, {}
     game:submit("carol", 'whisper "psst" to @alice', reply)
@@ -157,11 +182,25 @@ test("messages", function()
         "what the game's sandbox prints goes to the log")
     enact(game, "bob", [[
     when $player says (poke $other):
-        send to $other "poke"]])
+        post (system message "poke") to $other]])
     replies = {}
     game:submit("carol", 'poke 5', reply)
-    expect(has(replies, "error: The game had an error: Messages can only be sent to a person, not number."),
+    expect(has(replies,
+        "error: The game had an error: Messages can only be posted to a person or a list of people, not number."),
         "recipients must be people")
+    enact(game, "bob", [[
+    when $player says (shout $message):
+        post $message to $player
+    when $player says (pretend $message):
+        post {.text = $message, .private = (yes)} to $player]])
+    replies = {}
+    game:submit("carol", 'shout "hi"', reply)
+    expect(has(replies, "error: The game had an error: Only a message, like (system message $text), can be posted, "
+        .. "not string."), "only messages can be posted")
+    replies = {}
+    game:submit("carol", 'pretend "hi"', reply)
+    expect(has(replies, "error: The game had an error: Only a message from a person can be private."),
+        "only chat can be private")
     announced = {}
     handle(game, "bob", {type="dance", args={}})
     expect(has(announced, 'Nothing handles "dance" requests.'), "unknown requests are reported")
@@ -466,8 +505,8 @@ test("older games' messages", function()
         {person="bob", request={type="say", args={n=1, "hi"}}, recorded={},
             said={alice={{text="psst", from="bob", private=true}}}},
     })
-    expect(old.recent[3].to == "alice" and old.recent[3].from == "bob" and old.recent[3].text == "psst",
-        "older games' private chat is loaded as chat")
+    expect(old.recent[3].to == "alice" and old.recent[3].from == "bob" and old.recent[3].private == true,
+        "older games' private chat is loaded as private chat")
     expect(#old.recent == 3 and old.recent[1].to == "alice" and old.recent[1].text == "hello\nthere"
         and old.recent[1].from == nil and old.recent[2].to == nil and old.recent[2].text == "for everyone",
         "older games' messages are loaded as messages from the game")
@@ -603,9 +642,9 @@ propose:
     when $player says (probe):
         $MIDWAY = "yes"
         $problem = (try enacting "assume $MIDWAY\n$PROBED = 1")
-        send to $player "probed: \($problem or "fine")"
+        post (system message "probed: \($problem or "fine")") to $player
         $problem = (try enacting "repeat: do nothing")
-        send to $player "looped: \$problem"]], reply)
+        post (system message "looped: \$problem") to $player]], reply)
     announced = {}
     trying:submit("alice", "probe", reply)
     expect(has(announced, "probed: fine"), "a copy sees what the entry that tries it has done so far")

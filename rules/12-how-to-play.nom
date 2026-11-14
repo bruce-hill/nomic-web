@@ -6,6 +6,7 @@ show panel "How to play" to $viewer:
 
         *Talking and running code*
         • Plain text that you type is sent as a chat message.
+        • Start it with someone's name and a colon, like `@alice: let's make a plot`, to send it just to them, or with `psst {@alice, @bob}:` to send it to a few people.
         • Some text is recognized as code, and the server runs it.
         • `Enter` runs, `Shift+Enter` starts a new line, `Tab` completes, and `Ctrl+↑/↓` go through what you've run.
         • Only you see the code you run and what it prints. Other players see what it does in the game, like announcements and chat.
@@ -28,8 +29,8 @@ show panel "How to play" to $viewer:
         ```nomsu
         propose:
             when $player says (wave at $someone):
-                send to $someone "\\$player waves at you"
+                post (system message "\\$player waves at you") to $someone
         ```
-        If the other players accept this proposal, it becomes one of the game's rules, and after that, any player can say `wave at @Alice` to send Alice a message that they waved, instead of posting it to chat.
+        If the other players accept this proposal, it becomes one of the game's rules, and after that, any player can say `wave at @Alice` to send Alice a message that they waved, instead of saying it to everyone.
     ")
     return {.text = $guide}

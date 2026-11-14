@@ -134,8 +134,8 @@ local function send(id, text, kind, message)
         text = string.sub(text, 1, config.max_output) .. "\n... (truncated)"
     end
     message = message or {}
-    queue_json(conn, {type="message", kind=kind, text=text, from=message.from, seq=message.seq,
-        time=message.time})
+    queue_json(conn, {type="message", kind=kind, text=text, from=message.from, private=message.private,
+        seq=message.seq, time=message.time})
     return true
 end
 

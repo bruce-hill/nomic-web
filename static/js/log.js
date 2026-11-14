@@ -51,13 +51,15 @@ function revertButton(seq) {
   return button;
 }
 
-// A message from the server, {text, from, time, seq}: chat that the person `from` said, or
-// a message from the game if there's no `from`. People are their IDs.
+// A message from the server, {text, from, private, time, seq}: chat that the person `from`
+// said (just to some people, if it's private, which its text starts with), or a message
+// from the game if there's no `from`. People are their IDs.
 export function addMessage(msg) {
   const time = msg.time || Date.now() / 1000;
-  const sender = msg.from ? "chat " + msg.from : "game";
+  const sender = msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
   changeLog(() => {
     const row = element("div", "row " + (msg.from ? "chat" : "game"));
+    row.classList.toggle("private", !!msg.private);
     row.classList.toggle("mentioned", mentionsMe(msg.text));
     if (msg.from) row.style.setProperty("--hue", hueOf(msg.from));
     const gutter = element("div", "gutter"), body = element("div", "body");

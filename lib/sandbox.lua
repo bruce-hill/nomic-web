@@ -17,11 +17,17 @@
 --                          a person is their ID in a cartouche, like "𓊆guest:alice𓊇",
 --                          which clients show as @alice.
 --   (everyone)             Everyone who has come to the game, sorted by ID.
---   (send to $recipient $message)
---                          Send a message from the game to one person.
---   (send to $recipient $message from $person)
---                          Send someone's chat message (table talk) to one person,
---                          which shows as said by $person.
+--   ($value is a person)   Whether some value is a person.
+--   (system message $text), (chat message $text from $person),
+--   (private message $text from $person)
+--                          A message, to post: one from the game, someone's chat
+--                          (table talk), or someone's chat that's just for some people,
+--                          which shows differently. A message is plain data:
+--                          {.text = $text}, with .from = $person for chat, and
+--                          .private = (yes) for private chat.
+--   (post $message to $people)
+--                          Show a message in the chat of each of some people, or one
+--                          person.
 --   (send $request)        Send a request (plain data) to the game, and return its answer.
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox.
@@ -200,8 +206,9 @@ end
 -- Sandboxed code can only reach the outside world through its effects, which are given
 -- for each run:
 --   print: fn(text), called with what the code prints
---   message: fn(recipient, text, from), called with the messages that the code sends
---            to people, by ID: from is who said it, for chat, or nil if it's from the game
+--   message: fn(recipient, text, from, private), called with the messages that the code
+--            posts to people, by ID: from is who said it, for chat, or nil if it's from
+--            the game, and private is whether that chat is just for some people
 --   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code), returns the problem with some code, or nil
 local function ignore() end
@@ -441,15 +448,38 @@ function Sandbox.new()
                 for i, id in ipairs(ids) do list[i] = self:person(id) end
                 return list
             end,
-            SEND_MESSAGE=function(recipient, text, from)
+            IS_PERSON=function(value) return self.people.ids[value] ~= nil end,
+            -- Checks everything before posting anything, so a mistake posts nothing
+            POST=function(message, recipients)
                 local ids = self.people.ids
-                if not ids[recipient] then
-                    error("Messages can only be sent to a person, not " .. type(recipient) .. ".", 0)
+                if type(message) ~= "table" or type(message.text) ~= "string" then
+                    error("Only a message, like (system message $text), can be posted, not "
+                        .. type(message) .. ".", 0)
                 end
-                if from ~= nil and not ids[from] then
-                    error("Messages can only be from a person, not " .. type(from) .. ".", 0)
+                if message.from ~= nil and not ids[message.from] then
+                    error("A message can only be from a person, not " .. type(message.from) .. ".", 0)
                 end
-                self.effects.message(ids[recipient], tostring(text), ids[from])
+                if message.private ~= nil and type(message.private) ~= "boolean" then
+                    error("Whether a message is private has to be yes or no.", 0)
+                end
+                if message.private and message.from == nil then
+                    error("Only a message from a person can be private.", 0)
+                end
+                if ids[recipients] then recipients = {recipients} end
+                if type(recipients) ~= "table" then
+                    error("Messages can only be posted to a person or a list of people, not "
+                        .. type(recipients) .. ".", 0)
+                end
+                local to, seen = {}, {}
+                for _, person in ipairs(recipients) do
+                    if not ids[person] then
+                        error("Messages can only be posted to people, not " .. type(person) .. ".", 0)
+                    end
+                    if not seen[person] then to[#to + 1], seen[person] = ids[person], true end
+                end
+                for _, id in ipairs(to) do
+                    self.effects.message(id, message.text, ids[message.from], message.private == true)
+                end
             end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,

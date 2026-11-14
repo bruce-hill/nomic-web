@@ -1,18 +1,26 @@
 ### The server can announce things to all players:
 (announce $message) means:
-    for $player in $game.players:
-        send to $player $message
+    post (system message $message) to $game.players
 
 ### Players can send messages to everyone:
 when $person says (say $message):
     check that $person can talk
-    for $listener in $game.players:
-        send to $listener $message from $person
+    post (chat message $message from $person) to $game.players
 
-### Players can send messages to one player:
-when $person says (tell $someone $message):
+### Players can send messages that are just for some players, and themselves, which start
+### with who they're for. Table talk like "@alice: let's make a plot", or
+### "psst {@alice, @bob}: let's make a plot", is sent like this.
+when $person says (psst $people $message):
     check that $person can talk
-    send to $someone $message from $person
+    $people = ({$people} if ($people is a person) else $people)
+    $text = "\($people joined with ", "): \$message"
+    post (private message $text from $person) to (psst audience $people from $person)
+
+### Who sees a private message: who it's for, and who sent it
+(psst audience $people from $person) means:
+    $audience = {$person}
+    for $p in $people: add $p to $audience
+    return $audience
 
 ### Only players can talk
 (check that $person can talk) means (check that $person is a player)
