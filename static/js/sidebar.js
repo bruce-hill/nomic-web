@@ -6,13 +6,12 @@ export let tab = "guide";
 const tabs = () => [...document.querySelectorAll("#tabs [role=tab]")];
 export function showTab(name) {
   tab = name;
-  $("guide").classList.toggle("hidden", name !== "guide");
-  $("panels").classList.toggle("hidden", name !== "panels");
-  $("reference").classList.toggle("hidden", name !== "reference");
   // Only the chosen tab is in the Tab order, and the arrow keys go between them
   for (const b of tabs()) {
-    b.setAttribute("aria-selected", b.dataset.tab === name);
-    b.tabIndex = b.dataset.tab === name ? 0 : -1;
+    const chosen = b.dataset.tab === name;
+    $(b.dataset.tab).classList.toggle("hidden", !chosen);
+    b.setAttribute("aria-selected", chosen);
+    b.tabIndex = chosen ? 0 : -1;
   }
   save("nomic-tab", name);
 }

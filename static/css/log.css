@@ -33,7 +33,7 @@ a.avatar:hover { text-decoration: none; }
 .text code, .text pre.fenced { font-family: var(--mono); font-size: 12.5px; color: var(--text);
                                background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
 .text code { padding: 0 4px; }
-.text pre.fenced { margin: 4px 0; padding: 7px 10px; tab-size: 4; white-space: pre-wrap; line-height: 1.45; }
+.text pre.fenced { margin: 4px 0; padding: 7px 10px; }
 .nt-mention.me { color: var(--announce); background: rgb(from var(--announce) r g b / .16); box-shadow: 0 0 0 1px rgb(from var(--announce) r g b / .4); }
 /* A cell: code that you ran, as one line (its first line), which opens to show all of
    it. What it printed is shown under it. */
@@ -52,17 +52,15 @@ a.avatar:hover { text-decoration: none; }
 .cell-in .note { font-size: 11px; white-space: nowrap; }
 .cell-in .status { color: var(--announce); display: none; }
 .row.cell.running .status { display: inline; }
-.cell-in pre { margin: 2px 0 4px 8px; padding: 6px 10px; font: 13px/1.45 var(--mono); tab-size: 4;
-               white-space: pre-wrap; word-break: break-word; background: var(--panel);
+.cell-in pre { margin: 2px 0 4px 8px; padding: 6px 10px; font-size: 13px; background: var(--panel);
                border: 1px solid var(--border); border-radius: 4px; }
-button.cell-edit { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
-                   background: var(--bg); color: var(--muted); border: 1px solid var(--border); opacity: 0; }
-.row.cell:hover button.cell-edit, button.cell-edit:focus-visible { opacity: 1; }
+/* Buttons at the end of a row, which show when it's hovered: Edit on a cell, and for admins,
+   Revert on each message, which puts the game back as it was before it */
+button.cell-edit, button.revert { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
+                                  background: var(--bg); color: var(--muted); border: 1px solid var(--border); opacity: 0; }
+.row.cell:hover button.cell-edit, .row:hover button.revert, button.cell-edit:focus-visible, button.revert:focus-visible {
+  opacity: 1; }
 button.cell-edit:hover { color: var(--text); }
-/* For admins, on each message: put the game back as it was before it */
-button.revert { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
-                background: var(--bg); color: var(--muted); border: 1px solid var(--border); opacity: 0; }
-.row:hover button.revert, button.revert:focus-visible { opacity: 1; }
 /* Without hover, a transparent button could be tapped without being seen, so they're hidden */
 @media (hover: none) {
   button.cell-edit, button.revert { visibility: hidden; }

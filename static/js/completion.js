@@ -109,9 +109,10 @@ export function complete(step = 1) {
     return true;
   }
   cycle = null;
-  const mention = mentionBeforeCursor();
-  if (mention) {
-    const {start, fits} = mention;
+  // An @name or :emoji: being typed is replaced with the one that fits, or that Tab is at
+  const word = wordBeforeCursor();
+  if (word) {
+    const {start, fits} = word;
     if (fits.length === 1) {
       code.setSelectionRange(start, code.selectionStart);
       typeText(fits[0].text);
@@ -120,13 +121,6 @@ export function complete(step = 1) {
       cycle = {fits, at: -1, chosen: step > 0 ? 0 : fits.length - 1, start, end: code.selectionStart, lead: ""};
       choose();
     }
-    return true;
-  }
-  const emoji = emojiBeforeCursor();
-  if (emoji) {
-    cycle = {fits: emoji.fits, at: -1, chosen: step > 0 ? 0 : emoji.fits.length - 1, start: emoji.start,
-             end: code.selectionStart, lead: ""};
-    choose();
     return true;
   }
   const found = fitsBeforeCursor();
@@ -170,6 +164,8 @@ function mentionBeforeCursor() {
   return fits.length ? {start: start - m[1].length, fits} : null;
 }
 
+const wordBeforeCursor = () => mentionBeforeCursor() || emojiBeforeCursor();
+
 // Type what the action that Tab is at adds, in place of what Tab typed before
 function choose() {
   code.setSelectionRange(cycle.start, cycle.end);
@@ -184,10 +180,8 @@ function choose() {
 // Show which actions fit what's being typed, if there are only a few
 export function updateHint() {
   if (cycle) return;
-  const mention = mentionBeforeCursor();
-  if (mention) return showActions(mention.fits.map((f) => f.action), -1);
-  const emoji = emojiBeforeCursor();
-  if (emoji) return showActions(emoji.fits.map((f) => f.action), -1);
+  const word = wordBeforeCursor();
+  if (word) return showActions(word.fits.map((f) => f.action), -1);
   const found = fitsBeforeCursor();
   showActions(found && found.fits.length <= 5 ? found.fits.map((f) => f.action) : [], found && found.at);
 }

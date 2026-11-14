@@ -18,8 +18,8 @@
 .panel { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; }
 .panel summary { padding: 7px 10px; font-weight: 600; font-size: 13px; cursor: pointer; }
 .panel-body { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
-.panel pre.code { margin: 0; padding: 6px 8px; font: 12px/1.45 var(--mono); tab-size: 4; white-space: pre-wrap;
-                  word-break: break-word; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
+.panel pre.code { margin: 0; padding: 6px 8px; font-size: 12px; background: var(--panel); border: 1px solid var(--border);
+                  border-radius: 4px; }
 .panel table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .panel th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px;
             border-bottom: 1px solid var(--border); padding: 2px 6px 4px 0; }
@@ -33,8 +33,7 @@
          border-left: 1px solid var(--border); }
 #rules h2 { font-size: 14px; margin: 0; }
 #rules p { color: var(--muted); font-size: 12px; margin: 2px 0 10px; }
-#rules pre { font: 12px/1.45 var(--mono); tab-size: 4; white-space: pre-wrap; word-break: break-word;
-             background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+#rules pre { font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
              padding: 8px 10px; margin: 0 0 8px; }
 button.rule-link { background: none; color: var(--accent); padding: 0; margin-left: 8px; font: inherit;
                    font-size: 11px; font-weight: normal; }

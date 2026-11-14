@@ -10,6 +10,13 @@ export function element(tag, cls, text) {
   return node;
 }
 
+// Make a change to a scrolling box, like the log, keeping it scrolled to the bottom if it was
+export function keepPinned(box, change) {
+  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  change();
+  if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
 // localStorage, which can be missing or refuse to be used, like in a private window
 export function load(key) {
   try { return localStorage.getItem(key); } catch { return null; }

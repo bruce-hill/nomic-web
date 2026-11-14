@@ -1,4 +1,4 @@
-import {$, element} from "./dom.js";
+import {$, element, keepPinned as pinned} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode, personNode} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, withPeople} from "./format.js";
@@ -18,12 +18,12 @@ let lastGroup = null;
 // says it's "done", as {row, out}
 let openCell = null;
 
-// Make a change to the log, keeping it scrolled to the bottom if it was
+// Make a change to the log, keeping it scrolled to the bottom if it was, and its length limited
 function keepPinned(change) {
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  change();
-  while (feed.children.length > 2000) feed.firstElementChild.remove();
-  if (atBottom) log.scrollTop = log.scrollHeight;
+  pinned(log, () => {
+    change();
+    while (feed.children.length > 2000) feed.firstElementChild.remove();
+  });
 }
 
 // A time (in seconds), like "4:05 PM", with the date if it isn't today

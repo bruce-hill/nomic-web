@@ -13,18 +13,16 @@ export function connect(name, onMessage, onClose) {
   socket.onclose = onClose;
 }
 
-// Send code (or table talk) to run, and return whether it was sent.
-// The server shows code as "input" when it runs it, but not table talk, which is announced.
-export function send(text) {
+// Send a message to the server, and return whether it was sent
+function sendJSON(message) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return false;
-  socket.send(JSON.stringify({code: text}));
+  socket.send(JSON.stringify(message));
   return true;
 }
 
-// Put the game back as it was after the entry with seq `to` (only admins can), and return
-// whether it was sent
-export function sendRevert(to, reason) {
-  if (!socket || socket.readyState !== WebSocket.OPEN) return false;
-  socket.send(JSON.stringify({revert: to, reason}));
-  return true;
-}
+// Send code (or table talk) to run.
+// The server shows code as "input" when it runs it, but not table talk, which is announced.
+export const send = (text) => sendJSON({code: text});
+
+// Put the game back as it was after the entry with seq `to` (only admins can)
+export const sendRevert = (to, reason) => sendJSON({revert: to, reason});

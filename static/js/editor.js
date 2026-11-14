@@ -1,4 +1,4 @@
-import {$} from "./dom.js";
+import {$, keepPinned} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 
 // The editor: a textarea whose text is invisible, over a highlighted copy of it
@@ -17,10 +17,10 @@ export function renderCode() {
 }
 // Grow the textarea to fit what's typed, up to its max-height, keeping the log pinned if it was at the bottom
 export function fitCode() {
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-  code.style.height = "auto";
-  code.style.height = (code.scrollHeight + code.offsetHeight - code.clientHeight) + "px";
-  if (atBottom) log.scrollTop = log.scrollHeight;
+  keepPinned(log, () => {
+    code.style.height = "auto";
+    code.style.height = (code.scrollHeight + code.offsetHeight - code.clientHeight) + "px";
+  });
 }
 export function syncScroll() {
   $("code-hl").scrollTop = code.scrollTop;
