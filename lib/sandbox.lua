@@ -762,12 +762,11 @@ end
 -- and the rules don't handle it.
 function Sandbox:handle(entry, effects)
     if entry.profile then
-        self.people.profiles[entry.person] = entry.profile
-        if not self.views[entry.person] then
-            self.views[entry.person] = {}
+        if not self.people.profiles[entry.person] then
             self.viewers[#self.viewers + 1] = entry.person
             table.sort(self.viewers)
         end
+        self.people.profiles[entry.person] = entry.profile
         self:view()
         return true
     end
