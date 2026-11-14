@@ -22,9 +22,9 @@ These are what the machines below exist to keep true.
 | I4 | A client shows each announcement once. | C2 |
 | I5 | Everyone whose code runs has come to the game first: the history has a profile entry for them before their first request, so the rules know their profile, and they're one of the `viewers`. | `play` (server.lua) calls `Game:set_profile` before reading any messages |
 | I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `Sandbox.for_player` |
+| I7 | Working out panels is part of handling each entry: after the rules handle it, every panel is worked out for every player who had joined by then (by the history, not who's online), in the same order, live and in replays. So a panel that changes the game changes it the same way every time. | `Sandbox:handle` |
 | I8 | The rules show everything in force: code that's enacted is one of the rules, even if it fails partway (what it did before failing stays done). | `Sandbox:enact` |
 | I9 | What the rules do doesn't depend on the order Lua keeps a table's keys in (which changes between runs, and for keys that are tables, between sandboxes): the game's sandbox loops over keys in a fixed order. | `ordered_pairs` (lib/sandbox.lua) |
-| I7 | Working out panels is part of handling each entry: after the rules handle it, every panel is worked out for every player who had joined by then (by the history, not who's online), in the same order, live and in replays. So a panel that changes the game changes it the same way every time. | `Sandbox:handle` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
@@ -155,8 +155,8 @@ the old WebSocket is still closing.
 
 ## C3: Panels in the browser (`showPanels`, static/js/panels.js)
 
-Panels are the Game tab of the sidebar, beside the Rules tab (actions and rules) and How to play; which
-tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
+Panels are the Game tab of the sidebar (including How to play, which the starting rules show as a
+panel), beside the Rules tab (actions and rules); which tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
 replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can be closed, which is remembered by its name. A button
 with `run` sends its code like the Run button (`run`); one with `fill` puts it in the
 editor. Buttons are disabled while offline.
