@@ -2,6 +2,7 @@
    grouped under who sent them, like a chat, and the code you run is a cell, with what it
    printed and its errors under it (see addMessage and addCell in js/log.js). */
 #log { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 0 16px; }
+#log:focus-visible { outline-offset: -2px; }
 #feed { max-width: 960px; margin: 0 auto; }
 .row { display: flex; gap: 12px; padding: 2px 16px; }
 .row:hover { background: rgba(255,255,255,.025); }
@@ -18,9 +19,11 @@ a.avatar:hover { text-decoration: none; }
 .name { font-weight: 700; color: hsl(var(--hue) 70% 76%); }
 .row.game .name { color: var(--announce); }
 .row time { color: var(--muted); font-size: 11px; white-space: nowrap; }
-/* The rows after the first in a group show their time beside them when hovered */
-.gutter time { visibility: hidden; padding-top: 3px; font-size: 10px !important; }
-.row:hover .gutter time { visibility: visible; }
+/* The rows after the first in a group show their time beside them when hovered. Things
+   that show on hover are transparent, not hidden, so screen readers and the keyboard can
+   still get to them. */
+.gutter time { opacity: 0; padding-top: 3px; font-size: 10px !important; }
+.row:hover .gutter time, .row:focus-within .gutter time { opacity: 1; }
 .tag { font-size: 11px; color: var(--whisper); border: 1px solid rgba(187,154,247,.4); border-radius: 4px;
        padding: 0 5px; }
 .text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
@@ -39,8 +42,8 @@ a.avatar:hover { text-decoration: none; }
 .cell-in summary { display: flex; align-items: baseline; gap: 8px; padding: 1px 6px 1px 8px; cursor: pointer;
                    list-style: none; font-size: 12px; color: var(--muted); }
 .cell-in summary::-webkit-details-marker { display: none; }
-.cell-in summary::before { content: "▸"; font-size: 10px; color: var(--muted); }
-.cell-in[open] summary::before { content: "▾"; }
+.cell-in summary::before { content: "▸"; content: "▸" / ""; font-size: 10px; color: var(--muted); }
+.cell-in[open] summary::before { content: "▾"; content: "▾" / ""; }
 .cell-in summary:hover { background: rgba(255,255,255,.03); }
 .cell-in .who { font-weight: 600; color: hsl(var(--hue) 70% 76%); white-space: nowrap; }
 .cell-in .snippet { flex: 1; min-width: 0; font: 12.5px var(--mono); color: var(--text);
@@ -52,14 +55,19 @@ a.avatar:hover { text-decoration: none; }
 .cell-in pre { margin: 2px 0 4px 8px; padding: 6px 10px; font: 13px/1.45 var(--mono); tab-size: 4;
                white-space: pre-wrap; word-break: break-word; background: var(--panel);
                border: 1px solid var(--border); border-radius: 4px; }
-button.cell-edit { padding: 0 8px; font-size: 11px; font-weight: 500; background: var(--bg); color: var(--muted);
-                   border: 1px solid var(--border); visibility: hidden; }
-.row.cell:hover button.cell-edit, button.cell-edit:focus { visibility: visible; }
+button.cell-edit { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
+                   background: var(--bg); color: var(--muted); border: 1px solid var(--border); opacity: 0; }
+.row.cell:hover button.cell-edit, button.cell-edit:focus-visible { opacity: 1; }
 button.cell-edit:hover { color: var(--text); }
 /* For admins, on each message: put the game back as it was before it */
 button.revert { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
-                background: var(--bg); color: var(--muted); border: 1px solid var(--border); visibility: hidden; }
-.row:hover button.revert, button.revert:focus { visibility: visible; }
+                background: var(--bg); color: var(--muted); border: 1px solid var(--border); opacity: 0; }
+.row:hover button.revert, button.revert:focus-visible { opacity: 1; }
+/* Without hover, a transparent button could be tapped without being seen, so they're hidden */
+@media (hover: none) {
+  button.cell-edit, button.revert { visibility: hidden; }
+  .row.cell:hover button.cell-edit, .row:hover button.revert { visibility: visible; }
+}
 button.revert:hover { color: var(--error); border-color: var(--error); }
 .cell-out .out { padding-left: 13px; }
 .out { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 6px 11px 0; }

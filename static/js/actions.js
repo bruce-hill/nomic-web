@@ -68,15 +68,15 @@ function showActionList() {
     ? "What the rules can use, since this is in a proposal. Tab completes these as you type."
     : "What you can do, which changes as the rules do. Tab completes these as you type.";
   const row = (action) => {
-    const div = document.createElement("div");
-    div.append(patternElement(action));
+    const li = document.createElement("li");
+    li.append(patternElement(action));
     if (!action.rule && action.game) {
       const span = document.createElement("span");
       span.className = "built-in";
       span.textContent = "built in";
-      div.append(span);
+      li.append(span);
     }
-    return div;
+    return li;
   };
   $("action-list").replaceChildren(...actions.filter((a) => a.game && !a.asks).map(row));
   $("language-actions").replaceChildren(...actions.filter((a) => !a.game).map(row));

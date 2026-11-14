@@ -7,7 +7,7 @@
 .nt-esc { color: #2ac3de; }
 .nt-key { color: #73daca; }
 .nt-punct { color: #9aa5ce; }
-.nt-comment { color: #5c6582; font-style: italic; }
+.nt-comment { color: #8089ab; font-style: italic; }
 /* An @name looks like a tag, but takes up no more room than its text, to line up with the textarea */
 .nt-mention { color: var(--accent); background: rgba(122,162,247,.16); border-radius: 3px;
               box-shadow: 0 0 0 1px rgba(122,162,247,.35); }

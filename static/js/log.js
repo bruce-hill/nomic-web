@@ -67,7 +67,12 @@ export function addMessage(msg) {
       gutter.append(timeElement(time));
     } else {
       row.classList.add("first");
-      gutter.append(msg.from ? avatarNode(msg.from) : element("div", "avatar", "§"));
+      if (msg.from) gutter.append(avatarNode(msg.from));
+      else {
+        const avatar = element("div", "avatar", "§");
+        avatar.setAttribute("aria-hidden", "true");
+        gutter.append(avatar);
+      }
       const head = element("div", "head");
       head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
       if (msg.private) {
@@ -105,13 +110,13 @@ export function addCell(msg) {
     const edit = element("button", "cell-edit", "Edit");
     edit.type = "button";
     edit.title = "Put this code in the editor";
-    edit.addEventListener("click", (e) => { e.preventDefault(); editAgain(text); });
-    summary.append(edit);
+    edit.addEventListener("click", () => editAgain(text));
     const pre = element("pre");
     pre.innerHTML = highlightNomsu(text);
     input.append(summary, pre);
     body.append(input, out);
-    row.append(element("div", "gutter"), body);
+    // Beside the summary, not in it, since a summary is a button and can't have one in it
+    row.append(element("div", "gutter"), body, edit);
     feed.append(row);
     openCell = {row, out};
   });

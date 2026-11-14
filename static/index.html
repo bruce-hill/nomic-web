@@ -15,20 +15,21 @@
 <body>
 <header>
   <h1>Nomic</h1>
-  <span id="status" class="offline">offline</span>
+  <span id="status" class="offline" role="status">offline</span>
   <span id="users"></span>
-  <button id="toggle-rules" type="button">Sidebar</button>
+  <button id="toggle-rules" type="button" aria-controls="rules" aria-expanded="true">Sidebar</button>
 </header>
 <main>
-  <div id="log" aria-live="polite"><div id="feed"></div></div>
-  <aside id="rules">
-    <div id="tabs">
-      <button type="button" data-tab="guide" class="chosen">How to play</button>
-      <button type="button" data-tab="panels">Game</button>
-      <button type="button" data-tab="reference">Rules</button>
+<div id="panes">
+  <div id="log" role="log" aria-label="Game log" tabindex="0"><div id="feed"></div></div>
+  <section id="rules" aria-label="Sidebar">
+    <div id="tabs" role="tablist" aria-label="Sidebar">
+      <button type="button" role="tab" id="tab-guide" data-tab="guide" aria-controls="guide" aria-selected="true">How to play</button>
+      <button type="button" role="tab" id="tab-panels" data-tab="panels" aria-controls="panels" aria-selected="false" tabindex="-1">Game</button>
+      <button type="button" role="tab" id="tab-reference" data-tab="reference" aria-controls="reference" aria-selected="false" tabindex="-1">Rules</button>
     </div>
-    <div id="guide">
-      <h3>The game</h3>
+    <div id="guide" role="tabpanel" aria-labelledby="tab-guide" tabindex="0">
+      <h2>The game</h2>
       <p>
       Nomic is a game with self-modifying rules. Gameplay revolves around
       proposing rule changes and the game evolves over time. You can see
@@ -36,7 +37,7 @@
       proposals, etc.) is in the (Game tab).
       </p>
 
-      <h3>Talking and running code</h3>
+      <h2>Talking and running code</h2>
       <ul>
         <li>If you type plain text into the chat area, it's sent as a chat message.</li>
         <li>The server recognizes certain text patterns as code and executes
@@ -47,7 +48,7 @@
           what it does in the game, like announcements and chat.</li>
       </ul>
 
-      <h3>Nomsu</h3>
+      <h2>Nomsu</h2>
 
       <p>
       Game code is written in <a href="https://nomsu.bruce-hill.com">Nomsu</a>,
@@ -62,7 +63,7 @@ for $name in $names:
     if ($scores.$name > 5):
         print "@\$name is ahead"</pre>
 
-      <h3>Changing the rules</h3>
+      <h2>Changing the rules</h2>
       <p>
       The first rule you might want to use is <code>propose</code>, which looks
       like this:
@@ -76,41 +77,42 @@ for $name in $names:
       @Alice</code> and it will send a "waved at you" message to the recipient
       instead of posting directly to chat.</p>
     </div>
-    <div id="panels" class="hidden"><p>The rules don't show anything here yet.</p></div>
-    <div id="reference" class="hidden">
+    <div id="panels" class="hidden" role="tabpanel" aria-labelledby="tab-panels" tabindex="0"><p>The rules don't show anything here yet.</p></div>
+    <div id="reference" class="hidden" role="tabpanel" aria-labelledby="tab-reference" tabindex="0">
     <h2 id="actions-heading">Actions</h2>
     <p id="actions-note">What you can do, which changes as the rules do. Tab completes these as you type.</p>
-    <div id="action-list" class="action-list"></div>
+    <ul id="action-list" class="action-list"></ul>
     <details>
       <summary>Nomsu's own actions</summary>
-      <div id="language-actions" class="action-list"></div>
+      <ul id="language-actions" class="action-list"></ul>
     </details>
     <h2>Current rules</h2>
     <p>Rules run in order, so later rules replace anything they redefine.</p>
-    <div id="rule-list"></div>
+    <ol id="rule-list"></ol>
     </div>
-  </aside>
-</main>
+  </section>
+</div>
 <div id="completions" class="hidden"></div>
-<form id="editor">
+<form id="editor" aria-label="Chat or run code">
   <div id="code-wrap">
     <pre id="code-hl" aria-hidden="true"></pre>
-    <textarea id="code" spellcheck="false" autocomplete="off" placeholder="Say something, or run code like (approve)   — Shift+Enter for a new line"></textarea>
+    <textarea id="code" aria-label="Message or code" spellcheck="false" autocomplete="off" placeholder="Say something, or run code like (approve)   — Shift+Enter for a new line"></textarea>
   </div>
   <button id="run" type="submit" disabled>Run</button>
 </form>
+</main>
 
-<div id="login">
+<dialog id="login" aria-labelledby="login-title">
   <form>
-    <h2>Join the game</h2>
+    <h2 id="login-title">Join the game</h2>
     <p>The rules are Nomsu code running on a shared server, and changing them is the game.</p>
     <a id="rc-login" class="hidden" href="/login">Log in with the Recurse Center</a>
-    <input id="name" class="hidden" placeholder="username" maxlength="20" autocomplete="username" required
+    <input id="name" class="hidden" aria-label="Username" placeholder="username" maxlength="20" autocomplete="username" required
            pattern="[A-Za-z0-9_\-]{1,20}" title="1-20 letters, digits, _ or -">
     <button id="connect" class="hidden" type="submit">Connect</button>
-    <div class="err" id="login-err"></div>
+    <div class="err" id="login-err" role="alert"></div>
   </form>
-</div>
+</dialog>
 
 </body>
 </html>

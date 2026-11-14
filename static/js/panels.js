@@ -31,18 +31,24 @@ function panelPart(part) {
       if (isText(value)) td.append(...formatInline(String(value)));
       return td;
     };
-    const columns = Array.isArray(part.table.columns) ? part.table.columns : [];
+    const columns = Array.isArray(part.table.columns) ? part.table.columns : [], body = element("tbody");
     if (columns.length) {
-      const tr = element("tr");
-      tr.append(...columns.map((c) => cell("th", c)));
-      table.append(tr);
+      const head = element("thead"), tr = element("tr");
+      tr.append(...columns.map((c) => {
+        const th = cell("th", c);
+        th.scope = "col";
+        return th;
+      }));
+      head.append(tr);
+      table.append(head);
     }
     for (const row of Array.isArray(part.table.rows) ? part.table.rows : []) {
       const tr = element("tr"), cells = Array.isArray(row) ? row : [row];
       tr.append(...cells.map((c) => cell("td", c)));
       if (cells.some((c) => isText(c) && mentionsMe(String(c)))) tr.className = "me";
-      table.append(tr);
+      body.append(tr);
     }
+    table.append(body);
     return table;
   }
   if (Array.isArray(part.buttons)) {

@@ -44,13 +44,19 @@ function profileTrigger(id) {
     node = document.createElement("span");
     node.tabIndex = 0;
     node.setAttribute("role", "button");
-    node.addEventListener("keydown", (e) => { if (e.key === "Enter") showProfile(id, node); });
+    node.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      showProfile(id, node, true);
+    });
   }
+  node.setAttribute("aria-haspopup", "dialog");
   node.addEventListener("click", (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
-    showProfile(id, node);
+    // A click with no mouse clicks in it came from the keyboard, like Enter on a link
+    showProfile(id, node, e.detail === 0);
   });
   return node;
 }
@@ -64,7 +70,7 @@ const escape = (text) => text.replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&l
 // is kept in the page (but not shown), so offsets into the text and copying it still work.
 export function personHTML(id, raw) {
   return `<span class="nt-mention person${id === myId ? " me" : ""}" data-id="${escape(id)}"`
-    + ` data-name="${escape(nameOf(id))}"><span class="raw">${escape(raw)}</span></span>`;
+    + ` data-name="${escape(nameOf(id))}"><span class="raw" aria-hidden="true">${escape(raw)}</span></span>`;
 }
 
 export function personNode(id, raw) {
@@ -83,10 +89,13 @@ export function nameNode(id, className) {
 }
 
 // A person's picture, or the first letter of their name if they don't have one, which
-// shows their profile
+// shows their profile. It's always beside their name, which does the same, so it's left
+// out for the keyboard and screen readers.
 export function avatarNode(id) {
   const node = profileTrigger(id);
   node.className = "avatar";
+  node.tabIndex = -1;
+  node.setAttribute("aria-hidden", "true");
   fillAvatar(node, id);
   return node;
 }
@@ -104,16 +113,24 @@ function fillAvatar(node, id) {
 }
 
 // The popup with a person's picture, name and what else their profile says, beside
-// `anchor`, the name or picture that was clicked
-let popup = null;
-export function showProfile(id, anchor) {
+// `anchor`, the name or picture that was clicked. If it was opened from the keyboard (`focus`),
+// focus goes to it, and back to the anchor when Escape closes it.
+let popup = null, popupAnchor = null;
+export function showProfile(id, anchor, focus) {
   if (!popup) {
     popup = document.createElement("div");
     popup.id = "profile";
     popup.className = "hidden";
+    popup.setAttribute("role", "dialog");
+    popup.setAttribute("aria-labelledby", "profile-name");
+    popup.tabIndex = -1;
     document.body.append(popup);
     document.addEventListener("click", (e) => { if (!popup.contains(e.target)) hideProfile(); });
-    document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideProfile(); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || popup.classList.contains("hidden")) return;
+      if (popup.contains(document.activeElement)) popupAnchor.focus();
+      hideProfile();
+    });
     window.addEventListener("resize", hideProfile);
     document.getElementById("log").addEventListener("scroll", hideProfile, {passive: true});
   }
@@ -123,6 +140,7 @@ export function showProfile(id, anchor) {
   fillAvatar(picture, id);
   const name = document.createElement("div");
   name.className = "profile-name";
+  name.id = "profile-name";
   name.textContent = fullNameOf(id);
   const sub = document.createElement("div");
   sub.className = "profile-sub";
@@ -162,6 +180,8 @@ export function showProfile(id, anchor) {
   const top = at.bottom + 6 + box.height <= innerHeight ? at.bottom + 6 : Math.max(8, at.top - 6 - box.height);
   popup.style.top = `${top}px`;
   popup.style.left = `${Math.max(8, Math.min(at.left, innerWidth - box.width - 8))}px`;
+  popupAnchor = anchor;
+  if (focus) popup.focus({preventScroll: true});
 }
 
 function hideProfile() {

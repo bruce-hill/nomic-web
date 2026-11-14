@@ -1,7 +1,7 @@
 import {$, element} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
-import {showTab, tab} from "./sidebar.js";
+import {showTab, showSidebar, tab} from "./sidebar.js";
 
 // The rules, where `links` has a list of [start, stop, rule, action_start, action_stop,
 // defined_start, defined_stop] for each, which are the actions' words that link to where
@@ -10,7 +10,8 @@ import {showTab, tab} from "./sidebar.js";
 export function showRules(rules, links, replaced) {
   const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
   list.replaceChildren(...rules.map((rule, i) => {
-    const pre = document.createElement("pre");
+    const item = document.createElement("li"), pre = document.createElement("pre");
+    item.append(pre);
     pre.id = `rule-${i + 1}`;
     const at = indexesOfBytes(rule), linked = new Map();
     for (const [start, stop, number, actionStart, actionStop, ...defined] of links[i] || []) {
@@ -20,7 +21,7 @@ export function showRules(rules, links, replaced) {
     }
     pre.innerHTML = highlightNomsu(rule, null, linked);
     for (const [start, stop] of replaced[i] || []) collapse(pre, rule, at.get(start), at.get(stop));
-    return pre;
+    return item;
   }));
   if (grew && tab === "reference") $("rules").scrollTop = $("rules").scrollHeight;
 }
@@ -54,20 +55,21 @@ let flashed = null;
 export function showRule(number, defined) {
   const pre = $(`rule-${number}`);
   if (!pre) return;
-  $("rules").classList.remove("hidden");
+  showSidebar(true);
   showTab("reference");
   const range = defined && rangeOfBytes(pre, ...defined);
   // What it goes to might be collapsed
   for (let d = range && range.startContainer.parentElement.closest("details"); d; d = d.parentElement.closest("details"))
     d.open = true;
   clearTimeout(flashed);
+  const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   if (range && window.CSS && CSS.highlights) {
     const box = $("rules"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
-    box.scrollBy({top: top - box.clientHeight / 3, behavior: "smooth"});
+    box.scrollBy({top: top - box.clientHeight / 3, behavior});
     CSS.highlights.set("defined", new Highlight(range));
     flashed = setTimeout(() => CSS.highlights.delete("defined"), 1500);
   } else {
-    pre.scrollIntoView({block: "nearest", behavior: "smooth"});
+    pre.scrollIntoView({block: "nearest", behavior});
     pre.classList.add("flash");
     flashed = setTimeout(() => pre.classList.remove("flash"), 1500);
   }

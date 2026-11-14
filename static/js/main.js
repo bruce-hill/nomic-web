@@ -47,7 +47,7 @@ function join(name) {
       // A shorter history means the server started a new game
       if (msg.seq < lastSeq) lastSeq = 0;
       save("lua-world-name", msg.name);
-      $("login").classList.add("hidden");
+      $("login").close();
       setStatus(true, msg.name);
       addSystem(`Connected as ${msg.name}. See "How to play" in the sidebar for how this works.`);
       code.focus();
@@ -99,7 +99,7 @@ function join(name) {
       $("login-err").textContent = "Couldn't connect to the server.";
     }
     if (!rejected) $("connect").classList.remove("hidden");
-    $("login").classList.remove("hidden");
+    if (!$("login").open) $("login").showModal();
   });
 }
 
@@ -108,10 +108,13 @@ initRules();
 initInput();
 loadEmoji();
 
+// Joining is the only way out of the login dialog, so Escape doesn't close it
+$("login").addEventListener("cancel", (e) => e.preventDefault());
 $("login").querySelector("form").addEventListener("submit", (e) => {
   e.preventDefault();
   $("login-err").textContent = "";
   join(guests ? $("name").value.trim() : null);
 });
 $("name").value = load("lua-world-name") || "";
+$("login").showModal();
 join(null);
