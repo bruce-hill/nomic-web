@@ -1,5 +1,6 @@
 import {$, keepPinned} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
+import {showPrivateHint} from "./private.js";
 
 // The editor: a textarea whose text is invisible, over a highlighted copy of it
 export const code = $("code");
@@ -14,6 +15,7 @@ export function renderCode() {
   $("code-hl").innerHTML = highlightNomsu(code.value, mentionSpans) + (code.value.endsWith("\n") ? " " : "");
   fitCode();
   syncScroll();
+  showPrivateHint(code.value);
 }
 // Grow the textarea to fit what's typed, up to its max-height, keeping the log pinned if it was at the bottom
 export function fitCode() {
