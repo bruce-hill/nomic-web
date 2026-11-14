@@ -211,7 +211,8 @@ function analysis.replaced(sandbox, code, number)
                     for _, event in ipairs(type(events) == "table" and events.type == "Table" and events or {events}) do
                         if type(event) == "table" and event.type == "Action" then
                             local event_stub = event:get_stub()
-                            keys[#keys + 1] = {"listener " .. event_stub .. " " .. name, listener_rule(event_stub, name)}
+                            keys[#keys + 1] = {"listener " .. event_stub .. " " .. name,
+                                listener_rule(event_stub, name)}
                         end
                     end
                 end

@@ -83,7 +83,8 @@ expect(players(entries) == "alice bob frank grace", "saving after a failure save
 all[5] = entry("henry")
 all[5].request = print
 local ok, saved, err = pcall(history.append, history, all[5], all)
-expect(ok and not saved and string.find(tostring(err), "can't be saved", 1, true), "an entry that can't be saved is reported")
+expect(ok and not saved and string.find(tostring(err), "can't be saved", 1, true),
+    "an entry that can't be saved is reported")
 all[6] = entry("ivy")
 ok, saved = pcall(history.append, history, all[6], all)
 expect(ok and not saved, "saving after an entry that can't be saved is reported")

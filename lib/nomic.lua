@@ -225,7 +225,8 @@ function Game:answer(person, request)
         if result ~= nil then
             local serialized_ok, serialized = pcall(store.serialize, result)
             if not serialized_ok or #serialized > MAX_ANSWER then
-                return false, "The game's answer can't be sent: " .. (serialized_ok and "it's too big" or serialized), uncompiled
+                local why = serialized_ok and "it's too big" or serialized
+                return false, "The game's answer can't be sent: " .. why, uncompiled
             end
         end
         return true, result, uncompiled
@@ -347,7 +348,8 @@ end
 function Game:submit(person, code, reply)
     local sandbox = Sandbox.for_player(self.sandbox)
     if not sandbox:is_code(code) then
-        local text = string.gsub(" " .. string.match(code, "^%s*(.-)%s*$"), "([^%w_%-])@([%w_%-]+)", function(before, name)
+        local said = " " .. string.match(code, "^%s*(.-)%s*$")
+        local text = string.gsub(said, "([^%w_%-])@([%w_%-]+)", function(before, name)
             local id = self.sandbox:id_named(name)
             return id and before .. mention(id)
         end)

@@ -8,7 +8,9 @@ local store = {}
 local MAX_DEPTH = 100
 
 local keywords = {}
-for word in string.gmatch("and break do else elseif end false for function global goto if in local nil not or repeat return then true until while", "%S+") do
+local KEYWORDS = "and break do else elseif end false for function global goto if in local nil not or repeat return"
+    .. " then true until while"
+for word in string.gmatch(KEYWORDS, "%S+") do
     keywords[word] = true
 end
 

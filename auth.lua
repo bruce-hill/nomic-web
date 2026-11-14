@@ -180,9 +180,10 @@ local function callback(stream, request, query)
     local id = "rc:" .. tostring(me.id)
     local max_age = config.session_days * 24 * 60 * 60
     log(id, profile.username, "logged in")
+    local cookie = session.sign(secrets.SESSION_KEY, id, profile, os.time() + max_age)
     respond(stream, "302", {
         {"location", "/"},
-        {"set-cookie", set_cookie("session", session.sign(secrets.SESSION_KEY, id, profile, os.time() + max_age), max_age, "/")},
+        {"set-cookie", set_cookie("session", cookie, max_age, "/")},
         {"set-cookie", set_cookie("oauth_state", "", 0, "/auth")},
     })
 end

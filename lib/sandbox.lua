@@ -310,7 +310,8 @@ end
 -- The person with some ID, which is always the same object
 function Sandbox:person(id)
     if not is_id(id) then
-        error("A person's ID has to be some text, not " .. (type(id) == "string" and string.format("%q", id) or type(id)) .. ".", 0)
+        local given = type(id) == "string" and string.format("%q", id) or type(id)
+        error("A person's ID has to be some text, not " .. given .. ".", 0)
     end
     local people = self.people
     local person = people.objects[id]
@@ -547,7 +548,8 @@ function Sandbox.new()
                         return
                     end
                 end
-                error("Nothing called \"" .. tostring(name) .. "\" is done after (" .. analysis.event_pattern(self, stub) .. ").", 0)
+                error("Nothing called \"" .. tostring(name) .. "\" is done after ("
+                    .. analysis.event_pattern(self, stub) .. ").", 0)
             end,
             VIEW_PANEL=function()
                 local viewing = self.viewing
@@ -588,7 +590,8 @@ end
 -- function in the game's sandbox that it stands for, and action_rules are the compile
 -- rules for those actions.
 function Sandbox.for_player(game)
-    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={}, origins={}, game=game, effects=SILENT, people=game.people}, Sandbox)
+    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={},
+        origins={}, game=game, effects=SILENT, people=game.people}, Sandbox)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={PERSON=function(id) return self:person(id) end},
@@ -716,7 +719,8 @@ function Sandbox:view_panel(panel, viewer)
         -- Anything else would be sent as a list of parts that isn't a list, which can't be shown
         for key in pairs(result) do
             if math.type(key) ~= "integer" or key < 1 or key > #result then
-                ok, result = false, "A panel can only show a part (with .text, .code, .table or .buttons) or a list of parts."
+                ok, result = false,
+                    "A panel can only show a part (with .text, .code, .table or .buttons) or a list of parts."
                 break
             end
         end
@@ -724,7 +728,8 @@ function Sandbox:view_panel(panel, viewer)
     if ok then
         local serialized_ok, serialized = pcall(store.serialize, result)
         if not serialized_ok or #serialized > MAX_PANEL then
-            ok, result = false, "What this panel shows can't be sent: " .. (serialized_ok and "it's too big" or serialized)
+            local why = serialized_ok and "it's too big" or serialized
+            ok, result = false, "What this panel shows can't be sent: " .. why
         end
     end
     if not ok then return {name=panel.name, error=(short(result))} end
