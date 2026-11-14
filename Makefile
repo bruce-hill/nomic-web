@@ -50,4 +50,4 @@ test: check
 	@for t in $(TESTS); do $(LUA) "$$t" || exit 1; done
 
 clean:
-	rm -f state/history.lua
+	rm -f state/history.lua state/history.lua.tmp

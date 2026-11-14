@@ -6,7 +6,8 @@ local json = require("json")
 
 local session = {}
 
-local function hex(s)
+-- Some bytes as hex, like 0xab as "ab"
+function session.hex(s)
     return (string.gsub(s, ".", function(c) return string.format("%02x", string.byte(c)) end))
 end
 
@@ -15,7 +16,7 @@ local function unhex(s)
 end
 
 local function signature(key, text)
-    return hex(hmac.new(key, "sha256"):final(text))
+    return session.hex(hmac.new(key, "sha256"):final(text))
 end
 
 -- Whether two strings are equal, taking as long to tell no matter where they differ
@@ -30,7 +31,7 @@ end
 -- good until some time
 function session.sign(key, id, profile, expires)
     local text = json.encode({id=id, profile=profile, expires=expires})
-    return hex(text) .. "." .. signature(key, text)
+    return session.hex(text) .. "." .. signature(key, text)
 end
 
 -- The ID and profile in a cookie value, or nil if it's forged, garbled or expired

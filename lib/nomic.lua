@@ -392,14 +392,13 @@ local function describe(err)
     return tostring(err)
 end
 
-local SILENT = {print=ignore, message=ignore, send=ignore, try=function()
-    error("A copy of the game can't try enacting anything.", 0)
-end}
-
+-- Effects that do nothing, and that can't try anything, for some reason
+local function inert(why)
+    return {print=ignore, message=ignore, send=ignore, try=function() error(why, 0) end}
+end
+local SILENT = inert("A copy of the game can't try enacting anything.")
 -- What panels can do while they're worked out: nothing but look at the game
-local VIEWING = {print=ignore, message=ignore, send=ignore, try=function()
-    error("A panel can't try enacting anything.", 0)
-end}
+local VIEWING = inert("A panel can't try enacting anything.")
 
 -- Running something from the game's history again gives the same results as the first time
 local function replaying(entry)
@@ -1424,7 +1423,6 @@ end
 -- Requests can be any plain data, like a number, not just tables.
 function Game:note(entry)
     table.insert(self.history, entry)
-    local request = entry.request
     local said = {}
     for _, message in ipairs(messages(entry)) do
         message.seq, message.time = #self.history, entry.time
@@ -1476,10 +1474,10 @@ end
 -- everyone who has come to the game is told about it.
 function Game:revert(person, to, reason)
     if math.type(to) ~= "integer" or to < 0 or to >= #self.history then
-        error("The game can only be put back to an earlier entry of its history.", 2)
+        error("The game can only be put back to an earlier entry of its history.", 0)
     end
     if reason ~= nil and (type(reason) ~= "string" or #reason > MAX_FIELD) then
-        error("The reason for putting the game back has to be some text.", 2)
+        error("The reason for putting the game back has to be some text.", 0)
     end
     local text = mention(person) .. " put the game back as it was after entry " .. to
         .. (reason and ": " .. reason or ".")
@@ -1630,7 +1628,7 @@ function Game:set_profile(person, profile)
     for k, v in pairs(profile) do
         fields = fields + 1
         if type(k) ~= "string" or type(v) ~= "string" or #k > MAX_FIELD or #v > MAX_FIELD or fields > MAX_PROFILE then
-            error("A person's profile has to be a few fields of text.", 2)
+            error("A person's profile has to be a few fields of text.", 0)
         end
         copy[k] = v
     end

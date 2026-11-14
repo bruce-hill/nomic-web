@@ -68,10 +68,6 @@ local function log(...)
     io.stderr:write(os.date("[%H:%M:%S] auth: "), table.concat({...}, " "), "\n")
 end
 
-local function hex(s)
-    return (string.gsub(s, ".", function(c) return string.format("%02x", string.byte(c)) end))
-end
-
 local function set_cookie(name, value, max_age, path)
     return string.format("%s=%s; Max-Age=%d; Path=%s; HttpOnly; SameSite=Lax%s", name, value, max_age, path, secure)
 end
@@ -138,7 +134,7 @@ local function batches(profile)
 end
 
 local function login(stream)
-    local state = hex(rand.bytes(16))
+    local state = session.hex(rand.bytes(16))
     local query = http_util.dict_to_query({
         client_id=secrets.RC_CLIENT_ID, redirect_uri=redirect_uri, response_type="code", state=state,
     })
