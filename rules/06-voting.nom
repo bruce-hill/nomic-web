@@ -1,16 +1,11 @@
-### Each proposal tracks its votes and starts with the author's approval
-after (new proposal $prop submitted) do "voting":
-    $game.proposal.votes = {}
-    tally "approve" from $game.proposal.author
+### Each proposal starts with the author's approval
+after ($person proposed $proposal) do "voting":
+    tally "approve" from $person
     ### If the author's vote wasn't enough to end voting:
     if $game.proposal:
         announce "Vote on the proposal using `approve` or `reject`"
 
-($someone's vote) means:
-    if ($game.proposal and $game.proposal.votes):
-        return $game.proposal.votes.$someone
-    ..else:
-        return (nil)
+($someone's vote) means ($game.proposal and $game.proposal.votes.$someone)
 
 ### Players can approve proposals
 when $person says (approve):
@@ -34,12 +29,21 @@ when $person says (reject):
     $game.proposal.votes.$player = $vote
     $player voted $vote
 
-(check that $person can vote) means:
-    check $person is a player
+(check that $person can vote) means (check that $person is a player)
+
+### Count the votes
+(vote counts) means:
+    $counts = ({} with default 0)
+    for $p in $game.players:
+        when ($p's vote) is:
+            "approve": $counts.approve += 1
+            "reject": $counts.reject += 1
+            else: $counts.undecided += 1
+    return $counts
 
 after ($player voted $vote) do "commentary":
     $counts = (vote counts)
     announce "Votes: \($counts.approve) for, \($counts.reject) against"
 
 after ($player voted $vote) do "check the proposal":
-    check the proposal
+    check the proposal outcome

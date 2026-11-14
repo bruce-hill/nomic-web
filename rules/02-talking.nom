@@ -1,3 +1,8 @@
+### The server can announce things to all players:
+(announce $message) means:
+    for $player in $game.players:
+        send to $player $message
+
 ### Players can send messages to everyone:
 when $person says (say $message):
     check that $person can talk
@@ -10,6 +15,4 @@ when $person says (tell $someone $message):
     privately send to $someone $message from $person
 
 ### Only players can talk
-(check that $person can talk) means:
-    unless ($person is a player):
-        fail "Only players can talk. To join the game, say: join the game"
+(check that $person can talk) means (check that $person is a player)

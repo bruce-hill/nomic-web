@@ -1,4 +1,0 @@
-### The server can announce things to all players:
-(announce $message) means:
-    for $player in $game.players:
-        send to $player $message

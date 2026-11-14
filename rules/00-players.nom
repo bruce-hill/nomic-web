@@ -1,10 +1,13 @@
+### Data can be stored on $game:
+$game = {}
+
 ### A list of the players in the game:
 $game.players = {}
 
 ($person is a player) means ($game.players has $person)
 
 ### Some things only players can do
-(check $person is a player) means:
+(check that $person is a player) means:
     unless ($person is a player):
         fail "Only players can do that. To join the game, say: join the game"
 

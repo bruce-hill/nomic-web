@@ -1,0 +1,50 @@
+### Rules can say what to do after someone proposes something:
+($person proposed $proposal) is an event
+
+### Players can propose rule changes:
+when $person says (propose: $code):
+    check that $person can propose $code
+
+    $problem = (try enacting $code)
+    if $problem: fail "Your proposal has a problem: \$problem"
+
+    $game.proposal = {
+        .code = $code,
+        .author = $person,
+        .votes = {},
+    }
+    $person proposed $game.proposal
+
+after ($person proposed $proposal) do "commentary":
+    announce ("
+        \$person proposed:
+        ```nomsu
+        \($proposal.code)
+        ```
+    ")
+
+### Players can propose one thing at a time, until the game is over
+(check that $person can propose $code) means:
+    check that $person is a player
+    if (the game is over):
+        fail "The game is over"
+    if ($game.proposal != (nil)):
+        fail "There's already a pending proposal!"
+
+### Rules can say what to do after a proposal is approved or rejected:
+($proposal was approved) is an event
+($proposal was rejected) is an event
+
+after ($proposal was approved) do "commentary":
+    announce "Congratulations \($proposal.author)! Your proposal has been accepted!"
+
+### An approved proposal becomes one of the rules
+after ($proposal was approved) do "enact":
+    $game.proposal = (nil)
+    enact $proposal.code
+
+after ($proposal was rejected) do "commentary":
+    announce "Sorry \($proposal.author), your proposal was rejected."
+
+after ($proposal was rejected) do "remove proposal":
+    $game.proposal = (nil)

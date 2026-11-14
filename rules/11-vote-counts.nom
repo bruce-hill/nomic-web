@@ -1,9 +1,0 @@
-### Count the votes
-(vote counts) means:
-    $counts = ({} with default 0)
-    for $p in $game.players:
-        when ($p's vote) is:
-            "approve": $counts.approve += 1
-            "reject": $counts.reject += 1
-            else: $counts.undecided += 1
-    return $counts

@@ -1,0 +1,23 @@
+### Each player has some number of points
+$game.points = {}
+
+($someone's points) means
+    $game.points.$someone or (starting points)
+
+(starting points) means 10
+
+### Rules can say what to do after someone's points change:
+($player's points went from $old to $new) is an event
+
+### Give points
+{give $player $n points, give $player $n point} all mean:
+    set $player's points to (($player's points) + $n)
+
+### Set points exactly
+(set $player's points to $n) means:
+    $old = ($player's points)
+    $game.points.$player = $n
+    $player's points went from $old to ($player's points)
+
+after ($player's points went from $old to $new) do "commentary":
+    announce "\$player now has \$new points"

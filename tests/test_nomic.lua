@@ -188,18 +188,14 @@ end
 replies = {}
 game:submit("dave", "approve", reply)
 expect(has(replies, "There is no pending proposal"), "voting needs a proposal")
-replies = {}
-game:submit("dave", "print (the current proposal)", reply)
-expect(has(replies, "result: nil"), "there's no current proposal after one is enacted")
+expect(inspect(game, "print $game.proposal") == "nil", "there's no current proposal after one is enacted")
 
 -- A proposal is rejected once it can't get most of the votes
 announced, replies = {}, {}
 game:submit("alice", [[
 propose:
     (greeting) means "bye"]], reply)
-game:submit("bob", "$p = (the current proposal)\nprint \"\\($p.author): \\($p.code)\"", reply)
-expect(has(replies, 'result: @alice: (greeting) means "bye"'),
-    "players can see the current proposal")
+expect(has(announced, '@alice proposed:\n```nomsu\n(greeting) means "bye"\n```'), "proposals are announced")
 game:submit("bob", "reject", reply)
 expect(has(announced, "Votes: 1 for, 1 against") and not has(announced, "Sorry"),
     "a proposal that could still pass isn't rejected")
@@ -317,10 +313,10 @@ local function action(pattern)
 end
 expect(action("rate $thing with $stars and $note").game, "the rules' actions are listed")
 expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
-expect(action("join the game").rule == 2 and action("say $message").rule == 5,
+expect(action("join the game").rule == 1 and action("say $message").rule == 3,
     "the starting rules' actions say which rule defines them")
-expect(action("propose: $code") and action("propose: $code").rule == 10, "actions that take code are listed with a colon")
-expect(action("the current proposal").asks and not action("say $message").asks
+expect(action("propose: $code") and action("propose: $code").rule == 6, "actions that take code are listed with a colon")
+expect(action("player named $name").asks and not action("say $message").asks
     and not action("join the game").asks, "questions are marked in the list of actions")
 expect(not action("when $person says $pattern $body") and not action("announce $message")
     and not action("send $request"), "the game's other actions aren't listed")
@@ -332,7 +328,7 @@ local function rule_action(pattern)
         if a.pattern == pattern then return a end
     end
 end
-expect(rule_action("announce $message") and rule_action("announce $message").rule == 4
+expect(rule_action("announce $message") and rule_action("announce $message").rule == 3
     and rule_action("$action means $body") and rule_action("when $person says $pattern $body").game
     and rule_action("when $person asks for $pattern $body").game,
     "the actions that rules can use are listed")
@@ -456,7 +452,7 @@ local talking = new_game()
 talking:set_profile("alice", {username="alice"})
 replies = {}
 talking:submit("alice", "hi everyone", reply)
-expect(has(replies, "error: The game had an error: Only players can talk. To join the game, say: join the game"),
+expect(has(replies, "error: The game had an error: Only players can do that. To join the game, say: join the game"),
     "people who haven't joined can't talk")
 for _, code in ipairs({"propose:\n    do nothing", "approve", "reject"}) do
     replies = {}
@@ -497,7 +493,7 @@ for _, text in ipairs({"nice proposal!", "hmm, maybe (or not)", 'she said "no"',
 end
 -- What uses the game's actions, has a block or an indented line, or uses variables is
 -- code, even if it doesn't parse, and its problems are only shown to the player
-for _, code in ipairs({"approve", 'print "hi"', 'say "See \\(the current proposal)"', "print (foo }",
+for _, code in ipairs({"approve", 'print "hi"', 'say "See \\(starting points)"', "print (foo }",
         "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork:\n    zork"}) do
     told, replies, inputs = {}, {}, {}
     chatting:submit("alice", code, reply)
@@ -757,8 +753,9 @@ do
     enact_events([[
     after ($person joined the game) do "starting point": give $person 1 points
     after ($person joined the game) do "welcome": announce "Welcome, \$person!"
-    after ($proposal was enacted) do "thanks": announce "Thanks, \($proposal.author)!"]])
-    expect(has(announced, "Thanks, @alice!"), "rules can say what to do after a proposal is enacted")
+    after ($proposal was approved) do "thanks": announce "Thanks, \($proposal.author)!"]])
+    enact_events("    do nothing")
+    expect(has(announced, "Thanks, @alice!"), "rules can say what to do after a proposal is approved")
     announced = {}
     join(events, "dave")
     expect(inspect(events, "print (@dave's points)") == "11" and has(announced, "Welcome, @dave!"),
