@@ -1,0 +1,130 @@
+(everyone) means (EVERYONE)
+(send to $recipient $message) means:
+    SEND MESSAGE $recipient "\$message"
+(send to $recipient $message from $person) means:
+    SEND MESSAGE $recipient "\$message" $person
+(privately send to $recipient $message from $person) means:
+    SEND MESSAGE $recipient "\$message" $person $recipient
+    if ($person != $recipient):
+        SEND MESSAGE $person "\$message" $person $recipient
+(show panel $name to $viewer $body) compiles to:
+    return (Lua "PANEL(\($name as lua expr), \(\($viewer -> \$body) as lua))")
+(remove panel $name) means:
+    REMOVE PANEL $name
+($event is an event) compiles to:
+    lua> ("
+        if \$event.type ~= "Action" then
+            at_1_fail(\$event, "Compile error: An event has to be an action.")
+        end
+        local stub = \$event:get_stub()
+        local names = {}
+        for i, arg in ipairs(\$event:get_args()) do
+            names[i] = \(nomsu environment):compile(arg):text()
+        end
+        local params = table.concat(names, ", ")
+        return LuaCode(stub:as_lua_id(), " = EVENT(", stub:as_lua(), ", function(", params, ") FIRE(",
+            stub:as_lua(), #names > 0 and ", " or "", params, ") end);")
+    ")
+(after $events do $name $body) compiles to:
+    lua> ("
+        local events = \$events.type == "Table" and \$events or {\$events}
+        if #events == 0 then at_1_fail(\$events, "Compile error: This needs at least one event.") end
+        local lua = LuaCode()
+        for i, event in ipairs(events) do
+            local match = MATCH_EVENT(\(nomsu environment), event)
+            if not match then
+                at_1_fail(event, "Compile error: This needs an event, like (after ($person joined the game) do ...), or a list of them.")
+            end
+            local \$params = match.vars
+            if i > 1 then lua:add("\\n") end
+            lua:add("AFTER(", match.stub:as_lua(), ", ", \(nomsu environment):compile(\$name), ", ",
+                match.guard(\(\(\$params -> \$body) as lua)), ");")
+        end
+        return lua
+    ")
+(for each time $event $body) compiles to:
+    lua> ("
+        local match = MATCH_EVENT(\(nomsu environment), \$event)
+        if not match then
+            at_1_fail(\$event, "Compile error: This needs an event, like (for each time ($person joined the game): ...).")
+        end
+        local lua = LuaCode("do\\n    local _occurrences = OCCURRENCES(", match.stub:as_lua(), ")\\n    for _i = 1, #_occurrences do")
+        if #match.args > 0 then
+            local values = {}
+            for i in ipairs(match.args) do values[i] = "_occurrences[_i][" .. i .. "]" end
+            lua:add("\\n        local ", table.concat(match.args, ", "), " = ", table.concat(values, ", "))
+        end
+        lua:add("\\n        if ", match.check or "true", " then")
+        local vars = {}
+        for i, var in ipairs(match.vars) do vars[i] = \(nomsu environment):compile(var):text() end
+        if #vars > 0 then
+            lua:add("\\n            local ", table.concat(vars, ", "), " = ", table.concat(match.bound, ", "))
+        end
+        -- (do next) and (do next $var) go to the end of the loop's body
+        local labels = {"::continue::"}
+        for i, var in ipairs(vars) do labels[i + 1] = "::continue_" .. var .. "::" end
+        lua:add("\\n            ", \(nomsu environment):compile(\$body), "\\n        end\\n        ",
+            table.concat(labels, " "), "\\n    end\\nend")
+        lua:remove_free_vars(vars)
+        return lua
+    ")
+(times $event when $condition) compiles to:
+    lua> ("
+        local match = MATCH_EVENT(\(nomsu environment), \$event)
+        if not match then
+            at_1_fail(\$event, "Compile error: This needs an event, like (times ($person joined the game)).")
+        end
+        local \$params = match.vars
+        return LuaCode("COUNT_OCCURRENCES(", match.stub:as_lua(), ", ",
+            match.guard(\(\(\$params -> \$condition) as lua), "false"), ")")
+    ")
+(times $event when $condition since $other) compiles to:
+    lua> ("
+        local match = MATCH_EVENT(\(nomsu environment), \$event)
+        local other = MATCH_EVENT(\(nomsu environment), \$other)
+        if not (match and other) then
+            at_1_fail(match and \$other or \$event, "Compile error: This needs an event, like (times ($p was approved) since ($q was rejected)).")
+        end
+        local \$params = match.vars
+        return LuaCode("COUNT_OCCURRENCES(", match.stub:as_lua(), ", ",
+            match.guard(\(\(\$params -> \$condition) as lua), "false"), ", LAST_SEQUENCE(",
+            other.stub:as_lua(), ", ", other.guard(LuaCode("function() return true end"), "false"), "))")
+    ")
+(times $event) parses as (times $event when (yes))
+(times $event since $other) parses as (times $event when (yes) since $other)
+(stop doing $name after $events) compiles to:
+    lua> ("
+        local events = \$events.type == "Table" and \$events or {\$events}
+        if #events == 0 then at_1_fail(\$events, "Compile error: This needs at least one event.") end
+        local lua = LuaCode()
+        for i, event in ipairs(events) do
+            local match = MATCH_EVENT(\(nomsu environment), event)
+            if not match then
+                at_1_fail(event, "Compile error: This needs an event, like (stop doing ... after ($person joined the game)), or a list of them.")
+            end
+            if i > 1 then lua:add("\\n") end
+            lua:add("STOP_DOING(", match.stub:as_lua(), ", ", \(nomsu environment):compile(\$name), ");")
+        end
+        return lua
+    ")
+(when $person says $pattern $body) compiles to:
+    lua> ("
+        local stub = \$pattern:get_stub()
+        local args, names, quoted = \$pattern:get_args(), {}, {}
+        for i, arg in ipairs(args) do
+            -- An argument that's a block of just a variable, like (propose: $code), is
+            -- code, which the action gets as text
+            local is_code = arg.type == "Block" and #arg == 1 and arg[1].type == "Var"
+            if is_code then args[i] = arg[1] end
+            names[i] = \(nomsu environment):compile(args[i]):text()
+            quoted[i] = tostring(is_code)
+        end
+        local \$params = {\$person, unpack(args)}
+        local names_text = table.concat(names, ", ")
+        return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
+            stub:as_lua(), ", args={n=", tostring(#names), ", ", names_text, "}}) end;\\n",
+            "set_the_handler_for_1_to(", stub:as_lua(), ", ",
+            \(\(\$params -> \$body) as lua), ");\\n",
+            "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ", {",
+            table.concat(quoted, ", "), "});")
+    ")

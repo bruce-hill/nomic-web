@@ -1,6 +1,7 @@
 -- Plays a short game of Nomic, then checks that replaying it gives the same game
 package.path = "lib/?.lua;" .. package.path
 local Game = require("nomic")
+local analysis = require("rule_analysis")
 local store = require("store")
 
 -- People are shown by their IDs, which here are their usernames, like "@alice"
@@ -175,7 +176,7 @@ do
     local rule = game:rules()[number]
     local function words(code)
         local list = {}
-        for _, link in ipairs(game.sandbox:rule_links(code, number, {[number]=game.sandbox:definitions(rule)})) do
+        for _, link in ipairs(analysis.rule_links(game.sandbox, code, number, {[number]=analysis.definitions(game.sandbox, rule)})) do
             list[#list + 1] = string.sub(code, link[1] + 1, link[2]) .. " " .. link[3] .. " "
                 .. string.sub(rule, link[6] + 1, link[7])
         end
