@@ -417,6 +417,42 @@ Sandbox.__index = Sandbox
 local OPEN, CLOSE = "𓊆", "𓊇"
 local function mention(id) return OPEN .. id .. CLOSE end
 
+-- Lua visits a table's keys in an order that changes each time the server starts (and for
+-- keys that are tables, from one sandbox to the next), so the rules loop over keys in this
+-- order instead, or replaying the history could give a different game (I1): booleans,
+-- numbers, text, people by ID, and then other keys, which can't be put in order.
+local KEY_KINDS = {boolean=1, number=2, string=3}
+local function ordered_pairs(people)
+    local ids = people.ids
+    local function kind(k) return KEY_KINDS[type(k)] or (ids[k] and 4) or 5 end
+    local function less(a, b)
+        local ka, kb = kind(a), kind(b)
+        if ka ~= kb then return ka < kb end
+        if ka == 1 then return not a and b end
+        if ka == 4 then return ids[a] < ids[b] end
+        if ka == 5 then return false end
+        return a < b
+    end
+    return function(t)
+        local mt = getmetatable(t)
+        if type(mt) == "table" and rawget(mt, "__pairs") then return pairs(t) end
+        local keys = {}
+        for k in next, t do keys[#keys + 1] = k end
+        table.sort(keys, less)
+        local i = 0
+        return function()
+            -- Skipping keys that the loop removed, like pairs() does
+            while true do
+                i = i + 1
+                local k = keys[i]
+                if k == nil then return nil end
+                local v = rawget(t, k)
+                if v ~= nil then return k, v end
+            end
+        end, t, nil
+    end
+end
+
 -- The people of a game, which its sandboxes share:
 --   ids: each person's ID, by the person
 --   objects: each person, by their ID
@@ -567,6 +603,7 @@ function Sandbox.new()
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={
+            pairs=ordered_pairs(self.people),
             send=function(request) self.effects.send(request) end,
             PERSON=function(id) return self:person(id) end,
             EVERYONE=function()

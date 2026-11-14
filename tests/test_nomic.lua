@@ -602,6 +602,29 @@ expect(live_events == "3" and replayed_events == live_events,
     "replaying requests that aren't tables gives the same state (live "
     .. live_events .. ", replayed " .. replayed_events .. ")")
 
+-- Rules loop over a table's keys in the same order every time, even when they're people
+-- (which Lua would visit in an order that depends on where they are in memory)
+do
+    local ordered = new_game()
+    local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina", "hal"}
+    for _, name in ipairs(names) do join(ordered, name) end
+    ordered:submit("alice", [[
+propose:
+    when $person says (bonus):
+        for ($p = $points) in $game.points:
+            give $p 5 points
+            stop
+        $game.points.$person = 1]], reply)
+    for _, name in ipairs(names) do ordered:submit(name, "approve", reply) end
+    for _, name in ipairs(names) do ordered:submit(name, "bonus", reply) end
+    local function points(g)
+        return inspect(g, '$ps = {}\nfor $p in $game.players: add "\\$p=\\($p\'s points)" to $ps\nprint ($ps joined with " ")')
+    end
+    local live = points(ordered)
+    expect(string.find(live, "@alice=36", 1, true) and points(new_game(ordered.history)) == live,
+        "looping over a table's keys gives the same game when it's replayed (live " .. live .. ")")
+end
+
 -- Announcements are numbered by their place in the history, the same after replaying
 local seqs = {}
 local numbered = Game.new({
