@@ -1,6 +1,6 @@
 // Your ID and username, once the server has welcomed you, and whether you can revert the game
 export let myId = null, myName = null, amAdmin = false;
-// The profile, like {username, name, image}, of everyone who has come to the game, by their ID
+// The profile, like {username, name, image, pronouns, batches, location, github}, of everyone who has come to the game, by their ID
 let profiles = {};
 // Everyone's usernames, which show as @name tags, and Tab completes after "@"
 export let knownNames = new Set();
@@ -30,15 +30,29 @@ export function profileUrl(id) {
   return m && `https://www.recurse.com/directory/${m[1]}`;
 }
 
-// A link to a person's page if they have one, or a span
-function linkTo(id) {
+// Something that shows a person's profile when clicked: a link to their page if they
+// have one (so it can still be opened in a new tab), or a span
+function profileTrigger(id) {
   const url = profileUrl(id);
-  if (!url) return document.createElement("span");
-  const a = document.createElement("a");
-  a.href = url;
-  a.target = "_blank";
-  a.rel = "noopener";
-  return a;
+  let node;
+  if (url) {
+    node = document.createElement("a");
+    node.href = url;
+    node.target = "_blank";
+    node.rel = "noopener";
+  } else {
+    node = document.createElement("span");
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    node.addEventListener("keydown", (e) => { if (e.key === "Enter") showProfile(id, node); });
+  }
+  node.addEventListener("click", (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showProfile(id, node);
+  });
+  return node;
 }
 
 export const mentionsMe = (text) => !!myId && (text.includes(`𓊆${myId}𓊇`)
@@ -59,9 +73,9 @@ export function personNode(id, raw) {
   return span.firstChild;
 }
 
-// A person's name, which changes if they change it, and links to their page
+// A person's name, which changes if they change it, and shows their profile
 export function nameNode(id, className) {
-  const node = linkTo(id);
+  const node = profileTrigger(id);
   node.className = className + " person-name";
   node.dataset.id = id;
   node.textContent = fullNameOf(id);
@@ -69,10 +83,16 @@ export function nameNode(id, className) {
 }
 
 // A person's picture, or the first letter of their name if they don't have one, which
-// links to their page
+// shows their profile
 export function avatarNode(id) {
-  const node = linkTo(id), image = profiles[id] && profiles[id].image;
+  const node = profileTrigger(id);
   node.className = "avatar";
+  fillAvatar(node, id);
+  return node;
+}
+
+function fillAvatar(node, id) {
+  const image = profiles[id] && profiles[id].image;
   if (typeof image === "string" && image.startsWith("https://")) {
     const img = document.createElement("img");
     img.src = image;
@@ -81,7 +101,71 @@ export function avatarNode(id) {
   } else {
     node.textContent = [...fullNameOf(id)][0].toUpperCase();
   }
-  return node;
+}
+
+// The popup with a person's picture, name and what else their profile says, beside
+// `anchor`, the name or picture that was clicked
+let popup = null;
+export function showProfile(id, anchor) {
+  if (!popup) {
+    popup = document.createElement("div");
+    popup.id = "profile";
+    popup.className = "hidden";
+    document.body.append(popup);
+    document.addEventListener("click", (e) => { if (!popup.contains(e.target)) hideProfile(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideProfile(); });
+    window.addEventListener("resize", hideProfile);
+    document.getElementById("log").addEventListener("scroll", hideProfile, {passive: true});
+  }
+  const profile = profiles[id] || {}, url = profileUrl(id);
+  const picture = document.createElement("div");
+  picture.className = "avatar";
+  fillAvatar(picture, id);
+  const name = document.createElement("div");
+  name.className = "profile-name";
+  name.textContent = fullNameOf(id);
+  const sub = document.createElement("div");
+  sub.className = "profile-sub";
+  sub.textContent = [`@${nameOf(id)}`, profile.pronouns].filter(Boolean).join(" · ");
+  const facts = document.createElement("dl");
+  const fact = (label, value) => {
+    if (typeof value !== "string" || !value) return;
+    const dt = document.createElement("dt"), dd = document.createElement("dd");
+    dt.textContent = label;
+    dd.textContent = value;
+    facts.append(dt, dd);
+  };
+  fact(profile.batches && profile.batches.includes(";") ? "Batches" : "Batch", profile.batches);
+  fact("Location", profile.location);
+  if (!url) fact("Playing as", "a guest");
+  const links = document.createElement("div");
+  links.className = "profile-links";
+  const link = (text, href) => {
+    const a = document.createElement("a");
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = text;
+    links.append(a);
+  };
+  if (url) link("Recurse profile ↗", url);
+  if (typeof profile.github === "string" && /^[A-Za-z0-9-]+$/.test(profile.github)) {
+    link("GitHub ↗", `https://github.com/${profile.github}`);
+  }
+  popup.style.setProperty("--hue", hueOf(id));
+  popup.replaceChildren(picture, name, sub);
+  if (facts.childElementCount) popup.append(facts);
+  if (links.childElementCount) popup.append(links);
+  popup.classList.remove("hidden");
+  // Below the anchor, or above it if there's no room, and inside the window
+  const at = anchor.getBoundingClientRect(), box = popup.getBoundingClientRect();
+  const top = at.bottom + 6 + box.height <= innerHeight ? at.bottom + 6 : Math.max(8, at.top - 6 - box.height);
+  popup.style.top = `${top}px`;
+  popup.style.left = `${Math.max(8, Math.min(at.left, innerWidth - box.width - 8))}px`;
+}
+
+function hideProfile() {
+  if (popup) popup.classList.add("hidden");
 }
 
 // Each person's name and avatar have their own color

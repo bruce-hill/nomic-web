@@ -126,6 +126,17 @@ local function username(profile)
     return string.sub(name, 1, 40)
 end
 
+-- The batches someone was in, like "Fall 2, 2024; Summer 1, 2025", or nil if they
+-- weren't in any
+local function batches(profile)
+    local names = {}
+    for _, stint in ipairs(type(profile.stints) == "table" and profile.stints or {}) do
+        local batch = type(stint) == "table" and stint.batch
+        if type(batch) == "table" and type(batch.name) == "string" then names[#names + 1] = batch.name end
+    end
+    if #names > 0 then return table.concat(names, "; ") end
+end
+
 local function login(stream)
     local state = hex(rand.bytes(16))
     local query = http_util.dict_to_query({
@@ -164,6 +175,12 @@ local function callback(stream, request, query)
     if type(me.image_path) == "string" and string.match(me.image_path, "^https://") then
         profile.image = me.image_path
     end
+    if type(me.pronouns) == "string" and me.pronouns ~= "" then profile.pronouns = me.pronouns end
+    if type(me.github) == "string" and me.github ~= "" then profile.github = me.github end
+    if type(me.current_location) == "table" and type(me.current_location.name) == "string" then
+        profile.location = me.current_location.name
+    end
+    profile.batches = batches(me)
     local id = "rc:" .. tostring(me.id)
     local max_age = config.session_days * 24 * 60 * 60
     log(id, profile.username, "logged in")
