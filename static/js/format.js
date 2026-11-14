@@ -37,11 +37,6 @@ const EMPHASIS = {"*": "strong", "/": "em", "_": "u"};
 // it, other than the start or end of the text or another kind of marker
 const BEFORE_EMPHASIS = /[\s([{"']/, AFTER_EMPHASIS = /[\s.,;:!?)\]}"'-]/;
 const MAX_EMPHASIS = 1000; // characters, so that long lines of markers don't take long
-// How many more characters emphasisAt can look through for where *bold* (or the others)
-// ends, while formatting one text. Each marker can look up to MAX_EMPHASIS ahead, so text
-// with many markers that aren't closed, like "*a *a *a ...", would take a while (a third of
-// a second for 64KB, in every player's browser). Past this, markers are left as they are.
-let lookahead = 0, depth = 0;
 
 function linkElement(url, label) {
   const a = element("a", null, label);
@@ -78,21 +73,22 @@ function formattedAt(text, i) {
   return null;
 }
 
-// The *bold*, /italic/, or _underlined_ text at i, as {length, node}, or null
-function emphasisAt(text, i) {
+// The *bold*, /italic/, or _underlined_ text at i, as {length, node}, or null. `budget`
+// is from formatInline.
+function emphasisAt(text, i, budget) {
   const marker = text[i], tag = EMPHASIS[marker];
   if (!tag) return null;
   const isMarker = (c) => c !== marker && c in EMPHASIS;
   if (i > 0 && !BEFORE_EMPHASIS.test(text[i - 1]) && !isMarker(text[i - 1])) return null;
   if (!text[i + 1] || /\s/.test(text[i + 1]) || text[i + 1] === marker) return null;
   for (let k = i + 1; k < text.length && k - i < MAX_EMPHASIS && text[k] !== "\n"; k++) {
-    if (--lookahead < 0) return null;
+    if (--budget.lookahead < 0) return null;
     const skip = formattedAt(text, k);
     if (skip) { k += skip.length - 1; continue; }
     if (text[k] === marker && k > i + 1 && !/\s/.test(text[k - 1])
         && (k + 1 === text.length || AFTER_EMPHASIS.test(text[k + 1]) || isMarker(text[k + 1]))) {
       const node = element(tag);
-      node.append(...formatInline(text.slice(i + 1, k)));
+      node.append(...formatInline(text.slice(i + 1, k), budget));
       return {length: k - i + 1, node};
     }
   }
@@ -111,24 +107,23 @@ export function withPeople(text) {
   return nodes;
 }
 
-// Some text without code blocks, formatted, as a list of nodes
-export function formatInline(text) {
-  // Emphasis is formatted inside, with what's left of the outermost text's lookahead
-  if (depth++ === 0) lookahead = 10 * text.length + 10 * MAX_EMPHASIS;
-  try {
-    const nodes = [];
-    let plain = "", i = 0;
-    while (i < text.length) {
-      const found = formattedAt(text, i) || emphasisAt(text, i);
-      if (!found) { plain += text[i++]; continue; }
-      if (plain) nodes.push(document.createTextNode(plain));
-      plain = "";
-      nodes.push(found.node);
-      i += found.length;
-    }
+// Some text without code blocks, formatted, as a list of nodes. budget.lookahead is how
+// many more characters emphasisAt can look through for where *bold* (or the others) ends.
+// Each marker can look up to MAX_EMPHASIS ahead, so text with many markers that aren't
+// closed, like "*a *a *a ...", would take a while (a third of a second for 64KB, in every
+// player's browser). Past this, markers are left as they are. The text inside emphasis
+// is formatted with what's left of the budget of the text it's in.
+export function formatInline(text, budget = {lookahead: 10 * text.length + 10 * MAX_EMPHASIS}) {
+  const nodes = [];
+  let plain = "", i = 0;
+  while (i < text.length) {
+    const found = formattedAt(text, i) || emphasisAt(text, i, budget);
+    if (!found) { plain += text[i++]; continue; }
     if (plain) nodes.push(document.createTextNode(plain));
-    return nodes;
-  } finally {
-    depth--;
+    plain = "";
+    nodes.push(found.node);
+    i += found.length;
   }
+  if (plain) nodes.push(document.createTextNode(plain));
+  return nodes;
 }
