@@ -1,3 +1,5 @@
+import {element, escapeHTML} from "./dom.js";
+
 // Your ID and username, once the server has welcomed you, and whether you can revert the game
 export let myId = null, myName = null, amAdmin = false;
 // The profile, like {username, name, image, pronouns, batches, location, github}, of everyone who has come to the game, by their ID
@@ -39,12 +41,12 @@ function profileTrigger(id) {
   const url = profileUrl(id);
   let node;
   if (url) {
-    node = document.createElement("a");
+    node = element("a");
     node.href = url;
     node.target = "_blank";
     node.rel = "noopener";
   } else {
-    node = document.createElement("span");
+    node = element("span");
     node.tabIndex = 0;
     node.setAttribute("role", "button");
     node.addEventListener("keydown", (e) => {
@@ -66,26 +68,22 @@ function profileTrigger(id) {
 export const mentionsMe = (text) => !!myId && (text.includes(`𓊆${myId}𓊇`)
   || new RegExp(`(?:^|[^A-Za-z0-9_-])@${myName}(?![A-Za-z0-9_-])`).test(text));
 
-const escape = (text) => text.replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
-
 // A person, who shows as "@" and their name. `raw` is the text they're shown for, which
 // is kept in the page (but not shown), so offsets into the text and copying it still work.
 export function personHTML(id, raw) {
-  return `<span class="nt-mention person${id === myId ? " me" : ""}" data-id="${escape(id)}"`
-    + ` data-name="${escape(nameOf(id))}"><span class="raw" aria-hidden="true">${escape(raw)}</span></span>`;
+  return `<span class="nt-mention person${id === myId ? " me" : ""}" data-id="${escapeHTML(id)}"`
+    + ` data-name="${escapeHTML(nameOf(id))}"><span class="raw" aria-hidden="true">${escapeHTML(raw)}</span></span>`;
 }
 
 // Like personHTML, but it shows their profile when clicked
 export function personNode(id, raw) {
-  const node = profileTrigger(id), span = document.createElement("span");
+  const node = profileTrigger(id), span = element("span", "raw", raw);
   node.className = id === myId ? "nt-mention person me" : "nt-mention person";
   node.dataset.id = id;
   node.dataset.name = nameOf(id);
   // The name shows with CSS, which not everything reads
   node.setAttribute("aria-label", "@" + node.dataset.name);
-  span.className = "raw";
   span.setAttribute("aria-hidden", "true");
-  span.textContent = raw;
   node.append(span);
   return node;
 }
@@ -122,7 +120,7 @@ export function avatarNode(id) {
 function fillAvatar(node, id) {
   const image = profiles[id] && profiles[id].image;
   if (typeof image === "string" && image.startsWith("https://")) {
-    const img = document.createElement("img");
+    const img = element("img");
     img.src = image;
     img.alt = "";
     node.append(img);
@@ -138,7 +136,7 @@ function fillAvatar(node, id) {
 let popup = null, popupAnchor = null;
 export function showProfile(id, anchor, focus) {
   if (!popup) {
-    popup = document.createElement("div");
+    popup = element("div");
     popup.id = "profile";
     popup.popover = "auto";
     popup.setAttribute("role", "dialog");
@@ -147,35 +145,24 @@ export function showProfile(id, anchor, focus) {
     document.body.append(popup);
   }
   const profile = profiles[id] || {}, url = profileUrl(id);
-  const picture = document.createElement("div");
-  picture.className = "avatar";
+  const picture = element("div", "avatar");
   fillAvatar(picture, id);
-  const name = document.createElement("div");
-  name.className = "profile-name";
+  const name = element("div", "profile-name", fullNameOf(id));
   name.id = "profile-name";
-  name.textContent = fullNameOf(id);
-  const sub = document.createElement("div");
-  sub.className = "profile-sub";
-  sub.textContent = [`@${nameOf(id)}`, profile.pronouns].filter(Boolean).join(" · ");
-  const facts = document.createElement("dl");
+  const sub = element("div", "profile-sub", [`@${nameOf(id)}`, profile.pronouns].filter(Boolean).join(" · "));
+  const facts = element("dl");
   const fact = (label, value) => {
-    if (typeof value !== "string" || !value) return;
-    const dt = document.createElement("dt"), dd = document.createElement("dd");
-    dt.textContent = label;
-    dd.textContent = value;
-    facts.append(dt, dd);
+    if (typeof value === "string" && value) facts.append(element("dt", null, label), element("dd", null, value));
   };
   fact(profile.batches && profile.batches.includes(";") ? "Batches" : "Batch", profile.batches);
   fact("Location", profile.location);
   if (!url) fact("Playing as", "a guest");
-  const links = document.createElement("div");
-  links.className = "profile-links";
+  const links = element("div", "profile-links");
   const link = (text, href) => {
-    const a = document.createElement("a");
+    const a = element("a", null, text);
     a.href = href;
     a.target = "_blank";
     a.rel = "noopener";
-    a.textContent = text;
     links.append(a);
   };
   if (url) link("Recurse profile ↗", url);

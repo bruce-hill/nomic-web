@@ -1,5 +1,8 @@
 export const $ = (id) => document.getElementById(id);
 
+export const escapeHTML = (text) =>
+  text.replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+
 export function element(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;

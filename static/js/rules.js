@@ -10,7 +10,7 @@ import {showTab, showSidebar, tab} from "./sidebar.js";
 export function showRules(rules, links, replaced) {
   const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
   list.replaceChildren(...rules.map((rule, i) => {
-    const item = document.createElement("li"), pre = document.createElement("pre");
+    const item = element("li"), pre = element("pre");
     item.append(pre);
     pre.id = `rule-${i + 1}`;
     const at = indexesOfBytes(rule), linked = new Map();

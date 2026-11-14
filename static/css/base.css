@@ -25,7 +25,7 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
    names look like tags already */
 :is(p, li, .text) a:not(.nt-mention) { text-decoration: underline; text-underline-offset: 2px; }
 [role=button] { cursor: pointer; }
-main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 #panes { flex: 1; display: flex; min-height: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #toggle-rules { padding: 3px 12px; }

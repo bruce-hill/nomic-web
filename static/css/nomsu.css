@@ -9,8 +9,8 @@
 .nt-punct { color: #9aa5ce; }
 .nt-comment { color: #8089ab; font-style: italic; }
 /* An @name looks like a tag, but takes up no more room than its text, to line up with the textarea */
-.nt-mention { color: var(--accent); background: rgba(122,162,247,.16); border-radius: 3px;
-              box-shadow: 0 0 0 1px rgba(122,162,247,.35); }
+.nt-mention { color: var(--accent); background: rgb(from var(--accent) r g b / .16); border-radius: 3px;
+              box-shadow: 0 0 0 1px rgb(from var(--accent) r g b / .35); }
 /* A person shows as their name, and the text they stand for stays in the page, for copying */
 .person::before { content: "@" attr(data-name); }
 .person > .raw { font-size: 0; }

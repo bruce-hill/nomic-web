@@ -1,3 +1,4 @@
+import {escapeHTML} from "./dom.js";
 import {knownNames, PERSON_TEXT, PERSON_CODE, personHTML} from "./people.js";
 
 // Syntax highlighting for Nomsu 8 (see nomsu.8.peg). This is a lexer rather than a parser:
@@ -20,7 +21,7 @@ export function highlightNomsu(src, mentions, links) {
   const stack = [{mode: "code"}];
   // Add the next `len` characters to the output with the class `cls`
   const take = (cls, len) => {
-    const text = src.slice(i, i + len).replace(/[&<>]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"})[c]);
+    const text = escapeHTML(src.slice(i, i + len));
     const link = links && (cls === "word" || cls === "op") && links.get(i);
     if (link && link.stop === i + len)
       html += `<span class="nt-${cls} def" data-rule="${link.rule}" data-defined="${link.defined || ""}"`

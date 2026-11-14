@@ -1,4 +1,4 @@
-import {$} from "./dom.js";
+import {$, element} from "./dom.js";
 import {highlightNomsu, NOMSU_WORD_CHAR} from "./nomsu.js";
 import {code} from "./editor.js";
 import {showRule} from "./rules.js";
@@ -68,14 +68,9 @@ function showActionList() {
     ? "What the rules can use, since this is in a proposal. Tab completes these as you type."
     : "What you can do, which changes as the rules do. Tab completes these as you type.";
   const row = (action) => {
-    const li = document.createElement("li");
+    const li = element("li");
     li.append(patternElement(action));
-    if (!action.rule && action.game) {
-      const span = document.createElement("span");
-      span.className = "built-in";
-      span.textContent = "built in";
-      li.append(span);
-    }
+    if (!action.rule && action.game) li.append(element("span", "built-in", "built in"));
     return li;
   };
   $("action-list").replaceChildren(...actions.filter((a) => a.game && !a.asks).map(row));
@@ -85,7 +80,7 @@ function showActionList() {
 // An action's pattern, highlighted, with its word or argument number `at` underlined, and
 // a link to the rule that defines it
 export function patternElement(action, at) {
-  const span = document.createElement("span");
+  const span = element("span");
   let html = "", last = 0, i = 0;
   for (const m of action.pattern.matchAll(PATTERN_TOKEN)) {
     const token = highlightNomsu(m[0]);
@@ -94,10 +89,8 @@ export function patternElement(action, at) {
   }
   span.innerHTML = html;
   if (action.rule) {
-    const link = document.createElement("button");
+    const link = element("button", "rule-link", `rule ${action.rule}`);
     link.type = "button";
-    link.className = "rule-link";
-    link.textContent = `rule ${action.rule}`;
     // Keep the cursor in the editor
     link.addEventListener("mousedown", (e) => e.preventDefault());
     link.addEventListener("click", () => showRule(action.rule));

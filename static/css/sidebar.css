@@ -50,11 +50,12 @@ button.rule-link:hover { text-decoration: underline; }
 #rule-list details.replaced { display: block; margin: 0; opacity: .5; }
 #rule-list details.replaced > summary { display: block; font: inherit; color: inherit; margin: 0; }
 #rule-list details.replaced > summary::after { content: "  (replaced)"; color: var(--muted); font: 11px var(--sans); }
-::highlight(defined) { background-color: rgba(122,162,247,.35); }
-::highlight(action) { background-color: rgba(122,162,247,.18); }
+::highlight(defined) { background-color: rgb(from var(--accent) r g b / .35); }
+::highlight(action) { background-color: rgb(from var(--accent) r g b / .18); }
 /* Words of actions in the rules, which go to the rule that defines them */
 #rule-list .def { cursor: pointer; }
 #rule-list .def:hover { text-decoration: underline; text-decoration-color: var(--accent); }
 @media (max-width: 900px) {
-  #rules { position: fixed; inset: 41px 0 0 0; width: auto; border-left: 0; }
+  /* Over everything under the header */
+  #rules { position: absolute; inset: 0; z-index: 2; width: auto; border-left: 0; }
 }

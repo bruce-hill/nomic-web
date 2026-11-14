@@ -1,4 +1,4 @@
-import {$} from "./dom.js";
+import {$, element} from "./dom.js";
 import {knownNames} from "./people.js";
 import {NOMSU_WORD, NOMSU_NUM, MENTION} from "./nomsu.js";
 import {code, typeText, deleteText} from "./editor.js";
@@ -206,9 +206,6 @@ function showActions(list, at, chosen = -1) {
     return span;
   }));
   if (list.length > first + MAX) {
-    const more = document.createElement("span");
-    more.className = "more";
-    more.textContent = `and ${list.length - first - MAX} more`;
-    box.append(more);
+    box.append(element("span", "more", `and ${list.length - first - MAX} more`));
   }
 }

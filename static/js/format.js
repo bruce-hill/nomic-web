@@ -1,3 +1,4 @@
+import {element} from "./dom.js";
 import {knownNames, PERSON_TEXT, personNode, mentionNode} from "./people.js";
 import {highlightNomsu, MENTION} from "./nomsu.js";
 
@@ -18,8 +19,7 @@ export function formatMessage(text) {
     let end = i + 1;
     while (end < lines.length && !FENCE_END.test(lines[end])) end++;
     flush();
-    const pre = document.createElement("pre"), code = lines.slice(i + 1, end).join("\n");
-    pre.className = "fenced";
+    const pre = element("pre", "fenced"), code = lines.slice(i + 1, end).join("\n");
     if (open[1] === "nomsu") pre.innerHTML = highlightNomsu(code);
     else pre.textContent = code;
     out.append(pre);
@@ -39,9 +39,8 @@ const BEFORE_EMPHASIS = /[\s(\[{"']/, AFTER_EMPHASIS = /[\s.,;:!?)\]}"'-]/;
 const MAX_EMPHASIS = 1000; // characters, so that long lines of markers don't take long
 
 function linkElement(url, label) {
-  const a = document.createElement("a");
+  const a = element("a", null, label);
   a.href = url;
-  a.textContent = label;
   a.target = "_blank";
   a.rel = "noopener noreferrer nofollow";
   return a;
@@ -53,9 +52,7 @@ function formattedAt(text, i) {
   const match = (re) => { re.lastIndex = i; return re.exec(text); };
   let m;
   if (text[i] === "`" && (m = match(INLINE_CODE))) {
-    const code = document.createElement("code");
-    code.textContent = m[1];
-    return {length: m[0].length, node: code};
+    return {length: m[0].length, node: element("code", null, m[1])};
   }
   if (text.startsWith("𓊆", i) && (m = match(PERSON_TEXT))) return {length: m[0].length, node: personNode(m[1], m[0])};
   if (text[i] === "[" && (m = match(LINK))) return {length: m[0].length, node: linkElement(m[2], m[1])};
@@ -88,7 +85,7 @@ function emphasisAt(text, i) {
     if (skip) { k += skip.length - 1; continue; }
     if (text[k] === marker && k > i + 1 && !/\s/.test(text[k - 1])
         && (k + 1 === text.length || AFTER_EMPHASIS.test(text[k + 1]) || isMarker(text[k + 1]))) {
-      const node = document.createElement(tag);
+      const node = element(tag);
       node.append(...formatInline(text.slice(i + 1, k)));
       return {length: k - i + 1, node};
     }

@@ -46,7 +46,7 @@ function join(name) {
       setMe(msg.id, msg.name, !!msg.admin);
       // A shorter history means the server started a new game
       if (msg.seq < lastSeq) lastSeq = 0;
-      save("lua-world-name", msg.name);
+      save("nomic-name", msg.name);
       $("login").close();
       setStatus(true, msg.name);
       addSystem(`Connected as ${msg.name}. See "How to play" in the sidebar for how this works.`);
@@ -115,6 +115,7 @@ $("login").querySelector("form").addEventListener("submit", (e) => {
   $("login-err").textContent = "";
   join(guests ? $("name").value.trim() : null);
 });
-$("name").value = load("lua-world-name") || "";
+// The name used to be saved as "lua-world-name"
+$("name").value = load("nomic-name") || load("lua-world-name") || "";
 $("login").showModal();
 join(null);
