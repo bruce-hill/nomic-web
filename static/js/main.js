@@ -121,7 +121,6 @@ $("login").querySelector("form").addEventListener("submit", (e) => {
   $("login-err").textContent = "";
   join(guests ? $("name").value.trim() : null);
 });
-// The name used to be saved as "lua-world-name"
-$("name").value = load("nomic-name") || load("lua-world-name") || "";
+$("name").value = load("nomic-name") || "";
 $("login").showModal();
 join(null);
