@@ -67,13 +67,13 @@ return function(sandbox, code, timeout, log)
             local deadline = now() + timeout
             while true do
                 local left = deadline - now()
-                local ready, _, code = nil, nil, nil
-                if left > 0 then ready, _, code = poll.rpoll(r, math.ceil(left * 1000)) end
+                local ready, _, poll_errno = nil, nil, nil
+                if left > 0 then ready, _, poll_errno = poll.rpoll(r, math.ceil(left * 1000)) end
                 if ready == 1 then
                     local chunk = unistd.read(r, 64 * 1024)
                     if not chunk or chunk == "" then break end
                     chunks[#chunks + 1] = chunk
-                elseif ready ~= 0 and code ~= errno.EINTR then
+                elseif ready ~= 0 and poll_errno ~= errno.EINTR then
                     -- Out of time, or poll failed
                     signal.kill(pid, signal.SIGKILL)
                     why = left > 0 and "couldn't wait for the copy of the game" or "the copy of the game took too long"

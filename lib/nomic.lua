@@ -177,9 +177,9 @@ end
 -- Handling it is the game's work, so if some person's code is running, it doesn't count
 -- against that code's limits (and the game's sandbox gets its own).
 function Game:answer(person, request)
-    local ok, text = pcall(store.serialize, request)
-    if not ok or #text > MAX_REQUEST then
-        return false, "That request can't be sent: " .. (ok and "it's too big" or text), false
+    local ok, request_text = pcall(store.serialize, request)
+    if not ok or #request_text > MAX_REQUEST then
+        return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
     end
     return Limits.run_unlimited(function()
         local printed, said, said_size = Buffer.new(), nil, 0

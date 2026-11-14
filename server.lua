@@ -230,21 +230,22 @@ local function play(server, ws, id, profile)
         local message = json.decode(text)
         if type(message) == "table" and type(message.code) == "string" then
             local function reply(reply_text, kind) send(id, reply_text, kind) end
-            local ok, err = xpcall(game.submit, debug.traceback, game, id, message.code, reply)
-            if not ok then
-                log("internal error:", tostring(err))
-            elseif err then
+            -- Whether the code couldn't be compiled, or the error if submitting failed
+            local submitted, result = xpcall(game.submit, debug.traceback, game, id, message.code, reply)
+            if not submitted then
+                log("internal error:", tostring(result))
+            elseif result then
                 queue_json(conn, {type="uncompiled", text=message.code})
             end
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
         elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then
             local reason = type(message.reason) == "string" and message.reason or nil
-            local ok, err = pcall(game.revert, game, id, math.tointeger(message.revert), reason)
-            if ok then
+            local reverted, problem = pcall(game.revert, game, id, math.tointeger(message.revert), reason)
+            if reverted then
                 log(id, "reverted the game to entry", tostring(math.tointeger(message.revert)))
             else
-                send(id, tostring(err), "error")
+                send(id, tostring(problem), "error")
             end
         end
     end

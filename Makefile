@@ -1,5 +1,6 @@
 LUA ?= lua
 LUAC ?= luac
+LUACHECK ?= luacheck
 HOST ?= 127.0.0.1
 PORT ?= 8080
 AUTH_PORT ?= 8081
@@ -41,10 +42,14 @@ live:
 	cloudflared tunnel --config "$$ingress" run $(TUNNEL) & tunnel=$$!; \
 	./sandbox.sh $(HOST) $(PORT) $(ADMIN_FLAGS)
 
-# Compile every file to bytecode (and discard it) to catch syntax errors
+# Compile every file to bytecode (and discard it) to catch syntax errors, then lint them
+# with luacheck (see .luacheckrc). Install it for Lua 5.4, since it doesn't run on 5.5:
+# luarocks --lua-version=5.4 install --local luacheck
 check:
 	@for f in $(LUA_SOURCES); do $(LUAC) -p "$$f" || exit 1; done
 	@echo "syntax: ok"
+	@out=$$($(LUACHECK) -q --no-color $(LUA_SOURCES)) || { echo "$$out"; exit 1; }
+	@echo "lint: ok"
 
 test: check
 	@for t in $(TESTS); do $(LUA) "$$t" || exit 1; done

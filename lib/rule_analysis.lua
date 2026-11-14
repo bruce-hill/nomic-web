@@ -97,7 +97,7 @@ end
 -- is the number of the rule that defines it, if one does.
 function analysis.actions(sandbox)
     local found, seen = {}, {}
-    analysis.each_action(sandbox, function(stub, fn, pattern, origin)
+    analysis.each_action(sandbox, function(_, fn, pattern, origin)
         if seen[pattern] then return end
         seen[pattern] = true
         local rule = origin and analysis.rule_of(sandbox.game, origin) or analysis.rule_of(sandbox, fn)

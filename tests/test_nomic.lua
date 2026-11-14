@@ -643,17 +643,19 @@ expect(table.concat(seqs, " ") == "2 3 5 6", "announcements are numbered by hist
     .. table.concat(seqs, " ") .. ")")
 local renumbered = new_game(numbered.history)
 local recent = {}
-for i, said in ipairs(renumbered.recent) do
-    if said.to == "alice" and said.from then recent[#recent + 1] = said.seq .. "=@" .. said.from .. ": " .. said.text end
+for _, said in ipairs(renumbered.recent) do
+    if said.to == "alice" and said.from then
+        recent[#recent + 1] = said.seq .. "=@" .. said.from .. ": " .. said.text
+    end
 end
 expect(table.concat(recent, " ") == "3=@alice: hello 6=@bob: hi",
     "recent announcements keep their numbers (got " .. table.concat(recent, " ") .. ")")
 
 -- Panels: what each player sees, which the rules define
 local seen, changes = {}, {}
-local function panel_game(entries)
+local function panel_game(history)
     return Game.new({
-        entries=entries,
+        entries=history,
         tell=function() end,
         record=function() end,
         rules_changed=function() end,
@@ -738,10 +740,10 @@ expect(names("carol") == "Scoreboard, Current proposal, Players, How to play, Cl
 
 do
     -- Definitions that have been replaced since, with their comments, are found
-    local function replaced(game)
+    local function replaced(g)
         local list = {}
-        for i, rule in ipairs(game:rules()) do
-            for _, range in ipairs(game:replaced()[i]) do
+        for i, rule in ipairs(g:rules()) do
+            for _, range in ipairs(g:replaced()[i]) do
                 list[#list + 1] = i .. ": " .. string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
             end
         end
@@ -849,12 +851,12 @@ end
 do
     local occurred = new_game()
     for _, name in ipairs({"alice", "bob", "carol"}) do join(occurred, name) end
-    local function enact(code)
+    local function enact_rule(code)
         announced, replies = {}, {}
         occurred:submit("alice", "propose:\n" .. code, reply)
         for _, name in ipairs({"bob", "carol"}) do occurred:submit(name, "approve", reply) end
     end
-    enact([[
+    enact_rule([[
     after ($player's points went from $old to 20) do "twenty": announce "\$player has twenty"
     after ($player's points went from $same to $same) do "same": announce "\$player stayed at \$same"
     after ($proposal was approved) do "seniority":
@@ -863,35 +865,35 @@ do
             if (($prev.author == $proposal.author) and ($prev != $proposal)):
                 $prior += 1
         announce "\($proposal.author) has \$prior earlier proposals"]])
-    enact('    give @bob 10 points')
+    enact_rule('    give @bob 10 points')
     expect(has(announced, "@alice has 1 earlier proposals"), "a rule can look back at the times an event happened")
     expect(has(announced, "@bob has twenty") and not has(announced, "@alice has twenty"),
         "what's done after an event can be only for arguments equal to something")
-    enact('    give @carol 0 points')
+    enact_rule('    give @carol 0 points')
     expect(has(announced, "@carol stayed at 10") and not has(announced, "@alice stayed"),
         "what's done after an event can be only for arguments that are equal to each other")
-    local function count(code) return inspect(occurred, "print " .. code) end
-    expect(count("(times ($person joined the game))") == "3", "rules can count the times an event happened")
-    expect(count("(times ($p was approved) when ($p.author == @alice))") == "3"
-        and count("(times ($p was approved) when ($p.author == @bob))") == "0",
+    local function count_times(code) return inspect(occurred, "print " .. code) end
+    expect(count_times("(times ($person joined the game))") == "3", "rules can count the times an event happened")
+    expect(count_times("(times ($p was approved) when ($p.author == @alice))") == "3"
+        and count_times("(times ($p was approved) when ($p.author == @bob))") == "0",
         "rules can count the times an event happened with some arguments")
-    expect(count("(times ($p's points went from $old to 20))") == "1", "counting events can match their arguments")
-    expect(count("(times ($p's points went from $old to $new) since ($q was approved))") == "2",
+    expect(count_times("(times ($p's points went from $old to 20))") == "1", "counting events can match their arguments")
+    expect(count_times("(times ($p's points went from $old to $new) since ($q was approved))") == "2",
         "rules can count the times an event happened since another one last did")
-    expect(count("(times ($p was approved) since ($q's points went from $old to 20))") == "1"
-        and count("(times ($p joined the game) since ($q's points went from 5 to $new))") == "3",
+    expect(count_times("(times ($p was approved) since ($q's points went from $old to 20))") == "1"
+        and count_times("(times ($p joined the game) since ($q's points went from 5 to $new))") == "3",
         "counting since an event matches its arguments, and counts every time if it never happened")
     expect(inspect(occurred, "for each time ($p's points went from $old to 20): print \"\\$old\"") == "10",
         "rules can do something for each time an event happened")
     expect(inspect(occurred, "for $i in (1 to 2):\n    for each time ($p joined the game):\n        if ($p == @bob): do next\n        print \"\\$p\"") == "@alice\n@carol\n@alice\n@carol",
         "(do next) goes to the next time an event happened")
-    enact('    print (times (the sky fell))')
+    enact_rule('    print (times (the sky fell))')
     expect(has(replies, "(the sky fell) isn't an event."), "rules can only look back at events")
     -- (inspect replays the game, so this is what the live game counted)
     local live = {}
     occurred.sandbox:run("print (times ($p was approved))", {print=function(text) live[#live + 1] = text end,
         message=reply, send=reply, try=reply})
-    expect(string.match(table.concat(live), "^%d+") == "3" and count("(times ($p was approved))") == "3",
+    expect(string.match(table.concat(live), "^%d+") == "3" and count_times("(times ($p was approved))") == "3",
         "replaying a game gives the same times events happened")
 end
 

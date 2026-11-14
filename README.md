@@ -12,13 +12,15 @@ in the early/experimental stage of development.
   `luarocks --lua-version=5.5 install --local`. Install `http`'s dependencies
   yourself, then `http` with `--deps-mode=none`: it lists `bit32`, which doesn't
   exist for 5.5 and which it doesn't use there.
+- To check the code (`make check`, which `make test` runs): luacheck, installed with
+  `luarocks --lua-version=5.4 install --local luacheck`, since it doesn't run on Lua 5.5
 - To run in the sandbox: `bwrap` (bubblewrap) and `systemd-socket-activate`
 - To serve it publicly: `cloudflared`, with a Cloudflare Tunnel
 
 ## Running
 
     make run          # http://127.0.0.1:8080/, where anyone can play as a guest
-    make test         # check syntax and run the tests
+    make test         # check syntax, lint, and run the tests
 
 `make run` runs the server in a bubblewrap sandbox (see `sandbox.sh`) with no
 network access of its own, and the only place it can write is `state/`. Set
