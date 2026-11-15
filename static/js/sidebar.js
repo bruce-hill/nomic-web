@@ -13,6 +13,13 @@ export function showTab(name) {
     b.tabIndex = chosen ? 0 : -1;
   }
   save("nomic-tab", name);
+  showView();
+}
+
+// On a narrow screen, the header's buttons for the log ("chat") and each of the sidebar's tabs
+function showView() {
+  const view = $("sidebar").classList.contains("hidden") ? "chat" : tab;
+  for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", b.dataset.view === view);
 }
 
 const narrow = () => window.innerWidth <= 900;
@@ -20,6 +27,7 @@ const narrow = () => window.innerWidth <= 900;
 export function showSidebar(shown) {
   $("sidebar").classList.toggle("hidden", !shown);
   $("toggle-sidebar").setAttribute("aria-expanded", shown);
+  showView();
   // On a narrow screen it covers the log, so whether it's showing there isn't remembered
   if (!narrow()) save("nomic-sidebar", shown ? "shown" : "hidden");
 }
@@ -86,5 +94,12 @@ export function initSidebar() {
 
   if (narrow() || load("nomic-sidebar") === "hidden") showSidebar(false);
   initResizer();
+  for (const b of document.querySelectorAll("#views button")) {
+    b.addEventListener("click", () => {
+      if (b.dataset.view !== "chat") showTab(b.dataset.view);
+      showSidebar(b.dataset.view !== "chat");
+    });
+  }
   $("toggle-sidebar").addEventListener("click", () => showSidebar($("sidebar").classList.contains("hidden")));
+  showView();
 }

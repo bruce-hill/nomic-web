@@ -54,4 +54,6 @@ button.rule-link:hover { text-decoration: underline; }
   /* Over everything under the header */
   #sidebar { position: absolute; inset: 0; z-index: 2; width: auto; }
   #sidebar-resizer { display: none; }
+  /* The header chooses the tab (see #views) */
+  #tabs { display: none; }
 }
