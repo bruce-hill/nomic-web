@@ -1,5 +1,5 @@
-# The game runs on a fork of Lua, which is the submodule at vendor/lua (see PLAN.md
-# and vendor/lua/CHANGES-FROM-LUA.md). Get it with: git submodule update --init
+# The game runs on a fork of Lua, which is the submodule at vendor/lua (see
+# vendor/lua/CHANGES-FROM-LUA.md). Get it with: git submodule update --init
 LUA ?= vendor/lua/lua
 LUAC ?= luac
 LUACHECK ?= luacheck

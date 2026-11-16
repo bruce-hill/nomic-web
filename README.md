@@ -45,8 +45,57 @@ everything else to the server.
 ## The game's history
 
 Everything that happens in the game is saved in a SQLite database,
-`state/game.db`, and the server replays it when it starts. To start a fresh game,
-stop the server and run `make clean`, which deletes it.
+`state/game.db`: every entry of its history, every event, and checkpoints of
+the game. The server starts from the newest checkpoint and replays only what
+happened after it. It makes a checkpoint after a rule is enacted, every 50
+entries, after a revert, and when it's stopped with SIGINT or SIGTERM. To start a
+fresh game, stop the server and run `make clean`, which deletes the database.
+
+`--check-checkpoints` restores each checkpoint as it's made and compares it with
+the game, which is slow, but finds a checkpoint that wouldn't give the same game.
+The tests always do this.
+
+## Writing rules
+
+Rules are Nomsu code, and the game's state is ordinary Nomsu values, which rules
+change with ordinary assignments, like `$game.president = $bob`. A few things
+keep the game the same when the server restarts from a checkpoint, which runs
+every rule again and then puts the game's data back. `STATE_MACHINES.md` has the
+invariants that these come from.
+
+- **The game's data has to be data.** `$game`, and the other variables that rules
+  make at their top level, can hold text, numbers, booleans, people, and tables of
+  those, which can share tables and have cycles. A request that leaves anything
+  else in them, like a function, is undone. A table made with `with default` has
+  a function in its metatable, so it can't be kept: write `($t.$k or 0)` instead.
+- **Only rules define things.** Actions, what players can say, what's done after
+  an event, and panels are defined by a rule as it's enacted. Code that handles a
+  request can't define them, and an action it defines with `means` is local to it.
+- **A rule has to define the same things when it runs again.** A rule that
+  defines something only while the game has some data, or that fails without the
+  game's data, is refused when it's proposed, with what would differ.
+- **A definition can't capture a local variable that holds data,** like the
+  variable of a loop that it's defined in, since it would have another value after
+  a restart. Keep the value in a variable of the game instead.
+- **What fails does nothing.** A request that fails is undone, and so is a rule
+  that fails as it's enacted, or something that's done after an event and fails.
+  The rest of what happened still did.
+- **The past is frozen.** `(for each time $event ...)`, `(times $event)` and
+  `(when $event last happened)` give the arguments of each event as they were when
+  it happened, as copies. A table in them is never the same table as a live one, so
+  compare what's in them instead.
+- **Panels can't change the game.** Whatever a panel changes is undone once it's
+  worked out, and panels are only worked out for people who are online.
+- **Time comes from the history.** `(now)` is the time of what the game is
+  handling, in milliseconds since 1970, so replaying the history gives the same
+  times.
+- **Rules can schedule actions,** like `schedule (close the vote $p) in (10 minutes)`
+  or `schedule (tick) every (1 hour)`, and `cancel scheduled (tick)`. The
+  arguments are kept as data, and a recurring timer goes off at most once a minute.
+  `($n seconds)`, `($n minutes)`, `($n hours)` and `($n days)` are lengths of time.
+- **Tables are visited in a fixed order:** positive whole numbers first, in order,
+  and then the other keys in the order they were added. `#t` is how many of the
+  keys 1, 2, 3, and so on have values before the first one that doesn't.
 
 ## Admins
 

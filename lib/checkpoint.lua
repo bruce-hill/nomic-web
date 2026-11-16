@@ -1,5 +1,5 @@
 -- Checkpoints of the game's sandbox, so the server can start from one instead of replaying
--- the whole history (see PLAN.md, step 12, and I1).
+-- the whole history (see I1 in STATE_MACHINES.md).
 --
 -- A checkpoint is two texts. Its rules are the code of every rule, in order, including the
 -- starting rules (so editing rules/*.nom doesn't change a game that's going on), as it was
@@ -162,7 +162,7 @@ local function definitions(sandbox)
 end
 
 -- Nil if running a sandbox's rules again defines the same things that it has now, or else
--- what differs, as text (see PLAN.md, step 13). A rule that chooses what to define from
+-- what differs, as text (see I8 in STATE_MACHINES.md). A rule that chooses what to define from
 -- the game's data, or that fails without it, could define something else when the
 -- server starts again from a checkpoint, which runs the rules from the start.
 function checkpoint.restart_problem(sandbox, time)

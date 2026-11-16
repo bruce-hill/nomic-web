@@ -101,7 +101,7 @@ function store.serialize(value)
 end
 
 -- The game's state, which can share tables and have cycles, and has people in it, as Lua
--- source, and back, with the same shape (see I1 and checkpoints in PLAN.md):
+-- source, and back, with the same shape (see I1, and checkpoint.lua):
 --   store.serialize_state(value, id_of) gives the text. id_of(v) is the ID of the person
 --   v, or nil if v isn't a person (people are written as their IDs).
 --   store.deserialize_state(text, person) gives the value again. person(id) is the person
