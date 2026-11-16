@@ -176,6 +176,8 @@ end
 --   online: fn(), optional, which returns the IDs of the people whose panels are worked
 --           out when the game changes (everyone who has come to the game, if it's not
 --           given)
+--   schedule_changed: fn(), optional, called when the game has changed, since when the next
+--                     timer is due might have changed too (see Game:next_due)
 --   panels_due: fn(), optional, called when the game has changed, so panels should be
 --               worked out again with Game:show_panels (at once, if it's not given; the
 --               server waits a little, so that many changes are shown together)
@@ -201,6 +203,7 @@ function Game.new(opts)
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
     self.online = opts.online or function() return self.sandbox.viewers end
     self.panels_due = opts.panels_due or function() self:show_panels() end
+    self.schedule_changed = opts.schedule_changed or ignore
     -- What each person was last shown, serialized, to tell when it changes, and how many
     -- times the game had changed by then (see Game:changed)
     self.shown, self.shown_at, self.changes = {}, {}, 0
@@ -231,6 +234,7 @@ end
 function Game:changed()
     self.changes = self.changes + 1
     self.panels_due()
+    self.schedule_changed()
 end
 
 -- Make the game's sandbox again, by replaying the history (see effective)
@@ -321,19 +325,18 @@ function Game:revert(person, to, reason)
     self:changed()
 end
 
--- The game handles a request. Returns whether it did, and its answer or the problem
--- (as text), and whether some code that the rules tried enacting couldn't be compiled.
+-- The game handles an entry of the history (a request, or the alarm for timers that are
+-- due), and saves it, and tells people what it said. `who` says whose it is, in the log,
+-- like "alice's request". Returns whether it was saved, and then whether the sandbox
+-- handled it, and its answer or the problem, and whether some code that the rules tried
+-- enacting couldn't be compiled. If it wasn't saved, it didn't happen.
 -- Handling it is the game's work, so if some person's code is running, it doesn't count
 -- against that code's limits (and the game's sandbox gets its own).
-function Game:answer(person, request)
-    local ok, request_text = pcall(store.serialize, request)
-    if not ok or #request_text > MAX_REQUEST then
-        return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
-    end
+function Game:handle_entry(entry, who)
     return Limits.run_unlimited(function()
         local printed, said, said_size = Buffer.new(), nil, 0
         local recorded, uncompiled = {}, false
-        local entry = {person=person, request=request, recorded=recorded, time=self:now()}
+        entry.recorded = recorded
         local rule_count = #self.sandbox.rules
         local effects = {
             -- If the rules fail, everything here is undone with what they did (see
@@ -369,36 +372,65 @@ function Game:answer(person, request)
                 if #self.sandbox.handled_checks > 0 then entry.checked = self.sandbox.handled_checks end
                 return true, answer, printed:flush(), uncompiled
             end
-            -- A request that the rules failed to handle did nothing, and replays skip it.
+            -- An entry that the rules failed to handle did nothing, and replays skip it.
             -- It's still part of the history, which says everything that was asked.
             entry.failed, entry.recorded = true, nil
             salvaged = salvaged or {printed=""}
             return false, answer, salvaged.printed, salvaged.uncompiled or false
         end)
         if not saved then
-            self.log("saving " .. person .. "'s request failed, so it didn't happen: " .. tostring(sent))
-            return false, "The game couldn't save that, so it didn't happen.", false
+            self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
+            return false
         end
-        uncompiled = uncompiled_now
         for _, message in ipairs(sent) do self.tell(message.to, message) end
-        if output ~= "" then self.log("the game printed, handling " .. person .. "'s request: " .. output) end
+        if output ~= "" then self.log("the game printed, handling " .. who .. ": " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
         self:after_entry(#self.sandbox.rules ~= rule_count)
         self:changed()
-        if not run_ok then
-            local kind = type(request) == "table" and tostring(request.type) or type(request)
-            self.log("the game failed to handle " .. person .. "'s \"" .. kind .. "\" request: " .. describe(result))
-            return false, "The game had an error: " .. short(result), uncompiled
-        end
-        if result ~= nil then
-            local serialized_ok, serialized = pcall(store.serialize, result)
-            if not serialized_ok or #serialized > MAX_ANSWER then
-                local why = serialized_ok and "it's too big" or serialized
-                return false, "The game's answer can't be sent: " .. why, uncompiled
-            end
-        end
-        return true, result, uncompiled
+        if not run_ok then self.log("the game failed to handle " .. who .. ": " .. describe(result)) end
+        return true, run_ok, result, uncompiled_now
     end)
+end
+
+-- The game handles a request. Returns whether it did, and its answer or the problem
+-- (as text), and whether some code that the rules tried enacting couldn't be compiled.
+function Game:answer(person, request)
+    local ok, request_text = pcall(store.serialize, request)
+    if not ok or #request_text > MAX_REQUEST then
+        return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
+    end
+    -- Timers that are already due go first, so the history stays in order of time
+    self:run_due()
+    local kind = type(request) == "table" and tostring(request.type) or type(request)
+    local entry = {person=person, request=request, time=self:now()}
+    local saved, run_ok, result, uncompiled = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request")
+    if not saved then return false, "The game couldn't save that, so it didn't happen.", false end
+    if not run_ok then return false, "The game had an error: " .. short(result), uncompiled end
+    if result ~= nil then
+        local serialized_ok, serialized = pcall(store.serialize, result)
+        if not serialized_ok or #serialized > MAX_ANSWER then
+            local why = serialized_ok and "it's too big" or serialized
+            return false, "The game's answer can't be sent: " .. why, uncompiled
+        end
+    end
+    return true, result, uncompiled
+end
+
+-- When the next timer is due (see Sandbox:schedule), in milliseconds since 1970, or nil
+-- if none is scheduled
+function Game:next_due()
+    return self.sandbox:next_due()
+end
+
+-- If any timers are due, add an alarm entry to the history, which runs them (see
+-- Sandbox:handle). The server calls this when the next one is due, and requests call it
+-- first.
+function Game:run_due()
+    local due = self:next_due()
+    if not due then return end
+    local time = self:now()
+    if due > time then return end
+    self:handle_entry({alarm=true, time=time}, "the timers that were due")
 end
 
 -- Work out what the people who are online see, if the game has changed since they were
@@ -504,6 +536,7 @@ function Game:set_profile(person, profile)
     profile = copy
     local current = self.sandbox.people.profiles[person]
     if current and store.serialize(current) == store.serialize(profile) then return end
+    self:run_due()
     local entry = {person=person, profile=profile, time=self:now()}
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
     self:after_entry(false)

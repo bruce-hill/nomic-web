@@ -98,6 +98,39 @@
             match.guard(\(\(\$params -> \$condition) as lua), "false"), ")")
     ")
 (when $event last happened) parses as (when $event last happened when (yes))
+(schedule $call in $delay) compiles to:
+    lua> ("
+        if \$call.type ~= "Action" then
+            at_1_fail(\$call, "Compile error: This needs an action to do later, like (schedule (close the vote) in (10 minutes)).")
+        end
+        local lua = LuaCode("SCHEDULE(", \$call:get_stub():as_lua(), ", {n = ", tostring(#\$call:get_args()))
+        for i, arg in ipairs(\$call:get_args()) do lua:add(", ", \(nomsu environment):compile(arg)) end
+        lua:add("}, ", \(nomsu environment):compile(\$delay), ", nil)")
+        return lua
+    ")
+(schedule $call every $interval) compiles to:
+    lua> ("
+        if \$call.type ~= "Action" then
+            at_1_fail(\$call, "Compile error: This needs an action to do again and again, like (schedule (tick) every (1 second)).")
+        end
+        local interval = \(nomsu environment):compile(\$interval)
+        local lua = LuaCode("SCHEDULE(", \$call:get_stub():as_lua(), ", {n = ", tostring(#\$call:get_args()))
+        for i, arg in ipairs(\$call:get_args()) do lua:add(", ", \(nomsu environment):compile(arg)) end
+        lua:add("}, ", interval, ", ", interval, ")")
+        return lua
+    ")
+(cancel scheduled $call) compiles to:
+    lua> ("
+        if \$call.type ~= "Action" then
+            at_1_fail(\$call, "Compile error: This needs an action that was scheduled, like (cancel scheduled (tick)).")
+        end
+        return LuaCode("CANCEL(", \$call:get_stub():as_lua(), ")")
+    ")
+($n milliseconds) means ($n rounded)
+{($n second), ($n seconds)} all mean (($n * 1000) rounded)
+{($n minute), ($n minutes)} all mean (($n * 60000) rounded)
+{($n hour), ($n hours)} all mean (($n * 3600000) rounded)
+{($n day), ($n days)} all mean (($n * 86400000) rounded)
 (times $event) parses as (times $event when (yes))
 (times $event since $other) parses as (times $event when (yes) since $other)
 (stop doing $name after $events) compiles to:

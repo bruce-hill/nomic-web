@@ -1387,6 +1387,77 @@ propose:
         "replays use what was recorded")
 end)
 
+test("timers", function()
+    -- Rules can schedule an action to be done later, once or again and again. The game
+    -- does it when it's due, in an alarm entry of its own, and the action reads its own
+    -- due time as (now).
+    local SECOND = 1000
+    local time = 1000000
+    local timed = new_game(nil, function() return time end)
+    for _, name in ipairs({"alice", "bob"}) do join(timed, name) end
+    expect(timed:next_due() == nil, "nothing is due at first")
+    enact(timed, "alice", [[
+    $game.ticks = {}
+    $game.dings = {}
+    (tick) means: add (now) to $game.ticks
+    (ding $what) means: add "\$what at \(now)" to $game.dings
+    (fail on time) means: fail "Late!"
+    (stop ticking) means: cancel scheduled (tick)
+    schedule (tick) every (1 second)
+    when $person says (ding later):
+        schedule (ding "hello") in (5 seconds)
+        schedule (fail on time) in (2 seconds)
+    when $person says (stop):
+        stop ticking
+    when $person says (too often):
+        schedule (tick) every (10 milliseconds)
+    when $person says (nothing):
+        schedule (an action that nothing defines) in (1 second)]])
+    local start = time
+    local function data(what) return inspect(timed, "print ($game." .. what .. " joined with \" \")") end
+    expect(timed:next_due() == start + SECOND, "a timer is due its interval after it's scheduled")
+    time = time + 3500
+    timed:run_due()
+    expect(data("ticks") == table.concat({start + SECOND, start + 2 * SECOND, start + 3 * SECOND}, " "),
+        "each time a timer is due, it's done, reading its own time as (now) (" .. data("ticks") .. ")")
+    expect(timed.history[#timed.history].alarm and timed:next_due() == start + 4 * SECOND,
+        "timers are done in an alarm entry, and the next one is due an interval later")
+    -- A request first lets the timers that are due go off, so the history is in order
+    time = start + 4500
+    timed:submit("bob", "ding later", reply)
+    expect(timed.history[#timed.history - 1].alarm and data("ticks"):match("%d+$") == tostring(start + 4 * SECOND),
+        "timers that are due go off before a request")
+    time = start + 9500
+    logged = {}
+    timed:run_due()
+    expect(data("dings") == "hello at " .. (start + 9500), "a timer can be done once, with arguments")
+    expect(has(logged, "Doing (fail on time) on time failed") and has(logged, "Late!") and data("dings") ~= "",
+        "a timer that fails is logged, and the others are still done")
+    -- After the server has been down, a timer that missed many times is done once
+    local ticks = #timed.history
+    time = start + 3600 * SECOND
+    timed:run_due()
+    local count = select(2, string.gsub(data("ticks"), "%d+", ""))
+    expect(count == 10 and timed:next_due() == time + SECOND, "a timer that's far behind is done once, and goes on"
+        .. " from now (" .. count .. " ticks)")
+    expect(#timed.history == ticks + 1, "it's one alarm entry")
+    -- Replaying, and starting from a checkpoint, give the same timers
+    expect(new_game(timed.history, function() return 0 end):next_due() == timed:next_due()
+        and data("ticks") == inspect(new_game(timed.history), "print ($game.ticks joined with \" \")"),
+        "replaying gives the same timers")
+    local restarted = new_game(timed.history, function() return time end, checkpoints[timed])
+    expect(restarted.started_from and restarted:next_due() == timed:next_due(), "a checkpoint keeps the timers")
+    -- Timers can be cancelled, can't go off more than once a second, and need an action
+    replies = {}
+    timed:submit("bob", "too often", reply)
+    expect(has(replies, "at most once a second"), "a timer can go off at most once a second")
+    replies = {}
+    timed:submit("bob", "nothing", reply)
+    expect(has(replies, "Only an action that's defined can be scheduled"), "a timer needs an action")
+    timed:submit("bob", "stop", reply)
+    expect(timed:next_due() == nil, "timers can be cancelled")
+end)
+
 test("when panels are worked out", function()
     -- Panels are worked out only for people who are online, when the game changes, and not
     -- when the history is replayed

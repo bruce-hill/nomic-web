@@ -96,6 +96,8 @@ local user_order = {}    -- people's IDs in the order they connected
 -- so that a burst of changes is worked out once (see show_panels_when_due)
 local PANEL_INTERVAL = 0.5
 local panels_due = condition.new()
+-- Signalled when the game changes, since when its next timer is due might have too
+local schedule_changed = condition.new()
 
 -- Messages are queued and written by each connection's own coroutine, so that
 -- game code never waits on a slow client. A client that reads too slowly to keep up, even
@@ -379,6 +381,7 @@ game = Game.new({
     -- Only the people who are connected are shown their panels, when they're due
     online=function() return user_order end,
     panels_due=function() panels_due:signal() end,
+    schedule_changed=function() schedule_changed:signal() end,
     log=function(text) log(text) end,
 })
 if #entries > 0 then log("the game has", #entries, "entries, in", config.database) end
@@ -414,6 +417,23 @@ local function show_panels_when_due()
     end
 end
 server.cq:wrap(show_panels_when_due)
+
+-- Let the game's timers go off when they're due (see Game:run_due). It waits until the
+-- next one is due, or the game changes, which might change when that is.
+local function run_timers_when_due()
+    while true do
+        local due = game:next_due()
+        if due then
+            local now = game.clock()
+            if due > now then schedule_changed:wait((due - now) / 1000) end
+        else
+            schedule_changed:wait()
+        end
+        local ok, err = xpcall(game.run_due, debug.traceback, game)
+        if not ok then log("running timers failed:", tostring(err)) end
+    end
+end
+server.cq:wrap(run_timers_when_due)
 
 -- When the server is stopped, it makes a checkpoint first, so the next start replays
 -- nothing

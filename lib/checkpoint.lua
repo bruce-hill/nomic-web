@@ -11,6 +11,8 @@
 --   profiles: what the game knows about each person, by ID
 --   log: the records of every event that happened (see events.lua), in order
 --   event_count: how many events have happened
+--   timers: the timers that are scheduled, and timer_count, how many have been (see
+--           Sandbox:schedule)
 --   random: the state of Nomsu's random number generator
 -- Restoring one makes a sandbox by running its rules, which defines everything again
 -- (I11), and then puts back its state, over whatever running the rules did.
@@ -62,7 +64,8 @@ end
 function checkpoint.capture(sandbox, entry, time)
     local ids = sandbox.people.ids
     local state = {entry=entry, time=time, data=data_of(sandbox), profiles=sandbox.people.profiles,
-        log=sandbox.log, event_count=sandbox.event_count, random=random_state(sandbox)}
+        log=sandbox.log, event_count=sandbox.event_count, timers=sandbox.timers, timer_count=sandbox.timer_count,
+        random=random_state(sandbox)}
     return store.serialize({code=sandbox.code, shown=sandbox.rules}),
         store.serialize_state(state, function(v) return ids[v] end)
 end
@@ -92,6 +95,7 @@ function checkpoint.restore(rules_text, state_text)
         sandbox.occurrences[record.stub] = occurrences
         occurrences[#occurrences + 1] = record
     end
+    sandbox.timers, sandbox.timer_count = state.timers, state.timer_count
     set_random_state(sandbox, state.random)
     return sandbox, state.entry
 end

@@ -35,6 +35,18 @@
 --   (try enacting $code)   Try running some code in a copy of the game, and return the
 --                          problem with it (or nil if there isn't one), which can
 --                          be that it calls an action that nothing defines.
+--   (now)                  The time of what the game is handling, in milliseconds since
+--                          1970 (or a timer's own time, as it goes off).
+--   (when $event last happened [when $condition])
+--                          When an event last happened, like (now), or nil.
+--   (schedule $action in $delay), (schedule $action every $interval)
+--                          Do an action later, like (schedule (tick) every (1 second)),
+--                          once, or again and again (at most once a second). Its
+--                          arguments are worked out now, and have to be data.
+--   (cancel scheduled $action)
+--                          Cancel the timers that do an action.
+--   ($n seconds), ($n minutes), ($n hours), ($n days)
+--                          A length of time, in milliseconds.
 --   when $person says (...action...): ...
 --                          Define (...action...), which sends a request to the
 --                          game and returns what the body returns for it, pass
@@ -387,12 +399,16 @@ function Sandbox.new(rules, time)
     -- log: the records of every event that happened, in order
     -- event_count: how many events have happened, of every kind
     -- entry_number: the position in the history of the entry that's being handled
+    -- timers: the timers that are scheduled (see Sandbox:schedule), in the order they
+    --         were scheduled
+    -- timer_count: how many timers have been scheduled
     -- now: the time of the entry that's being handled, which the rules read as (now), or
     --      nil when none is
     local people = new_people()
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={},
-        events={}, occurrences={}, log={}, event_count=0, people=people, enacting=0}, Sandbox)
+        events={}, occurrences={}, log={}, event_count=0, people=people, enacting=0, timers={},
+        timer_count=0}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
@@ -577,6 +593,9 @@ function Sandbox.new(rules, time)
                 return last
             end,
             MATCH_EVENT=match_event,
+            SCHEDULE=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
+            CANCEL=function(stub) self:cancel(stub) end,
+            RUN_TIMERS=function() self:run_timers() end,
             STOP_DOING=function(stub, name)
                 self:may_define("What's done after an event")
                 for i, listener in ipairs(self.events[stub] or {}) do
@@ -905,6 +924,89 @@ function Sandbox:view(ids, time)
     return err[2]
 end
 
+-- Timers: an action (which rules define) that's done later, once or again and again, with
+-- arguments that were given when it was scheduled. Each one is
+-- {action=its stub, args, due (the time it's next done), interval (or nil, if it's done
+-- once), number (in the order they were scheduled)}. They're part of the game's data.
+local MIN_INTERVAL = 1000     -- milliseconds between the times a timer is done, at least
+local MAX_TIMER_RUNS = 1000   -- times timers can be done in one alarm entry
+local MISSED_AFTER = 60000    -- milliseconds after which a timer that's behind skips ahead
+
+-- Schedule an action to be done in `delay` milliseconds, and then every `interval`
+-- milliseconds if that's given
+function Sandbox:schedule(stub, args, delay, interval)
+    if not self.now then error("Timers can only be scheduled while the game handles something.", 0) end
+    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
+    if type(fn) ~= "function" then
+        error("Only an action that's defined can be scheduled, and (" .. analysis.event_pattern(self, stub)
+            .. ") isn't.", 0)
+    end
+    if math.type(delay) ~= "integer" or delay < 0 then
+        error("How long to wait before a timer goes off has to be a whole number of milliseconds, at least 0.", 0)
+    end
+    if interval ~= nil and (math.type(interval) ~= "integer" or interval < MIN_INTERVAL) then
+        error("A timer can go off at most once a second.", 0)
+    end
+    self.timer_count = self.timer_count + 1
+    self.timers[#self.timers + 1] = {action=stub, args=args, due=self.now + delay, interval=interval,
+        number=self.timer_count}
+end
+
+-- Cancel every timer that does an action
+function Sandbox:cancel(stub)
+    for i = #self.timers, 1, -1 do
+        if self.timers[i].action == stub then table.remove(self.timers, i) end
+    end
+end
+
+-- When the next timer is due, or nil if none is scheduled
+function Sandbox:next_due()
+    local due
+    for _, timer in ipairs(self.timers) do
+        if not due or timer.due < due then due = timer.due end
+    end
+    return due
+end
+
+-- Do every timer that's due by now, in order of when they're due (and then of when they
+-- were scheduled), as if each was done at its own time, which it reads as (now). A timer
+-- that goes off again is due its interval later, so one that's a little behind catches
+-- up. One that's more than MISSED_AFTER behind (like after the server was down) is done
+-- once, and then it's due its interval after now. Each one does all it does or, if it
+-- fails, nothing, like what's done after an event, and the others are still done.
+function Sandbox:run_timers()
+    local now = self.now
+    for _ = 1, MAX_TIMER_RUNS do
+        local next_timer, index
+        for i, timer in ipairs(self.timers) do
+            if timer.due <= now and (not next_timer or timer.due < next_timer.due
+                    or (timer.due == next_timer.due and timer.number < next_timer.number)) then
+                next_timer, index = timer, i
+            end
+        end
+        if not next_timer then break end
+        local due = next_timer.due
+        if next_timer.interval then
+            next_timer.due = due + next_timer.interval
+            if next_timer.due <= now - MISSED_AFTER then next_timer.due = now + next_timer.interval end
+        else
+            table.remove(self.timers, index)
+        end
+        self.now = due
+        local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(next_timer.action))
+        local ok, err = pcall(self.atomically, self, function()
+            if type(fn) ~= "function" then error("It isn't defined any more.", 0) end
+            fn(table.unpack(next_timer.args, 1, next_timer.args.n or #next_timer.args))
+        end)
+        self.now = now
+        if not ok then
+            if type(err) == "table" and err.limit then error(err, 0) end
+            self.effects.print("Doing (" .. analysis.event_pattern(self, next_timer.action) .. ") on time failed: "
+                .. describe(err) .. "\n")
+        end
+    end
+end
+
 -- Fails unless the game's data can be saved (see store.serialize_state): $game, and the
 -- other variables that rules made at their top level. Something that can't, like a
 -- function, couldn't be kept in a checkpoint of the game.
@@ -915,6 +1017,10 @@ function Sandbox:check_state()
         if not self.kernel_globals[name] and type(value) ~= "function" then
             store.check_state(value, id_of, "$" .. Text.from_lua_id(name))
         end
+    end
+    for _, timer in ipairs(self.timers) do
+        store.check_state(timer.args, id_of, "what (" .. analysis.event_pattern(self, timer.action)
+            .. ") was scheduled with")
     end
 end
 
@@ -942,12 +1048,14 @@ function Sandbox:handle(entry, effects, number)
         return true
     end
     local runtime = self.nomsu.environment.RUNTIME_ENV
-    runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
+    if not entry.alarm then
+        runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
+    end
     -- The rules read this as (now), for as long as the entry is handled: it's the only
     -- time they can tell, so replaying the entry gives them the same one
     self.now, self.entry_number = entry.time, number
     local ok, result = pcall(transaction, function()
-        local ran, answer = self:run("return (handle $event)", effects)
+        local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
         if ran then
             -- What the request did is undone if the game's data can't be saved after it
             local savable, problem = pcall(self.check_state, self)

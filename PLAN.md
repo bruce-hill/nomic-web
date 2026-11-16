@@ -505,28 +505,42 @@ one made after a rule was enacted.
 
 ### 15. Scheduling
 
-Defining a timer's body and scheduling it are separate. A rule defines a body under a
-name when it is enacted, like a listener. Any code, including code that handles a
-request, can schedule a named body to run once or repeatedly, and can cancel it. A
-schedule record holds the body's name, its due time, its interval, and data to pass as
-arguments. A rule can then close the voting ten minutes after a proposal is made. The
-schedule is part of the game's data, and the minimum interval is one second.
+This step is done, with one change of design. A timer's body is an ordinary action,
+which a rule defines like any other, so timers need no definitions of their own, and
+invariant I11 covers them already. Any code can schedule an action:
 
-`Game` will report the earliest due time, and `server.lua` will set a cqueues timer for
-it. When it fires, `Game` will add an alarm entry to the journal. While handling that
-entry, the sandbox will run every timer that is due, in order, with `(now)` returning
-each timer's own due time. Before handling any request, `Game` will first add an alarm
-entry for timers that are already due, which keeps the journal in time order. After the
-server has been down, a missed timer will run once and then be rescheduled from the
-current time.
+```nomsu
+schedule (close the vote $proposal) in (10 minutes)
+schedule (tick) every (1 second)
+cancel scheduled (tick)
+```
 
-A timer that runs every second adds 86,400 small rows to the journal per day, which is
-a few megabytes. These rows are kept so that reverts can replay them. If they ever take
-too much space, the server can remove journal rows older than some age, along with the
-checkpoints before them. Reverts would then only reach back that far, which is an
-accepted limit. An event fired by a timer also adds a row to the events table and a
-record in memory, so the kernel should limit how many events timers can fire per
-minute.
+The arguments are worked out when the action is scheduled and kept as data, so they
+are checked like the game's data and saved in checkpoints. A timer is due at most once
+a second, and scheduling an action that is not defined is an error. `($n seconds)`,
+`($n minutes)`, `($n hours)`, and `($n days)` give lengths of time in milliseconds.
+
+`Game:next_due` reports the earliest due time, and a coroutine in `server.lua` waits for
+it, waking early whenever the game changes. When a timer is due, `Game:run_due` adds an
+alarm entry to the journal. While handling it, the sandbox does every timer that is due,
+in order of when each was due and then of when it was scheduled, with `(now)` returning
+each one's own due time. Each timer does all it does or nothing, like a listener, and
+one that fails is logged while the others still run. Before handling any request or
+profile change, `Game` first lets the timers that are due go off, which keeps the
+journal in time order.
+
+A timer that is a little behind catches up, going off once for each time it was due.
+One that is more than a minute behind, such as after the server was down, goes off
+once and is then due its interval after the current time. At most 1,000 timers go off
+in one alarm entry.
+
+Some of the plan is not done.
+
+- **There is no limit on how many events timers fire per minute.** The limit on
+  timers per alarm entry bounds it loosely.
+- **Old journal rows are not pruned.** A timer that runs every second adds 86,400 rows
+  a day. Pruning would limit how far back reverts can reach, which is an accepted
+  limit, but nothing does it yet.
 
 ### 16. Ordered tables
 
