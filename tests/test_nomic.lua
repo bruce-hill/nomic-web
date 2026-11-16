@@ -20,10 +20,21 @@ local function hourly()
         return time
     end
 end
-local function new_game(entries, clock)
-    return Game.new({
+-- The checkpoints that games make, by game: each one's newest, as {entry, rules, state}.
+-- Every game checks each checkpoint as it's made (see Game:checkpoint), which fails a
+-- test (see test) if the game restored from it differs.
+local checkpoints = setmetatable({}, {__mode="k"})
+local function new_game(entries, clock, from)
+    local game
+    game = Game.new({
         entries=entries,
         clock=clock or hourly(),
+        checkpoint=from,
+        save_checkpoint=function(entry, _, rules, state)
+            checkpoints[game] = {entry=entry, rules=rules, state=state}
+        end,
+        check_checkpoints=true,
+        checkpoint_every=5,
         tell=function(recipient, message)
             -- Chat shows who said it, like "@dave: hello", and private chat is marked
             local text = (message.private and "(private) " or "")
@@ -35,6 +46,7 @@ local function new_game(entries, clock)
         record=function(entry) saved[#saved + 1] = store.serialize(entry) end,
         rules_changed=function(rules) rule_updates[#rule_updates + 1] = #rules end,
     })
+    return game
 end
 -- What's shown back to players as their input isn't a reply to it
 local function reply(text, kind)
@@ -76,6 +88,13 @@ local function test(name, fn)
     if not ok then
         failures = failures + 1
         print("FAIL " .. name .. ": " .. tostring(err))
+    end
+    for _, line in ipairs(logged) do
+        if string.find(line, "making a checkpoint failed", 1, true) then
+            failures = failures + 1
+            print("FAIL " .. name .. ": " .. line)
+            break
+        end
     end
 end
 local function has(list, text)
@@ -873,7 +892,7 @@ test("panels", function()
     for _, name in ipairs({"alice", "bob", "carol"}) do join(shown, name) end
     local rows = part("carol", "Scoreboard", "table").rows
     expect(#rows == 3 and rows[1][1] == "𓊆alice𓊇" and rows[1][2] == "10", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Current proposal, Players, How to play",
+    expect(names("alice") == "Scoreboard, Game Over, Current proposal, Players, How to play",
         "panels are shown in the order they're defined")
     expect(part("alice", "Players", "text") == "*Playing:* 𓊆alice𓊇, 𓊆bob𓊇, 𓊆carol𓊇", "everyone sees who's playing")
     shown:set_profile("dave", {username="dave"})
@@ -911,18 +930,24 @@ test("panels", function()
         enact "$SNUCK = 1"
     $SEEN = {}]])
     expect(part("carol", "Scoreboard", "text") == "You have 10 points", "a panel can be redefined")
-    expect(names("carol") == "Scoreboard, Current proposal, Players, How to play, Broken, Clock, Sneaky",
+    expect(names("carol") == "Scoreboard, Game Over, Current proposal, Players, How to play, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
     expect(string.find(panel("carol", "Sneaky").error or "", "can't enact", 1, true), "panels can't enact anything")
     expect(inspect(shown, "print $SNUCK") == "nil", "what panels try to enact doesn't happen")
     -- Nothing a panel does lasts: the clock is seen once each time it's worked out
-    expect(part("carol", "Clock", "text") == "Seen 1 times" and shown:panels("carol")[6].parts[1].text == "Seen 1 times"
+    local function clock_now()
+        for _, p in ipairs(shown:panels("carol")) do
+            if p.name == "Clock" then return p.parts[1].text end
+        end
+    end
+    expect(part("carol", "Clock", "text") == "Seen 1 times" and clock_now() == "Seen 1 times"
         and inspect(shown, "print ($SEEN.(@carol) == (nil))") == "yes", "panels can't change the game")
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Current proposal, Players, How to play, Clock", "panels can be removed")
+    expect(names("carol") == "Scoreboard, Game Over, Current proposal, Players, How to play, Clock",
+        "panels can be removed")
 
     -- Definitions that have been replaced since, with their comments, are found
     local function replaced(g)
@@ -1251,6 +1276,52 @@ test("definitions only come from rules", function()
     expect(#panels == #new_game(viewing.history):panels("bob") and panels[#panels].name == "Sneaky"
         and panels[#panels].error and string.find(panels[#panels].error, "can only be defined by a rule", 1, true),
         "a panel can't define anything")
+end)
+
+test("starting from a checkpoint", function()
+    -- A game started from a checkpoint replays only the entries after it, and is the same
+    -- game as one that replays them all
+    local live = game_with({"alice", "bob", "carol"})
+    enact(live, "alice", [[
+    $game.shared = {.n = 1}
+    $game.also = $game.shared
+    $rolls = {}
+    when $person says (roll):
+        add (random integer 1000) to $rolls
+        $game.shared.n += 1]])
+    local cp = checkpoints[live]
+    for _ = 1, 3 do live:submit("bob", "roll", reply) end
+    expect(cp and cp.entry < #live.history, "a checkpoint was made when the rule was enacted")
+    logged = {}
+    local restarted = new_game(live.history, nil, cp)
+    expect(restarted.started_from == cp.entry and has(logged, "from the checkpoint after entry " .. cp.entry),
+        "a game starts from its checkpoint")
+    local function state(g)
+        return inspect(g, [[print "\($rolls joined with ",") \($game.shared.n) \($game.also == $game.shared)"]])
+    end
+    expect(state(restarted) == state(live) and state(live) == state(new_game(live.history)),
+        "a game started from a checkpoint is the game that replaying everything gives (" .. state(live) .. ")")
+    expect(string.find(state(live), "^%d+,%d+,%d+ 4 yes$"), "the game has rolled and shared (" .. state(live) .. ")")
+    -- It goes on the same way, including its random numbers
+    live:submit("bob", "roll", reply)
+    restarted:submit("bob", "roll", reply)
+    expect(state(restarted) == state(live), "a game started from a checkpoint goes on the same way")
+    expect(#restarted:rules() == #live:rules() and restarted:rules()[#live:rules()] == live:rules()[#live:rules()],
+        "a game started from a checkpoint has the same rules")
+    -- A checkpoint from after an entry that a revert undid isn't used
+    local reverting = game_with({"alice", "bob"})
+    local before = #reverting.history
+    enact(reverting, "alice", "    $game.reverted = (yes)")
+    cp = checkpoints[reverting]
+    reverting:revert("alice", before, "test")
+    local after_revert = new_game(reverting.history, nil, cp)
+    expect(after_revert.started_from ~= cp.entry and inspect(after_revert, "print $game.reverted") == "nil",
+        "a checkpoint from after what a revert undid isn't used")
+    -- A checkpoint that doesn't load is logged, and the game replays everything
+    logged = {}
+    local broken = new_game(live.history, nil, {entry=cp.entry, rules="{", state="return 1"})
+    expect(broken.started_from == nil and has(logged, "didn't load") and state(broken) == state(new_game(live.history)),
+        "a checkpoint that doesn't load isn't used")
 end)
 
 test("when panels are worked out", function()

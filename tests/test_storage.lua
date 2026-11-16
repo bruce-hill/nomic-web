@@ -44,6 +44,23 @@ storage, entries = Storage.open(path)
 expect(not ok and #entries == 2 and #storage:events() == 2, "an entry is saved with all its events or not at all")
 storage:close()
 
+-- Checkpoints: the newest of a version is found, and those that aren't kept are thinned
+storage = Storage.open(path)
+expect(storage:latest_checkpoint("v1") == nil, "there are no checkpoints at first")
+storage:save_checkpoint(1, "v1", true, "rules 1", "state 1")
+for entry = 2, 7 do storage:save_checkpoint(entry, "v1", false, "rules " .. entry, "state " .. entry) end
+storage:save_checkpoint(8, "v2", false, "rules 8", "state 8")
+local latest = storage:latest_checkpoint("v1")
+expect(latest.entry == 7 and latest.rules == "rules 7" and latest.state == "state 7",
+    "the newest checkpoint of a version is found")
+expect(storage:latest_checkpoint("v2").entry == 8 and storage:latest_checkpoint("v3") == nil,
+    "checkpoints of other versions aren't used")
+local kept = {}
+for entry in storage.db:urows("SELECT entry FROM checkpoints ORDER BY entry") do kept[#kept + 1] = entry end
+expect(table.concat(kept, " ") == "1 6 7 8", "only the newest few that aren't kept for good are kept ("
+    .. table.concat(kept, " ") .. ")")
+storage:close()
+
 -- A game that's saved replays as it was
 clean()
 local function ignore() end

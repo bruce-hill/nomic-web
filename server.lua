@@ -3,6 +3,7 @@
 -- code, and the rules of the game (which are also Nomsu code) decide what it does.
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
+--                        [--check-checkpoints]
 --                        [--listen-fd N] [--session-key FILE] [--guests] [--admin ID]...
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket
@@ -15,8 +16,12 @@
 -- Each --admin is the ID of a person (like "rc:1234") who can put the game back as it was
 -- earlier (see Game:revert), for when a rule breaks it, by sending {revert=SEQ, reason=TEXT}.
 --
--- Everything that happens in the game is saved in a database (see storage.lua), and
--- replayed on startup. Delete it (with make clean) to start a fresh game.
+-- Everything that happens in the game is saved in a database (see storage.lua). The
+-- server starts from the newest checkpoint of the game in it (see checkpoint.lua), and
+-- replays what happened after that. It makes a checkpoint after a rule is enacted, every
+-- so often, and when it's stopped (with SIGINT or SIGTERM). With --check-checkpoints,
+-- each checkpoint is restored as it's made and compared with the game, which is slow.
+-- Delete the database (with make clean) to start a fresh game.
 if not transaction then
     io.stderr:write("The server needs the fork of Lua in vendor/lua (see README.md). "
         .. "Build it with `make lua` and run the server with vendor/lua/lua.\n")
@@ -55,9 +60,11 @@ do
     local i = 1
     while i <= #arg do
         local flag, value = arg[i], arg[i + 1]
-        -- Each flag takes a value, but --guests
-        i = i + (flag == "--guests" and 1 or 2)
+        -- Each flag takes a value, but --guests and --check-checkpoints
+        local alone = flag == "--guests" or flag == "--check-checkpoints"
+        i = i + (alone and 1 or 2)
         if flag == "--guests" then config.guests = true
+        elseif flag == "--check-checkpoints" then config.check_checkpoints = true
         elseif flag == "--host" then config.host = value
         elseif flag == "--port" then config.port = assert(tonumber(value), "--port needs a number")
         elseif flag == "--database" then config.database = value
@@ -71,6 +78,7 @@ do
         elseif flag == "--admin" and value then config.admins[value] = true
         else
             io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--database FILE] [--listen-fd N]"
+                .. " [--check-checkpoints]"
                 .. " [--session-key FILE] [--guests] [--admin ID]...\n")
             os.exit(1)
         end
@@ -342,8 +350,14 @@ local function on_stream(server, stream)
 end
 
 local storage, entries = Storage.open(config.database)
+local checkpoint_module = require("checkpoint")
 game = Game.new({
     entries=entries,
+    checkpoint=storage:latest_checkpoint(checkpoint_module.VERSION),
+    save_checkpoint=function(entry, kept, rules, state)
+        storage:save_checkpoint(entry, checkpoint_module.VERSION, kept, rules, state)
+    end,
+    check_checkpoints=config.check_checkpoints,
     tell=function(recipient, message)
         if recipient == nil then
             for _, id in ipairs(user_order) do tell(id, message) end
@@ -366,7 +380,7 @@ game = Game.new({
     panels_due=function() panels_due:signal() end,
     log=function(text) log(text) end,
 })
-if #entries > 0 then log("replayed", #entries, "events from", config.database) end
+if #entries > 0 then log("the game has", #entries, "entries, in", config.database) end
 
 local server_options = {
     tls=false,
@@ -399,6 +413,19 @@ local function show_panels_when_due()
     end
 end
 server.cq:wrap(show_panels_when_due)
+
+-- When the server is stopped, it makes a checkpoint first, so the next start replays
+-- nothing
+local signal = require("cqueues.signal")
+signal.block(signal.SIGINT, signal.SIGTERM)
+server.cq:wrap(function()
+    local stopping = signal.listen(signal.SIGINT, signal.SIGTERM)
+    stopping:wait()
+    local ok, err = pcall(game.checkpoint, game, false)
+    log(ok and "stopping, after making a checkpoint" or "stopping, but making a checkpoint failed: " .. tostring(err))
+    storage:close()
+    os.exit(0)
+end)
 
 if config.listen_fd then
     log("listening on inherited socket", config.listen_fd)

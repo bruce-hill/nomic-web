@@ -363,7 +363,11 @@ local function code_text(tree)
 end
 
 -- Make a sandbox with the kernel's functions and the starting rules
-function Sandbox.new()
+-- A new sandbox for the game, with the starting rules, or else `rules` (a list of code, run
+-- in order, which is how a checkpoint brings the rules back; see checkpoint.lua). Rules
+-- that run while `time` is given read it as (now). With `rules`, one that fails doesn't
+-- stop the others, and its problem is listed in self.problems.
+function Sandbox.new(rules, time)
     -- rule_numbers: which rule some code that was run is, by its text
     -- player_actions: the actions that players can use, by stub, as the functions that
     --                 (when $player says ...) defined here
@@ -383,7 +387,7 @@ function Sandbox.new()
     -- now: the time of the entry that's being handled, which the rules read as (now), or
     --      nil when none is
     local people = new_people()
-    local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
+    local self = setmetatable({rules={}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={},
         events={}, occurrences={}, log={}, event_count=0, people=people, enacting=0}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
@@ -410,6 +414,7 @@ function Sandbox.new()
     end
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
+    self.handlers = handlers
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         -- What the kernel uses, but people and rules aren't meant to, is named in capitals,
@@ -561,12 +566,12 @@ function Sandbox.new()
             -- When the last time an event happened with arguments that `matches` is true for
             -- happened (in milliseconds since 1970, like (now)), or nil if it hasn't
             LAST_TIME=function(stub, matches)
-                local time
+                local last
                 each_time_back(stub, matches, function(record)
-                    time = record.time
+                    last = record.time
                     return false
                 end)
-                return time
+                return last
             end,
             MATCH_EVENT=match_event,
             STOP_DOING=function(stub, name)
@@ -614,11 +619,18 @@ function Sandbox.new()
     -- What's in Nomsu's globals before the rules, which isn't the game's data
     self.kernel_globals = {}
     for name in next, self.nomsu.environment.RUNTIME_ENV do self.kernel_globals[name] = true end
-    for number, rule in ipairs(initial_rules) do
+    -- rules: the text of each rule, as people see it; code: each one's code, as it was run
+    self.rules, self.problems, self.now = {table.unpack(rules or initial_rules)}, {}, time
+    self.code = {table.unpack(self.rules)}
+    for number, rule in ipairs(self.rules) do
         self.rule_numbers[rule] = number
-        assert(self:run(rule, SILENT))
+        local ok, err = self:run(rule, SILENT)
+        if not ok then
+            if not rules then error(err, 0) end
+            self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err)
+        end
     end
-    self.enacting = 0
+    self.enacting, self.now = 0, nil
     return self
 end
 
@@ -750,6 +762,7 @@ function Sandbox:enact(code)
         if not ran then error(problem, 0) end
         self.enacting = self.enacting - 1
         self.rules[number] = "### Rule " .. number .. ": enacted during the game\n" .. code
+        self.code[number] = code
     end)
 end
 
@@ -943,5 +956,6 @@ end
 -- For the game, and the trials of code in copies of it
 Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MAX_FIELD
 Sandbox.short, Sandbox.describe, Sandbox.mention = short, describe, mention
+Sandbox.KERNEL = kernel
 
 return Sandbox

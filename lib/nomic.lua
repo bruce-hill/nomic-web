@@ -20,6 +20,7 @@
 -- Replaying history has to give the same results every time, so everything that gets
 -- replayed runs with limits that don't depend on how fast the server is.
 local Sandbox = require("sandbox")
+local checkpoint = require("checkpoint")
 local trial = require("trial")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
@@ -179,6 +180,13 @@ end
 --        with what the game's sandbox prints
 --   clock: fn(), optional, which returns the time as a whole number of milliseconds
 --          since 1970 (the system's clock, unless a test wants to choose the time)
+--   checkpoint: {entry, rules, state}, optional, a checkpoint of the game after one of
+--               `entries` (see checkpoint.lua), to start from instead of replaying them all
+--   save_checkpoint: fn(entry, kept, rules, state), optional, which saves a checkpoint
+--                    (see Game:checkpoint). Without it, none are made.
+--   checkpoint_every: how many entries there are at most between checkpoints (50)
+--   check_checkpoints: if true, each checkpoint is restored as it's made, and compared
+--                      with the game, and a difference is an error (see Game:checkpoint)
 function Game.new(opts)
     local self = setmetatable({}, Game)
     self.history, self.recent = {}, {}
@@ -190,8 +198,11 @@ function Game.new(opts)
     -- What each person was last shown, serialized, to tell when it changes, and how many
     -- times the game had changed by then (see Game:changed)
     self.shown, self.shown_at, self.changes = {}, {}, 0
+    self.save_checkpoint, self.check_checkpoints = opts.save_checkpoint, opts.check_checkpoints
+    self.checkpoint_every = opts.checkpoint_every or 50
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
-    self:rebuild()
+    self:rebuild(opts.checkpoint)
+    self.checkpointed = self.started_from or 0
     return self
 end
 
@@ -216,10 +227,61 @@ function Game:changed()
 end
 
 -- Make the game's sandbox again, by replaying the history (see effective)
-function Game:rebuild()
-    self.sandbox = Sandbox.new()
-    local failures = self.sandbox:replay(self.history, effective(self.history, #self.history))
-    self.log("Replaying finished with "..#failures.." failures")
+-- If a checkpoint is given, it starts from that, and only replays the entries after it,
+-- unless a revert after it went back to before it (see effective), or it doesn't load.
+function Game:rebuild(from)
+    local indices = effective(self.history, #self.history)
+    self.started_from = nil
+    if from and from.entry <= #self.history then
+        local before = effective(self.history, from.entry)
+        local same = #indices >= #before
+        for i = 1, #before do same = same and indices[i] == before[i] end
+        for i = #before + 1, #indices do same = same and indices[i] > from.entry end
+        if same then
+            local ok, sandbox = pcall(checkpoint.restore, from.rules, from.state)
+            if ok then
+                self.sandbox, self.started_from = sandbox, from.entry
+                for _, problem in ipairs(sandbox.problems) do self.log("restoring a checkpoint: " .. problem) end
+                indices = {table.unpack(indices, #before + 1)}
+            else
+                self.log("the checkpoint after entry " .. from.entry .. " didn't load: " .. tostring(sandbox))
+            end
+        end
+    end
+    if not self.started_from then self.sandbox = Sandbox.new() end
+    local failures = self.sandbox:replay(self.history, indices)
+    self.log("Replaying finished with " .. #failures .. " failures"
+        .. (self.started_from and " (from the checkpoint after entry " .. self.started_from .. ")" or ""))
+end
+
+-- Save a checkpoint of the game as it is (see checkpoint.lua), if there's anywhere to save
+-- one. A checkpoint that's `kept` is never thinned out. With check_checkpoints, the
+-- checkpoint is restored and compared with the game, and a difference is an error.
+function Game:checkpoint(kept)
+    if not self.save_checkpoint or #self.history == 0 then return end
+    local entry = #self.history
+    local time = math.tointeger(self.history[entry].time) or 0
+    local rules, state = checkpoint.capture(self.sandbox, entry, time)
+    self.save_checkpoint(entry, kept, rules, state)
+    self.checkpointed = entry
+    if self.check_checkpoints then
+        local restored = checkpoint.restore(rules, state)
+        local difference = checkpoint.difference(self.sandbox, restored, entry, time)
+        if difference then
+            error("The checkpoint after entry " .. entry .. " differs from the game: " .. difference, 0)
+        end
+    end
+end
+
+-- After an entry: a checkpoint is made if a rule was enacted, which is kept for good,
+-- and otherwise every checkpoint_every entries. A checkpoint that can't be made is
+-- logged, but the entry still happened.
+function Game:after_entry(enacted)
+    if not self.save_checkpoint then return end
+    if enacted or #self.history - self.checkpointed >= self.checkpoint_every then
+        local ok, err = pcall(self.checkpoint, self, enacted)
+        if not ok then self.log("making a checkpoint failed: " .. tostring(err)) end
+    end
 end
 
 -- Put the game back as it was after entry `to` of its history (its seq), like before a
@@ -242,6 +304,7 @@ function Game:revert(person, to, reason)
     local entry = {person=person, revert_to=to, reason=reason, said=said, time=self:now()}
     local sent = self:commit(entry, ignore)
     self:rebuild()
+    self:after_entry(true)
     for _, message in ipairs(sent) do self.tell(message.to, message) end
     self.rules_changed(self.sandbox.rules)
     self:changed()
@@ -308,6 +371,7 @@ function Game:answer(person, request)
         for _, message in ipairs(sent) do self.tell(message.to, message) end
         if output ~= "" then self.log("the game printed, handling " .. person .. "'s request: " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
+        self:after_entry(#self.sandbox.rules ~= rule_count)
         self:changed()
         if not run_ok then
             local kind = type(request) == "table" and tostring(request.type) or type(request)
@@ -430,6 +494,7 @@ function Game:set_profile(person, profile)
     if current and store.serialize(current) == store.serialize(profile) then return end
     local entry = {person=person, profile=profile, time=self:now()}
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
+    self:after_entry(false)
     self:changed()
 end
 

@@ -406,31 +406,54 @@ checks that a panel cannot change the game.
 
 ### 12. Checkpoints
 
-A checkpoint will be a row in the checkpoints table. It will hold every rule's source
-in order, including the starting rules, so that editing `rules/*.nom` does not alter a
-running game. It will also hold the game's data, the schedule, the random generator's
-state, the number of the last entry and the last event it includes, and a version hash.
-The hash covers the kernel, the Nomsu version, and the commit of the Lua fork.
+This step is done. `lib/checkpoint.lua` makes a checkpoint of the game's sandbox as two
+texts. The rules are every rule's code, as it was run, and as people see it, including
+the starting rules, so editing `rules/*.nom` does not alter a running game. The state is
+the game's data, the people's profiles, the record of every event, the count of
+events, the random generator's six numbers, and the entry and time it was made after.
+Each checkpoint is a row in the checkpoints table, with a version that is a hash of the
+kernel, the Nomsu version, and the Lua version. A checkpoint of another version is not
+used.
 
-The server will write a checkpoint when it shuts down, after every entry that enacts a
-rule, and after a set number of entries otherwise. Checkpoints written after enactments
-will be kept permanently, and the periodic ones can be thinned out over time.
+Restoring one makes a sandbox by running its rules again, which defines everything
+again, and then puts the state back over whatever running the rules did. The random
+generator is put back by setting the upvalues of its `state` function, so Nomsu needs
+no change.
 
-At startup, the server will load the newest checkpoint and the events up to the one it
-records, and then replay the journal entries after it. The replay fires the later
-events again in memory and does not write them a second time. A normal restart replays
-nothing, because the server wrote a checkpoint as it shut down. After a crash, the
-replay covers only the entries since the last checkpoint. The server will no longer
-keep the whole history in memory.
+The game makes a checkpoint after every entry that enacts a rule, which is kept for
+good, after every 50 entries otherwise, after a revert, and when the server is stopped
+with SIGINT or SIGTERM. Only the newest three that are not kept for good are kept. At
+startup the server loads the newest checkpoint and replays the effective entries after
+it. A normal restart replays nothing. A checkpoint is not used if a revert after it went
+back to before it, or if it does not load. Then the game replays everything, as before.
 
-A restored game must behave like the live game it was saved from, and the paths that
-prove it run rarely. So the server will have a self-check that the tests always use and
-that a flag turns on elsewhere. After writing a checkpoint, the self-check restores it
-in a forked copy and compares the copy with the live game. It compares the serialized
-data and a hash of each definition's compiled code.
+The self-check restores each checkpoint as it is made and compares the restored sandbox
+with the live one. It compares the text of a checkpoint of each, which covers all of
+the state, and where the code of every definition came from. The tests always use it,
+with a checkpoint every five entries, and `--check-checkpoints` turns it on in the
+server. It found one real problem straight away: the starting rule `09-winning.nom`
+defined the "Game Over" panel in a listener, only when someone won, so a restored game
+never had it. The panel is now defined at the top of the rule and shows only once the
+game is over.
 
-Invariant I1 will be restated. The sandbox will be in the state you get by restoring
-the newest checkpoint and replaying the journal entries after it.
+Some of the plan turned out differently.
+
+- **The record of events is in the checkpoint.** The plan said to load events from the
+  events table up to the checkpoint's last one. Keeping them in the checkpoint is
+  simpler and stays right across reverts. The events table is still written, for
+  queries outside the game.
+- **The self-check restores in the same process, not in a forked copy.** A restored
+  sandbox is separate from the live one, so nothing is shared. It is slow, which is why
+  it is off by default in the server.
+- **Definitions are compared by where their code came from, not by its compiled
+  code.** Nomsu sometimes compiles the same rule to different bytecode in two fresh
+  sandboxes.
+- **The server still keeps the whole history in memory.** Reverts and the recent
+  messages read it. Step 14 changes how reverts work, which is the time to change this.
+
+With 1,100 entries, starting by replaying everything takes 0.22 s, and starting from a
+checkpoint takes 0.09 s, most of which is running the 53 rules again. A checkpoint of
+that game is 128 KB.
 
 ### 13. Checking that a rule survives a restart
 

@@ -1,0 +1,157 @@
+-- Checkpoints of the game's sandbox, so the server can start from one instead of replaying
+-- the whole history (see PLAN.md, step 12, and I1).
+--
+-- A checkpoint is two texts. Its rules are the code of every rule, in order, including the
+-- starting rules (so editing rules/*.nom doesn't change a game that's going on), as it was
+-- run, and as people see it. Its state is everything else that the rules can't make
+-- again, saved with store.serialize_state:
+--   entry: the number of the last entry of the history that it includes
+--   time: that entry's time
+--   data: the game's data ($game, and the other variables that rules made), by name
+--   profiles: what the game knows about each person, by ID
+--   log: the records of every event that happened (see events.lua), in order
+--   event_count: how many events have happened
+--   random: the state of Nomsu's random number generator
+-- Restoring one makes a sandbox by running its rules, which defines everything again
+-- (I11), and then puts back its state, over whatever running the rules did.
+local Sandbox = require("sandbox")
+local store = require("store")
+local Text = require("text")
+
+local checkpoint = {}
+
+-- A short hash of some text (FNV-1a, 64 bits), as hexadecimal, to tell versions apart
+local function hash(text)
+    local h = -3750763034362895579  -- 14695981039346656037, as a signed integer
+    for i = 1, #text do
+        h = (h ~ string.byte(text, i)) * 1099511628211
+    end
+    return string.format("%016x", h)
+end
+
+-- What a checkpoint depends on, other than itself: the kernel, and the versions of Nomsu
+-- and Lua. A checkpoint made with another version isn't used.
+checkpoint.VERSION = hash(Sandbox.KERNEL .. "\0" .. table.concat(require("nomsu_version"), ".")
+    .. "\0" .. _VERSION .. "\0" .. tostring(transaction ~= nil))
+
+-- The variables that rules made, which hold data (rather than functions)
+local function data_of(sandbox)
+    local data = {}
+    for name, value in next, sandbox.nomsu.environment.RUNTIME_ENV do
+        if not sandbox.kernel_globals[name] and type(value) ~= "function" then data[name] = value end
+    end
+    return data
+end
+
+-- The state of Nomsu's random number generator, as the six numbers it keeps, which are
+-- the upvalues of its 'state' function (see nomsu_random.lua)
+local function random_state(sandbox)
+    return {sandbox.nomsu.environment.RANDOM.state()}
+end
+local function set_random_state(sandbox, numbers)
+    local state = sandbox.nomsu.environment.RANDOM.state
+    for i = 1, 6 do
+        local name = debug.getupvalue(state, i)
+        if not name then error("Nomsu's random number generator isn't as a checkpoint expects", 0) end
+        debug.setupvalue(state, i, numbers[i])
+    end
+end
+
+-- A checkpoint of a sandbox, after entry number `entry`, which happened at `time`: its
+-- rules and its state, as two texts
+function checkpoint.capture(sandbox, entry, time)
+    local ids = sandbox.people.ids
+    local state = {entry=entry, time=time, data=data_of(sandbox), profiles=sandbox.people.profiles,
+        log=sandbox.log, event_count=sandbox.event_count, random=random_state(sandbox)}
+    return store.serialize({code=sandbox.code, shown=sandbox.rules}),
+        store.serialize_state(state, function(v) return ids[v] end)
+end
+
+-- A sandbox made from a checkpoint, and the number of the last entry that it includes.
+-- Rules that fail as they run again are listed in sandbox.problems.
+function checkpoint.restore(rules_text, state_text)
+    local rules = store.deserialize(rules_text)
+    -- (the state has to be read with the sandbox's people, and its time is needed first)
+    local time = tonumber(string.match(state_text, "\nT%[1%]%.time = (%-?%d+)\n"))
+    local sandbox = Sandbox.new(rules.code, time)
+    sandbox.rules = rules.shown
+    local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
+    local runtime = sandbox.nomsu.environment.RUNTIME_ENV
+    for name in next, data_of(sandbox) do
+        if state.data[name] == nil then runtime[name] = nil end
+    end
+    for name, value in next, state.data do runtime[name] = value end
+    sandbox.people.profiles = state.profiles
+    sandbox.viewers = {}
+    for id in next, state.profiles do sandbox.viewers[#sandbox.viewers + 1] = id end
+    table.sort(sandbox.viewers)
+    sandbox.log, sandbox.event_count = state.log, state.event_count
+    for stub in next, sandbox.occurrences do sandbox.occurrences[stub] = {} end
+    for _, record in ipairs(state.log) do
+        local occurrences = sandbox.occurrences[record.stub] or {}
+        sandbox.occurrences[record.stub] = occurrences
+        occurrences[#occurrences + 1] = record
+    end
+    set_random_state(sandbox, state.random)
+    return sandbox, state.entry
+end
+
+-- Where the code of everything that a sandbox defines came from, by what it is, like
+-- "action wave" or "panel 1 Scoreboard", so that two sandboxes that define the same things
+-- with the same code agree. Nomsu names each function's source like
+-- "@<anonymous file #12>[280:349]": the place in the code that it ran (a rule), with a
+-- number that counts in each process, which is left out. (Compiled code can't be compared
+-- instead: Nomsu sometimes compiles the same rule to different bytecode.)
+local function definitions(sandbox)
+    local defined = {}
+    local function add(what, fn)
+        if type(fn) ~= "function" then return end
+        local info = debug.getinfo(fn, "Su")
+        defined[what] = string.gsub(info.source, "<anonymous file #%d+>", "<anonymous file>")
+            .. " " .. info.linedefined .. "-" .. info.lastlinedefined .. " " .. info.nparams .. " " .. info.nups
+    end
+    for name, value in next, sandbox.nomsu.environment.RUNTIME_ENV do
+        add("action " .. Text.from_lua_id(name), value)
+    end
+    for i, panel in ipairs(sandbox.panels) do add("panel " .. i .. " " .. panel.name, panel.fn) end
+    for stub, listeners in next, sandbox.events do
+        defined["event " .. stub] = "declared"
+        for i, listener in ipairs(listeners) do
+            add("after " .. stub .. " " .. i .. " " .. listener.name, listener.fn)
+        end
+    end
+    for kind, handler in next, sandbox.handlers do add("handler " .. kind, handler) end
+    for stub, fn in next, sandbox.player_actions do add("player action " .. stub, fn) end
+    return defined
+end
+
+-- Nil if a sandbox restored from a checkpoint is like the sandbox it was made from, or
+-- else the first difference that's found, as text: its rules failing as they run again,
+-- its state (which is compared as the text of a checkpoint of each), or what it defines
+function checkpoint.difference(live, restored, entry, time)
+    if #restored.problems > 0 then return "a rule failed as it ran again: " .. restored.problems[1] end
+    local live_rules, live_state = checkpoint.capture(live, entry, time)
+    local rules, state = checkpoint.capture(restored, entry, time)
+    if rules ~= live_rules then return "the rules differ" end
+    if state ~= live_state then
+        local a, b = live_state, state
+        local i = 1
+        while string.sub(a, i, i) == string.sub(b, i, i) do i = i + 1 end
+        local line_start = i
+        while line_start > 1 and string.sub(a, line_start - 1, line_start - 1) ~= "\n" do
+            line_start = line_start - 1
+        end
+        return "the state differs, at: " .. string.match(string.sub(a, line_start), "^[^\n]*")
+            .. " (restored: " .. string.match(string.sub(b, line_start), "^[^\n]*") .. ")"
+    end
+    local a, b = definitions(live), definitions(restored)
+    for what, code in next, a do
+        if b[what] ~= code then return what .. " is defined differently" end
+    end
+    for what in next, b do
+        if a[what] == nil then return what .. " is defined only in the restored sandbox" end
+    end
+    return nil
+end
+
+return checkpoint
