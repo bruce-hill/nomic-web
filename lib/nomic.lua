@@ -215,7 +215,10 @@ function Game:answer(person, request)
         local recorded, uncompiled = {}, false
         local entry = {person=person, request=request, recorded=recorded, time=self:now()}
         local rule_count = #self.sandbox.rules
-        local run_ok, result = self.sandbox:handle(entry, {
+        local run_ok, result, salvaged = self.sandbox:handle(entry, {
+            -- If the rules fail, everything here is undone with what they did (see
+            -- Sandbox:handle), except what this returns, which is made then
+            failed=function() return {printed=printed:flush(), uncompiled=uncompiled} end,
             print=function(text) printed:write(text) end,
             message=function(recipient, text, from, private)
                 private = private or nil
@@ -239,11 +242,20 @@ function Game:answer(person, request)
                 return problem
             end,
         })
-        entry.said = said
+        local output
+        if run_ok then
+            entry.said = said
+            output = printed:flush()
+        else
+            -- A request that the rules failed to handle did nothing, and replays skip it.
+            -- It's still part of the history, which says everything that was asked.
+            entry.failed, entry.recorded = true, nil
+            salvaged = salvaged or {printed=""}
+            output, uncompiled = salvaged.printed, salvaged.uncompiled or false
+        end
         local sent = self:note(entry)
         self.record(entry)
         for _, message in ipairs(sent) do self.tell(message.to, message) end
-        local output = printed:flush()
         if output ~= "" then self.log("the game printed, handling " .. person .. "'s request: " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
         self:show_panels()

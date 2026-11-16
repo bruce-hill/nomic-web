@@ -232,25 +232,40 @@ times, like finding when a timer is next due, is exact.
 
 ### 5. Transactions
 
-`Sandbox:handle` will run the rules through `transaction`, which the fork provides. It
-calls a function inside a transaction, commits if the function returns, and rolls back
-if it raises an error. `Sandbox:enact` will do the same in a nested call, so a failed
-enactment is undone while the rest of its entry stands. The
-vote that approved a broken proposal will still count, and the game will announce that
-the proposal could not be enacted.
+This step is done. `Sandbox:handle` runs the rules through `transaction`, which the fork
+provides, so a request that the rules fail to handle does nothing. `Sandbox:enact` does
+the same in a nested call, so a failed enactment is undone while the rest of its entry
+stands. The vote that approved a broken proposal still counts, and the voter is told
+that the proposal could not be enacted.
 
-Before an entry commits, the kernel will check that the game's data can still be
-serialized, and the entry will fail if it cannot. The fork does not report which
-values an entry wrote, so the check walks the game's data. If that proves too slow for
-a large game, the check can move to the next checkpoint. Messages are already collected and sent after the entry is recorded, and that
-stays the same.
+Some things turned out differently from what this section first said.
 
-Nomsu's limits on instructions, time, and memory need one thing from this step.
-Nomsu keeps its count of instructions in a table, so a rollback would undo the count.
-The kernel will read the count inside the transaction, carry it out in the error
-value, and put it back after the rollback. The debug log gets out of a failed entry in
-the same way. Nomsu stops code that passes a limit by raising an error. `transaction`
-does not catch errors, so that error passes through it to Nomsu's own handling.
+- **A failed entry is marked and skipped.** It is still added to the history, with
+  `failed = true`, and a replay skips it. A failed entry did nothing, so there is
+  nothing to replay. This also settles what to do with the results of its tries, which
+  the rollback discards: they are never needed again.
+- **Messages from a failed entry are not delivered.** The effects collect them in Lua
+  tables, so the rollback discards them with everything else. What the code printed,
+  and whether a try's code compiled, get out through a function that the effects
+  provide, `failed`, which is called before the rollback.
+- **Panels are not worked out again after a failed entry,** because nothing changed.
+- **Failed enactments are limited to two for each request.** A rollback undoes Nomsu's
+  count of instructions, which lives in a table that the kernel cannot reach. Without a
+  limit, code could do unlimited work by failing again and again. With it, one request
+  can do at most three times its budget. Carrying the count across the rollback needs
+  a small addition to Nomsu's limits module.
+- **Code that is being enacted cannot try enacting anything.** A try's result is
+  recorded with the entry for replays, and a failed enactment would undo that record.
+- **The check that the game's data can be serialized is not done here.** `store.lua`
+  refuses shared tables and cycles until step 7, so the check belongs with that step.
+- **What is done after an event is not atomic.** A listener that fails partway keeps
+  what it did before failing, as before. Making each listener a transaction would be
+  consistent with the rest, but it has the same problem with the count of
+  instructions, and there is no natural limit on how many listeners can fail.
+
+`transaction` does not catch errors, so the error that Nomsu raises when code passes a
+limit goes through it. The kernel's own `pcall` around an enactment does catch that
+error, and raises it again after the rollback.
 
 Writes to SQLite will join a transaction through a to-be-closed variable in its body,
 whose `__close` commits or rolls back a savepoint. If the commit fails, the error
@@ -261,9 +276,7 @@ made outside of, because a rollback cannot undo a coroutine's progress. Nomsu ma
 new coroutine for each run, so this does not affect it. A rule that keeps a coroutine
 from one entry to the next will get an error when it resumes the coroutine.
 
-This step changes invariant I8 in `STATE_MACHINES.md`. Code that fails while being
-enacted will no longer be one of the rules. It also simplifies G1, because a failed
-entry leaves the sandbox unchanged.
+Invariants I1 and I8 and machine G1 in `STATE_MACHINES.md` are updated.
 
 ### 6. Definitions only during enactment
 

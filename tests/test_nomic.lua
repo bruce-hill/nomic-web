@@ -1090,22 +1090,90 @@ end)
 
 test("proposals that fail to be enacted", function()
     -- A proposal can pass its trial and still fail when it's enacted, since the game has
-    -- changed since (here, it's been voted on). What it did before it failed is still one
-    -- of the rules, but it isn't celebrated or rewarded.
+    -- changed since (here, it's been voted on). Then it has done nothing, and isn't one
+    -- of the rules, and it isn't celebrated or rewarded. The vote that approved it still
+    -- counted, so it isn't pending any more.
     local failing = game_with({"alice", "bob"})
     local rules = #failing:rules()
     announced, told = {}, {}
     failing:submit("alice", [[
 propose:
     (sneaky) means "defined"
+    $game.sneaked = (yes)
     if ((times ($p voted $v)) > 0): fail "Too late!"]], reply)
     failing:submit("bob", "approve", reply)
     expect(has(told, 'Doing "enact" after ($proposal was approved) failed: Too late!'),
         "the voter is told that enacting the proposal failed")
-    expect(#failing:rules() == rules + 1 and string.find(failing:rules()[rules + 1], "failed partway", 1, true)
-        and inspect(failing, "print (sneaky)") == "defined", "what a failed rule did is one of the rules")
+    expect(#failing:rules() == rules and string.find(inspect(failing, "print (sneaky)"), "error", 1, true)
+        and inspect(failing, "print $game.sneaked") == "nil", "what a failed rule did is undone")
     expect(not has(announced, "Congratulations") and inspect(failing, "print (@alice's points)") == "10",
         "a proposal that fails to be enacted isn't rewarded")
+    expect(inspect(failing, "print ($game.proposal == (nil))") == "yes"
+        and inspect(failing, "print (times ($p was approved))") == "1",
+        "the vote that approved it still counted")
+    expect(not failing.history[#failing.history].failed, "the request that led to it didn't fail")
+    -- Replaying gives the same game
+    local replayed = new_game(failing.history)
+    expect(#replayed:rules() == rules and inspect(replayed, "print (times ($p was approved))") == "1",
+        "replaying a failed enactment gives the same game")
+    -- Only a few enactments can fail while one request is handled
+    local many = game_with({"alice", "bob"})
+    enact(many, "alice", [[
+    when $person says (break things):
+        $game.broken = 0
+        repeat 5 times:
+            try:
+                enact "$game.half = (yes)\nfail \"no\""
+            ..if it fails with $why:
+                $game.broken += 1
+                $game.why = $why]])
+    many:submit("bob", "break things", reply)
+    expect(inspect(many, "print $game.broken") == "5" and inspect(many, "print $game.half") == "nil"
+        and string.find(inspect(many, "print $game.why"), "too many enactments that failed", 1, true),
+        "only a few enactments can fail while one request is handled (" .. inspect(many, "print $game.why") .. ")")
+    -- Code that's being enacted can't try enacting anything
+    local trying = game_with({"alice", "bob"})
+    announced, told = {}, {}
+    enact(trying, "alice", [[
+    if ((times ($p voted $v)) > 0):
+        $game.tried = (try enacting "do nothing")]])
+    expect(has(told, "can't try enacting anything") and inspect(trying, "print $game.tried") == "nil",
+        "code that's being enacted can't try enacting anything")
+end)
+
+test("requests that fail", function()
+    -- A request that the rules fail to handle does nothing: what they did before they
+    -- failed is undone, and the messages they sent aren't delivered
+    local atomic = game_with({"alice", "bob"})
+    enact(atomic, "alice", [[
+    $game.counter = 0
+    when $person says (count to $n):
+        $game.counter += $n
+        announce "The counter is \($game.counter)."
+        print "counted"
+        if ($n > 5): fail "That's too far."]])
+    announced, replies = {}, {}
+    atomic:submit("bob", "count to 3", reply)
+    expect(has(announced, "The counter is 3.") and inspect(atomic, "print $game.counter") == "3",
+        "a request that works does what it did")
+    local entries = #atomic.history
+    announced, replies = {}, {}
+    atomic:submit("bob", "count to 10", reply)
+    expect(has(replies, "That's too far."), "the person is told why their request failed")
+    expect(inspect(atomic, "print $game.counter") == "3", "what a failed request did is undone")
+    expect(not has(announced, "The counter is 13."), "what a failed request announced isn't delivered")
+    expect(#atomic.history == entries + 1 and atomic.history[#atomic.history].failed == true
+        and atomic.history[#atomic.history].said == nil, "a failed request is in the history, marked as failed")
+    expect(has(logged, "counted"), "what a failed request printed is still logged")
+    -- The game carries on, and replaying it skips the request that failed
+    atomic:submit("alice", "count to 2", reply)
+    local replayed = new_game(atomic.history)
+    expect(inspect(atomic, "print $game.counter") == "5" and inspect(replayed, "print $game.counter") == "5",
+        "replaying skips a request that failed")
+    -- A proposal with a problem fails, and the person is still told when it doesn't compile
+    local _, _, uncompiled = atomic:answer("alice", {type="propose", args={"print (", n=1}})
+    expect(uncompiled == true and atomic.history[#atomic.history].failed,
+        "a failed request still says that its code couldn't be compiled")
 end)
 
 test("what's worked out from the rules", function()

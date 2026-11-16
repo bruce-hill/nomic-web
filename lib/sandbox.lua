@@ -30,7 +30,8 @@
 --                          person.
 --   (send $request)        Send a request (plain data) to the game, and return its answer.
 --                          (The game's sandbox ignores what it sends.)
---   (enact $code)          Run some code (as text) in this sandbox.
+--   (enact $code)          Run some code (as text) in this sandbox, which makes it one of
+--                          the rules. If it fails, it has done nothing.
 --   (try enacting $code)   Try running some code in a copy of the game, and return the
 --                          problem with it (or nil if there isn't one), which can
 --                          be that it calls an action that nothing defines.
@@ -93,6 +94,7 @@ local store = require("store")
 local analysis = require("rule_analysis")
 
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
+local MAX_FAILED = 2          -- enactments that can fail in one run (see Sandbox:enact)
 local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
 local MAX_COPY = 1e6          -- values in one copy of what leaves a sandbox
 local MAX_FIELD = 1024        -- bytes of a person's ID, or one field of their profile
@@ -661,20 +663,37 @@ function Sandbox:is_code(text)
     return is_code(tree)
 end
 
+-- Enact some code: run it, which makes it one of the rules. It runs in a transaction
+-- (see vendor/lua/CHANGES-FROM-LUA.md), so code that fails partway (or while compiling)
+-- has done nothing, and isn't one of the rules: the rules show everything that's in
+-- force (I8). What called this gets the error, and carries on if it catches it, so
+-- whatever led to the enactment (like the vote that approved it) still happened.
+--
+-- Undoing a failed enactment also undoes Nomsu's count of the instructions it ran, so
+-- only a few can fail in one run, or code could do unlimited work by failing.
 function Sandbox:enact(code)
     if self.viewing then error("A panel can't enact anything.", 0) end
-    -- Code that fails partway (or while compiling) has still done what it did before it
-    -- failed, like defining actions, so it's one of the rules either way, or the rules
-    -- wouldn't show everything that's in force
-    local number = #self.rules + 1
-    self.rule_numbers[code] = number
-    local ok, err = self.nomsu:run(code)
-    self.rules[number] = "### Rule " .. number .. ": enacted during the game"
-        .. (ok and "" or ", but it failed partway") .. "\n" .. code
-    if not ok then error(err, 0) end
+    if self.failed_enactments >= MAX_FAILED then error("That's too many enactments that failed.", 0) end
+    local ok, err = pcall(transaction, function()
+        self.enacting = (self.enacting or 0) + 1
+        local number = #self.rules + 1
+        self.rule_numbers[code] = number
+        local ran, problem = self.nomsu:run(code)
+        if not ran then error(problem, 0) end
+        self.rules[number] = "### Rule " .. number .. ": enacted during the game\n" .. code
+        self.enacting = self.enacting - 1
+    end)
+    if not ok then
+        self.failed_enactments = self.failed_enactments + 1
+        error(err, 0)
+    end
 end
 
+-- What a try finds is recorded with the entry, for replaying it (see replaying). Code
+-- that's being enacted can't try anything: if the enactment failed, undoing it would undo
+-- that record too, and a replay would give the tries after it the wrong results.
 function Sandbox:try_enacting(code)
+    if (self.enacting or 0) > 0 then error("Code that's being enacted can't try enacting anything.", 0) end
     self.tries = self.tries + 1
     if self.tries > MAX_TRIES then error("That's too many tries at enacting.", 0) end
     return self.effects.try(code)
@@ -685,7 +704,7 @@ end
 -- refuses people, since they have a metatable, so it's copied here instead.
 -- HACK: this relies on Nomsu's Runtime:run only copying what code returns when it's sealed.
 function Sandbox:run(code, effects)
-    self.effects, self.tries = effects, 0
+    self.effects, self.tries, self.failed_enactments = effects, 0, 0
     local sealed = self.nomsu.sealed
     self.nomsu.sealed = false
     local ok, a, b = pcall(self.nomsu.run, self.nomsu, code)
@@ -750,6 +769,15 @@ end
 -- copy of what (handle $event) returns), or the error. An entry with a profile instead of
 -- a request changes the person's profile (the first one is how they come to the game),
 -- and the rules don't handle it.
+--
+-- The rules handle it in a transaction (see vendor/lua/CHANGES-FROM-LUA.md): if they
+-- fail, the sandbox is as it was before, as if the request was never made, and panels
+-- aren't worked out again. That undoes what the effects did to anything outside the
+-- sandbox that's made of Lua values too, like the messages they collected. For what has
+-- to get out of a failed entry (like what the code printed), effects.failed() is called
+-- before it's undone, and what that returns (which has to be new, or it's undone as
+-- well) is returned third.
+local FAILED = {}
 function Sandbox:handle(entry, effects)
     if entry.profile then
         if not self.people.profiles[entry.person] then
@@ -765,11 +793,21 @@ function Sandbox:handle(entry, effects)
     -- The rules read this as (now), for as long as the entry is handled: it's the only
     -- time they can tell, so replaying the entry gives them the same one
     self.now = entry.time
-    local ok, result = self:run("return (handle $event)", effects)
+    local ok, result = pcall(transaction, function()
+        local ran, answer = self:run("return (handle $event)", effects)
+        if not ran then error({FAILED, answer, effects and effects.failed and effects.failed()}, 0) end
+        return answer
+    end)
+    local salvaged
+    if not ok then
+        -- Anything else is an error of the kernel's own, which is undone the same way
+        if type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
+    else
+        self:view()
+    end
     runtime.event = nil
-    self:view()
     self.now = nil
-    return ok, result
+    return ok, result, salvaged
 end
 
 -- Replays the entries of the history at these indices, in order. Returns the errors that
@@ -778,11 +816,15 @@ function Sandbox:replay(history, indices)
     local errors = {}
     for _, i in ipairs(indices) do
         local entry = history[i]
-        -- An entry that can't be handled at all (like one from an older version of the
-        -- game) is one of the errors, rather than stopping the replay
-        local handled, ok, err = pcall(self.handle, self, entry, replaying(entry))
-        if not handled then ok, err = false, ok end
-        if not ok then errors[#errors + 1] = {entry=i, err=err} end
+        -- An entry that failed did nothing (see Sandbox:handle), so there's nothing to
+        -- replay, and what its tries found wasn't kept
+        if not entry.failed then
+            -- An entry that can't be handled at all (like one from an older version of the
+            -- game) is one of the errors, rather than stopping the replay
+            local handled, ok, err = pcall(self.handle, self, entry, replaying(entry))
+            if not handled then ok, err = false, ok end
+            if not ok then errors[#errors + 1] = {entry=i, err=err} end
+        end
     end
     return errors
 end

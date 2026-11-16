@@ -16,14 +16,14 @@ These are what the machines below exist to keep true.
 
 | # | Invariant | Kept by |
 |---|---|---|
-| I1 | The game's sandbox is in the state you get by replaying `game.history` in a new sandbox (its effective entries: a revert entry `{revert_to=N}` stands for the entries up to N, then the profile entries after N; see `Game:revert`). | G1: every request that the sandbox handles is added to the history, whatever happens. Replays use the tries that were recorded (G3), and limits that don't depend on time (G2). |
+| I1 | The game's sandbox is in the state you get by replaying `game.history` in a new sandbox (its effective entries: a revert entry `{revert_to=N}` stands for the entries up to N, then the profile entries after N; see `Game:revert`). | G1: every request that the sandbox handles is added to the history. One that the rules fail to handle does nothing (it's undone, in a transaction), is marked `failed`, and is skipped by replays. Replays use the tries that were recorded (G3), and limits that don't depend on time (G2). |
 | I2 | The history file holds `game.history`, or will after the next save. | H1 |
 | I3 | Every person in `by_id` has a connection that is reading, and is listed once in `user_order`. | S1 |
 | I4 | A client shows each announcement once. | C2 |
 | I5 | Everyone whose code runs has come to the game first: the history has a profile entry for them before their first request, so the rules know their profile, and they're one of the `viewers`. | `play` (server.lua) calls `Game:set_profile` before reading any messages |
 | I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `Sandbox.for_player` |
 | I7 | Working out panels is part of handling each entry: after the rules handle it, every panel is worked out for every player who had joined by then (by the history, not who's online), in the same order, live and in replays. So a panel that changes the game changes it the same way every time. | `Sandbox:handle` |
-| I8 | The rules show everything in force: code that's enacted is one of the rules, even if it fails partway (what it did before failing stays done). | `Sandbox:enact` |
+| I8 | The rules show everything in force: code is one of the rules if and only if enacting it worked. Code that fails while it's enacted has done nothing (it's undone, in a transaction), and what led to the enactment still happened. | `Sandbox:enact` |
 | I9 | What the rules do doesn't depend on where a table's keys are in memory: a loop over a table visits positive whole numbers in order and then the other keys in the order they were added, which is the same every time the history is replayed. | The fork of Lua (vendor/lua/CHANGES-FROM-LUA.md) |
 | I10 | The rules can't tell the time except from the history: `(now)` is the time of the entry that's being handled (whole milliseconds since 1970), so a replay gives them the same times. An entry is never earlier than the one before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
 
@@ -39,7 +39,8 @@ of the player's budget is left can't change what the game does (I1).
 |---|---|---|
 | start | request doesn't serialize, or is over `MAX_REQUEST` | **refused**: reply with an error. Nothing changes. |
 | start | request is plain data | **running** in the game's sandbox, with effects that collect messages for each recipient, collect what's printed (for the server's log), and call `Game:trial` (lib/trial.lua) for tries |
-| running | the rules finish, or fail (error or limit) | **handled**: the sandbox may have changed, either way |
+| running | the rules finish | **handled**: the sandbox may have changed |
+| running | the rules fail (error or limit) | **undone**: the transaction that they ran in is rolled back, so the sandbox is as it was before the request, and so is everything the effects collected, except what was printed and whether a try's code compiled (`effects.failed`). The entry is marked `failed`. Panels aren't worked out again. Goes on from **noted**, with nothing to tell anyone. |
 | handled | `Sandbox:view`, with `VIEWING` effects (I7) | **viewed**: `views` has what each player who has joined sees. Each panel runs on its own, and one that fails (or tries to enact) shows its problem. |
 | viewed | `Game:note` | **noted**: in `history`, `recent` and `joined` |
 | noted | `record` (H1) | **recorded** |
@@ -48,14 +49,16 @@ of the player's budget is left can't change what the game does (I1).
 | | the answer (what `(handle $event)` returned, as a plain copy) is over `MAX_ANSWER` | **failed**: returns that problem |
 | | otherwise | **answered**: returns the answer, which the action returns to the player's code |
 
-Between **running** and **recorded** nothing may raise an error, or I1 breaks: the sandbox
+Between **handled** and **recorded** nothing may raise an error, or I1 breaks: the sandbox
 has changed, but the history doesn't say why.
 
 ## G2: A sandbox (`Sandbox`, lib/sandbox.lua)
 
-Fields that change: `effects`, `tries`, `rules`, `nomsu.limits`, `RUNTIME_ENV.event`
-(set only while it handles an event), `panels`, `viewers`, `views`, and `viewing` (set
-only while a panel is worked out, when `enact` fails).
+Fields that change: `effects`, `tries`, `failed_enactments` (how many enactments failed
+in this run, which is limited), `enacting` (set only while code is enacted, when
+`try_enacting` fails), `rules`, `nomsu.limits`, `RUNTIME_ENV.event` and `now` (set only
+while it handles an event), `panels`, `viewers`, `views`, and `viewing` (set only while a
+panel is worked out, when `enact` fails).
 
 | Kind | Made by | Limits | Effects |
 |---|---|---|---|
