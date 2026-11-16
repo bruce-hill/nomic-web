@@ -182,7 +182,7 @@ table and slow the server down.
 
 Without addresses, a table's text would say nothing about which table it is, so
 `tostring` will print a table's contents instead. The idea comes from Tomo, whose
-values print in full and show a short marker such as `@~1` in place of a value that
+values print in full and show a short marker in place of a value that
 contains itself. Nomsu's lists and dicts already print their contents, so rule code
 will see little change.
 
@@ -193,8 +193,9 @@ The printer follows three rules that keep it cheap.
   whatever they hold, and that can be the whole of `$game`. The limit also matters
   for safety, because the sandbox limits untrusted code by counting instructions, and
   that count does not advance inside a C function.
-- **It prints each table once.** A marker replaces any table that has already been
-  printed, not only a table that contains itself. Otherwise a table that is referred
+- **It prints each table once.** A marker such as `@1` replaces any table that has
+  already been printed, not only a table that contains itself. The number counts
+  tables in the order their text begins. Otherwise a table that is referred
   to from two places would print twice, and a structure built by doubling would
   produce text that grows exponentially.
 - **A table's own `__tostring` still wins.** The printer is only the default for
@@ -224,15 +225,17 @@ replaying the journal gives the same times.
 
 ### 5. Transactions
 
-`Sandbox:handle` will begin a transaction before the rules run. It will commit if they
-succeed and roll back if they fail. `Sandbox:enact` will do the same in a nested
-transaction, so a failed enactment is undone while the rest of its entry stands. The
+`Sandbox:handle` will run the rules through `txn.atomic`, which the fork provides. It
+calls a function inside a transaction, commits if the function returns, and rolls back
+if it raises an error. `Sandbox:enact` will do the same in a nested call, so a failed
+enactment is undone while the rest of its entry stands. The
 vote that approved a broken proposal will still count, and the game will announce that
 the proposal could not be enacted.
 
 Before an entry commits, the kernel will read the list of what changed and check that
 every value written into the game's data can be serialized. The entry will fail if one
-cannot. Messages are already collected and sent after the entry is recorded, and that
+cannot. The list leaves out writes to tables that the entry itself made, so the check
+has to look inside each value that was written. Messages are already collected and sent after the entry is recorded, and that
 stays the same.
 
 This step changes invariant I8 in `STATE_MACHINES.md`. Code that fails while being
@@ -306,8 +309,9 @@ change it easily.
 
 ### 11. Panels that cannot change the game
 
-All panels will be worked out inside one transaction that is always rolled back, so
-nothing a panel does can last. A panel that only reads the game writes almost nothing
+All panels will be worked out inside one call to `txn.dryrun`, which always rolls
+back, so nothing a panel does can last. The tables a panel returns were made inside
+the transaction, so they survive the rollback. A panel that only reads the game writes almost nothing
 to the undo log, so the transaction is cheap. The server will work out panels only for
 players who are online, and at most once or twice per second. It will skip the work
 when no entry has written anything since the last time, which the list of changes
@@ -426,13 +430,13 @@ VM.
 
 ## Open questions
 
-The prototype in step 1 is written, and `vendor/lua/CHANGES-FROM-LUA.md`
-describes it. It passes Lua's test suite and its own tests, and with no transaction
-open it runs the game at the same speed as stock Lua. Replaying the game's history with
-one transaction for each entry took 46 ms where stock Lua took 43 ms. Each entry logged
-about 3,700 writes, mostly to tables that the entry itself had just created. Skipping
-those writes is the main improvement left, and it matters for memory more than for
-speed.
+Steps 1 and 2 are written in the fork, and `vendor/lua/CHANGES-FROM-LUA.md` describes
+them. The fork passes Lua's test suite and its own tests, and with no transaction open
+it runs the game at the same speed as stock Lua. Replaying the game's history with one
+transaction for each entry took 46 ms where stock Lua took 43 ms. Each entry logs about
+280 writes. Writes to tables that the entry itself created are not logged, and a
+rollback leaves those tables whole, so an error value or a panel's result survives the
+rollback that follows it.
 
 The check in step 13 blocks the game while a child process rebuilds every rule. Judging
 by 60 ms for 13 rules, that could reach a second for hundreds of rules. The same
