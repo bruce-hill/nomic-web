@@ -93,6 +93,7 @@ local tree_to_nomsu = require("nomsu_decompiler").tree_to_nomsu
 local store = require("store")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
+local events = require("events")
 
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
@@ -375,15 +376,17 @@ function Sandbox.new()
     -- views: what each viewer sees, worked out after each entry (see Sandbox:view)
     -- events: what ($event is an event) declared, by stub, as the list of what to do after
     --         it, as {name, fn}, in the order they were first added
-    -- occurrences: the times each event happened, by stub, as lists of its arguments, with
-    --              n (how many there are) and sequence (event_count when it happened)
+    -- occurrences: the times each event happened, by stub, as lists of records of them
+    --              (see events.lua), in order
+    -- log: the records of every event that happened, in order
     -- event_count: how many events have happened, of every kind
+    -- entry_number: the position in the history of the entry that's being handled
     -- now: the time of the entry that's being handled, which the rules read as (now), or
     --      nil when none is
     local people = new_people()
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
-        events={}, occurrences={}, event_count=0, people=people, enacting=0}, Sandbox)
+        events={}, occurrences={}, log={}, event_count=0, people=people, enacting=0}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
@@ -393,6 +396,18 @@ function Sandbox.new()
     local function occurrences_of(stub)
         check_is_event(stub)
         return self.occurrences[stub]
+    end
+    local function is_person(value) return people.ids[value] ~= nil end
+    -- The arguments of each time an event happened that `matches` is true for (as copies
+    -- of its record's), counting back from the last time, which stops when it's false
+    local function each_time_back(stub, matches, visit)
+        local occurrences = occurrences_of(stub)
+        for i = #occurrences, 1, -1 do
+            local record = occurrences[i]
+            if matches(events.arguments(is_person, record)) then
+                if visit(record) == false then return end
+            end
+        end
     end
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
@@ -486,16 +501,18 @@ function Sandbox.new()
                 self.occurrences[stub] = self.occurrences[stub] or {}
                 return fn
             end,
-            -- Each time an event happens, it's numbered (counting every event) and kept
-            -- with its arguments (not copies of them), before what's done after it, so
-            -- that's done after it has happened. Each listener runs even if one before it
-            -- fails, since a failure can't be undone, and neither can what the event's
-            -- rule did before firing it
+            -- Each time an event happens, it's numbered (counting every event) and kept,
+            -- with a frozen copy of its arguments and when it happened (see events.lua),
+            -- before what's done after it, so that's done after it has happened. Each
+            -- listener gets the arguments themselves, and runs even if one before it
+            -- fails (but does nothing if it fails)
             FIRE=function(stub, ...)
+                local record = events.record(is_person, self.event_count + 1, self.now, self.entry_number, ...)
+                record.stub = stub
                 self.event_count = self.event_count + 1
                 local occurrences = self.occurrences[stub]
-                occurrences[#occurrences + 1] = table.pack(...)
-                occurrences[#occurrences].sequence = self.event_count
+                occurrences[#occurrences + 1] = record
+                self.log[#self.log + 1] = record
                 -- Each listener does all that it does or, if it fails, nothing
                 for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
                     local ok, err = pcall(self.atomically, self, listener.fn, ...)
@@ -519,27 +536,38 @@ function Sandbox.new()
                 listeners[#listeners + 1] = {name=name, fn=fn}
             end,
             OCCURRENCES=occurrences_of,
+            -- A copy of the arguments of a record of an event
+            ARGUMENTS=function(record) return events.arguments(is_person, record) end,
             -- How many times an event has happened with arguments that `matches` is true for,
             -- after the event numbered `since` (if it's given)
             COUNT_OCCURRENCES=function(stub, matches, since)
                 local occurrences, count = occurrences_of(stub), 0
-                for i = 1, #occurrences do
-                    local args = occurrences[i]
-                    if args.sequence > (since or 0) and matches(table.unpack(args, 1, args.n)) then
-                        count = count + 1
-                    end
+                for i = #occurrences, 1, -1 do
+                    local record = occurrences[i]
+                    if record.sequence <= (since or 0) then break end
+                    if matches(events.arguments(is_person, record)) then count = count + 1 end
                 end
                 return count
             end,
             -- The number of the last time an event happened with arguments that `matches`
             -- is true for, or 0 if it hasn't
             LAST_SEQUENCE=function(stub, matches)
-                local occurrences = occurrences_of(stub)
-                for i = #occurrences, 1, -1 do
-                    local args = occurrences[i]
-                    if matches(table.unpack(args, 1, args.n)) then return args.sequence end
-                end
-                return 0
+                local sequence = 0
+                each_time_back(stub, matches, function(record)
+                    sequence = record.sequence
+                    return false
+                end)
+                return sequence
+            end,
+            -- When the last time an event happened with arguments that `matches` is true for
+            -- happened (in milliseconds since 1970, like (now)), or nil if it hasn't
+            LAST_TIME=function(stub, matches)
+                local time
+                each_time_back(stub, matches, function(record)
+                    time = record.time
+                    return false
+                end)
+                return time
             end,
             MATCH_EVENT=match_event,
             STOP_DOING=function(stub, name)
@@ -849,7 +877,7 @@ end
 -- before it's undone, and what that returns (which has to be new, or it's undone as
 -- well) is returned third. What the tries found, if it worked, is self.handled_tries.
 local FAILED = {}
-function Sandbox:handle(entry, effects)
+function Sandbox:handle(entry, effects, number)
     if entry.profile then
         if not self.people.profiles[entry.person] then
             self.viewers[#self.viewers + 1] = entry.person
@@ -863,7 +891,7 @@ function Sandbox:handle(entry, effects)
     runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
     -- The rules read this as (now), for as long as the entry is handled: it's the only
     -- time they can tell, so replaying the entry gives them the same one
-    self.now = entry.time
+    self.now, self.entry_number = entry.time, number
     local ok, result = pcall(transaction, function()
         local ran, answer = self:run("return (handle $event)", effects)
         if ran then
@@ -883,7 +911,7 @@ function Sandbox:handle(entry, effects)
         self:view()
     end
     runtime.event = nil
-    self.now = nil
+    self.now, self.entry_number = nil, nil
     return ok, result, salvaged
 end
 
@@ -898,7 +926,7 @@ function Sandbox:replay(history, indices)
         if not entry.failed then
             -- An entry that can't be handled at all (like one from an older version of the
             -- game) is one of the errors, rather than stopping the replay
-            local handled, ok, err = pcall(self.handle, self, entry, replaying(entry))
+            local handled, ok, err = pcall(self.handle, self, entry, replaying(entry), i)
             if not handled then ok, err = false, ok end
             if not ok then errors[#errors + 1] = {entry=i, err=err} end
         end

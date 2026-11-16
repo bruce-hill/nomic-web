@@ -1039,7 +1039,7 @@ test("looking back at events", function()
     after ($proposal was approved) do "seniority":
         $prior = 0
         for each time ($prev was approved):
-            if (($prev.author == $proposal.author) and ($prev != $proposal)):
+            if (($prev.author == $proposal.author) and ($prev.code != $proposal.code)):
                 $prior += 1
         announce "\($proposal.author) has \$prior earlier proposals"]])
     enact_rule('    give @bob 10 points')
@@ -1243,6 +1243,60 @@ test("definitions only come from rules", function()
     expect(#panels == #new_game(viewing.history):panels("bob") and panels[#panels].name == "Sneaky"
         and panels[#panels].error and string.find(panels[#panels].error, "can only be defined by a rule", 1, true),
         "a panel can't define anything")
+end)
+
+test("the record of events", function()
+    -- Each time an event happens, the game keeps a frozen copy of its arguments, with when
+    -- it happened. Later changes to the arguments don't change the record, and rules only
+    -- ever get copies of it.
+    local time = 5000
+    local recording = new_game(nil, function() return time end)
+    for _, name in ipairs({"alice", "bob"}) do join(recording, name) end
+    enact(recording, "alice", [[
+    ($thing was noted) is an event
+    when $person says (note $n):
+        $game.thing = {.n = $n, .by = $person}
+        $game.thing was noted
+        $game.thing.n = 999
+    when $person says (meddle):
+        for each time ($t was noted):
+            $t.n = -1
+    when $person says (note a function):
+        ({.f = ($x -> $x)}) was noted
+    when $person says (note and fail):
+        {.n = 7} was noted
+        fail "No."
+    when $person says (report):
+        $ns = {}
+        for each time ($t was noted):
+            add "\($t.n) by \($t.by)" to $ns
+        announce "Noted: \($ns joined with ", ")"
+        announce "Last noted at \(when ($t was noted) last happened)"
+        announce "Last noted 1 at \(when ($t was noted) last happened when ($t.n == 1))"
+        announce "Never at \(when ($t was noted) last happened when ($t.n == 100))"]])
+    time = 6000
+    recording:submit("bob", "note 1", reply)
+    time = 7000
+    recording:submit("alice", "note 2", reply)
+    recording:submit("bob", "meddle", reply)
+    replies = {}
+    recording:submit("bob", "note a function", reply)
+    expect(has(replies, "An event's arguments can only be data, not a function"),
+        "an event's arguments have to be data")
+    recording:submit("bob", "note and fail", reply)
+    time = 8000
+    announced = {}
+    recording:submit("bob", "report", reply)
+    expect(has(announced, "Noted: 1 by @bob, 2 by @alice"),
+        "records keep the arguments as they were, and rules can't change them")
+    expect(has(announced, "Last noted at 7000") and has(announced, "Last noted 1 at 6000")
+        and has(announced, "Never at nil"), "rules can ask when an event last happened")
+    -- Replaying gives the same records
+    announced = {}
+    local replayed = new_game(recording.history, function() return 9000 end)
+    replayed:submit("bob", "report", reply)
+    expect(has(announced, "Noted: 1 by @bob, 2 by @alice") and has(announced, "Last noted at 7000"),
+        "replaying gives the same records")
 end)
 
 test("the game's data can always be saved", function()

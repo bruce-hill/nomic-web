@@ -24,24 +24,35 @@ clean()
 local storage, entries = Storage.open(path)
 expect(#entries == 0, "a new database has no entries")
 storage:append(1, {person="alice", profile={username="alice"}, time=1000})
-storage:append(2, {person="alice", request={type="say", args={n=1, "hi\n\0 there"}}, time=1001, failed=true})
+storage:append(2, {person="alice", request={type="say", args={n=1, "hi\n\0 there"}}, time=1001, failed=true},
+    {{sequence=1, time=1001, stub="1 joined the game", arguments="return 1"},
+     {sequence=2, time=1001, stub="1 said 2", arguments="return 2"}})
 local ok, err = pcall(storage.append, storage, 2, {time=1002})
 expect(not ok and string.find(err, "Saving entry 2 failed", 1, true), "an entry can't be saved twice")
 storage:close()
 storage, entries = Storage.open(path)
 expect(#entries == 2 and entries[1].profile.username == "alice" and entries[2].request.args[1] == "hi\n\0 there"
     and entries[2].failed == true and entries[2].time == 1001, "entries come back in order, exactly")
+local saved = storage:events()
+expect(#saved == 2 and saved[1].entry == 2 and saved[1].stub == "1 joined the game" and saved[2].sequence == 2
+    and saved[2].arguments == "return 2", "an entry's events are saved with it")
+-- If an entry's events can't be saved, the entry isn't either
+ok = pcall(storage.append, storage, 3, {time=1002},
+    {{sequence=3, time=1002, stub="x", arguments="1"}, {sequence=4, time=1002, stub="x", arguments=nil}})
+storage:close()
+storage, entries = Storage.open(path)
+expect(not ok and #entries == 2 and #storage:events() == 2, "an entry is saved with all its events or not at all")
 storage:close()
 
 -- A game that's saved replays as it was
 clean()
 local function ignore() end
-local function new_game(saved, record)
-    return Game.new({entries=saved, tell=ignore, rules_changed=ignore, record=record})
+local function new_game(from, record)
+    return Game.new({entries=from, tell=ignore, rules_changed=ignore, record=record})
 end
 storage = Storage.open(path)
 local game
-game = new_game(nil, function(entry) storage:append(#game.history, entry) end)
+game = new_game(nil, function(entry, happened) storage:append(#game.history, entry, happened) end)
 for _, name in ipairs({"alice", "bob"}) do
     game:set_profile(name, {username=name})
     game:answer(name, {type="join the game", args={n=0}})
@@ -52,6 +63,9 @@ storage, entries = Storage.open(path)
 local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
+local rows = storage:events()
+expect(#rows == #game.sandbox.log and #rows > 0 and rows[#rows].stub == game.sandbox.log[#rows].stub
+    and rows[1].entry == game.sandbox.log[1].entry, "the game's events are saved with their entries")
 
 -- If saving an entry fails (like when the disk is full), the entry never happened
 local before = #game.history

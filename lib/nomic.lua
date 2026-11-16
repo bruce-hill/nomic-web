@@ -110,6 +110,19 @@ local function messages(entry)
     return list
 end
 
+-- The events that happened in a sandbox after the first `before`, to save with their
+-- entry, as {sequence, time, stub, arguments}, with arguments as text
+local function events_since(sandbox, before)
+    local ids = sandbox.people.ids
+    local happened = {}
+    for i = before + 1, #sandbox.log do
+        local record = sandbox.log[i]
+        happened[#happened + 1] = {sequence=record.sequence, time=record.time, stub=record.stub,
+            arguments=store.serialize_state({table.unpack(record, 1, record.n)}, function(v) return ids[v] end)}
+    end
+    return happened
+end
+
 -- Do what an entry of the history does, with fn(), and then add it to the history and
 -- save it, all in a transaction (see vendor/lua/CHANGES-FROM-LUA.md). If saving it fails
 -- (like when the disk is full), the game is as it was, and the entry never happened, and
@@ -118,12 +131,15 @@ end
 -- fn returns.
 function Game:commit(entry, fn)
     return transaction(function()
+        local sandbox = self.sandbox
+        local before = #sandbox.log
         local results = table.pack(fn())
         local sent = self:note(entry)
-        self.record(entry)
+        self.record(entry, events_since(sandbox, before))
         return sent, table.unpack(results, 1, results.n)
     end)
 end
+
 
 -- Add something that happened to what the game knows about (see Game:commit). Requests
 -- can be any plain data, like a number, not just tables.
@@ -147,8 +163,9 @@ end
 --         position in the history, and time is when that happened (in milliseconds
 --         since 1970, see Game:now). The announcements in self.recent are the same,
 --         with a recipient as `to`, or nil if they're for everyone.
---   record: fn(entry), called with each new entry, which must be saved to replay later.
---           It raises an error if it can't save it, and then the entry didn't happen.
+--   record: fn(entry, events), called with each new entry, which must be saved to replay
+--           later, and the events that happened in it (see events_since). It raises
+--           an error if it can't save them, and then the entry didn't happen.
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
@@ -256,7 +273,7 @@ function Game:answer(person, request)
             end,
         }
         local saved, sent, run_ok, result, output, uncompiled_now = pcall(self.commit, self, entry, function()
-            local handled, answer, salvaged = self.sandbox:handle(entry, effects)
+            local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)
             if handled then
                 entry.said = said
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
@@ -381,7 +398,7 @@ function Game:set_profile(person, profile)
     local current = self.sandbox.people.profiles[person]
     if current and store.serialize(current) == store.serialize(profile) then return end
     local entry = {person=person, profile=profile, time=self:now()}
-    self:commit(entry, function() self.sandbox:handle(entry) end)
+    self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
     self:show_panels()
 end
 

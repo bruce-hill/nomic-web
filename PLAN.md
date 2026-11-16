@@ -346,21 +346,33 @@ until step 12 the server still replays the whole journal at startup.
 
 ### 9. The event log
 
-When an event fires, the kernel will store a frozen copy of its arguments with its
-sequence number and the current time. Listeners will still receive the live arguments.
-The record is visible to the rules at once, so a rule can ask about an event that fired
-earlier in the same entry. If the entry rolls back, the undo log removes the record
-from memory along with everything else.
+This step is done. When an event fires, the kernel stores a record of it with a frozen
+copy of its arguments, its sequence number, its entry's number, and the entry's time.
+Listeners still receive the live arguments. The record is visible to the rules at once,
+so a rule can ask about an event that fired earlier in the same entry. If the entry
+rolls back, the undo log removes the record along with everything else. An event whose
+arguments include something that cannot be saved, such as a function, is an error.
 
-When an entry commits, its events are written to the events table in the same database
-transaction as its journal row. The two can therefore never disagree after a crash.
-Each row holds the event's sequence number, its entry's number, its time, its name, and
-its arguments as text.
+When an entry commits, its events are written to the events table in the same SQLite
+transaction as its journal row, so the two never disagree. Each row holds the entry's
+number, the event's number within the entry, its sequence number, its time, its stub,
+and its arguments as text from `store.serialize_state`.
 
-The log will be loaded into memory at startup and indexed by event and by the people
-among its arguments, so a question like "when did Alice last vote?" is a lookup. The
-existing `(times ...)` and `(for each time ...)` forms will read from the log, and new
-forms will ask when an event last happened. Records handed to rules will be read-only.
+The existing `(times ...)` and `(for each time ...)` forms read from the records. Rules
+get copies of a record's arguments, so they cannot change the past. The new form
+`(when $event last happened)`, with an optional `when $condition`, gives the time of the
+last matching event, or nil. Step 10 needs it.
+
+Some of the plan is not done yet, and the parts that are not are deliberate.
+
+- **The events table is written but not read.** The server still replays the whole
+  journal at startup, which rebuilds the records. Step 12 will load them from the
+  table instead.
+- **There is no index by person.** Queries scan an event's records from the newest,
+  which is fast at the game's scale. An index can be added when a query needs it.
+- **A record's table arguments are copies, so they are never the same table as a live
+  one.** A rule that compared a past argument with a live table by identity now has to
+  compare their contents instead. One test did this.
 
 ### 10. Limiting how often players propose
 

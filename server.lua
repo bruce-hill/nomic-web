@@ -346,7 +346,7 @@ game = Game.new({
         end
     end,
     -- (the entry is the last one of game.history by now)
-    record=function(entry) storage:append(#game.history, entry) end,
+    record=function(entry, happened) storage:append(#game.history, entry, happened) end,
     rules_changed=function()
         local rules, actions = rule_messages()
         broadcast(rules)

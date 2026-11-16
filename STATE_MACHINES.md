@@ -28,6 +28,7 @@ These are what the machines below exist to keep true.
 | I10 | The rules can't tell the time except from the history: `(now)` is the time of the entry that's being handled (whole milliseconds since 1970), so a replay gives them the same times. An entry is never earlier than the one before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
 | I11 | Everything that's defined (actions, what players can say, what's done after events, and panels) comes from a rule, as it's enacted, or from a starting rule. So running the rules again defines it all again. Code that a request or a panel runs can't define anything: an action it defines is local to it, and the kernel's functions for the rest fail. | `Sandbox:may_define`, and Nomsu, which only defines actions in its globals at the top level of the code it runs |
 | I12 | After each request, the game's data ($game, and the other variables that rules made at their top level) can be saved: it holds only strings, numbers, booleans, plain tables (which can be shared and have cycles) and people. A request that leaves anything else, like a function or a table with a default value (which has a function in its metatable), is undone. Panels can still break this until they can't change the game (step 11 of PLAN.md). | `Sandbox:check_state`, `store.check_state` |
+| I13 | The record of each time an event happened is a frozen copy of its arguments as they were then, with its sequence number, its entry's number, and its time. Later changes to the arguments don't change it, and rules only get copies of it, so they can't change the past. An entry's records are saved with it (H1), and if the entry fails they're undone with it. | `FIRE` (lib/sandbox.lua), lib/events.lua, `Game:commit` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
@@ -124,8 +125,8 @@ and the entry as plain data (`store.serialize`).
 |---|---|---|
 | (start) | `Storage.open`, the rows are numbered 1 to N with none missing | **open**, with the N entries |
 | (start) | a row is missing, or one doesn't load | error: the server doesn't start (don't silently lose history) |
-| open | `append` succeeds | open, with one more row |
-| open | `append` fails (like when the disk is full) | open, without the row. The error goes on, and the entry never happened (G1). |
+| open | `append` succeeds | open, with one more row in `journal`, and a row in `events` for each event of the entry, in one SQLite transaction |
+| open | `append` fails (like when the disk is full) | open, without any of the rows. The error goes on, and the entry never happened (G1). |
 
 A crash of the machine can lose the last few rows (a commit doesn't wait for the disk),
 but never part of one.
