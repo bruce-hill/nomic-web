@@ -11,10 +11,19 @@ local function rendered(text) return (string.gsub(text, "𓊆(.-)𓊇", "@%1")) 
 
 -- What the games in a test did, which each test starts without
 local announced, replies, saved, rule_updates, told, logged, inputs
+-- A clock that goes on an hour each time it's read, which is how long people wait
+-- between entries, unless a test chooses the time
+local function hourly()
+    local time = 0
+    return function()
+        time = time + 3600000
+        return time
+    end
+end
 local function new_game(entries, clock)
     return Game.new({
         entries=entries,
-        clock=clock,
+        clock=clock or hourly(),
         tell=function(recipient, message)
             -- Chat shows who said it, like "@dave: hello", and private chat is marked
             local text = (message.private and "(private) " or "")
@@ -767,7 +776,7 @@ propose:
     expect(string.find(inspect(timed, "print (now)"), "only known while the game handles something", 1, true),
         "(now) fails when nothing is being handled")
     -- The system's clock, which games use unless they're given another, is in milliseconds
-    local real = new_game()
+    local real = Game.new({tell=ignore, record=ignore, rules_changed=ignore})
     join(real, "alice")
     local recorded = real.history[1].time
     expect(math.type(recorded) == "integer" and math.abs(recorded - os.time() * 1000) < 5000,
@@ -834,6 +843,7 @@ test("panels", function()
     local function panel_game(history)
         return Game.new({
             entries=history,
+            clock=hourly(),
             tell=ignore,
             record=ignore,
             rules_changed=ignore,
@@ -1243,6 +1253,50 @@ test("definitions only come from rules", function()
     expect(#panels == #new_game(viewing.history):panels("bob") and panels[#panels].name == "Sneaky"
         and panels[#panels].error and string.find(panels[#panels].error, "can only be defined by a rule", 1, true),
         "a panel can't define anything")
+end)
+
+test("waiting between proposals", function()
+    -- A player has to wait ten minutes after proposing before they propose again
+    local MINUTE = 60000
+    local time = 1000000
+    local waiting = new_game(nil, function() return time end)
+    for _, name in ipairs({"alice", "bob"}) do join(waiting, name) end
+    local function propose(name, code)
+        replies = {}
+        waiting:submit(name, "propose:\n    " .. code, reply)
+        return table.concat(replies, "\n")
+    end
+    expect(not string.find(propose("alice", "do nothing"), "error", 1, true), "a player can propose")
+    waiting:submit("bob", "reject", reply)
+    time = time + 4 * MINUTE
+    expect(string.find(propose("alice", "do nothing"), "You can propose again in 6 minutes.", 1, true),
+        "a player has to wait after proposing")
+    time = time + 5 * MINUTE + 1
+    expect(string.find(propose("alice", "do nothing"), "You can propose again in 1 minute.", 1, true),
+        "the wait is in whole minutes, rounded up")
+    expect(not string.find(propose("bob", "do nothing"), "error", 1, true),
+        "another player doesn't have to wait")
+    waiting:submit("alice", "reject", reply)
+    time = time + MINUTE
+    expect(not string.find(propose("alice", "do nothing"), "error", 1, true),
+        "a player can propose again after ten minutes")
+    waiting:submit("bob", "reject", reply)
+    -- A proposal with a problem doesn't count as proposing
+    time = time + 20 * MINUTE
+    expect(string.find(propose("bob", "an action that nothing defines"), "Your proposal has a problem", 1, true)
+        and not string.find(propose("bob", "do nothing"), "error", 1, true),
+        "a proposal with a problem isn't one that has to be waited after")
+    waiting:submit("alice", "approve", reply)
+    -- The wait is its own action, which a rule can change
+    time = time + 20 * MINUTE
+    propose("alice", "(minutes between proposals) means 0")
+    waiting:submit("bob", "approve", reply)
+    time = time + 1
+    expect(not string.find(propose("alice", "do nothing"), "error", 1, true), "a rule can change the wait")
+    -- Replaying gives the same game, whatever the clock says by then
+    local replayed = new_game(waiting.history, function() return 0 end)
+    expect(inspect(replayed, "print ($game.proposal.code)") == inspect(waiting, "print ($game.proposal.code)"),
+        "replaying gives the same game")
 end)
 
 test("the record of events", function()

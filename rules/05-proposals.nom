@@ -23,13 +23,26 @@ after ($person proposed $proposal) do "commentary":
         ```
     ")
 
-### Players can propose one thing at a time, until the game is over
+### Players can propose one thing at a time, until the game is over, and have to wait a while
+### after proposing before they propose again
 (check that $person can propose $code) means:
     check that $person is a player
     if (the game is over):
         fail "The game is over"
     if ($game.proposal != (nil)):
         fail "There's already a pending proposal!"
+    check that $person has waited to propose
+
+(minutes between proposals) means 10
+
+(check that $person has waited to propose) means:
+    $last = (when ($p proposed $x) last happened when ($p == $person))
+    if ($last == (nil)): return
+    $wait = ((minutes between proposals) * 60000 - ((now) - $last))
+    if ($wait > 0):
+        $minutes = (ceiling ($wait / 60000))
+        fail "You can propose again in \$minutes minute\(("" if ($minutes == 1) else "s"))."
+
 
 ### Rules can say what to do after a proposal is approved or rejected:
 ($proposal was approved) is an event
