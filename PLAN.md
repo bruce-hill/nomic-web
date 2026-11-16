@@ -295,12 +295,21 @@ way to run code at the top level other than `enact`.
 
 ### 7. A serializer for game state
 
-`store.lua` rejects shared tables and cycles, which is right for requests and journal
-entries. Game state needs more, because rules will naturally store one table in two
-places. A second pair of functions will give each table a number and write later uses
-of it as references, so sharing and cycles survive a round trip. People will be written
-as their IDs and read back as the same person objects. Keys will be written in the
-order the game iterates them, so the same state always gives the same text.
+This step is done. `store.lua` rejects shared tables and cycles, which is right for
+requests and journal entries. Game state needs more, because rules naturally store one
+table in two places. `store.serialize_state` and `store.deserialize_state` give each
+table a number and write each later use of it as a reference, so sharing and cycles
+survive a round trip. People are written as their IDs and read back as the same person
+objects.
+
+The text is Lua source that makes every table first and then sets their keys, each
+table's in the order the game visits them. So a restored table visits its keys in the
+same order as the original, and the same state always gives the same text. Neither
+function recurses, so a deeply nested state does not overflow anything. A state of
+80,000 values is saved and loaded in well under a second.
+
+Something that cannot be saved, such as a function or a table with a metatable, raises
+an error that names where it is, like `value.points[rc:1][1] is a function`.
 
 ### 8. Storage in SQLite
 

@@ -1,7 +1,8 @@
 -- Plain data (strings, numbers, booleans and tables of them, with no cycles, shared
 -- tables or metatables) as Lua source, and back exactly. It's how the history file is
 -- saved (see history.lua), and how what leaves the game's sandbox (requests, answers and
--- panels) is checked and measured.
+-- panels) is checked and measured. The game's state, which needs more, has functions of
+-- its own (see store.serialize_state).
 local store = {}
 
 -- Lua can't parse table literals nested ~200 deep
@@ -97,6 +98,97 @@ function store.serialize(value)
     end
     write(value, "value", 0)
     return table.concat(out)
+end
+
+-- The game's state, which can share tables and have cycles, and has people in it, as Lua
+-- source, and back, with the same shape (see I1 and checkpoints in PLAN.md):
+--   store.serialize_state(value, id_of) gives the text. id_of(v) is the ID of the person
+--   v, or nil if v isn't a person (people are written as their IDs).
+--   store.deserialize_state(text, person) gives the value again. person(id) is the person
+--   with an ID.
+-- The text makes every table first, in the order they're first reached (breadth first),
+-- and then sets their keys, each table's in the order that the fork of Lua visits them
+-- (see vendor/lua/CHANGES-FROM-LUA.md). So the copy visits its keys in the same order as
+-- the original, and the same state always gives the same text. It's like:
+--     local T = {} for i = 1, 3 do T[i] = {} end
+--     T[1].players = T[2]
+--     T[2][1] = P("rc:1234")
+--     ...
+--     return T[1]
+-- Raises an error naming where the value can't be saved, like "value.f is a function".
+function store.serialize_state(value, id_of)
+    -- Where each table was first reached, as the number of the table it's in and its key
+    -- there (the path to it as text is only worked out for an error, since it can be long)
+    local numbers, tables, parents, keys = {}, {}, {}, {}
+    local function path_of(n)
+        local chain = {}
+        while n ~= 1 do
+            chain[#chain + 1] = n
+            n = parents[n]
+        end
+        -- (a long path only shows its end)
+        local path, from = "value", #chain
+        if from > 12 then path, from = "value...", 10 end
+        for j = from, 1, -1 do
+            local k = keys[chain[j]]
+            if type(k) == "table" then
+                local id = id_of(k)
+                path = path .. (id and "[" .. id .. "]" or "[a table]")
+            else
+                path = path_to(path, k)
+            end
+        end
+        return path
+    end
+    -- 'where' is the number of the table that v is in, and 'key' its key there (v is that
+    -- key itself if 'is_key'), or nil for the value itself
+    local function expression(v, where, key, is_key)
+        local t = type(v)
+        if t == "string" then return string.format("%q", v)
+        elseif t == "number" then return format_number(v)
+        elseif t == "boolean" then return tostring(v)
+        end
+        local function path()
+            if not where then return "value" end
+            if is_key then return path_of(where) .. " (a key)" end
+            local n = #tables + 1
+            parents[n], keys[n] = where, key
+            return path_of(n)
+        end
+        if t == "table" then
+            local id = id_of(v)
+            if id ~= nil then return "P(" .. string.format("%q", id) .. ")" end
+            if debug.getmetatable(v) ~= nil then
+                error(path() .. " has a metatable (only plain tables and people can be saved)", 0)
+            end
+            local n = numbers[v]
+            if not n then
+                n = #tables + 1
+                numbers[v], tables[n], parents[n], keys[n] = n, v, where, key
+            end
+            return "T[" .. n .. "]"
+        end
+        error(path() .. " is a " .. t .. " (only strings, numbers, booleans, tables and people can be saved)", 0)
+    end
+    local root = expression(value)
+    local sets = {}
+    local i = 1
+    while i <= #tables do
+        for k, v in next, tables[i] do
+            local key = expression(k, i, nil, true)
+            local target = is_identifier(k) and "T[" .. i .. "]." .. k or "T[" .. i .. "][" .. key .. "]"
+            sets[#sets + 1] = target .. " = " .. expression(v, i, k)
+        end
+        i = i + 1
+    end
+    return "local T = {} for i = 1, " .. #tables .. " do T[i] = {} end\n" .. table.concat(sets, "\n")
+        .. (#sets > 0 and "\n" or "") .. "return " .. root .. "\n"
+end
+
+function store.deserialize_state(text, person)
+    local fn, err = load(text, "=state", "t", {P=person})
+    if not fn then error("corrupt state: " .. err, 0) end
+    return fn()
 end
 
 function store.deserialize(text)
