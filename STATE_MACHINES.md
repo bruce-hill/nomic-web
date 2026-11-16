@@ -228,9 +228,6 @@ Problems that were fixed are in the git history.
   without closing (a laptop sleeping), their connection stays **playing** until it has sent
   nothing for `idle_timeout` (90 seconds). Meanwhile they get "already connected". (People
   who logged in replace their old connection.)
-- **Panels cost something for every entry, in every replay.** Each entry works out every
-  panel for every player who has joined. That's players × panels small runs per entry (about 50µs each for the starting
-  rules), so it's fine for a table of players, but a slow panel slows everything.
 - **Closing and writing at the same time.** When S1 starts **leaving**, `ws:close()` can
   write a close frame while S2 is partway through writing a message on the same socket.
   Not confirmed whether cqueues can interleave the two frames. The result would be a
@@ -245,7 +242,7 @@ Problems that were fixed are in the git history.
   sandbox runs.
 - **Slow work stops everything.** Game code never yields, so each try can hold up every
   connection for up to `trial_timeout` (2 seconds) if the copy gets stuck, and a revert
-  replays the whole history before anyone else is served.
+  replays the history from the newest checkpoint before it before anyone else is served.
 - **Usernames aren't unique.** People who log in with the Recurse Center get their full name
   without spaces, so two people can have the same one. Then `(player named ...)` gives the
   first of them, and an @name in table talk isn't anyone.

@@ -159,18 +159,6 @@ function Storage:append(seq, entry, happened, in_effect)
     end
 end
 
--- The events saved with each entry, as {entry, sequence, time, stub, arguments,
--- in_effect} (with arguments as text), in order
-function Storage:events()
-    local list = {}
-    for entry, sequence, time, stub, arguments, in_effect in self.db:urows(
-            "SELECT entry, sequence, time, stub, arguments, in_effect FROM events ORDER BY entry, n") do
-        list[#list + 1] = {entry=entry, sequence=sequence, time=time, stub=stub, arguments=arguments,
-            in_effect=in_effect == 1}
-    end
-    return list
-end
-
 -- The events that are in effect, saved with the entries up to number `entry`, in order,
 -- as {entry, sequence, time, stub, arguments} (with arguments as text), which is what a
 -- checkpoint after that entry is restored with (see checkpoint.restore)

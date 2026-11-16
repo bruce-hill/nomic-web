@@ -47,43 +47,22 @@ local function system_clock()
     return t.tv_sec * 1000 + t.tv_nsec // 1000000
 end
 
--- Which entries of the history (as indices, in order) make the game as it is after entry
--- `last`. A revert entry, {revert_to=N}, puts the game back as it was after entry N, except
--- that people's profiles stay as they are, so it stands for the entries that make the
--- game as it was after entry N, then the profile entries after N.
-local function effective(history, last)
-    local backward = {}
-    local i = last
-    while i >= 1 do
-        local to = history[i].revert_to
-        if to then
-            -- Game:revert only makes entries that go back to an earlier one, but this is
-            -- whatever the database says, so one that doesn't (like one that was
-            -- edited by hand) can't make this loop forever or go before the start
-            to = math.max(0, math.min(math.tointeger(to) or 0, i - 1))
-            for j = i - 1, to + 1, -1 do
-                if history[j].profile then backward[#backward + 1] = j end
-            end
-            i = to
-        else
-            backward[#backward + 1] = i
-            i = i - 1
-        end
-    end
-    local indices = {}
-    for k = #backward, 1, -1 do indices[#indices + 1] = backward[k] end
-    return indices
-end
-
--- The effective entries (see effective) after entry `from`, or nil if a revert after it
--- goes back to before it. This only reads the entries after `from`, so a game that starts
--- from a checkpoint doesn't read its whole history.
-local function effective_after(history, last, from)
+-- Which entries of the history (as indices, in order) after entry `from` (0 if not given)
+-- make the game as it is after entry `last`, or nil if a revert after `from` goes back to
+-- before it. A revert entry, {revert_to=N}, puts the game back as it was after entry N,
+-- except that people's profiles stay as they are, so it stands for the entries that make
+-- the game as it was after entry N, then the profile entries after N. This only reads the
+-- entries after `from`, so a game that starts from a checkpoint doesn't read its whole history.
+local function effective(history, last, from)
+    from = from or 0
     local backward = {}
     local i = last
     while i > from do
         local to = history[i].revert_to
         if to then
+            -- Game:revert only makes entries that go back to an earlier one, but this is
+            -- whatever the database says, so one that doesn't (like one that was
+            -- edited by hand) can't make this loop forever or go before the start
             to = math.max(0, math.min(math.tointeger(to) or 0, i - 1))
             if to < from then return nil end
             for j = i - 1, to + 1, -1 do
@@ -304,7 +283,7 @@ function Game:rebuild(from)
     local indices
     self.started_from = nil
     if from and from.entry <= #self.history then
-        local after = effective_after(self.history, #self.history, from.entry)
+        local after = effective(self.history, #self.history, from.entry)
         if after then
             local ok, sandbox = false, "there's no record of the events before it"
             if self.load_events then

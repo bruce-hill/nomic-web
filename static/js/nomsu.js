@@ -6,9 +6,9 @@ import {knownNames, PERSON_TEXT, PERSON_CODE, personHTML} from "./people.js";
 // enough to know when text interpolations and multi-line texts end.
 export const NOMSU_WORD_CHAR = "[A-Za-z0-9_\\u0080-\\u21FF\\u2300-\\u29FF\\u2B00-\\uFFFF]";
 export const NOMSU_WORD = new RegExp(NOMSU_WORD_CHAR + "+", "y");
-export const NOMSU_OP = /[#'`~@^&*+=<>?/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
+const NOMSU_OP = /[#'`~@^&*+=<>?/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
 export const NOMSU_NUM = /-?(?:0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?)/y;
-export const NOMSU_ESCAPE = /\\(?:["\\abtnvfr]|[xX][0-9a-fA-F]{2}|[0-9]{1,3})/y;
+const NOMSU_ESCAPE = /\\(?:["\\abtnvfr]|[xX][0-9a-fA-F]{2}|[0-9]{1,3})/y;
 // "@" and a person's whole username (see identify in server.lua), like "@alice"
 export const MENTION = /@([A-Za-z0-9_-]+)(?![A-Za-z0-9_-])/y;
 

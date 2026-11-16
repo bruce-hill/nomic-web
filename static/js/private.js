@@ -4,7 +4,7 @@ import {knownNames} from "./people.js";
 // The usernames that some table talk is just for, if it starts with them and a colon, like
 // "@alice, @bob: hi" or "psst {@alice, @bob}: hi", or null. This is how the server tells
 // (see private_talk in lib/nomic.lua), so keep them the same.
-export function privateNames(text) {
+function privateNames(text) {
   text = text.trim();
   let who = (/^psst\s*\{([^}]*)\}\s*:/.exec(text) || [])[1];
   if (who === undefined) who = (/^(@[^:\n]*):/.exec(text.replace(/^psst\s+/, "")) || [])[1];

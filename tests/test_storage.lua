@@ -12,6 +12,18 @@ local function expect(cond, what)
     end
 end
 
+-- The events saved with each entry, as {entry, sequence, time, stub, arguments,
+-- in_effect} (with arguments as text), in order
+local function saved_events(storage)
+    local list = {}
+    for entry, sequence, time, stub, arguments, in_effect in storage.db:urows(
+            "SELECT entry, sequence, time, stub, arguments, in_effect FROM events ORDER BY entry, n") do
+        list[#list + 1] = {entry=entry, sequence=sequence, time=time, stub=stub, arguments=arguments,
+            in_effect=in_effect == 1}
+    end
+    return list
+end
+
 local dir = os.tmpname()
 os.remove(dir)
 local path = dir .. ".db"
@@ -35,7 +47,7 @@ storage = Storage.open(path)
 entries = storage:history()
 expect(#entries == 2 and entries[1].profile.username == "alice" and entries[2].request.args[1] == "hi\n\0 there"
     and entries[2].failed == true and entries[2].time == 1001, "entries come back in order, exactly")
-local saved = storage:events()
+local saved = saved_events(storage)
 expect(#saved == 2 and saved[1].entry == 2 and saved[1].stub == "1 joined the game" and saved[2].sequence == 2
     and saved[2].arguments == "return 2", "an entry's events are saved with it")
 -- If an entry's events can't be saved, the entry isn't either
@@ -44,7 +56,7 @@ ok = pcall(storage.append, storage, 3, {time=1002},
 storage:close()
 storage = Storage.open(path)
 entries = storage:history()
-expect(not ok and #entries == 2 and #storage:events() == 2, "an entry is saved with all its events or not at all")
+expect(not ok and #entries == 2 and #saved_events(storage) == 2, "an entry is saved with all its events or not at all")
 storage:close()
 
 -- Checkpoints: the newest of a version is found, and those that aren't kept are thinned
@@ -84,29 +96,29 @@ entries = storage:history()
 local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
-local rows = storage:events()
+local rows = saved_events(storage)
 expect(#rows == #game.sandbox.log and #rows > 0 and rows[#rows].stub == game.sandbox.log[#rows].stub
     and rows[1].entry == game.sandbox.log[1].entry, "the game's events are saved with their entries")
 
 -- A revert marks the events of the entries it undoes as out of effect, without deleting
 -- them, and a later revert can put them back
 local in_effect, newest = {}, 0
-for _, row in ipairs(storage:events()) do
+for _, row in ipairs(saved_events(storage)) do
     in_effect[row.entry] = row.in_effect
     newest = math.max(newest, row.entry)
 end
 local last = #game.history
 storage:append(last + 1, {person="alice", revert_to=2, time=5000}, {}, {1, 2})
 local marked = {}
-for _, row in ipairs(storage:events()) do marked[row.entry] = row.in_effect end
+for _, row in ipairs(saved_events(storage)) do marked[row.entry] = row.in_effect end
 expect(in_effect[newest] and newest > 2 and marked[2] == true and marked[newest] == false
-    and #storage:events() == #rows,
+    and #saved_events(storage) == #rows,
     "a revert marks what it undid as out of effect, and deletes nothing")
 local all = {}
 for i = 1, last + 1 do all[i] = i end
 storage:append(last + 2, {person="alice", revert_to=last, time=5001}, {}, all)
 marked = {}
-for _, row in ipairs(storage:events()) do marked[row.entry] = row.in_effect end
+for _, row in ipairs(saved_events(storage)) do marked[row.entry] = row.in_effect end
 expect(marked[newest] == true, "a later revert puts them back in effect")
 local upto = storage:events_in_effect(2)
 expect(#upto > 0 and upto[#upto].entry <= 2 and upto[1].arguments ~= nil,

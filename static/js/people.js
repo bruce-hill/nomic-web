@@ -25,12 +25,12 @@ export function setPeople(newProfiles) {
   document.querySelectorAll(".person-name").forEach((el) => el.textContent = fullNameOf(el.dataset.id));
 }
 
-export const nameOf = (id) => (profiles[id] && profiles[id].username) || id;
+const nameOf = (id) => (profiles[id] && profiles[id].username) || id;
 // The name that shows for a person, which is their full name if they have one
-export const fullNameOf = (id) => (profiles[id] && profiles[id].name) || nameOf(id);
+const fullNameOf = (id) => (profiles[id] && profiles[id].name) || nameOf(id);
 
 // The page about a person, which people who logged in with the Recurse Center have
-export function profileUrl(id) {
+function profileUrl(id) {
   const m = /^rc:(\d+)$/.exec(id);
   return m && `https://www.recurse.com/directory/${m[1]}`;
 }
