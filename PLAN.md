@@ -78,7 +78,7 @@ release comes out, a new branch will be made by rebasing onto the new tag, and t
 branch will be kept. The difference between a tag and its branch then always shows
 exactly what the fork changes.
 
-Nearly all the new code will live in new files, such as `ltxn.c` and `ltxn.h`. The
+Nearly all the new code will live in new files, such as `ltransaction.c` and `ltransaction.h`. The
 changes to Lua's own files will be one-line hooks at each place a write happens, so
 rebases rarely conflict. The feature will sit behind a compile-time flag, and a build
 with the flag off will be stock Lua, which gives a baseline for benchmarks.
@@ -134,7 +134,7 @@ documentation. Steps 1, 2, and 16 are C in the fork, and the rest are in this pr
 
 | # | Change | Main files | Code | Tests | Depends on |
 |---|---|---|---|---|---|
-| 1 | A prototype of the fork adds the undo log and the `transaction` function, with a heap-comparison test and a benchmark. | fork: `ltxn.c`, hooks in the VM, API, and collector | 400–600 | 200 | Nothing |
+| 1 | A prototype of the fork adds the undo log and the `transaction` function, with a heap-comparison test and a benchmark. | fork: `ltransaction.c`, hooks in the VM, API, and collector | 400–600 | 200 | Nothing |
 | 2 | The fork uses a fixed sort pivot, leaves addresses out of text, and makes `tostring` print a table's contents up to a size limit. | fork: `lauxlib.c`, `ltablib.c`, `lstrlib.c`, `lobject.c` | 100 | 80 | Nothing |
 | 3 | nomic-web builds the fork from a submodule and refuses to run without the `transaction` function. | `Makefile`, `sandbox.sh`, `server.lua` | 40 | 10 | 1 |
 | 4 | `Game.new` takes a clock that is finer than one second, entry times never go backwards, and the rules can read the entry's time as `(now)`. | `nomic.lua`, `sandbox.lua`, `kernel.nom` | 50 | 50 | Nothing |
@@ -149,7 +149,7 @@ documentation. Steps 1, 2, and 16 are C in the fork, and the rest are in this pr
 | 13 | When a rule is enacted, a forked copy checks that restoring a checkpoint brings back the same definitions. | `sandbox.lua`, `trial.lua` | 80 | 60 | 12 |
 | 14 | A revert loads the nearest earlier checkpoint and replays the journal up to the chosen entry, without deleting anything. | `nomic.lua`, `storage.lua`, `server.lua` | 130 | 120 | 12 |
 | 15 | Rules can define timer bodies, and any code can schedule them as often as once per second. | `kernel.nom`, `sandbox.lua`, `nomic.lua`, `server.lua` | 220 | 160 | 4, 5, 11, 12 |
-| 16 | Tables in the fork iterate in insertion order, and `ordered_pairs` is retired. | fork: `ltable.c`, `lobject.h`, `ltxn.c`; `sandbox.lua` | 150–250 | 200 | 1, 12 |
+| 16 | Tables in the fork iterate in insertion order, and `ordered_pairs` is retired. | fork: `ltable.c`, `lobject.h`, `ltransaction.c`; `sandbox.lua` | 150–250 | 200 | 1, 12 |
 
 Step 1 comes first because steps 5, 6, 11, and 13 rest on it. If the prototype fails,
 the fallback is for the kernel to copy the contents of every table that holds game
