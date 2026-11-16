@@ -50,14 +50,16 @@ The main addition is an **undo log**. While a transaction is open, every write t
 table records the table, the key, and the old value before anything changes. Writes to
 captured variables and changes of metatable are recorded too. A nested transaction is a
 remembered position in the log. Committing discards the log, and rolling back replays
-it backwards to a position. Lua code reaches this through a small `txn` library that
-can begin, commit, roll back, and list what changed.
+it backwards to a position. Lua code reaches this through one global function,
+`transaction(f, ...)`. It calls `f` inside a transaction and returns what `pcall`
+would. It commits if `f` returns and rolls back if `f` raises an error.
 
 Nothing has to list where the game's state lives, because every write in the Lua state
 is logged wherever it lands. That covers `$game`, rule variables, listeners, Nomsu's
 compile-time rules, and the random generator, whose state is held in captured
-variables. Tables that must survive a rollback, such as the server's debug log, can be
-marked as exempt.
+variables. The only things that leave a transaction that is rolled back are the
+error value and the tables that were made inside it. The server's debug log gets out
+that way.
 
 The fork also removes two sources of results that differ between runs. It gives
 `table.sort` a fixed pivot instead of one chosen from the clock. It leaves memory addresses out of the text of tables and functions, including
@@ -88,7 +90,7 @@ that the whole heap matches how it started.
 nomic-web will include the fork as a git submodule at `vendor/lua`, and its `Makefile`
 will build it. The C API does not change, so the existing rocks should work when they
 are built against the fork's headers. Lua's version number will stay the same. The
-kernel will check for the `txn` library and fail clearly on a stock Lua.
+kernel will check for the `transaction` function and fail clearly on a stock Lua.
 
 ## Measurements
 
@@ -132,9 +134,9 @@ documentation. Steps 1, 2, and 16 are C in the fork, and the rest are in this pr
 
 | # | Change | Main files | Code | Tests | Depends on |
 |---|---|---|---|---|---|
-| 1 | A prototype of the fork adds the undo log and the `txn` library, with a heap-comparison test and a benchmark. | fork: `ltxn.c`, hooks in the VM, API, and collector | 400–600 | 200 | Nothing |
+| 1 | A prototype of the fork adds the undo log and the `transaction` function, with a heap-comparison test and a benchmark. | fork: `ltxn.c`, hooks in the VM, API, and collector | 400–600 | 200 | Nothing |
 | 2 | The fork uses a fixed sort pivot, leaves addresses out of text, and makes `tostring` print a table's contents up to a size limit. | fork: `lauxlib.c`, `ltablib.c`, `lstrlib.c`, `lobject.c` | 100 | 80 | Nothing |
-| 3 | nomic-web builds the fork from a submodule and refuses to run without the `txn` library. | `Makefile`, `sandbox.sh`, `server.lua` | 40 | 10 | 1 |
+| 3 | nomic-web builds the fork from a submodule and refuses to run without the `transaction` function. | `Makefile`, `sandbox.sh`, `server.lua` | 40 | 10 | 1 |
 | 4 | `Game.new` takes a clock that is finer than one second, entry times never go backwards, and the rules can read the entry's time as `(now)`. | `nomic.lua`, `sandbox.lua`, `kernel.nom` | 50 | 50 | Nothing |
 | 5 | Every entry and every enactment runs in a transaction. | `sandbox.lua`, `nomic.lua` | 100 | 120 | 3 |
 | 6 | Code that handles a request cannot define actions, listeners, panels, or timer bodies. | `sandbox.lua` | 30 | 40 | 5 |
@@ -158,7 +160,7 @@ each entry, and it needs a hand-kept list of where state lives.
 
 ### 1. A prototype of the fork
 
-The prototype adds the undo log, the `txn` library, and the exempt mark for tables. Its
+The prototype adds the undo log and the `transaction` function. Its
 purpose is to answer two questions before anything else is built. The first is whether
 every write path can be hooked. The heap-comparison test answers that mechanically.
 The second is what the log costs. A benchmark will compare stock Lua, the fork with no
@@ -210,7 +212,7 @@ every run.
 The `Makefile` already has `LUA ?= lua`. It will build `vendor/lua` and point `LUA` at
 the result, and the rocks will be built against the fork's headers. The sandbox script
 will make the fork's binary available inside the sandbox. The server will stop at
-startup with a clear message if the `txn` library is missing.
+startup with a clear message if the `transaction` function is missing.
 
 ### 4. Time from the history
 
@@ -225,18 +227,31 @@ replaying the journal gives the same times.
 
 ### 5. Transactions
 
-`Sandbox:handle` will run the rules through `txn.atomic`, which the fork provides. It
+`Sandbox:handle` will run the rules through `transaction`, which the fork provides. It
 calls a function inside a transaction, commits if the function returns, and rolls back
 if it raises an error. `Sandbox:enact` will do the same in a nested call, so a failed
 enactment is undone while the rest of its entry stands. The
 vote that approved a broken proposal will still count, and the game will announce that
 the proposal could not be enacted.
 
-Before an entry commits, the kernel will read the list of what changed and check that
-every value written into the game's data can be serialized. The entry will fail if one
-cannot. The list leaves out writes to tables that the entry itself made, so the check
-has to look inside each value that was written. Messages are already collected and sent after the entry is recorded, and that
+Before an entry commits, the kernel will check that the game's data can still be
+serialized, and the entry will fail if it cannot. The fork does not report which
+values an entry wrote, so the check walks the game's data. If that proves too slow for
+a large game, the check can move to the next checkpoint. Messages are already collected and sent after the entry is recorded, and that
 stays the same.
+
+Nomsu's limits on instructions, time, and memory need two things from this step.
+Nomsu keeps its count of instructions in a table, so a rollback would undo the count.
+The kernel will read the count inside the transaction, carry it out in the error
+value, and put it back after the rollback. The debug log gets out of a failed entry in
+the same way. Nomsu stops code that passes a limit by raising an error, and
+`transaction` catches errors as `pcall` does, so the kernel will raise the error again
+when it sees that a limit was passed.
+
+The fork refuses to resume a coroutine inside a transaction that the coroutine was
+made outside of, because a rollback cannot undo a coroutine's progress. Nomsu makes a
+new coroutine for each run, so this does not affect it. A rule that keeps a coroutine
+from one entry to the next will get an error when it resumes the coroutine.
 
 This step changes invariant I8 in `STATE_MACHINES.md`. Code that fails while being
 enacted will no longer be one of the rules. It also simplifies G1, because a failed
@@ -245,10 +260,13 @@ entry leaves the sandbox unchanged.
 ### 6. Definitions only during enactment
 
 A checkpoint brings functions back by running the rules' source again. A listener that
-was defined while handling a request could not be brought back that way. When an entry
-commits, the kernel will look through the list of what changed for definitions that
-were added or replaced outside an enactment. If it finds one, the entry will fail with
-a message that suggests keeping the information in a table instead.
+was defined while handling a request could not be brought back that way. The kernel
+will refuse a definition that is added or replaced outside an enactment, with a
+message that suggests keeping the information in a table instead. The kernel knows
+whether it is inside an enactment, so its own functions for listeners can check that
+directly. Actions that Nomsu code defines do not go through the kernel, and the fork
+no longer reports which tables an entry wrote. How to catch those definitions is an
+open question for this step.
 
 ### 7. A serializer for game state
 
@@ -309,13 +327,12 @@ change it easily.
 
 ### 11. Panels that cannot change the game
 
-All panels will be worked out inside one call to `txn.dryrun`, which always rolls
-back, so nothing a panel does can last. The tables a panel returns were made inside
-the transaction, so they survive the rollback. A panel that only reads the game writes almost nothing
+All panels will be worked out inside one call to `transaction` that always ends by
+raising its results as an error, so nothing a panel does can last. The tables a panel
+returns were made inside the transaction, so they survive the rollback. A panel that only reads the game writes almost nothing
 to the undo log, so the transaction is cheap. The server will work out panels only for
 players who are online, and at most once or twice per second. It will skip the work
-when no entry has written anything since the last time, which the list of changes
-shows exactly. Journal replays will not work out panels at all. Invariant I7 will be
+when no entry has been committed since the last time. Journal replays will not work out panels at all. Invariant I7 will be
 rewritten to say that panels cannot change the game.
 
 ### 12. Checkpoints
