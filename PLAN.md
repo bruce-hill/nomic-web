@@ -51,8 +51,9 @@ table records the table, the key, and the old value before anything changes. Wri
 captured variables and changes of metatable are recorded too. A nested transaction is a
 remembered position in the log. Committing discards the log, and rolling back replays
 it backwards to a position. Lua code reaches this through one global function,
-`transaction(f, ...)`. It calls `f` inside a transaction and returns what `pcall`
-would. It commits if `f` returns and rolls back if `f` raises an error.
+`transaction(f, ...)`. It calls `f` inside a transaction and returns what `f` returns.
+It commits if `f` returns. If `f` raises an error, it rolls back and lets the error
+go on, so callers catch it with `pcall(transaction, f)`.
 
 Nothing has to list where the game's state lives, because every write in the Lua state
 is logged wherever it lands. That covers `$game`, rule variables, listeners, Nomsu's
@@ -241,13 +242,16 @@ values an entry wrote, so the check walks the game's data. If that proves too sl
 a large game, the check can move to the next checkpoint. Messages are already collected and sent after the entry is recorded, and that
 stays the same.
 
-Nomsu's limits on instructions, time, and memory need two things from this step.
+Nomsu's limits on instructions, time, and memory need one thing from this step.
 Nomsu keeps its count of instructions in a table, so a rollback would undo the count.
 The kernel will read the count inside the transaction, carry it out in the error
 value, and put it back after the rollback. The debug log gets out of a failed entry in
-the same way. Nomsu stops code that passes a limit by raising an error, and
-`transaction` catches errors as `pcall` does, so the kernel will raise the error again
-when it sees that a limit was passed.
+the same way. Nomsu stops code that passes a limit by raising an error. `transaction`
+does not catch errors, so that error passes through it to Nomsu's own handling.
+
+Writes to SQLite will join a transaction through a to-be-closed variable in its body,
+whose `__close` commits or rolls back a savepoint. If the commit fails, the error
+leaves the body and the Lua state rolls back too.
 
 The fork refuses to resume a coroutine inside a transaction that the coroutine was
 made outside of, because a rollback cannot undo a coroutine's progress. Nomsu makes a
