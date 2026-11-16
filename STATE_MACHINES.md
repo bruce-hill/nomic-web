@@ -26,6 +26,7 @@ These are what the machines below exist to keep true.
 | I8 | The rules show everything in force: code is one of the rules if and only if enacting it worked. Code that fails while it's enacted has done nothing (it's undone, in a transaction), and what led to the enactment still happened. | `Sandbox:enact` |
 | I9 | What the rules do doesn't depend on where a table's keys are in memory: a loop over a table visits positive whole numbers in order and then the other keys in the order they were added, which is the same every time the history is replayed. | The fork of Lua (vendor/lua/CHANGES-FROM-LUA.md) |
 | I10 | The rules can't tell the time except from the history: `(now)` is the time of the entry that's being handled (whole milliseconds since 1970), so a replay gives them the same times. An entry is never earlier than the one before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
+| I11 | Everything that's defined (actions, what players can say, what's done after events, and panels) comes from a rule, as it's enacted, or from a starting rule. So running the rules again defines it all again. Code that a request or a panel runs can't define anything: an action it defines is local to it, and the kernel's functions for the rest fail. | `Sandbox:may_define`, and Nomsu, which only defines actions in its globals at the top level of the code it runs |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 

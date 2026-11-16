@@ -383,7 +383,7 @@ function Sandbox.new()
     local people = new_people()
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
-        events={}, occurrences={}, event_count=0, people=people}, Sandbox)
+        events={}, occurrences={}, event_count=0, people=people, enacting=0}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
@@ -451,6 +451,7 @@ function Sandbox.new()
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
             PLAYER_ACTION=function(stub, fn, quoted)
+                self:may_define("What players can say")
                 if type(stub) ~= "string" or type(fn) ~= "function" or type(quoted) ~= "table" then
                     error("A player's action needs a stub, a function, and which arguments are code.", 0)
                 end
@@ -458,6 +459,7 @@ function Sandbox.new()
                 self.quoted[stub] = quoted
             end,
             PANEL=function(name, fn)
+                self:may_define("Panels")
                 if type(name) ~= "string" or type(fn) ~= "function" then
                     error("A panel needs a name and a function.", 0)
                 end
@@ -470,6 +472,7 @@ function Sandbox.new()
                 self.panels[#self.panels + 1] = {name=name, fn=fn}
             end,
             REMOVE_PANEL=function(name)
+                self:may_define("Panels")
                 for i, panel in ipairs(self.panels) do
                     if panel.name == name then
                         table.remove(self.panels, i)
@@ -503,6 +506,7 @@ function Sandbox.new()
                 end
             end,
             AFTER=function(stub, name, fn)
+                self:may_define("What's done after an event")
                 check_is_event(stub)
                 local listeners = self.events[stub]
                 if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
@@ -539,6 +543,7 @@ function Sandbox.new()
             end,
             MATCH_EVENT=match_event,
             STOP_DOING=function(stub, name)
+                self:may_define("What's done after an event")
                 for i, listener in ipairs(self.events[stub] or {}) do
                     if listener.name == name then
                         table.remove(self.events[stub], i)
@@ -553,7 +558,10 @@ function Sandbox.new()
                 if not viewing then error("Panels can only be worked out by the game.", 0) end
                 return viewing.fn(viewing.viewer)
             end,
-            set_the_handler_for_1_to=function(type, handler) handlers[type] = handler end,
+            set_the_handler_for_1_to=function(type, handler)
+                self:may_define("What players can say")
+                handlers[type] = handler
+            end,
             handle=function(event)
                 local request = event.request
                 local handler = type(request) == "table" and handlers[request.type]
@@ -572,6 +580,7 @@ function Sandbox.new()
     }
     self.limits = REPLAYED_LIMITS
     -- Random numbers that rules use have to come out the same in every replay (I1)
+    self.enacting = 1
     assert(self.nomsu:run("seed random with 1"))
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
@@ -579,6 +588,7 @@ function Sandbox.new()
         self.rule_numbers[rule] = number
         assert(self:run(rule, SILENT))
     end
+    self.enacting = 0
     return self
 end
 
@@ -590,7 +600,7 @@ end
 -- rules for those actions.
 function Sandbox.for_player(game)
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={},
-        origins={}, game=game, effects=SILENT, people=game.people}, Sandbox)
+        origins={}, game=game, effects=SILENT, people=game.people, enacting=0}, Sandbox)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={PERSON=function(id) return self:person(id) end},
@@ -705,10 +715,27 @@ function Sandbox:enact(code)
     self:atomically(function()
         local number = #self.rules + 1
         self.rule_numbers[code] = number
+        self.enacting = self.enacting + 1
         local ran, problem = self.nomsu:run(code)
         if not ran then error(problem, 0) end
+        self.enacting = self.enacting - 1
         self.rules[number] = "### Rule " .. number .. ": enacted during the game\n" .. code
     end)
+end
+
+-- Everything in the game that's defined (actions, what's done after events, panels, and
+-- the rest) has to come from a rule, as it's enacted (or one of the starting rules), so
+-- that running the rules again defines it all again (I11). A checkpoint of the game is
+-- its rules and its data, and functions can't be kept in its data.
+--
+-- Nomsu code can only define an action (or anything else that's kept in its globals) at
+-- the top level of the code that it runs, which is a rule. In a function, like what a
+-- request runs, it's a local. So only the kernel's own functions for what's defined
+-- (like panels) have to check, with this.
+local DEFINE_ADVICE = " can only be defined by a rule, as it's enacted. To remember something "
+    .. "from one request to the next, keep it in a table, like $game."
+function Sandbox:may_define(what)
+    if self.enacting == 0 then error(what .. DEFINE_ADVICE, 0) end
 end
 
 -- What a run's tries found is kept in self.tried, and recorded with its entry for

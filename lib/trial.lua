@@ -35,6 +35,7 @@ return function(sandbox, code, timeout, log)
             unistd.close(r)
             pcall(function()
                 sandbox.limits = LIVE_LIMITS
+                sandbox.enacting = 1  -- (the code is tried as if it was being enacted)
                 local result = {}
                 local calls = {}
                 local ok, err = analysis.with_calls_gathered(sandbox, calls, function()

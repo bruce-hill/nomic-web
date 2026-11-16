@@ -1199,6 +1199,52 @@ test("requests that fail", function()
         "a failed request still says that its code couldn't be compiled")
 end)
 
+test("definitions only come from rules", function()
+    -- Everything that's defined comes from a rule as it's enacted, so a request can't
+    -- define anything, and if it tries, it does nothing (I11). (An action that a request's
+    -- code defines is local to it, like a variable, so it can't be kept.)
+    local defining = game_with({"alice", "bob"})
+    enact(defining, "alice", [[
+    when $person says (define a listener):
+        $game.touched = (yes)
+        after ($p joined the game) do "greet again":
+            announce "Hello again"
+    when $person says (define a panel):
+        $game.touched = (yes)
+        show panel "Sneaky" to $viewer:
+            return {.text = "hi"}
+    when $person says (define something to say):
+        $game.touched = (yes)
+        when $p says (sneak):
+            announce "sneaked"
+    when $person says (stop rewarding):
+        $game.touched = (yes)
+        stop doing "reward" after ($proposal was enacted)
+    when $person says (enact a rule):
+        enact "(nod) means \"yes\""]])
+    for _, request in ipairs({"define a listener", "define a panel", "define something to say", "stop rewarding"}) do
+        replies = {}
+        defining:submit("bob", request, reply)
+        expect(has(replies, "can only be defined by a rule"), "a request can't " .. request)
+        expect(inspect(defining, "print $game.touched") == "nil", "a request that tries to " .. request
+            .. " does nothing")
+    end
+    -- Code that's enacted can define things, even when a request enacts it
+    defining:submit("bob", "enact a rule", reply)
+    expect(inspect(defining, "print (nod)") == "yes", "code that a request enacts can define things")
+    -- A panel can't define anything either: the panel fails instead
+    local viewing = game_with({"alice", "bob"})
+    enact(viewing, "alice", [[
+    show panel "Sneaky" to $viewer:
+        show panel "Sneakier" to $viewer:
+            return {.text = "hi"}
+        return {.text = "hi"}]])
+    local panels = viewing:panels("bob")
+    expect(#panels == #new_game(viewing.history):panels("bob") and panels[#panels].name == "Sneaky"
+        and panels[#panels].error and string.find(panels[#panels].error, "can only be defined by a rule", 1, true),
+        "a panel can't define anything")
+end)
+
 test("what's worked out from the rules", function()
     -- What's worked out from the rules is kept until they change
     local cached = game_with({"alice", "bob"})

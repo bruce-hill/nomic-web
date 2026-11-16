@@ -280,14 +280,18 @@ Invariants I1 and I8 and machine G1 in `STATE_MACHINES.md` are updated.
 
 ### 6. Definitions only during enactment
 
-A checkpoint brings functions back by running the rules' source again. A listener that
-was defined while handling a request could not be brought back that way. The kernel
-will refuse a definition that is added or replaced outside an enactment, with a
-message that suggests keeping the information in a table instead. The kernel knows
-whether it is inside an enactment, so its own functions for listeners can check that
-directly. Actions that Nomsu code defines do not go through the kernel, and the fork
-no longer reports which tables an entry wrote. How to catch those definitions is an
-open question for this step.
+This step is done. A checkpoint brings functions back by running the rules' source
+again, so everything that is defined has to come from a rule as it is enacted. The
+kernel's functions for what players can say, what is done after an event, and panels
+now fail unless a rule is being enacted, with a message that suggests keeping the
+information in a table instead. A request that tries is undone by step 5, and a panel
+that tries shows the error.
+
+The open question about actions that Nomsu code defines has a simple answer. Nomsu only
+writes an action to its globals at the top level of the code that it runs. Inside a
+function, such as the body of a request handler or a panel, an action is a local. Only
+rules run at the top level, so no check is needed for them. The game's sandbox has no
+way to run code at the top level other than `enact`.
 
 ### 7. A serializer for game state
 
