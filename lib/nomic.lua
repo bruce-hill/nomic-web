@@ -169,6 +169,12 @@ end
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
+--   online: fn(), optional, which returns the IDs of the people whose panels are worked
+--           out when the game changes (everyone who has come to the game, if it's not
+--           given)
+--   panels_due: fn(), optional, called when the game has changed, so panels should be
+--               worked out again with Game:show_panels (at once, if it's not given; the
+--               server waits a little, so that many changes are shown together)
 --   log: fn(text), optional, called with the whole of each error, to help debug it, and
 --        with what the game's sandbox prints
 --   clock: fn(), optional, which returns the time as a whole number of milliseconds
@@ -179,8 +185,11 @@ function Game.new(opts)
     self.clock = opts.clock or system_clock
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
-    -- What each person was last shown, serialized, to tell when it changes
-    self.shown = {}
+    self.online = opts.online or function() return self.sandbox.viewers end
+    self.panels_due = opts.panels_due or function() self:show_panels() end
+    -- What each person was last shown, serialized, to tell when it changes, and how many
+    -- times the game had changed by then (see Game:changed)
+    self.shown, self.shown_at, self.changes = {}, {}, 0
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self:rebuild()
     return self
@@ -198,6 +207,12 @@ function Game:now()
     local previous = last and math.tointeger(last.time)
     if previous and previous > time then return previous end
     return time
+end
+
+-- The game has changed, so what people see might have too
+function Game:changed()
+    self.changes = self.changes + 1
+    self.panels_due()
 end
 
 -- Make the game's sandbox again, by replaying the history (see effective)
@@ -229,7 +244,7 @@ function Game:revert(person, to, reason)
     self:rebuild()
     for _, message in ipairs(sent) do self.tell(message.to, message) end
     self.rules_changed(self.sandbox.rules)
-    self:show_panels()
+    self:changed()
 end
 
 -- The game handles a request. Returns whether it did, and its answer or the problem
@@ -293,7 +308,7 @@ function Game:answer(person, request)
         for _, message in ipairs(sent) do self.tell(message.to, message) end
         if output ~= "" then self.log("the game printed, handling " .. person .. "'s request: " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
-        self:show_panels()
+        self:changed()
         if not run_ok then
             local kind = type(request) == "table" and tostring(request.type) or type(request)
             self.log("the game failed to handle " .. person .. "'s \"" .. kind .. "\" request: " .. describe(result))
@@ -310,23 +325,39 @@ function Game:answer(person, request)
     end)
 end
 
--- Tell each person whose panels changed what they see now. Each panel was serialized
--- when it was worked out, so the whole view can be too.
+-- Work out what the people who are online see, if the game has changed since they were
+-- last shown it, and tell each one whose panels changed what they see now (see
+-- Game:panels). Each panel was serialized when it was worked out, so the whole view can be
+-- too.
 function Game:show_panels()
-    for person, view in pairs(self.sandbox.views) do
+    local joined, ids = self.sandbox.people.profiles, {}
+    for _, id in ipairs(self.online()) do
+        if joined[id] and self.shown_at[id] ~= self.changes then ids[#ids + 1] = id end
+    end
+    if #ids == 0 then return end
+    local views = Limits.run_unlimited(function() return self.sandbox:view(ids, self:now()) end)
+    for _, id in ipairs(ids) do
+        local view = views[id]
+        self.shown_at[id] = self.changes
         local ok, text = pcall(store.serialize, view)
-        if ok and text ~= self.shown[person] then
-            self.shown[person] = text
-            self.panels_changed(person, view)
+        if ok and text ~= self.shown[id] then
+            self.shown[id] = text
+            self.panels_changed(id, view)
         end
     end
 end
 
--- What a person sees: the panels, in order, as a list of {name, parts} (where parts is a
--- list of tables like {text=...}, and is empty if the panel is hidden), or {name, error}
--- if working out the panel failed
+-- What a person sees now: the panels, in order, as a list of {name, parts} (where parts
+-- is a list of tables like {text=...}, and is empty if the panel is hidden), or
+-- {name, error} if working out the panel failed. It's empty for someone who hasn't come
+-- to the game. Panels can't change the game (see Sandbox:view).
 function Game:panels(person)
-    return self.sandbox.views[person] or {}
+    if not self.sandbox.people.profiles[person] then return {} end
+    local views = Limits.run_unlimited(function() return self.sandbox:view({person}, self:now()) end)
+    local view = views[person]
+    local ok, text = pcall(store.serialize, view)
+    if ok then self.shown[person], self.shown_at[person] = text, self.changes end
+    return view
 end
 
 -- The rules in force, as a list of code, in the order they took effect
@@ -399,7 +430,7 @@ function Game:set_profile(person, profile)
     if current and store.serialize(current) == store.serialize(profile) then return end
     local entry = {person=person, profile=profile, time=self:now()}
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
-    self:show_panels()
+    self:changed()
 end
 
 -- Who some private table talk is for, as a list of their names, and what it says, if it

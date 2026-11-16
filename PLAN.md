@@ -389,13 +389,20 @@ the time, since most tests propose many times in a row.
 
 ### 11. Panels that cannot change the game
 
-All panels will be worked out inside one call to `transaction` that always ends by
-raising its results as an error, so nothing a panel does can last. The tables a panel
-returns were made inside the transaction, so they survive the rollback. A panel that only reads the game writes almost nothing
-to the undo log, so the transaction is cheap. The server will work out panels only for
-players who are online, and at most once or twice per second. It will skip the work
-when no entry has been committed since the last time. Journal replays will not work out panels at all. Invariant I7 will be
-rewritten to say that panels cannot change the game.
+This step is done. `Sandbox:view` works out panels for some people inside one call to
+`transaction` that always ends by raising its results as an error, so nothing a panel
+does can last. The tables a panel returns were made inside the transaction, so they
+survive the rollback. A panel reads `(now)` as the time it is worked out.
+
+Panels are no longer part of handling an entry, so a replay does not work them out at
+all. After an entry, the game calls `panels_due`, and the server works panels out for
+the people who are connected, at most twice per second, in a coroutine of its own. A
+burst of entries is worked out once. The game skips a person whose panels were already
+worked out since the last change, and someone who connects is worked out at once.
+
+A test that checked that a panel which changes the game changes it the same way in
+replays passed without checking anything, since `$SEEN.(@carol)` printed `nil`. It now
+checks that a panel cannot change the game.
 
 ### 12. Checkpoints
 

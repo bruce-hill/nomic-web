@@ -373,7 +373,6 @@ function Sandbox.new()
     --         were first defined
     -- viewers: the IDs of everyone who has come to the game, sorted, which this sandbox's
     --          history says (not who's online)
-    -- views: what each viewer sees, worked out after each entry (see Sandbox:view)
     -- events: what ($event is an event) declared, by stub, as the list of what to do after
     --         it, as {name, fn}, in the order they were first added
     -- occurrences: the times each event happened, by stub, as lists of records of them
@@ -385,7 +384,7 @@ function Sandbox.new()
     --      nil when none is
     local people = new_people()
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
-        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
+        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={},
         events={}, occurrences={}, log={}, event_count=0, people=people, enacting=0}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
@@ -838,16 +837,27 @@ function Sandbox:view_panel(panel, viewer)
     return {name=panel.name, parts=is_part(result) and {result} or result}
 end
 
--- Work out what every viewer sees. Panels run in the game's sandbox, and could change the
--- game, so this is part of handling every entry, live and in replays (I7). Panels are
--- copied first, in case one defines or removes panels.
-function Sandbox:view()
-    local panels = {table.unpack(self.panels)}
-    for _, viewer in ipairs(self.viewers) do
-        local view = {}
-        for _, panel in ipairs(panels) do view[#view + 1] = self:view_panel(panel, self:person(viewer)) end
-        self.views[viewer] = view
-    end
+-- What some people see (by their IDs): each one's view (see Sandbox:view_panel), by ID.
+-- Panels run in the game's sandbox, in a transaction that's always rolled back, so
+-- nothing a panel does lasts (I7), but what they return does, since it's made in the
+-- transaction (see vendor/lua/CHANGES-FROM-LUA.md). They're worked out as if at `time`
+-- (which they read as (now)), and not as part of any entry, so replaying the history
+-- doesn't work them out.
+local VIEWED = {}
+function Sandbox:view(ids, time)
+    local ok, err = pcall(transaction, function()
+        self.now = time
+        local views = {}
+        for _, id in ipairs(ids) do
+            local view = {}
+            for _, panel in ipairs(self.panels) do view[#view + 1] = self:view_panel(panel, self:person(id)) end
+            views[id] = view
+        end
+        error({VIEWED, views}, 0)
+    end)
+    assert(not ok)
+    if type(err) ~= "table" or err[1] ~= VIEWED then error(err, 0) end
+    return err[2]
 end
 
 -- Fails unless the game's data can be saved (see store.serialize_state): $game, and the
@@ -863,8 +873,7 @@ function Sandbox:check_state()
     end
 end
 
--- The rules handle a person's request, and then panels are worked out for everyone who
--- has come to the game. Returns whether the rules handled it, and their answer (a plain
+-- The rules handle a person's request. Returns whether the rules handled it, and their answer (a plain
 -- copy of what (handle $event) returns), or the error. An entry with a profile instead of
 -- a request changes the person's profile (the first one is how they come to the game),
 -- and the rules don't handle it.
@@ -884,7 +893,6 @@ function Sandbox:handle(entry, effects, number)
             table.sort(self.viewers)
         end
         self.people.profiles[entry.person] = entry.profile
-        self:view()
         return true
     end
     local runtime = self.nomsu.environment.RUNTIME_ENV
@@ -907,8 +915,6 @@ function Sandbox:handle(entry, effects, number)
     if not ok then
         -- Anything else is an error of the kernel's own, which is undone the same way
         if type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
-    else
-        self:view()
     end
     runtime.event = nil
     self.now, self.entry_number = nil, nil

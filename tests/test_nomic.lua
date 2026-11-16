@@ -916,11 +916,9 @@ test("panels", function()
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
     expect(string.find(panel("carol", "Sneaky").error or "", "can't enact", 1, true), "panels can't enact anything")
     expect(inspect(shown, "print $SNUCK") == "nil", "what panels try to enact doesn't happen")
-    local live_seen = inspect(shown, "print $SEEN.(@carol)")
-    local replayed_seen = inspect(panel_game(shown.history), "print $SEEN.(@carol)")
-    expect(live_seen ~= "0" and replayed_seen == live_seen,
-        "panels that change the game change it the same way in replays (live " .. live_seen
-        .. ", replayed " .. replayed_seen .. ")")
+    -- Nothing a panel does lasts: the clock is seen once each time it's worked out
+    expect(part("carol", "Clock", "text") == "Seen 1 times" and shown:panels("carol")[6].parts[1].text == "Seen 1 times"
+        and inspect(shown, "print ($SEEN.(@carol) == (nil))") == "yes", "panels can't change the game")
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
@@ -1253,6 +1251,40 @@ test("definitions only come from rules", function()
     expect(#panels == #new_game(viewing.history):panels("bob") and panels[#panels].name == "Sneaky"
         and panels[#panels].error and string.find(panels[#panels].error, "can only be defined by a rule", 1, true),
         "a panel can't define anything")
+end)
+
+test("when panels are worked out", function()
+    -- Panels are worked out only for people who are online, when the game changes, and not
+    -- when the history is replayed
+    local online, shown_to, due = {"alice"}, {}, 0
+    local function watched(history, clock)
+        return Game.new({entries=history, clock=clock or hourly(), tell=ignore, record=ignore, rules_changed=ignore,
+            online=function() return online end,
+            panels_changed=function(person) shown_to[#shown_to + 1] = person end,
+            panels_due=function() due = due + 1 end})
+    end
+    local time = 5000
+    local g = watched(nil, function() return time end)
+    for _, name in ipairs({"alice", "bob"}) do join(g, name) end
+    expect(due > 0 and #shown_to == 0, "the game says when panels are due, and the server chooses when")
+    g:show_panels()
+    expect(#shown_to == 1 and shown_to[1] == "alice", "only people who are online are shown their panels")
+    g:show_panels()
+    expect(#shown_to == 1, "panels aren't worked out again when nothing has changed")
+    online = {"alice", "bob", "nobody"}
+    g:show_panels()
+    expect(#shown_to == 2 and shown_to[2] == "bob", "someone who comes online is shown their panels")
+    shown_to = {}
+    local replayed = watched(g.history)
+    expect(#shown_to == 0 and #replayed.history == #g.history, "replaying the history doesn't work out panels")
+    -- A panel sees the time as it's worked out
+    enact(g, "alice", [[
+    show panel "Time" to $viewer:
+        return {.text = "It's \(now)."}]])
+    time = 99000
+    local panels = g:panels("bob")
+    expect(panels[#panels].parts[1].text == "It's 99000.", "a panel reads the time as it's worked out")
+    expect(#g:panels("nobody") == 0, "someone who hasn't come to the game has no panels")
 end)
 
 test("waiting between proposals", function()

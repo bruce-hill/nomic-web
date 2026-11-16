@@ -29,6 +29,7 @@ package.path = dir .. "lib/?.lua;" .. package.path
 local http_server = require("http.server")
 local http_headers = require("http.headers")
 local websocket = require("http.websocket")
+local cqueues = require("cqueues")
 local condition = require("cqueues.condition")
 local cqueues_errno = require("cqueues.errno")
 local cqueues_socket = require("cqueues.socket")
@@ -82,6 +83,11 @@ end
 
 local by_id = {}         -- person's ID -> connection
 local user_order = {}    -- people's IDs in the order they connected
+
+-- Panels are worked out again when the game changes, but at most this often, in seconds,
+-- so that a burst of changes is worked out once (see show_panels_when_due)
+local PANEL_INTERVAL = 0.5
+local panels_due = condition.new()
 
 -- Messages are queued and written by each connection's own coroutine, so that
 -- game code never waits on a slow client. A client that reads too slowly to keep up, even
@@ -355,6 +361,9 @@ game = Game.new({
     panels_changed=function(id, panels)
         if by_id[id] then queue_json(by_id[id], {type="panels", panels=panels}) end
     end,
+    -- Only the people who are connected are shown their panels, when they're due
+    online=function() return user_order end,
+    panels_due=function() panels_due:signal() end,
     log=function(text) log(text) end,
 })
 if #entries > 0 then log("replayed", #entries, "events from", config.database) end
@@ -374,6 +383,23 @@ else
     server = http_server.listen(server_options)
 end
 assert(server:listen())
+
+-- Work out panels when the game has changed, at most every PANEL_INTERVAL seconds: a
+-- change that comes soon after the last time waits for the rest of the interval, and
+-- the changes in the meantime are worked out with it
+local function show_panels_when_due()
+    local last = 0
+    while true do
+        panels_due:wait()
+        local wait = last + PANEL_INTERVAL - cqueues.monotime()
+        if wait > 0 then cqueues.sleep(wait) end
+        last = cqueues.monotime()
+        local ok, err = xpcall(game.show_panels, debug.traceback, game)
+        if not ok then log("working out panels failed:", tostring(err)) end
+    end
+end
+server.cq:wrap(show_panels_when_due)
+
 if config.listen_fd then
     log("listening on inherited socket", config.listen_fd)
 else
