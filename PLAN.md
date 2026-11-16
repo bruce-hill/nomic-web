@@ -149,7 +149,7 @@ documentation. Steps 1, 2, and 16 are C in the fork, and the rest are in this pr
 | 13 | When a rule is enacted, a forked copy checks that restoring a checkpoint brings back the same definitions. | `sandbox.lua`, `trial.lua` | 80 | 60 | 12 |
 | 14 | A revert loads the nearest earlier checkpoint and replays the journal up to the chosen entry, without deleting anything. | `nomic.lua`, `storage.lua`, `server.lua` | 130 | 120 | 12 |
 | 15 | Rules can define timer bodies, and any code can schedule them as often as once per second. | `kernel.nom`, `sandbox.lua`, `nomic.lua`, `server.lua` | 220 | 160 | 4, 5, 11, 12 |
-| 16 | Tables in the fork iterate in insertion order, and `ordered_pairs` is retired. | fork: `ltable.c`, `lobject.h`, `ltransaction.c`; `sandbox.lua` | 150–250 | 200 | 1, 12 |
+| 16 | Tables in the fork iterate in an order that depends only on their history, and `ordered_pairs` is retired. The fork's part is done. | fork: `ltable.c`, `lobject.h`, `ltransaction.c`; `sandbox.lua` | 150–250 | 200 | 1, 12 |
 
 Step 1 comes first because steps 5, 6, 11, and 13 rest on it. If the prototype fails,
 the fallback is for the kernel to copy the contents of every table that holds game
@@ -410,40 +410,36 @@ minute.
 
 ### 16. Ordered tables
 
+This step is done in the fork, ahead of the steps before it, because `tostring` needed
+it to give the same text in every run. `vendor/lua/CHANGES-FROM-LUA.md` describes it.
+
 Lua's iteration order depends on a table's size and on the history of its keys, and
 keys that are tables are placed by memory address. The project works around this with
 `ordered_pairs`, which sorts the keys on every loop and cannot order keys that are
 tables.
 
-In the fork, each hash entry will link to the entries inserted before and after it,
-and `next` will follow those links. Lookups and the collector's code stay as they are,
-so a field read costs what it does in stock Lua. Each hash entry grows from 24 bytes
-to 32.
+In the fork, a table's keys are visited in this order.
 
-The order follows these rules.
+1. Keys that are positive integers come first, in ascending order.
+2. Every other key follows, in the order the keys were added.
 
-- **The array part iterates first.** The keys `1` to `n` still live in Lua's array
-  part. The other keys follow in insertion order. An integer key can move between the
-  two parts when the table is resized, and that changes its place in the order, but the
-  order is still the same on every run.
-- **A removed entry stays linked until the next resize.** Lua allows a loop to remove
-  the key it is visiting, and the loop needs the removed entry to find the next one.
-  `next` skips removed entries.
-- **A key that is removed and added again goes to the end.** Without this rule, the
-  live table would put the key back in its old place whenever the removed entry was
-  still there. A table restored from a checkpoint taken while the key was absent would
-  put it at the end, and the two games would iterate differently. With the rule, the
-  order depends only on what a checkpoint records.
-- **A rollback puts a key back exactly where it was.** This is the one exception to
-  the rule above. A resize drops removed entries, so when a table is resized inside a
-  transaction, the undo log will keep the old storage alive and put it back on a
-  rollback.
+The first design let the array part iterate first and put all other keys in insertion
+order. That order depended on which integer keys were in the array part, and Lua moves
+keys between the two parts at moments that depend on memory addresses. Sorting the
+positive integers removes that dependence.
 
-A checkpoint writes keys in iteration order, and restoring inserts them in that order,
-so a restored table iterates like the live one.
+- **A key that is removed and added again goes to the end.** The order then depends
+  only on what a checkpoint records. A checkpoint writes keys in iteration order, and
+  restoring inserts them in that order, so a restored table iterates like the live
+  one.
+- **A rollback puts a key back exactly where it was.** The undo log records the key
+  that came before each key it saves, so this needs no extra storage for the table.
 
-Once this works, `ordered_pairs` can be removed, and invariant I9 will be kept by the
-VM.
+Each hash entry links to the entries before and after it, and grows from 24 bytes to
+32. Lookups and the collector's code are unchanged.
+
+What is left for nomic-web is to remove `ordered_pairs` and to say in
+`STATE_MACHINES.md` that the VM keeps invariant I9.
 
 ## Open questions
 
