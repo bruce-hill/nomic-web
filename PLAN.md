@@ -311,6 +311,17 @@ function recurses, so a deeply nested state does not overflow anything. A state 
 Something that cannot be saved, such as a function or a table with a metatable, raises
 an error that names where it is, like `value.points[rc:1][1] is a function`.
 
+The check that step 5 deferred is here too. After each request, inside its
+transaction, the kernel checks that `$game` and the other variables that rules made at
+their top level can still be saved, and undoes the request if they cannot. The check
+uses the same walk as saving without writing any text. It takes about 1 ms for 5,000
+values and 12 ms for 50,000. Panels can still leave something that cannot be saved,
+until step 11 stops them from changing the game.
+
+A table with a default value, made by Nomsu's `with default`, has a function in its
+metatable, so it cannot be kept in the game's data. A rule has to write
+`($t.$k or 0)` instead.
+
 ### 8. Storage in SQLite
 
 A new `lib/storage.lua` will keep the game in one database file in `state/`. This step

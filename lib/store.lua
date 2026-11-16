@@ -116,7 +116,9 @@ end
 --     ...
 --     return T[1]
 -- Raises an error naming where the value can't be saved, like "value.f is a function".
-function store.serialize_state(value, id_of)
+-- store.check_state(value, id_of, name) only checks that it can be saved, which is
+-- quicker, and names where it can't be with `name` in place of "value".
+local function walk_state(value, id_of, name, write)
     -- Where each table was first reached, as the number of the table it's in and its key
     -- there (the path to it as text is only worked out for an error, since it can be long)
     local numbers, tables, parents, keys = {}, {}, {}, {}
@@ -127,8 +129,8 @@ function store.serialize_state(value, id_of)
             n = parents[n]
         end
         -- (a long path only shows its end)
-        local path, from = "value", #chain
-        if from > 12 then path, from = "value...", 10 end
+        local path, from = name, #chain
+        if from > 12 then path, from = name .. "...", 10 end
         for j = from, 1, -1 do
             local k = keys[chain[j]]
             if type(k) == "table" then
@@ -144,12 +146,14 @@ function store.serialize_state(value, id_of)
     -- key itself if 'is_key'), or nil for the value itself
     local function expression(v, where, key, is_key)
         local t = type(v)
-        if t == "string" then return string.format("%q", v)
-        elseif t == "number" then return format_number(v)
-        elseif t == "boolean" then return tostring(v)
+        if t == "string" or t == "number" or t == "boolean" then
+            if not write then return nil end
+            if t == "string" then return string.format("%q", v)
+            elseif t == "number" then return format_number(v)
+            else return tostring(v) end
         end
         local function path()
-            if not where then return "value" end
+            if not where then return name end
             if is_key then return path_of(where) .. " (a key)" end
             local n = #tables + 1
             parents[n], keys[n] = where, key
@@ -157,7 +161,7 @@ function store.serialize_state(value, id_of)
         end
         if t == "table" then
             local id = id_of(v)
-            if id ~= nil then return "P(" .. string.format("%q", id) .. ")" end
+            if id ~= nil then return write and "P(" .. string.format("%q", id) .. ")" or nil end
             if debug.getmetatable(v) ~= nil then
                 error(path() .. " has a metatable (only plain tables and people can be saved)", 0)
             end
@@ -166,7 +170,7 @@ function store.serialize_state(value, id_of)
                 n = #tables + 1
                 numbers[v], tables[n], parents[n], keys[n] = n, v, where, key
             end
-            return "T[" .. n .. "]"
+            return write and "T[" .. n .. "]" or nil
         end
         error(path() .. " is a " .. t .. " (only strings, numbers, booleans, tables and people can be saved)", 0)
     end
@@ -176,13 +180,25 @@ function store.serialize_state(value, id_of)
     while i <= #tables do
         for k, v in next, tables[i] do
             local key = expression(k, i, nil, true)
-            local target = is_identifier(k) and "T[" .. i .. "]." .. k or "T[" .. i .. "][" .. key .. "]"
-            sets[#sets + 1] = target .. " = " .. expression(v, i, k)
+            local val = expression(v, i, k)
+            if write then
+                local target = is_identifier(k) and "T[" .. i .. "]." .. k or "T[" .. i .. "][" .. key .. "]"
+                sets[#sets + 1] = target .. " = " .. val
+            end
         end
         i = i + 1
     end
+    if not write then return end
     return "local T = {} for i = 1, " .. #tables .. " do T[i] = {} end\n" .. table.concat(sets, "\n")
         .. (#sets > 0 and "\n" or "") .. "return " .. root .. "\n"
+end
+
+function store.serialize_state(value, id_of)
+    return walk_state(value, id_of, "value", true)
+end
+
+function store.check_state(value, id_of, name)
+    walk_state(value, id_of, name or "value", false)
 end
 
 function store.deserialize_state(text, person)

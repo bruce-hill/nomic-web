@@ -895,11 +895,11 @@ test("panels", function()
     show panel "Broken" to $viewer:
         fail "oops"
     show panel "Clock" to $viewer:
-        $SEEN.$viewer += 1
+        $SEEN.$viewer = (($SEEN.$viewer or 0) + 1)
         return {.text = "Seen \($SEEN.$viewer) times"}
     show panel "Sneaky" to $viewer:
         enact "$SNUCK = 1"
-    $SEEN = ({} with default 0)]])
+    $SEEN = {}]])
     expect(part("carol", "Scoreboard", "text") == "You have 10 points", "a panel can be redefined")
     expect(names("carol") == "Scoreboard, Current proposal, Players, How to play, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
@@ -1243,6 +1243,42 @@ test("definitions only come from rules", function()
     expect(#panels == #new_game(viewing.history):panels("bob") and panels[#panels].name == "Sneaky"
         and panels[#panels].error and string.find(panels[#panels].error, "can only be defined by a rule", 1, true),
         "a panel can't define anything")
+end)
+
+test("the game's data can always be saved", function()
+    -- After each request, the game's data ($game, and the other variables that rules made)
+    -- has to be something that a checkpoint can keep, or the request is undone
+    local saving = game_with({"alice", "bob"})
+    enact(saving, "alice", [[
+    $scores = {}
+    when $person says (keep a function):
+        $game.kept = (yes)
+        $game.f = ($x -> $x)
+    when $person says (keep a function elsewhere):
+        $scores.f = ($x -> $x)
+    when $person says (share a table):
+        $game.one = {.n = 1}
+        $game.two = $game.one
+        $game.one.self = $game.one]])
+    replies = {}
+    saving:submit("bob", "keep a function", reply)
+    expect(has(replies, "The game's data can't be saved after this: $game.f is a function")
+        and inspect(saving, "print $game.kept") == "nil", "a request that leaves a function in $game is undone")
+    replies = {}
+    saving:submit("bob", "keep a function elsewhere", reply)
+    expect(has(replies, "$scores.f is a function") and inspect(saving, "print ($scores.f == (nil))") == "yes",
+        "the same for the other variables that rules made")
+    -- A table with a default value has a function in its metatable, so it can't be kept
+    enact(saving, "alice", [[
+    when $person says (keep a default):
+        $game.counts = ({} with default 0)]])
+    replies = {}
+    saving:submit("bob", "keep a default", reply)
+    expect(has(replies, "$game.counts has a metatable"), "a table with a default value can't be kept")
+    replies = {}
+    saving:submit("bob", "share a table", reply)
+    expect(#replies == 0 and inspect(saving, "print ($game.one == $game.two)") == "yes",
+        "the game's data can share tables and have cycles")
 end)
 
 test("what's worked out from the rules", function()

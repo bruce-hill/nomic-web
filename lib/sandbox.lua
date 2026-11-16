@@ -584,6 +584,9 @@ function Sandbox.new()
     assert(self.nomsu:run("seed random with 1"))
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
+    -- What's in Nomsu's globals before the rules, which isn't the game's data
+    self.kernel_globals = {}
+    for name in next, self.nomsu.environment.RUNTIME_ENV do self.kernel_globals[name] = true end
     for number, rule in ipairs(initial_rules) do
         self.rule_numbers[rule] = number
         assert(self:run(rule, SILENT))
@@ -819,6 +822,19 @@ function Sandbox:view()
     end
 end
 
+-- Fails unless the game's data can be saved (see store.serialize_state): $game, and the
+-- other variables that rules made at their top level. Something that can't, like a
+-- function, couldn't be kept in a checkpoint of the game.
+function Sandbox:check_state()
+    local ids = self.people.ids
+    local function id_of(value) return ids[value] end
+    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
+        if not self.kernel_globals[name] and type(value) ~= "function" then
+            store.check_state(value, id_of, "$" .. Text.from_lua_id(name))
+        end
+    end
+end
+
 -- The rules handle a person's request, and then panels are worked out for everyone who
 -- has come to the game. Returns whether the rules handled it, and their answer (a plain
 -- copy of what (handle $event) returns), or the error. An entry with a profile instead of
@@ -850,6 +866,11 @@ function Sandbox:handle(entry, effects)
     self.now = entry.time
     local ok, result = pcall(transaction, function()
         local ran, answer = self:run("return (handle $event)", effects)
+        if ran then
+            -- What the request did is undone if the game's data can't be saved after it
+            local savable, problem = pcall(self.check_state, self)
+            if not savable then ran, answer = false, "The game's data can't be saved after this: " .. problem end
+        end
         if not ran then error({FAILED, answer, effects and effects.failed and effects.failed()}, 0) end
         self.handled_tries = self.tried
         return answer
