@@ -1,5 +1,7 @@
 -- Settings for luacheck, which `make check` runs
 std = "lua54"
+-- The fork of Lua in vendor/lua adds this function (see vendor/lua/CHANGES-FROM-LUA.md)
+read_globals = {"transaction"}
 -- Lines are at most 120 characters long
 max_line_length = 120
 -- Nomsu reads this global to find its own library's code (see lib/nomsu_install.lua)

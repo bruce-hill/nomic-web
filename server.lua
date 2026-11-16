@@ -17,6 +17,12 @@
 --
 -- Everything that happens in the game is appended to the history file and replayed
 -- on startup. Delete it to start a fresh game.
+if not transaction then
+    io.stderr:write("The server needs the fork of Lua in vendor/lua (see README.md). "
+        .. "Build it with `make lua` and run the server with vendor/lua/lua.\n")
+    os.exit(1)
+end
+
 local dir = string.match(arg[0], "^(.*/)") or "./"
 package.path = dir .. "lib/?.lua;" .. package.path
 

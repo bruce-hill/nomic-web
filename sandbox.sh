@@ -7,7 +7,8 @@
 # it to the server as file descriptor 3, so the sandbox can have no network at all:
 # the server can accept connections but can't open any of its own. Inside, it sees
 # a read-only system, a read-only copy of this project, and Lua libraries, and the
-# only place it can write is the state/ directory.
+# only place it can write is the state/ directory. It runs on the fork of Lua in
+# vendor/lua, which `make lua` builds.
 #
 # It can't see secrets.env, which has the login helper's secrets, but only the
 # SESSION_KEY from it, which it checks people's session cookies with (see auth.lua).
@@ -19,6 +20,10 @@ if [ $# -ge 2 ]; then shift 2; else set --; fi
 DIR=$(cd "$(dirname "$0")" && pwd)
 ROCKS=$HOME/.luarocks
 mkdir -p "$DIR/state"
+if [ ! -x "$DIR/vendor/lua/lua" ]; then
+    echo "vendor/lua/lua isn't built. Run: make lua" >&2
+    exit 1
+fi
 
 # The session key goes in a file of its own, where only this user can read it
 KEY_FILE=${XDG_RUNTIME_DIR:-$DIR/state}/nomic-session.env
@@ -65,4 +70,4 @@ exec systemd-socket-activate --now --listen="$ADDR" \
     --dir /run \
     --ro-bind-try "$KEY_FILE" /run/session.env \
     --chdir /nomic \
-    lua /nomic/server.lua --listen-fd 3 "$@"
+    /nomic/vendor/lua/lua /nomic/server.lua --listen-fd 3 "$@"

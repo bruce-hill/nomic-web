@@ -6,8 +6,11 @@ in the early/experimental stage of development.
 
 ## Requirements
 
-- Lua 5.5, and [Nomsu](https://nomsu.bruce-hill.com) 8.0.0 installed in
-  `/usr/local/share/nomsu`
+- A fork of Lua 5.5, which is the git submodule at `vendor/lua`. Get it with
+  `git submodule update --init`, and `make` builds it when it's needed (or `make lua`).
+  It adds transactions and makes results the same on every run
+  (see `vendor/lua/CHANGES-FROM-LUA.md`). The server doesn't start on stock Lua.
+- [Nomsu](https://nomsu.bruce-hill.com) 8.0.0 installed in `/usr/local/share/nomsu`
 - The rocks `lua-cjson`, `luaposix` and `http`, installed with
   `luarocks --lua-version=5.5 install --local`. Install `http`'s dependencies
   yourself, then `http` with `--deps-mode=none`: it lists `bit32`, which doesn't

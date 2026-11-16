@@ -41,10 +41,8 @@ function analysis.event_pattern(sandbox, stub)
 end
 
 -- Whether a function is the game's (defined by the kernel or the rules), rather than
--- part of Nomsu, which is written in Nomsu's directory or in C, or stands in for part of
--- Nomsu in this sandbox (see Sandbox.new's stand_ins)
-local function is_games_function(sandbox, fn)
-    if sandbox.stand_ins[fn] then return false end
+-- part of Nomsu, which is written in Nomsu's directory or in C
+local function is_games_function(fn)
     local source = debug.getinfo(fn, "S").source
     return string.sub(source, 1, 1) == "@" and string.sub(source, 2, #NOMSU_DIRECTORY + 1) ~= NOMSU_DIRECTORY
 end
@@ -61,7 +59,7 @@ end
 -- players can use, or one that the kernel or the rules define, rather than part of Nomsu
 function analysis.is_the_games(sandbox, stub)
     local fn = definition_of(sandbox, stub)
-    return fn ~= nil and (sandbox.origins[fn] ~= nil or is_games_function(sandbox, fn))
+    return fn ~= nil and (sandbox.origins[fn] ~= nil or is_games_function(fn))
 end
 
 -- The number of the rule that defines a function, if one does. Nomsu keeps the code that
@@ -111,7 +109,7 @@ function analysis.actions(sandbox)
         if seen[pattern] then return end
         seen[pattern] = true
         local rule = origin and analysis.rule_of(sandbox.game, origin) or analysis.rule_of(sandbox, fn)
-        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_games_function(sandbox, fn),
+        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_games_function(fn),
             rule=rule}
     end)
     table.sort(found, function(a, b) return a.pattern < b.pattern end)

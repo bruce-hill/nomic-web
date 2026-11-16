@@ -484,8 +484,6 @@ test("listing actions", function()
         "the players' actions that take code are listed with a colon for rules too")
     expect(action("$list joined with $glue") and not action("$list joined with $glue").game,
         "Nomsu's actions are listed")
-    expect(rule_action("pairs $t") and not rule_action("pairs $t").game,
-        "what the game replaces of Nomsu's, like pairs, is still Nomsu's")
     expect(action("$ isn't empty"), "actions are listed the way they're typed")
 end)
 
@@ -732,7 +730,8 @@ end)
 
 test("looping over tables", function()
     -- Rules loop over a table's keys in the same order every time, even when they're people
-    -- (which Lua would visit in an order that depends on where they are in memory)
+    -- (which stock Lua would visit in an order that depends on where they are in memory, and
+    -- which the fork of Lua in vendor/lua visits in the order they were added)
     local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina", "hal"}
     local ordered = game_with(names)
     ordered:submit("alice", [[

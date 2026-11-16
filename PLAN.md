@@ -211,10 +211,11 @@ every run.
 
 ### 3. Building on the fork
 
-The `Makefile` already has `LUA ?= lua`. It will build `vendor/lua` and point `LUA` at
-the result, and the rocks will be built against the fork's headers. The sandbox script
-will make the fork's binary available inside the sandbox. The server will stop at
-startup with a clear message if the `transaction` function is missing.
+This step is done. The `Makefile` builds `vendor/lua` and runs everything with its
+`lua`. The sandbox script runs that binary inside the sandbox, where the project
+directory is already visible. The server stops at startup with a clear message if the
+`transaction` function is missing. The rocks are not rebuilt: the fork keeps the
+layout that C libraries see, so rocks built for stock Lua 5.5 load as they are.
 
 ### 4. Time from the history
 
@@ -443,8 +444,9 @@ positive integers removes that dependence.
 Each hash entry links to the entries before and after it, and grows from 24 bytes to
 32. Lookups and the collector's code are unchanged.
 
-What is left for nomic-web is to remove `ordered_pairs` and to say in
-`STATE_MACHINES.md` that the VM keeps invariant I9.
+In nomic-web, `ordered_pairs` is removed, and `STATE_MACHINES.md` says that the fork
+keeps invariant I9. Rules that loop over a table now see its keys in the order they
+were added, where they used to see them sorted.
 
 ## Open questions
 

@@ -1,4 +1,6 @@
-LUA ?= lua
+# The game runs on a fork of Lua, which is the submodule at vendor/lua (see PLAN.md
+# and vendor/lua/CHANGES-FROM-LUA.md). Get it with: git submodule update --init
+LUA ?= vendor/lua/lua
 LUAC ?= luac
 LUACHECK ?= luacheck
 ESLINT ?= node_modules/.bin/eslint
@@ -22,15 +24,20 @@ export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 LUA_SOURCES := server.lua auth.lua $(wildcard lib/*.lua) $(wildcard tests/*.lua)
 TESTS := $(wildcard tests/test_*.lua)
 
-.PHONY: run live check test clean
+.PHONY: run live check test clean lua
+
+# Build the fork of Lua
+lua:
+	@test -f vendor/lua/makefile || { echo "vendor/lua is empty. Run: git submodule update --init" >&2; exit 1; }
+	@$(MAKE) -s -C vendor/lua lua
 
 # Run the server in a bubblewrap sandbox (see sandbox.sh), where anyone can play as a guest
-run:
+run: lua
 	./sandbox.sh $(HOST) $(PORT) --guests $(ADMIN_FLAGS)
 
 # Run the server, and the login helper (see auth.lua), which needs secrets.env, and serve
 # them at $(DOMAIN) through the Cloudflare Tunnel $(TUNNEL), which sends logins to the helper
-live:
+live: lua
 	@test -n "$(DOMAIN)" || { echo "Set DOMAIN, like: make live DOMAIN=example.com" >&2; exit 1; }
 	@test -f secrets.env || { echo "Logging in needs secrets.env (see auth.lua)" >&2; exit 1; }
 	ingress=$$(mktemp); \
@@ -55,7 +62,7 @@ check:
 	@$(ESLINT) static/js eslint.config.js
 	@echo "lint: ok"
 
-test: check
+test: check lua
 	@for t in $(TESTS); do $(LUA) "$$t" || exit 1; done
 
 clean:
