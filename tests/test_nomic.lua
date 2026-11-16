@@ -1385,6 +1385,30 @@ propose:
     expect(inspect(new_game(restarting.history), "print (wave)") == "hello"
         and string.find(inspect(new_game(changed), "print (wave)"), "error", 1, true),
         "replays use what was recorded")
+    -- A definition can't capture a local variable that holds data, which would have
+    -- another value after a restart
+    replies = {}
+    restarting:submit("alice", [[
+propose:
+    for $p in {1, 2}:
+        (the number) means $p]], reply)
+    expect(has(replies, "can't use the local variable $p from outside itself"),
+        "an action can't capture a local variable")
+    replies = {}
+    restarting:submit("alice", [[
+propose:
+    for $p in {1}:
+        show panel "Captured" to $viewer:
+            return {.text = "\$p"}]], reply)
+    expect(has(replies, "Panels can't use the local variable $p"), "a panel can't capture a local variable")
+    replies = {}
+    restarting:submit("alice", [[
+propose:
+    (watch for $who) means:
+        after ($q proposed $y) do "watch": announce "\$who"
+    watch for "bob"]], reply)
+    expect(has(replies, "What's done after an event can't use the local variable $who"),
+        "what's done after an event can't capture a local variable either")
 end)
 
 test("timers", function()

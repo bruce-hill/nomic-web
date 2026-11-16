@@ -39,9 +39,11 @@ return function(sandbox, code, timeout, log)
                 sandbox.enacting = 1  -- (the code is tried as if it was being enacted)
                 local result = {}
                 local calls = {}
+                local before = sandbox:actions_now()
                 local ok, err = analysis.with_calls_gathered(sandbox, calls, function()
                     return sandbox:run(code, SILENT)
                 end)
+                if ok then ok, err = pcall(sandbox.check_new_actions, sandbox, before) end
                 if not ok then
                     local problem, uncompiled = short(err)
                     result = {problem, uncompiled == true, describe(err)}

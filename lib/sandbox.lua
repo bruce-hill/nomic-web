@@ -489,7 +489,7 @@ function Sandbox.new(rules, time)
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
             PLAYER_ACTION=function(stub, fn, quoted)
-                self:may_define("What players can say")
+                self:may_define("What players can say", fn)
                 if type(stub) ~= "string" or type(fn) ~= "function" or type(quoted) ~= "table" then
                     error("A player's action needs a stub, a function, and which arguments are code.", 0)
                 end
@@ -497,7 +497,7 @@ function Sandbox.new(rules, time)
                 self.quoted[stub] = quoted
             end,
             PANEL=function(name, fn)
-                self:may_define("Panels")
+                self:may_define("Panels", fn)
                 if type(name) ~= "string" or type(fn) ~= "function" then
                     error("A panel needs a name and a function.", 0)
                 end
@@ -546,7 +546,7 @@ function Sandbox.new(rules, time)
                 end
             end,
             AFTER=function(stub, name, fn)
-                self:may_define("What's done after an event")
+                self:may_define("What's done after an event", fn)
                 check_is_event(stub)
                 local listeners = self.events[stub]
                 if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
@@ -613,7 +613,7 @@ function Sandbox.new(rules, time)
                 return viewing.fn(viewing.viewer)
             end,
             set_the_handler_for_1_to=function(type, handler)
-                self:may_define("What players can say")
+                self:may_define("What players can say", handler)
                 handlers[type] = handler
             end,
             handle=function(event)
@@ -787,8 +787,10 @@ function Sandbox:enact(code)
         local number = #self.rules + 1
         self.rule_numbers[code] = number
         self.enacting = self.enacting + 1
+        local before = self:actions_now()
         local ran, problem = self.nomsu:run(code)
         if not ran then error(problem, 0) end
+        self:check_new_actions(before)
         self.enacting = self.enacting - 1
         self.rules[number] = "### Rule " .. number .. ": enacted during the game\n" .. code
         self.code[number] = code
@@ -811,8 +813,61 @@ end
 -- (like panels) have to check, with this.
 local DEFINE_ADVICE = " can only be defined by a rule, as it's enacted. To remember something "
     .. "from one request to the next, keep it in a table, like $game."
-function Sandbox:may_define(what)
+function Sandbox:may_define(what, fn)
     if self.enacting == 0 then error(what .. DEFINE_ADVICE, 0) end
+    if fn ~= nil then self:check_captures(what, fn) end
+end
+
+-- A definition can't capture a local variable that holds data, like ($x -> ...) inside a
+-- (with ...) block, or a listener's argument. Running the rules again (as a restart from
+-- a checkpoint does) would give it other values, which comparing the definitions can't
+-- tell (see checkpoint.restart_problem). Data that a definition needs goes in a variable
+-- of the game, which checkpoints keep. Functions that it captures (like the one that
+-- checks an event's arguments, for what's done after it) are checked the same way.
+local function captured_data(fn, seen)
+    if seen[fn] then return nil end
+    seen[fn] = true
+    for i = 1, math.huge do
+        local name, value = debug.getupvalue(fn, i)
+        if not name then return nil end
+        if name ~= "_ENV" then
+            if type(value) == "function" then
+                local inner = captured_data(value, seen)
+                if inner then return inner end
+            elseif value ~= nil then
+                return name
+            end
+        end
+    end
+end
+
+-- The functions in Nomsu's globals (its actions), by name, to check the ones that some
+-- code defines (see Sandbox:check_new_actions)
+function Sandbox:actions_now()
+    local actions = {}
+    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
+        if type(value) == "function" then actions[name] = value end
+    end
+    return actions
+end
+
+-- Fails if an action that was defined since actions_now() gave `before` captures data
+function Sandbox:check_new_actions(before)
+    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
+        if type(value) == "function" and before[name] ~= value then
+            self:check_captures("(" .. analysis.event_pattern(self, Text.from_lua_id(name)) .. ")", value)
+        end
+    end
+end
+
+function Sandbox.check_captures(_, what, fn)
+    if type(fn) ~= "function" or debug.getinfo(fn, "S").what ~= "Lua" then return end
+    local name = captured_data(fn, {})
+    if name then
+        error(what .. " can't use the local variable $" .. Text.from_lua_id(name) .. " from outside itself, "
+            .. "since it would have another value after the game restarts. Keep it in a variable of the game, "
+            .. "like $game, instead.", 0)
+    end
 end
 
 -- Check that running the rules again would define the same things (see Sandbox:enact),
