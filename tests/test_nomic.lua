@@ -1356,6 +1356,26 @@ propose:
     expect(#restarting:rules() == rules + 1 and inspect(restarting, "print (wave)") == "hello",
         "a rule that defines the same things either way is enacted")
     expect(before < rules, "the rules grew")
+    -- What each check found is recorded with its entry, and replays use that instead of
+    -- checking again (here, a record that's been changed shows that it's used)
+    local entry
+    for _, e in ipairs(restarting.history) do
+        if e.checked then entry = e end
+    end
+    expect(entry and entry.checked[1] == false, "what a check found is recorded with its entry")
+    local changed = {}
+    for i, e in ipairs(restarting.history) do changed[i] = e end
+    for i, e in ipairs(changed) do
+        if e == entry then
+            local copy = {}
+            for k, v in pairs(e) do copy[k] = v end
+            copy.checked = {"a recorded problem"}
+            changed[i] = copy
+        end
+    end
+    expect(inspect(new_game(restarting.history), "print (wave)") == "hello"
+        and string.find(inspect(new_game(changed), "print (wave)"), "error", 1, true),
+        "replays use what was recorded")
 end)
 
 test("when panels are worked out", function()

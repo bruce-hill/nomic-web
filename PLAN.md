@@ -472,10 +472,9 @@ a forked copy. It is not done while a copy is being made, which would repeat it
 forever.
 
 It costs about as much as starting the game from a checkpoint. In a game with 53 rules,
-an approval that enacts a rule takes about 30 ms. A full replay pays it for every
-enactment again, so replaying 344 entries with 40 enactments takes 2.9 s, where it took
-about 0.1 s before. That only happens when no checkpoint can be used. Recording each
-check's result with its entry, as tries are recorded, would let replays skip it.
+an approval that enacts a rule takes about 25 ms. What each check found is recorded with
+its entry, as tries are, so a replay uses the record and does not check again. Before
+that, replaying 344 entries with 40 enactments took 2.9 s, and with it, 0.11 s.
 
 ### 14. Rolling back
 

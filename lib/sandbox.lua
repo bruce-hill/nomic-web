@@ -215,6 +215,9 @@ end
 --   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code, n), returns the problem with some code, or nil, for the run's nth try
 --        (which is recorded with the entry, for replays)
+--   checked: fn(n), optional, returns what the run's nth check that a rule works the same
+--            after a restart found (see Sandbox:enact), as it was recorded with the entry:
+--            the problem, or false, or nil if it wasn't recorded (then it's checked)
 local function ignore() end
 
 -- The whole of an error, for the server's log, which (unlike what people see) keeps the
@@ -234,9 +237,9 @@ local VIEWING = inert("A panel can't try enacting anything.")
 
 -- Running something from the game's history again gives the same results as the first time
 local function replaying(entry)
-    return {print=ignore, message=ignore, send=ignore, try=function(_, n)
-        return entry.recorded[n] or nil
-    end}
+    return {print=ignore, message=ignore, send=ignore,
+        try=function(_, n) return entry.recorded[n] or nil end,
+        checked=function(n) return entry.checked and entry.checked[n] end}
 end
 
 local Sandbox = {}
@@ -732,19 +735,21 @@ function Sandbox:atomically(fn, ...)
         local worked, problem = pcall(fn, ...)
         if not worked then
             -- (what's made here survives the rollback)
-            error({UNDONE, problem, Limits.remaining_instructions(), self.tries,
-                {table.unpack(self.tried, 1, self.tries)}}, 0)
+            error({UNDONE, problem, Limits.remaining_instructions(),
+                self.tries, {table.unpack(self.tried, 1, self.tries)},
+                self.checks, {table.unpack(self.checked, 1, self.checks)}}, 0)
         end
     end, ...)
     if ok then return end
     if type(err) ~= "table" or err[1] ~= UNDONE then error(err, 0) end
-    local problem, remaining, tries, tried = err[2], err[3], err[4], err[5]
+    local problem, remaining, tries, tried, checks, checked = err[2], err[3], err[4], err[5], err[6], err[7]
     local limits = self.nomsu.limits
     if limits and limits.instructions and remaining ~= math.huge then
         limits.instructions = limits.instructions - (Limits.remaining_instructions() - remaining)
     end
-    self.tries = tries
+    self.tries, self.checks = tries, checks
     for i = 1, tries do self.tried[i] = tried[i] end
+    for i = 1, checks do self.checked[i] = checked[i] end
     error(problem, 0)
 end
 
@@ -770,7 +775,7 @@ function Sandbox:enact(code)
         self.code[number] = code
         -- (not while the rules run again, in a copy, which this would do again forever)
         if not self.setting_up then
-            local restart = Limits.run_unlimited(require("checkpoint").restart_problem, self, self.now)
+            local restart = self:check_restart()
             if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
         end
     end)
@@ -791,6 +796,23 @@ function Sandbox:may_define(what)
     if self.enacting == 0 then error(what .. DEFINE_ADVICE, 0) end
 end
 
+-- Check that running the rules again would define the same things (see Sandbox:enact),
+-- and return the problem, or nil. What each check in a run found is kept in self.checked,
+-- and recorded with its entry, so that a replay doesn't have to check again (which costs
+-- as much as starting the game), but finds the same.
+function Sandbox:check_restart()
+    self.checks = self.checks + 1
+    local recorded = self.effects.checked and self.effects.checked(self.checks)
+    local problem
+    if recorded ~= nil then
+        problem = recorded or nil
+    else
+        problem = Limits.run_unlimited(require("checkpoint").restart_problem, self, self.now)
+    end
+    self.checked[self.checks] = problem or false
+    return problem
+end
+
 -- What a run's tries found is kept in self.tried, and recorded with its entry for
 -- replays (see Sandbox:handle and replaying)
 function Sandbox:try_enacting(code)
@@ -806,7 +828,7 @@ end
 -- refuses people, since they have a metatable, so it's copied here instead.
 -- HACK: this relies on Nomsu's Runtime:run only copying what code returns when it's sealed.
 function Sandbox:run(code, effects)
-    self.effects, self.tries, self.tried = effects, 0, {}
+    self.effects, self.tries, self.tried, self.checks, self.checked = effects, 0, {}, 0, {}
     -- Each run gets its own copy of the limits, which Sandbox:atomically can lower
     if self.limits then
         local limits = {}
@@ -907,7 +929,8 @@ end
 -- sandbox that's made of Lua values too, like the messages they collected. For what has
 -- to get out of a failed entry (like what the code printed), effects.failed() is called
 -- before it's undone, and what that returns (which has to be new, or it's undone as
--- well) is returned third. What the tries found, if it worked, is self.handled_tries.
+-- well) is returned third. What the tries found, if it worked, is self.handled_tries, and
+-- what the checks that rules work the same after a restart found is self.handled_checks.
 local FAILED = {}
 function Sandbox:handle(entry, effects, number)
     if entry.profile then
@@ -931,7 +954,7 @@ function Sandbox:handle(entry, effects, number)
             if not savable then ran, answer = false, "The game's data can't be saved after this: " .. problem end
         end
         if not ran then error({FAILED, answer, effects and effects.failed and effects.failed()}, 0) end
-        self.handled_tries = self.tried
+        self.handled_tries, self.handled_checks = self.tried, self.checked
         return answer
     end)
     local salvaged

@@ -355,6 +355,7 @@ function Game:answer(person, request)
             if handled then
                 entry.said = said
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
+                if #self.sandbox.handled_checks > 0 then entry.checked = self.sandbox.handled_checks end
                 return true, answer, printed:flush(), uncompiled
             end
             -- A request that the rules failed to handle did nothing, and replays skip it.
