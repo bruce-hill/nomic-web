@@ -1116,7 +1116,7 @@ propose:
     local replayed = new_game(failing.history)
     expect(#replayed:rules() == rules and inspect(replayed, "print (times ($p was approved))") == "1",
         "replaying a failed enactment gives the same game")
-    -- Only a few enactments can fail while one request is handled
+    -- Enactments can fail again and again, and what they did is undone each time
     local many = game_with({"alice", "bob"})
     enact(many, "alice", [[
     when $person says (break things):
@@ -1124,21 +1124,44 @@ propose:
         repeat 5 times:
             try:
                 enact "$game.half = (yes)\nfail \"no\""
-            ..if it fails with $why:
-                $game.broken += 1
-                $game.why = $why]])
+            ..if it fails:
+                $game.broken += 1]])
     many:submit("bob", "break things", reply)
-    expect(inspect(many, "print $game.broken") == "5" and inspect(many, "print $game.half") == "nil"
-        and string.find(inspect(many, "print $game.why"), "too many enactments that failed", 1, true),
-        "only a few enactments can fail while one request is handled (" .. inspect(many, "print $game.why") .. ")")
-    -- Code that's being enacted can't try enacting anything
+    expect(inspect(many, "print $game.broken") == "5" and inspect(many, "print $game.half") == "nil",
+        "enactments can fail again and again, and each is undone")
+    -- The work that a failed enactment did still counts against the limits, though it's
+    -- undone, or code could do as much as it liked by failing
+    local burning = game_with({"alice", "bob"})
+    -- (Each of these enactments does over a third of the limit's work, and the code around
+    -- them almost none, so the third one goes over it.) Code can't catch the error that
+    -- stops it.
+    enact(burning, "alice", [[
+    when $person says (burn):
+        $game.burned = 0
+        repeat 3 times:
+            try:
+                enact "repeat 300000 times: do nothing\nfail \"no\""
+            ..if it fails:
+                $game.burned += 1]])
+    replies = {}
+    burning:submit("bob", "burn", reply)
+    expect(has(replies, "instructions limit") and inspect(burning, "print $game.burned") == "nil",
+        "the work of failed enactments counts against the limits")
+    -- What a failed enactment's tries found is still recorded, so a replay gives the tries
+    -- the same results. (Here, if the first try's result were lost, a replay would give
+    -- that try the second one's, and the enactment would work instead of failing.)
     local trying = game_with({"alice", "bob"})
-    announced, told = {}, {}
     enact(trying, "alice", [[
-    if ((times ($p voted $v)) > 0):
-        $game.tried = (try enacting "do nothing")]])
-    expect(has(told, "can't try enacting anything") and inspect(trying, "print $game.tried") == "nil",
-        "code that's being enacted can't try enacting anything")
+    when $person says (try twice):
+        try:
+            enact "$first = (try enacting \"fail \\\"first\\\"\")\nif $first: fail \"no\""
+        ..if it fails:
+            do nothing
+        $game.second = (try enacting "do nothing")]])
+    local before = #trying:rules()
+    trying:submit("bob", "try twice", reply)
+    expect(#trying:rules() == before and #new_game(trying.history):rules() == before,
+        "a failed enactment's tries are recorded for replays")
 end)
 
 test("requests that fail", function()

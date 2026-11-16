@@ -54,11 +54,13 @@ has changed, but the history doesn't say why.
 
 ## G2: A sandbox (`Sandbox`, lib/sandbox.lua)
 
-Fields that change: `effects`, `tries`, `failed_enactments` (how many enactments failed
-in this run, which is limited), `enacting` (set only while code is enacted, when
-`try_enacting` fails), `rules`, `nomsu.limits`, `RUNTIME_ENV.event` and `now` (set only
-while it handles an event), `panels`, `viewers`, `views`, and `viewing` (set only while a
-panel is worked out, when `enact` fails).
+Fields that change: `effects`, `tries` and `tried` (what this run's tries found, which
+`Sandbox:atomically` keeps when it undoes something), `rules`, `nomsu.limits` (each run's
+own copy of `limits`, which `Sandbox:atomically` lowers by the work that it undoes),
+`RUNTIME_ENV.event` and `now` (set only while it handles an event), `handled_tries`,
+`panels`, `viewers`, `views`, and `viewing` (set only while a panel is worked out, when
+`enact` fails). Enacting code, and each thing done after an event, does all it does or
+nothing (`Sandbox:atomically`).
 
 | Kind | Made by | Limits | Effects |
 |---|---|---|---|

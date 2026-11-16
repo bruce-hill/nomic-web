@@ -34,7 +34,7 @@ return function(sandbox, code, timeout, log)
         if pid == 0 then
             unistd.close(r)
             pcall(function()
-                sandbox.nomsu.limits = LIVE_LIMITS
+                sandbox.limits = LIVE_LIMITS
                 local result = {}
                 local calls = {}
                 local ok, err = analysis.with_calls_gathered(sandbox, calls, function()

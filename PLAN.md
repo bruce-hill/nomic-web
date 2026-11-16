@@ -249,23 +249,23 @@ Some things turned out differently from what this section first said.
   and whether a try's code compiled, get out through a function that the effects
   provide, `failed`, which is called before the rollback.
 - **Panels are not worked out again after a failed entry,** because nothing changed.
-- **Failed enactments are limited to two for each request.** A rollback undoes Nomsu's
-  count of instructions, which lives in a table that the kernel cannot reach. Without a
-  limit, code could do unlimited work by failing again and again. With it, one request
-  can do at most three times its budget. Carrying the count across the rollback needs
-  a small addition to Nomsu's limits module.
-- **Code that is being enacted cannot try enacting anything.** A try's result is
-  recorded with the entry for replays, and a failed enactment would undo that record.
+- **Undone work still counts against the limits.** A rollback also undoes Nomsu's count
+  of instructions, which lives in a table that the kernel cannot reach. So the kernel
+  reads how much budget remains just before the rollback and just after it, and lowers
+  the run's limit by the difference. Each run gets its own copy of the limits for this.
+- **What a failed transaction's tries found is kept.** A replay asks for the results of
+  tries in order, so the kernel carries them across the rollback.
 - **The check that the game's data can be serialized is not done here.** `store.lua`
   refuses shared tables and cycles until step 7, so the check belongs with that step.
-- **What is done after an event is not atomic.** A listener that fails partway keeps
-  what it did before failing, as before. Making each listener a transaction would be
-  consistent with the rest, but it has the same problem with the count of
-  instructions, and there is no natural limit on how many listeners can fail.
+- **What is done after an event is atomic too.** A listener that fails has done nothing.
+  The starting rule that enacts an approved proposal was split in two, so that clearing
+  the pending proposal is one listener and enacting it is another. Otherwise a failed
+  enactment would also have brought the proposal back.
 
 `transaction` does not catch errors, so the error that Nomsu raises when code passes a
-limit goes through it. The kernel's own `pcall` around an enactment does catch that
-error, and raises it again after the rollback.
+limit goes through it. The kernel's own `pcall` around an enactment or a listener does
+catch that error, and raises it again after the rollback. Nomsu's `try` does not catch
+it, so rule code cannot carry on past it.
 
 Writes to SQLite will join a transaction through a to-be-closed variable in its body,
 whose `__close` commits or rolls back a savepoint. If the commit fails, the error

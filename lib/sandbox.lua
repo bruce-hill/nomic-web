@@ -92,9 +92,9 @@ local LuaCode = require("code_obj").LuaCode
 local tree_to_nomsu = require("nomsu_decompiler").tree_to_nomsu
 local store = require("store")
 local analysis = require("rule_analysis")
+local Limits = require("nomsu_limits")
 
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
-local MAX_FAILED = 2          -- enactments that can fail in one run (see Sandbox:enact)
 local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
 local MAX_COPY = 1e6          -- values in one copy of what leaves a sandbox
 local MAX_FIELD = 1024        -- bytes of a person's ID, or one field of their profile
@@ -212,7 +212,8 @@ end
 --            posts to people, by ID: from is who said it, for chat, or nil if it's from
 --            the game, and private is whether that chat is just for some people
 --   send: fn(request), called with the requests that the code sends, returns the answer
---   try: fn(code), returns the problem with some code, or nil
+--   try: fn(code, n), returns the problem with some code, or nil, for the run's nth try
+--        (which is recorded with the entry, for replays)
 local function ignore() end
 
 -- The whole of an error, for the server's log, which (unlike what people see) keeps the
@@ -232,10 +233,8 @@ local VIEWING = inert("A panel can't try enacting anything.")
 
 -- Running something from the game's history again gives the same results as the first time
 local function replaying(entry)
-    local tries = 0
-    return {print=ignore, message=ignore, send=ignore, try=function()
-        tries = tries + 1
-        return entry.recorded[tries] or nil
+    return {print=ignore, message=ignore, send=ignore, try=function(_, n)
+        return entry.recorded[n] or nil
     end}
 end
 
@@ -494,8 +493,9 @@ function Sandbox.new()
                 local occurrences = self.occurrences[stub]
                 occurrences[#occurrences + 1] = table.pack(...)
                 occurrences[#occurrences].sequence = self.event_count
+                -- Each listener does all that it does or, if it fails, nothing
                 for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
-                    local ok, err = pcall(listener.fn, ...)
+                    local ok, err = pcall(self.atomically, self, listener.fn, ...)
                     if not ok then
                         if type(err) == "table" and err.limit then error(err, 0) end
                         self:listener_failed(stub, listener, err)
@@ -570,6 +570,7 @@ function Sandbox.new()
         modules={kernel=kernel},
         limits=REPLAYED_LIMITS,
     }
+    self.limits = REPLAYED_LIMITS
     -- Random numbers that rules use have to come out the same in every replay (I1)
     assert(self.nomsu:run("seed random with 1"))
     assert(self.nomsu:run("use \"kernel\""))
@@ -596,6 +597,7 @@ function Sandbox.for_player(game)
         modules={kernel=player_kernel},
         limits=LIVE_LIMITS,
     }
+    self.limits = LIVE_LIMITS
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
     -- Players can only use actions, not define them
@@ -663,40 +665,60 @@ function Sandbox:is_code(text)
     return is_code(tree)
 end
 
--- Enact some code: run it, which makes it one of the rules. It runs in a transaction
--- (see vendor/lua/CHANGES-FROM-LUA.md), so code that fails partway (or while compiling)
--- has done nothing, and isn't one of the rules: the rules show everything that's in
--- force (I8). What called this gets the error, and carries on if it catches it, so
--- whatever led to the enactment (like the vote that approved it) still happened.
---
--- Undoing a failed enactment also undoes Nomsu's count of the instructions it ran, so
--- only a few can fail in one run, or code could do unlimited work by failing.
+-- Call fn(...) in a transaction (see vendor/lua/CHANGES-FROM-LUA.md), so that if it fails,
+-- it has done nothing, and raise its error then. Two things that it did are kept anyway:
+--   - The work it did still counts against the run's limit on instructions. Nomsu counts
+--     them in a table that's undone with everything else, so the limit is lowered by as
+--     many as that gives back. (This is the run's own copy of the limits; see Sandbox:run.)
+--   - What its tries found is still recorded, since a replay asks for them in order.
+-- If it went over a limit, the error that stopped it goes on from here, and Nomsu's (try)
+-- doesn't catch that kind of error. If the limit was lowered below what's been done,
+-- Nomsu stops the code at its next check.
+local UNDONE = {}
+function Sandbox:atomically(fn, ...)
+    local ok, err = pcall(transaction, function(...)
+        local worked, problem = pcall(fn, ...)
+        if not worked then
+            -- (what's made here survives the rollback)
+            error({UNDONE, problem, Limits.remaining_instructions(), self.tries,
+                {table.unpack(self.tried, 1, self.tries)}}, 0)
+        end
+    end, ...)
+    if ok then return end
+    if type(err) ~= "table" or err[1] ~= UNDONE then error(err, 0) end
+    local problem, remaining, tries, tried = err[2], err[3], err[4], err[5]
+    local limits = self.nomsu.limits
+    if limits and limits.instructions and remaining ~= math.huge then
+        limits.instructions = limits.instructions - (Limits.remaining_instructions() - remaining)
+    end
+    self.tries = tries
+    for i = 1, tries do self.tried[i] = tried[i] end
+    error(problem, 0)
+end
+
+-- Enact some code: run it, which makes it one of the rules. If it fails (or doesn't
+-- compile), it has done nothing, and isn't one of the rules: the rules show everything
+-- that's in force (I8). What called this gets the error, and carries on if it catches
+-- it, so whatever led to the enactment (like the vote that approved it) still happened.
 function Sandbox:enact(code)
     if self.viewing then error("A panel can't enact anything.", 0) end
-    if self.failed_enactments >= MAX_FAILED then error("That's too many enactments that failed.", 0) end
-    local ok, err = pcall(transaction, function()
-        self.enacting = (self.enacting or 0) + 1
+    self:atomically(function()
         local number = #self.rules + 1
         self.rule_numbers[code] = number
         local ran, problem = self.nomsu:run(code)
         if not ran then error(problem, 0) end
         self.rules[number] = "### Rule " .. number .. ": enacted during the game\n" .. code
-        self.enacting = self.enacting - 1
     end)
-    if not ok then
-        self.failed_enactments = self.failed_enactments + 1
-        error(err, 0)
-    end
 end
 
--- What a try finds is recorded with the entry, for replaying it (see replaying). Code
--- that's being enacted can't try anything: if the enactment failed, undoing it would undo
--- that record too, and a replay would give the tries after it the wrong results.
+-- What a run's tries found is kept in self.tried, and recorded with its entry for
+-- replays (see Sandbox:handle and replaying)
 function Sandbox:try_enacting(code)
-    if (self.enacting or 0) > 0 then error("Code that's being enacted can't try enacting anything.", 0) end
     self.tries = self.tries + 1
     if self.tries > MAX_TRIES then error("That's too many tries at enacting.", 0) end
-    return self.effects.try(code)
+    local problem = self.effects.try(code, self.tries)
+    self.tried[self.tries] = problem or false
+    return problem
 end
 
 -- Run some code, and return whether it worked, and what it returned (see Sandbox:plain)
@@ -704,7 +726,13 @@ end
 -- refuses people, since they have a metatable, so it's copied here instead.
 -- HACK: this relies on Nomsu's Runtime:run only copying what code returns when it's sealed.
 function Sandbox:run(code, effects)
-    self.effects, self.tries, self.failed_enactments = effects, 0, 0
+    self.effects, self.tries, self.tried = effects, 0, {}
+    -- Each run gets its own copy of the limits, which Sandbox:atomically can lower
+    if self.limits then
+        local limits = {}
+        for k, v in pairs(self.limits) do limits[k] = v end
+        self.nomsu.limits = limits
+    end
     local sealed = self.nomsu.sealed
     self.nomsu.sealed = false
     local ok, a, b = pcall(self.nomsu.run, self.nomsu, code)
@@ -776,7 +804,7 @@ end
 -- sandbox that's made of Lua values too, like the messages they collected. For what has
 -- to get out of a failed entry (like what the code printed), effects.failed() is called
 -- before it's undone, and what that returns (which has to be new, or it's undone as
--- well) is returned third.
+-- well) is returned third. What the tries found, if it worked, is self.handled_tries.
 local FAILED = {}
 function Sandbox:handle(entry, effects)
     if entry.profile then
@@ -796,6 +824,7 @@ function Sandbox:handle(entry, effects)
     local ok, result = pcall(transaction, function()
         local ran, answer = self:run("return (handle $event)", effects)
         if not ran then error({FAILED, answer, effects and effects.failed and effects.failed()}, 0) end
+        self.handled_tries = self.tried
         return answer
     end)
     local salvaged

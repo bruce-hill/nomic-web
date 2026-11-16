@@ -35,10 +35,14 @@ after ($person proposed $proposal) do "commentary":
 ($proposal was approved) is an event
 ($proposal was rejected) is an event
 
-### An approved proposal becomes one of the rules, unless enacting it fails:
+### An approved proposal becomes one of the rules, unless enacting it fails. Either way, it
+### isn't pending any more. (What's done after an event does all it does, or nothing, so
+### that's done on its own.)
 ($proposal was enacted) is an event
-after ($proposal was approved) do "enact":
+after ($proposal was approved) do "close":
     $game.proposal = (nil)
+
+after ($proposal was approved) do "enact":
     enact $proposal.code
     $proposal was enacted
 

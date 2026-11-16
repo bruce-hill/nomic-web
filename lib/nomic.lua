@@ -238,13 +238,13 @@ function Game:answer(person, request)
             try=function(code)
                 local problem, problem_uncompiled = self:trial(code)
                 uncompiled = uncompiled or problem_uncompiled
-                table.insert(recorded, problem or false)
                 return problem
             end,
         })
         local output
         if run_ok then
             entry.said = said
+            for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
             output = printed:flush()
         else
             -- A request that the rules failed to handle did nothing, and replays skip it.
