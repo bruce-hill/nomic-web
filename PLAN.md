@@ -205,8 +205,8 @@ The printer follows three rules that keep it cheap.
 - **A table's own `__tostring` still wins.** The printer is only the default for
   tables that do not define one.
 
-A separate function will print with a limit that the caller chooses, for the cases
-that need the full text. Once step 16 is done, the printed text will be the same on
+`tostring(v, limit)` prints with a limit that the caller chooses, for the cases that
+need the full text. Once step 16 is done, the printed text will be the same on
 every run.
 
 ### 3. Building on the fork
