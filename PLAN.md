@@ -1,0 +1,463 @@
+# Plan: a Lua fork, checkpoints, and time
+
+This plan changes how failures are undone, how the game is saved, and how rules reason
+about time. Rollbacks come from a fork of Lua that keeps an undo log. Saving comes from
+checkpoints and a short journal, which are stored in a SQLite database.
+
+## Goals
+
+1. The server should start quickly, even for a long-running game. Replaying the whole
+   history at startup is not acceptable.
+2. Rules should be able to schedule recurring work as often as once per second.
+3. A proposal that fails partway through being enacted should have no effect.
+4. An admin should be able to roll the whole game back to an earlier state when a rule
+   breaks it. This can be slow, because it is rare.
+5. A game may have dozens of players and thousands of game actions.
+6. Questions about past events should be fast to answer, such as "when did Alice last
+   vote yes?" or "which proposals were rejected?"
+7. Common changes to game state should stay simple to write, such as
+   `$game.president = $bob` or `$game.swords.$alice = {.damage = 15}`.
+
+## The design in brief
+
+The game stays in memory as ordinary Lua tables, and rules keep changing it with
+ordinary assignments.
+
+**Rollbacks** come from the Lua fork. While a transaction is open, the VM records the
+old value of everything that is written. Rolling back replays that record backwards.
+Every entry runs in a transaction, and so does every enactment inside an entry. The
+cost of a transaction follows the number of writes, not the size of the game.
+
+**Saving** uses one SQLite database with three tables. The journal table holds every
+entry. The events table holds every event that has happened, each as a frozen record.
+The checkpoints table holds saved copies of the game. A checkpoint holds every rule's
+source, the game's data, the schedule, and the random generator's state. At startup,
+the server loads the newest checkpoint and replays only the journal entries after it.
+It restores a checkpoint by building a new sandbox, running each rule's source again to
+bring back its functions, and then loading the saved data over whatever that produced.
+
+SQLite is only a storage layer. Every value in it is text that Lua serialized, and
+SQLite never looks inside one. The rules' queries run in memory, in Lua.
+
+The fork solves rollback, and it does not solve saving. Functions still cannot be
+written to disk, which is why a checkpoint runs the rules' source again.
+
+## The Lua fork
+
+### What it adds
+
+The main addition is an **undo log**. While a transaction is open, every write to a
+table records the table, the key, and the old value before anything changes. Writes to
+captured variables and changes of metatable are recorded too. A nested transaction is a
+remembered position in the log. Committing discards the log, and rolling back replays
+it backwards to a position. Lua code reaches this through a small `txn` library that
+can begin, commit, roll back, and list what changed.
+
+Nothing has to list where the game's state lives, because every write in the Lua state
+is logged wherever it lands. That covers `$game`, rule variables, listeners, Nomsu's
+compile-time rules, and the random generator, whose state is held in captured
+variables. Tables that must survive a rollback, such as the server's debug log, can be
+marked as exempt.
+
+The fork also removes two sources of results that differ between runs. It gives
+`table.sort` a fixed pivot instead of one chosen from the clock. It leaves memory addresses out of the text of tables and functions, including
+the `%p` format. In their place, `tostring` prints a table's contents up to a size
+limit, and it is safe to call on a table that contains itself.
+
+A later step makes tables iterate in insertion order. That change is larger, and it is
+described in step 16.
+
+### How the fork is developed
+
+The fork is its own repository, `lua-for-nomic`, cloned from the official mirror at
+`github.com/lua/lua`. Its changes will be a small stack of commits on the branch
+`nomic-5.5.1`, which starts at the `v5.5.1` release tag. When a new Lua
+release comes out, a new branch will be made by rebasing onto the new tag, and the old
+branch will be kept. The difference between a tag and its branch then always shows
+exactly what the fork changes.
+
+Nearly all the new code will live in new files, such as `ltxn.c` and `ltxn.h`. The
+changes to Lua's own files will be one-line hooks at each place a write happens, so
+rebases rarely conflict. The feature will sit behind a compile-time flag, and a build
+with the flag off will be stock Lua, which gives a baseline for benchmarks.
+
+Two test suites will run in CI. Lua's own tests must pass with the flag on and off. A
+heap-comparison test will run random programs in a transaction, roll back, and check
+that the whole heap matches how it started.
+
+nomic-web will include the fork as a git submodule at `vendor/lua`, and its `Makefile`
+will build it. The C API does not change, so the existing rocks should work when they
+are built against the fork's headers. Lua's version number will stay the same. The
+kernel will check for the `txn` library and fail clearly on a stock Lua.
+
+## Measurements
+
+These were measured on the development machine with the current game, which has 13
+rules, 42 history entries, 4 viewers, and 4 panels.
+
+| What | Time |
+|---|---|
+| Building a sandbox with the 13 starting rules | 60 ms |
+| Replaying one history entry | a little under 1 ms |
+| Working out every viewer's panels in place | 1.35 ms |
+| Forking a child process that does nothing | 0.40 ms |
+| Forking, working out the panels in the child, and sending them back | 5.36 ms |
+
+A test also showed that Nomsu compiles a rule's top-level variable to a global in the
+rules' shared environment, not to a local that actions capture. The test used one rule
+with one variable, so step 12 should confirm it more widely.
+
+## What rule authors need to know
+
+A rule's top-level variables and `$game` are saved, as long as they hold data. Data
+means text, numbers, booleans, people, and tables of those. If an entry stores an
+action inside that data, the entry fails with a clear message, and its transaction
+undoes it.
+
+Rules define actions, listeners, panels, and timer bodies when they are enacted. Code
+that handles a request cannot define new ones. It can schedule a timer body that a rule
+has already defined, and it can change data that a listener checks.
+
+Past events are frozen. A query returns each proposal as it was when the event
+happened, and later changes to the proposal do not alter that record. Anything that
+needs to be recognized over time, such as a proposal, should carry a number.
+
+Panels cannot change the game. Whatever a panel changes is undone as soon as it has
+been worked out.
+
+## Summary
+
+Line counts are rough guesses at code added or changed, not counting comments or
+documentation. Steps 1, 2, and 16 are C in the fork, and the rest are in this project.
+
+| # | Change | Main files | Code | Tests | Depends on |
+|---|---|---|---|---|---|
+| 1 | A prototype of the fork adds the undo log and the `txn` library, with a heap-comparison test and a benchmark. | fork: `ltxn.c`, hooks in the VM, API, and collector | 400–600 | 200 | Nothing |
+| 2 | The fork uses a fixed sort pivot, leaves addresses out of text, and makes `tostring` print a table's contents up to a size limit. | fork: `lauxlib.c`, `ltablib.c`, `lstrlib.c`, `lobject.c` | 100 | 80 | Nothing |
+| 3 | nomic-web builds the fork from a submodule and refuses to run without the `txn` library. | `Makefile`, `sandbox.sh`, `server.lua` | 40 | 10 | 1 |
+| 4 | `Game.new` takes a clock that is finer than one second, entry times never go backwards, and the rules can read the entry's time as `(now)`. | `nomic.lua`, `sandbox.lua`, `kernel.nom` | 50 | 50 | Nothing |
+| 5 | Every entry and every enactment runs in a transaction. | `sandbox.lua`, `nomic.lua` | 100 | 120 | 3 |
+| 6 | Code that handles a request cannot define actions, listeners, panels, or timer bodies. | `sandbox.lua` | 30 | 40 | 5 |
+| 7 | A second serializer handles shared tables, cycles, and people, for saving game state. | `store.lua` | 120 | 100 | Nothing |
+| 8 | The history moves from a file into a SQLite database, and an entry that cannot be saved is rolled back. | new `lib/storage.lua`, `nomic.lua`, `server.lua`, `README.md`; removes `history.lua` | 150 | 120 | 5 |
+| 9 | Events are stored as frozen records with their times, indexed in memory, and saved in the database with their entry. | `sandbox.lua`, `kernel.nom`, `storage.lua`, new `lib/events.lua` | 180 | 130 | 4, 5, 7, 8 |
+| 10 | A rule stops a player from proposing again within ten minutes of their last proposal. | `rules/05-proposals.nom` | 10 | 30 | 9 |
+| 11 | Panels are worked out inside a transaction that is always rolled back, only for online players, and only when the game has changed. | `sandbox.lua`, `nomic.lua`, `server.lua` | 90 | 70 | 5 |
+| 12 | The server writes checkpoints, starts from the newest one, replays only the journal entries after it, and can test a checkpoint against the live game. | `nomic.lua`, `sandbox.lua`, `storage.lua`, `server.lua`, new `lib/checkpoint.lua` | 350 | 220 | 5, 6, 7, 8, 9, 11 |
+| 13 | When a rule is enacted, a forked copy checks that restoring a checkpoint brings back the same definitions. | `sandbox.lua`, `trial.lua` | 80 | 60 | 12 |
+| 14 | A revert loads the nearest earlier checkpoint and replays the journal up to the chosen entry, without deleting anything. | `nomic.lua`, `storage.lua`, `server.lua` | 130 | 120 | 12 |
+| 15 | Rules can define timer bodies, and any code can schedule them as often as once per second. | `kernel.nom`, `sandbox.lua`, `nomic.lua`, `server.lua` | 220 | 160 | 4, 5, 11, 12 |
+| 16 | Tables in the fork iterate in insertion order, and `ordered_pairs` is retired. | fork: `ltable.c`, `lobject.h`, `ltxn.c`; `sandbox.lua` | 150–250 | 200 | 1, 12 |
+
+Step 1 comes first because steps 5, 6, 11, and 13 rest on it. If the prototype fails,
+the fallback is for the kernel to copy the contents of every table that holds game
+state before each entry and put them back on failure. That fallback costs more for
+each entry, and it needs a hand-kept list of where state lives.
+
+## Details
+
+### 1. A prototype of the fork
+
+The prototype adds the undo log, the `txn` library, and the exempt mark for tables. Its
+purpose is to answer two questions before anything else is built. The first is whether
+every write path can be hooked. The heap-comparison test answers that mechanically.
+The second is what the log costs. A benchmark will compare stock Lua, the fork with no
+transaction open, and the fork with one open.
+
+The garbage collector is the hardest part. The collector must treat the log's contents
+as live, and the writes made during a rollback must respect the collector's barriers.
+Entries in weak tables cannot be rolled back exactly.
+
+### 2. Cheap determinism in the fork
+
+The fork will define the sort pivot as a constant, so that elements a comparison
+treats as equal end up in the same order on every run. It will print functions as
+their type name without an address.
+
+The hash seed stays random, as in stock Lua. Hash values reach a program only through
+the order in which `pairs` visits keys. Rule code already iterates through
+`ordered_pairs`, and after step 16 the order follows insertion and not the hash. A
+constant seed would also let a player prepare strings that all collide in Lua's string
+table and slow the server down.
+
+Without addresses, a table's text would say nothing about which table it is, so
+`tostring` will print a table's contents instead. The idea comes from Tomo, whose
+values print in full and show a short marker such as `@~1` in place of a value that
+contains itself. Nomsu's lists and dicts already print their contents, so rule code
+will see little change.
+
+The printer follows three rules that keep it cheap.
+
+- **It stops at a size limit.** `tostring` will stop after a few hundred bytes and end
+  the text with an ellipsis. Error messages and debugging code call `tostring` on
+  whatever they hold, and that can be the whole of `$game`. The limit also matters
+  for safety, because the sandbox limits untrusted code by counting instructions, and
+  that count does not advance inside a C function.
+- **It prints each table once.** A marker replaces any table that has already been
+  printed, not only a table that contains itself. Otherwise a table that is referred
+  to from two places would print twice, and a structure built by doubling would
+  produce text that grows exponentially.
+- **A table's own `__tostring` still wins.** The printer is only the default for
+  tables that do not define one.
+
+A separate function will print with a limit that the caller chooses, for the cases
+that need the full text. Once step 16 is done, the printed text will be the same on
+every run.
+
+### 3. Building on the fork
+
+The `Makefile` already has `LUA ?= lua`. It will build `vendor/lua` and point `LUA` at
+the result, and the rocks will be built against the fork's headers. The sandbox script
+will make the fork's binary available inside the sandbox. The server will stop at
+startup with a clear message if the `txn` library is missing.
+
+### 4. Time from the history
+
+Every entry already records `time=os.time()`, which is in whole seconds. That is too
+coarse for timers that run every second, so the default clock will give fractions of a
+second. `Game.new` will accept a `clock` option, so tests can control time. When `Game`
+creates an entry, it will set the entry's time to the larger of the clock's time and
+the previous entry's time, because the system clock can jump backwards.
+`Sandbox:handle` will store the entry's time while it handles the entry, and
+`kernel.nom` will define `(now)` to return it. The rules never read the clock, so
+replaying the journal gives the same times.
+
+### 5. Transactions
+
+`Sandbox:handle` will begin a transaction before the rules run. It will commit if they
+succeed and roll back if they fail. `Sandbox:enact` will do the same in a nested
+transaction, so a failed enactment is undone while the rest of its entry stands. The
+vote that approved a broken proposal will still count, and the game will announce that
+the proposal could not be enacted.
+
+Before an entry commits, the kernel will read the list of what changed and check that
+every value written into the game's data can be serialized. The entry will fail if one
+cannot. Messages are already collected and sent after the entry is recorded, and that
+stays the same.
+
+This step changes invariant I8 in `STATE_MACHINES.md`. Code that fails while being
+enacted will no longer be one of the rules. It also simplifies G1, because a failed
+entry leaves the sandbox unchanged.
+
+### 6. Definitions only during enactment
+
+A checkpoint brings functions back by running the rules' source again. A listener that
+was defined while handling a request could not be brought back that way. When an entry
+commits, the kernel will look through the list of what changed for definitions that
+were added or replaced outside an enactment. If it finds one, the entry will fail with
+a message that suggests keeping the information in a table instead.
+
+### 7. A serializer for game state
+
+`store.lua` rejects shared tables and cycles, which is right for requests and journal
+entries. Game state needs more, because rules will naturally store one table in two
+places. A second pair of functions will give each table a number and write later uses
+of it as references, so sharing and cycles survive a round trip. People will be written
+as their IDs and read back as the same person objects. Keys will be written in the
+order the game iterates them, so the same state always gives the same text.
+
+### 8. Storage in SQLite
+
+A new `lib/storage.lua` will keep the game in one database file in `state/`. This step
+creates the journal table, which has one row for each entry. A row holds the entry's
+sequence number, its time, and the entry as text from `store.lua`. The database will
+use write-ahead-log mode, where a commit does not force a sync to disk each time. A
+power failure could lose the last few entries, but it cannot leave the file
+inconsistent.
+
+The storage layer will use the `lsqlite3` rock, which runs on Lua 5.5, and the README
+will list it with the other rocks. It needs very little from SQLite. It opens a file,
+runs statements, and binds and reads integers and text.
+
+The server will write an entry's row before it commits the entry's Lua transaction. If
+the write fails, for example because the disk is full, the transaction rolls back and
+the entry never happened. Today the game carries on and saves the whole history again
+later. That makes `history.lua` and its handling of partial writes unnecessary, and
+machine H1 and invariant I2 in `STATE_MACHINES.md` will be rewritten.
+
+A game saved in the current format will be imported into the journal table the first
+time the server starts. Until step 12, the server will still replay the whole journal
+at startup.
+
+### 9. The event log
+
+When an event fires, the kernel will store a frozen copy of its arguments with its
+sequence number and the current time. Listeners will still receive the live arguments.
+The record is visible to the rules at once, so a rule can ask about an event that fired
+earlier in the same entry. If the entry rolls back, the undo log removes the record
+from memory along with everything else.
+
+When an entry commits, its events are written to the events table in the same database
+transaction as its journal row. The two can therefore never disagree after a crash.
+Each row holds the event's sequence number, its entry's number, its time, its name, and
+its arguments as text.
+
+The log will be loaded into memory at startup and indexed by event and by the people
+among its arguments, so a question like "when did Alice last vote?" is a lookup. The
+existing `(times ...)` and `(for each time ...)` forms will read from the log, and new
+forms will ask when an event last happened. Records handed to rules will be read-only.
+
+### 10. Limiting how often players propose
+
+With the event log in place, this is an ordinary rule. `check that $person can propose`
+will call a small action that fails if the player's last proposal happened less than
+ten minutes before `(now)`. Keeping the check in its own action lets a later proposal
+change it easily.
+
+### 11. Panels that cannot change the game
+
+All panels will be worked out inside one transaction that is always rolled back, so
+nothing a panel does can last. A panel that only reads the game writes almost nothing
+to the undo log, so the transaction is cheap. The server will work out panels only for
+players who are online, and at most once or twice per second. It will skip the work
+when no entry has written anything since the last time, which the list of changes
+shows exactly. Journal replays will not work out panels at all. Invariant I7 will be
+rewritten to say that panels cannot change the game.
+
+### 12. Checkpoints
+
+A checkpoint will be a row in the checkpoints table. It will hold every rule's source
+in order, including the starting rules, so that editing `rules/*.nom` does not alter a
+running game. It will also hold the game's data, the schedule, the random generator's
+state, the number of the last entry and the last event it includes, and a version hash.
+The hash covers the kernel, the Nomsu version, and the commit of the Lua fork.
+
+The server will write a checkpoint when it shuts down, after every entry that enacts a
+rule, and after a set number of entries otherwise. Checkpoints written after enactments
+will be kept permanently, and the periodic ones can be thinned out over time.
+
+At startup, the server will load the newest checkpoint and the events up to the one it
+records, and then replay the journal entries after it. The replay fires the later
+events again in memory and does not write them a second time. A normal restart replays
+nothing, because the server wrote a checkpoint as it shut down. After a crash, the
+replay covers only the entries since the last checkpoint. The server will no longer
+keep the whole history in memory.
+
+A restored game must behave like the live game it was saved from, and the paths that
+prove it run rarely. So the server will have a self-check that the tests always use and
+that a flag turns on elsewhere. After writing a checkpoint, the self-check restores it
+in a forked copy and compares the copy with the live game. It compares the serialized
+data and a hash of each definition's compiled code.
+
+Invariant I1 will be restated. The sandbox will be in the state you get by restoring
+the newest checkpoint and replaying the journal entries after it.
+
+### 13. Checking that a rule survives a restart
+
+Running a rule's source again must define the same things that it defined when it was
+enacted. A rule that chooses a definition based on the game's state might not. When a
+rule is enacted, the kernel will run the comparison from step 12 in a forked copy. The
+comparison covers the names of the definitions and a hash of each one's compiled code.
+If they differ, the enactment will fail and its transaction will undo it.
+
+### 14. Rolling back
+
+A revert will load the newest checkpoint at or before the chosen entry and replay the
+journal up to that entry. It will then record the revert as an entry of its own, mark
+the later entries and events as no longer in effect, and write a new checkpoint. Those
+writes happen in one database transaction. Everyone is told about the revert, and
+people who came to the game since then stay known to it, as they do now.
+
+Nothing is deleted. Marked rows stay in the database, and a later revert to a point
+inside them puts them back in effect. A revert can therefore still be undone, as the
+README promises.
+
+### 15. Scheduling
+
+Defining a timer's body and scheduling it are separate. A rule defines a body under a
+name when it is enacted, like a listener. Any code, including code that handles a
+request, can schedule a named body to run once or repeatedly, and can cancel it. A
+schedule record holds the body's name, its due time, its interval, and data to pass as
+arguments. A rule can then close the voting ten minutes after a proposal is made. The
+schedule is part of the game's data, and the minimum interval is one second.
+
+`Game` will report the earliest due time, and `server.lua` will set a cqueues timer for
+it. When it fires, `Game` will add an alarm entry to the journal. While handling that
+entry, the sandbox will run every timer that is due, in order, with `(now)` returning
+each timer's own due time. Before handling any request, `Game` will first add an alarm
+entry for timers that are already due, which keeps the journal in time order. After the
+server has been down, a missed timer will run once and then be rescheduled from the
+current time.
+
+A timer that runs every second adds 86,400 small rows to the journal per day, which is
+a few megabytes. These rows are kept so that reverts can replay them. If they ever take
+too much space, the server can remove journal rows older than some age, along with the
+checkpoints before them. Reverts would then only reach back that far, which is an
+accepted limit. An event fired by a timer also adds a row to the events table and a
+record in memory, so the kernel should limit how many events timers can fire per
+minute.
+
+### 16. Ordered tables
+
+Lua's iteration order depends on a table's size and on the history of its keys, and
+keys that are tables are placed by memory address. The project works around this with
+`ordered_pairs`, which sorts the keys on every loop and cannot order keys that are
+tables.
+
+In the fork, each hash entry will link to the entries inserted before and after it,
+and `next` will follow those links. Lookups and the collector's code stay as they are,
+so a field read costs what it does in stock Lua. Each hash entry grows from 24 bytes
+to 32.
+
+The order follows these rules.
+
+- **The array part iterates first.** The keys `1` to `n` still live in Lua's array
+  part. The other keys follow in insertion order. An integer key can move between the
+  two parts when the table is resized, and that changes its place in the order, but the
+  order is still the same on every run.
+- **A removed entry stays linked until the next resize.** Lua allows a loop to remove
+  the key it is visiting, and the loop needs the removed entry to find the next one.
+  `next` skips removed entries.
+- **A key that is removed and added again goes to the end.** Without this rule, the
+  live table would put the key back in its old place whenever the removed entry was
+  still there. A table restored from a checkpoint taken while the key was absent would
+  put it at the end, and the two games would iterate differently. With the rule, the
+  order depends only on what a checkpoint records.
+- **A rollback puts a key back exactly where it was.** This is the one exception to
+  the rule above. A resize drops removed entries, so when a table is resized inside a
+  transaction, the undo log will keep the old storage alive and put it back on a
+  rollback.
+
+A checkpoint writes keys in iteration order, and restoring inserts them in that order,
+so a restored table iterates like the live one.
+
+Once this works, `ordered_pairs` can be removed, and invariant I9 will be kept by the
+VM.
+
+## Open questions
+
+The prototype in step 1 is written, and `vendor/lua/CHANGES-FROM-LUA.md`
+describes it. It passes Lua's test suite and its own tests, and with no transaction
+open it runs the game at the same speed as stock Lua. Replaying the game's history with
+one transaction for each entry took 46 ms where stock Lua took 43 ms. Each entry logged
+about 3,700 writes, mostly to tables that the entry itself had just created. Skipping
+those writes is the main improvement left, and it matters for memory more than for
+speed.
+
+The check in step 13 blocks the game while a child process rebuilds every rule. Judging
+by 60 ms for 13 rules, that could reach a second for hundreds of rules. The same
+extrapolation gives the startup time, and neither figure has been measured. If they
+prove too slow, compiled rules can be cached by a hash of their source.
+
+Lua moves integer keys between a table's array part and its hash part. Step 16 needs an
+order for integer keys that does not depend on that split.
+
+## Ideas that were set aside
+
+Requiring immutable values and banning captured variables would have made rules harder
+to write. Keeping the game's state in SQLite, or running the rules' queries there,
+would mean mapping Lua values onto rows and columns. Keeping live references in the
+event log would let a later change rewrite what a past event says. Saving the whole Lua
+state, as the Eris library does, would tie saved games to one build of Lua. Working out
+panels in a forked child costs about four times as much as working them out in place.
+Tomo's table layout, which keeps entries in an array in insertion order and stores only
+indexes in the hash buckets, would give the same ordering as linked entries with faster
+iteration. It would also rewrite most of `ltable.c` and add a step to every field read,
+so it is worth revisiting only if iteration speed or memory becomes a problem.
+
+Some improvements are still worth doing separately. Trials of proposals could run in a
+transaction and stop forking the server. Each player's sandbox could get its own Lua
+state with a memory budget. The kernel could check that a proposal leaves the actions
+it needs in place, and its host functions could be collected into one documented
+interface. If a game's event log ever grows too large for memory, the events table can
+gain indexed columns for the event's name and the people involved.

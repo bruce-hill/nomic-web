@@ -1,0 +1,4 @@
+[submodule "vendor/lua"]
+	path = vendor/lua
+	url = git@code.bruce-hill.com:lua-for-nomic.git
+	branch = nomic-5.5.1
