@@ -40,8 +40,8 @@
 --   (when $event last happened [when $condition])
 --                          When an event last happened, like (now), or nil.
 --   (schedule $action in $delay), (schedule $action every $interval)
---                          Do an action later, like (schedule (tick) every (1 second)),
---                          once, or again and again (at most once a second). Its
+--                          Do an action later, like (schedule (tick) every (5 minutes)),
+--                          once, or again and again (at most once a minute). Its
 --                          arguments are worked out now, and have to be data.
 --   (cancel scheduled $action)
 --                          Cancel the timers that do an action.
@@ -928,9 +928,9 @@ end
 -- arguments that were given when it was scheduled. Each one is
 -- {action=its stub, args, due (the time it's next done), interval (or nil, if it's done
 -- once), number (in the order they were scheduled)}. They're part of the game's data.
-local MIN_INTERVAL = 1000     -- milliseconds between the times a timer is done, at least
+local MIN_INTERVAL = 60000    -- milliseconds between the times a timer is done, at least
 local MAX_TIMER_RUNS = 1000   -- times timers can be done in one alarm entry
-local MISSED_AFTER = 60000    -- milliseconds after which a timer that's behind skips ahead
+local MISSED_AFTER = 600000   -- milliseconds after which a timer that's behind skips ahead
 
 -- Schedule an action to be done in `delay` milliseconds, and then every `interval`
 -- milliseconds if that's given
@@ -945,7 +945,7 @@ function Sandbox:schedule(stub, args, delay, interval)
         error("How long to wait before a timer goes off has to be a whole number of milliseconds, at least 0.", 0)
     end
     if interval ~= nil and (math.type(interval) ~= "integer" or interval < MIN_INTERVAL) then
-        error("A timer can go off at most once a second.", 0)
+        error("A timer can go off again at most once a minute.", 0)
     end
     self.timer_count = self.timer_count + 1
     self.timers[#self.timers + 1] = {action=stub, args=args, due=self.now + delay, interval=interval,
@@ -971,8 +971,8 @@ end
 -- Do every timer that's due by now, in order of when they're due (and then of when they
 -- were scheduled), as if each was done at its own time, which it reads as (now). A timer
 -- that goes off again is due its interval later, so one that's a little behind catches
--- up. One that's more than MISSED_AFTER behind (like after the server was down) is done
--- once, and then it's due its interval after now. Each one does all it does or, if it
+-- up. One that's more than MISSED_AFTER (ten minutes) behind, like after the server was
+-- down, is done once, and then it's due its interval after now. Each one does all it does or, if it
 -- fails, nothing, like what's done after an event, and the others are still done.
 function Sandbox:run_timers()
     local now = self.now

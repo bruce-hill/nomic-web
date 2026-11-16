@@ -8,7 +8,7 @@ checkpoints and a short journal, which are stored in a SQLite database.
 
 1. The server should start quickly, even for a long-running game. Replaying the whole
    history at startup is not acceptable.
-2. Rules should be able to schedule recurring work as often as once per second.
+2. Rules should be able to schedule recurring work as often as once per minute.
 3. A proposal that fails partway through being enacted should have no effect.
 4. An admin should be able to roll the whole game back to an earlier state when a rule
    breaks it. This can be slow, because it is rare.
@@ -150,7 +150,7 @@ documentation. Steps 1, 2, and 16 are C in the fork, and the rest are in this pr
 | 12 | The server writes checkpoints, starts from the newest one, replays only the journal entries after it, and can test a checkpoint against the live game. | `nomic.lua`, `sandbox.lua`, `storage.lua`, `server.lua`, new `lib/checkpoint.lua` | 350 | 220 | 5, 6, 7, 8, 9, 11 |
 | 13 | When a rule is enacted, a forked copy checks that restoring a checkpoint brings back the same definitions. | `sandbox.lua`, `trial.lua` | 80 | 60 | 12 |
 | 14 | A revert loads the nearest earlier checkpoint and replays the journal up to the chosen entry, without deleting anything. | `nomic.lua`, `storage.lua`, `server.lua` | 130 | 120 | 12 |
-| 15 | Rules can define timer bodies, and any code can schedule them as often as once per second. | `kernel.nom`, `sandbox.lua`, `nomic.lua`, `server.lua` | 220 | 160 | 4, 5, 11, 12 |
+| 15 | Rules can define timer bodies, and any code can schedule them as often as once per minute. | `kernel.nom`, `sandbox.lua`, `nomic.lua`, `server.lua` | 220 | 160 | 4, 5, 11, 12 |
 | 16 | Tables in the fork iterate in an order that depends only on their history, and `ordered_pairs` is retired. The fork's part is done. | fork: `ltable.c`, `lobject.h`, `ltransaction.c`; `sandbox.lua` | 150–250 | 200 | 1, 12 |
 
 Step 1 comes first because steps 5, 6, 11, and 13 rest on it. If the prototype fails,
@@ -511,13 +511,13 @@ invariant I11 covers them already. Any code can schedule an action:
 
 ```nomsu
 schedule (close the vote $proposal) in (10 minutes)
-schedule (tick) every (1 second)
+schedule (tick) every (5 minutes)
 cancel scheduled (tick)
 ```
 
 The arguments are worked out when the action is scheduled and kept as data, so they
-are checked like the game's data and saved in checkpoints. A timer is due at most once
-a second, and scheduling an action that is not defined is an error. `($n seconds)`,
+are checked like the game's data and saved in checkpoints. A recurring timer goes off at
+most once a minute, and scheduling an action that is not defined is an error. `($n seconds)`,
 `($n minutes)`, `($n hours)`, and `($n days)` give lengths of time in milliseconds.
 
 `Game:next_due` reports the earliest due time, and a coroutine in `server.lua` waits for
@@ -530,7 +530,7 @@ profile change, `Game` first lets the timers that are due go off, which keeps th
 journal in time order.
 
 A timer that is a little behind catches up, going off once for each time it was due.
-One that is more than a minute behind, such as after the server was down, goes off
+One that is more than ten minutes behind, such as after the server was down, goes off
 once and is then due its interval after the current time. At most 1,000 timers go off
 in one alarm entry.
 
@@ -538,9 +538,9 @@ Some of the plan is not done.
 
 - **There is no limit on how many events timers fire per minute.** The limit on
   timers per alarm entry bounds it loosely.
-- **Old journal rows are not pruned.** A timer that runs every second adds 86,400 rows
-  a day. Pruning would limit how far back reverts can reach, which is an accepted
-  limit, but nothing does it yet.
+- **Old journal rows are not pruned.** A timer that runs every minute adds 1,440 rows a
+  day. Pruning would limit how far back reverts can reach, which is an accepted limit,
+  but nothing does it yet.
 
 ### 16. Ordered tables
 
@@ -590,8 +590,8 @@ These are the parts that were left out, and the questions that are still open.
 
 - **The server keeps the whole history in memory.** Reverts and the recent messages read
   it. At a few thousand entries this is a few megabytes.
-- **Old journal rows are never pruned,** so a timer that runs every second grows the
-  database by about 86,400 rows a day.
+- **Old journal rows are never pruned,** so a timer that runs every minute grows the
+  database by about 1,440 rows a day.
 - **Nothing limits how many events timers fire per minute,** beyond 1,000 timers per
   alarm entry.
 - **Tables with default values can't be kept in the game's data,** because Nomsu's

@@ -111,7 +111,7 @@
 (schedule $call every $interval) compiles to:
     lua> ("
         if \$call.type ~= "Action" then
-            at_1_fail(\$call, "Compile error: This needs an action to do again and again, like (schedule (tick) every (1 second)).")
+            at_1_fail(\$call, "Compile error: This needs an action to do again and again, like (schedule (tick) every (5 minutes)).")
         end
         local interval = \(nomsu environment):compile(\$interval)
         local lua = LuaCode("SCHEDULE(", \$call:get_stub():as_lua(), ", {n = ", tostring(#\$call:get_args()))

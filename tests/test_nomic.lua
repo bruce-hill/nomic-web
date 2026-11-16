@@ -1391,7 +1391,7 @@ test("timers", function()
     -- Rules can schedule an action to be done later, once or again and again. The game
     -- does it when it's due, in an alarm entry of its own, and the action reads its own
     -- due time as (now).
-    local SECOND = 1000
+    local MINUTE = 60000
     local time = 1000000
     local timed = new_game(nil, function() return time end)
     for _, name in ipairs({"alice", "bob"}) do join(timed, name) end
@@ -1403,42 +1403,43 @@ test("timers", function()
     (ding $what) means: add "\$what at \(now)" to $game.dings
     (fail on time) means: fail "Late!"
     (stop ticking) means: cancel scheduled (tick)
-    schedule (tick) every (1 second)
+    schedule (tick) every (1 minute)
     when $person says (ding later):
-        schedule (ding "hello") in (5 seconds)
-        schedule (fail on time) in (2 seconds)
+        schedule (ding "hello") in (5 minutes)
+        schedule (fail on time) in (2 minutes)
     when $person says (stop):
         stop ticking
     when $person says (too often):
-        schedule (tick) every (10 milliseconds)
+        schedule (tick) every (59 seconds)
     when $person says (nothing):
-        schedule (an action that nothing defines) in (1 second)]])
+        schedule (an action that nothing defines) in (1 minute)]])
     local start = time
     local function data(what) return inspect(timed, "print ($game." .. what .. " joined with \" \")") end
-    expect(timed:next_due() == start + SECOND, "a timer is due its interval after it's scheduled")
-    time = time + 3500
+    expect(timed:next_due() == start + MINUTE, "a timer is due its interval after it's scheduled")
+    time = time + math.floor(3.5 * MINUTE)
     timed:run_due()
-    expect(data("ticks") == table.concat({start + SECOND, start + 2 * SECOND, start + 3 * SECOND}, " "),
+    expect(data("ticks") == table.concat({start + MINUTE, start + 2 * MINUTE, start + 3 * MINUTE}, " "),
         "each time a timer is due, it's done, reading its own time as (now) (" .. data("ticks") .. ")")
-    expect(timed.history[#timed.history].alarm and timed:next_due() == start + 4 * SECOND,
+    expect(timed.history[#timed.history].alarm and timed:next_due() == start + 4 * MINUTE,
         "timers are done in an alarm entry, and the next one is due an interval later")
     -- A request first lets the timers that are due go off, so the history is in order
-    time = start + 4500
+    time = start + math.floor(4.5 * MINUTE)
     timed:submit("bob", "ding later", reply)
-    expect(timed.history[#timed.history - 1].alarm and data("ticks"):match("%d+$") == tostring(start + 4 * SECOND),
+    expect(timed.history[#timed.history - 1].alarm and data("ticks"):match("%d+$") == tostring(start + 4 * MINUTE),
         "timers that are due go off before a request")
-    time = start + 9500
+    time = start + math.floor(9.5 * MINUTE)
     logged = {}
     timed:run_due()
-    expect(data("dings") == "hello at " .. (start + 9500), "a timer can be done once, with arguments")
+    expect(data("dings") == "hello at " .. math.floor(start + 9.5 * MINUTE),
+        "a timer can be done once, with arguments")
     expect(has(logged, "Doing (fail on time) on time failed") and has(logged, "Late!") and data("dings") ~= "",
         "a timer that fails is logged, and the others are still done")
     -- After the server has been down, a timer that missed many times is done once
     local ticks = #timed.history
-    time = start + 3600 * SECOND
+    time = start + 600 * MINUTE
     timed:run_due()
     local count = select(2, string.gsub(data("ticks"), "%d+", ""))
-    expect(count == 10 and timed:next_due() == time + SECOND, "a timer that's far behind is done once, and goes on"
+    expect(count == 10 and timed:next_due() == time + MINUTE, "a timer that's far behind is done once, and goes on"
         .. " from now (" .. count .. " ticks)")
     expect(#timed.history == ticks + 1, "it's one alarm entry")
     -- Replaying, and starting from a checkpoint, give the same timers
@@ -1447,10 +1448,10 @@ test("timers", function()
         "replaying gives the same timers")
     local restarted = new_game(timed.history, function() return time end, checkpoints[timed])
     expect(restarted.started_from and restarted:next_due() == timed:next_due(), "a checkpoint keeps the timers")
-    -- Timers can be cancelled, can't go off more than once a second, and need an action
+    -- Timers can be cancelled, can't go off again more than once a minute, and need an action
     replies = {}
     timed:submit("bob", "too often", reply)
-    expect(has(replies, "at most once a second"), "a timer can go off at most once a second")
+    expect(has(replies, "at most once a minute"), "a timer can go off again at most once a minute")
     replies = {}
     timed:submit("bob", "nothing", reply)
     expect(has(replies, "Only an action that's defined can be scheduled"), "a timer needs an action")
