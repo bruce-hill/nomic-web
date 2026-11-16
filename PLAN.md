@@ -376,10 +376,16 @@ Some of the plan is not done yet, and the parts that are not are deliberate.
 
 ### 10. Limiting how often players propose
 
-With the event log in place, this is an ordinary rule. `check that $person can propose`
-will call a small action that fails if the player's last proposal happened less than
-ten minutes before `(now)`. Keeping the check in its own action lets a later proposal
-change it easily.
+This step is done. `check that $person can propose` calls
+`check that $person has waited to propose`, which fails with how many minutes are left
+if the player's last proposal was less than `(minutes between proposals)` before
+`(now)`. The wait is ten minutes, and each part is its own small action, so a proposal
+can change the wait or the check easily. A proposal with a problem does not count,
+because it fails before the `($person proposed $proposal)` event. The how-to-play guide
+says so too.
+
+The tests now use a clock that moves on an hour for each entry, unless a test chooses
+the time, since most tests propose many times in a row.
 
 ### 11. Panels that cannot change the game
 
