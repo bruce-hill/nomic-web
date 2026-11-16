@@ -38,6 +38,14 @@ local MAX_FIELD = Sandbox.MAX_FIELD
 local short, describe, mention = Sandbox.short, Sandbox.describe, Sandbox.mention
 local function ignore() end
 
+-- The time, as a whole number of milliseconds since 1970. Entries of the history record
+-- when they happened with this, so that the rules can tell the time (see Game:now).
+local posix_time = require("posix.time")
+local function system_clock()
+    local t = posix_time.clock_gettime(posix_time.CLOCK_REALTIME)
+    return t.tv_sec * 1000 + t.tv_nsec // 1000000
+end
+
 -- Which entries of the history (as indices, in order) make the game as it is after entry
 -- `last`. A revert entry, {revert_to=N}, puts the game back as it was after entry N, except
 -- that people's profiles stay as they are, so it stands for the entries that make the
@@ -122,18 +130,21 @@ end
 --   tell: fn(recipient, message), called with each message that the game sends to a
 --         person, as {to, text, from, private, seq, time}: from and private are as the
 --         effects in sandbox.lua get them (private is true or nil), seq is its entry's
---         position in the history, and time
---         is when that happened (os.time(), or nil in older games). The announcements in
---         self.recent are the same, with a recipient as `to`, or nil if they're for everyone.
+--         position in the history, and time is when that happened (in milliseconds
+--         since 1970, see Game:now). The announcements in self.recent are the same,
+--         with a recipient as `to`, or nil if they're for everyone.
 --   record: fn(entry), called with each new entry, which must be saved to replay later
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
 --   log: fn(text), optional, called with the whole of each error, to help debug it, and
 --        with what the game's sandbox prints
+--   clock: fn(), optional, which returns the time as a whole number of milliseconds
+--          since 1970 (the system's clock, unless a test wants to choose the time)
 function Game.new(opts)
     local self = setmetatable({}, Game)
     self.history, self.recent = {}, {}
+    self.clock = opts.clock or system_clock
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
     -- What each person was last shown, serialized, to tell when it changes
@@ -141,6 +152,20 @@ function Game.new(opts)
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self:rebuild()
     return self
+end
+
+-- The time to record for a new entry of the history, in milliseconds since 1970. The
+-- rules read an entry's time as (now) while it's handled, and never read a clock, so
+-- replaying the history gives them the same times. The system's clock can go backwards
+-- (like when it's corrected), but the history's times never do: an entry is never earlier
+-- than the one before it.
+function Game:now()
+    local time = self.clock()
+    if math.type(time) ~= "integer" then error("The game's clock has to give a whole number of milliseconds.") end
+    local last = self.history[#self.history]
+    local previous = last and math.tointeger(last.time)
+    if previous and previous > time then return previous end
+    return time
 end
 
 -- Make the game's sandbox again, by replaying the history (see effective)
@@ -167,7 +192,7 @@ function Game:revert(person, to, reason)
         .. (reason and ": " .. reason or ".")
     local said = {}
     for _, viewer in ipairs(self.sandbox.viewers) do said[viewer] = {{text=text}} end
-    local entry = {person=person, revert_to=to, reason=reason, said=said, time=os.time()}
+    local entry = {person=person, revert_to=to, reason=reason, said=said, time=self:now()}
     local sent = self:note(entry)
     self.record(entry)
     self:rebuild()
@@ -188,7 +213,7 @@ function Game:answer(person, request)
     return Limits.run_unlimited(function()
         local printed, said, said_size = Buffer.new(), nil, 0
         local recorded, uncompiled = {}, false
-        local entry = {person=person, request=request, recorded=recorded, time=os.time()}
+        local entry = {person=person, request=request, recorded=recorded, time=self:now()}
         local rule_count = #self.sandbox.rules
         local run_ok, result = self.sandbox:handle(entry, {
             print=function(text) printed:write(text) end,
@@ -325,7 +350,7 @@ function Game:set_profile(person, profile)
     profile = copy
     local current = self.sandbox.people.profiles[person]
     if current and store.serialize(current) == store.serialize(profile) then return end
-    local entry = {person=person, profile=profile, time=os.time()}
+    local entry = {person=person, profile=profile, time=self:now()}
     self.sandbox:handle(entry)
     self:note(entry)
     self.record(entry)

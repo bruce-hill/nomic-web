@@ -11,9 +11,10 @@ local function rendered(text) return (string.gsub(text, "𓊆(.-)𓊇", "@%1")) 
 
 -- What the games in a test did, which each test starts without
 local announced, replies, saved, rule_updates, told, logged, inputs
-local function new_game(entries)
+local function new_game(entries, clock)
     return Game.new({
         entries=entries,
+        clock=clock,
         tell=function(recipient, message)
             -- Chat shows who said it, like "@dave: hello", and private chat is marked
             local text = (message.private and "(private) " or "")
@@ -726,6 +727,54 @@ propose:
     expect(live_events == "3" and replayed_events == live_events,
         "replaying requests that aren't tables gives the same state (live "
         .. live_events .. ", replayed " .. replayed_events .. ")")
+end)
+
+test("telling the time", function()
+    -- Entries record the time from the game's clock, in whole milliseconds
+    local time = 1000000
+    local timed = new_game(nil, function() return time end)
+    join(timed, "alice")
+    time = 1000250
+    join(timed, "bob")
+    expect(timed.history[1].time == 1000000 and timed.history[#timed.history].time == 1000250,
+        "entries record the clock's time")
+    -- The rules read the time of the entry that's being handled
+    timed:submit("alice", [[
+propose:
+    $game.stamps = {}
+    when $person says (stamp):
+        add (now) to $game.stamps
+        announce "It is \(now)."]], reply)
+    time = 1000500
+    timed:submit("bob", "approve", reply)
+    time = 2000000
+    timed:submit("alice", "stamp", reply)
+    expect(has(announced, "It is 2000000."), "a rule can tell the time with (now)")
+    -- The clock can go backwards, but the history's times don't
+    time = 1500000
+    timed:submit("bob", "stamp", reply)
+    expect(timed.history[#timed.history].time == 2000000 and #announced > 0
+        and announced[#announced] == "It is 2000000.", "an entry is never earlier than the one before it")
+    time = 2000001
+    timed:submit("bob", "stamp", reply)
+    local function stamps(g) return inspect(g, 'print ($game.stamps joined with " ")') end
+    expect(stamps(timed) == "2000000 2000000 2000001",
+        "the times that rules saw are the entries' times (" .. stamps(timed) .. ")")
+    -- Replaying gives the rules the same times, whatever the clock says by then
+    local replayed = new_game(timed.history, function() return 9999999 end)
+    expect(stamps(replayed) == stamps(timed), "replaying the history gives the rules the same times")
+    -- The time is only known while something is handled
+    expect(string.find(inspect(timed, "print (now)"), "only known while the game handles something", 1, true),
+        "(now) fails when nothing is being handled")
+    -- The system's clock, which games use unless they're given another, is in milliseconds
+    local real = new_game()
+    join(real, "alice")
+    local recorded = real.history[1].time
+    expect(math.type(recorded) == "integer" and math.abs(recorded - os.time() * 1000) < 5000,
+        "the system's clock gives whole milliseconds (" .. tostring(recorded) .. ")")
+    -- A clock has to give whole numbers
+    local broken = new_game(nil, function() return 1.5 end)
+    expect(not pcall(join, broken, "alice"), "a clock that doesn't give a whole number is refused")
 end)
 
 test("looping over tables", function()

@@ -55,7 +55,8 @@ function revertButton(seq) {
 // said (just to some people, if it's private, which its text starts with), or a message
 // from the game if there's no `from`. People are their IDs.
 export function addMessage(msg) {
-  const time = msg.time || Date.now() / 1000;
+  // The server's times are in milliseconds, and the log's are in seconds
+  const time = (msg.time || Date.now()) / 1000;
   const sender = msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
   changeLog(() => {
     const row = element("div", "row " + (msg.from ? "chat" : "game"));

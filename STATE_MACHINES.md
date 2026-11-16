@@ -25,6 +25,7 @@ These are what the machines below exist to keep true.
 | I7 | Working out panels is part of handling each entry: after the rules handle it, every panel is worked out for every player who had joined by then (by the history, not who's online), in the same order, live and in replays. So a panel that changes the game changes it the same way every time. | `Sandbox:handle` |
 | I8 | The rules show everything in force: code that's enacted is one of the rules, even if it fails partway (what it did before failing stays done). | `Sandbox:enact` |
 | I9 | What the rules do doesn't depend on where a table's keys are in memory: a loop over a table visits positive whole numbers in order and then the other keys in the order they were added, which is the same every time the history is replayed. | The fork of Lua (vendor/lua/CHANGES-FROM-LUA.md) |
+| I10 | The rules can't tell the time except from the history: `(now)` is the time of the entry that's being handled (whole milliseconds since 1970), so a replay gives them the same times. An entry is never earlier than the one before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
@@ -92,7 +93,7 @@ reaches the game: it's another process.
 
 ## G4: Recent announcements (`game.recent`)
 
-A list of `{seq, time, to, text, from, private}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `from` is the player who said it, for chat, or nil for a message from the game (older games have only those), and `private` is true for chat that was just for some people (see `(psst $people $message)`). `time` is when its entry happened (nil in older games). `seq` is the position of the
+A list of `{seq, time, to, text, from, private}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `from` is the player who said it, for chat, or nil for a message from the game (older games have only those), and `private` is true for chat that was just for some people (see `(psst $people $message)`). `time` is when its entry happened, in milliseconds since 1970 (see I10). `seq` is the position of the
 entry in `game.history`, so it goes up by at least 1 each time, and is the same after a
 restart (it's rebuilt by replaying). The same seq comes with the live announcement.
 

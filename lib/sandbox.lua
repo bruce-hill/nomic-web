@@ -377,6 +377,8 @@ function Sandbox.new()
     -- occurrences: the times each event happened, by stub, as lists of its arguments, with
     --              n (how many there are) and sequence (event_count when it happened)
     -- event_count: how many events have happened, of every kind
+    -- now: the time of the entry that's being handled, which the rules read as (now), or
+    --      nil when none is
     local people = new_people()
     local self = setmetatable({rules={table.unpack(initial_rules)}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={}, views={},
@@ -409,6 +411,10 @@ function Sandbox.new()
                 return list
             end,
             IS_PERSON=function(value) return self.people.ids[value] ~= nil end,
+            NOW=function()
+                if not self.now then error("The time is only known while the game handles something.", 0) end
+                return self.now
+            end,
             -- Checks everything before posting anything, so a mistake posts nothing
             POST=function(message, recipients)
                 local ids = self.people.ids
@@ -756,9 +762,13 @@ function Sandbox:handle(entry, effects)
     end
     local runtime = self.nomsu.environment.RUNTIME_ENV
     runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
+    -- The rules read this as (now), for as long as the entry is handled: it's the only
+    -- time they can tell, so replaying the entry gives them the same one
+    self.now = entry.time
     local ok, result = self:run("return (handle $event)", effects)
     runtime.event = nil
     self:view()
+    self.now = nil
     return ok, result
 end
 

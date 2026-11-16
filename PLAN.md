@@ -219,14 +219,16 @@ layout that C libraries see, so rocks built for stock Lua 5.5 load as they are.
 
 ### 4. Time from the history
 
-Every entry already records `time=os.time()`, which is in whole seconds. That is too
-coarse for timers that run every second, so the default clock will give fractions of a
-second. `Game.new` will accept a `clock` option, so tests can control time. When `Game`
-creates an entry, it will set the entry's time to the larger of the clock's time and
-the previous entry's time, because the system clock can jump backwards.
-`Sandbox:handle` will store the entry's time while it handles the entry, and
-`kernel.nom` will define `(now)` to return it. The rules never read the clock, so
+This step is done. Every entry records its time as a whole number of milliseconds
+since 1970. `Game.new` accepts a `clock` option, so tests can control time, and the
+default clock reads the system's. When `Game` creates an entry, `Game:now` gives it the
+larger of the clock's time and the previous entry's time, because the system clock can
+jump backwards. `Sandbox:handle` holds the entry's time while it handles the entry,
+and `kernel.nom` defines `(now)` to return it. The rules never read the clock, so
 replaying the journal gives the same times.
+
+Whole milliseconds were chosen over a fraction of a second so that arithmetic on
+times, like finding when a timer is next due, is exact.
 
 ### 5. Transactions
 

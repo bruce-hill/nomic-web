@@ -1,4 +1,5 @@
 (everyone) means (EVERYONE)
+(now) means (NOW)
 (system message $text) means {.text = "\$text"}
 (chat message $text from $person) means {.text = "\$text", .from = $person}
 (private message $text from $person) means {.text = "\$text", .from = $person, .private = (yes)}
