@@ -444,6 +444,11 @@ positive integers removes that dependence.
 Each hash entry links to the entries before and after it, and grows from 24 bytes to
 32. Lookups and the collector's code are unchanged.
 
+The length of a table had the same problem as the order. For a list with a hole, `#t`
+depended on the table's layout, and it differed between runs. In the fork, `#t` is how
+many of the keys 1, 2, 3, and so on have values before the first one that has none,
+which is what `ipairs` counts.
+
 In nomic-web, `ordered_pairs` is removed, and `STATE_MACHINES.md` says that the fork
 keeps invariant I9. Rules that loop over a table now see its keys in the order they
 were added, where they used to see them sorted.
