@@ -110,9 +110,23 @@ local function messages(entry)
     return list
 end
 
--- Add something that happened to what the game knows about. This must not fail: the
--- game's sandbox has already handled the entry, so it has to be in the history too.
--- Requests can be any plain data, like a number, not just tables.
+-- Do what an entry of the history does, with fn(), and then add it to the history and
+-- save it, all in a transaction (see vendor/lua/CHANGES-FROM-LUA.md). If saving it fails
+-- (like when the disk is full), the game is as it was, and the entry never happened, and
+-- the error goes on. Saving it is the last thing done, so it's saved only if everything
+-- else worked. Returns the messages that the entry sends (see Game:note), and then what
+-- fn returns.
+function Game:commit(entry, fn)
+    return transaction(function()
+        local results = table.pack(fn())
+        local sent = self:note(entry)
+        self.record(entry)
+        return sent, table.unpack(results, 1, results.n)
+    end)
+end
+
+-- Add something that happened to what the game knows about (see Game:commit). Requests
+-- can be any plain data, like a number, not just tables.
 function Game:note(entry)
     table.insert(self.history, entry)
     local said = {}
@@ -133,7 +147,8 @@ end
 --         position in the history, and time is when that happened (in milliseconds
 --         since 1970, see Game:now). The announcements in self.recent are the same,
 --         with a recipient as `to`, or nil if they're for everyone.
---   record: fn(entry), called with each new entry, which must be saved to replay later
+--   record: fn(entry), called with each new entry, which must be saved to replay later.
+--           It raises an error if it can't save it, and then the entry didn't happen.
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
@@ -193,8 +208,7 @@ function Game:revert(person, to, reason)
     local said = {}
     for _, viewer in ipairs(self.sandbox.viewers) do said[viewer] = {{text=text}} end
     local entry = {person=person, revert_to=to, reason=reason, said=said, time=self:now()}
-    local sent = self:note(entry)
-    self.record(entry)
+    local sent = self:commit(entry, ignore)
     self:rebuild()
     for _, message in ipairs(sent) do self.tell(message.to, message) end
     self.rules_changed(self.sandbox.rules)
@@ -215,7 +229,7 @@ function Game:answer(person, request)
         local recorded, uncompiled = {}, false
         local entry = {person=person, request=request, recorded=recorded, time=self:now()}
         local rule_count = #self.sandbox.rules
-        local run_ok, result, salvaged = self.sandbox:handle(entry, {
+        local effects = {
             -- If the rules fail, everything here is undone with what they did (see
             -- Sandbox:handle), except what this returns, which is made then
             failed=function() return {printed=printed:flush(), uncompiled=uncompiled} end,
@@ -240,21 +254,25 @@ function Game:answer(person, request)
                 uncompiled = uncompiled or problem_uncompiled
                 return problem
             end,
-        })
-        local output
-        if run_ok then
-            entry.said = said
-            for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
-            output = printed:flush()
-        else
+        }
+        local saved, sent, run_ok, result, output, uncompiled_now = pcall(self.commit, self, entry, function()
+            local handled, answer, salvaged = self.sandbox:handle(entry, effects)
+            if handled then
+                entry.said = said
+                for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
+                return true, answer, printed:flush(), uncompiled
+            end
             -- A request that the rules failed to handle did nothing, and replays skip it.
             -- It's still part of the history, which says everything that was asked.
             entry.failed, entry.recorded = true, nil
             salvaged = salvaged or {printed=""}
-            output, uncompiled = salvaged.printed, salvaged.uncompiled or false
+            return false, answer, salvaged.printed, salvaged.uncompiled or false
+        end)
+        if not saved then
+            self.log("saving " .. person .. "'s request failed, so it didn't happen: " .. tostring(sent))
+            return false, "The game couldn't save that, so it didn't happen.", false
         end
-        local sent = self:note(entry)
-        self.record(entry)
+        uncompiled = uncompiled_now
         for _, message in ipairs(sent) do self.tell(message.to, message) end
         if output ~= "" then self.log("the game printed, handling " .. person .. "'s request: " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
@@ -363,9 +381,7 @@ function Game:set_profile(person, profile)
     local current = self.sandbox.people.profiles[person]
     if current and store.serialize(current) == store.serialize(profile) then return end
     local entry = {person=person, profile=profile, time=self:now()}
-    self.sandbox:handle(entry)
-    self:note(entry)
-    self.record(entry)
+    self:commit(entry, function() self.sandbox:handle(entry) end)
     self:show_panels()
 end
 

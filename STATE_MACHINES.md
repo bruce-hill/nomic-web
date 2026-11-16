@@ -17,7 +17,7 @@ These are what the machines below exist to keep true.
 | # | Invariant | Kept by |
 |---|---|---|
 | I1 | The game's sandbox is in the state you get by replaying `game.history` in a new sandbox (its effective entries: a revert entry `{revert_to=N}` stands for the entries up to N, then the profile entries after N; see `Game:revert`). | G1: every request that the sandbox handles is added to the history. One that the rules fail to handle does nothing (it's undone, in a transaction), is marked `failed`, and is skipped by replays. Replays use the tries that were recorded (G3), and limits that don't depend on time (G2). |
-| I2 | The history file holds `game.history`, or will after the next save. | H1 |
+| I2 | The database's journal holds `game.history`: an entry is added to the history and saved in one transaction, so if saving it fails, it never happened. | H1, `Game:commit` |
 | I3 | Every person in `by_id` has a connection that is reading, and is listed once in `user_order`. | S1 |
 | I4 | A client shows each announcement once. | C2 |
 | I5 | Everyone whose code runs has come to the game first: the history has a profile entry for them before their first request, so the rules know their profile, and they're one of the `viewers`. | `play` (server.lua) calls `Game:set_profile` before reading any messages |
@@ -45,7 +45,8 @@ of the player's budget is left can't change what the game does (I1).
 | running | the rules fail (error or limit) | **undone**: the transaction that they ran in is rolled back, so the sandbox is as it was before the request, and so is everything the effects collected, except what was printed and whether a try's code compiled (`effects.failed`). The entry is marked `failed`. Panels aren't worked out again. Goes on from **noted**, with nothing to tell anyone. |
 | handled | `Sandbox:view`, with `VIEWING` effects (I7) | **viewed**: `views` has what each player who has joined sees. Each panel runs on its own, and one that fails (or tries to enact) shows its problem. |
 | viewed | `Game:note` | **noted**: in `history`, `recent` and `joined` |
-| noted | `record` (H1) | **recorded** |
+| noted | `record` (H1), the last thing in the transaction that the entry is done in (`Game:commit`) | **recorded** |
+| noted | `record` fails | **lost**: the transaction is rolled back, so the game is as it was before the request, and the person is told that it couldn't be saved |
 | recorded | | tell each recipient what was sent to them, log what was printed, send the rules if there are more of them, and send each player their panels if they changed (`Game:show_panels`) |
 | | the rules failed | **failed**: returns the problem. In a submission, the action that sent the request raises it, which stops the player's code unless it catches it. |
 | | the answer (what `(handle $event)` returned, as a plain copy) is over `MAX_ANSWER` | **failed**: returns that problem |
@@ -113,20 +114,21 @@ is what each player was last sent, serialized; it starts empty, so after a resta
 player is sent their panels after the next entry, and a player who connects gets
 `Game:panels` straight away.
 
-## H1: The history file (`History`, lib/history.lua)
+## H1: The database (`Storage`, lib/storage.lua)
 
-The file is complete entries, each followed by `"\n--\n"`, and maybe an unfinished entry
-at the end (a write that was cut short).
+One SQLite file, in write-ahead-log mode, with a `journal` table: a row for each entry
+of `game.history`, with its sequence number (its position in the history), its time,
+and the entry as plain data (`store.serialize`).
 
 | From | Event | To |
 |---|---|---|
-| (start) | `History.open`, the file ends cleanly | **clean** |
-| (start) | `History.open`, it ends with an entry that only lacks its separator | keeps the entry, rewrites the file: **clean** |
-| (start) | `History.open`, it ends with an unfinished entry | drops it (the server logs it), rewrites the file: **clean** |
-| (start) | an entry before the last separator doesn't load | error: the server doesn't start (don't silently lose history) |
-| clean | `append` succeeds | clean |
-| clean | `append` fails (opening, writing or closing) | **broken**: the file may lack this entry or end with part of it |
-| broken | `append` | `rewrite` all of `game.history` to `FILE.tmp`, then rename it over the file: **clean** if that worked, else still broken |
+| (start) | `Storage.open`, the rows are numbered 1 to N with none missing | **open**, with the N entries |
+| (start) | a row is missing, or one doesn't load | error: the server doesn't start (don't silently lose history) |
+| open | `append` succeeds | open, with one more row |
+| open | `append` fails (like when the disk is full) | open, without the row. The error goes on, and the entry never happened (G1). |
+
+A crash of the machine can lose the last few rows (a commit doesn't wait for the disk),
+but never part of one.
 
 ## S1: A connection (`on_stream` and `play`, server.lua)
 

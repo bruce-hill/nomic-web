@@ -11,7 +11,7 @@ in the early/experimental stage of development.
   It adds transactions and makes results the same on every run
   (see `vendor/lua/CHANGES-FROM-LUA.md`). The server doesn't start on stock Lua.
 - [Nomsu](https://nomsu.bruce-hill.com) 8.0.0 installed in `/usr/local/share/nomsu`
-- The rocks `lua-cjson`, `luaposix` and `http`, installed with
+- The rocks `lua-cjson`, `luaposix`, `lsqlite3` and `http`, installed with
   `luarocks --lua-version=5.5 install --local`. Install `http`'s dependencies
   yourself, then `http` with `--deps-mode=none`: it lists `bit32`, which doesn't
   exist for 5.5 and which it doesn't use there.
@@ -44,9 +44,9 @@ everything else to the server.
 
 ## The game's history
 
-Everything that happens in the game is saved in `state/history.lua`, and the
-server replays it when it starts. To start a fresh game, stop the server and run
-`make clean`, which deletes it.
+Everything that happens in the game is saved in a SQLite database,
+`state/game.db`, and the server replays it when it starts. To start a fresh game,
+stop the server and run `make clean`, which deletes it.
 
 ## Admins
 

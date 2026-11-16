@@ -14,7 +14,7 @@ DOMAIN ?= nomic.party
 ADMINS ?=
 ADMIN_FLAGS := $(foreach id,$(ADMINS),--admin $(id))
 
-# Needs the rocks lua-cjson, luaposix, and http. Install http's dependencies yourself and
+# Needs the rocks lua-cjson, luaposix, lsqlite3, and http. Install http's dependencies yourself and
 # then http with --deps-mode=none: it lists bit32, which doesn't exist for 5.5
 # and which it doesn't use there.
 # Find rocks installed with `luarocks --lua-version=5.5 install --local`
@@ -66,4 +66,4 @@ test: check lua
 	@for t in $(TESTS); do $(LUA) "$$t" || exit 1; done
 
 clean:
-	rm -f state/history.lua state/history.lua.tmp
+	rm -f state/game.db state/game.db-wal state/game.db-shm

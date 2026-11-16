@@ -2,7 +2,7 @@
 -- A multiplayer game of Nomic: people connect over WebSockets and send Nomsu
 -- code, and the rules of the game (which are also Nomsu code) decide what it does.
 --
--- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--history state/history.lua]
+-- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
 --                        [--listen-fd N] [--session-key FILE] [--guests] [--admin ID]...
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket
@@ -15,8 +15,8 @@
 -- Each --admin is the ID of a person (like "rc:1234") who can put the game back as it was
 -- earlier (see Game:revert), for when a rule breaks it, by sending {revert=SEQ, reason=TEXT}.
 --
--- Everything that happens in the game is appended to the history file and replayed
--- on startup. Delete it to start a fresh game.
+-- Everything that happens in the game is saved in a database (see storage.lua), and
+-- replayed on startup. Delete it (with make clean) to start a fresh game.
 if not transaction then
     io.stderr:write("The server needs the fork of Lua in vendor/lua (see README.md). "
         .. "Build it with `make lua` and run the server with vendor/lua/lua.\n")
@@ -34,15 +34,14 @@ local cqueues_errno = require("cqueues.errno")
 local cqueues_socket = require("cqueues.socket")
 local json = require("json")
 local access = require("access")
-local rc_profile = require("rc_profile")
 local read_secrets = require("secrets")
 local Game = require("nomic")
-local History = require("history")
+local Storage = require("storage")
 
 local config = {
     host="127.0.0.1",
     port=8080,
-    history_file=dir.."state/history.lua",
+    database=dir.."state/game.db",
     max_message=64 * 1024,  -- largest code submission accepted, in bytes
     max_output=64 * 1024,   -- longest single message sent to a client
     send_timeout=10,        -- drop clients that stop reading for this many seconds
@@ -60,7 +59,7 @@ do
         if flag == "--guests" then config.guests = true
         elseif flag == "--host" then config.host = value
         elseif flag == "--port" then config.port = assert(tonumber(value), "--port needs a number")
-        elseif flag == "--history" then config.history_file = value
+        elseif flag == "--database" then config.database = value
         elseif flag == "--listen-fd" then config.listen_fd = assert(tonumber(value), "--listen-fd needs a number")
         elseif flag == "--session-key" then
             config.session_key = read_secrets(value).SESSION_KEY
@@ -70,7 +69,7 @@ do
             end
         elseif flag == "--admin" and value then config.admins[value] = true
         else
-            io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--history FILE] [--listen-fd N]"
+            io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--database FILE] [--listen-fd N]"
                 .. " [--session-key FILE] [--guests] [--admin ID]...\n")
             os.exit(1)
         end
@@ -336,12 +335,7 @@ local function on_stream(server, stream)
     play(server, ws, id, profile)
 end
 
-local history, entries, dropped = History.open(config.history_file)
--- Games from before IDs were fixed have IDs like "rc:1234.0", which are the same people
-for i, entry in ipairs(entries) do entries[i] = rc_profile.fixed_ids(entry) end
-if dropped then
-    log("dropped an unfinished entry at the end of", config.history_file .. ":", string.format("%q", dropped))
-end
+local storage, entries = Storage.open(config.database)
 game = Game.new({
     entries=entries,
     tell=function(recipient, message)
@@ -351,10 +345,8 @@ game = Game.new({
             tell(recipient, message)
         end
     end,
-    record=function(entry)
-        local ok, err = history:append(entry, game.history)
-        if not ok then log("saving the game failed (it'll be saved in full next time):", tostring(err)) end
-    end,
+    -- (the entry is the last one of game.history by now)
+    record=function(entry) storage:append(#game.history, entry) end,
     rules_changed=function()
         local rules, actions = rule_messages()
         broadcast(rules)
@@ -365,7 +357,7 @@ game = Game.new({
     end,
     log=function(text) log(text) end,
 })
-if #entries > 0 then log("replayed", #entries, "events from", config.history_file) end
+if #entries > 0 then log("replayed", #entries, "events from", config.database) end
 
 local server_options = {
     tls=false,

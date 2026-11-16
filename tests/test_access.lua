@@ -74,13 +74,6 @@ for _, me in ipairs({{}, {id=1.5}, {id="x"}, "me"}) do
     expect(rc_profile.from(me) == nil, "a profile without a whole-number ID isn't anyone")
 end
 
--- Games from before IDs were fixed have IDs like "rc:1234.0"
-local entry = rc_profile.fixed_ids({person="rc:6721.0", said={["rc:6721.0"]={{text="hi 𓊆rc:6721.0𓊇 and 𓊆rc:1.0𓊇"}}},
-    request={type="say", args={n=1, "rc:6721.05 stays"}}})
-expect(entry.person == "rc:6721" and entry.said["rc:6721"][1].text == "hi 𓊆rc:6721𓊇 and 𓊆rc:1𓊇"
-    and entry.request.args[1] == "rc:6721.05 stays" and entry.request.args.n == 1,
-    "old IDs in the history are fixed, in keys and text too")
-
 if failures > 0 then
     print(failures .. " access test(s) failed")
     os.exit(1)

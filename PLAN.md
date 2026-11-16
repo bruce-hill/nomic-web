@@ -324,26 +324,25 @@ metatable, so it cannot be kept in the game's data. A rule has to write
 
 ### 8. Storage in SQLite
 
-A new `lib/storage.lua` will keep the game in one database file in `state/`. This step
-creates the journal table, which has one row for each entry. A row holds the entry's
-sequence number, its time, and the entry as text from `store.lua`. The database will
-use write-ahead-log mode, where a commit does not force a sync to disk each time. A
-power failure could lose the last few entries, but it cannot leave the file
-inconsistent.
+This step is done. `lib/storage.lua` keeps the game in one SQLite database,
+`state/game.db`, through the `lsqlite3` rock. It has one table so far, the journal, with
+a row for each entry: its sequence number, its time, and the entry as text from
+`store.lua`. The database is in write-ahead-log mode, and a commit does not wait for the
+disk. A crash of the machine could lose the last few entries, but it cannot leave part
+of one.
 
-The storage layer will use the `lsqlite3` rock, which runs on Lua 5.5, and the README
-will list it with the other rocks. It needs very little from SQLite. It opens a file,
-runs statements, and binds and reads integers and text.
+`Game:commit` does what an entry does, adds it to the history, and saves its row, all in
+one transaction, with the save last. If the save fails, for example because the disk is
+full, the transaction rolls back, the entry never happened, and the person is told. No
+savepoint is needed, because the save is one statement, it is the last thing done, and
+committing the outermost Lua transaction cannot fail. Messages are sent only after the
+transaction commits.
 
-The server will write an entry's row before it commits the entry's Lua transaction. If
-the write fails, for example because the disk is full, the transaction rolls back and
-the entry never happened. Today the game carries on and saves the whole history again
-later. That makes `history.lua` and its handling of partial writes unnecessary, and
-machine H1 and invariant I2 in `STATE_MACHINES.md` will be rewritten.
-
-A game saved in the current format will not be imported. The current game's state
-does not need to survive, so the new storage starts empty. Until step 12, the server
-will still replay the whole journal at startup.
+`history.lua` and its handling of partial writes are gone, along with the fix for
+people's IDs in games saved before IDs were fixed. A failed request is still saved,
+marked `failed`, so the journal says everything that was asked. The server's
+`--history FILE` option is now `--database FILE`. The current game is not imported, and
+until step 12 the server still replays the whole journal at startup.
 
 ### 9. The event log
 

@@ -1,0 +1,83 @@
+-- Checks that the game is saved in its database, and that an entry that can't be saved
+-- never happened
+package.path = "lib/?.lua;" .. package.path
+local Storage = require("storage")
+local Game = require("nomic")
+
+local failures = 0
+local function expect(cond, what)
+    if not cond then
+        failures = failures + 1
+        print("FAIL " .. what)
+    end
+end
+
+local dir = os.tmpname()
+os.remove(dir)
+local path = dir .. ".db"
+local function clean()
+    for _, suffix in ipairs({"", "-wal", "-shm"}) do os.remove(path .. suffix) end
+end
+clean()
+
+-- Entries come back in order, exactly
+local storage, entries = Storage.open(path)
+expect(#entries == 0, "a new database has no entries")
+storage:append(1, {person="alice", profile={username="alice"}, time=1000})
+storage:append(2, {person="alice", request={type="say", args={n=1, "hi\n\0 there"}}, time=1001, failed=true})
+local ok, err = pcall(storage.append, storage, 2, {time=1002})
+expect(not ok and string.find(err, "Saving entry 2 failed", 1, true), "an entry can't be saved twice")
+storage:close()
+storage, entries = Storage.open(path)
+expect(#entries == 2 and entries[1].profile.username == "alice" and entries[2].request.args[1] == "hi\n\0 there"
+    and entries[2].failed == true and entries[2].time == 1001, "entries come back in order, exactly")
+storage:close()
+
+-- A game that's saved replays as it was
+clean()
+local function ignore() end
+local function new_game(saved, record)
+    return Game.new({entries=saved, tell=ignore, rules_changed=ignore, record=record})
+end
+storage = Storage.open(path)
+local game
+game = new_game(nil, function(entry) storage:append(#game.history, entry) end)
+for _, name in ipairs({"alice", "bob"}) do
+    game:set_profile(name, {username=name})
+    game:answer(name, {type="join the game", args={n=0}})
+end
+game:submit("alice", 'say "hello"', ignore)
+storage:close()
+storage, entries = Storage.open(path)
+local replayed = new_game(entries, ignore)
+expect(#entries == #game.history and #replayed.history == #game.history
+    and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
+
+-- If saving an entry fails (like when the disk is full), the entry never happened
+local before = #game.history
+local saving = true
+local fragile = new_game(game.history, function(entry)
+    if not saving then error("disk full", 0) end
+    storage:append(#game.history + 1, entry)
+end)
+saving = false
+local answered, problem = fragile:answer("bob", {type="join the game", args={n=0}})
+expect(not answered and string.find(problem, "couldn't save that", 1, true), "the person is told it wasn't saved")
+expect(#fragile.history == before, "an entry that can't be saved isn't in the history")
+ok, err = pcall(fragile.set_profile, fragile, "carol", {username="carol"})
+expect(not ok and err == "disk full" and fragile.sandbox.people.profiles.carol == nil
+    and #fragile.sandbox.viewers == 2, "a profile that can't be saved doesn't change the game")
+fragile:submit("alice", 'say "lost"', ignore)
+expect(#fragile.history == before, "table talk that can't be saved isn't in the history")
+saving = true
+fragile:set_profile("carol", {username="carol"})
+expect(#fragile.history == before + 1 and fragile.sandbox.people.profiles.carol ~= nil,
+    "the game carries on once it can save again")
+storage:close()
+
+clean()
+if failures > 0 then
+    print(failures .. " storage test(s) failed")
+    os.exit(1)
+end
+print("storage: ok")

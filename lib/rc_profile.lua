@@ -50,16 +50,4 @@ function rc_profile.fixed_id(id)
     return (string.gsub(id, "^(rc:%d+)%.0$", "%1"))
 end
 
--- A copy of some plain data, like an entry of the game's history, with the IDs in it as
--- they are now (see rc_profile.fixed_id), including people in text, like "𓊆rc:1234.0𓊇"
-function rc_profile.fixed_ids(value)
-    if type(value) == "string" then
-        return (string.gsub(rc_profile.fixed_id(value), "(𓊆rc:%d+)%.0𓊇", "%1𓊇"))
-    end
-    if type(value) ~= "table" then return value end
-    local copy = {}
-    for k, v in pairs(value) do copy[rc_profile.fixed_ids(k)] = rc_profile.fixed_ids(v) end
-    return copy
-end
-
 return rc_profile
