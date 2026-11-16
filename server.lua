@@ -351,10 +351,10 @@ local function on_stream(server, stream)
     play(server, ws, id, profile)
 end
 
-local storage, entries = Storage.open(config.database)
+local storage = Storage.open(config.database)
 local checkpoint_module = require("checkpoint")
 game = Game.new({
-    entries=entries,
+    history=storage:history(),
     checkpoint=storage:latest_checkpoint(checkpoint_module.VERSION),
     save_checkpoint=function(entry, kept, rules, state)
         storage:save_checkpoint(entry, checkpoint_module.VERSION, kept, rules, state)
@@ -385,7 +385,7 @@ game = Game.new({
     schedule_changed=function() schedule_changed:signal() end,
     log=function(text) log(text) end,
 })
-if #entries > 0 then log("the game has", #entries, "entries, in", config.database) end
+if #game.history > 0 then log("the game has", #game.history, "entries, in", config.database) end
 
 local server_options = {
     tls=false,

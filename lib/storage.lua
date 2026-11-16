@@ -61,20 +61,18 @@ local function check(db, code, what, allowed)
     end
 end
 
--- Returns the database at a path (made if there isn't one), and the entries saved in it,
--- in order
+-- Returns the database at a path (made if there isn't one). Its entries are read only
+-- when they're needed (see Storage:history).
 function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
-    local self = setmetatable({db=db, path=path}, Storage)
+    local self = setmetatable({db=db, path=path, added={}, count=0}, Storage)
     check(db, db:exec(SCHEMA), "Setting up " .. path)
-    local entries = {}
-    for seq, text in db:urows("SELECT seq, entry FROM journal ORDER BY seq") do
-        if seq ~= #entries + 1 then
-            error(path .. " is missing entry " .. (#entries + 1) .. " of the history", 0)
-        end
-        entries[seq] = store.deserialize(text)
+    for count, last in db:urows("SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM journal") do
+        if count ~= last then error(path .. " is missing entries of the history", 0) end
+        self.count = count
     end
+    self.select_entry = db:prepare("SELECT entry FROM journal WHERE seq = ?")
     self.insert = db:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
     self.insert_event = db:prepare(
         "INSERT INTO events (entry, n, sequence, time, stub, arguments) VALUES (?, ?, ?, ?, ?, ?)")
@@ -87,10 +85,39 @@ function Storage.open(path)
     self.thin = db:prepare("DELETE FROM checkpoints WHERE NOT kept AND entry NOT IN "
         .. "(SELECT entry FROM checkpoints WHERE NOT kept ORDER BY entry DESC LIMIT " .. THINNED_TO .. ")")
     if not (self.insert and self.insert_event and self.insert_checkpoint and self.thin and self.out_of_effect
-            and self.in_effect and self.events_up_to) then
+            and self.in_effect and self.events_up_to and self.select_entry) then
         error("Preparing to save to " .. path .. " failed: " .. db:errmsg(), 0)
     end
-    return self, entries
+    return self
+end
+
+-- Entry number `seq` of the history, read from the database
+function Storage:entry(seq)
+    local statement, text = self.select_entry, nil
+    check(self.db, statement:bind_values(seq), "Reading entry " .. seq)
+    for row in statement:urows() do text = row end
+    statement:reset()
+    if text == nil then error(self.path .. " has no entry " .. seq .. " of the history", 0) end
+    return store.deserialize(text)
+end
+
+-- The history, like a list of its entries, which reads each one from the database when
+-- it's needed (and doesn't keep it), with # for how many there are. An entry added to the
+-- end (by Game:note, before Storage:append saves it) is kept until it's saved.
+function Storage:history()
+    local storage = self
+    return setmetatable({}, {
+        __len=function() return storage.count + #storage.added end,
+        __index=function(_, seq)
+            if math.type(seq) ~= "integer" or seq < 1 then return nil end
+            if seq <= storage.count then return storage:entry(seq) end
+            return storage.added[seq - storage.count]
+        end,
+        __newindex=function(_, seq, entry)
+            assert(seq == storage.count + #storage.added + 1, "The history can only grow at its end")
+            storage.added[#storage.added + 1] = entry
+        end,
+    })
 end
 
 local function run(db, statement, what, ...)
@@ -124,6 +151,11 @@ function Storage:append(seq, entry, happened, in_effect)
     if not ok then
         db:exec("ROLLBACK")
         error(err, 0)
+    end
+    -- (an entry that the history had added is saved now, so it's read from here)
+    if seq == self.count + 1 then
+        self.count = seq
+        if self.added[1] ~= nil then table.remove(self.added, 1) end
     end
 end
 
@@ -186,6 +218,7 @@ function Storage:close()
     self.thin:finalize()
     self.out_of_effect:finalize()
     self.events_up_to:finalize()
+    self.select_entry:finalize()
     self.in_effect:finalize()
     self.db:close()
 end

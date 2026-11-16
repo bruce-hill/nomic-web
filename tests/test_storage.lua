@@ -21,7 +21,8 @@ end
 clean()
 
 -- Entries come back in order, exactly
-local storage, entries = Storage.open(path)
+local storage = Storage.open(path)
+local entries = storage:history()
 expect(#entries == 0, "a new database has no entries")
 storage:append(1, {person="alice", profile={username="alice"}, time=1000})
 storage:append(2, {person="alice", request={type="say", args={n=1, "hi\n\0 there"}}, time=1001, failed=true},
@@ -30,7 +31,8 @@ storage:append(2, {person="alice", request={type="say", args={n=1, "hi\n\0 there
 local ok, err = pcall(storage.append, storage, 2, {time=1002})
 expect(not ok and string.find(err, "Saving entry 2 failed", 1, true), "an entry can't be saved twice")
 storage:close()
-storage, entries = Storage.open(path)
+storage = Storage.open(path)
+entries = storage:history()
 expect(#entries == 2 and entries[1].profile.username == "alice" and entries[2].request.args[1] == "hi\n\0 there"
     and entries[2].failed == true and entries[2].time == 1001, "entries come back in order, exactly")
 local saved = storage:events()
@@ -40,7 +42,8 @@ expect(#saved == 2 and saved[1].entry == 2 and saved[1].stub == "1 joined the ga
 ok = pcall(storage.append, storage, 3, {time=1002},
     {{sequence=3, time=1002, stub="x", arguments="1"}, {sequence=4, time=1002, stub="x", arguments=nil}})
 storage:close()
-storage, entries = Storage.open(path)
+storage = Storage.open(path)
+entries = storage:history()
 expect(not ok and #entries == 2 and #storage:events() == 2, "an entry is saved with all its events or not at all")
 storage:close()
 
@@ -76,7 +79,8 @@ for _, name in ipairs({"alice", "bob"}) do
 end
 game:submit("alice", 'say "hello"', ignore)
 storage:close()
-storage, entries = Storage.open(path)
+storage = Storage.open(path)
+entries = storage:history()
 local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
@@ -109,6 +113,55 @@ expect(#upto > 0 and upto[#upto].entry <= 2 and upto[1].arguments ~= nil,
     "the events in effect up to an entry can be read, to restore a checkpoint")
 game.history[#game.history + 1] = {person="alice", revert_to=2, time=5000}
 game.history[#game.history + 1] = {person="alice", revert_to=last, time=5001}
+
+-- A game that starts from a checkpoint reads only the entries after it, and enough of
+-- the last ones for the recent messages, not its whole history
+do
+    local long_path = path .. "-long"
+    local long = Storage.open(long_path)
+    local checkpoint = require("checkpoint")
+    local function options(extra)
+        local opts = {tell=ignore, rules_changed=ignore, history=long:history(),
+            record=function(entry, happened, now_in_effect)
+                long:append(#long:history(), entry, happened, now_in_effect)
+            end,
+            save_checkpoint=function(entry, keep, rules, state)
+                long:save_checkpoint(entry, checkpoint.VERSION, keep, rules, state)
+            end,
+            load_events=function(entry) return long:events_in_effect(entry) end}
+        for k, v in pairs(extra or {}) do opts[k] = v end
+        return opts
+    end
+    local hour = 0
+    local playing = Game.new(options({clock=function() hour = hour + 3600000 return hour end}))
+    for _, name in ipairs({"alice", "bob"}) do
+        playing:set_profile(name, {username=name})
+        playing:answer(name, {type="join the game", args={n=0}})
+    end
+    for i = 1, 300 do playing:submit(i % 2 == 0 and "alice" or "bob", 'say "message ' .. i .. '"', ignore) end
+    playing:checkpoint(false)
+    local entries_then = #playing.history
+    long:close()
+    long = Storage.open(long_path)
+    local reads = 0
+    local read = long.entry
+    long.entry = function(...)
+        reads = reads + 1
+        return read(...)
+    end
+    local restarted = Game.new(options({checkpoint=long:latest_checkpoint(checkpoint.VERSION)}))
+    expect(restarted.started_from == entries_then and #restarted.history == entries_then,
+        "a game starts from its checkpoint, with its whole history there to read")
+    expect(reads > 0 and reads < entries_then / 2, "only some entries are read when it starts (" .. reads
+        .. " of " .. entries_then .. ")")
+    expect(#restarted.recent == 100 and string.find(restarted.recent[100].text, "message 300", 1, true),
+        "the recent messages are the last ones")
+    restarted:submit("alice", 'say "after"', ignore)
+    expect(#restarted.history == entries_then + 1 and long:entry(entries_then + 1).request ~= nil,
+        "the game goes on, and saves what's next")
+    long:close()
+    for _, suffix in ipairs({"", "-wal", "-shm"}) do os.remove(long_path .. suffix) end
+end
 
 -- If saving an entry fails (like when the disk is full), the entry never happened
 local before = #game.history

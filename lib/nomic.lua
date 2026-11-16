@@ -75,6 +75,31 @@ local function effective(history, last)
     return indices
 end
 
+-- The effective entries (see effective) after entry `from`, or nil if a revert after it
+-- goes back to before it. This only reads the entries after `from`, so a game that starts
+-- from a checkpoint doesn't read its whole history.
+local function effective_after(history, last, from)
+    local backward = {}
+    local i = last
+    while i > from do
+        local to = history[i].revert_to
+        if to then
+            to = math.max(0, math.min(math.tointeger(to) or 0, i - 1))
+            if to < from then return nil end
+            for j = i - 1, to + 1, -1 do
+                if history[j].profile then backward[#backward + 1] = j end
+            end
+            i = to
+        else
+            backward[#backward + 1] = i
+            i = i - 1
+        end
+    end
+    local indices = {}
+    for k = #backward, 1, -1 do indices[#indices + 1] = backward[k] end
+    return indices
+end
+
 local Game = {}
 Game.__index = Game
 
@@ -157,8 +182,33 @@ function Game:note(entry)
     return said
 end
 
+-- How many entries back from the end of the history to look for the recent messages, at
+-- most, when the game starts
+local RECENT_SEARCH = 1000
+
+-- The last MAX_RECENT messages, from the end of the history
+local function recent_messages(history)
+    local found = {}
+    for i = #history, math.max(1, #history - RECENT_SEARCH + 1), -1 do
+        local entry = history[i]
+        local list = messages(entry)
+        for k = #list, 1, -1 do
+            if #found >= MAX_RECENT then break end
+            local message = list[k]
+            message.seq, message.time = i, entry.time
+            found[#found + 1] = message
+        end
+        if #found >= MAX_RECENT then break end
+    end
+    local recent = {}
+    for k = #found, 1, -1 do recent[#recent + 1] = found[k] end
+    return recent
+end
+
 -- opts:
---   entries: what happened in earlier sessions (the entries passed to record)
+--   entries: what happened in earlier sessions (the entries passed to record), as a list
+--   history: instead of entries, something like a list of them, which reads each one
+--            only when it's needed, with a length (see Storage:history)
 --   tell: fn(recipient, message), called with each message that the game sends to a
 --         person, as {to, text, from, private, seq, time}: from and private are as the
 --         effects in sandbox.lua get them (private is true or nil), seq is its entry's
@@ -199,7 +249,15 @@ end
 --                      with the game, and a difference is an error (see Game:checkpoint)
 function Game.new(opts)
     local self = setmetatable({}, Game)
-    self.history, self.recent = {}, {}
+    -- The history can be a list, or something like one (see Storage:history), which reads
+    -- entries as they're needed
+    if opts.history then
+        self.history = opts.history
+    else
+        self.history = {}
+        for i, entry in ipairs(opts.entries or {}) do self.history[i] = entry end
+    end
+    self.recent = recent_messages(self.history)
     self.clock = opts.clock or system_clock
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
@@ -213,7 +271,6 @@ function Game.new(opts)
     self.load_checkpoint = opts.load_checkpoint or ignore
     self.load_events = opts.load_events
     self.checkpoint_every = opts.checkpoint_every or 50
-    for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self:rebuild(opts.checkpoint)
     self.checkpointed = self.started_from or 0
     return self
@@ -244,14 +301,11 @@ end
 -- If a checkpoint is given, it starts from that, and only replays the entries after it,
 -- unless a revert after it went back to before it (see effective), or it doesn't load.
 function Game:rebuild(from)
-    local indices = effective(self.history, #self.history)
+    local indices
     self.started_from = nil
     if from and from.entry <= #self.history then
-        local before = effective(self.history, from.entry)
-        local same = #indices >= #before
-        for i = 1, #before do same = same and indices[i] == before[i] end
-        for i = #before + 1, #indices do same = same and indices[i] > from.entry end
-        if same then
+        local after = effective_after(self.history, #self.history, from.entry)
+        if after then
             local ok, sandbox = false, "there's no record of the events before it"
             if self.load_events then
                 ok, sandbox = pcall(checkpoint.restore, from.rules, from.state, self.load_events(from.entry))
@@ -259,13 +313,16 @@ function Game:rebuild(from)
             if ok then
                 self.sandbox, self.started_from = sandbox, from.entry
                 for _, problem in ipairs(sandbox.problems) do self.log("restoring a checkpoint: " .. problem) end
-                indices = {table.unpack(indices, #before + 1)}
+                indices = after
             else
                 self.log("the checkpoint after entry " .. from.entry .. " didn't load: " .. tostring(sandbox))
             end
         end
     end
-    if not self.started_from then self.sandbox = Sandbox.new() end
+    if not self.started_from then
+        self.sandbox = Sandbox.new()
+        indices = effective(self.history, #self.history)
+    end
     local failures = self.sandbox:replay(self.history, indices)
     self.log("Replaying finished with " .. #failures .. " failures"
         .. (self.started_from and " (from the checkpoint after entry " .. self.started_from .. ")" or ""))

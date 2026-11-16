@@ -494,10 +494,10 @@ Two parts are different from the plan.
 - **The new checkpoint is written after the revert's entry is saved, not in the same
   database transaction.** If the server stops between the two, the next start uses an
   older checkpoint and replays from there, which gives the same game.
-- **The server still keeps the whole history in memory,** which step 12 left for this
-  step. Reverts work out which entries are in effect from it, and the recent messages
-  come from it. At the game's scale of a few thousand entries, it is a few megabytes, so
-  I left it.
+- **The server reads the history from the database as it needs it.** At startup it
+  reads only the entries after the checkpoint, and enough of the last ones to find the
+  last 100 messages, looking back at most 1,000 entries. A revert reads the entries it
+  needs to work out which are in effect, which can be all of them.
 
 The checkpoints that are not kept for good are thinned to the newest three, so a revert
 to a point long ago usually starts from the newest kept checkpoint before it, which is
@@ -588,8 +588,6 @@ it differs from the plan. `vendor/lua/CHANGES-FROM-LUA.md` describes the fork.
 
 These are the parts that were left out, and the questions that are still open.
 
-- **The server keeps the whole history in memory.** Reverts and the recent messages read
-  it. At a few thousand entries this is a few megabytes.
 - **Old journal rows are never pruned,** so a timer that runs every minute grows the
   database by about 1,440 rows a day.
 - **Nothing limits how many events timers fire per minute,** beyond 1,000 timers per
