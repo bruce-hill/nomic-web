@@ -581,23 +581,28 @@ In nomic-web, `ordered_pairs` is removed, and `STATE_MACHINES.md` says that the 
 keeps invariant I9. Rules that loop over a table now see its keys in the order they
 were added, where they used to see them sorted.
 
-## Open questions
+## Status and open questions
 
-Steps 1 and 2 are written in the fork, and `vendor/lua/CHANGES-FROM-LUA.md` describes
-them. The fork passes Lua's test suite and its own tests, and with no transaction open
-it runs the game at the same speed as stock Lua. Replaying the game's history with one
-transaction for each entry took 46 ms where stock Lua took 43 ms. Each entry logs about
-280 writes. Writes to tables that the entry itself created are not logged, and a
-rollback leaves those tables whole, so an error value or a panel's result survives the
-rollback that follows it.
+All sixteen steps are done, and each step's section above says what was built and where
+it differs from the plan. `vendor/lua/CHANGES-FROM-LUA.md` describes the fork.
 
-The check in step 13 blocks the game while a child process rebuilds every rule. Judging
-by 60 ms for 13 rules, that could reach a second for hundreds of rules. The same
-extrapolation gives the startup time, and neither figure has been measured. If they
-prove too slow, compiled rules can be cached by a hash of their source.
+These are the parts that were left out, and the questions that are still open.
 
-Lua moves integer keys between a table's array part and its hash part. Step 16 needs an
-order for integer keys that does not depend on that split.
+- **The server keeps the whole history in memory.** Reverts and the recent messages read
+  it. At a few thousand entries this is a few megabytes.
+- **Old journal rows are never pruned,** so a timer that runs every second grows the
+  database by about 86,400 rows a day.
+- **Nothing limits how many events timers fire per minute,** beyond 1,000 timers per
+  alarm entry.
+- **Tables with default values can't be kept in the game's data,** because Nomsu's
+  `with default` puts a function in the table's metatable.
+- **The check of step 13 costs about as much as starting the game,** about 25 ms with
+  53 rules, on every enactment and trial. Replays use its recorded result. Caching
+  compiled rules by a hash of their source would make it cheaper if games grow to
+  hundreds of rules.
+- **Nomsu sometimes compiles the same rule to different bytecode** in two fresh
+  sandboxes, which is why checkpoints compare where definitions came from rather than
+  their code. The cause is not known.
 
 ## Ideas that were set aside
 
