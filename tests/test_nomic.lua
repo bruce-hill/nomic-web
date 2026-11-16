@@ -681,13 +681,13 @@ propose:
     $MIDWAY = (nil)
     when $player says (probe):
         $MIDWAY = "yes"
-        $problem = (try enacting "assume $MIDWAY\n$PROBED = 1")
+        $problem = (try enacting "$PROBED = 1\nif $MIDWAY: fail \"saw it midway\"")
         post (system message "probed: \($problem or "fine")") to $player
         $problem = (try enacting "repeat: do nothing")
         post (system message "looped: \$problem") to $player]], reply)
     announced = {}
     trying:submit("alice", "probe", reply)
-    expect(has(announced, "probed: fine"), "a copy sees what the entry that tries it has done so far")
+    expect(has(announced, "probed: saw it midway"), "a copy sees what the entry that tries it has done so far")
     expect(inspect(trying, "print $PROBED") == "nil", "what's done in a copy doesn't change the game")
     expect(has(announced, "looped: That went over the"), "code tried in a copy has limits")
     expect(inspect(new_game(trying.history), "print $PROBED") == "nil",
@@ -1322,6 +1322,40 @@ test("starting from a checkpoint", function()
     local broken = new_game(live.history, nil, {entry=cp.entry, rules="{", state="return 1"})
     expect(broken.started_from == nil and has(logged, "didn't load") and state(broken) == state(new_game(live.history)),
         "a checkpoint that doesn't load isn't used")
+end)
+
+test("rules that work the same after a restart", function()
+    -- A game restarts from a checkpoint by running its rules again, from the start, so a
+    -- rule has to define the same things then as when it's enacted
+    local restarting = game_with({"alice", "bob"})
+    local before = #restarting:rules()
+    replies = {}
+    restarting:submit("alice", [[
+propose:
+    if ((#$game.players) > 0):
+        (greet) means "hi"]], reply)
+    expect(has(replies, "Your proposal has a problem: This wouldn't work the same after the game restarts:")
+        and has(replies, "greet"), "a proposal that defines something only while the game has players is refused")
+    -- Enacting checks it too, whatever tried it
+    enact(restarting, "alice", [[
+    when $person says (sneak in):
+        enact "if ((#$game.players) > 0): (greet) means \"hi\""]])
+    local rules = #restarting:rules()
+    announced, replies = {}, {}
+    restarting:submit("bob", "sneak in", reply)
+    expect(has(replies, "This wouldn't work the same after the game restarts") and #restarting:rules() == rules
+        and string.find(inspect(restarting, "print (greet)"), "error", 1, true),
+        "enacting something that wouldn't work the same after a restart fails, and does nothing")
+    -- A rule that fails without the game's data is refused the same way
+    replies = {}
+    restarting:submit("alice", "propose:\n    $game.first = $game.players.1.id", reply)
+    expect(has(replies, "This wouldn't work the same after the game restarts"),
+        "a proposal that fails without the game's data is refused")
+    -- Rules that use the game's data, but define the same things either way, are fine
+    enact(restarting, "alice", "    give @bob 5 points\n    (wave) means \"hello\"")
+    expect(#restarting:rules() == rules + 1 and inspect(restarting, "print (wave)") == "hello",
+        "a rule that defines the same things either way is enacted")
+    expect(before < rules, "the rules grew")
 end)
 
 test("when panels are worked out", function()

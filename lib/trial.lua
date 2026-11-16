@@ -1,5 +1,6 @@
 -- Trying some code in a copy of the game, to find the problem with it, like a proposal's.
 local Sandbox = require("sandbox")
+local checkpoint = require("checkpoint")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
 local store = require("store")
@@ -48,7 +49,20 @@ return function(sandbox, code, timeout, log)
                     -- Calling an action that isn't defined is a mistake to fix, like code
                     -- that doesn't compile
                     local problem = analysis.problem_with_calls(sandbox, calls, code)
-                    if problem then result = {problem, true, problem} end
+                    if problem then
+                        result = {problem, true, problem}
+                    else
+                        -- It has to work the same after a restart, like an enactment (see
+                        -- Sandbox:enact). This copy is thrown away, so it can be one of
+                        -- the rules here.
+                        sandbox.code[#sandbox.code + 1] = code
+                        sandbox.rules[#sandbox.rules + 1] = code
+                        local restart = checkpoint.restart_problem(sandbox, sandbox.now)
+                        if restart then
+                            problem = "This wouldn't work the same after the game restarts: " .. restart
+                            result = {problem, false, problem}
+                        end
+                    end
                 end
                 local text = store.serialize(result)
                 local sent = 0

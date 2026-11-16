@@ -621,7 +621,7 @@ function Sandbox.new(rules, time)
     for name in next, self.nomsu.environment.RUNTIME_ENV do self.kernel_globals[name] = true end
     -- rules: the text of each rule, as people see it; code: each one's code, as it was run
     self.rules, self.problems, self.now = {table.unpack(rules or initial_rules)}, {}, time
-    self.code = {table.unpack(self.rules)}
+    self.code, self.setting_up = {table.unpack(self.rules)}, true
     for number, rule in ipairs(self.rules) do
         self.rule_numbers[rule] = number
         local ok, err = self:run(rule, SILENT)
@@ -630,7 +630,7 @@ function Sandbox.new(rules, time)
             self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err)
         end
     end
-    self.enacting, self.now = 0, nil
+    self.enacting, self.now, self.setting_up = 0, nil, nil
     return self
 end
 
@@ -752,6 +752,11 @@ end
 -- compile), it has done nothing, and isn't one of the rules: the rules show everything
 -- that's in force (I8). What called this gets the error, and carries on if it catches
 -- it, so whatever led to the enactment (like the vote that approved it) still happened.
+--
+-- It also fails if running the rules again (as the server does when it starts from a
+-- checkpoint) wouldn't define the same things (see checkpoint.restart_problem). That's
+-- checked in a copy of the game that's made by running its rules again, outside the
+-- limits of the running code, so it costs as much as starting the game.
 function Sandbox:enact(code)
     if self.viewing then error("A panel can't enact anything.", 0) end
     self:atomically(function()
@@ -763,6 +768,11 @@ function Sandbox:enact(code)
         self.enacting = self.enacting - 1
         self.rules[number] = "### Rule " .. number .. ": enacted during the game\n" .. code
         self.code[number] = code
+        -- (not while the rules run again, in a copy, which this would do again forever)
+        if not self.setting_up then
+            local restart = Limits.run_unlimited(require("checkpoint").restart_problem, self, self.now)
+            if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
+        end
     end)
 end
 

@@ -125,6 +125,24 @@ local function definitions(sandbox)
     return defined
 end
 
+-- Nil if running a sandbox's rules again defines the same things that it has now, or else
+-- what differs, as text (see PLAN.md, step 13). A rule that chooses what to define from
+-- the game's data, or that fails without it, could define something else when the
+-- server starts again from a checkpoint, which runs the rules from the start.
+function checkpoint.restart_problem(sandbox, time)
+    local rules, state = checkpoint.capture(sandbox, 0, time)
+    local restored = checkpoint.restore(rules, state)
+    if #restored.problems > 0 then return restored.problems[1] end
+    local a, b = definitions(sandbox), definitions(restored)
+    for what, code in next, a do
+        if b[what] ~= code then return what .. " wouldn't be defined the same way" end
+    end
+    for what in next, b do
+        if a[what] == nil then return what .. " would be defined, but isn't now" end
+    end
+    return nil
+end
+
 -- Nil if a sandbox restored from a checkpoint is like the sandbox it was made from, or
 -- else the first difference that's found, as text: its rules failing as they run again,
 -- its state (which is compared as the text of a checkpoint of each), or what it defines

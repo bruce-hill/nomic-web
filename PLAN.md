@@ -457,11 +457,25 @@ that game is 128 KB.
 
 ### 13. Checking that a rule survives a restart
 
-Running a rule's source again must define the same things that it defined when it was
-enacted. A rule that chooses a definition based on the game's state might not. When a
-rule is enacted, the kernel will run the comparison from step 12 in a forked copy. The
-comparison covers the names of the definitions and a hash of each one's compiled code.
-If they differ, the enactment will fail and its transaction will undo it.
+This step is done. Running a rule's source again must define the same things that it
+defined when it was enacted. A rule that chooses a definition based on the game's
+state might not, and neither might one that fails without the game's data. When a rule
+is enacted, `checkpoint.restart_problem` makes a copy of the game by running all its
+rules again, from the start, and compares what the copy defines with what the game
+defines, in the same way as the self-check of step 12. If they differ, or a rule fails
+in the copy, the enactment fails, and its transaction undoes it. A trial runs the same
+check, so a proposal like that is refused with a message that says what would differ,
+before anyone votes on it.
+
+The check runs in the same process, outside the limits of the running code, and not in
+a forked copy. It is not done while a copy is being made, which would repeat it
+forever.
+
+It costs about as much as starting the game from a checkpoint. In a game with 53 rules,
+an approval that enacts a rule takes about 30 ms. A full replay pays it for every
+enactment again, so replaying 344 entries with 40 enactments takes 2.9 s, where it took
+about 0.1 s before. That only happens when no checkpoint can be used. Recording each
+check's result with its entry, as tries are recorded, would let replays skip it.
 
 ### 14. Rolling back
 
