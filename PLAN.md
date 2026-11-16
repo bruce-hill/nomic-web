@@ -80,10 +80,11 @@ exactly what the fork changes.
 
 Nearly all the new code will live in new files, such as `ltransaction.c` and `ltransaction.h`. The
 changes to Lua's own files will be one-line hooks at each place a write happens, so
-rebases rarely conflict. The feature will sit behind a compile-time flag, and a build
-with the flag off will be stock Lua, which gives a baseline for benchmarks.
+rebases rarely conflict. The branch has no compile-time flags. It always behaves as the
+fork, and Lua's own tests are edited where the fork differs on purpose. Benchmarks
+compare against a build of the `v5.5.1` tag.
 
-Two test suites will run in CI. Lua's own tests must pass with the flag on and off. A
+Two test suites will run in CI. Lua's own tests must pass. A
 heap-comparison test will run random programs in a transaction, roll back, and check
 that the whole heap matches how it started.
 
@@ -296,9 +297,9 @@ the entry never happened. Today the game carries on and saves the whole history 
 later. That makes `history.lua` and its handling of partial writes unnecessary, and
 machine H1 and invariant I2 in `STATE_MACHINES.md` will be rewritten.
 
-A game saved in the current format will be imported into the journal table the first
-time the server starts. Until step 12, the server will still replay the whole journal
-at startup.
+A game saved in the current format will not be imported. The current game's state
+does not need to survive, so the new storage starts empty. Until step 12, the server
+will still replay the whole journal at startup.
 
 ### 9. The event log
 
