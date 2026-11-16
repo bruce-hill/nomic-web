@@ -944,7 +944,7 @@ function Sandbox:view_panel(panel, viewer)
             end
         end
     end
-    if ok then
+    if ok and result ~= nil then
         local serialized_ok, serialized = pcall(store.serialize, result)
         if not serialized_ok or #serialized > MAX_PANEL then
             local why = serialized_ok and "it's too big" or serialized
