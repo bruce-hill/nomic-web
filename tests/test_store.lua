@@ -121,6 +121,13 @@ do
         "a table with a metatable can't be saved")
     expect(string.find(problem({[print]=1}), "value (a key) is a function", 1, true), "a function can't be a key")
 
+    -- Text that does much more than a saved state would, like a loop, is stopped
+    local function loads(source) return (pcall(store.deserialize_state, source, person)) end
+    expect(not loads("while true do end") and not loads("local t = {} for i = 1, 1e9 do t[i] = i end return t"),
+        "text that does too much isn't loaded")
+    expect(not loads("return os.exit()") and loads("return P('rc:1')"),
+        "loading a state can only use people")
+
     -- Deep and big states don't need deep recursion, and aren't slow
     local chain = {}
     inner = chain

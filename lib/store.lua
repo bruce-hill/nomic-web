@@ -201,10 +201,20 @@ function store.check_state(value, id_of, name)
     walk_state(value, id_of, name or "value", false)
 end
 
+-- (The text is run as Lua code, which only makes tables and sets their keys, so it does a
+-- few instructions for each byte. Text that does much more, like a loop that never ends,
+-- isn't what serialize_state wrote, so it's stopped with an error.)
+local INSTRUCTIONS_PER_BYTE = 10
 function store.deserialize_state(text, person)
     local fn, err = load(text, "=state", "t", {P=person})
     if not fn then error("corrupt state: " .. err, 0) end
-    return fn()
+    local runner = coroutine.create(fn)
+    debug.sethook(runner, function() error("corrupt state: it does too much to be a saved state", 0) end, "",
+        INSTRUCTIONS_PER_BYTE * #text + 1000)
+    local ok, value = coroutine.resume(runner)
+    if not ok then error(value, 0) end
+    if coroutine.status(runner) ~= "dead" then error("corrupt state: it yields", 0) end
+    return value
 end
 
 function store.deserialize(text)

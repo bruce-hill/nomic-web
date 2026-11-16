@@ -31,10 +31,26 @@ local function hash(text)
     return string.format("%016x", h)
 end
 
--- What a checkpoint depends on, other than itself: the kernel, and the versions of Nomsu
--- and Lua. A checkpoint made with another version isn't used.
-checkpoint.VERSION = hash(Sandbox.KERNEL .. "\0" .. table.concat(require("nomsu_version"), ".")
-    .. "\0" .. _VERSION .. "\0" .. tostring(transaction ~= nil))
+-- What a checkpoint depends on, other than itself: the kernel, the code that makes
+-- and restores checkpoints and what's in them (this file, sandbox.lua, events.lua and
+-- store.lua), and the versions of Nomsu and Lua. A checkpoint made with another version
+-- isn't used, and the game replays its history instead. FORMAT is changed by hand when
+-- what a checkpoint holds changes in a way the code's text doesn't show.
+local FORMAT = 2
+local HERE = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
+local function read(name)
+    local f = assert(io.open(HERE .. name, "rb"))
+    local text = f:read("a")
+    f:close()
+    return text
+end
+do
+    local parts = {"format " .. FORMAT, Sandbox.KERNEL, table.concat(require("nomsu_version"), "."), _VERSION}
+    for _, name in ipairs({"checkpoint.lua", "sandbox.lua", "events.lua", "store.lua"}) do
+        parts[#parts + 1] = read(name)
+    end
+    checkpoint.VERSION = hash(table.concat(parts, "\0"))
+end
 
 -- The variables that rules made, which hold data (rather than functions)
 local function data_of(sandbox)
@@ -66,7 +82,7 @@ function checkpoint.capture(sandbox, entry, time)
     local state = {entry=entry, time=time, data=data_of(sandbox), profiles=sandbox.people.profiles,
         log=sandbox.log, event_count=sandbox.event_count, timers=sandbox.timers, timer_count=sandbox.timer_count,
         random=random_state(sandbox)}
-    return store.serialize({code=sandbox.code, shown=sandbox.rules}),
+    return store.serialize({code=sandbox.code, shown=sandbox.rules, time=time}),
         store.serialize_state(state, function(v) return ids[v] end)
 end
 
@@ -74,9 +90,9 @@ end
 -- Rules that fail as they run again are listed in sandbox.problems.
 function checkpoint.restore(rules_text, state_text)
     local rules = store.deserialize(rules_text)
-    -- (the state has to be read with the sandbox's people, and its time is needed first)
-    local time = tonumber(string.match(state_text, "\nT%[1%]%.time = (%-?%d+)\n"))
-    local sandbox = Sandbox.new(rules.code, time)
+    -- (the rules run first, at the checkpoint's time, and the state is read after, with
+    -- the sandbox's people)
+    local sandbox = Sandbox.new(rules.code, rules.time)
     sandbox.rules = rules.shown
     local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
     local runtime = sandbox.nomsu.environment.RUNTIME_ENV
