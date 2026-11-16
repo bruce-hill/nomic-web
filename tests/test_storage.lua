@@ -104,6 +104,9 @@ storage:append(last + 2, {person="alice", revert_to=last, time=5001}, {}, all)
 marked = {}
 for _, row in ipairs(storage:events()) do marked[row.entry] = row.in_effect end
 expect(marked[newest] == true, "a later revert puts them back in effect")
+local upto = storage:events_in_effect(2)
+expect(#upto > 0 and upto[#upto].entry <= 2 and upto[1].arguments ~= nil,
+    "the events in effect up to an entry can be read, to restore a checkpoint")
 game.history[#game.history + 1] = {person="alice", revert_to=2, time=5000}
 game.history[#game.history + 1] = {person="alice", revert_to=last, time=5001}
 

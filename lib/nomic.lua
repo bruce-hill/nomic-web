@@ -114,12 +114,11 @@ end
 -- The events that happened in a sandbox after the first `before`, to save with their
 -- entry, as {sequence, time, stub, arguments}, with arguments as text
 local function events_since(sandbox, before)
-    local ids = sandbox.people.ids
     local happened = {}
     for i = before + 1, #sandbox.log do
         local record = sandbox.log[i]
         happened[#happened + 1] = {sequence=record.sequence, time=record.time, stub=record.stub,
-            arguments=store.serialize_state({table.unpack(record, 1, record.n)}, function(v) return ids[v] end)}
+            arguments=checkpoint.save_arguments(sandbox, record)}
     end
     return happened
 end
@@ -189,6 +188,9 @@ end
 --               `entries` (see checkpoint.lua), to start from instead of replaying them all
 --   save_checkpoint: fn(entry, kept, rules, state), optional, which saves a checkpoint
 --                    (see Game:checkpoint). Without it, none are made.
+--   load_events: fn(entry), optional, which returns the events that are in effect, saved
+--                with the entries up to `entry`, in order (see Storage:events_in_effect),
+--                for restoring a checkpoint. Without it, checkpoints aren't used.
 --   load_checkpoint: fn(entry), optional, which returns the newest checkpoint after an
 --                    entry no later than `entry`, as {entry, rules, state}, or nil. A
 --                    revert starts from it (see Game:revert).
@@ -209,6 +211,7 @@ function Game.new(opts)
     self.shown, self.shown_at, self.changes = {}, {}, 0
     self.save_checkpoint, self.check_checkpoints = opts.save_checkpoint, opts.check_checkpoints
     self.load_checkpoint = opts.load_checkpoint or ignore
+    self.load_events = opts.load_events
     self.checkpoint_every = opts.checkpoint_every or 50
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self:rebuild(opts.checkpoint)
@@ -249,7 +252,10 @@ function Game:rebuild(from)
         for i = 1, #before do same = same and indices[i] == before[i] end
         for i = #before + 1, #indices do same = same and indices[i] > from.entry end
         if same then
-            local ok, sandbox = pcall(checkpoint.restore, from.rules, from.state)
+            local ok, sandbox = false, "there's no record of the events before it"
+            if self.load_events then
+                ok, sandbox = pcall(checkpoint.restore, from.rules, from.state, self.load_events(from.entry))
+            end
             if ok then
                 self.sandbox, self.started_from = sandbox, from.entry
                 for _, problem in ipairs(sandbox.problems) do self.log("restoring a checkpoint: " .. problem) end
@@ -275,8 +281,8 @@ function Game:checkpoint(kept)
     local rules, state = checkpoint.capture(self.sandbox, entry, time)
     self.save_checkpoint(entry, kept, rules, state)
     self.checkpointed = entry
-    if self.check_checkpoints then
-        local restored = checkpoint.restore(rules, state)
+    if self.check_checkpoints and self.load_events then
+        local restored = checkpoint.restore(rules, state, self.load_events(entry))
         local difference = checkpoint.difference(self.sandbox, restored, entry, time)
         if difference then
             error("The checkpoint after entry " .. entry .. " differs from the game: " .. difference, 0)

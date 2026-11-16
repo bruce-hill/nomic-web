@@ -24,8 +24,19 @@ end
 -- Every game checks each checkpoint as it's made (see Game:checkpoint), which fails a
 -- test (see test) if the game restored from it differs.
 local checkpoints, all_checkpoints = setmetatable({}, {__mode="k"}), setmetatable({}, {__mode="k"})
+-- The events that games save with their entries, by game, as the database keeps them (see
+-- Storage:append): a list of rows like {entry, sequence, time, stub, arguments, in_effect}
+local saved_events = setmetatable({}, {__mode="k"})
 local function new_game(entries, clock, from)
     local game
+    local rows = {}
+    -- A game made from another's history has the other's events (like a server that
+    -- starts again with its database)
+    for _, other in pairs(saved_events) do
+        if entries and other.history == entries then
+            for i, row in ipairs(other.rows) do rows[i] = row end
+        end
+    end
     game = Game.new({
         entries=entries,
         clock=clock or hourly(),
@@ -52,9 +63,31 @@ local function new_game(entries, clock, from)
             told[#told + 1] = recipient .. ": " .. text
         end,
         log=function(text) logged[#logged + 1] = rendered(text) end,
-        record=function(entry) saved[#saved + 1] = store.serialize(entry) end,
+        record=function(entry, happened, in_effect)
+            saved[#saved + 1] = store.serialize(entry)
+            for _, event in ipairs(happened) do
+                rows[#rows + 1] = {entry=#game.history, sequence=event.sequence, time=event.time, stub=event.stub,
+                    arguments=event.arguments, in_effect=true}
+            end
+            if in_effect then
+                local set = {}
+                for _, n in ipairs(in_effect) do set[n] = true end
+                for i, row in ipairs(rows) do
+                    rows[i] = {entry=row.entry, sequence=row.sequence, time=row.time, stub=row.stub,
+                        arguments=row.arguments, in_effect=set[row.entry] == true}
+                end
+            end
+        end,
+        load_events=function(upto)
+            local list = {}
+            for _, row in ipairs(rows) do
+                if row.in_effect and row.entry <= upto then list[#list + 1] = row end
+            end
+            return list
+        end,
         rules_changed=function(rules) rule_updates[#rule_updates + 1] = #rules end,
     })
+    saved_events[game] = {history=game.history, rows=rows}
     return game
 end
 -- What's shown back to players as their input isn't a reply to it

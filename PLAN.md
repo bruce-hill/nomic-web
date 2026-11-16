@@ -438,10 +438,10 @@ game is over.
 
 Some of the plan turned out differently.
 
-- **The record of events is in the checkpoint.** The plan said to load events from the
-  events table up to the checkpoint's last one. Keeping them in the checkpoint is
-  simpler and stays right across reverts. The events table is still written, for
-  queries outside the game.
+- **The record of events is loaded from the events table,** as the plan said, not
+  kept in the checkpoint. A restore reads the events that are in effect up to the
+  checkpoint's entry. (An earlier version kept the whole record in every checkpoint,
+  which made checkpoints grow with the game's age.)
 - **The self-check restores in the same process, not in a forked copy.** A restored
   sandbox is separate from the live one, so nothing is shared. It is slow, which is why
   it is off by default in the server.

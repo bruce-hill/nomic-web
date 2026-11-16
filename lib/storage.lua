@@ -78,6 +78,8 @@ function Storage.open(path)
     self.insert = db:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
     self.insert_event = db:prepare(
         "INSERT INTO events (entry, n, sequence, time, stub, arguments) VALUES (?, ?, ?, ?, ?, ?)")
+    self.events_up_to = db:prepare("SELECT entry, sequence, time, stub, arguments FROM events "
+        .. "WHERE in_effect AND entry <= ? ORDER BY entry, n")
     self.out_of_effect = db:prepare("UPDATE events SET in_effect = 0")
     self.in_effect = db:prepare("UPDATE events SET in_effect = 1 WHERE entry = ?")
     self.insert_checkpoint = db:prepare(
@@ -85,7 +87,7 @@ function Storage.open(path)
     self.thin = db:prepare("DELETE FROM checkpoints WHERE NOT kept AND entry NOT IN "
         .. "(SELECT entry FROM checkpoints WHERE NOT kept ORDER BY entry DESC LIMIT " .. THINNED_TO .. ")")
     if not (self.insert and self.insert_event and self.insert_checkpoint and self.thin and self.out_of_effect
-            and self.in_effect) then
+            and self.in_effect and self.events_up_to) then
         error("Preparing to save to " .. path .. " failed: " .. db:errmsg(), 0)
     end
     return self, entries
@@ -137,6 +139,17 @@ function Storage:events()
     return list
 end
 
+-- The events that are in effect, saved with the entries up to number `entry`, in order,
+-- as {entry, sequence, time, stub, arguments} (with arguments as text), which is what a
+-- checkpoint after that entry is restored with (see checkpoint.restore)
+function Storage:events_in_effect(entry)
+    local statement, list = self.events_up_to, {}
+    check(self.db, statement:bind_values(entry), "Reading the events")
+    for row in statement:nrows() do list[#list + 1] = row end
+    statement:reset()
+    return list
+end
+
 -- Save a checkpoint of the game after entry number `entry` (see checkpoint.lua), made by
 -- code of some version. If `kept`, it's kept for good, and otherwise only the newest few
 -- that aren't are kept. Raises an error if it couldn't be saved.
@@ -172,6 +185,7 @@ function Storage:close()
     self.insert_checkpoint:finalize()
     self.thin:finalize()
     self.out_of_effect:finalize()
+    self.events_up_to:finalize()
     self.in_effect:finalize()
     self.db:close()
 end
