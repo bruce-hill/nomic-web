@@ -105,15 +105,16 @@ A list of `{seq, time, to, text, from, private}`, at most `MAX_RECENT`, oldest f
 entry in `game.history`, so it goes up by at least 1 each time, and is the same after a
 restart (it's rebuilt by replaying). The same seq comes with the live announcement.
 
-## G5: What each player sees (`views`, `Game.shown`)
+## G5: What each player sees (`Game:panels`, `Game.shown`)
 
-`sandbox.views[player]` is a list of `{name, parts}` (empty parts: the panel is hidden) or
-`{name, error}`, for each player who has joined, worked out after every entry (I7). Each
-panel's result is checked like an answer (serializable, at most `MAX_PANEL`). `Game.shown`
-is what each player was last sent, serialized; it starts empty, so after a restart each
-player is sent their panels after the next entry, and a player who connects gets
-`Game:panels` straight away.
-
+A player's view is a list of `{name, parts}` (empty parts: the panel is hidden) or
+`{name, error}`, which `Sandbox:view` works out (I7). Each panel's result is checked like
+an answer (serializable, at most `MAX_PANEL`). `Game.shown` is what each player was last
+sent, serialized, and `Game.shown_at` is how many times the game had changed by then
+(`Game.changes`). `Game:show_panels` works out views only for players who are online and
+whose `shown_at` is behind, and sends a view only if it differs from what was shown.
+Both start empty, so after a restart a player who connects gets `Game:panels` straight
+away.
 ## H1: The database (`Storage`, lib/storage.lua)
 
 One SQLite file, in write-ahead-log mode, with a `journal` table: a row for each entry
