@@ -478,15 +478,30 @@ that, replaying 344 entries with 40 enactments took 2.9 s, and with it, 0.11 s.
 
 ### 14. Rolling back
 
-A revert will load the newest checkpoint at or before the chosen entry and replay the
-journal up to that entry. It will then record the revert as an entry of its own, mark
-the later entries and events as no longer in effect, and write a new checkpoint. Those
-writes happen in one database transaction. Everyone is told about the revert, and
-people who came to the game since then stay known to it, as they do now.
+This step is done. A revert records itself as an entry of its own, loads the newest
+checkpoint at or before the chosen entry, replays the journal from there, and writes a
+new checkpoint, which is kept for good. When the revert's entry is saved, the events of
+the entries it undoes are marked as out of effect, in the same database transaction.
+Everyone is told about the revert, and people who came to the game since then stay
+known to it, as before.
 
 Nothing is deleted. Marked rows stay in the database, and a later revert to a point
 inside them puts them back in effect. A revert can therefore still be undone, as the
 README promises.
+
+Two parts are different from the plan.
+
+- **The new checkpoint is written after the revert's entry is saved, not in the same
+  database transaction.** If the server stops between the two, the next start uses an
+  older checkpoint and replays from there, which gives the same game.
+- **The server still keeps the whole history in memory,** which step 12 left for this
+  step. Reverts work out which entries are in effect from it, and the recent messages
+  come from it. At the game's scale of a few thousand entries, it is a few megabytes, so
+  I left it.
+
+The checkpoints that are not kept for good are thinned to the newest three, so a revert
+to a point long ago usually starts from the newest kept checkpoint before it, which is
+one made after a rule was enacted.
 
 ### 15. Scheduling
 

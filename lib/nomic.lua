@@ -130,13 +130,15 @@ end
 -- the error goes on. Saving it is the last thing done, so it's saved only if everything
 -- else worked. Returns the messages that the entry sends (see Game:note), and then what
 -- fn returns.
-function Game:commit(entry, fn)
+function Game:commit(entry, fn, reverting)
     return transaction(function()
         local sandbox = self.sandbox
         local before = #sandbox.log
         local results = table.pack(fn())
         local sent = self:note(entry)
-        self.record(entry, events_since(sandbox, before))
+        -- (after a revert, which entries are in effect, for record to mark their events)
+        local in_effect = reverting and effective(self.history, #self.history) or nil
+        self.record(entry, events_since(sandbox, before), in_effect)
         return sent, table.unpack(results, 1, results.n)
     end)
 end
@@ -164,9 +166,10 @@ end
 --         position in the history, and time is when that happened (in milliseconds
 --         since 1970, see Game:now). The announcements in self.recent are the same,
 --         with a recipient as `to`, or nil if they're for everyone.
---   record: fn(entry, events), called with each new entry, which must be saved to replay
---           later, and the events that happened in it (see events_since). It raises
---           an error if it can't save them, and then the entry didn't happen.
+--   record: fn(entry, events, in_effect), called with each new entry, which must be saved
+--           to replay later, and the events that happened in it (see events_since), and
+--           for a revert, the list of the entries in effect after it. It raises an error
+--           if it can't save them, and then the entry didn't happen.
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
@@ -184,6 +187,9 @@ end
 --               `entries` (see checkpoint.lua), to start from instead of replaying them all
 --   save_checkpoint: fn(entry, kept, rules, state), optional, which saves a checkpoint
 --                    (see Game:checkpoint). Without it, none are made.
+--   load_checkpoint: fn(entry), optional, which returns the newest checkpoint after an
+--                    entry no later than `entry`, as {entry, rules, state}, or nil. A
+--                    revert starts from it (see Game:revert).
 --   checkpoint_every: how many entries there are at most between checkpoints (50)
 --   check_checkpoints: if true, each checkpoint is restored as it's made, and compared
 --                      with the game, and a difference is an error (see Game:checkpoint)
@@ -199,6 +205,7 @@ function Game.new(opts)
     -- times the game had changed by then (see Game:changed)
     self.shown, self.shown_at, self.changes = {}, {}, 0
     self.save_checkpoint, self.check_checkpoints = opts.save_checkpoint, opts.check_checkpoints
+    self.load_checkpoint = opts.load_checkpoint or ignore
     self.checkpoint_every = opts.checkpoint_every or 50
     for _, entry in ipairs(opts.entries or {}) do self:note(entry) end
     self:rebuild(opts.checkpoint)
@@ -286,10 +293,14 @@ end
 
 -- Put the game back as it was after entry `to` of its history (its seq), like before a
 -- rule that broke it was enacted, which the rules might not be able to fix (like one that
--- makes every proposal fail). This is the kernel's, not the rules', so broken rules can't
--- stop it. It's an entry of its own, so nothing is lost from the history, and a later
--- revert to before this one undoes it. What was announced since stays announced, and
--- everyone who has come to the game is told about it.
+-- makes every proposal fail). It starts from the newest checkpoint at or before entry
+-- `to`, if there is one, and replays the entries after it, and then makes a checkpoint.
+-- The events of the entries that it undoes are marked as out of effect where they're
+-- saved, and nothing is deleted, so a later revert can put them back. This is the
+-- kernel's, not the rules', so broken rules can't stop it. It's an entry of its own, so
+-- nothing is lost from the history, and a later revert to before this one undoes it.
+-- What was announced since stays announced, and everyone who has come to the game is
+-- told about it.
 function Game:revert(person, to, reason)
     if math.type(to) ~= "integer" or to < 0 or to >= #self.history then
         error("The game can only be put back to an earlier entry of its history.", 0)
@@ -302,8 +313,8 @@ function Game:revert(person, to, reason)
     local said = {}
     for _, viewer in ipairs(self.sandbox.viewers) do said[viewer] = {{text=text}} end
     local entry = {person=person, revert_to=to, reason=reason, said=said, time=self:now()}
-    local sent = self:commit(entry, ignore)
-    self:rebuild()
+    local sent = self:commit(entry, ignore, true)
+    self:rebuild(self.load_checkpoint(to))
     self:after_entry(true)
     for _, message in ipairs(sent) do self.tell(message.to, message) end
     self.rules_changed(self.sandbox.rules)

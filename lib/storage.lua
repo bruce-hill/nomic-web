@@ -6,7 +6,9 @@
 --   events: the events that happened in each entry (see events.lua), with the entry's
 --           number, the event's number in it, its sequence number when it happened
 --           (counting every event in the game as it was then), its time, its stub (like
---           "1 voted 2"), and its arguments, saved with store.serialize_state
+--           "1 voted 2"), its arguments, saved with store.serialize_state, and whether
+--           it's in effect: a revert takes it out of effect if it undoes its entry, and a
+--           later revert can put it back (see Game:revert). Nothing is deleted.
 --   checkpoints: checkpoints of the game (see checkpoint.lua), each after an entry, with
 --                the version of the code that made it, and whether it's kept for good
 --                (those made after a rule is enacted are; others are thinned out)
@@ -36,6 +38,7 @@ CREATE TABLE IF NOT EXISTS events (
     time INTEGER,
     stub TEXT NOT NULL,
     arguments TEXT NOT NULL,
+    in_effect INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (entry, n)
 );
 CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, entry);
@@ -75,11 +78,14 @@ function Storage.open(path)
     self.insert = db:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
     self.insert_event = db:prepare(
         "INSERT INTO events (entry, n, sequence, time, stub, arguments) VALUES (?, ?, ?, ?, ?, ?)")
+    self.out_of_effect = db:prepare("UPDATE events SET in_effect = 0")
+    self.in_effect = db:prepare("UPDATE events SET in_effect = 1 WHERE entry = ?")
     self.insert_checkpoint = db:prepare(
         "INSERT OR REPLACE INTO checkpoints (entry, version, kept, rules, state) VALUES (?, ?, ?, ?, ?)")
     self.thin = db:prepare("DELETE FROM checkpoints WHERE NOT kept AND entry NOT IN "
         .. "(SELECT entry FROM checkpoints WHERE NOT kept ORDER BY entry DESC LIMIT " .. THINNED_TO .. ")")
-    if not (self.insert and self.insert_event and self.insert_checkpoint and self.thin) then
+    if not (self.insert and self.insert_event and self.insert_checkpoint and self.thin and self.out_of_effect
+            and self.in_effect) then
         error("Preparing to save to " .. path .. " failed: " .. db:errmsg(), 0)
     end
     return self, entries
@@ -93,9 +99,11 @@ local function run(db, statement, what, ...)
 end
 
 -- Save an entry of the history as entry number `seq`, with the events that happened in
--- it, as {sequence, time, stub, arguments}, where arguments is text. Raises an error if
--- it couldn't be saved, and then none of it is.
-function Storage:append(seq, entry, happened)
+-- it, as {sequence, time, stub, arguments}, where arguments is text. If `in_effect` is
+-- given (for a revert), it's the list of the entries that are in effect after this one,
+-- and only their events are marked as in effect. Raises an error if it couldn't be saved,
+-- and then none of it is.
+function Storage:append(seq, entry, happened, in_effect)
     local db, what = self.db, "Saving entry " .. seq
     local text = store.serialize(entry)
     check(db, db:exec("BEGIN"), what)
@@ -105,6 +113,10 @@ function Storage:append(seq, entry, happened)
             run(db, self.insert_event, what, seq, n, event.sequence, math.tointeger(event.time), event.stub,
                 event.arguments)
         end
+        if in_effect then
+            run(db, self.out_of_effect, what)
+            for _, number in ipairs(in_effect) do run(db, self.in_effect, what, number) end
+        end
         check(db, db:exec("COMMIT"), what)
     end)
     if not ok then
@@ -113,13 +125,14 @@ function Storage:append(seq, entry, happened)
     end
 end
 
--- The events saved with each entry, as {entry, sequence, time, stub, arguments} (with
--- arguments as text), in order
+-- The events saved with each entry, as {entry, sequence, time, stub, arguments,
+-- in_effect} (with arguments as text), in order
 function Storage:events()
     local list = {}
-    for entry, sequence, time, stub, arguments in self.db:urows(
-            "SELECT entry, sequence, time, stub, arguments FROM events ORDER BY entry, n") do
-        list[#list + 1] = {entry=entry, sequence=sequence, time=time, stub=stub, arguments=arguments}
+    for entry, sequence, time, stub, arguments, in_effect in self.db:urows(
+            "SELECT entry, sequence, time, stub, arguments, in_effect FROM events ORDER BY entry, n") do
+        list[#list + 1] = {entry=entry, sequence=sequence, time=time, stub=stub, arguments=arguments,
+            in_effect=in_effect == 1}
     end
     return list
 end
@@ -141,11 +154,13 @@ function Storage:save_checkpoint(entry, version, kept, rules, state)
     end
 end
 
--- The newest checkpoint made by code of some version, as {entry, rules, state}, or nil
-function Storage:latest_checkpoint(version)
+-- The newest checkpoint made by code of some version, as {entry, rules, state}, or nil.
+-- With `before`, the newest one after an entry no later than that.
+function Storage:latest_checkpoint(version, before)
     local found
     for entry, rules, state in self.db:urows("SELECT entry, rules, state FROM checkpoints WHERE version = '"
-            .. string.gsub(version, "'", "''") .. "' ORDER BY entry DESC LIMIT 1") do
+            .. string.gsub(version, "'", "''") .. "'" .. (before and " AND entry <= " .. math.tointeger(before) or "")
+            .. " ORDER BY entry DESC LIMIT 1") do
         found = {entry=entry, rules=rules, state=state}
     end
     return found
@@ -156,6 +171,8 @@ function Storage:close()
     self.insert_event:finalize()
     self.insert_checkpoint:finalize()
     self.thin:finalize()
+    self.out_of_effect:finalize()
+    self.in_effect:finalize()
     self.db:close()
 end
 

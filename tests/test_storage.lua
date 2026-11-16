@@ -84,6 +84,29 @@ local rows = storage:events()
 expect(#rows == #game.sandbox.log and #rows > 0 and rows[#rows].stub == game.sandbox.log[#rows].stub
     and rows[1].entry == game.sandbox.log[1].entry, "the game's events are saved with their entries")
 
+-- A revert marks the events of the entries it undoes as out of effect, without deleting
+-- them, and a later revert can put them back
+local in_effect, newest = {}, 0
+for _, row in ipairs(storage:events()) do
+    in_effect[row.entry] = row.in_effect
+    newest = math.max(newest, row.entry)
+end
+local last = #game.history
+storage:append(last + 1, {person="alice", revert_to=2, time=5000}, {}, {1, 2})
+local marked = {}
+for _, row in ipairs(storage:events()) do marked[row.entry] = row.in_effect end
+expect(in_effect[newest] and newest > 2 and marked[2] == true and marked[newest] == false
+    and #storage:events() == #rows,
+    "a revert marks what it undid as out of effect, and deletes nothing")
+local all = {}
+for i = 1, last + 1 do all[i] = i end
+storage:append(last + 2, {person="alice", revert_to=last, time=5001}, {}, all)
+marked = {}
+for _, row in ipairs(storage:events()) do marked[row.entry] = row.in_effect end
+expect(marked[newest] == true, "a later revert puts them back in effect")
+game.history[#game.history + 1] = {person="alice", revert_to=2, time=5000}
+game.history[#game.history + 1] = {person="alice", revert_to=last, time=5001}
+
 -- If saving an entry fails (like when the disk is full), the entry never happened
 local before = #game.history
 local saving = true

@@ -23,7 +23,7 @@ end
 -- The checkpoints that games make, by game: each one's newest, as {entry, rules, state}.
 -- Every game checks each checkpoint as it's made (see Game:checkpoint), which fails a
 -- test (see test) if the game restored from it differs.
-local checkpoints = setmetatable({}, {__mode="k"})
+local checkpoints, all_checkpoints = setmetatable({}, {__mode="k"}), setmetatable({}, {__mode="k"})
 local function new_game(entries, clock, from)
     local game
     game = Game.new({
@@ -32,6 +32,15 @@ local function new_game(entries, clock, from)
         checkpoint=from,
         save_checkpoint=function(entry, _, rules, state)
             checkpoints[game] = {entry=entry, rules=rules, state=state}
+            all_checkpoints[game] = all_checkpoints[game] or {}
+            table.insert(all_checkpoints[game], checkpoints[game])
+        end,
+        load_checkpoint=function(entry)
+            local found
+            for _, cp in ipairs(all_checkpoints[game] or {}) do
+                if cp.entry <= entry and (not found or cp.entry > found.entry) then found = cp end
+            end
+            return found
         end,
         check_checkpoints=true,
         checkpoint_every=5,
@@ -1585,9 +1594,12 @@ test("reverting", function()
     expect(inspect(broken, "print (@bob's points)") == "13", "proposals work again after reverting")
     expect(inspect(new_game(broken.history), "print (@bob's points)") == "13" and
         #new_game(broken.history):rules() == #broken:rules(), "replaying a revert gives the same game")
+    logged = {}
     broken:revert("alice", fixed_at, "oops")
     expect(inspect(broken, "print (@alice's points)") == "13" and #broken:rules() == rules,
         "a later revert can undo an earlier one")
+    expect(has(logged, "from the checkpoint after entry " .. fixed_at),
+        "a revert starts from the checkpoint at the entry it goes back to")
     expect(not pcall(broken.revert, broken, "alice", #broken.history), "the game can only be put back to before now")
 end)
 
