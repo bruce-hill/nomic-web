@@ -1,5 +1,5 @@
 -- Plain data (strings, numbers, booleans and tables of them, with no cycles, shared
--- tables or metatables) as Lua source, and back exactly. It's how the history file is
+-- tables or metatables) as Lua source, and back exactly. It's how the history is
 -- saved (see storage.lua), and how what leaves the game's sandbox (requests, answers and
 -- panels) is checked and measured. The game's state, which needs more, has functions of
 -- its own (see store.serialize_state).

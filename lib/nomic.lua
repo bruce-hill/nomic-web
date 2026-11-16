@@ -57,7 +57,7 @@ local function effective(history, last)
         local to = history[i].revert_to
         if to then
             -- Game:revert only makes entries that go back to an earlier one, but this is
-            -- whatever the history file says, so one that doesn't (like one that was
+            -- whatever the database says, so one that doesn't (like one that was
             -- edited by hand) can't make this loop forever or go before the start
             to = math.max(0, math.min(math.tointeger(to) or 0, i - 1))
             for j = i - 1, to + 1, -1 do
