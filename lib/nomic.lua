@@ -152,6 +152,7 @@ end
 -- can be any plain data, like a number, not just tables.
 function Game:note(entry)
     table.insert(self.history, entry)
+    self.last_time = math.tointeger(entry.time)
     local said = {}
     for _, message in ipairs(messages(entry)) do
         message.seq, message.time = #self.history, entry.time
@@ -238,6 +239,9 @@ function Game.new(opts)
         for i, entry in ipairs(opts.entries or {}) do self.history[i] = entry end
     end
     self.recent = recent_messages(self.history)
+    -- (the time of the last entry, kept so it isn't read from the database each time)
+    local last = self.history[#self.history]
+    self.last_time = last and math.tointeger(last.time)
     self.clock = opts.clock or system_clock
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
@@ -264,8 +268,7 @@ end
 function Game:now()
     local time = self.clock()
     if math.type(time) ~= "integer" then error("The game's clock has to give a whole number of milliseconds.") end
-    local last = self.history[#self.history]
-    local previous = last and math.tointeger(last.time)
+    local previous = self.last_time
     if previous and previous > time then return previous end
     return time
 end
