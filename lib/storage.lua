@@ -81,7 +81,9 @@ function Storage.open(path)
     self.out_of_effect = db:prepare("UPDATE events SET in_effect = 0")
     self.in_effect = db:prepare("UPDATE events SET in_effect = 1 WHERE entry = ?")
     self.insert_checkpoint = db:prepare(
-        "INSERT OR REPLACE INTO checkpoints (entry, version, kept, rules, state) VALUES (?, ?, ?, ?, ?)")
+        "INSERT INTO checkpoints (entry, version, kept, rules, state) VALUES (?, ?, ?, ?, ?) "
+        .. "ON CONFLICT (entry) DO UPDATE SET version = excluded.version, kept = MAX(kept, excluded.kept), "
+        .. "rules = excluded.rules, state = excluded.state")
     self.thin = db:prepare("DELETE FROM checkpoints WHERE NOT kept AND entry NOT IN "
         .. "(SELECT entry FROM checkpoints WHERE NOT kept ORDER BY entry DESC LIMIT " .. THINNED_TO .. ")")
     if not (self.insert and self.insert_event and self.insert_checkpoint and self.thin and self.out_of_effect

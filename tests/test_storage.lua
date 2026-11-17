@@ -74,6 +74,11 @@ local kept = {}
 for entry in storage.db:urows("SELECT entry FROM checkpoints ORDER BY entry") do kept[#kept + 1] = entry end
 expect(table.concat(kept, " ") == "1 6 7 8", "only the newest few that aren't kept for good are kept ("
     .. table.concat(kept, " ") .. ")")
+storage:save_checkpoint(1, "v1", false, "rules 1", "state 1")
+for entry = 9, 12 do storage:save_checkpoint(entry, "v2", false, "rules " .. entry, "state " .. entry) end
+local first_kept
+for row in storage.db:urows("SELECT kept FROM checkpoints WHERE entry = 1") do first_kept = row end
+expect(first_kept == 1, "a checkpoint that's kept for good stays kept when it's saved again")
 storage:close()
 
 -- A game that's saved replays as it was
