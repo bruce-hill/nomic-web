@@ -33,6 +33,6 @@ show panel "How to play" to $viewer:
         ```
         If the other players accept this proposal, it becomes one of the game's rules, and after that, any player can say `wave at @Alice` to send Alice a message that they waved, instead of saying it to everyone.
 
-        Only one proposal can be pending at a time, and after you propose something, you wait ten minutes before you can propose again.
+        Only one proposal can be pending at a time, and after you propose something, you wait \(minutes between proposals) minute\(("" if ((minutes between proposals) == 1) else "s")) before you can propose again.
     ")
     return {.text = $guide}

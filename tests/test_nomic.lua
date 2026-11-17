@@ -938,6 +938,8 @@ test("panels", function()
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
+    expect(string.find(part("alice", "How to play", "text") or "", "you wait 10 minutes before", 1, true),
+        "the guide says how long players wait between proposals")
     expect(part("alice", "Players", "text") == "*Playing:* 𓊆alice𓊇, 𓊆bob𓊇, 𓊆carol𓊇", "everyone sees who's playing")
     shown:set_profile("dave", {username="dave"})
     local players = panel("dave", "Players")
