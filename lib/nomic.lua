@@ -35,6 +35,7 @@ local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request ca
 local CHAT = "say"            -- the type of request that table talk is sent as, like (say $message)
 local PRIVATE_CHAT = "psst"   -- and private table talk, like (psst $people $message)
 local MAX_PROFILE = 16        -- fields in a person's profile
+local ALARM_RETRY = 60000     -- milliseconds that timers still due after an alarm wait
 local MAX_FIELD = Sandbox.MAX_FIELD
 local short, describe, mention = Sandbox.short, Sandbox.describe, Sandbox.mention
 local function ignore() end
@@ -461,7 +462,9 @@ end
 -- When the next timer is due (see Sandbox:schedule), in milliseconds since 1970, or nil
 -- if none is scheduled
 function Game:next_due()
-    return self.sandbox:next_due()
+    local due = self.sandbox:next_due()
+    if due and self.alarm_retry then return math.max(due, self.alarm_retry) end
+    return due
 end
 
 -- If any timers are due, add an alarm entry to the history, which runs them (see
@@ -473,6 +476,11 @@ function Game:run_due()
     local time = self:now()
     if due > time then return end
     self:handle_entry({alarm=true, time=time}, "the timers that were due")
+    -- Timers that are still due, because doing them failed or there were too many of them
+    -- (like one that schedules itself again right away), wait before they're tried again,
+    -- so they don't keep the server busy
+    local still_due = self.sandbox:next_due()
+    self.alarm_retry = still_due and still_due <= time and time + ALARM_RETRY or nil
 end
 
 -- Work out what the people who are online see, if the game has changed since they were

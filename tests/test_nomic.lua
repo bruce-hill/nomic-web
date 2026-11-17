@@ -1471,7 +1471,10 @@ test("timers", function()
     when $person says (too often):
         schedule (tick) every (59 seconds)
     when $person says (nothing):
-        schedule (an action that nothing defines) in (1 minute)]])
+        schedule (an action that nothing defines) in (1 minute)
+    (again) means: schedule (again) in 0
+    when $person says (forever):
+        schedule (again) in 0]])
     local start = time
     local function data(what) return inspect(timed, "print ($game." .. what .. " joined with \" \")") end
     expect(timed:next_due() == start + MINUTE, "a timer is due its interval after it's scheduled")
@@ -1516,6 +1519,15 @@ test("timers", function()
     expect(has(replies, "Only an action that's defined can be scheduled"), "a timer needs an action")
     timed:submit("bob", "stop", reply)
     expect(timed:next_due() == nil, "timers can be cancelled")
+    -- Timers that are still due after an alarm, like one that schedules itself again right
+    -- away, wait a minute before they're tried again
+    timed:submit("bob", "forever", reply)
+    local entries = #timed.history
+    timed:run_due()
+    expect(#timed.history == entries + 1 and timed:next_due() == time + MINUTE,
+        "timers that are still due after an alarm wait a minute")
+    timed:run_due()
+    expect(#timed.history == entries + 1, "they aren't tried again until then")
 end)
 
 test("when panels are worked out", function()
