@@ -21,8 +21,6 @@ or found along the way.
 
 Improvements that are worth doing on their own:
 
-- Trials of proposals could run in a transaction instead of a forked copy of the
-  server.
 - Each player's sandbox could get its own Lua state, with a memory budget.
 - The kernel could check that a proposal leaves the actions it needs in place,
   and its host functions could be collected into one documented interface.

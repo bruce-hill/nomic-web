@@ -69,7 +69,7 @@ nothing (`Sandbox:atomically`).
 | Kind | Made by | Limits | Effects |
 |---|---|---|---|
 | game | `Game.new`, once | `REPLAYED_LIMITS` (instructions and memory, no time limit) | live (G1), or `replaying(entry)` at startup |
-| a try's copy | `Game:trial`, for each try: a fork of the server's process, with the game's sandbox as it is partway through the entry that tries | `LIVE_LIMITS` (adds a 1 second limit) | `SILENT` |
+| the game, trying | `Game:trial`, for each try: the game's sandbox as it is partway through the entry that tries, in a transaction that's always rolled back | `LIVE_LIMITS` (adds a 1 second limit) | `SILENT` |
 | player's | `Sandbox.for_player`, for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: what it prints, and the requests it sends, which the game handles (G1) before the action returns |
 
 | From | Event | To |
@@ -81,7 +81,7 @@ nothing (`Sandbox:atomically`).
 | running | `try enacting`, after `MAX_TRIES` | the run fails |
 | running | finishes or fails | **ready**. `effects` still points to the last run's effects, which nothing calls between runs. |
 
-A try's copy runs with `SILENT`, whose `try` raises an error, so trying something in a try can't recurse. While
+A try runs with `SILENT`, whose `try` raises an error, so trying something in a try can't recurse. While
 panels are worked out (in any kind of sandbox but a player's), the effects are `VIEWING`:
 messages and prints go nowhere, and trying or enacting anything fails.
 
@@ -89,9 +89,9 @@ messages and prints go nowhere, and trying or enacting anything fails.
 
 | Where | What `try enacting` gives |
 |---|---|
-| the game, live | `Game:trial(code)`: forks the process, and the child runs the code in its copy of the game's sandbox, outside the limits of the running code, sends back the problem over a pipe and exits (`_exit`, so it touches nothing it inherited). The parent waits for it (at most `trial_timeout` seconds by the monotonic clock, then kills it; a failed fork, or a child that dies or is killed, gives "Trying that in a copy of the game didn't work."). The result (or `false`) is appended to `entry.recorded` |
+| the game, live | `Game:trial(code)`: runs the code in the game's sandbox, outside the limits of the running code, in a transaction that's always rolled back, and gets the problem out by raising it as an error, which was made in the transaction, so it survives (as `Sandbox:view` does). A failure in the kernel while trying gives "Trying that didn't work." The result (or `false`) is appended to `entry.recorded` |
 | the game, replaying | the next result from `entry.recorded` (`false` gives nil) |
-| a try's copy | an error |
+| a try | an error |
 | a player's sandbox | nothing: it has no `try enacting` |
 
 The live and replayed runs see the same results in the same order, as long as the rules
@@ -240,8 +240,9 @@ Problems that were fixed are in the git history.
   can differ between replays. A rule that keeps that text in the game's state, or compares
   it, could break I1. Fixing it means swapping out Lua's global `pairs` while the game's
   sandbox runs.
-- **Slow work stops everything.** Game code never yields, so each try can hold up every
-  connection for up to `trial_timeout` (2 seconds) if the copy gets stuck, and a revert
+- **Slow work stops everything.** Game code never yields, so each try holds up every
+  connection while its code runs (for up to a second, by `LIVE_LIMITS`) and while the
+  rules run again to check that it works the same after a restart, and a revert
   replays the history from the newest checkpoint before it before anyone else is served.
 - **Usernames aren't unique.** People who log in with the Recurse Center get their full name
   without spaces, so two people can have the same one. Then `(player named ...)` gives the

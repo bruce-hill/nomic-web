@@ -1,8 +1,8 @@
 -- A game of Nomic, played with Nomsu: its history, and what happens when people come to
 -- it, send it code, or put it back as it was (see STATE_MACHINES.md).
 --
--- The rules run in the game's sandbox (see sandbox.lua), and code that's tried, like a
--- proposal, runs in a copy of it (see trial.lua).
+-- The rules run in the game's sandbox (see sandbox.lua), and so does code that's tried,
+-- like a proposal, in a transaction that's undone (see trial.lua).
 --
 -- The game has a persistent sandbox, which runs everything that happens in the game,
 -- once. Code that a person submits runs in a sandbox of their own, which has none of the
@@ -83,15 +83,10 @@ end
 local Game = {}
 Game.__index = Game
 
--- Longest a trial's process can take, in seconds of real time, before it's killed. Its
--- code stops itself after LIVE_LIMITS (1 second), so this is only for a process that's
--- stuck, and the whole server waits for it, so it's not much more than that.
-Game.trial_timeout = 2
-
--- Try running some code in a copy of the game (see trial.lua), and return the problem with
--- it (or nil if there isn't one), and whether it's a mistake in the code to fix
+-- Try running some code in the game, undoing it after (see trial.lua), and return the
+-- problem with it (or nil if there isn't one), and whether it's a mistake in the code to fix
 function Game:trial(code)
-    return trial(self.sandbox, code, self.trial_timeout, self.log)
+    return trial(self.sandbox, code, self.log)
 end
 
 -- The messages that an entry sent, in order, as a list of {to, text, from, private} (see

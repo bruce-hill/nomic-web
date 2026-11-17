@@ -696,27 +696,27 @@ propose:
     expect(has(announced, "alice shouts hey there!"), "table talk is handled like say")
 end)
 
-test("trying proposals in a copy of the game", function()
-    -- A proposal is tried in a copy of the game, which can print
+test("trying proposals", function()
+    -- A proposal is tried in the game, and undone, and it can print
     local trying = game_with({"alice"})
     trying:submit("alice", 'propose:\n    print "hello from a rule"', reply)
     expect(not has(announced, "rejected"), "proposals that print aren't rejected")
     trying:submit("alice", 'propose:\n    announce "hello from a rule"', reply)
     expect(has(announced, "hello from a rule"), "what an enacted proposal announces is announced")
 
-    -- The copy has the proposals that were enacted before
+    -- It's tried with the proposals that were enacted before
     trying:submit("alice", 'propose:\n    (zork) means 1', reply)
     announced = {}
     trying:submit("alice", 'propose:\n    $x = (zork)', reply)
     expect(not has(announced, "rejected"), "proposals can use what earlier proposals defined")
 
-    -- The copy can't start another trial
+    -- What's tried can't try something else
     replies = {}
     trying:submit("alice", 'propose:\n    try enacting "do nothing"', reply)
-    expect(has(replies, "can't try enacting"), "a copy of the game can't try enacting")
+    expect(has(replies, "can't try enacting"), "code that's being tried can't try enacting")
 
-    -- The copy is the game as it is partway through the entry that tries something, and
-    -- nothing done in it changes the game
+    -- It's tried in the game as it is partway through the entry that tries it, and
+    -- nothing done in it lasts
     trying:submit("alice", [[
 propose:
     $PROBED = (nil)
@@ -729,37 +729,31 @@ propose:
         post (system message "looped: \$problem") to $player]], reply)
     announced = {}
     trying:submit("alice", "probe", reply)
-    expect(has(announced, "probed: saw it midway"), "a copy sees what the entry that tries it has done so far")
-    expect(inspect(trying, "print $PROBED") == "nil", "what's done in a copy doesn't change the game")
-    expect(has(announced, "looped: That went over the"), "code tried in a copy has limits")
+    expect(has(announced, "probed: saw it midway"), "what's tried sees what the entry that tries it has done so far")
+    expect(inspect(trying, "print $PROBED") == "nil", "what's done in a trial doesn't change the game")
+    expect(has(announced, "looped: That went over the"), "code that's tried has limits")
     expect(inspect(new_game(trying.history), "print $PROBED") == "nil",
         "replaying a game with tries gives the same state")
 end)
 
-test("copies of the game that fail", function()
-    -- A copy that's stuck is killed, and one that dies without answering is a problem with
-    -- what was tried (as is not being able to make one, which goes the same way)
-    local stuck = new_game()
-    stuck.trial_timeout = 0.2
-    local clock = require("posix.time")
-    local function now()
-        local t = clock.clock_gettime(clock.CLOCK_MONOTONIC)
-        return t.tv_sec + t.tv_nsec / 1e9
+test("trials that fail", function()
+    -- A trial that fails in the kernel is a problem with what was tried, and it's undone
+    -- like any other
+    local failing = new_game()
+    local rules = #failing.sandbox.rules
+    expect(failing:trial("do nothing") == nil and #failing.sandbox.rules == rules,
+        "a trial that works leaves the rules as they were")
+    local actions_now = failing.sandbox.actions_now
+    failing.sandbox.actions_now = function(sandbox)
+        sandbox.rules[#sandbox.rules + 1] = "half done"
+        error("the kernel broke")
     end
-    stuck.sandbox.run = function() while true do end end
-    local started = now()
-    local problem = stuck:trial("do nothing")
-    local took = now() - started
-    expect(problem == "Trying that in a copy of the game didn't work." and has(logged, "took too long"),
-        "a copy that's stuck is a problem (got " .. tostring(problem) .. ")")
-    expect(took >= 0.2 and took < 2, "a copy that's stuck is killed after trial_timeout (took " .. took .. ")")
-    stuck.sandbox.run = function() require("posix.unistd")._exit(1) end
     logged = {}
-    problem = stuck:trial("do nothing")
-    expect(problem == "Trying that in a copy of the game didn't work." and has(logged, "didn't answer"),
-        "a copy that dies without answering is a problem")
-    stuck.sandbox.run = nil
-    expect(stuck:trial("do nothing") == nil, "trying works again after a copy failed")
+    expect(failing:trial("do nothing") == "Trying that didn't work." and has(logged, "the kernel broke"),
+        "a trial that fails in the kernel is a problem, and it's logged")
+    expect(#failing.sandbox.rules == rules, "what a trial that failed did is undone")
+    failing.sandbox.actions_now = actions_now
+    expect(failing:trial("do nothing") == nil, "trying works again after a trial failed")
 end)
 
 test("replaying doesn't send requests", function()

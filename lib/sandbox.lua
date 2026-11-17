@@ -32,9 +32,10 @@
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox, which makes it one of
 --                          the rules. If it fails, it has done nothing.
---   (try enacting $code)   Try running some code in a copy of the game, and return the
---                          problem with it (or nil if there isn't one), which can
---                          be that it calls an action that nothing defines.
+--   (try enacting $code)   Try running some code in the game, which is undone after,
+--                          and return the problem with it (or nil if there isn't
+--                          one), which can be that it calls an action that nothing
+--                          defines.
 --   (now)                  The time of what the game is handling, in milliseconds since
 --                          1970 (or a timer's own time, as it goes off).
 --   (when $event last happened [when $condition])
@@ -243,7 +244,7 @@ end
 local function inert(why)
     return {print=ignore, message=ignore, send=ignore, try=function() error(why, 0) end}
 end
-local SILENT = inert("A copy of the game can't try enacting anything.")
+local SILENT = inert("Code that's being tried can't try enacting anything.")
 -- What panels can do while they're worked out: nothing but look at the game
 local VIEWING = inert("A panel can't try enacting anything.")
 
