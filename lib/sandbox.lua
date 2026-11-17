@@ -987,9 +987,10 @@ local MIN_INTERVAL = 60000    -- milliseconds between the times a timer is done,
 local MAX_TIMER_RUNS = 1000   -- times timers can be done in one alarm entry
 local MISSED_AFTER = 600000   -- milliseconds after which a timer that's behind skips ahead
 
--- Schedule an action to be done in `delay` milliseconds, and then every `interval`
--- milliseconds if that's given
+-- Schedule an action to be done in `delay` milliseconds (or, if it's nil, in `interval`
+-- milliseconds), and then every `interval` milliseconds if that's given
 function Sandbox:schedule(stub, args, delay, interval)
+    if delay == nil then delay = interval end
     if not self.now then error("Timers can only be scheduled while the game handles something.", 0) end
     local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     if type(fn) ~= "function" then
@@ -1031,6 +1032,7 @@ end
 -- fails, nothing, like what's done after an event, and the others are still done.
 function Sandbox:run_timers()
     local now = self.now
+    local function is_person(value) return self.people.ids[value] ~= nil end
     for _ = 1, MAX_TIMER_RUNS do
         local next_timer, index
         for i, timer in ipairs(self.timers) do
@@ -1051,7 +1053,8 @@ function Sandbox:run_timers()
         local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(next_timer.action))
         local ok, err = pcall(self.atomically, self, function()
             if type(fn) ~= "function" then error("It isn't defined any more.", 0) end
-            fn(table.unpack(next_timer.args, 1, next_timer.args.n or #next_timer.args))
+            -- A copy, so what the action does to its arguments isn't done to the next time's
+            fn(events.arguments(is_person, next_timer.args))
         end)
         self.now = now
         if not ok then

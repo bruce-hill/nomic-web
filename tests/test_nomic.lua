@@ -1468,10 +1468,16 @@ test("timers", function()
         schedule (fail on time) in (2 minutes)
     when $person says (stop):
         stop ticking
+        cancel scheduled (count $list)
     when $person says (too often):
         schedule (tick) every (59 seconds)
     when $person says (nothing):
         schedule (an action that nothing defines) in (1 minute)
+    $game.counted = {}
+    (count $list) means:
+        add (size of $list) to $list
+        add (size of $list) to $game.counted
+    schedule (count {}) every (1 minute)
     (again) means: schedule (again) in 0
     when $person says (forever):
         schedule (again) in 0]])
@@ -1504,6 +1510,8 @@ test("timers", function()
     expect(count == 10 and timed:next_due() == time + MINUTE, "a timer that's far behind is done once, and goes on"
         .. " from now (" .. count .. " ticks)")
     expect(#timed.history == ticks + 1, "it's one alarm entry")
+    expect(data("counted"):match("^[1 ]+$"), "a timer that goes off again gets a copy of its arguments each time ("
+        .. data("counted") .. ")")
     -- Replaying, and starting from a checkpoint, give the same timers
     expect(new_game(timed.history, function() return 0 end):next_due() == timed:next_due()
         and data("ticks") == inspect(new_game(timed.history), "print ($game.ticks joined with \" \")"),
