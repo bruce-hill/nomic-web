@@ -1,18 +1,15 @@
-### Someone wins when they have more than the winning points
-($player has won) means
-    ($player's points) > (winning points)
-
+# Someone wins when they have more than the winning points
+($player has won) means (($player's points) > (winning points))
 (winning points) means 100
 
-### The game is over when someone is the winner:
+# The game is over when someone is the winner:
 (the game is over) means ($game.winner != (nil))
 
-### Rules can say what to do after someone wins:
+# Rules can say what to do after someone wins:
 ($player won the game) is an event
 
 (check for winner) means:
     if (the game is over): return
-
     for $p in $game.players:
         if ($p has won):
             $game.winner = $p
@@ -22,21 +19,17 @@
 after ($player's points went from $old to $new) do "check for winner":
     check for winner
 
-### A proposal might change who has won
-after ($proposal was approved) do "check for winner":
-    check for winner
+# A proposal might change who has won
+after ($proposal was approved) do "check for winner": check for winner
+after ($player won the game) do "commentary": announce (game over message)
 
-after ($player won the game) do "commentary":
-    announce (game over message)
-
-### Everyone sees who won, once someone has
+# Everyone sees who won, once someone has
 show panel "Game Over" to $viewer:
-    if (the game is over):
-        return {.text = (game over message)}
+    if (the game is over): return {.text = (game over message)}
 
-(game over message) means ("
-
-    🎉 *GAME OVER!* 🎉
-
-    The winner is: \($game.winner) 🏆
-")
+(game over message) means (
+    |
+    |🎉 *GAME OVER!* 🎉
+    |
+    |The winner is: $game.winner 🏆
+)

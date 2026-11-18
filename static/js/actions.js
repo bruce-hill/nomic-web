@@ -46,7 +46,7 @@ function inProposal() {
     if (!line.trim()) continue;
     const lineIndent = line.match(/^[ \t]*/)[0].length;
     if (lineIndent >= indent) continue;
-    if (/(?:^|[^\w$])propose\s*:$/.test(line.replace(/\s*###.*$/, "").trimEnd())) return true;
+    if (/(?:^|[^\w$])propose\s*:$/.test(line.replace(/\s*#.*$/, "").trimEnd())) return true;
     indent = lineIndent;
   }
   return false;

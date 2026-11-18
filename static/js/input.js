@@ -33,15 +33,17 @@ function submit() {
   updateHint();
 }
 
-// Whether a line opens a block, parens, table, or text, so the lines after it are indented further
-const opensBlock = (line) => !line.trimStart().startsWith("###") && /(?:[:({]|\(")$/.test(line.trimEnd());
+// A line's code, with each text (in quotes or backticks, or after "|" to the end of the line)
+// left empty, and without its comment (after "#")
+const codeOf = (line) => line.replace(/"[^"]*"|`[^`]*`|\|.*/g, '""').replace(/#.*/, "");
+
+// Whether a line opens a block, parens, or a table, so the lines after it are indented further
+const opensBlock = (line) => /[:({]$/.test(codeOf(line).trimEnd());
 
 // Whether a line leaves parens, brackets, or braces open, not counting ones in text or comments
 function leavesOpen(line) {
   let depth = 0;
-  for (const part of line.replace(/###.*/, "").split(/"(?:[^"\\]|\\.)*"/)) {
-    for (const c of part) depth += "({[".includes(c) ? 1 : ")}]".includes(c) ? -1 : 0;
-  }
+  for (const c of codeOf(line)) depth += "({[".includes(c) ? 1 : ")}]".includes(c) ? -1 : 0;
   return depth > 0;
 }
 

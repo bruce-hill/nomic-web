@@ -1,12 +1,23 @@
 #!/usr/bin/env nomsu -V8.0.0
-(print (*extra arguments*)) means:
-    say (*extra arguments*)
-(@ $name) compiles to:
-    unless (($name.type == "Action") and ((#$name) == 1) and ($name.1 is text)):
-        at $name fail ("
-            Compile error: "@" needs a player's name after it.
-            Hint: Write it like: @alice
-        ")
-    $text = ("Text" tree from $name.source with $name.1)
+(print (etc)) means: say (etc)
+
+# A name can be text, like @"Alice Lastname", or words, like @(Alice Lastname) or
+# (@: Alice Lastname)
+@$name compiles to:
+    if ($name.type == "Text"): return (\(player named \$name) as lua)
+    if ($name.type == "Block" and (length of $name) == 1): $name = $name.1
+    $words = {}
+    if ($name.type == "Action"):
+        for $part in $name:
+            if ($part is text): add $part to $words
+
+    unless ($name.type == "Action" and (length of $words) == (length of $name)):
+        at $name fail (
+            |Compile error: "@" needs a player's name after it.
+            |Hint: Write it like: @(alice), or (@: Alice Lastname)
+        )
+
+    $text = ("Text" tree from $name.source with ($words joined with " "))
     return (\(player named \$text) as lua)
+
 (person with ID $id) means (PERSON $id)

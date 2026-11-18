@@ -1,36 +1,28 @@
-### Rules can say what to do after someone proposes something:
+# Rules can say what to do after someone proposes something:
 ($person proposed $proposal) is an event
 
-### Players can propose rule changes:
+# Players can propose rule changes:
 when $person says (propose: $code):
     check that $person can propose $code
-
     $problem = (try enacting $code)
-    if $problem: fail "Your proposal has a problem: \$problem"
-
-    $game.proposal = {
-        .code = $code,
-        .author = $person,
-        .votes = {},
-    }
+    if $problem: fail "Your proposal has a problem: $problem"
+    $game.proposal = {.code = $code, .author = $person, .votes = {}}
     $person proposed $game.proposal
 
 after ($person proposed $proposal) do "commentary":
-    announce ("
-        \$person proposed:
-        ```nomsu
-        \($proposal.code)
-        ```
-    ")
+    announce (
+        |$person proposed:
+        |```nomsu
+        |$proposal.code
+        |```
+    )
 
-### Players can propose one thing at a time, until the game is over, and have to wait a while
-### after proposing before they propose again
+# Players can propose one thing at a time, until the game is over, and have to wait a while
+# after proposing before they propose again
 (check that $person can propose $code) means:
     check that $person is a player
-    if (the game is over):
-        fail "The game is over"
-    if ($game.proposal != (nil)):
-        fail "There's already a pending proposal!"
+    if (the game is over): fail "The game is over"
+    if ($game.proposal != (nil)): fail "There's already a pending proposal!"
     check that $person has waited to propose
 
 (minutes between proposals) means 10
@@ -41,29 +33,28 @@ after ($person proposed $proposal) do "commentary":
     $wait = ((minutes between proposals) * 60000 - ((now) - $last))
     if ($wait > 0):
         $minutes = (ceiling ($wait / 60000))
-        fail "You can propose again in \$minutes minute\(("" if ($minutes == 1) else "s"))."
+        fail "You can propose again in $(quantity $minutes "minute")."
 
-
-### Rules can say what to do after a proposal is approved or rejected:
+# Rules can say what to do after a proposal is approved or rejected:
 ($proposal was approved) is an event
 ($proposal was rejected) is an event
 
-### An approved proposal becomes one of the rules, unless enacting it fails. Either way, it
-### isn't pending any more. (What's done after an event does all it does, or nothing, so
-### that's done on its own.)
+# An approved proposal becomes one of the rules, unless enacting it fails. Either way, it
+# isn't pending any more. (What's done after an event does all it does, or nothing, so
+# that's done on its own.)
 ($proposal was enacted) is an event
-after ($proposal was approved) do "close":
-    $game.proposal = (nil)
+after ($proposal was approved) do "close": $game.proposal = (nil)
 
 after ($proposal was approved) do "enact":
     enact $proposal.code
     $proposal was enacted
 
 after ($proposal was enacted) do "commentary":
-    announce "Congratulations \($proposal.author)! Your proposal has been accepted!"
+    announce (
+        |Congratulations $proposal.author! Your proposal has been accepted!
+    )
 
 after ($proposal was rejected) do "commentary":
-    announce "Sorry \($proposal.author), your proposal was rejected."
+    announce "Sorry $proposal.author, your proposal was rejected."
 
-after ($proposal was rejected) do "remove proposal":
-    $game.proposal = (nil)
+after ($proposal was rejected) do "remove proposal": $game.proposal = (nil)

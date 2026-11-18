@@ -1,8 +1,8 @@
-### Return a player by their username. Note: `@name` is shorthand for `(player named "name")`
-when $person says (player named $name):
-    return (player named $name)
+# Return a player by their username. Note: `@(name)` or `@"name"` is shorthand for `(player named "name")`
+when $person says (player named $name): return (player named $name)
 
 (player named $name) means:
     for $p in $game.players:
         if ($p.username == $name): return $p
-    fail "There is no player named \$name."
+
+    fail "There is no player named $name."

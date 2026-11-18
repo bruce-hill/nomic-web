@@ -1,6 +1,6 @@
 import {$, element} from "./dom.js";
 import {knownNames} from "./people.js";
-import {NOMSU_WORD, NOMSU_NUM, MENTION} from "./nomsu.js";
+import {NOMSU_WORD, NOMSU_NUM} from "./nomsu.js";
 import {code, typeText, deleteText} from "./editor.js";
 import {actions, useActionsHere, patternElement} from "./actions.js";
 import {emojiBeforeCursor} from "./emoji.js";
@@ -9,7 +9,7 @@ import {emojiBeforeCursor} from "./emoji.js";
 // table, or list is open there, as {tokens, partial}: tokens is its words, with null for
 // each argument, and partial is whether the last word is still being typed. Returns null
 // if the cursor is in text or a comment.
-const TYPED_WORD = /[^\s"(){}[\];:,$.]+/y, TYPED_TEXT = /"(?:[^"\\]|\\.)*"/y;
+const TYPED_WORD = /[^\s"`|(){}[\];:,$.#]+/y, TYPED_TEXT = /"[^"\n]*"|`[^`\n]*`/y;
 function actionBeforeCursor() {
   const start = code.selectionStart;
   const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
@@ -19,23 +19,22 @@ function actionBeforeCursor() {
     const c = line[i];
     partial = false;
     if (/\s/.test(c)) i++;
-    else if (line.startsWith("###", i)) return null;
-    else if (c === '"') {
+    else if (c === "#" || c === "|") return null;
+    else if (c === '"' || c === "`") {
       if (!(n = match(TYPED_TEXT, i))) return null;
       tokens.push(null);
       i += n;
     }
-    else if ("({[".includes(c) || line.startsWith("$(", i)) {
+    else if ("({[".includes(c)) {
       stack.push(tokens);
       tokens = [];
-      i += c === "$" ? 2 : 1;
+      i++;
     }
     else if (")}]".includes(c)) { tokens = stack.pop() || []; tokens.push(null); i++; }
     else if (";:,".includes(c)) { tokens = []; i++; }
     else if (c === "$") { tokens.push(null); i += 1 + match(NOMSU_WORD, i + 1); }
-    // A name like @alice is an argument, and so is @(...), whose parens are one
-    else if (c === "@" && (n = match(MENTION, i))) { tokens.push(null); i += n; }
-    else if (c === "@" && line[i + 1] === "(") i++;
+    // A name like @(alice) or @"alice" is an argument, whose parens or text are one
+    else if (c === "@" && (line[i + 1] === "(" || line[i + 1] === '"')) i++;
     // An index, like the ".players" in "$game.players", is part of the argument before it
     else if (c === ".") i += 1 + (tokens[tokens.length - 1] === null ? match(NOMSU_WORD, i + 1) : 0);
     else if (/[0-9]/.test(c) && (n = match(NOMSU_NUM, i))) { tokens.push(null); i += n; }

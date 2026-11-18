@@ -102,7 +102,7 @@ local nomsu = require("nomsu")
 local Text = require("text")
 local SyntaxTree = require("syntax_tree")
 local LuaCode = require("code_obj").LuaCode
-local tree_to_nomsu = require("nomsu_decompiler").tree_to_nomsu
+local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
 local store = require("store")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
@@ -186,6 +186,8 @@ local function short(err)
         return "That went over the " .. tostring(err.limit) .. " limit."
     end
     err = string.gsub(tostring(err), "\027%[[%d;]*m", "")
+    -- Nomsu raises parse errors from Lua, so they start with where, like "nomsu_compiler.lua:367: "
+    err = string.gsub(err, "^[^\n]-%.lua:%d+: ", "")
     -- When Lua can't compile the code that Nomsu made, the message comes after that code,
     -- and starts with where the code came from, like "<anonymous file #3>[1:5]:2: "
     if string.match(err, "^Failed to compile generated code:") then
@@ -360,9 +362,15 @@ end
 function Sandbox:pinned(tree)
     return tree:with(function(t)
         if t.type ~= "Action" or t:get_stub() ~= "@" then return end
+        -- The name is text, like @"Alice Lastname", or words, like @(Alice Lastname) or
+        -- (@: Alice Lastname)
         local name = t[2]
-        if type(name) ~= "table" or name.type ~= "Action" or #name ~= 1 or type(name[1]) ~= "string" then return end
-        local id = self:id_named(name[1])
+        if type(name) == "table" and name.type == "Block" and #name == 1 then name = name[1] end
+        if type(name) ~= "table" or (name.type ~= "Action" and name.type ~= "Text") then return end
+        for _, word in ipairs(name) do
+            if type(word) ~= "string" then return end
+        end
+        local id = self:id_named(table.concat(name, " "))
         if not id then return end
         return SyntaxTree{type="Action", source=t.source, "person", "with", "ID",
             SyntaxTree{type="Text", source=t.source, id}}
@@ -677,7 +685,7 @@ function Sandbox.for_player(game)
     self.nomsu:seal()
     -- Players can only use actions, not define them
     local rules = self.nomsu.environment.COMPILE_RULES
-    rules["1 means"], rules["1 all mean"] = nil, nil
+    rules["1 means"] = nil
     local runtime = self.nomsu.environment.RUNTIME_ENV
     for stub, fn in pairs(game.player_actions) do
         local n = debug.getinfo(fn, "u").nparams
@@ -793,7 +801,7 @@ function Sandbox:enact(code)
         if not ran then error(problem, 0) end
         self:check_new_actions(before)
         self.enacting = self.enacting - 1
-        self.rules[number] = "### Rule " .. number .. ": enacted during the game\n" .. code
+        self.rules[number] = "# Rule " .. number .. ": enacted during the game\n" .. code
         self.code[number] = code
         -- (not while the rules run again, in a copy, which this would do again forever)
         if not self.setting_up then

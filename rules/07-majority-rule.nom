@@ -1,19 +1,18 @@
-### See if a proposal passes or fails
+# See if a proposal passes or fails
 (check the proposal outcome) means:
     if (the proposal passes):
         $game.proposal was approved
         return
 
-    unless (the proposal can still pass):
-        $game.proposal was rejected
+    unless (the proposal can still pass): $game.proposal was rejected
 
-### A proposal passes once its approvals meet the requirement
+# A proposal passes once its approvals meet the requirement
 (the proposal passes) means ((vote counts).approve >= (required approvals))
 
-### A proposal can still pass if the undecided votes could get it to the requirement
+# A proposal can still pass if the undecided votes could get it to the requirement
 (the proposal can still pass) means:
     $votes = (vote counts)
     return (($votes.approve + $votes.undecided) >= (required approvals))
 
-### More than half the players must approve to pass
-(required approvals) means (1 + (floor (#$game.players / 2)))
+# More than half the players must approve to pass
+(required approvals) means (1 + (floor ((length of $game.players) / 2)))

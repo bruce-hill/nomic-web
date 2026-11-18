@@ -6,7 +6,7 @@
 --
 -- The game has a persistent sandbox, which runs everything that happens in the game,
 -- once. Code that a person submits runs in a sandbox of their own, which has none of the
--- game in it: only Nomsu, (print $text), (@ $name), (person with ID $id), and the actions that
+-- game in it: only Nomsu, (print $text), @$name, (person with ID $id), and the actions that
 -- (when $person says ...) rules define, which send requests. The game handles each
 -- request with (handle $event) when it's sent, and the action returns what that returns
 -- (as plain data), like a score. That is the only way to affect the game, or to learn

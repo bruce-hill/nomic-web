@@ -1,37 +1,33 @@
-### Each proposal starts with the author's approval
+# Each proposal starts with the author's approval
 after ($person proposed $proposal) do "voting":
     tally "approve" from $person
-    ### If the author's vote wasn't enough to end voting:
+
+    # If the author's vote wasn't enough to end voting:
     if $game.proposal:
         announce "Vote on the proposal using `approve` or `reject`"
 
 ($someone's vote) means ($game.proposal and $game.proposal.votes.$someone)
 
-### Players can approve proposals
-when $person says (approve):
-    tally "approve" from $person
+# Players can approve proposals
+when $person says (approve): tally "approve" from $person
 
-### Players can reject proposals
-when $person says (reject):
-    tally "reject" from $person
+# Players can reject proposals
+when $person says (reject): tally "reject" from $person
 
-### Rules can say what to do after someone successfully votes:
+# Rules can say what to do after someone successfully votes:
 ($player voted $vote) is an event
 
-### Check that a player's vote is valid and record if it is:
+# Check that a player's vote is valid and record if it is:
 (tally $vote from $player) means:
     check that $player can vote
-    if ($game.proposal == (nil)):
-        fail "There is no pending proposal"
-    if ($player's vote):
-        fail "You have already voted!"
-
+    if ($game.proposal == (nil)): fail "There is no pending proposal"
+    if ($player's vote): fail "You have already voted!"
     $game.proposal.votes.$player = $vote
     $player voted $vote
 
 (check that $person can vote) means (check that $person is a player)
 
-### Count the votes
+# Count the votes
 (vote counts) means:
     $counts = ({} with default 0)
     for $p in $game.players:
@@ -39,11 +35,11 @@ when $person says (reject):
             "approve": $counts.approve += 1
             "reject": $counts.reject += 1
             else: $counts.undecided += 1
+
     return $counts
 
 after ($player voted $vote) do "commentary":
     $counts = (vote counts)
-    announce "Votes: \($counts.approve) for, \($counts.reject) against"
+    announce "Votes: $counts.approve for, $counts.reject against"
 
-after ($player voted $vote) do "check the proposal":
-    check the proposal outcome
+after ($player voted $vote) do "check the proposal": check the proposal outcome

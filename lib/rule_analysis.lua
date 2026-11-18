@@ -4,7 +4,7 @@
 -- defines. These are for showing the rules to people, and catching mistakes in proposals.
 local NOMSU_DIRECTORY = require("nomsu_install")
 local Text = require("text")
-local tree_to_inline_nomsu = require("nomsu_decompiler").tree_to_inline_nomsu
+local tree_to_inline_nomsu = require("nomsu_printer").tree_to_inline_nomsu
 local find_suggestions = require("error_handling").find_suggestions
 
 local analysis = {}
@@ -118,23 +118,16 @@ end
 
 -- The actions that defining ones define, like (greeting) in ((greeting) means "hi"), by
 -- the stubs of those
-local DEFINERS = {["1 means"]=true, ["1 all mean"]=true, ["1 compiles to"]=true, ["1 parses as"]=true,
-    ["when 1 says"]=true, ["1 is an event"]=true}
+local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
+    ["1 is an event"]=true}
 
--- The actions that a defining action defines: the first argument that's an action, or
--- the actions in it, like {(a), (b)} all mean ...
+-- The actions that a defining action defines: its first argument that's an action, with
+-- the choices in it, like {a, b} in ({a, b} means ...) or (give $n {point, points})
 local function defined_by(definer)
-    local found = {}
     for _, arg in ipairs(definer) do
-        if type(arg) == "table" and arg.type == "Action" then return {arg} end
-        if type(arg) == "table" and arg.type ~= "Var" then
-            for _, item in ipairs(arg) do
-                if type(item) == "table" and item.type == "Action" then found[#found + 1] = item end
-            end
-            break
-        end
+        if type(arg) == "table" and arg.type == "Action" then return arg:definition_variants() or {} end
     end
-    return found
+    return {}
 end
 
 -- Where some code defines actions, as a table of {start, stop} by stub, where start and
@@ -214,10 +207,15 @@ function analysis.replaced(sandbox, code, number)
                 local name = plain_text(statement[3])
                 if name then keys[1] = {"panel " .. name, panel_rule(name)} end
             elseif stub == "after 1 do" then
-                -- Its events (one, or a list of them) and name
+                -- Its events (one, or a list of them, like {(a), (b)}) and name
                 local events, name = statement[2], plain_text(statement[4])
+                if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
+                    events = events[2] or {}
+                else
+                    events = {events}
+                end
                 if name then
-                    for _, event in ipairs(type(events) == "table" and events.type == "Table" and events or {events}) do
+                    for _, event in ipairs(events) do
                         if type(event) == "table" and event.type == "Action" then
                             local event_stub = event:get_stub()
                             keys[#keys + 1] = {"listener " .. event_stub .. " " .. name,

@@ -1,24 +1,23 @@
-### Data can be stored on $game:
+# Data can be stored on $game:
 $game = {}
 
-### A list of the players in the game:
+# A list of the players in the game:
 $game.players = {}
-
 ($person is a player) means ($game.players has $person)
 
-### Some things only players can do
+# Some things only players can do
 (check that $person is a player) means:
     unless ($person is a player):
         fail "Only players can do that. To join the game, say: join the game"
 
-### Rules can say what to do after someone joins:
+# Rules can say what to do after someone joins:
 ($person joined the game) is an event
 
-### Anyone can join:
+# Anyone can join:
 when $person says (join the game):
     unless ($person is a player):
         add $person to $game.players
         $person joined the game
 
 after ($person joined the game) do "commentary":
-    announce "\$person has joined the game!"
+    announce "$person has joined the game!"

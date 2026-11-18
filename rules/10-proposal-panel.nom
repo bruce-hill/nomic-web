@@ -1,19 +1,38 @@
-### Everyone can see the current proposal, and vote on it
+# Everyone can see the current proposal, and vote on it
 show panel "Current proposal" to $viewer:
     $prop = $game.proposal
     unless $prop:
         return {
-            {.text = "There's no proposal right now."},
-            {.buttons = {{.label = "Propose something", .fill = "propose:\n    "}}},
+            {.text = "There's no proposal right now."}
+            {
+                .buttons = {
+                    {
+                        .label = "Propose something"
+                        .fill = "propose:$(newline)    "
+                    }
+                }
+            }
         }
+
     $counts = (vote counts)
     $parts = {
-        {.text = "\($prop.author) proposed:"},
-        {.code = $prop.code},
-        {.text = "Votes: \($counts.approve) for, \($counts.reject) against, \($counts.undecided) undecided"},
+        {.text = "$prop.author proposed:"}
+        {.code = $prop.code}
+        {
+            .text = (
+                |Votes: $counts.approve for, $counts.reject against, $counts.undecided undecided
+            )
+        }
     }
+
     if ($viewer's vote):
-        add {.text = "You voted to *\($viewer's vote)*."} to $parts
+        add {.text = "You voted to *$($viewer's vote)*."} to $parts
     ..else:
-        add {.buttons = {{.label = "Approve", .run = "approve"}, {.label = "Reject", .run = "reject"}}} to $parts
+        add {
+            .buttons = {
+                {.label = "Approve", .run = "approve"}
+                {.label = "Reject", .run = "reject"}
+            }
+        } to $parts
+
     return $parts

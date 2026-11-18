@@ -3,12 +3,14 @@ import {knownNames, PERSON_TEXT, PERSON_CODE, personHTML} from "./people.js";
 
 // Syntax highlighting for Nomsu 8 (see nomsu.8.peg). This is a lexer rather than a parser:
 // it only tells words, operators, values, text, and comments apart, and tracks nesting well
-// enough to know when text interpolations and multi-line texts end.
+// enough to know when text interpolations end.
 export const NOMSU_WORD_CHAR = "[A-Za-z0-9_\\u0080-\\u21FF\\u2300-\\u29FF\\u2B00-\\uFFFF]";
+// A variable's name, like the "x" in "$x"
 export const NOMSU_WORD = new RegExp(NOMSU_WORD_CHAR + "+", "y");
-const NOMSU_OP = /[#'`~@^&*+=<>?/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
+// Apostrophes count as letters in words, but not in variable names, so "$user's" is $user and "'s"
+const NOMSU_PLAIN_WORD = new RegExp("(?:'|" + NOMSU_WORD_CHAR + ")+", "y");
+const NOMSU_OP = /[~@^&*+=<>?/%!\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
 export const NOMSU_NUM = /-?(?:0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?)/y;
-const NOMSU_ESCAPE = /\\(?:["\\abtnvfr]|[xX][0-9a-fA-F]{2}|[0-9]{1,3})/y;
 // "@" and a person's whole username (see identify in server.lua), like "@alice"
 export const MENTION = /@([A-Za-z0-9_-]+)(?![A-Za-z0-9_-])/y;
 
@@ -45,74 +47,46 @@ export function highlightNomsu(src, mentions, links) {
   // A run of text up to one of `stops`, or a person's cartouche (which is two characters)
   const textRun = (stops) => take("text", Math.max(src.startsWith("𓊆", i) ? 2 : 1, src.slice(i).search(stops)));
   const lineStart = (pos) => src.lastIndexOf("\n", pos - 1) + 1;
-  const indentAt = (pos) => { let n = 0; while (src[pos + n] === " ") n++; return n; };
   const eol = (pos) => { const e = src.indexOf("\n", pos); return e < 0 ? src.length : e; };
-  // "$name", "$", or "$(...)", which is code inside
-  const variable = () => {
-    if (src[i + 1] === "(") { take("var", 2); stack.push({mode: "code", close: ")", cls: "var"}); }
-    else take("var", 1 + match(NOMSU_WORD, i + 1));
-  };
-  // After a "\" in text: "\$var", "\(code)", or "\{table}"
+  // In text, "$$" is a dollar sign, "$(...)" is code, and "$name" is a variable, with any
+  // keys after it, like "$t.x.1"
   const interpolation = () => {
-    const c = src[i + 1];
-    if (c === "$") { take("esc", 1); variable(); return true; }
-    if (c === "(" || c === "{") {
-      take("esc", 2);
-      stack.push({mode: "code", close: c === "(" ? ")" : "}", cls: "esc"});
-      return true;
+    let n;
+    // The length of a key after a ".", which is a name, a number, or a variable
+    const key = (pos) => match(NOMSU_WORD, pos) || (src[pos] === "$" && (n = match(NOMSU_WORD, pos + 1)) ? n + 1 : 0);
+    if (src.startsWith("$$", i)) take("esc", 2);
+    else if (src.startsWith("$(", i)) { take("esc", 2); stack.push({mode: "code", close: ")", cls: "esc"}); }
+    else if ((n = match(NOMSU_WORD, i + 1))) {
+      take("var", 1 + n);
+      while (src[i] === "." && (n = key(i + 1))) {
+        take("punct", 1);
+        take(src[i] === "$" ? "var" : "key", n);
+      }
     }
-    return false;
+    else return false;
+    return true;
   };
 
   if (src.startsWith("#!")) take("comment", eol(0));
   while (i < src.length) {
     const top = stack[stack.length - 1], c = src[i];
     if (top.mode === "text") {
-      let n;
-      if (c === '"') { take("text", 1); stack.pop(); }
-      else if (c === "\n") stack.pop(); // Missing its closing quote
-      else if ((n = match(NOMSU_ESCAPE))) take("esc", n);
-      else if (c === "\\" && interpolation()) { /* it took the interpolation */ }
+      // Text in quotes ends at its closing quote, and text after "|" at the end of the line
+      if (c === '"' && top.quote) { take("text", 1); stack.pop(); }
+      else if (c === "\n") stack.pop(); // The end of "|" text, or text that's missing its closing quote
+      else if (c === "$" && interpolation()) { /* it took the interpolation */ }
       else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) { /* it took the person */ }
-      else textRun(/["\\\n]|𓊆|$/);
-    } else if (top.mode === "block text") {
-      if (c === "\n") { take(null, 1); continue; }
-      if (i === lineStart(i)) {
-        const n = indentAt(i), blank = i + n === eol(i);
-        if (blank) { take(null, n); continue; }
-        if (n === top.indent && src.startsWith('")', i + n)) {
-          take(null, n); take("text", 2); stack.pop(); continue;
-        } else if (n === top.indent && src.startsWith("....", i + n)) {
-          take(null, n); take("esc", 4); continue;
-        } else if (n < top.indent + 4) { stack.pop(); continue; } // Missing its closing ")
-        take(null, top.indent + 4);
-        continue;
-      }
-      if (src.startsWith("\\\\", i)) take("esc", 2);
-      else if (c === "\\" && interpolation()) { /* it took the interpolation */ }
-      else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) { /* it took the person */ }
-      else textRun(/[\\\n]|𓊆|$/);
+      else textRun(top.quote ? /["$\n]|𓊆|$/ : /[$\n]|𓊆|$/);
     } else {
       let n;
       if (c === " " || c === "\n" || c === "\t" || c === "\r") take(null, 1);
-      else if (src.startsWith("###", i)) {
-        // Comments continue onto following lines that are indented further
-        const indent = indentAt(lineStart(i));
-        let end = eol(i);
-        for (let s = end + 1; s < src.length; s = eol(s) + 1) {
-          if (s + indentAt(s) === eol(s)) continue; // Blank line
-          if (indentAt(s) < indent + 4) break;
-          end = eol(s);
-        }
-        take("comment", end - i);
-      }
+      else if (c === "#") take("comment", eol(i) - i);
       else if (src.startsWith("..", i) && !src.slice(lineStart(i), i).trim()) take("punct", 2);
-      else if (src.startsWith('("', i) && i + 2 === eol(i)) {
-        take("text", 2);
-        stack.push({mode: "block text", indent: indentAt(lineStart(i))});
-      }
-      else if (c === '"') { take("text", 1); stack.push({mode: "text"}); }
-      else if (c === "$") variable();
+      else if (c === '"') { take("text", 1); stack.push({mode: "text", quote: true}); }
+      else if (c === "|") { take("text", 1); stack.push({mode: "text"}); }
+      // Text in backticks has no variables
+      else if (c === "`") { const end = src.slice(i + 1, eol(i)).indexOf("`"); take("text", end < 0 ? eol(i) - i : end + 2); }
+      else if (c === "$") take("var", 1 + match(NOMSU_WORD, i + 1));
       else if ((/[0-9]/.test(c) || (c === "-" && /[0-9]/.test(src[i + 1] || "")
                 && (i === 0 || ";,. \r\n\t({[".includes(src[i - 1])))) && (n = match(NOMSU_NUM)))
         take("num", n);
@@ -130,7 +104,7 @@ export function highlightNomsu(src, mentions, links) {
         take("mention", n[0].length);
       }
       else if ((n = match(NOMSU_OP))) take("op", n);
-      else if ((n = match(NOMSU_WORD))) take("word", n);
+      else if ((n = match(NOMSU_PLAIN_WORD))) take("word", n);
       else take(null, 1);
     }
   }
