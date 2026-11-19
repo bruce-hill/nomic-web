@@ -27,11 +27,12 @@ local Limits = require("nomsu_limits")
 local store = require("store")
 local Buffer = require("buffer")
 local events = require("events")
+local chat = require("chat")
 
 local MAX_REQUEST = 64 * 1024
 local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
 local MAX_REQUESTS = 16       -- requests that one submission can send
-local MAX_RECENT = 100        -- announcements shown to people when they connect
+local MAX_RECENT = 100        -- messages shown to people when they connect
 local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request can send
 local CHAT = "say"            -- the type of request that table talk is sent as, like (say $message)
 local PRIVATE_CHAT = "psst"   -- and private table talk, like (psst $people $message)
@@ -90,23 +91,26 @@ function Game:trial(code)
     return trial(self.sandbox, code, self.log)
 end
 
--- The messages that an entry sent, in order, as a list of {to, text, from, private} (see
--- the effects in sandbox.lua). entry.said maps each recipient to a list of {text, from,
--- private} that was sent to them, where messages in a row from the same sender, and just
--- as private, are joined into one. (Some older games have private as who it was to.)
--- (Older games said only text from the game: to each recipient as text, or before that
--- to everyone, with entry.said as text, which is {to=nil, text}.)
-local function messages(entry)
-    if type(entry.said) == "string" then return {{text=entry.said}} end
-    local recipients, list = {}, {}
-    for to in pairs(entry.said or {}) do recipients[#recipients + 1] = to end
-    table.sort(recipients)
-    for _, to in ipairs(recipients) do
-        local said = entry.said[to]
-        if type(said) == "string" then said = {{text=said}} end
-        for _, message in ipairs(said) do
-            local private = message.private ~= nil and message.private ~= false or nil
-            list[#list + 1] = {to=to, text=message.text, from=message.from, private=private}
+-- Whether two lists have the same things, in the same order
+local function same_list(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do
+        if a[i] ~= b[i] then return false end
+    end
+    return true
+end
+
+-- What a list of messages (see Chat:post) is when messages in a row from the same sender,
+-- just as private, to the same people, are joined into one, a line each
+local function merged(messages)
+    local list = {}
+    for _, message in ipairs(messages) do
+        local last = list[#list]
+        if last and last.from == message.from and last.private == message.private
+            and same_list(last.to, message.to) then
+            last.text = last.text .. "\n" .. message.text
+        else
+            list[#list + 1] = {text=message.text, from=message.from, private=message.private, to=message.to}
         end
     end
     return list
@@ -114,57 +118,44 @@ end
 
 -- Do what an entry of the history does, with fn(), and then add it to the history and
 -- save it, all in a transaction that the record of events joins (see
--- EventLog:transaction), so the entry is saved with its events. If saving it fails (like
--- when the disk is full), the game is as it was, and the entry never happened, and the
--- error goes on. Saving it is the last thing done, so it's saved only if everything else
--- worked. Returns the messages that the entry sends (see Game:note), and then what fn
--- returns.
+-- EventLog:transaction), so the entry is saved with its events and its messages. If
+-- saving it fails (like when the disk is full), the game is as it was, and the entry
+-- never happened, and the error goes on. Saving it is the last thing done, so it's saved
+-- only if everything else worked. fn returns the messages that the entry posts (a list
+-- for Chat:post, or nil), and then what this returns after the messages that it sends
+-- (see Game:note).
 function Game:commit(entry, fn)
     return self.event_log:transaction(function()
         local results = table.pack(fn())
-        local sent = self:note(entry)
+        local sent = self:note(entry, results[1] or {})
         self.record(entry)
-        return sent, table.unpack(results, 1, results.n)
+        return sent, table.unpack(results, 2, results.n)
     end)
 end
 
-
--- Add something that happened to what the game knows about (see Game:commit). Requests
--- can be any plain data, like a number, not just tables.
-function Game:note(entry)
+-- Add something that happened to what the game knows about, and the messages that it
+-- posted to the chat (see Game:commit), and return those as a list of {id, to, text,
+-- from, private, seq, time}, one for each person that each is to. Requests can be any
+-- plain data, like a number, not just tables.
+function Game:note(entry, messages)
     table.insert(self.history, entry)
     self.last_time = math.tointeger(entry.time)
-    local said = {}
-    for _, message in ipairs(messages(entry)) do
-        message.seq, message.time = #self.history, entry.time
-        said[#said + 1] = message
-        self.recent[#self.recent + 1] = message
-        if #self.recent > MAX_RECENT then table.remove(self.recent, 1) end
+    local seq = #self.history
+    self.chat:post(seq, self.last_time or 0, messages)
+    local sent = {}
+    for _, message in ipairs(messages) do
+        for _, to in ipairs(message.to) do
+            sent[#sent + 1] = {id=message.id, to=to, text=message.text, from=message.from,
+                private=message.private, seq=seq, time=entry.time}
+        end
     end
-    return said
+    return sent
 end
 
--- How many entries back from the end of the history to look for the recent messages, at
--- most, when the game starts
-local RECENT_SEARCH = 1000
-
--- The last MAX_RECENT messages, from the end of the history
-local function recent_messages(history)
-    local found = {}
-    for i = #history, math.max(1, #history - RECENT_SEARCH + 1), -1 do
-        local entry = history[i]
-        local list = messages(entry)
-        for k = #list, 1, -1 do
-            if #found >= MAX_RECENT then break end
-            local message = list[k]
-            message.seq, message.time = i, entry.time
-            found[#found + 1] = message
-        end
-        if #found >= MAX_RECENT then break end
-    end
-    local recent = {}
-    for k = #found, 1, -1 do recent[#recent + 1] = found[k] end
-    return recent
+-- The last messages that a person was sent, oldest first, which they're shown when they
+-- connect, as a list of {id, seq, time, text, from, private} (see Chat:recent)
+function Game:recent(person)
+    return self.chat:recent(person, MAX_RECENT)
 end
 
 -- opts:
@@ -172,18 +163,21 @@ end
 --   history: instead of entries, something like a list of them, which reads each one
 --            only when it's needed, with a length (see Storage:history)
 --   tell: fn(recipient, message), called with each message that the game sends to a
---         person, as {to, text, from, private, seq, time}: from and private are as the
---         effects in sandbox.lua get them (private is true or nil), seq is its entry's
---         position in the history, and time is when that happened (in milliseconds
---         since 1970, see Game:now). The announcements in self.recent are the same,
---         with a recipient as `to`, or nil if they're for everyone.
+--         person, as {id, to, text, from, private, seq, time}: id is its number in the
+--         chat (see chat.lua), from and private are as the effects in sandbox.lua get
+--         them (private is true or nil), seq is its entry's position in the history, and
+--         time is when that happened (in milliseconds since 1970, see Game:now)
 --   record: fn(entry), called with each new entry, which must be saved to replay later.
 --           It raises an error if it can't save it, and then the entry didn't happen.
 --   event_log: the record of the game's events (see events.lua), which is in the same
 --              database as the entries, if they're saved, so an entry and its events are
 --              saved together (see Game:commit). Without it, the game has a record of its
 --              own, which isn't saved.
+--   chat: the chat (see chat.lua), in the same database as event_log. Without it, the
+--         game keeps its chat in that database, and doesn't close it.
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
+--   undone: fn(spans), optional, called with which entries are on timelines that were
+--           undone (see Chat:undone) when the game is put back as it was
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
 --   online: fn(), optional, which returns the IDs of the people whose panels are worked
@@ -219,13 +213,13 @@ function Game.new(opts)
         self.history = {}
         for i, entry in ipairs(opts.entries or {}) do self.history[i] = entry end
     end
-    self.recent = recent_messages(self.history)
     -- (the time of the last entry, kept so it isn't read from the database each time)
     local last = self.history[#self.history]
     self.last_time = last and math.tointeger(last.time)
     self.clock = opts.clock or system_clock
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
+    self.undone = opts.undone or ignore
     self.online = opts.online or function() return self.sandbox.viewers end
     self.panels_due = opts.panels_due or function() self:show_panels() end
     self.schedule_changed = opts.schedule_changed or ignore
@@ -235,6 +229,7 @@ function Game.new(opts)
     self.save_checkpoint, self.check_checkpoints = opts.save_checkpoint, opts.check_checkpoints
     self.load_checkpoint = opts.load_checkpoint or ignore
     self.event_log = opts.event_log or events.in_memory()
+    self.chat = opts.chat or chat.open(self.event_log.db)
     self.checkpoint_every = opts.checkpoint_every or 50
     self:rebuild(opts.checkpoint)
     self.checkpointed = self.started_from or 0
@@ -334,8 +329,8 @@ end
 -- the entries back records them again, as it replays them. This is the
 -- kernel's, not the rules', so broken rules can't stop it. It's an entry of its own, so
 -- nothing is lost from the history, and a later revert to before this one undoes it.
--- What was announced since stays announced, and everyone who has come to the game is
--- told about it.
+-- What was announced since stays in the chat, on a timeline that was undone (see
+-- Chat:undone), and everyone who has come to the game is told about it.
 function Game:revert(person, to, reason)
     if math.type(to) ~= "integer" or to < 0 or to >= #self.history then
         error("The game can only be put back to an earlier entry of its history.", 0)
@@ -345,12 +340,14 @@ function Game:revert(person, to, reason)
     end
     local text = mention(person) .. " put the game back as it was after entry " .. to
         .. (reason and ": " .. reason or ".")
-    local said = {}
-    for _, viewer in ipairs(self.sandbox.viewers) do said[viewer] = {{text=text}} end
-    local entry = {person=person, revert_to=to, reason=reason, said=said, time=self:now()}
-    local sent = self:commit(entry, ignore)
+    local entry = {person=person, revert_to=to, reason=reason, time=self:now()}
+    local sent = self:commit(entry, function()
+        self.chat:revert(#self.history + 1, to)
+        return {{text=text, to=self.sandbox.viewers}}
+    end)
     self:rebuild(self.load_checkpoint(to))
     self:after_entry(true)
+    self.undone(self.chat:undone())
     for _, message in ipairs(sent) do self.tell(message.to, message) end
     self.rules_changed(self.sandbox.rules)
     self:changed()
@@ -365,7 +362,7 @@ end
 -- against that code's limits (and the game's sandbox gets its own).
 function Game:handle_entry(entry, who)
     return Limits.run_unlimited(function()
-        local printed, said, said_size = Buffer.new(), nil, 0
+        local printed, posted, posted_size = Buffer.new(), {}, 0
         local recorded, uncompiled = {}, false
         entry.recorded = recorded
         local rule_count = #self.sandbox.rules
@@ -374,18 +371,21 @@ function Game:handle_entry(entry, who)
             -- Sandbox:handle), except what this returns, which is made then
             failed=function() return {printed=printed:flush(), uncompiled=uncompiled} end,
             print=function(text) printed:write(text) end,
+            -- Posting to many people sends them the same message in turn, which is one
+            -- message to all of them (see merged for messages in a row)
             message=function(recipient, text, from, private)
                 private = private or nil
-                said_size = said_size + #recipient + #text + #(from or "")
-                if said_size > MAX_MESSAGES then return end
-                said = said or {}
-                said[recipient] = said[recipient] or {}
-                local list = said[recipient]
-                local last = list[#list]
-                if last and last.from == from and last.private == private then
-                    last.text = last.text .. "\n" .. text
+                local last = posted[#posted]
+                if last and last.text == text and last.from == from and last.private == private
+                    and not last.has[recipient] then
+                    posted_size = posted_size + #recipient
+                    if posted_size > MAX_MESSAGES then return end
+                    last.to[#last.to + 1], last.has[recipient] = recipient, true
                 else
-                    list[#list + 1] = {text=text, from=from, private=private}
+                    posted_size = posted_size + #recipient + #text + #(from or "")
+                    if posted_size > MAX_MESSAGES then return end
+                    posted[#posted + 1] = {text=text, from=from, private=private, to={recipient},
+                        has={[recipient]=true}}
                 end
             end,
             send=ignore,
@@ -398,16 +398,15 @@ function Game:handle_entry(entry, who)
         local saved, sent, run_ok, result, output, uncompiled_now = pcall(self.commit, self, entry, function()
             local handled, answer, salvaged = self.sandbox:handle(entry, effects)
             if handled then
-                entry.said = said
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
                 if #self.sandbox.handled_checks > 0 then entry.checked = self.sandbox.handled_checks end
-                return true, answer, printed:flush(), uncompiled
+                return merged(posted), true, answer, printed:flush(), uncompiled
             end
             -- An entry that the rules failed to handle did nothing, and replays skip it.
             -- It's still part of the history, which says everything that was asked.
             entry.failed, entry.recorded = true, nil
             salvaged = salvaged or {printed=""}
-            return false, answer, salvaged.printed, salvaged.uncompiled or false
+            return nil, false, answer, salvaged.printed, salvaged.uncompiled or false
         end)
         if not saved then
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))

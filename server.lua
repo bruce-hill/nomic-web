@@ -146,8 +146,9 @@ end
 
 -- Sends some text to one person: a reply to some code, of some kind ("input", "result"
 -- or "error", from the person who ran it), or a message from the game, which is "chat" if someone said it (see
--- Game.new's tell). Messages from the game have a seq (their position in the game's
--- history), so a client that reconnects can skip the ones it already has.
+-- Game.new's tell). Messages from the game have an id (their number in the chat), so a
+-- client that reconnects can skip the ones it already has, and a seq (the position in
+-- the game's history of the entry that posted them).
 local function send(id, text, kind, message)
     local conn = by_id[id]
     if not conn then return false end
@@ -156,7 +157,7 @@ local function send(id, text, kind, message)
     end
     message = message or {}
     queue_json(conn, {type="message", kind=kind, text=text, from=message.from, private=message.private,
-        seq=message.seq, time=message.time})
+        id=message.id, seq=message.seq, time=message.time})
     return true
 end
 
@@ -247,16 +248,17 @@ local function play(server, ws, id, profile)
     -- Like submitting, this must not skip the cleanup below if it fails
     local ok, err = xpcall(game.set_profile, debug.traceback, game, id, profile)
     if not ok then log("internal error:", tostring(err)) end
-    queue_json(conn, {type="welcome", id=id, name=profile.username, seq=#game.history, admin=config.admins[id]})
+    queue_json(conn, {type="welcome", id=id, name=profile.username, last_message=game.chat:latest(),
+        admin=config.admins[id]})
     local rules, actions = rule_messages()
     queue_json(conn, rules)
     queue_json(conn, actions)
     queue_json(conn, {type="panels", panels=game:panels(id)})
     -- Before the messages, so that clients know the names of the people in them
     broadcast_users()
-    for _, said in ipairs(game.recent) do
-        if said.to == nil or said.to == id then tell(id, said) end
-    end
+    for _, message in ipairs(game:recent(id)) do tell(id, message) end
+    -- After the messages, which the page folds away if they were undone
+    queue_json(conn, {type="undone", spans=game.chat:undone()})
 
     -- Each message is {code}, which only the person who sent it sees, with what it
     -- printed and its errors, from an admin, {revert, reason}, or {ping=true}, which the
@@ -360,17 +362,13 @@ game = Game.new({
         storage:save_checkpoint(entry, checkpoint_module.VERSION, kept, rules, state)
     end,
     check_checkpoints=config.check_checkpoints,
-    tell=function(recipient, message)
-        if recipient == nil then
-            for _, id in ipairs(user_order) do tell(id, message) end
-        else
-            tell(recipient, message)
-        end
-    end,
+    tell=tell,
     -- (the entry is the last one of game.history by now)
     record=function(entry) storage:append(#game.history, entry) end,
     event_log=storage.events,
+    chat=storage.chat,
     load_checkpoint=function(entry) return storage:latest_checkpoint(checkpoint_module.VERSION, entry) end,
+    undone=function(spans) broadcast({type="undone", spans=spans}) end,
     rules_changed=function()
         local rules, actions = rule_messages()
         broadcast(rules)

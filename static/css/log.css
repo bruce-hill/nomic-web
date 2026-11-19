@@ -75,6 +75,18 @@ button.revert:hover { color: var(--error); border-color: var(--error); }
 .out { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 6px 11px 0; }
 .out.error { color: var(--error); background: rgb(from var(--error) r g b / .08); border-left: 2px solid var(--error);
              border-radius: 0 4px 4px 0; margin-top: 6px; padding: 5px 10px; }
+/* Messages from a timeline that was undone, when the game was put back as it was (see
+   showUndone in js/log.js), fold away into a block before the revert's announcement, and
+   are dimmed and set in when it's opened */
+details.undone { margin: 8px 16px 0; border-left: 2px dashed var(--border); }
+details.undone summary { display: flex; align-items: baseline; gap: 8px; padding: 2px 8px; cursor: pointer;
+                         color: var(--muted); font-size: 12px; list-style: none; }
+details.undone summary::-webkit-details-marker { display: none; }
+details.undone summary::before { content: "▸"; content: "▸" / ""; font-size: 10px; }
+details.undone[open] summary::before { content: "▾"; content: "▾" / ""; }
+details.undone summary:hover { background: rgba(255,255,255,.03); }
+details.undone .who { font-weight: 600; }
+details.undone > .row { opacity: .55; padding-left: 8px; }
 /* Things about the connection, rather than the game, like "Connected as alice" */
 .row.system { align-items: center; gap: 12px; margin: 12px 0; color: var(--muted); font-size: 12px; }
 .row.system:hover { background: none; }

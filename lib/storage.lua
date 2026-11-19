@@ -8,6 +8,9 @@
 --           happen, in the transaction that saves the entry (see Game:commit). When it
 --           replays entries, like after a revert, it forgets their events first, and
 --           replaying them records them again.
+--   messages and recipients: the chat (see chat.lua), which is written in the same
+--                            transactions. A database from before the chat was kept
+--                            there gets it from what its entries said, when it's opened.
 --   checkpoints: checkpoints of the game (see checkpoint.lua), each after an entry, with
 --                the version of the code that made it, and whether it's kept for good
 --                (those made after a rule is enacted are; others are thinned out)
@@ -18,6 +21,7 @@
 local sqlite3 = require("lsqlite3")
 local store = require("store")
 local events = require("events")
+local chat = require("chat")
 
 local Storage = {}
 Storage.__index = Storage
@@ -61,7 +65,8 @@ local function first_row(db, sql, ...)
 end
 
 -- Returns the database at a path (made if there isn't one). Its entries are read only
--- when they're needed (see Storage:history), and its record of events is self.events.
+-- when they're needed (see Storage:history), its record of events is self.events, and
+-- its chat is self.chat.
 function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
@@ -82,7 +87,32 @@ function Storage.open(path)
         error("Preparing to save to " .. path .. " failed: " .. db:errmsg(), 0)
     end
     self.events = events.open(db)
+    if chat.exists(db) then self.chat = chat.open(db) else self:start_chat() end
     return self
+end
+
+-- Make the chat, with what the entries of an older game said, which they kept themselves,
+-- all at once, so that if it fails, it's made again next time
+function Storage:start_chat()
+    local db, what = self.db, "Making the chat of " .. self.path
+    check(db, db:exec("BEGIN"), what)
+    local ok, err = pcall(function()
+        self.chat = chat.open(db)
+        for seq = 1, self.count do
+            local entry = self:entry(seq)
+            self.chat:post(seq, math.tointeger(entry.time) or 0, chat.from_said(entry.said))
+            -- (going back to an earlier entry, as replaying it does: see effective in nomic.lua)
+            if entry.revert_to then
+                self.chat:revert(seq, math.max(0, math.min(math.tointeger(entry.revert_to) or 0, seq - 1)))
+            end
+        end
+        check(db, db:exec("COMMIT"), what)
+    end)
+    if not ok then
+        if self.chat then self.chat:close() end
+        db:exec("ROLLBACK")
+        error(err, 0)
+    end
 end
 
 -- Entry number `seq` of the history, read from the database
@@ -161,6 +191,7 @@ end
 
 function Storage:close()
     self.events:close()
+    self.chat:close()
     self.insert:finalize()
     self.insert_checkpoint:finalize()
     self.thin:finalize()

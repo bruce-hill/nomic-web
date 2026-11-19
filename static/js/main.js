@@ -3,7 +3,7 @@ import {$, element, load, save} from "./dom.js";
 import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
 import {code, renderCode} from "./editor.js";
-import {addMessage, addCell, addOutput, addSystem, finishCell} from "./log.js";
+import {addMessage, addCell, addOutput, addSystem, finishCell, showUndone} from "./log.js";
 import {showRules, initRules} from "./rules.js";
 import {showPanels} from "./panels.js";
 import {initSidebar} from "./sidebar.js";
@@ -15,9 +15,9 @@ import {initInput} from "./input.js";
 // Whether the server lets people play as guests, which it says when it turns someone away
 let guests = false;
 
-// The seq of the last announcement shown. On connecting, the server sends its recent
+// The id of the last announcement shown. On connecting, the server sends its recent
 // announcements again, and the ones already in the log are skipped.
-let lastSeq = 0;
+let lastMessage = 0;
 
 function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
@@ -44,8 +44,8 @@ function join(name) {
     if (msg.type === "welcome") {
       welcomed = true;
       setMe(msg.id, msg.name, !!msg.admin);
-      // A shorter history means the server started a new game
-      if (msg.seq < lastSeq) lastSeq = 0;
+      // A shorter chat means the server started a new game
+      if (msg.last_message < lastMessage) lastMessage = 0;
       save("nomic-name", msg.name);
       $("login").close();
       setStatus(true, msg.name);
@@ -82,13 +82,15 @@ function join(name) {
         updateHint();
       }
     } else if (msg.type === "message") {
-      if (msg.seq !== undefined) {
-        if (msg.seq <= lastSeq) return;
-        lastSeq = msg.seq;
+      if (msg.id !== undefined) {
+        if (msg.id <= lastMessage) return;
+        lastMessage = msg.id;
       }
       if (msg.kind === "chat" || msg.kind === "announce") addMessage(msg);
       else if (msg.kind === "input") addCell(msg);
       else addOutput(msg.text, msg.kind);
+    } else if (msg.type === "undone") {
+      showUndone(msg.spans);
     } else if (msg.type === "done") {
       finishCell();
     }

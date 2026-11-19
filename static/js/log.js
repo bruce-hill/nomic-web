@@ -51,44 +51,79 @@ function revertButton(seq) {
   return button;
 }
 
-// A message from the server, {text, from, private, time, seq}: chat that the person `from`
-// said (just to some people, if it's private, which its text starts with), or a message
-// from the game if there's no `from`. People are their IDs.
-export function addMessage(msg) {
-  // The server's times are in milliseconds, and the log's are in seconds
-  const time = (msg.time || Date.now()) / 1000;
-  const sender = msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
-  changeLog(() => {
-    const row = element("div", "row " + (msg.from ? "chat" : "game"));
-    row.classList.toggle("private", !!msg.private);
-    row.classList.toggle("mentioned", mentionsMe(msg.text));
-    if (msg.from) row.style.setProperty("--hue", hueOf(msg.from));
-    const gutter = element("div", "gutter"), body = element("div", "body");
-    if (lastGroup && lastGroup.sender === sender && time - lastGroup.time < GROUP_SECONDS
-        && lastGroup.row === feed.lastElementChild) {
-      gutter.append(timeElement(time));
-    } else {
-      row.classList.add("first");
-      if (msg.from) gutter.append(avatarNode(msg.from));
-      else {
-        const avatar = element("div", "avatar", "§");
-        avatar.setAttribute("aria-hidden", "true");
-        gutter.append(avatar);
-      }
-      const head = element("div", "head");
-      head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
-      if (msg.private) head.append(element("span", "tag", "private"));
-      head.append(timeElement(time));
-      body.append(head);
+// The messages that rows show, so that a row can be made again with a header (see
+// withHeader)
+const messageOf = new WeakMap();
+
+// The sender of a message, which a group of messages shares
+function senderOf(msg) {
+  return msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
+}
+
+// The server's times are in milliseconds, and the log's are in seconds
+function timeOf(msg) {
+  return (msg.time || Date.now()) / 1000;
+}
+
+// A row for a message from the server, {text, from, private, time, id, seq}: chat that
+// the person `from` said (just to some people, if it's private, which its text starts
+// with), or a message from the game if there's no `from`. People are their IDs. A row
+// that's `grouped` with the one before it has no header, only its time.
+function messageRow(msg, grouped) {
+  const time = timeOf(msg);
+  const row = element("div", "row " + (msg.from ? "chat" : "game"));
+  row.classList.toggle("private", !!msg.private);
+  row.classList.toggle("mentioned", mentionsMe(msg.text));
+  if (msg.from) row.style.setProperty("--hue", hueOf(msg.from));
+  const gutter = element("div", "gutter"), body = element("div", "body");
+  if (grouped) {
+    gutter.append(timeElement(time));
+  } else {
+    row.classList.add("first");
+    if (msg.from) gutter.append(avatarNode(msg.from));
+    else {
+      const avatar = element("div", "avatar", "§");
+      avatar.setAttribute("aria-hidden", "true");
+      gutter.append(avatar);
     }
-    const text = element("div", "text");
-    text.append(formatMessage(msg.text));
-    body.append(text);
-    row.append(gutter, body);
-    if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
+    const head = element("div", "head");
+    head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
+    if (msg.private) head.append(element("span", "tag", "private"));
+    head.append(timeElement(time));
+    body.append(head);
+  }
+  const text = element("div", "text");
+  text.append(formatMessage(msg.text));
+  body.append(text);
+  row.append(gutter, body);
+  if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
+  if (msg.seq) row.dataset.seq = msg.seq;
+  messageOf.set(row, msg);
+  return row;
+}
+
+// Show a message from the server (see messageRow), in the group of the one before it if
+// it's from the same sender, soon after, with nothing else between them
+export function addMessage(msg) {
+  const time = timeOf(msg), sender = senderOf(msg);
+  changeLog(() => {
+    const grouped = lastGroup && lastGroup.sender === sender && time - lastGroup.time < GROUP_SECONDS
+      && lastGroup.row === feed.lastElementChild;
+    const row = messageRow(msg, grouped);
     feed.append(row);
     lastGroup = {sender, time, row};
   });
+}
+
+// A message's row, made again with a header if it was grouped under one that it's no
+// longer beside (see showUndone)
+function withHeader(row) {
+  const msg = messageOf.get(row);
+  if (!msg || row.classList.contains("first")) return row;
+  const headed = messageRow(msg, false);
+  row.replaceWith(headed);
+  if (lastGroup && lastGroup.row === row) lastGroup.row = headed;
+  return headed;
 }
 
 // Code that you ran, which the server shows back to you, in a cell that its output goes under
@@ -138,6 +173,54 @@ export function addOutput(text, kind) {
     body.append(out);
     row.append(element("div", "gutter"), body);
     feed.append(row);
+  });
+}
+
+// Whether a message from entry `seq` is on a timeline that was undone, which `spans` says
+// as [after, before] pairs: the entries after `after` and before the revert `before` (see
+// Chat:undone in lib/chat.lua)
+function isUndone(spans, seq) {
+  return spans.some(([after, before]) => seq > after && seq < before);
+}
+
+// Fold away the messages that were undone: each run of them, and whatever came between
+// them (like a cell), goes in a block that's closed until it's opened, just before the
+// announcement of the revert that undid them. A revert can put messages back, so what
+// was folded is unfolded first. Only messages from the game have a seq. The first message
+// in a block, and the first after one, each have a header, so it's clear who said them.
+export function showUndone(spans) {
+  changeLog(() => {
+    const wasOpen = new Set();
+    for (const block of feed.querySelectorAll(":scope > details.undone")) {
+      const rows = [...block.querySelectorAll(":scope > .row")];
+      if (block.open) rows.forEach((row) => wasOpen.add(row));
+      block.replaceWith(...rows);
+    }
+    let run = [], between = [];
+    const fold = () => {
+      if (run.length === 0) return;
+      const count = run.filter((row) => row.dataset.seq).length;
+      const block = element("details", "undone"), summary = element("summary");
+      summary.append(element("span", "who", "Undone timeline"),
+        element("span", "note", `${count} message${count === 1 ? "" : "s"}`));
+      block.open = run.some((row) => wasOpen.has(row));
+      run[0].before(block);
+      block.append(summary, ...run);
+      run = [];
+    };
+    for (const row of [...feed.children]) {
+      if (!row.dataset.seq) {
+        if (run.length) between.push(row);
+      } else if (isUndone(spans, Number(row.dataset.seq))) {
+        run.push(...between, run.length ? row : withHeader(row));
+        between = [];
+      } else {
+        if (run.length) withHeader(row);
+        fold();
+        between = [];
+      }
+    }
+    fold();
   });
 }
 

@@ -97,6 +97,11 @@ local function join(g, name)
     g:set_profile(name, {username=name})
     handle(g, name, {type="join the game", args={}})
 end
+-- The text of the last message that a person was sent
+local function last_said(g, person)
+    local recent = g:recent(person)
+    return recent[#recent] and recent[#recent].text
+end
 -- A new game that these people have joined
 local function game_with(names)
     local g = new_game()
@@ -197,6 +202,13 @@ test("messages", function()
     told = {}
     game:submit("dave", 'say "hello"', reply)
     expect(has(told, 'alice: @"dave": hello') and has(told, 'dave: @"dave": hello'), "announcements go to every player")
+    local rows = {}
+    for text, count in game.chat.db:urows("SELECT text, (SELECT COUNT(*) FROM recipients WHERE message = id) "
+            .. "FROM messages WHERE text = 'hello'") do
+        rows[#rows + 1] = text .. "*" .. count
+    end
+    expect(table.concat(rows, " ") == "hello*4", "a message to everyone is kept once, with each of them as a "
+        .. "recipient (got " .. table.concat(rows, " ") .. ")")
     told = {}
     game:submit("dave", 'psst @"alice" "psst"', reply)
     expect(#told == 2 and has(told, "alice: (private) @\"dave\": @\"alice\": psst")
@@ -236,7 +248,7 @@ test("messages", function()
     expect(#told == 4, "an @ inside a word doesn't make table talk private")
     told = {}
     game:submit("dave", "@alice: hi @(bob)", reply)
-    expect(#told == 4 and game.recent[#game.recent].text == "@alice: hi @(bob)",
+    expect(#told == 4 and last_said(game, "carol") == "@alice: hi @(bob)",
         "names are only ever in quotes after @")
     enact(game, "bob", [[
     when $player says (greet me):
@@ -468,9 +480,9 @@ test("names with @", function()
     game:submit("dave", '@"alice"', reply)
     expect(has(told, "alice: @\"dave\": thanks @\"alice\"") and has(told, "alice: @\"dave\": @\"alice\""),
         "names with @ are table talk")
-    expect(game.recent[#game.recent].text == "𓊆alice𓊇", "table talk's names with @ are pinned to who they are")
+    expect(last_said(game, "carol") == "𓊆alice𓊇", "table talk's names with @ are pinned to who they are")
     game:submit("dave", 'mail dave@alice.com', reply)
-    expect(game.recent[#game.recent].text == "mail dave@alice.com", "an @ inside a word isn't a name")
+    expect(last_said(game, "carol") == "mail dave@alice.com", "an @ inside a word isn't a name")
     -- People's profiles are part of the history, so their names can change
     game:set_profile("alice", {username="alicia"})
     expect(inspect(game, 'print @"alicia"') == '@"alice"'
@@ -573,26 +585,10 @@ test("replaying history", function()
     local loaded_state = inspect(loaded, state)
     expect(live_state == "hi 13" and loaded_state == live_state,
         "replaying history restores the game (live " .. live_state .. ", replayed " .. loaded_state .. ")")
-    expect(#loaded.recent > 0, "recent announcements are restored")
     expect(#loaded:rules() == count, "replaying history restores the list of rules")
     expect(string.find(loaded:rules()[1], "Data can be stored on $game", 1, true)
         and string.find(loaded:rules()[count], "Rule " .. count .. ": enacted", 1, true),
         "the rules are the starting rules, then the enacted ones")
-end)
-
-test("older games' messages", function()
-    -- Older games' entries said only text from the game: to each recipient, or to everyone
-    local old = new_game({
-        {person="alice", request={type="join the game", args={}}, recorded={}, said={alice="hello\nthere"}},
-        {person="bob", request={type="join the game", args={}}, recorded={}, said="for everyone"},
-        {person="bob", request={type="say", args={n=1, "hi"}}, recorded={},
-            said={alice={{text="psst", from="bob", private=true}}}},
-    })
-    expect(old.recent[3].to == "alice" and old.recent[3].from == "bob" and old.recent[3].private == true,
-        "older games' private chat is loaded as private chat")
-    expect(#old.recent == 3 and old.recent[1].to == "alice" and old.recent[1].text == "hello\nthere"
-        and old.recent[1].from == nil and old.recent[2].to == nil and old.recent[2].text == "for everyone",
-        "older games' messages are loaded as messages from the game")
 end)
 
 test("answers", function()
@@ -871,6 +867,21 @@ propose:
         "looping over a table's keys gives the same game when it's replayed (live " .. live .. ")")
 end)
 
+test("the chat's backlog", function()
+    -- Each person is shown the last messages that they were sent when they connect, as
+    -- many as there are, however many people there are, and none that weren't for them
+    local game = game_with({"alice", "bob", "carol", "dave"})
+    for i = 1, 120 do game:submit("bob", 'say "message ' .. i .. '"', reply) end
+    game:submit("bob", 'psst @"carol" "secret"', reply)
+    local recent = game:recent("alice")
+    expect(#recent == 100 and recent[100].text == "message 120" and recent[1].text == "message 21",
+        "a person is shown the last 100 messages that they were sent (got " .. #recent .. ")")
+    expect(string.find(last_said(game, "carol"), "secret", 1, true) and recent[100].id < game.chat:latest(),
+        "private messages are only in the backlogs of who they're for")
+    expect(recent[100].from == "bob" and recent[100].private == nil and recent[99].id < recent[100].id,
+        "the backlog says who sent each message, in order")
+end)
+
 test("numbered announcements", function()
     -- Announcements are numbered by their place in the history, the same after replaying
     local seqs = {}
@@ -887,12 +898,9 @@ test("numbered announcements", function()
     -- 1 and 4 set alice's and bob's profiles, and 2 and 5 are announcing that they joined
     expect(table.concat(seqs, " ") == "2 3 5 6", "announcements are numbered by history entry (got "
         .. table.concat(seqs, " ") .. ")")
-    local renumbered = new_game(numbered.history)
     local recent = {}
-    for _, said in ipairs(renumbered.recent) do
-        if said.to == "alice" and said.from then
-            recent[#recent + 1] = said.seq .. '=@"' .. said.from .. '": ' .. said.text
-        end
+    for _, said in ipairs(numbered:recent("alice")) do
+        if said.from then recent[#recent + 1] = said.seq .. '=@"' .. said.from .. '": ' .. said.text end
     end
     expect(table.concat(recent, " ") == "3=@\"alice\": hello 6=@\"bob\": hi",
         "recent announcements keep their numbers (got " .. table.concat(recent, " ") .. ")")

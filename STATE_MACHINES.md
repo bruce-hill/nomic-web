@@ -42,10 +42,10 @@ of the player's budget is left can't change what the game does (I1).
 | From | Event | To |
 |---|---|---|
 | start | request doesn't serialize, or is over `MAX_REQUEST` | **refused**: reply with an error. Nothing changes. |
-| start | request is plain data | **running** in the game's sandbox, with effects that collect messages for each recipient, collect what's printed (for the server's log), and call `Game:trial` (lib/trial.lua) for tries |
+| start | request is plain data | **running** in the game's sandbox, with effects that collect the messages it posts (one message, with its recipients, for each post to many people), collect what's printed (for the server's log), and call `Game:trial` (lib/trial.lua) for tries |
 | running | the rules finish | **handled**: the sandbox may have changed |
 | running | the rules fail (error or limit) | **undone**: the transaction that they ran in is rolled back, so the sandbox is as it was before the request, and so is everything the effects collected, except what was printed and whether a try's code compiled (`effects.failed`). The entry is marked `failed`. Panels aren't worked out again. Goes on from **noted**, with nothing to tell anyone. |
-| handled | `Game:note` | **noted**: in `history`, `recent` and `joined` |
+| handled | `Game:note` | **noted**: in `history` and `joined`, and its messages are in the chat (G4) |
 | noted | `record` (H1), the last thing in the transaction that the entry is done in (`Game:commit`) | **recorded** |
 | noted | `record` fails | **lost**: the transaction is rolled back, so the game is as it was before the request, and the person is told that it couldn't be saved |
 | recorded | | tell each recipient what was sent to them, log what was printed, send the rules if there are more of them, and say that panels are due (`Game:changed`, I7) |
@@ -100,11 +100,27 @@ has done so far (like a variable the handler set before it tried), which a repla
 reproduce, and doesn't need to, since it uses the recorded results. Nothing the copy does
 reaches the game: it's another process.
 
-## G4: Recent announcements (`game.recent`)
+## G4: The chat (`Chat`, lib/chat.lua)
 
-A list of `{seq, time, to, text, from, private}`, at most `MAX_RECENT`, oldest first. `to` is the player the message was sent to (nil for games saved when everything went to everyone), and a client that connects gets only its own. `from` is the player who said it, for chat, or nil for a message from the game (older games have only those), and `private` is true for chat that was just for some people (see `(psst $people $message)`). `time` is when its entry happened, in milliseconds since 1970 (see I10). `seq` is the position of the
-entry in `game.history`, so it goes up by at least 1 each time, and is the same after a
-restart (it's rebuilt by replaying). The same seq comes with the live announcement.
+Every message that the game posts is a row of the database's `messages` table, numbered
+in order (its `id`), with the `seq` of the entry that posted it (its position in
+`game.history`), that entry's `time` (in milliseconds since 1970, see I10), its sender
+(`from`, a player for chat, or nil for a message from the game), whether it's `private`
+(see `(psst $people $message)`), and its text. The `recipients` table says who it was
+posted to, with a row for each of them, so a message to everyone is kept once. A
+recipient of NULL is everyone, which only older games have.
+
+Messages are written in `Game:note`, in the transaction that saves their entry, so an
+entry that isn't saved posted nothing. They aren't part of the entries, aren't made again
+by replaying, and stay when the game is put back as it was (`Game:revert`). The `reverts`
+table has each revert's seq and the seq it went back to. Going back from the last entry,
+a revert skips back to where it went, and the entries it skipped (with any reverts among
+them) are on a timeline that was undone, which `Chat:undone` gives as `{after, before}`
+spans. Their messages are too, until a later revert puts those entries back. Pages are
+sent the spans after the recent messages when they connect, and after each revert. `Game:recent`
+is the last `MAX_RECENT` messages that a person was sent, oldest first, which they're
+sent when they connect. A database from before the chat had these tables gets them from
+what its entries kept as `said`, once, when it's opened.
 
 ## G5: What each player sees (`Game:panels`, `Game.shown`)
 
@@ -122,13 +138,13 @@ One SQLite file, in write-ahead-log mode, with a `journal` table: a row for each
 of `game.history`, with its sequence number (its position in the history), its time,
 and the entry as plain data (`store.serialize`). Its `events` table is the record of
 events (I13), which the game writes as events happen, in the same transaction as their
-entry (see `Game:commit`).
+entry (see `Game:commit`), and so are its `messages` and `recipients` tables, the chat (G4).
 
 | From | Event | To |
 |---|---|---|
 | (start) | `Storage.open`, the rows are numbered 1 to N with none missing | **open**, with the N entries |
 | (start) | a row is missing, or one doesn't load | error: the server doesn't start (don't silently lose history) |
-| open | `append` succeeds | open, with one more row in `journal`, in the transaction that has a row in `events` for each event of the entry |
+| open | `append` succeeds | open, with one more row in `journal`, in the transaction that has a row in `events` for each event of the entry, and a row in `messages` for each message it posted |
 | open | `append` fails (like when the disk is full) | open, without any of the rows. The error goes on, and the entry never happened (G1). |
 
 A crash of the machine can lose the last few rows (a commit doesn't wait for the disk),
@@ -145,7 +161,7 @@ but never part of one.
 | request | `/ws` from another site's page (its `Origin` isn't this host) | 403 |
 | request | `/ws` upgrade | **accepted** |
 | accepted | no valid session cookie (or, with `--guests`, an invalid name), or it's a guest's ID that someone online has | sends `rejected`, closes with 1008: **closed** |
-| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the history's length as `seq`), `rules`, `actions` and `panels`, then `users` to everyone, then the recent announcements that were to them or everyone |
+| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the number of the chat's last message as `last_message`), `rules`, `actions` and `panels`, then `users` to everyone, then the last messages that were to them (`Game:recent`) |
 | playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player, and `uncompiled` if their code couldn't be compiled. Then queues `done` for them: playing |
 | playing | `{revert, reason}` from an admin | `Game:revert` (protected), or an `error` reply: playing |
 | playing | `{ping=true}`, or anything else | ignored: playing |
@@ -202,9 +218,15 @@ cell, or a note about the connection) closes it. Announcements that the code cau
 cell, as they do for everyone else.
 
 
-`lastSeq` is the seq of the last announcement shown. An announcement with a seq at or
-below it is skipped, since it's already in the log. A `welcome` whose seq (the history's
-length) is less than `lastSeq` means the server started a new game, so it resets to 0.
+Each run of messages from entries in an undone span (see G4), with whatever came between
+them, is folded into a closed block before the announcement of the revert that undid it.
+When new spans come, the blocks are unfolded and folded again, keeping open the ones that
+were open, since a revert can put messages back.
+
+`lastMessage` is the id of the last announcement shown (its number in the chat, G4). An
+announcement with an id at or below it is skipped, since it's already in the log. A
+`welcome` whose `last_message` is less than `lastMessage` means the server started a new
+game, so it resets to 0.
 
 ---
 
@@ -234,8 +256,8 @@ Problems that were fixed are in the git history.
   write a close frame while S2 is partway through writing a message on the same socket.
   Not confirmed whether cqueues can interleave the two frames. The result would be a
   broken close on a connection that is closing anyway.
-- **A new game is only noticed if it has fewer entries.** If the server is started with a
-  new history that has already grown past a client's `lastSeq` by the time it reconnects,
+- **A new game is only noticed if it has fewer messages.** If the server is started with a
+  new game whose chat has already grown past a client's `lastMessage` by the time it reconnects,
   that client skips announcements it hasn't seen.
 - **The text of a table lists its keys in Lua's order.** Text like `"\$t"` comes from
   Nomsu's own `as_text`, which uses Lua's `pairs`, not the sandbox's (I9), so its order

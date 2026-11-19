@@ -45,8 +45,9 @@ everything else to the server.
 ## The game's history
 
 Everything that happens in the game is saved in a SQLite database,
-`state/game.db`: every entry of its history, every event, and checkpoints of
-the game. The server starts from the newest checkpoint and replays only what
+`state/game.db`: every entry of its history, every event, the chat, and
+checkpoints of the game. When the game is put back as it was, the chat keeps
+what was said since, and the page folds it away as a timeline that was undone. The server starts from the newest checkpoint and replays only what
 happened after it. It makes a checkpoint after a rule is enacted, every 50
 entries, after a revert, and when it's stopped with SIGINT or SIGTERM. To start a
 fresh game, stop the server and run `make clean`, which deletes the database.

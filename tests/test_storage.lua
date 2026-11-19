@@ -21,6 +21,11 @@ local function saved_events(storage)
     return list
 end
 
+-- The number that some SQL counts
+local function first_row_count(db, sql)
+    for count in db:urows(sql) do return count end -- luacheck: ignore 512
+end
+
 local dir = os.tmpname()
 os.remove(dir)
 local path = dir .. ".db"
@@ -86,7 +91,7 @@ end
 storage = Storage.open(path)
 local game
 game = Game.new({tell=ignore, rules_changed=ignore, event_log=storage.events,
-    record=function(entry) storage:append(#game.history, entry) end})
+    chat=storage.chat, record=function(entry) storage:append(#game.history, entry) end})
 for _, name in ipairs({"alice", "bob"}) do
     game:set_profile(name, {username=name})
     game:answer(name, {type="join the game", args={n=0}})
@@ -108,19 +113,36 @@ expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[
 storage:close()
 storage = Storage.open(path)
 local last = #storage:history()
+local told_undone
 game = Game.new({history=storage:history(), tell=ignore, rules_changed=ignore, event_log=storage.events,
-    record=function(entry) storage:append(#game.history, entry) end})
+    chat=storage.chat, record=function(entry) storage:append(#game.history, entry) end,
+    undone=function(spans) told_undone = spans end})
 game:revert("alice", 2, "test")
+local function spans_text(spans)
+    local list = {}
+    for _, span in ipairs(spans) do list[#list + 1] = span[1] .. "-" .. span[2] end
+    return table.concat(list, " ")
+end
+local first_revert = #game.history
+expect(spans_text(storage.chat:undone()) == "2-" .. first_revert,
+    "a revert puts the messages of the entries it undoes on a timeline that was undone")
+expect(told_undone and spans_text(told_undone) == "2-" .. first_revert, "the server is told what was undone")
 local undone = saved_events(storage)
 expect(#undone == 1 and game.sandbox.event_count == 1 and undone[1].time == rows[1].time,
     "a revert forgets the events of the entries it undoes")
 game:revert("alice", last, "undo")
+expect(spans_text(storage.chat:undone()) == last .. "-" .. #game.history,
+    "a later revert that puts them back puts their messages back, and undoes the first revert's")
+local said = {}
+for _, message in ipairs(game:recent("bob")) do said[#said + 1] = message.text end
+expect(string.find(said[#said - 2], "hello", 1, true) and string.find(said[#said - 1], "after entry 2: test", 1, true)
+    and string.find(said[#said], "undo", 1, true), "what was said stays said when the game is put back")
 local redone = saved_events(storage)
 expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[#redone].time == rows[#rows].time,
     "a later revert records them again")
 
--- A game that starts from a checkpoint reads only the entries after it, and enough of
--- the last ones for the recent messages, not its whole history
+-- A game that starts from a checkpoint reads only the entries after it, not its whole
+-- history, and its chat is still there
 do
     local long_path = path .. "-long"
     local long = Storage.open(long_path)
@@ -129,6 +151,7 @@ do
         local opts = {tell=ignore, rules_changed=ignore, history=long:history(),
             record=function(entry) long:append(#long:history(), entry) end,
             event_log=long.events,
+            chat=long.chat,
             save_checkpoint=function(entry, keep, rules, state)
                 long:save_checkpoint(entry, checkpoint.VERSION, keep, rules, state)
             end}
@@ -157,7 +180,8 @@ do
         "a game starts from its checkpoint, with its whole history there to read")
     expect(reads > 0 and reads < entries_then / 2, "only some entries are read when it starts (" .. reads
         .. " of " .. entries_then .. ")")
-    expect(#restarted.recent == 100 and string.find(restarted.recent[100].text, "message 300", 1, true),
+    local recent = restarted:recent("alice")
+    expect(#recent == 100 and string.find(recent[100].text, "message 300", 1, true),
         "the recent messages are the last ones")
     restarted:submit("alice", 'say "after"', ignore)
     expect(#restarted.history == entries_then + 1 and long:entry(entries_then + 1).request ~= nil,
@@ -187,11 +211,75 @@ expect(not ok and err == "disk full" and fragile.sandbox.people.profiles.carol =
     and #fragile.sandbox.viewers == 2, "a profile that can't be saved doesn't change the game")
 fragile:submit("alice", 'say "lost"', ignore)
 expect(#fragile.history == before, "table talk that can't be saved isn't in the history")
+local lost = fragile:recent("alice")
+expect(#lost == 0 or not string.find(lost[#lost].text, "lost", 1, true),
+    "table talk that can't be saved isn't in the chat")
 saving = true
 fragile:set_profile("carol", {username="carol"})
 expect(#fragile.history == before + 1 and fragile.sandbox.people.profiles.carol ~= nil,
     "the game carries on once it can save again")
 storage:close()
+
+-- Going back from the last entry, each revert skips the entries it undid, and the
+-- reverts among them
+do
+    local chat = require("chat")
+    local db = require("lsqlite3").open_memory()
+    local history = chat.open(db)
+    history:revert(5, 2)
+    history:revert(8, 6)
+    history:revert(10, 7)
+    expect(spans_text(history:undone()) == "7-10 2-5",
+        "reverts that were undone don't undo anything (got " .. spans_text(history:undone()) .. ")")
+    history:close()
+    db:close()
+end
+
+-- A database from before the chat was kept in its own tables gets it from what its
+-- entries said, in all the ways that older games said it
+clean()
+do
+    local sqlite3 = require("lsqlite3")
+    local store = require("store")
+    local db = sqlite3.open(path)
+    db:exec("CREATE TABLE journal (seq INTEGER PRIMARY KEY, time INTEGER NOT NULL, entry TEXT NOT NULL)")
+    local old = {
+        {person="alice", request={type="join the game", args={}}, recorded={}, said={alice="hello\nthere"}, time=1},
+        {person="bob", request={type="join the game", args={}}, recorded={}, said="for everyone", time=2},
+        {person="bob", request={type="say", args={n=1, "hi"}}, recorded={}, time=3,
+            said={alice={{text="hi", from="bob"}}, bob={{text="hi", from="bob"}}}},
+        {person="bob", request={type="psst", args={n=2}}, recorded={}, time=4,
+            said={alice={{text="psst", from="bob", private="alice"}}}},
+        {person="alice", revert_to=2, time=5, said={alice={{text="put back"}}, bob={{text="put back"}}}},
+    }
+    local insert = db:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
+    for seq, entry in ipairs(old) do
+        insert:bind_values(seq, entry.time, store.serialize(entry))
+        insert:step()
+        insert:reset()
+    end
+    insert:finalize()
+    db:close()
+    storage = Storage.open(path)
+    local function shown(person)
+        local list = {}
+        for _, m in ipairs(storage.chat:recent(person, 100)) do
+            list[#list + 1] = m.seq .. ":" .. (m.from or "") .. (m.private and "(private)" or "") .. ":" .. m.text
+        end
+        return table.concat(list, " | ")
+    end
+    expect(shown("alice") == "1::hello\nthere | 2::for everyone | 3:bob:hi | 4:bob(private):psst | 5::put back",
+        "an older game's messages are moved to the chat (alice was shown " .. shown("alice") .. ")")
+    expect(shown("bob") == "2::for everyone | 3:bob:hi | 5::put back",
+        "each person has their own (bob was shown " .. shown("bob") .. ")")
+    local moved = first_row_count(storage.db, "SELECT COUNT(*) FROM messages")
+    expect(moved == 5, "a message to many people is moved once (got " .. moved .. ")")
+    expect(spans_text(storage.chat:undone()) == "2-5", "an older game's reverts are moved too")
+    storage:close()
+    storage = Storage.open(path)
+    expect(first_row_count(storage.db, "SELECT COUNT(*) FROM messages") == 5, "it's only moved once")
+    storage:close()
+end
 
 clean()
 if failures > 0 then
