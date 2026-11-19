@@ -157,16 +157,17 @@ local function plain_text(tree)
     end
 end
 
--- Where some code (rule number `number`) has definitions that have been replaced since,
--- by later rules or later in it, or removed, as a list of {start, stop} byte offsets
--- (from 0, with stop just past the end), which include the comment just before one
--- (unless it's the first, which is the rule's title). A definition is an action's (see
--- DEFINERS), a panel's or what's done after an event, at the top level of the code, and
--- it's replaced when everything it defines is. Empty if the code can't be parsed.
-function analysis.replaced(sandbox, code, number)
+-- Where some code (rule number `number`) has definitions, as two lists of {start, stop}
+-- byte offsets (from 0, with stop just past the end), which include the comment just
+-- before one (unless it's the first statement, which is the rule's title): the ones that
+-- have been replaced since, by later rules or later in it, or removed, and the ones that
+-- are still in force, which can be edited. A definition is an action's (see DEFINERS), a
+-- panel's or what's done after an event, at the top level of the code, and it's replaced
+-- when everything it defines is. Both are empty if the code can't be parsed.
+function analysis.chunks(sandbox, code, number)
     local env = sandbox.nomsu.environment
     local ok, tree = pcall(env._1_parsed, code)
-    if not ok or not tree then return {} end
+    if not ok or not tree then return {}, {} end
     local function current_rule(stub)
         local fn = definition_of(sandbox, stub)
         return fn and analysis.rule_of(sandbox, fn)
@@ -228,22 +229,24 @@ function analysis.replaced(sandbox, code, number)
         for _, key in ipairs(keys) do last[key[1]] = i end
         defines[i] = keys
     end
-    local found = {}
+    local replaced, editable = {}, {}
     for i, keys in ipairs(defines) do
-        local replaced = #keys > 0
-        for _, key in ipairs(keys) do
-            if last[key[1]] == i and key[2] == number then replaced = false end
-        end
-        if replaced then
-            -- The comment just before it goes with it, unless that's the rule's first
-            -- statement, which is its title, so it stays
-            local before = i > 1 and tree[i - 1]
-            local has_comment = type(before) == "table" and before.type == "Comment" and before ~= tree[1]
-            local start = (has_comment and before or tree[i]).source.start
-            found[#found + 1] = {start - 1, tree[i].source.stop - 1}
+        if #keys > 0 then
+            local in_force = false
+            for _, key in ipairs(keys) do
+                if last[key[1]] == i and key[2] == number then in_force = true end
+            end
+            -- The comment just before it (each of its lines) goes with it, except the
+            -- rule's first statement, which is its title, so it stays
+            local first = i
+            while first > 2 and type(tree[first - 1]) == "table" and tree[first - 1].type == "Comment" do
+                first = first - 1
+            end
+            local list = in_force and editable or replaced
+            list[#list + 1] = {tree[first].source.start - 1, tree[i].source.stop - 1}
         end
     end
-    return found
+    return replaced, editable
 end
 
 -- Where some code (rule number `number`) uses actions that rules define, as a list of

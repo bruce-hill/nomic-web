@@ -2,12 +2,15 @@ import {$, element, selectedByDrag} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
 import {showTab, showSidebar, tab} from "./sidebar.js";
+import {proposeEdit} from "./input.js";
+import {withNames} from "./people.js";
 
 // The rules, where `links` has a list of [start, stop, rule, action_start, action_stop,
 // defined_start, defined_stop] for each, which are the actions' words that link to where
 // a rule defines them, and the actions they're in, as byte offsets, and `replaced` has a
-// list of [start, stop] for each, its definitions that have been replaced since
-export function showRules(rules, links, replaced) {
+// list of [start, stop] for each, its definitions that have been replaced since, and
+// `editable` has a list of [start, stop] for each, its definitions that are still in force
+export function showRules(rules, links, replaced, editable) {
   const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
   list.replaceChildren(...rules.map((rule, i) => {
     const item = element("li"), pre = element("pre");
@@ -21,6 +24,7 @@ export function showRules(rules, links, replaced) {
     }
     pre.innerHTML = highlightNomsu(rule, null, linked);
     for (const [start, stop] of replaced[i] || []) collapse(pre, rule, at.get(start), at.get(stop));
+    for (const [start, stop] of editable[i] || []) addEdit(pre, rule, at.get(start), at.get(stop));
     return item;
   }));
   if (grew && tab === "rules") $("sidebar").scrollTop = $("sidebar").scrollHeight;
@@ -47,6 +51,28 @@ function collapse(pre, text, from, to) {
   }
   details.append(summary, ...rest.childNodes);
   whole.insertNode(details);
+}
+
+// A button at the start of a definition (from `from` to `to`, indexes in `text`, which
+// `pre` shows) that proposes it again, to be changed. Its label comes from CSS, so it
+// adds no text and byte offsets still work.
+function addEdit(pre, text, from, to) {
+  if (from === undefined || to === undefined || from >= to) return;
+  // Where its first character starts, rather than where the text before it ends, which
+  // could be in a collapsed definition before it
+  const at = rangeOfIndexes(pre, from, from + 1);
+  if (!at) return;
+  at.collapse(true);
+  const edit = element("button", "rule-edit");
+  edit.type = "button";
+  edit.title = "Propose a change to this";
+  edit.setAttribute("aria-label", "Edit");
+  edit.addEventListener("click", (e) => {
+    // It can be in an action's word, which shouldn't go to its definition too
+    e.stopPropagation();
+    proposeEdit(withNames(text.slice(from, to)));
+  });
+  at.insertNode(edit);
 }
 
 // Show a rule, or if `defined` is the [start, stop] of something in it (as byte offsets),

@@ -17,6 +17,34 @@ export function editAgain(text) {
   updateHint();
 }
 
+// Put some code from a rule in the editor as a proposal, to be changed. If a proposal is
+// being written, it's added to that, since a message can only propose one thing, and if
+// it's already there, it's selected. Otherwise it replaces what's there (which undo
+// brings back).
+export function proposeEdit(text) {
+  const indented = text.split("\n").map(line => line ? "    " + line : "").join("\n");
+  const {value} = code;
+  code.focus();
+  if (/^propose:[ \t]*(\n|$)/.test(value)) {
+    // It's already there if it's on lines of its own
+    const found = `${value}\n`.indexOf(`\n${indented}\n`) + 1;
+    if (found > 0) {
+      code.setSelectionRange(found, found + indented.length);
+    } else {
+      const end = value.trimEnd().length;
+      code.setSelectionRange(end, value.length);
+      typeText((end > "propose:".length ? "\n\n" : "\n") + indented);
+    }
+  } else {
+    code.select();
+    typeText("propose:\n" + indented);
+  }
+  // The cursor goes at the start of what was added, to change it
+  const at = code.value.length - indented.length + 4;
+  if (code.selectionStart === code.selectionEnd) code.setSelectionRange(at, at);
+  updateHint();
+}
+
 // Sends code (or table talk) to run, from the editor or a panel's button, and returns whether it was sent.
 // Only you see code that you run, and what it printed.
 export function run(text) {

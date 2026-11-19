@@ -1017,7 +1017,7 @@ test("panels", function()
     local function replaced(g)
         local list = {}
         for i, rule in ipairs(g:rules()) do
-            for _, range in ipairs(g:replaced()[i]) do
+            for _, range in ipairs(g:rule_info().replaced[i]) do
                 list[#list + 1] = i .. ": " .. string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
             end
         end
@@ -1038,6 +1038,18 @@ test("panels", function()
     local number = #shown:rules()
     expect(string.match(replaced(shown), number .. ".*") == number .. ": (a) means 1, " .. number .. ": (a) means 2",
         "definitions are replaced when everything they define is (got " .. replaced(shown) .. ")")
+
+    -- Definitions that are still in force can be edited, with their comments, but not the rule's title
+    enact(shown, "alice", "    # About e\n    (e) means 1\n    print \"hi\"\n    # About d\n    (d) means 2\n"
+        .. "    # Two\n    # lines\n    (d) means 3")
+    number = #shown:rules()
+    local editable = {}
+    for _, range in ipairs(shown:rule_info().editable[number]) do
+        editable[#editable + 1] = string.sub(shown:rules()[number], range[1] + 1, range[2])
+    end
+    editable = table.concat(editable, ", ")
+    expect(editable == "# About e\n(e) means 1, # Two\n# lines\n(d) means 3",
+        "definitions in force can be edited, and code that isn't a definition can't (got " .. editable .. ")")
 end)
 
 test("doing things after events", function()
@@ -1090,7 +1102,7 @@ test("doing things after events", function()
     local function replaced()
         local struck = {}
         for i, rule in ipairs(events:rules()) do
-            for _, range in ipairs(events:replaced()[i]) do
+            for _, range in ipairs(events:rule_info().replaced[i]) do
                 struck[#struck + 1] = string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
             end
         end

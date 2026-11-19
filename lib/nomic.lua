@@ -523,12 +523,15 @@ function Game:rule_links()
     return links
 end
 
--- Where each rule has definitions that have been replaced since, as a list for each rule
--- (see analysis.replaced)
-function Game:replaced()
-    local replaced = {}
-    for i, rule in ipairs(self.sandbox.rules) do replaced[i] = analysis.replaced(self.sandbox, rule, i) end
-    return replaced
+-- Where each rule has definitions that have been replaced since, and ones that are still
+-- in force, which can be edited, as two lists with a list for each rule (see
+-- analysis.chunks)
+function Game:chunks()
+    local replaced, editable = {}, {}
+    for i, rule in ipairs(self.sandbox.rules) do
+        replaced[i], editable[i] = analysis.chunks(self.sandbox, rule, i)
+    end
+    return replaced, editable
 end
 
 -- The actions that people can use (see analysis.actions)
@@ -542,13 +545,15 @@ function Game:rule_actions()
 end
 
 -- The rules and what's worked out from them, for showing people: {rules, links, replaced,
--- actions, rule_actions}, from the methods above. Working them out takes a while, so it's
--- only done again when the rules change (when one is enacted, or the game is put back).
+-- editable, actions, rule_actions}, from the methods above. Working them out takes a
+-- while, so it's only done again when the rules change (when one is enacted, or the game
+-- is put back).
 function Game:rule_info()
     local sandbox, cached = self.sandbox, self.rule_info_cache
     if not (cached and cached.sandbox == sandbox and cached.count == #sandbox.rules) then
+        local replaced, editable = self:chunks()
         cached = {sandbox=sandbox, count=#sandbox.rules, info={rules=self:rules(), links=self:rule_links(),
-            replaced=self:replaced(), actions=self:actions(), rule_actions=self:rule_actions()}}
+            replaced=replaced, editable=editable, actions=self:actions(), rule_actions=self:rule_actions()}}
         self.rule_info_cache = cached
     end
     return cached.info

@@ -47,6 +47,19 @@ button.rule-link:hover { text-decoration: underline; }
 #rule-list details.replaced > summary::after { content: "  (replaced)"; color: var(--muted); font: 11px var(--sans); }
 ::highlight(defined) { background-color: rgb(from var(--accent) r g b / .35); }
 ::highlight(action) { background-color: rgb(from var(--accent) r g b / .18); }
+/* A button at the start of each definition that's in force, which proposes it again to be
+   changed. It's at the right of the line it starts on, and shows when the rule is hovered.
+   Its label is in CSS, so it isn't in the rule's text. */
+#rule-list pre { position: relative; }
+button.rule-edit { position: absolute; right: 6px; padding: 0 8px; font: 500 11px var(--sans); background: var(--bg);
+                   color: var(--muted); border: 1px solid var(--border); opacity: 0; }
+button.rule-edit::before { content: "Edit"; }
+#rule-list pre:hover button.rule-edit, button.rule-edit:focus-visible { opacity: 1; }
+button.rule-edit:hover { color: var(--text); }
+@media (hover: none) {
+  button.rule-edit { visibility: hidden; }
+  #rule-list pre:hover button.rule-edit { visibility: visible; }
+}
 /* Words of actions in the rules, which go to the rule that defines them */
 #rule-list .def { cursor: pointer; }
 #rule-list .def:hover { text-decoration: underline; text-decoration-color: var(--accent); }

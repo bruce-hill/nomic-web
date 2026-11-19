@@ -176,7 +176,8 @@ end
 -- The rules, and the actions that people can use, as two messages
 local function rule_messages()
     local info = game:rule_info()
-    return {type="rules", rules=info.rules, links=info.links, replaced=info.replaced},
+    return {type="rules", rules=info.rules, links=info.links, replaced=info.replaced,
+        editable=info.editable},
         {type="actions", actions=info.actions, rule_actions=info.rule_actions}
 end
 

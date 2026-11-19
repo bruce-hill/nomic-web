@@ -68,7 +68,7 @@ function join(name) {
       renderCode();
       showUsers(msg.users);
     } else if (msg.type === "rules") {
-      showRules(msg.rules, msg.links || [], msg.replaced || []);
+      showRules(msg.rules, msg.links || [], msg.replaced || [], msg.editable || []);
     } else if (msg.type === "panels") {
       showPanels(msg.panels);
     } else if (msg.type === "actions") {
