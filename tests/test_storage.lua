@@ -12,11 +12,11 @@ local function expect(cond, what)
     end
 end
 
--- The events that are saved, as {sequence, entry, stub}, in order
+-- The events that are saved, as {sequence, time, stub}, in order
 local function saved_events(storage)
     local list = {}
-    for sequence, entry, stub in storage.db:urows("SELECT sequence, entry, stub FROM events ORDER BY sequence") do
-        list[#list + 1] = {sequence=sequence, entry=entry, stub=stub}
+    for sequence, time, stub in storage.db:urows("SELECT sequence, time, stub FROM events ORDER BY sequence") do
+        list[#list + 1] = {sequence=sequence, time=time, stub=stub}
     end
     return list
 end
@@ -99,8 +99,9 @@ local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
 local rows = saved_events(storage)
-expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].entry == 2 and rows[2].entry == 4
-    and rows[2].stub == "1 joined the game", "the game's events are saved with their entries")
+expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[2].time
+    and rows[2].time == entries[4].time and rows[2].stub == "1 joined the game",
+    "the game's events are saved with their entries")
 
 -- A revert forgets the events of the entries it undoes, and a later revert that puts them
 -- back records them again
@@ -111,11 +112,11 @@ game = Game.new({history=storage:history(), tell=ignore, rules_changed=ignore, e
     record=function(entry) storage:append(#game.history, entry) end})
 game:revert("alice", 2, "test")
 local undone = saved_events(storage)
-expect(#undone == game.sandbox.event_count and #undone > 0 and undone[#undone].entry <= 2,
+expect(#undone == 1 and game.sandbox.event_count == 1 and undone[1].time == rows[1].time,
     "a revert forgets the events of the entries it undoes")
 game:revert("alice", last, "undo")
 local redone = saved_events(storage)
-expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[#redone].entry == rows[#rows].entry,
+expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[#redone].time == rows[#rows].time,
     "a later revert records them again")
 
 -- A game that starts from a checkpoint reads only the entries after it, and enough of

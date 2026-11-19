@@ -488,7 +488,6 @@ function Sandbox.new(rules, time, event_log)
     -- event_log: the record of every event that happened (see events.lua)
     -- event_count: how many events have happened, of every kind, which is the number of
     --              the last one, and the last that the rules can see
-    -- entry_number: the position in the history of the entry that's being handled
     -- timers: the timers that are scheduled (see Sandbox:schedule), in the order they
     --         were scheduled
     -- timer_count: how many timers have been scheduled
@@ -617,8 +616,7 @@ function Sandbox.new(rules, time, event_log)
             -- isn't kept, like a checkpoint that's restored, which has its record already.
             FIRE=function(stub, ...)
                 if not self.setting_up then
-                    self.event_log:add(self.event_count + 1, self.entry_number, self.now, stub, id_of,
-                        select("#", ...), ...)
+                    self.event_log:add(self.event_count + 1, self.now, stub, id_of, select("#", ...), ...)
                     self.event_count = self.event_count + 1
                 end
                 -- Each listener does all that it does or, if it fails, nothing
@@ -1205,7 +1203,7 @@ end
 -- well) is returned third. What the tries found, if it worked, is self.handled_tries, and
 -- what the checks that rules work the same after a restart found is self.handled_checks.
 local FAILED = {}
-function Sandbox:handle(entry, effects, number)
+function Sandbox:handle(entry, effects)
     if entry.profile then
         if not self.people.profiles[entry.person] then
             self.viewers[#self.viewers + 1] = entry.person
@@ -1220,7 +1218,7 @@ function Sandbox:handle(entry, effects, number)
     end
     -- The rules read this as (now), for as long as the entry is handled: it's the only
     -- time they can tell, so replaying the entry gives them the same one
-    self.now, self.entry_number = entry.time, number
+    self.now = entry.time
     local ok, result = pcall(self.transaction, self, function()
         local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
         if ran then
@@ -1238,7 +1236,7 @@ function Sandbox:handle(entry, effects, number)
         if type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
     end
     runtime.event = nil
-    self.now, self.entry_number = nil, nil
+    self.now = nil
     return ok, result, salvaged
 end
 
@@ -1253,7 +1251,7 @@ function Sandbox:replay(history, indices)
         if not entry.failed then
             -- An entry that can't be handled at all (like one from an older version of the
             -- game) is one of the errors, rather than stopping the replay
-            local handled, ok, err = pcall(self.handle, self, entry, replaying(entry), i)
+            local handled, ok, err = pcall(self.handle, self, entry, replaying(entry))
             if not handled then ok, err = false, ok end
             if not ok then errors[#errors + 1] = {entry=i, err=err} end
         end

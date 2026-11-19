@@ -396,7 +396,7 @@ function Game:handle_entry(entry, who)
             end,
         }
         local saved, sent, run_ok, result, output, uncompiled_now = pcall(self.commit, self, entry, function()
-            local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)
+            local handled, answer, salvaged = self.sandbox:handle(entry, effects)
             if handled then
                 entry.said = said
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
@@ -576,7 +576,7 @@ function Game:set_profile(person, profile)
     if current and store.serialize(current) == store.serialize(profile) then return end
     self:run_due()
     local entry = {person=person, profile=profile, time=self:now()}
-    self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
+    self:commit(entry, function() self.sandbox:handle(entry) end)
     self:after_entry(false)
     self:changed()
 end

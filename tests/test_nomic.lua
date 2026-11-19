@@ -29,7 +29,7 @@ local checkpoints, all_checkpoints = setmetatable({}, {__mode="k"}), setmetatabl
 -- A copy of a game's record of events, like the database that a server starts again with
 local function copy_of_events(log)
     local copy = event_logs.in_memory()
-    local columns = 4 + event_logs.MAX_ARGUMENTS
+    local columns = 3 + event_logs.MAX_ARGUMENTS
     local select = log.db:prepare("SELECT * FROM events")
     local insert = copy.db:prepare("INSERT INTO events VALUES (?" .. string.rep(", ?", columns - 1) .. ")")
     while select:step() == sqlite3.ROW do

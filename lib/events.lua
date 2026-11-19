@@ -1,9 +1,9 @@
 -- The record of every time an event happened (see FIRE in sandbox.lua), which is kept
 -- only in a SQLite table, and queried there (see the event queries in sandbox.lua):
 --   events: one row for each time an event happened, with its sequence number (counting
---           every event in the game), the number of the entry that it happened in, its
---           time (in milliseconds since 1970, like an entry's), its stub (like
---           "1 voted 2"), and its arguments, one to a column (a1 to a8). Each argument
+--           every event in the game), its time (in milliseconds since 1970, like an
+--           entry's), its stub (like "1 voted 2"), and its arguments, one to a column (a1
+--           to a8). Each argument
 --           position has an index, with the stub, so a query that matches any argument
 --           can use one.
 -- An argument is kept as it was when the event happened, which later changes to it don't
@@ -35,7 +35,7 @@ local COLUMNS = {}
 for i = 1, MAX_ARGUMENTS do COLUMNS[i] = "a" .. i end
 local ARGUMENTS = table.concat(COLUMNS, ", ")
 
-local SCHEMA = {"CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, "
+local SCHEMA = {"CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, time INTEGER, "
     .. "stub TEXT NOT NULL, " .. table.concat(COLUMNS, ", ") .. ")",
     "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)"}
 for i = 1, MAX_ARGUMENTS do
@@ -92,8 +92,8 @@ function events.open(db)
     end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
     local self = setmetatable({db=db, statements={}}, EventLog)
-    self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, " .. ARGUMENTS
-        .. ") VALUES (?, ?, ?, ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
+    self.insert = self:prepare("INSERT INTO events (sequence, time, stub, " .. ARGUMENTS
+        .. ") VALUES (?, ?, ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.delete_after = self:prepare("DELETE FROM events WHERE sequence > ?")
     -- The queries (see where), by kind, and by the argument whose index they use (or 0)
@@ -200,15 +200,15 @@ local function decode(kept, person)
     return SPECIAL[kept]
 end
 
--- Keep a record of an event happening: its sequence number, its entry's number, its time,
--- its stub, and its n arguments (...)
-function EventLog:add(sequence, entry, time, stub, id_of, n, ...)
+-- Keep a record of an event happening: its sequence number, its time, its stub, and its n
+-- arguments (...)
+function EventLog:add(sequence, time, stub, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
-    local values = {sequence, entry, time, stub}
-    for i = 1, n do values[4 + i] = encode((select(i, ...)), id_of) end
+    local values = {sequence, time, stub}
+    for i = 1, n do values[3 + i] = encode((select(i, ...)), id_of) end
     local statement = self.insert
     statement:reset()  -- (see EventLog:rows)
-    for i = 1, 4 + MAX_ARGUMENTS do check(self.db, statement:bind(i, values[i]), "Saving an event") end
+    for i = 1, 3 + MAX_ARGUMENTS do check(self.db, statement:bind(i, values[i]), "Saving an event") end
     local code = statement:step()
     statement:reset()
     check(self.db, code, "Saving an event", sqlite3.DONE)
