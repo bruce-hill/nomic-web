@@ -665,7 +665,8 @@ test("printing and saying", function()
     -- Printing is only seen by the player, and saying is seen by everyone
     local talking = new_game()
     talking:set_profile("alice", {username="alice"})
-    local only_players = "error: The game had an error: Only players can do that. To join the game, say: join the game"
+    local only_players = "error: The game had an error: ⚠️ Only players can do that. "
+        .. "To join the game, say: join the game"
     talking:submit("alice", "hi everyone", reply)
     expect(has(replies, only_players), "people who haven't joined can't talk")
     for _, code in ipairs({"propose:\n    do nothing", "approve", "reject"}) do
