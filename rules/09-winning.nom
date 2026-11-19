@@ -9,7 +9,10 @@
 ($player won the game) is an event
 
 (check for winner) means:
-    if (the game is over): return
+    # A rule might have made someone the winner without them winning the game
+    if (the game is over):
+        if ((the last time ((?) won the game)) == (nil)): $game.winner won the game
+        return
     for $p in $game.players:
         if ($p has won):
             $game.winner = $p

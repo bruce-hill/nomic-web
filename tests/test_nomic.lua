@@ -1197,6 +1197,12 @@ test("winning", function()
         "a player wins when their points go over the winning points")
     won:submit("carol", "propose:\n    do nothing", reply)
     expect(has(replies, "The game is over"), "nobody can propose once the game is over")
+    -- A proposal can make someone the winner directly, and the game still ends
+    announced = {}
+    local made = game_with({"alice", "bob"})
+    made:submit("alice", "propose:\n    $game.winner = @\"alice\"", reply)
+    made:submit("bob", "approve", reply)
+    expect(has(announced, "The winner is: @\"alice\""), "making someone the winner announces the game over")
 end)
 
 test("proposals that fail to be enacted", function()
