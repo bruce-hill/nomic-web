@@ -12,6 +12,11 @@ export let knownNames = new Map();
 export const PERSON_TEXT = /𓊆([^𓊇\n]+)𓊇/uy;
 export const PERSON_CODE = /\(person with ID "([^"\\\n]+)"\)/y;
 
+// Some text with each person in it, as text or code, written as they're shown, like
+// @"alice", which is how they're typed
+const PERSON = new RegExp(`${PERSON_TEXT.source}|${PERSON_CODE.source}`, "gu");
+export const withNames = (text) => text.replace(PERSON, (_, inText, inCode) => `@"${nameOf(inText || inCode)}"`);
+
 export function setMe(id, name, admin) { myId = id; myName = name; amAdmin = admin; }
 
 // Everyone's profiles, by ID. People already on the page show their names as they are now.

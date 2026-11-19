@@ -3,6 +3,7 @@ import {send} from "./connection.js";
 import {code, typeText, deleteText, renderCode, fitCode, syncScroll, mentionSpans} from "./editor.js";
 import {complete, updateHint, isCycling, endCycle} from "./completion.js";
 import {replaceEmoji} from "./emoji.js";
+import {withNames} from "./people.js";
 
 const log = $("log");
 let history = [], historyPos = 0, draft = "";
@@ -83,6 +84,16 @@ export function initInput() {
   window.addEventListener("resize", fitCode);
 
   $("editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); code.focus(); });
+
+  // What's copied from the page has people as they're shown, like @"alice", instead of the
+  // text that they stand for, which is in the page but not shown (see personHTML)
+  document.addEventListener("copy", (e) => {
+    if (e.target.closest && e.target.closest("textarea, input")) return;
+    const text = String(document.getSelection()), named = withNames(text);
+    if (named === text) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", named);
+  });
 
   // Re-indent multi-line pastes to sit at the indentation of the line being pasted into
   code.addEventListener("paste", (e) => {
