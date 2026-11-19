@@ -9,8 +9,12 @@ export const NOMSU_WORD_CHAR = "[A-Za-z0-9_\\u0080-\\u21FF\\u2300-\\u29FF\\u2B00
 export const NOMSU_WORD = new RegExp(NOMSU_WORD_CHAR + "+", "y");
 // Apostrophes count as letters in words, but not in variable names, so "$user's" is $user and "'s"
 const NOMSU_PLAIN_WORD = new RegExp("(?:'|" + NOMSU_WORD_CHAR + ")+", "y");
-const NOMSU_OP = /[~@^&*+=<>?/%!\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
-export const NOMSU_NUM = /-?(?:0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?)/y;
+const NOMSU_OP = /[#'`~@^&*+=<>?/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
+// There are no negative numbers: "-1" is the operator "-" and the number 1
+export const NOMSU_NUM = /0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?/y;
+// A number like ".5", which can't come right after a value (where the "." would get a key)
+const NOMSU_DOT_NUM = /\.[0-9]+(?:_+[0-9]+)*/y;
+const VALUE_END = /[A-Za-z0-9_)}"`'\u0080-\uFFFF]/;
 // "@" and a person's whole username (see access.identify and rc_profile.username) in quotes,
 // like @"alice" or @"Alice Aardvark", in code or table talk
 export const MENTION = /@"([A-Za-z0-9_ -]+)"/y;
@@ -57,10 +61,17 @@ export function highlightNomsu(src, mentions, links) {
     // The length of a key after a ".", which is a name, a number, or a variable
     const key = (pos) => match(NOMSU_WORD, pos) || (src[pos] === "$" && (n = match(NOMSU_WORD, pos + 1)) ? n + 1 : 0);
     if (src.startsWith("$$", i)) take("esc", 2);
+    // The code in "$(...)" ends at the first ")", so it has no parentheses in it
     else if (src.startsWith("$(", i)) { take("esc", 2); stack.push({mode: "code", close: ")", cls: "esc"}); }
     else if ((n = match(NOMSU_WORD, i + 1))) {
       take("var", 1 + n);
-      while (src[i] === "." && (n = key(i + 1))) {
+      while (src[i] === ".") {
+        if (src[i + 1] === "(") {
+          take("punct", 1); take("esc", 1);
+          stack.push({mode: "code", close: ")", cls: "esc"});
+          break;
+        }
+        if (!(n = key(i + 1))) break;
         take("punct", 1);
         take(src[i] === "$" ? "var" : "key", n);
       }
@@ -81,21 +92,22 @@ export function highlightNomsu(src, mentions, links) {
     } else {
       let n;
       if (c === " " || c === "\n" || c === "\t" || c === "\r") take(null, 1);
-      else if (c === "#") take("comment", eol(i) - i);
+      // A comment is a line that starts with "#", or comes after a ":", "(", or "{" that ends a line
+      else if (c === "#" && !top.cls && /(^|[:({])\s*$/.test(src.slice(lineStart(i), i))) take("comment", eol(i) - i);
       else if (src.startsWith("..", i) && !src.slice(lineStart(i), i).trim()) take("punct", 2);
       else if (c === '"') { take("text", 1); stack.push({mode: "text", quote: true}); }
       else if (c === "|") { take("text", 1); stack.push({mode: "text"}); }
       // Text in backticks has no variables
       else if (c === "`") { const end = src.slice(i + 1, eol(i)).indexOf("`"); take("text", end < 0 ? eol(i) - i : end + 2); }
       else if (c === "$") take("var", 1 + match(NOMSU_WORD, i + 1));
-      else if ((/[0-9]/.test(c) || (c === "-" && /[0-9]/.test(src[i + 1] || "")
-                && (i === 0 || ";,. \r\n\t({[".includes(src[i - 1])))) && (n = match(NOMSU_NUM)))
-        take("num", n);
+      else if (/[0-9]/.test(c) && (n = match(NOMSU_NUM))) take("num", n);
+      else if (c === "." && !VALUE_END.test(src[i - 1] || "") && (n = match(NOMSU_DOT_NUM))) take("num", n);
       else if (c === ".") {
         take("punct", 1);
-        if ((n = match(NOMSU_WORD) || match(NOMSU_OP)) && !/[0-9]/.test(src[i])) take("key", n);
+        if ((n = match(NOMSU_WORD)) && !/[0-9]/.test(src[i])) take("key", n);
       }
       else if (c === "(" && person(PERSON_CODE)) { /* it took the person */ }
+      else if (c === "(" && top.cls) take("punct", 1);
       else if (c === "(" || c === "{") { take("punct", 1); stack.push({mode: "code", close: c === "(" ? ")" : "}"}); }
       else if ((c === ")" || c === "}") && top.close === c) { take(top.cls || "punct", 1); stack.pop(); }
       else if (":,)}".includes(c)) take("punct", 1);
@@ -105,8 +117,8 @@ export function highlightNomsu(src, mentions, links) {
         html += `<span class="nt-mention">${mentionHTML(n[1])}</span>`;
         i += n[0].length;
       }
-      else if ((n = match(NOMSU_OP))) take("op", n);
       else if ((n = match(NOMSU_PLAIN_WORD))) take("word", n);
+      else if ((n = match(NOMSU_OP))) take("op", n);
       else take(null, 1);
     }
   }
