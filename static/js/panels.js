@@ -17,9 +17,11 @@ const isTime = (v) => v && typeof v === "object" && Number.isFinite(v.time);
 const isDuration = (v) => v && typeof v === "object" && Number.isFinite(v.duration);
 
 // A time as how long ago it was, with the time itself when it's hovered over, which
-// keepTimesFresh keeps up to date
+// keepTimesFresh keeps up to date. (A time too far away to be a date is shown as it is.)
 function relativeTime(seconds) {
-  const date = new Date(seconds * 1000), node = element("time", "relative", formatRelative(seconds));
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return document.createTextNode(String(seconds));
+  const node = element("time", "relative", formatRelative(seconds));
   node.dateTime = date.toISOString();
   node.title = date.toLocaleString();
   node.dataset.seconds = String(seconds);

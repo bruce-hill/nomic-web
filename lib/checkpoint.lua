@@ -10,11 +10,11 @@
 --   data: the game's data ($game, and the other variables that rules made), by name
 --   profiles: what the game knows about each person, by ID
 --   event_count: how many events have happened
--- The record of every event that happened (see events.lua) isn't in a checkpoint. It's
--- kept in the game's database, and the restored sandbox shares it.
 --   timers: the timers that are scheduled, and timer_count, how many have been (see
 --           Sandbox:schedule)
 --   random: the state of Nomsu's random number generator
+-- The record of every event that happened (see events.lua) isn't in a checkpoint. It's
+-- kept in the game's database, and the restored sandbox shares it.
 -- Restoring one makes a sandbox by running its rules, which defines everything again
 -- (I11), and then puts back its state, over whatever running the rules did.
 local Sandbox = require("sandbox")

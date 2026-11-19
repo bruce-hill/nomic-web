@@ -43,9 +43,9 @@ end
 -- It's tried in the game's sandbox as it is then, which can be partway through an entry,
 -- in a transaction that's always rolled back (see Sandbox:transaction), so nothing it
 -- does lasts, including the events that happen. What it finds is made in the
--- transaction, so it survives. Trying it is the kernel's work, so it doesn't count against the limits of the running
--- code, and the code that's tried has limits of its own. The whole of the problem goes to
--- log(text).
+-- transaction, so it survives. Trying it is the kernel's work, so it doesn't count
+-- against the limits of the running code, and the code that's tried has limits of its
+-- own. The whole of the problem goes to log(text).
 local TRIED = {}
 return function(sandbox, code, log)
     local result = Limits.run_unlimited(function()

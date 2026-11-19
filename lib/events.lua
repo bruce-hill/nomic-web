@@ -121,8 +121,12 @@ function EventLog:prepare(sql)
     return statement
 end
 
--- The rows that a statement gives with some values, as lists
+-- The rows that a statement gives with some values, as lists. It's reset first, since the
+-- limits of the code that's running can stop it partway through its last use, between
+-- the time it was stepped and the time it was reset (see the event queries in
+-- sandbox.lua).
 function EventLog:rows(statement, ...)
+    statement:reset()
     local values = table.pack(...)
     for i = 1, values.n do check(self.db, statement:bind(i, values[i]), "Querying the events") end
     local rows = {}
@@ -203,6 +207,7 @@ function EventLog:add(sequence, entry, time, stub, id_of, n, ...)
     local values = {sequence, entry, time, stub}
     for i = 1, n do values[4 + i] = encode((select(i, ...)), id_of) end
     local statement = self.insert
+    statement:reset()  -- (see EventLog:rows)
     for i = 1, 4 + MAX_ARGUMENTS do check(self.db, statement:bind(i, values[i]), "Saving an event") end
     local code = statement:step()
     statement:reset()
