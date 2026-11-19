@@ -10,6 +10,9 @@ export function element(tag, cls, text) {
   return node;
 }
 
+// Whether a click ended a drag that selected some text, rather than being a click (or a key)
+export const selectedByDrag = (click) => click.detail > 0 && !document.getSelection().isCollapsed;
+
 // Make a change to a scrolling box, like the log, keeping it scrolled to the bottom if it was
 export function keepPinned(box, change) {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;

@@ -1,4 +1,4 @@
-import {element, escapeHTML} from "./dom.js";
+import {element, escapeHTML, selectedByDrag} from "./dom.js";
 
 // Your ID and username, once the server has welcomed you, and whether you can revert the game
 export let myId = null, myName = null, amAdmin = false;
@@ -64,6 +64,7 @@ function profileTrigger(id) {
   node.addEventListener("click", (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
+    if (selectedByDrag(e)) return;
     // A click with no mouse clicks in it came from the keyboard, like Enter on a link
     showProfile(id, node, e.detail === 0);
   });

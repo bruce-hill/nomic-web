@@ -1,4 +1,4 @@
-import {$, element} from "./dom.js";
+import {$, element, selectedByDrag} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
 import {showTab, showSidebar, tab} from "./sidebar.js";
@@ -79,7 +79,7 @@ export function showRule(number, defined) {
 export function initRules() {
   $("rule-list").addEventListener("click", (e) => {
     const def = e.target.closest(".def");
-    if (!def) return;
+    if (!def || selectedByDrag(e)) return;
     const [start, stop] = def.dataset.defined.split(",").map(Number);
     showRule(Number(def.dataset.rule), def.dataset.defined ? [start, stop] : null);
   });

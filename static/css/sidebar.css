@@ -39,11 +39,11 @@ button.rule-link:hover { text-decoration: underline; }
 .action-list { font: 12px/1.6 var(--mono); }
 .action-list > li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .action-list .built-in { color: var(--muted); font: 11px var(--sans); white-space: nowrap; }
-#sidebar summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-bottom: 4px; }
+#sidebar summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-bottom: 4px; user-select: none; }
 #sidebar pre.flash { outline: 2px solid var(--accent); }
 /* Definitions that have been replaced since, collapsed to their first line */
 #rule-list details.replaced { display: block; margin: 0; opacity: .5; }
-#rule-list details.replaced > summary { display: block; font: inherit; color: inherit; margin: 0; }
+#rule-list details.replaced > summary { display: block; font: inherit; color: inherit; margin: 0; user-select: text; }
 #rule-list details.replaced > summary::after { content: "  (replaced)"; color: var(--muted); font: 11px var(--sans); }
 ::highlight(defined) { background-color: rgb(from var(--accent) r g b / .35); }
 ::highlight(action) { background-color: rgb(from var(--accent) r g b / .18); }
