@@ -20,7 +20,7 @@ expect(access.static_file("/js/main.js") == "/js/main.js", "the page's scripts a
 expect(access.static_file("/.well-known/security.txt") == "/security.txt",
     "security.txt is served where it's looked for")
 for _, path in ipairs({"/../secrets.env", "/js/../../secrets.env", "/..%2fsecrets.env", "//etc/passwd.txt",
-        "/secrets.env", "/state/history.lua", "/js/main.JS", "/.hidden.js", "/js/.hidden.js", "/index.html?x=1",
+        "/secrets.env", "/state/game.db", "/js/main.JS", "/.hidden.js", "/js/.hidden.js", "/index.html?x=1",
         "/js/main.js/", "", "index.html"}) do
     expect(access.static_file(path) == nil, path .. " isn't served")
 end
