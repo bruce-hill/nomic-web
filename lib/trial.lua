@@ -41,15 +41,17 @@ end
 -- isn't one), and whether it's a mistake in the code to fix: that it couldn't be
 -- compiled, or that it calls an action that nothing defines.
 -- It's tried in the game's sandbox as it is then, which can be partway through an entry,
--- in a transaction that's always rolled back (see vendor/lua/CHANGES-FROM-LUA.md), so
--- nothing it does lasts. What it finds is made in the transaction, so it survives.
--- Trying it is the kernel's work, so it doesn't count against the limits of the running
+-- in a transaction that's always rolled back (see Sandbox:transaction), so nothing it
+-- does lasts, including the events that happen. What it finds is made in the
+-- transaction, so it survives. Trying it is the kernel's work, so it doesn't count against the limits of the running
 -- code, and the code that's tried has limits of its own. The whole of the problem goes to
 -- log(text).
 local TRIED = {}
 return function(sandbox, code, log)
     local result = Limits.run_unlimited(function()
-        local ok, err = pcall(transaction, function() error({TRIED, problem_with(sandbox, code)}, 0) end)
+        local ok, err = pcall(sandbox.transaction, sandbox, function()
+            error({TRIED, problem_with(sandbox, code)}, 0)
+        end)
         assert(not ok)
         if type(err) == "table" and err[1] == TRIED then return err[2] end
         log("trying some code failed: " .. describe(err))

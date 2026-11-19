@@ -368,9 +368,9 @@ game = Game.new({
         end
     end,
     -- (the entry is the last one of game.history by now)
-    record=function(entry, happened, in_effect) storage:append(#game.history, entry, happened, in_effect) end,
+    record=function(entry) storage:append(#game.history, entry) end,
+    event_log=storage.events,
     load_checkpoint=function(entry) return storage:latest_checkpoint(checkpoint_module.VERSION, entry) end,
-    load_events=function(entry) return storage:events_in_effect(entry) end,
     rules_changed=function()
         local rules, actions = rule_messages()
         broadcast(rules)

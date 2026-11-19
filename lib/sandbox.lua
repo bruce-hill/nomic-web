@@ -36,10 +36,8 @@
 --                          and return the problem with it (or nil if there isn't
 --                          one), which can be that it calls an action that nothing
 --                          defines.
---   (now)                  The time of what the game is handling, in milliseconds since
---                          1970 (or a timer's own time, as it goes off).
---   (when $event last happened [when $condition])
---                          When an event last happened, like (now), or nil.
+--   (now)                  The time of what the game is handling, in seconds since 1970
+--                          (or a timer's own time, as it goes off).
 --   (schedule $action in $delay), (schedule $action every $interval)
 --                          Do an action later, like (schedule (tick) every (5 minutes)),
 --                          once, or again and again (at most once a minute). Its
@@ -47,7 +45,12 @@
 --   (cancel scheduled $action)
 --                          Cancel the timers that do an action.
 --   ($n seconds), ($n minutes), ($n hours), ($n days)
---                          A length of time, in milliseconds.
+--                          A length of time, in seconds.
+--   ($time as a time), ($seconds as a length of time)
+--                          A cell of a panel's table that shows a time (like (now)) or a
+--                          length of time, which the page shows like "3 hours ago" or
+--                          "2 hours, 3 minutes", and keeps up to date.
+--   (how long $seconds is) A length of time as text, like "2 hours, 3 minutes".
 --   when $person says (...action...): ...
 --                          Define (...action...), which sends a request to the
 --                          game and returns what the body returns for it, pass
@@ -70,7 +73,8 @@
 --   (remove panel $name)   Stop showing a panel.
 --   ($event is an event)   Define ($event), like ($person joined the game), which does
 --                          what rules say to do after it, in order. Declaring it again
---                          keeps those.
+--                          keeps those. An event has at most 8 arguments, and each one
+--                          that's text is at most 1024 bytes (see events.lua).
 --   after $event do $name: ...
 --   after {$event, ...} do $name: ...
 --                          Do something (with the event's arguments) after an event,
@@ -83,15 +87,18 @@
 --                          happened with (or to each other), or nothing's done.
 --   (stop doing $name after $event), (stop doing $name after {$event, ...})
 --                          Stop doing something after an event, or a list of them.
---   for each time $event: ...
---   (times $event), (times $event when $condition)
---   (times $event since $other), (times $event when $condition since $other)
+--   (the last time $event) When an event last happened, like (now), or nil if it hasn't.
+--   for each time $event: ..., for each time $event newest first: ...
+--   (the number of times $event), (the number of times $event since $other)
 --                          Do something for each time an event has happened (in order,
---                          including the one that's happening, if it is), or count the
---                          times (since the last time $other happened, if it has), with
---                          their arguments matched like (after $event ...).
---                          Those are the same values the event happened with, so they're
---                          as they are now, not as they were then.
+--                          or the newest first, including the one that's happening, if
+--                          it is), or count the times (since the last time $other
+--                          happened, if it has). The event is a pattern, like
+--                          ($person submitted proposal (?) with ID ?$id): (?) matches
+--                          any argument, ?$var captures one in $var (which is nil if
+--                          nothing matches), and anything else, like $person or 0, has to
+--                          be equal to it. Captured arguments are copies of what the event
+--                          happened with, so changing them doesn't change the past.
 --   (handle $event)        Do what the handler for $event.request says, with
 --                          $event.person and the request's arguments. Rules can redefine
 --                          this to change how every request is handled.
@@ -175,6 +182,70 @@ local function match_event(env, event)
             ") end return ", otherwise or "nil", " end end)(", fn, ")")
     end
     return match
+end
+
+-- How a query of the events (like (the last time ...)) matches them, like
+-- ($person submitted proposal (?) with ID ?$id), where (?) matches any argument, ?$var
+-- captures one, and anything else has to be equal to it. It's the event's stub, `call`
+-- (Lua code for the stub, a mask with a character for each argument, and a table of the
+-- values that arguments have to be equal to; see events.lua), `captures` (the Lua names
+-- of the variables that captured arguments go in, by position), and `setter` (Lua code for
+-- a function that's given the arguments and puts the captured ones in their variables,
+-- or nil if none are). Returns nil if it isn't an event, or nil, the part that's wrong,
+-- and why.
+local function match_query(env, event)
+    if type(event) ~= "table" or event.type ~= "Action" then return nil end
+    local args = event:get_args()
+    local mask, values, captures, vars, seen = {}, LuaCode("{n = ", tostring(#args)), {}, {}, {}
+    for i, arg in ipairs(args) do
+        local wildcard = arg.type == "Action" and arg:get_stub() == "?"
+        local captured = wildcard and arg:get_args()[1]
+        if wildcard and captured == nil then
+            mask[i] = "_"
+        elseif wildcard then
+            if captured.type ~= "Var" or #arg:get_args() > 1 then
+                return nil, arg, "Compile error: Only a variable can be captured, like ?$$id."
+            end
+            local var = env:compile(captured):text()
+            if seen[var] then return nil, arg, "Compile error: A variable can only be captured once." end
+            mask[i], captures[i], seen[var] = "?", var, true
+            vars[#vars + 1] = var
+        else
+            mask[i] = "="
+            values:add(", [", tostring(i), "] = ", env:compile(arg))
+        end
+    end
+    values:add("}")
+    local query = {stub=event:get_stub(), captures=captures, vars=vars}
+    query.call = LuaCode(query.stub:as_lua(), ", ", Text.as_lua(table.concat(mask)), ", ", values)
+    if #vars > 0 then
+        local params, sets = {}, {}
+        for i = 1, #args do params[i] = "_event_arg_" .. i end
+        for i, var in pairs(captures) do sets[#sets + 1] = var .. " = _event_arg_" .. i end
+        query.setter = LuaCode("function(", table.concat(params, ", "), ") ", table.concat(sets, "; "), " end")
+        query.setter:add_free_vars(vars)
+    end
+    return query
+end
+
+-- The Lua code for (for each time $event $body): a loop over the times that an event
+-- happened, in order (or the newest first), with the captured arguments in their
+-- variables, which are local to the loop. Returns nil, and what's wrong, like match_query.
+local function each_time_loop(env, event, body, newest_first)
+    local query, wrong, problem = match_query(env, event)
+    if not query then return nil, wrong, problem end
+    local params, captured, names = {"_sequence"}, {}, {}
+    for i = 1, #event:get_args() do params[i + 1] = "_event_arg_" .. i end
+    for i, var in pairs(query.captures) do captured[#captured + 1], names[#names + 1] = var, "_event_arg_" .. i end
+    local lua = LuaCode("for ", table.concat(params, ", "), " in EACH_TIME(", query.call, ", ",
+        tostring(newest_first), ") do")
+    if #captured > 0 then lua:add("\n    local ", table.concat(captured, ", "), " = ", table.concat(names, ", ")) end
+    -- (do next) and (do next $var) go to the end of the loop's body
+    local labels = {"::continue::"}
+    for i, var in ipairs(captured) do labels[i + 1] = "::continue_" .. var .. "::" end
+    lua:add("\n    ", env:compile(body), "\n    ", table.concat(labels, " "), "\nend")
+    lua:remove_free_vars(captured)
+    return lua
 end
 
 local GENERIC_TITLES = {Error=true, Failure=true, ["Compile error"]=true, ["Parse error"]=true}
@@ -384,12 +455,25 @@ local function code_text(tree)
     return table.concat(lines, "\n")
 end
 
--- Make a sandbox with the kernel's functions and the starting rules
+-- A time from the history (in milliseconds since 1970) as the rules see it, in seconds
+local function seconds(ms)
+    if math.type(ms) == "integer" and ms % 1000 == 0 then return ms // 1000 end
+    return ms / 1000
+end
+
+-- How many instructions a query of the events counts as, against the limits of the code
+-- that runs it, and each event that (for each time ...) visits. SQLite does the work,
+-- which Nomsu can't count.
+local QUERY_COST = 1000
+local VISIT_COST = 100
+
 -- A new sandbox for the game, with the starting rules, or else `rules` (a list of code, run
 -- in order, which is how a checkpoint brings the rules back; see checkpoint.lua). Rules
 -- that run while `time` is given read it as (now). With `rules`, one that fails doesn't
--- stop the others, and its problem is listed in self.problems.
-function Sandbox.new(rules, time)
+-- stop the others, and its problem is listed in self.problems. Events are recorded in
+-- `event_log` (see events.lua), or a record of its own if it's not given. While the rules
+-- run, events aren't recorded, and the rules see none, as when a checkpoint is restored.
+function Sandbox.new(rules, time, event_log)
     -- rule_numbers: which rule some code that was run is, by its text
     -- player_actions: the actions that players can use, by stub, as the functions that
     --                 (when $player says ...) defined here
@@ -401,10 +485,9 @@ function Sandbox.new(rules, time)
     --          history says (not who's online)
     -- events: what ($event is an event) declared, by stub, as the list of what to do after
     --         it, as {name, fn}, in the order they were first added
-    -- occurrences: the times each event happened, by stub, as lists of records of them
-    --              (see events.lua), in order
-    -- log: the records of every event that happened, in order
-    -- event_count: how many events have happened, of every kind
+    -- event_log: the record of every event that happened (see events.lua)
+    -- event_count: how many events have happened, of every kind, which is the number of
+    --              the last one, and the last that the rules can see
     -- entry_number: the position in the history of the entry that's being handled
     -- timers: the timers that are scheduled (see Sandbox:schedule), in the order they
     --         were scheduled
@@ -414,29 +497,22 @@ function Sandbox.new(rules, time)
     local people = new_people()
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={},
-        events={}, occurrences={}, log={}, event_count=0, people=people, enacting=0, timers={},
-        timer_count=0}, Sandbox)
+        events={}, event_log=event_log or events.in_memory(), event_count=0, people=people, enacting=0,
+        timers={}, timer_count=0}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
     end
-    -- The times an event has happened, which are lists of its arguments, and which grows as
-    -- more happen
-    local function occurrences_of(stub)
+    local function id_of(value) return people.ids[value] end
+    local function person_with_id(id) return self:person(id) end
+    -- Queries of the events count against the limits of the code that runs them (see
+    -- Sandbox:atomically), and see only the events that have happened by now (none while
+    -- the rules run as the sandbox is made)
+    local function query(stub, cost)
         check_is_event(stub)
-        return self.occurrences[stub]
-    end
-    local function is_person(value) return people.ids[value] ~= nil end
-    -- The arguments of each time an event happened that `matches` is true for (as copies
-    -- of its record's), counting back from the last time, which stops when it's false
-    local function each_time_back(stub, matches, visit)
-        local occurrences = occurrences_of(stub)
-        for i = #occurrences, 1, -1 do
-            local record = occurrences[i]
-            if matches(events.arguments(is_person, record)) then
-                if visit(record) == false then return end
-            end
-        end
+        local limits = self.nomsu.limits
+        if limits and limits.instructions then limits.instructions = limits.instructions - cost end
+        return self.setting_up and 0 or self.event_count
     end
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
@@ -459,7 +535,7 @@ function Sandbox.new(rules, time)
             IS_PERSON=function(value) return self.people.ids[value] ~= nil end,
             NOW=function()
                 if not self.now then error("The time is only known while the game handles something.", 0) end
-                return self.now
+                return seconds(self.now)
             end,
             -- Checks everything before posting anything, so a mistake posts nothing
             POST=function(message, recipients)
@@ -527,22 +603,24 @@ function Sandbox.new(rules, time)
             end,
             -- Declaring an event again keeps what's done after it, and the times it happened
             EVENT=function(stub, fn)
+                if debug.getinfo(fn, "u").nparams > events.MAX_ARGUMENTS then
+                    error("An event can have at most " .. events.MAX_ARGUMENTS .. " arguments.", 0)
+                end
                 self.events[stub] = self.events[stub] or {}
-                self.occurrences[stub] = self.occurrences[stub] or {}
                 return fn
             end,
             -- Each time an event happens, it's numbered (counting every event) and kept,
-            -- with a frozen copy of its arguments and when it happened (see events.lua),
-            -- before what's done after it, so that's done after it has happened. Each
-            -- listener gets the arguments themselves, and runs even if one before it
-            -- fails (but does nothing if it fails)
+            -- with its arguments as they are and when it happened (see events.lua), before
+            -- what's done after it, so that's done after it has happened. Each listener
+            -- gets the arguments themselves, and runs even if one before it fails (but
+            -- does nothing if it fails). While the rules run as the sandbox is made, it
+            -- isn't kept, like a checkpoint that's restored, which has its record already.
             FIRE=function(stub, ...)
-                local record = events.record(is_person, self.event_count + 1, self.now, self.entry_number, ...)
-                record.stub = stub
-                self.event_count = self.event_count + 1
-                local occurrences = self.occurrences[stub]
-                occurrences[#occurrences + 1] = record
-                self.log[#self.log + 1] = record
+                if not self.setting_up then
+                    self.event_log:add(self.event_count + 1, self.entry_number, self.now, stub, id_of,
+                        select("#", ...), ...)
+                    self.event_count = self.event_count + 1
+                end
                 -- Each listener does all that it does or, if it fails, nothing
                 for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
                     local ok, err = pcall(self.atomically, self, listener.fn, ...)
@@ -565,41 +643,40 @@ function Sandbox.new(rules, time)
                 end
                 listeners[#listeners + 1] = {name=name, fn=fn}
             end,
-            OCCURRENCES=occurrences_of,
-            -- A copy of the arguments of a record of an event
-            ARGUMENTS=function(record) return events.arguments(is_person, record) end,
-            -- How many times an event has happened with arguments that `matches` is true for,
-            -- after the event numbered `since` (if it's given)
-            COUNT_OCCURRENCES=function(stub, matches, since)
-                local occurrences, count = occurrences_of(stub), 0
-                for i = #occurrences, 1, -1 do
-                    local record = occurrences[i]
-                    if record.sequence <= (since or 0) then break end
-                    if matches(events.arguments(is_person, record)) then count = count + 1 end
+            -- The queries of the events, each given an event's stub, and a mask and values
+            -- that its arguments match (see match_query and events.lua)
+            -- When the last time an event happened (in seconds since 1970, like (now)), or
+            -- nil if it hasn't, and set(...) is given its captured arguments (or nothing)
+            LAST_TIME=function(stub, mask, values, set)
+                local upto = query(stub, QUERY_COST)
+                local found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, upto))
+                if set then set(table.unpack(found, 3, 2 + #mask)) end
+                return found[2] and seconds(found[2])
+            end,
+            -- The number of the last time an event happened, or 0 if it hasn't
+            LAST_SEQUENCE=function(stub, mask, values)
+                local upto = query(stub, QUERY_COST)
+                return (self.event_log:last(stub, mask, values, id_of, person_with_id, upto)) or 0
+            end,
+            -- How many times an event has happened, after the event numbered `since` (if
+            -- it's given)
+            COUNT_TIMES=function(stub, mask, values, since)
+                local upto = query(stub, QUERY_COST)
+                return self.event_log:count(stub, mask, values, id_of, since or 0, upto)
+            end,
+            -- An iterator over the times an event has happened, in order (or the newest
+            -- first), which gives each one's number and its captured arguments
+            EACH_TIME=function(stub, mask, values, newest_first)
+                local upto = query(stub, QUERY_COST)
+                local next_time = self.event_log:each(stub, mask, values, id_of, person_with_id, upto, newest_first)
+                return function()
+                    query(stub, VISIT_COST)
+                    return next_time()
                 end
-                return count
-            end,
-            -- The number of the last time an event happened with arguments that `matches`
-            -- is true for, or 0 if it hasn't
-            LAST_SEQUENCE=function(stub, matches)
-                local sequence = 0
-                each_time_back(stub, matches, function(record)
-                    sequence = record.sequence
-                    return false
-                end)
-                return sequence
-            end,
-            -- When the last time an event happened with arguments that `matches` is true for
-            -- happened (in milliseconds since 1970, like (now)), or nil if it hasn't
-            LAST_TIME=function(stub, matches)
-                local last
-                each_time_back(stub, matches, function(record)
-                    last = record.time
-                    return false
-                end)
-                return last
             end,
             MATCH_EVENT=match_event,
+            MATCH_QUERY=match_query,
+            EACH_TIME_LOOP=each_time_loop,
             SCHEDULE=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
             CANCEL=function(stub) self:cancel(stub) end,
             RUN_TIMERS=function() self:run_timers() end,
@@ -746,7 +823,13 @@ function Sandbox:is_code(text)
     return is_code(tree)
 end
 
--- Call fn(...) in a transaction (see vendor/lua/CHANGES-FROM-LUA.md), so that if it fails,
+-- Call fn(...) in a transaction (see vendor/lua/CHANGES-FROM-LUA.md), which the record of
+-- events joins, so that if it fails, the events that happened in it are rolled back too
+function Sandbox:transaction(fn, ...)
+    return self.event_log:transaction(fn, ...)
+end
+
+-- Call fn(...) in a transaction (see Sandbox:transaction), so that if it fails,
 -- it has done nothing, and raise its error then. Two things that it did are kept anyway:
 --   - The work it did still counts against the run's limit on instructions. Nomsu counts
 --     them in a table that's undone with everything else, so the limit is lowered by as
@@ -757,7 +840,7 @@ end
 -- Nomsu stops the code at its next check.
 local UNDONE = {}
 function Sandbox:atomically(fn, ...)
-    local ok, err = pcall(transaction, function(...)
+    local ok, err = pcall(self.transaction, self, function(...)
         local worked, problem = pcall(fn, ...)
         if not worked then
             -- (what's made here survives the rollback)
@@ -971,7 +1054,7 @@ end
 -- doesn't work them out.
 local VIEWED = {}
 function Sandbox:view(ids, time)
-    local ok, err = pcall(transaction, function()
+    local ok, err = pcall(self.transaction, self, function()
         self.now = time
         local views = {}
         for _, id in ipairs(ids) do
@@ -990,12 +1073,20 @@ end
 -- arguments that were given when it was scheduled. Each one is
 -- {action=its stub, args, due (the time it's next done), interval (or nil, if it's done
 -- once), number (in the order they were scheduled)}. They're part of the game's data.
-local MIN_INTERVAL = 60000    -- milliseconds between the times a timer is done, at least
+local MIN_INTERVAL = 60        -- seconds between the times a timer is done, at least
 local MAX_TIMER_RUNS = 1000   -- times timers can be done in one alarm entry
 local MISSED_AFTER = 600000   -- milliseconds after which a timer that's behind skips ahead
 
--- Schedule an action to be done in `delay` milliseconds (or, if it's nil, in `interval`
--- milliseconds), and then every `interval` milliseconds if that's given
+-- A length of time in seconds, as a whole number of milliseconds, or nil if it isn't a
+-- length of time that a timer can wait
+local function milliseconds(length)
+    if type(length) ~= "number" or length ~= length or length < 0 then return nil end
+    return math.tointeger(math.floor(length * 1000 + 0.5))
+end
+
+-- Schedule an action to be done in `delay` seconds (or, if it's nil, in `interval`
+-- seconds), and then every `interval` seconds if that's given. Timers keep their times in
+-- milliseconds, like the history.
 function Sandbox:schedule(stub, args, delay, interval)
     if delay == nil then delay = interval end
     if not self.now then error("Timers can only be scheduled while the game handles something.", 0) end
@@ -1004,15 +1095,16 @@ function Sandbox:schedule(stub, args, delay, interval)
         error("Only an action that's defined can be scheduled, and (" .. analysis.event_pattern(self, stub)
             .. ") isn't.", 0)
     end
-    if math.type(delay) ~= "integer" or delay < 0 then
-        error("How long to wait before a timer goes off has to be a whole number of milliseconds, at least 0.", 0)
+    local wait = milliseconds(delay)
+    if not wait then
+        error("How long to wait before a timer goes off has to be a number of seconds, at least 0.", 0)
     end
-    if interval ~= nil and (math.type(interval) ~= "integer" or interval < MIN_INTERVAL) then
+    if interval ~= nil and (not milliseconds(interval) or interval < MIN_INTERVAL) then
         error("A timer can go off again at most once a minute.", 0)
     end
     self.timer_count = self.timer_count + 1
-    self.timers[#self.timers + 1] = {action=stub, args=args, due=self.now + delay, interval=interval,
-        number=self.timer_count}
+    self.timers[#self.timers + 1] = {action=stub, args=args, due=self.now + wait,
+        interval=interval and milliseconds(interval), number=self.timer_count}
 end
 
 -- Cancel every timer that does an action
@@ -1039,7 +1131,16 @@ end
 -- fails, nothing, like what's done after an event, and the others are still done.
 function Sandbox:run_timers()
     local now = self.now
-    local function is_person(value) return self.people.ids[value] ~= nil end
+    local ids = self.people.ids
+    -- A copy of some data, with people as they are, which shares tables like it
+    local function copy(value, copies)
+        if type(value) ~= "table" or ids[value] then return value end
+        if copies[value] then return copies[value] end
+        local result = {}
+        copies[value] = result
+        for k, v in next, value do result[copy(k, copies)] = copy(v, copies) end
+        return result
+    end
     for _ = 1, MAX_TIMER_RUNS do
         local next_timer, index
         for i, timer in ipairs(self.timers) do
@@ -1061,7 +1162,8 @@ function Sandbox:run_timers()
         local ok, err = pcall(self.atomically, self, function()
             if type(fn) ~= "function" then error("It isn't defined any more.", 0) end
             -- A copy, so what the action does to its arguments isn't done to the next time's
-            fn(events.arguments(is_person, next_timer.args))
+            local args = copy(next_timer.args, {})
+            fn(table.unpack(args, 1, args.n))
         end)
         self.now = now
         if not ok then
@@ -1119,7 +1221,7 @@ function Sandbox:handle(entry, effects, number)
     -- The rules read this as (now), for as long as the entry is handled: it's the only
     -- time they can tell, so replaying the entry gives them the same one
     self.now, self.entry_number = entry.time, number
-    local ok, result = pcall(transaction, function()
+    local ok, result = pcall(self.transaction, self, function()
         local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
         if ran then
             -- What the request did is undone if the game's data can't be saved after it

@@ -1,6 +1,6 @@
 # Everyone can see how to play, which proposals that change how it's played can change too
 show panel "How to play" to $viewer:
-    $minutes = (minutes between proposals)
+    $wait = (how long (time between proposals) is)
     $guide = (
         |*The game*
         |Nomic is a game with self-modifying rules. Gameplay revolves around proposing rule changes, and the game evolves over time. The current rules are in the Rules tab, and the game's state, like scores and proposals, is here in the Game tab.
@@ -34,7 +34,7 @@ show panel "How to play" to $viewer:
         |```
         |If the other players accept this proposal, it becomes one of the game's rules, and after that, any player can say `wave at @"Alice"` to send Alice a message that they waved, instead of saying it to everyone.
         |
-        |Only one proposal can be pending at a time, and after you propose something, you wait $(quantity $minutes "minute") before you can propose again.
+        |Only one proposal can be pending at a time, and after you propose something, you wait $wait before you can propose again.
     )
 
     return {.text = $guide}

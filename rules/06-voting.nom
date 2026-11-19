@@ -1,5 +1,5 @@
 # Each proposal starts with the author's approval
-after ($person proposed $proposal) do "voting":
+after ($person submitted proposal $proposal with ID $id) do "voting":
     tally "approve" from $person
 
     # If the author's vote wasn't enough to end voting:

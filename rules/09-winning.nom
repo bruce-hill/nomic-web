@@ -20,7 +20,7 @@ after ($player's points went from $old to $new) do "check for winner":
     check for winner
 
 # A proposal might change who has won
-after ($proposal was approved) do "check for winner": check for winner
+after ($author's proposal $id was approved) do "check for winner": check for winner
 after ($player won the game) do "commentary": announce (game over message)
 
 # Everyone sees who won, once someone has

@@ -28,9 +28,9 @@ local function action_pattern(stub, fn, skip, quoted)
         return names[tonumber(n)] or "$"
     end)
     for i = used + 1, #names do pattern = pattern .. " " .. names[i] end
-    -- Stubs have spaces around apostrophes, like "isn ' t", and code has them before its
-    -- colon, which aren't typed
-    return (string.gsub(string.gsub(pattern, " ' ", "'"), " : ", ": "))
+    -- Stubs have spaces around apostrophes, like "isn ' t" or "1 's", and code has them
+    -- before its colon, which aren't typed
+    return (string.gsub(string.gsub(pattern, " ' ?", "'"), " : ", ": "))
 end
 
 -- How an event is used, like "$person joined the game"

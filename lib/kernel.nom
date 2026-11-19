@@ -61,76 +61,55 @@
         )
     )
 
+# Queries of the events (see match_query in sandbox.lua), like
+# (the last time ($person submitted proposal (?) with ID ?$id))
+(the last time $event) compiles to:
+    lua> (
+        |local query, wrong, problem = MATCH_QUERY($(nomsu environment), $event)
+        |if not query then
+        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (the last time ($$person joined the game)).")
+        |end
+        |if not query.setter then return LuaCode("LAST_TIME(", query.call, ")") end
+        |return LuaCode("LAST_TIME(", query.call, ", ", query.setter, ")")
+    )
+
+(the number of times $event) compiles to:
+    lua> (
+        |local query, wrong, problem = MATCH_QUERY($(nomsu environment), $event)
+        |if not query then
+        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (the number of times ($$person joined the game)).")
+        |end
+        |return LuaCode("COUNT_TIMES(", query.call, ")")
+    )
+
+(the number of times $event since $other) compiles to:
+    lua> (
+        |local query, wrong, problem = MATCH_QUERY($(nomsu environment), $event)
+        |local other, other_wrong, other_problem = MATCH_QUERY($(nomsu environment), $other)
+        |if not (query and other) then
+        |    at_1_fail(wrong or other_wrong or (query and $other or $event), problem or other_problem
+        |        or "Compile error: This needs an event, like (the number of times ($$p voted (?)) since ((?)'s proposal (?) was approved)).")
+        |end
+        |return LuaCode("COUNT_TIMES(", query.call, ", LAST_SEQUENCE(", other.call, "))")
+    )
+
 (for each time $event $body) compiles to:
     lua> (
-        |local match = MATCH_EVENT($(nomsu environment), $event)
-        |if not match then
-        |    at_1_fail($event, "Compile error: This needs an event, like (for each time ($$person joined the game): ...).")
+        |local loop, wrong, problem = EACH_TIME_LOOP($(nomsu environment), $event, $body, false)
+        |if not loop then
+        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (for each time ($$person joined the game): ...).")
         |end
-        |local lua = LuaCode("do\n    local _occurrences = OCCURRENCES(", match.stub:as_lua(), ")\n    for _i = 1, #_occurrences do")
-        |if #match.args > 0 then
-        |    local values = {}
-        |    lua:add("\n        local ", table.concat(match.args, ", "), " = ARGUMENTS(_occurrences[_i])")
+        |return loop
+    )
+
+(for each time $event newest first $body) compiles to:
+    lua> (
+        |local loop, wrong, problem = EACH_TIME_LOOP($(nomsu environment), $event, $body, true)
+        |if not loop then
+        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (for each time ($$person joined the game) newest first: ...).")
         |end
-        |lua:add("\n        if ", match.check or "true", " then")
-        |local vars = {}
-        |for i, var in ipairs(match.vars) do vars[i] = $(nomsu environment):compile(var):text() end
-        |if #vars > 0 then
-        |    lua:add("\n            local ", table.concat(vars, ", "), " = ", table.concat(match.bound, ", "))
-        |end
-        |-- (do next) and (do next $$var) go to the end of the loop's body
-        |local labels = {"::continue::"}
-        |for i, var in ipairs(vars) do labels[i + 1] = "::continue_" .. var .. "::" end
-        |lua:add("\n            ", $(nomsu environment):compile($body), "\n        end\n        ",
-        |    table.concat(labels, " "), "\n    end\nend")
-        |lua:remove_free_vars(vars)
-        |return lua
+        |return loop
     )
-
-(times $event when $condition) compiles to:
-    lua> (
-        string (
-            |local match = MATCH_EVENT($(nomsu environment), $event)
-            |if not match then
-            |    at_1_fail($event, "Compile error: This needs an event, like (times ($$person joined the game)).")
-            |end
-            |local $params = match.vars
-            |return LuaCode("COUNT_OCCURRENCES(", match.stub:as_lua(), ", ",
-            |    match.guard(
-        ) (\(func \$params \$condition) as lua) `, "false"), ")")`
-    )
-
-(times $event when $condition since $other) compiles to:
-    lua> (
-        string (
-            |local match = MATCH_EVENT($(nomsu environment), $event)
-            |local other = MATCH_EVENT($(nomsu environment), $other)
-            |if not (match and other) then
-            |    at_1_fail(match and $other or $event, "Compile error: This needs an event, like (times ($$p was approved) since ($$q was rejected)).")
-            |end
-            |local $params = match.vars
-            |return LuaCode("COUNT_OCCURRENCES(", match.stub:as_lua(), ", ",
-            |    match.guard(
-        ) (\(func \$params \$condition) as lua) (
-            |, "false"), ", LAST_SEQUENCE(",
-            |    other.stub:as_lua(), ", ", other.guard(LuaCode("function() return true end"), "false"), "))")
-        )
-    )
-
-(when $event last happened when $condition) compiles to:
-    lua> (
-        string (
-            |local match = MATCH_EVENT($(nomsu environment), $event)
-            |if not match then
-            |    at_1_fail($event, "Compile error: This needs an event, like (when ($$person proposed $$p) last happened).")
-            |end
-            |local $params = match.vars
-            |return LuaCode("LAST_TIME(", match.stub:as_lua(), ", ",
-            |    match.guard(
-        ) (\(func \$params \$condition) as lua) `, "false"), ")")`
-    )
-
-(when $event last happened) parses as (when $event last happened when (yes))
 
 (schedule $call in $delay) compiles to:
     lua> (
@@ -162,18 +141,29 @@
         |return LuaCode("CANCEL(", $call:get_stub():as_lua(), ")")
     )
 
-($n milliseconds) means ($n rounded)
+# Lengths of time, in seconds, like (now)
+($n {second, seconds}) means $n
+($n {minute, minutes}) means ($n * 60)
+($n {hour, hours}) means ($n * 3600)
+($n {day, days}) means ($n * 86400)
 
-($n {second, seconds}) means (($n * 1000) rounded)
+# Cells of a panel's table that the page shows as a time, like "3 hours ago", or as a
+# length of time, like "2 hours, 3 minutes", and keeps up to date
+($time as a time) means {.time = $time}
+($seconds as a length of time) means {.duration = $seconds}
 
-($n {minute, minutes}) means (($n * 60000) rounded)
+# A length of time as text, like "2 hours, 3 minutes", in whole seconds, rounded up
+(how long $seconds is) means:
+    $left = (ceiling $seconds)
+    $parts = {}
+    for $unit in {{"day", 86400}, {"hour", 3600}, {"minute", 60}, {"second", 1}}:
+        $n = (floor ($left / $unit.2))
+        if ($n > 0):
+            add (quantity $n $unit.1) to $parts
+            $left -= ($n * $unit.2)
 
-($n {hour, hours}) means (($n * 3600000) rounded)
-
-($n {day, days}) means (($n * 86400000) rounded)
-
-(times $event) parses as (times $event when (yes))
-(times $event since $other) parses as (times $event when (yes) since $other)
+    if ($parts is empty): return "0 seconds"
+    return ($parts joined with ", ")
 
 (stop doing $name after $events) compiles to:
     lua> (

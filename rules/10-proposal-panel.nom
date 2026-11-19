@@ -16,7 +16,7 @@ show panel "Current proposal" to $viewer:
 
     $counts = (vote counts)
     $parts = {
-        {.text = "$prop.author proposed:"}
+        {.text = "$prop.author proposed #$prop.id:"}
         {.code = $prop.code}
         {
             .text = (

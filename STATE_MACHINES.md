@@ -25,10 +25,10 @@ These are what the machines below exist to keep true.
 | I7 | Panels can't change the game: they're worked out in a transaction that's always rolled back, so only what they return lasts. They aren't part of handling an entry, and replaying the history doesn't work them out. The server works them out for the people who are connected, when the game has changed, at most every half second. | `Sandbox:view`, `Game:show_panels`, `show_panels_when_due` (server.lua) |
 | I8 | The rules show everything in force: code is one of the rules if and only if enacting it worked. Code that fails while it's enacted has done nothing (it's undone, in a transaction), and what led to the enactment still happened. Enacting code also fails if running all the rules again, from the start, wouldn't define the same things (so a restart from a checkpoint gives the same game), which trials check too. | `Sandbox:enact`, `checkpoint.restart_problem`, lib/trial.lua |
 | I9 | What the rules do doesn't depend on where a table's keys are in memory: a loop over a table visits positive whole numbers in order and then the other keys in the order they were added, which is the same every time the history is replayed. | The fork of Lua (vendor/lua/CHANGES-FROM-LUA.md) |
-| I10 | The rules can't tell the time except from the history: `(now)` is the time of the entry that's being handled (whole milliseconds since 1970), so a replay gives them the same times. An entry is never earlier than the one before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
+| I10 | The rules can't tell the time except from the history: `(now)` is the time of the entry that's being handled (in seconds since 1970, from the entry's whole milliseconds), so a replay gives them the same times. An entry is never earlier than the one before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
 | I11 | Everything that's defined (actions, what players can say, what's done after events, and panels) comes from a rule, as it's enacted, or from a starting rule. So running the rules again defines it all again. Code that a request or a panel runs can't define anything: an action it defines is local to it, and the kernel's functions for the rest fail. A definition also can't capture a local variable that holds data (like a loop's variable), which would have another value after a restart. | `Sandbox:may_define`, `Sandbox:check_new_actions`, and Nomsu, which only defines actions in its globals at the top level of the code it runs |
 | I12 | After each request, the game's data ($game, and the other variables that rules made at their top level) can be saved: it holds only strings, numbers, booleans, plain tables (which can be shared and have cycles) and people. A request that leaves anything else, like a function or a table with a default value (which has a function in its metatable), is undone. Panels can't break this, since they can't change the game (I7). | `Sandbox:check_state`, `store.check_state` |
-| I13 | The record of each time an event happened is a frozen copy of its arguments as they were then, with its sequence number, its entry's number, and its time. Later changes to the arguments don't change it, and rules only get copies of it, so they can't change the past. An entry's records are saved with it (H1), and if the entry fails they're undone with it. | `FIRE` (lib/sandbox.lua), lib/events.lua, `Game:commit` |
+| I13 | The record of each time an event happened is a row of the database's `events` table, and nowhere else: its arguments as they were then, one to a column, with its sequence number, its entry's number, and its time. Later changes to the arguments don't change it, and rules only get copies of it, so they can't change the past. The row is added as the event happens, in a savepoint that joins the sandbox's transaction (`EventLog:transaction`), so if what made it fails, it's rolled back with it, and an entry is saved with its events (H1). Rules only see the events up to the sandbox's `event_count`, and none while its rules run as it's made, so a checkpoint's rules run the same way when it's restored. Replaying entries (after a checkpoint, or a revert) forgets the events after the checkpoint first, and records them again. | `FIRE` (lib/sandbox.lua), lib/events.lua, `Game:commit`, `Game:rebuild` |
 | I14 | Timers go off in the history: an alarm entry, at the time it's added, does every timer that's due by then, in order of when each was due, with (now) as each one's own due time. A request first lets the timers that are due go off, so the history is in order of time. A timer is part of the game's data (it's checked, and kept in checkpoints), and goes off again at most once a minute. | `Sandbox:run_timers`, `Game:run_due`, `run_timers_when_due` (server.lua) |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
@@ -120,13 +120,15 @@ away.
 
 One SQLite file, in write-ahead-log mode, with a `journal` table: a row for each entry
 of `game.history`, with its sequence number (its position in the history), its time,
-and the entry as plain data (`store.serialize`).
+and the entry as plain data (`store.serialize`). Its `events` table is the record of
+events (I13), which the game writes as events happen, in the same transaction as their
+entry (see `Game:commit`).
 
 | From | Event | To |
 |---|---|---|
 | (start) | `Storage.open`, the rows are numbered 1 to N with none missing | **open**, with the N entries |
 | (start) | a row is missing, or one doesn't load | error: the server doesn't start (don't silently lose history) |
-| open | `append` succeeds | open, with one more row in `journal`, and a row in `events` for each event of the entry, in one SQLite transaction |
+| open | `append` succeeds | open, with one more row in `journal`, in the transaction that has a row in `events` for each event of the entry |
 | open | `append` fails (like when the disk is full) | open, without any of the rows. The error goes on, and the entry never happened (G1). |
 
 A crash of the machine can lose the last few rows (a commit doesn't wait for the disk),

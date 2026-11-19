@@ -12,14 +12,11 @@ local function expect(cond, what)
     end
 end
 
--- The events saved with each entry, as {entry, sequence, time, stub, arguments,
--- in_effect} (with arguments as text), in order
+-- The events that are saved, as {sequence, entry, stub}, in order
 local function saved_events(storage)
     local list = {}
-    for entry, sequence, time, stub, arguments, in_effect in storage.db:urows(
-            "SELECT entry, sequence, time, stub, arguments, in_effect FROM events ORDER BY entry, n") do
-        list[#list + 1] = {entry=entry, sequence=sequence, time=time, stub=stub, arguments=arguments,
-            in_effect=in_effect == 1}
+    for sequence, entry, stub in storage.db:urows("SELECT sequence, entry, stub FROM events ORDER BY sequence") do
+        list[#list + 1] = {sequence=sequence, entry=entry, stub=stub}
     end
     return list
 end
@@ -37,9 +34,7 @@ local storage = Storage.open(path)
 local entries = storage:history()
 expect(#entries == 0, "a new database has no entries")
 storage:append(1, {person="alice", profile={username="alice"}, time=1000})
-storage:append(2, {person="alice", request={type="say", args={n=1, "hi\n\0 there"}}, time=1001, failed=true},
-    {{sequence=1, time=1001, stub="1 joined the game", arguments="return 1"},
-     {sequence=2, time=1001, stub="1 said 2", arguments="return 2"}})
+storage:append(2, {person="alice", request={type="say", args={n=1, "hi\n\0 there"}}, time=1001, failed=true})
 local ok, err = pcall(storage.append, storage, 2, {time=1002})
 expect(not ok and string.find(err, "Saving entry 2 failed", 1, true), "an entry can't be saved twice")
 storage:close()
@@ -47,17 +42,18 @@ storage = Storage.open(path)
 entries = storage:history()
 expect(#entries == 2 and entries[1].profile.username == "alice" and entries[2].request.args[1] == "hi\n\0 there"
     and entries[2].failed == true and entries[2].time == 1001, "entries come back in order, exactly")
-local saved = saved_events(storage)
-expect(#saved == 2 and saved[1].entry == 2 and saved[1].stub == "1 joined the game" and saved[2].sequence == 2
-    and saved[2].arguments == "return 2", "an entry's events are saved with it")
--- If an entry's events can't be saved, the entry isn't either
-ok = pcall(storage.append, storage, 3, {time=1002},
-    {{sequence=3, time=1002, stub="x", arguments="1"}, {sequence=4, time=1002, stub="x", arguments=nil}})
 storage:close()
-storage = Storage.open(path)
-entries = storage:history()
-expect(not ok and #entries == 2 and #saved_events(storage) == 2, "an entry is saved with all its events or not at all")
-storage:close()
+
+-- A database from before events were kept one argument to a column isn't used
+clean()
+do
+    local old = require("lsqlite3").open(path)
+    old:exec("CREATE TABLE events (entry INTEGER, n INTEGER, arguments TEXT)")
+    old:close()
+end
+ok, err = pcall(Storage.open, path)
+expect(not ok and string.find(err, "make clean", 1, true), "a database that keeps events the old way isn't used")
+clean()
 
 -- Checkpoints: the newest of a version is found, and those that aren't kept are thinned
 storage = Storage.open(path)
@@ -89,7 +85,8 @@ local function new_game(from, record)
 end
 storage = Storage.open(path)
 local game
-game = new_game(nil, function(entry, happened) storage:append(#game.history, entry, happened) end)
+game = Game.new({tell=ignore, rules_changed=ignore, event_log=storage.events,
+    record=function(entry) storage:append(#game.history, entry) end})
 for _, name in ipairs({"alice", "bob"}) do
     game:set_profile(name, {username=name})
     game:answer(name, {type="join the game", args={n=0}})
@@ -102,34 +99,24 @@ local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
 local rows = saved_events(storage)
-expect(#rows == #game.sandbox.log and #rows > 0 and rows[#rows].stub == game.sandbox.log[#rows].stub
-    and rows[1].entry == game.sandbox.log[1].entry, "the game's events are saved with their entries")
+expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].entry == 2 and rows[2].entry == 4
+    and rows[2].stub == "1 joined the game", "the game's events are saved with their entries")
 
--- A revert marks the events of the entries it undoes as out of effect, without deleting
--- them, and a later revert can put them back
-local in_effect, newest = {}, 0
-for _, row in ipairs(saved_events(storage)) do
-    in_effect[row.entry] = row.in_effect
-    newest = math.max(newest, row.entry)
-end
-local last = #game.history
-storage:append(last + 1, {person="alice", revert_to=2, time=5000}, {}, {1, 2})
-local marked = {}
-for _, row in ipairs(saved_events(storage)) do marked[row.entry] = row.in_effect end
-expect(in_effect[newest] and newest > 2 and marked[2] == true and marked[newest] == false
-    and #saved_events(storage) == #rows,
-    "a revert marks what it undid as out of effect, and deletes nothing")
-local all = {}
-for i = 1, last + 1 do all[i] = i end
-storage:append(last + 2, {person="alice", revert_to=last, time=5001}, {}, all)
-marked = {}
-for _, row in ipairs(saved_events(storage)) do marked[row.entry] = row.in_effect end
-expect(marked[newest] == true, "a later revert puts them back in effect")
-local upto = storage:events_in_effect(2)
-expect(#upto > 0 and upto[#upto].entry <= 2 and upto[1].arguments ~= nil,
-    "the events in effect up to an entry can be read, to restore a checkpoint")
-game.history[#game.history + 1] = {person="alice", revert_to=2, time=5000}
-game.history[#game.history + 1] = {person="alice", revert_to=last, time=5001}
+-- A revert forgets the events of the entries it undoes, and a later revert that puts them
+-- back records them again
+storage:close()
+storage = Storage.open(path)
+local last = #storage:history()
+game = Game.new({history=storage:history(), tell=ignore, rules_changed=ignore, event_log=storage.events,
+    record=function(entry) storage:append(#game.history, entry) end})
+game:revert("alice", 2, "test")
+local undone = saved_events(storage)
+expect(#undone == game.sandbox.event_count and #undone > 0 and undone[#undone].entry <= 2,
+    "a revert forgets the events of the entries it undoes")
+game:revert("alice", last, "undo")
+local redone = saved_events(storage)
+expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[#redone].entry == rows[#rows].entry,
+    "a later revert records them again")
 
 -- A game that starts from a checkpoint reads only the entries after it, and enough of
 -- the last ones for the recent messages, not its whole history
@@ -139,13 +126,11 @@ do
     local checkpoint = require("checkpoint")
     local function options(extra)
         local opts = {tell=ignore, rules_changed=ignore, history=long:history(),
-            record=function(entry, happened, now_in_effect)
-                long:append(#long:history(), entry, happened, now_in_effect)
-            end,
+            record=function(entry) long:append(#long:history(), entry) end,
+            event_log=long.events,
             save_checkpoint=function(entry, keep, rules, state)
                 long:save_checkpoint(entry, checkpoint.VERSION, keep, rules, state)
-            end,
-            load_events=function(entry) return long:events_in_effect(entry) end}
+            end}
         for k, v in pairs(extra or {}) do opts[k] = v end
         return opts
     end
@@ -180,7 +165,8 @@ do
     for _, suffix in ipairs({"", "-wal", "-shm"}) do os.remove(long_path .. suffix) end
 end
 
--- If saving an entry fails (like when the disk is full), the entry never happened
+-- If saving an entry fails (like when the disk is full), the entry never happened, and
+-- neither did its events
 local before = #game.history
 local saving = true
 local fragile = new_game(game.history, function(entry)
@@ -188,9 +174,13 @@ local fragile = new_game(game.history, function(entry)
     storage:append(#game.history + 1, entry)
 end)
 saving = false
+local events_before = fragile.event_log:latest()
 local answered, problem = fragile:answer("bob", {type="join the game", args={n=0}})
 expect(not answered and string.find(problem, "couldn't save that", 1, true), "the person is told it wasn't saved")
 expect(#fragile.history == before, "an entry that can't be saved isn't in the history")
+fragile:answer("dave", {type="join the game", args={n=0}})
+expect(fragile.event_log:latest() == events_before and fragile.sandbox.event_count == events_before,
+    "an entry that can't be saved keeps none of its events")
 ok, err = pcall(fragile.set_profile, fragile, "carol", {username="carol"})
 expect(not ok and err == "disk full" and fragile.sandbox.people.profiles.carol == nil
     and #fragile.sandbox.viewers == 2, "a profile that can't be saved doesn't change the game")

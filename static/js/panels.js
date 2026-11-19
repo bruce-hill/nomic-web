@@ -1,17 +1,36 @@
 import {$, element, load, save} from "./dom.js";
 import {mentionsMe} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
-import {formatMessage, formatInline} from "./format.js";
+import {formatMessage, formatInline, formatDuration, formatRelative} from "./format.js";
 import {run, editAgain} from "./input.js";
 
 // Panels that the rules define, which the server sends as a list of {name, parts} (parts is
 // empty when the panel is hidden) or {name, error}. A part is one of {text}, {code},
 // {table: {columns, rows}} and {buttons: [{label, run} or {label, fill}]}: a button runs
-// its code as if you'd typed it, or puts it in the editor. Which panels you've closed is
-// remembered by name.
+// its code as if you'd typed it, or puts it in the editor. A table's cell is text, or
+// {time} (in seconds since 1970), shown like "3 hours ago", or {duration} (in seconds),
+// shown like "2 hours, 3 minutes". Which panels you've closed is remembered by name.
 let closedPanels = new Set();
 try { closedPanels = new Set(JSON.parse(load("nomic-closed-panels") || "[]")); } catch {}
 const isText = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+const isTime = (v) => v && typeof v === "object" && Number.isFinite(v.time);
+const isDuration = (v) => v && typeof v === "object" && Number.isFinite(v.duration);
+
+// A time as how long ago it was, with the time itself when it's hovered over, which
+// keepTimesFresh keeps up to date
+function relativeTime(seconds) {
+  const date = new Date(seconds * 1000), node = element("time", "relative", formatRelative(seconds));
+  node.dateTime = date.toISOString();
+  node.title = date.toLocaleString();
+  node.dataset.seconds = String(seconds);
+  return node;
+}
+function keepTimesFresh() {
+  for (const node of $("game").querySelectorAll("time.relative")) {
+    node.textContent = formatRelative(Number(node.dataset.seconds));
+  }
+}
+setInterval(keepTimesFresh, 30000);
 
 function panelPart(part) {
   if (!part || typeof part !== "object") return element("div", "problem", "This part isn't a table.");
@@ -29,6 +48,8 @@ function panelPart(part) {
     const table = element("table"), cell = (tag, value) => {
       const td = element(tag);
       if (isText(value)) td.append(...formatInline(String(value)));
+      else if (isTime(value)) td.append(relativeTime(value.time));
+      else if (isDuration(value)) td.textContent = formatDuration(value.duration);
       return td;
     };
     const columns = Array.isArray(part.table.columns) ? part.table.columns : [], body = element("tbody");

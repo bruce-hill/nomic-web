@@ -80,19 +80,28 @@ invariants that these come from.
 - **What fails does nothing.** A request that fails is undone, and so is a rule
   that fails as it's enacted, or something that's done after an event and fails.
   The rest of what happened still did.
-- **The past is frozen.** `(for each time $event ...)`, `(times $event)` and
-  `(when $event last happened)` give the arguments of each event as they were when
-  it happened, as copies. A table in them is never the same table as a live one, so
-  compare what's in them instead.
+- **The past is frozen, and asked about with patterns.** `(the last time $event)`,
+  `(the number of times $event)` and `for each time $event: ...` (or `for each
+  time $event newest first: ...`) look back at the times an event happened. In the
+  pattern, `(?)` matches anything, `?$x` captures an argument in `$x`, and anything
+  else has to be equal: `(the last time ($person submitted proposal (?) with ID ?$id))`
+  is when `$person` last proposed something, and puts its ID in `$id`. The arguments
+  are copies of what they were when it happened, so a table in them is never the
+  same table as a live one. Only text, numbers, yes or no, people and nil can be
+  matched, so keep what's worth asking about in arguments of their own. An event has
+  at most 8 arguments, and text in them is at most 1024 bytes.
 - **Panels can't change the game.** Whatever a panel changes is undone once it's
   worked out, and panels are only worked out for people who are online.
 - **Time comes from the history.** `(now)` is the time of what the game is
-  handling, in milliseconds since 1970, so replaying the history gives the same
-  times.
+  handling, in seconds since 1970, so replaying the history gives the same times.
+  In a panel's table, `($time as a time)` shows a time like "3 hours ago", and
+  `($seconds as a length of time)` shows one like "2 hours, 3 minutes".
+  `(how long $seconds is)` is a length of time as text.
 - **Rules can schedule actions,** like `schedule (close the vote $p) in (10 minutes)`
   or `schedule (tick) every (1 hour)`, and `cancel scheduled (tick)`. The
   arguments are kept as data, and a recurring timer goes off at most once a minute.
-  `($n seconds)`, `($n minutes)`, `($n hours)` and `($n days)` are lengths of time.
+  `($n seconds)`, `($n minutes)`, `($n hours)` and `($n days)` are lengths of time,
+  in seconds.
 - **Tables are visited in a fixed order:** positive whole numbers first, in order,
   and then the other keys in the order they were added. `#t` is how many of the
   keys 1, 2, 3, and so on have values before the first one that doesn't.

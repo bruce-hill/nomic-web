@@ -1,0 +1,18 @@
+# Everyone can see when each player last proposed something, and what happened to it
+show panel "Last proposals" to $viewer:
+    $rows = {}
+    for $player in $game.players:
+        $when = (the last time ($player submitted proposal (?) with ID ?$id))
+        if $when:
+            add {$player, ($when as a time), (outcome of proposal $id)} to $rows
+        ..else:
+            add {$player, "never", ""} to $rows
+
+    return {.table = {.columns = {"Player", "Last proposed", "Outcome"}, .rows = $rows}}
+
+# What happened to a proposal, by its ID
+(outcome of proposal $id) means:
+    if (the last time ((?)'s proposal $id was enacted)): return "enacted"
+    if (the last time ((?)'s proposal $id was rejected)): return "rejected"
+    if (the last time ((?)'s proposal $id was approved)): return "failed to enact"
+    return "pending"

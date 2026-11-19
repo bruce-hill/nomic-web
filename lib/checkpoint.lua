@@ -11,7 +11,7 @@
 --   profiles: what the game knows about each person, by ID
 --   event_count: how many events have happened
 -- The record of every event that happened (see events.lua) isn't in a checkpoint. It's
--- saved with each event's entry (see storage.lua), and given to checkpoint.restore.
+-- kept in the game's database, and the restored sandbox shares it.
 --   timers: the timers that are scheduled, and timer_count, how many have been (see
 --           Sandbox:schedule)
 --   random: the state of Nomsu's random number generator
@@ -87,25 +87,15 @@ function checkpoint.capture(sandbox, entry, time)
         store.serialize_state(state, function(v) return ids[v] end)
 end
 
--- The text of an event's arguments, as it's saved with its entry (see events_since in
--- nomic.lua), and the arguments again, as a list with n
-function checkpoint.save_arguments(sandbox, record)
-    local ids = sandbox.people.ids
-    return store.serialize_state({n=record.n, table.unpack(record, 1, record.n)}, function(v) return ids[v] end)
-end
-local function load_arguments(sandbox, text)
-    return store.deserialize_state(text, function(id) return sandbox:person(id) end)
-end
-
--- A sandbox made from a checkpoint, and the number of the last entry that it includes.
--- `events` are the events that are in effect up to that entry, as they're saved (see
--- Storage:events_in_effect), in order. Rules that fail as they run again are listed in
+-- A sandbox made from a checkpoint, and the number of the last entry that it includes,
+-- which records events in `event_log` (see events.lua), where the events up to the
+-- checkpoint have to be. Rules that fail as they run again are listed in
 -- sandbox.problems.
-function checkpoint.restore(rules_text, state_text, events)
+function checkpoint.restore(rules_text, state_text, event_log)
     local rules = store.deserialize(rules_text)
     -- (the rules run first, at the checkpoint's time, and the state is read after, with
     -- the sandbox's people)
-    local sandbox = Sandbox.new(rules.code, rules.time)
+    local sandbox = Sandbox.new(rules.code, rules.time, event_log)
     sandbox.rules = rules.shown
     local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
     local runtime = sandbox.nomsu.environment.RUNTIME_ENV
@@ -117,16 +107,7 @@ function checkpoint.restore(rules_text, state_text, events)
     sandbox.viewers = {}
     for id in next, state.profiles do sandbox.viewers[#sandbox.viewers + 1] = id end
     table.sort(sandbox.viewers)
-    sandbox.log, sandbox.event_count = {}, state.event_count
-    for stub in next, sandbox.occurrences do sandbox.occurrences[stub] = {} end
-    for _, saved in ipairs(events or {}) do
-        local record = load_arguments(sandbox, saved.arguments)
-        record.sequence, record.time, record.entry, record.stub = saved.sequence, saved.time, saved.entry, saved.stub
-        sandbox.log[#sandbox.log + 1] = record
-        local occurrences = sandbox.occurrences[record.stub] or {}
-        sandbox.occurrences[record.stub] = occurrences
-        occurrences[#occurrences + 1] = record
-    end
+    sandbox.event_count = state.event_count
     sandbox.timers, sandbox.timer_count = state.timers, state.timer_count
     set_random_state(sandbox, state.random)
     return sandbox, state.entry
@@ -167,7 +148,7 @@ end
 -- server starts again from a checkpoint, which runs the rules from the start.
 function checkpoint.restart_problem(sandbox, time)
     local rules, state = checkpoint.capture(sandbox, 0, time)
-    local restored = checkpoint.restore(rules, state)
+    local restored = checkpoint.restore(rules, state, sandbox.event_log)
     if #restored.problems > 0 then return restored.problems[1] end
     local a, b = definitions(sandbox), definitions(restored)
     for what, code in next, a do
@@ -187,17 +168,6 @@ function checkpoint.difference(live, restored, entry, time)
     local live_rules, live_state = checkpoint.capture(live, entry, time)
     local rules, state = checkpoint.capture(restored, entry, time)
     if rules ~= live_rules then return "the rules differ" end
-    if #live.log ~= #restored.log then
-        return "the record of events differs: " .. #live.log .. " events, and " .. #restored.log .. " restored"
-    end
-    for i, record in ipairs(live.log) do
-        local other = restored.log[i]
-        if checkpoint.save_arguments(live, record) ~= checkpoint.save_arguments(restored, other)
-                or record.stub ~= other.stub or record.sequence ~= other.sequence or record.time ~= other.time
-                or record.entry ~= other.entry then
-            return "the record of event " .. i .. " (" .. record.stub .. ") differs"
-        end
-    end
     if state ~= live_state then
         local a, b = live_state, state
         local i = 1

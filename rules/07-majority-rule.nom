@@ -1,10 +1,11 @@
 # See if a proposal passes or fails
 (check the proposal outcome) means:
+    $proposal = $game.proposal
     if (the proposal passes):
-        $game.proposal was approved
+        $proposal.author's proposal $proposal.id was approved
         return
 
-    unless (the proposal can still pass): $game.proposal was rejected
+    unless (the proposal can still pass): $proposal.author's proposal $proposal.id was rejected
 
 # A proposal passes once its approvals meet the requirement
 (the proposal passes) means ((vote counts).approve >= (required approvals))

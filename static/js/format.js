@@ -127,3 +127,30 @@ export function formatInline(text, budget = {lookahead: 10 * text.length + 10 * 
   if (plain) nodes.push(document.createTextNode(plain));
   return nodes;
 }
+
+// A length of time (in seconds) as text, like "2 hours, 3 minutes", in whole seconds,
+// rounded up, which is how the game's rules say it too (see (how long $seconds is))
+const UNITS = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
+const quantity = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+export function formatDuration(seconds) {
+  let left = Math.ceil(seconds);
+  const parts = [];
+  for (const [unit, size] of UNITS) {
+    const n = Math.floor(left / size);
+    if (n > 0) {
+      parts.push(quantity(n, unit));
+      left -= n * size;
+    }
+  }
+  return parts.length ? parts.join(", ") : "0 seconds";
+}
+
+// How long ago a time (in seconds since 1970) was, or how long until it, in its largest
+// unit, like "3 hours ago" or "in 5 minutes"
+export function formatRelative(seconds, now = Date.now() / 1000) {
+  const away = Math.abs(now - seconds);
+  if (away < 60) return "just now";
+  const [unit, size] = UNITS.find(([, size]) => away >= size);
+  const text = quantity(Math.floor(away / size), unit);
+  return seconds < now ? `${text} ago` : `in ${text}`;
+}
