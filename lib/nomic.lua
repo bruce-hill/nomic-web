@@ -652,7 +652,9 @@ function Game:submit(person, code, reply)
     local ok, err = sandbox:run(code, {
         print=function(text) buf:write(text) end,
         send=function(request)
-            if requests >= MAX_REQUESTS then error("That's too many requests at once.", 0) end
+            if requests >= MAX_REQUESTS then
+                error("That's too many requests at once (the limit is " .. MAX_REQUESTS .. ").", 0)
+            end
             requests = requests + 1
             local answered, result, request_uncompiled = self:answer(person, self.sandbox:plain(request))
             uncompiled = uncompiled or request_uncompiled

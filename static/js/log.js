@@ -163,12 +163,13 @@ export function finishCell() {
 
 // A reply to what you sent, like what your code printed ("result") or a problem ("error"),
 // which goes in the cell for your code, or on its own if there isn't one (like a problem
-// with table talk)
+// with table talk), or if other rows came after it (like what your code said), so that
+// it isn't out of sight above them
 export function addOutput(text, kind) {
   changeLog(() => {
     const out = element("div", "out " + kind);
     out.append(...withPeople(text));
-    if (openCell) return openCell.out.append(out);
+    if (openCell && openCell.row === feed.lastElementChild) return openCell.out.append(out);
     const row = element("div", "row first"), body = element("div", "body");
     body.append(out);
     row.append(element("div", "gutter"), body);
