@@ -20,10 +20,10 @@ after ($player's points went from $old to $new) do "commentary":
     $delta = ($new - $old)
     if ($delta > 0):
         announce (
-            |🧮 $player gained +$(quantity $delta "point") and how has $(quantity $new "point")
+            |🧮 $player gained +$(quantity $delta "point") and now has $(quantity $new "point")
         )
 
     if ($delta < 0):
         announce (
-            |🧮 $player lost $(quantity -$delta "point") and how has $(quantity $new "point")
+            |🧮 $player lost $(quantity -$delta "point") and now has $(quantity $new "point")
         )
