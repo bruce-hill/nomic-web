@@ -30,7 +30,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 #sidebar h2 { font-size: 14px; margin: 0; }
 #sidebar p { color: var(--muted); font-size: 12px; margin: 2px 0 10px; }
 #sidebar pre { font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
-             padding: 8px 10px; margin: 0 0 8px; }
+             padding: 8px 10px; margin: 0 0 8px; white-space: pre; overflow-x: auto; }
 button.rule-link { background: none; color: var(--accent); padding: 0; margin-left: 8px; font: inherit;
                    font-size: 11px; font-weight: normal; }
 button.rule-link:hover { text-decoration: underline; }

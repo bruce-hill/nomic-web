@@ -5,7 +5,8 @@
         $proposal.author's proposal $proposal.id was approved
         return
 
-    unless (the proposal can still pass): $proposal.author's proposal $proposal.id was rejected
+    unless (the proposal can still pass):
+        $proposal.author's proposal $proposal.id was rejected
 
 # A proposal passes once its approvals meet the requirement
 (the proposal passes) means ((vote counts).approve >= (required approvals))

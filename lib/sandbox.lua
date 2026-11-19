@@ -118,7 +118,7 @@ local references = require("references")
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
 local MAX_COPY = 1e6          -- values in one copy of what leaves a sandbox
-local CODE_WIDTH = 60         -- columns that code passed to actions is formatted to fit
+local CODE_WIDTH = 80         -- columns that code passed to actions is formatted to fit
 local MAX_FIELD = 1024        -- bytes of a person's ID, or one field of their profile
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}

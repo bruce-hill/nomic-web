@@ -11,7 +11,8 @@ when $person says (propose: $code):
     $person submitted proposal $game.proposal with ID $id
 
 # Proposals are numbered, counting from 1
-(next proposal ID) means ((the number of times ((?) submitted proposal (?) with ID (?))) + 1)
+(next proposal ID) means
+..((the number of times ((?) submitted proposal (?) with ID (?))) + 1)
 
 # A proposal, as it was when it was submitted, by its ID
 (proposal $id) means:
@@ -57,11 +58,10 @@ after ($author's proposal $id was approved) do "enact":
     $author's proposal $id was enacted
 
 after ($author's proposal $id was enacted) do "commentary":
-    announce (
-        |🎉 Congratulations $author! Your proposal has been accepted!
-    )
+    announce "🎉 Congratulations $author! Your proposal has been accepted!"
 
 after ($author's proposal $id was rejected) do "commentary":
     announce "🪊 Sorry $author, your proposal was rejected."
 
-after ($author's proposal $id was rejected) do "remove proposal": $game.proposal = (nil)
+after ($author's proposal $id was rejected) do "remove proposal":
+    $game.proposal = (nil)

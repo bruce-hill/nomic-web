@@ -7,7 +7,8 @@ $game.points = {}
 ($player's points went from $old to $new) is an event
 
 # Give points
-(give $player $n {points, point}) means: set $player's points to (($player's points) + $n)
+(give $player $n {points, point}) means:
+    set $player's points to (($player's points) + $n)
 
 # Set points exactly
 (set $player's points to $n) means:
@@ -18,6 +19,11 @@ $game.points = {}
 after ($player's points went from $old to $new) do "commentary":
     $delta = ($new - $old)
     if ($delta > 0):
-        announce "🧮 $player gained +$(quantity $delta "point") and how has $(quantity $new "point")"
+        announce (
+            |🧮 $player gained +$(quantity $delta "point") and how has $(quantity $new "point")
+        )
+
     if ($delta < 0):
-        announce "🧮 $player lost $(quantity -$delta "point") and how has $(quantity $new "point")"
+        announce (
+            |🧮 $player lost $(quantity -$delta "point") and how has $(quantity $new "point")
+        )
