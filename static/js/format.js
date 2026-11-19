@@ -1,10 +1,10 @@
 import {element} from "./dom.js";
-import {knownNames, PERSON_TEXT, personNode, mentionNode} from "./people.js";
+import {knownNames, personNode, mentionNode} from "./people.js";
 import {highlightNomsu, MENTION} from "./nomsu.js";
 
 // Light formatting for messages, which include table talk: `code`, fenced code blocks
 // (highlighted if they start with ```nomsu), *bold*, /italic/, _underline_,
-// [links](https://example.com), bare links, names like @"alice", and people (see people.js). The
+// [links](https://example.com), bare links, names like @"alice", and references. The
 // markers of *bold* and the others only count at the edges of words, so 2*3*4, and/or,
 // and snake_case are left as they are, and they don't go past the end of a line.
 const FENCE = /^\s*```([\w-]*)\s*$/, FENCE_END = /^\s*```\s*$/;
@@ -29,6 +29,35 @@ export function formatMessage(text) {
   return out;
 }
 
+// A reference (see references.lua) is its kind and what it refers to in a cartouche, like
+// "𓊆person:guest:alice𓊇" or "𓊆time:1763560000𓊇". One that isn't of a kind shown here, or
+// that refers to something it can't, is shown as it's written.
+const REFERENCE = /𓊆([a-z]+):([^𓊇\n]+)𓊇/uy;
+function referenceNode(kind, value, raw) {
+  if (kind === "person") return personNode(value, raw);
+  if (kind === "time" && /^-?[0-9]+$/.test(value)) return relativeTime(Number(value));
+  return null;
+}
+
+// A time (in seconds since 1970) as how long ago it was, with the time itself when it's
+// hovered over, which keepTimesFresh keeps up to date. (A time too far away to be a date is
+// shown as it is.)
+function relativeTime(seconds) {
+  const date = new Date(seconds * 1000);
+  if (Number.isNaN(date.getTime())) return document.createTextNode(String(seconds));
+  const node = element("time", "relative", formatRelative(seconds));
+  node.dateTime = date.toISOString();
+  node.title = date.toLocaleString();
+  node.dataset.seconds = String(seconds);
+  return node;
+}
+function keepTimesFresh() {
+  for (const node of document.querySelectorAll("time.relative")) {
+    node.textContent = formatRelative(Number(node.dataset.seconds));
+  }
+}
+setInterval(keepTimesFresh, 30000);
+
 const INLINE_CODE = /`([^`\n]+)`/y;
 const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/y;
 const BARE_LINK = /https?:\/\/[^\s<>"`]+/y;
@@ -46,7 +75,7 @@ function linkElement(url, label) {
   return a;
 }
 
-// The code, link, name like @"alice", or person at i in some text, as {length, node}, or null if there isn't one.
+// The code, link, name like @"alice", or reference at i in some text, as {length, node}, or null if there isn't one.
 // Formatting inside these isn't looked for, and *bold* (and the others) can't end in them.
 function formattedAt(text, i) {
   const match = (re) => { re.lastIndex = i; return re.exec(text); };
@@ -54,7 +83,10 @@ function formattedAt(text, i) {
   if (text[i] === "`" && (m = match(INLINE_CODE))) {
     return {length: m[0].length, node: element("code", null, m[1])};
   }
-  if (text.startsWith("𓊆", i) && (m = match(PERSON_TEXT))) return {length: m[0].length, node: personNode(m[1], m[0])};
+  if (text.startsWith("𓊆", i) && (m = match(REFERENCE))) {
+    const node = referenceNode(m[1], m[2], m[0]);
+    if (node) return {length: m[0].length, node};
+  }
   if (text[i] === "[" && (m = match(LINK))) return {length: m[0].length, node: linkElement(m[2], m[1])};
   if (text[i] === "h" && (i === 0 || /\W/.test(text[i - 1])) && (m = match(BARE_LINK))) {
     // Punctuation at the end, like a period or a ")" that wasn't opened, isn't part of a link
@@ -95,12 +127,14 @@ function emphasisAt(text, i, budget) {
   return null;
 }
 
-// Some plain text, with its people shown, as a list of nodes
-export function withPeople(text) {
+// Some plain text, with its references shown, as a list of nodes
+export function withReferences(text) {
   const nodes = [];
   let start = 0;
-  for (const m of text.matchAll(/𓊆([^𓊇\n]+)𓊇/gu)) {
-    nodes.push(document.createTextNode(text.slice(start, m.index)), personNode(m[1], m[0]));
+  for (const m of text.matchAll(new RegExp(REFERENCE.source, "gu"))) {
+    const node = referenceNode(m[1], m[2], m[0]);
+    if (!node) continue;
+    nodes.push(document.createTextNode(text.slice(start, m.index)), node);
     start = m.index + m[0].length;
   }
   nodes.push(document.createTextNode(text.slice(start)));
@@ -128,29 +162,13 @@ export function formatInline(text, budget = {lookahead: 10 * text.length + 10 * 
   return nodes;
 }
 
-// A length of time (in seconds) as text, like "2 hours, 3 minutes", in whole seconds,
-// rounded up, which is how the game's rules say it too (see (how long $seconds is))
-const UNITS = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
-const quantity = (n, unit) => `${n} ${unit}${n === 1 ? "" : "s"}`;
-export function formatDuration(seconds) {
-  let left = Math.ceil(seconds);
-  const parts = [];
-  for (const [unit, size] of UNITS) {
-    const n = Math.floor(left / size);
-    if (n > 0) {
-      parts.push(quantity(n, unit));
-      left -= n * size;
-    }
-  }
-  return parts.length ? parts.join(", ") : "0 seconds";
-}
-
 // How long ago a time (in seconds since 1970) was, or how long until it, in its largest
-// unit, like "3 hours ago" or "in 5 minutes"
-export function formatRelative(seconds, now = Date.now() / 1000) {
-  const away = Math.abs(now - seconds);
-  if (away < 60) return "just now";
-  const [unit, size] = UNITS.find(([, size]) => away >= size);
-  const text = quantity(Math.floor(away / size), unit);
-  return seconds < now ? `${text} ago` : `in ${text}`;
+// unit, in the browser's language, like "3 hours ago", "in 5 minutes" or "yesterday"
+const UNITS = [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600],
+  ["minute", 60]];
+const RELATIVE = new Intl.RelativeTimeFormat(undefined, {numeric: "auto"});
+function formatRelative(seconds, now = Date.now() / 1000) {
+  const unit = UNITS.find(([, size]) => Math.abs(now - seconds) >= size);
+  if (!unit) return RELATIVE.format(0, "second");
+  return RELATIVE.format(Math.trunc((seconds - now) / unit[1]), unit[0]);
 }

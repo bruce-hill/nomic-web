@@ -147,10 +147,9 @@
 ($n {hour, hours}) means ($n * 3600)
 ($n {day, days}) means ($n * 86400)
 
-# Cells of a panel's table that the page shows as a time, like "3 hours ago", or as a
-# length of time, like "2 hours, 3 minutes", and keeps up to date
-($time as a time) means {.time = $time}
-($seconds as a length of time) means {.duration = $seconds}
+# A time (in seconds since 1970, like (now)) as text that the page shows like "3 hours
+# ago", and keeps up to date, like "Proposed $($when as a time)"
+($time as a time) means (TIME REFERENCE $time)
 
 # A length of time as text, like "2 hours, 3 minutes", in whole seconds, rounded up
 (how long $seconds is) means:

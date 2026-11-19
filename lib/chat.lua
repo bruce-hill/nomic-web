@@ -150,6 +150,18 @@ function Chat:recent(person, limit)
     return list
 end
 
+-- Change the text of each message that has a reference in it (see references.lua) to
+-- fn(text), like when how they're written changes
+function Chat:rewrite(fn)
+    local changed = {}
+    for id, text in self.db:urows("SELECT id, text FROM messages WHERE text LIKE '%𓊆%'") do
+        local new = fn(text)
+        if new ~= text then changed[#changed + 1] = {id, new} end
+    end
+    local update = self:prepare("UPDATE messages SET text = ?2 WHERE id = ?1")
+    for _, row in ipairs(changed) do self:rows(update, row[1], row[2]) end
+end
+
 -- Finalize the chat's statements
 function Chat:close()
     for _, statement in ipairs(self.statements) do statement:finalize() end

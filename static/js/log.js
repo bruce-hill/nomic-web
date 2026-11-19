@@ -1,7 +1,7 @@
 import {$, element, keepPinned} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
-import {formatMessage, withPeople} from "./format.js";
+import {formatMessage, withReferences} from "./format.js";
 import {editAgain} from "./input.js";
 import {sendRevert} from "./connection.js";
 
@@ -168,7 +168,7 @@ export function finishCell() {
 export function addOutput(text, kind) {
   changeLog(() => {
     const out = element("div", "out " + kind);
-    out.append(...withPeople(text));
+    out.append(...withReferences(text));
     if (openCell && openCell.row === feed.lastElementChild) return openCell.out.append(out);
     const row = element("div", "row first"), body = element("div", "body");
     body.append(out);

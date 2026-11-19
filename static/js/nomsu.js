@@ -1,5 +1,5 @@
 import {escapeHTML} from "./dom.js";
-import {knownNames, PERSON_TEXT, PERSON_CODE, personHTML, mentionHTML} from "./people.js";
+import {knownNames, PERSON_CODE, personHTML, mentionHTML} from "./people.js";
 
 // Syntax highlighting for Nomsu 8 (see nomsu.8.peg). This is a lexer rather than a parser:
 // it only tells words, operators, values, text, and comments apart, and tracks nesting well
@@ -34,8 +34,9 @@ export function highlightNomsu(src, mentions, links) {
     i += len;
   };
   const match = (re, pos = i) => { re.lastIndex = pos; const m = re.exec(src); return m ? m[0].length : 0; };
-  // A person, in text or code (see people.js), who shows as their name, except in the
-  // editor (which passes `mentions`), where the text has to line up with what's typed
+  // A person in code (see people.js), who shows as their name, except in the editor (which
+  // passes `mentions`), where the text has to line up with what's typed. (References in
+  // text, like "𓊆person:guest:alice𓊇", are shown as they're written.)
   const person = (re) => {
     if (mentions) return false;
     re.lastIndex = i;
@@ -45,8 +46,8 @@ export function highlightNomsu(src, mentions, links) {
     i += m[0].length;
     return true;
   };
-  // A run of text up to one of `stops`, or a person's cartouche (which is two characters)
-  const textRun = (stops) => take("text", Math.max(src.startsWith("𓊆", i) ? 2 : 1, src.slice(i).search(stops)));
+  // A run of text up to one of `stops`
+  const textRun = (stops) => take("text", Math.max(1, src.slice(i).search(stops)));
   const lineStart = (pos) => src.lastIndexOf("\n", pos - 1) + 1;
   const eol = (pos) => { const e = src.indexOf("\n", pos); return e < 0 ? src.length : e; };
   // In text, "$$" is a dollar sign, "$(...)" is code, and "$name" is a variable, with any
@@ -76,8 +77,7 @@ export function highlightNomsu(src, mentions, links) {
       if (c === '"' && top.quote) { take("text", 1); stack.pop(); }
       else if (c === "\n") stack.pop(); // The end of "|" text, or text that's missing its closing quote
       else if (c === "$" && interpolation()) { /* it took the interpolation */ }
-      else if (src.startsWith("𓊆", i) && person(PERSON_TEXT)) { /* it took the person */ }
-      else textRun(top.quote ? /["$\n]|𓊆|$/ : /[$\n]|𓊆|$/);
+      else textRun(top.quote ? /["$\n]|$/ : /[$\n]|$/);
     } else {
       let n;
       if (c === " " || c === "\n" || c === "\t" || c === "\r") take(null, 1);

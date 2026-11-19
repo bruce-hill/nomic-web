@@ -281,6 +281,24 @@ do
     storage:close()
 end
 
+-- A database from before people in the chat were references has them upgraded once, when
+-- it's opened (see references.lua)
+clean()
+do
+    storage = Storage.open(path)
+    expect(first_row_count(storage.db, "PRAGMA user_version") == 1, "a new database is the latest version")
+    storage.chat:post(1, 1000, {{text="hi 𓊆guest:alice𓊇 at 𓊆time:5𓊇"}, {text="𓊆person:rc:1𓊇"}})
+    storage.db:exec("PRAGMA user_version = 0")
+    storage:close()
+    storage = Storage.open(path)
+    local texts = {}
+    for text in storage.db:urows("SELECT text FROM messages ORDER BY id") do texts[#texts + 1] = text end
+    expect(table.concat(texts, " | ") == "hi 𓊆person:guest:alice𓊇 at 𓊆time:5𓊇 | 𓊆person:rc:1𓊇",
+        "people in an older chat become references, and references stay as they are")
+    expect(first_row_count(storage.db, "PRAGMA user_version") == 1, "the database is upgraded once")
+    storage:close()
+end
+
 clean()
 if failures > 0 then
     print(failures .. " storage test(s) failed")

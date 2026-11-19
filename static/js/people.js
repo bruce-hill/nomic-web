@@ -7,9 +7,9 @@ let profiles = {};
 // Everyone's usernames, which show as @"name" tags, and Tab completes after "@", and their IDs
 export let knownNames = new Map();
 
-// A person in text is their ID in a cartouche, like "𓊆guest:alice𓊇", and in code, it's
-// (person with ID "guest:alice")
-export const PERSON_TEXT = /𓊆([^𓊇\n]+)𓊇/uy;
+// A person in text is a reference (see format.js), like "𓊆person:guest:alice𓊇", and in
+// code, it's (person with ID "guest:alice")
+const PERSON_TEXT = /𓊆person:([^𓊇\n]+)𓊇/uy;
 export const PERSON_CODE = /\(person with ID "([^"\\\n]+)"\)/y;
 
 // Some text with each person in it, as text or code, written as they're shown, like
@@ -70,7 +70,7 @@ function profileTrigger(id) {
   return node;
 }
 
-export const mentionsMe = (text) => !!myId && (text.includes(`𓊆${myId}𓊇`)
+export const mentionsMe = (text) => !!myId && (text.includes(`𓊆person:${myId}𓊇`)
   || new RegExp(`(?:^|[^A-Za-z0-9_-])@"${myName}"`).test(text));
 
 // A person's name, like @"alice", with its quotes marked so they can be shown fainter

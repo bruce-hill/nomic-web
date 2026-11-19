@@ -9,7 +9,7 @@ local event_logs = require("events")
 local sqlite3 = require("lsqlite3")
 
 -- People are shown by their IDs, which here are their usernames, like '@"alice"'
-local function rendered(text) return (string.gsub(text, "𓊆(.-)𓊇", '@"%1"')) end
+local function rendered(text) return (string.gsub(text, "𓊆person:(.-)𓊇", '@"%1"')) end
 
 -- What the games in a test did, which each test starts without
 local announced, replies, saved, rule_updates, told, logged, inputs
@@ -480,7 +480,10 @@ test("names with @", function()
     game:submit("dave", '@"alice"', reply)
     expect(has(told, "alice: @\"dave\": thanks @\"alice\"") and has(told, "alice: @\"dave\": @\"alice\""),
         "names with @ are table talk")
-    expect(last_said(game, "carol") == "𓊆alice𓊇", "table talk's names with @ are pinned to who they are")
+    expect(last_said(game, "carol") == "𓊆person:alice𓊇", "table talk's names with @ are pinned to who they are")
+    expect(game.sandbox:from_plain("𓊆alice𓊇") == game.sandbox:person("alice")
+        and game.sandbox:from_plain("hi 𓊆alice𓊇") == "hi 𓊆person:alice𓊇",
+        "people in requests from an older game's history, written as they used to be, are still people")
     game:submit("dave", 'mail dave@alice.com', reply)
     expect(last_said(game, "carol") == "mail dave@alice.com", "an @ inside a word isn't a name")
     -- People's profiles are part of the history, so their names can change
@@ -941,17 +944,19 @@ test("panels", function()
     local shown = panel_game()
     for _, name in ipairs({"alice", "bob", "carol"}) do join(shown, name) end
     local rows = part("carol", "Scoreboard", "table").rows
-    expect(#rows == 3 and rows[1][1] == "𓊆alice𓊇" and rows[1][2] == "10", "everyone who joins sees the scoreboard")
+    expect(#rows == 3 and rows[1][1] == "𓊆person:alice𓊇" and rows[1][2] == "10",
+        "everyone who joins sees the scoreboard")
     expect(names("alice") == "Scoreboard, Game Over, Current proposal, Players, How to play, Last proposals",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
     expect(string.find(part("alice", "How to play", "text") or "", "you wait 10 seconds before", 1, true),
         "the guide says how long players wait between proposals")
-    expect(part("alice", "Players", "text") == "*Playing:* 𓊆alice𓊇, 𓊆bob𓊇, 𓊆carol𓊇", "everyone sees who's playing")
+    expect(part("alice", "Players", "text") == "*Playing:* 𓊆person:alice𓊇, 𓊆person:bob𓊇, 𓊆person:carol𓊇",
+        "everyone sees who's playing")
     shown:set_profile("dave", {username="dave"})
     local players = panel("dave", "Players")
-    expect(players and players.parts[2] and players.parts[2].text == "*Watching:* 𓊆dave𓊇",
+    expect(players and players.parts[2] and players.parts[2].text == "*Watching:* 𓊆person:dave𓊇",
         "people who come to the game see the panels, and who's only watching")
     expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob),
         "a player who connects gets what they see")
@@ -963,13 +968,16 @@ test("panels", function()
     shown:submit("alice", "propose:\n    give @\"bob\" 5 points", reply)
     expect(part("bob", "Current proposal", "code") == 'give (person with ID "bob") 5 points',
         "everyone sees the current proposal")
+    local said = part("bob", "Current proposal", "text")
+    expect(string.match(said, "^𓊆person:alice𓊇 proposed #1 𓊆time:%d+𓊇:$"),
+        "the current proposal says who proposed it, and when")
     local buttons = part("bob", "Current proposal", "buttons")
     expect(buttons and buttons[1].run == "approve" and buttons[2].run == "reject",
         "players who haven't voted can vote with buttons")
     expect(part("alice", "Current proposal", "buttons") == nil, "players who have voted don't get buttons")
     shown:submit("bob", "approve", reply)
     expect(part("bob", "Current proposal", "code") == nil, "the proposal isn't shown once it's decided")
-    expect(part("carol", "Scoreboard", "table").rows[1][1] == "𓊆bob𓊇", "the scoreboard changes with the game")
+    expect(part("carol", "Scoreboard", "table").rows[1][1] == "𓊆person:bob𓊇", "the scoreboard changes with the game")
 
     -- Rules can replace, add and remove panels, and a panel that fails shows its problem
     enact(shown, "alice", [[

@@ -95,8 +95,8 @@ invariants that these come from.
   worked out, and panels are only worked out for people who are online.
 - **Time comes from the history.** `(now)` is the time of what the game is
   handling, in seconds since 1970, so replaying the history gives the same times.
-  In a panel's table, `($time as a time)` shows a time like "3 hours ago", and
-  `($seconds as a length of time)` shows one like "2 hours, 3 minutes".
+  `($time as a time)` is a time as text that the page shows like "3 hours ago",
+  anywhere text is shown, like `"Proposed $($when as a time)"`.
   `(how long $seconds is)` is a length of time as text.
 - **Rules can schedule actions,** like `schedule (close the vote $p) in (10 minutes)`
   or `schedule (tick) every (1 hour)`, and `cancel scheduled (tick)`. The

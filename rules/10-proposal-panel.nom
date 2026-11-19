@@ -15,8 +15,10 @@ show panel "Current proposal" to $viewer:
         }
 
     $counts = (vote counts)
+    $id = $prop.id
+    $when = (the last time ((?) submitted proposal (?) with ID $id))
     $parts = {
-        {.text = "$prop.author proposed #$prop.id:"}
+        {.text = "$prop.author proposed #$id $($when as a time):"}
         {.code = $prop.code}
         {
             .text = (

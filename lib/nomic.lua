@@ -39,7 +39,8 @@ local PRIVATE_CHAT = "psst"   -- and private table talk, like (psst $people $mes
 local MAX_PROFILE = 16        -- fields in a person's profile
 local ALARM_RETRY = 60000     -- milliseconds that timers still due after an alarm wait
 local MAX_FIELD = Sandbox.MAX_FIELD
-local short, describe, mention = Sandbox.short, Sandbox.describe, Sandbox.mention
+local short, describe = Sandbox.short, Sandbox.describe
+local mention = require("references").person
 local function ignore() end
 
 -- The time, as a whole number of milliseconds since 1970. Entries of the history record

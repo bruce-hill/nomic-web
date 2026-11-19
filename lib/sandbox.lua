@@ -14,8 +14,8 @@
 --                          object, so people can be compared and used as keys, and
 --                          $person.id, $person.username and the rest of their profile
 --                          (see Game:set_profile) can be read but not changed. As text,
---                          a person is their ID in a cartouche, like "𓊆guest:alice𓊇",
---                          which clients show as @"alice".
+--                          a person is a reference (see references.lua), like
+--                          "𓊆person:guest:alice𓊇", which clients show as @"alice".
 --   (everyone)             Everyone who has come to the game, sorted by ID.
 --   ($value is a person)   Whether some value is a person.
 --   (system message $text), (chat message $text from $person),
@@ -46,10 +46,9 @@
 --                          Cancel the timers that do an action.
 --   ($n seconds), ($n minutes), ($n hours), ($n days)
 --                          A length of time, in seconds.
---   ($time as a time), ($seconds as a length of time)
---                          A cell of a panel's table that shows a time (like (now)) or a
---                          length of time, which the page shows like "3 hours ago" or
---                          "2 hours, 3 minutes", and keeps up to date.
+--   ($time as a time)      A time (like (now)) as text, which is a reference (see
+--                          references.lua) that the page shows like "3 hours ago", and
+--                          keeps up to date.
 --   (how long $seconds is) A length of time as text, like "2 hours, 3 minutes".
 --   when $person says (...action...): ...
 --                          Define (...action...), which sends a request to the
@@ -114,6 +113,7 @@ local store = require("store")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
 local events = require("events")
+local references = require("references")
 
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
@@ -331,10 +331,6 @@ end
 local Sandbox = {}
 Sandbox.__index = Sandbox
 
--- A person as text: their ID in an Egyptian cartouche, like "𓊆guest:alice𓊇"
-local OPEN, CLOSE = "𓊆", "𓊇"
-local function mention(id) return OPEN .. id .. CLOSE end
-
 -- The people of a game, which its sandboxes share:
 --   ids: each person's ID, by the person
 --   objects: each person, by their ID
@@ -352,7 +348,7 @@ local function new_people()
             return profile and profile[key]
         end,
         __newindex=function() error("People can't be changed.", 2) end,
-        __tostring=function(person) return mention(people.ids[person]) end,
+        __tostring=function(person) return references.person(people.ids[person]) end,
         __lt=function(a, b) return people.ids[a] < people.ids[b] end,
         __metatable=false,
     }
@@ -361,8 +357,8 @@ end
 
 -- Whether some value can be a person's ID
 local function is_id(id)
-    return type(id) == "string" and id ~= "" and #id <= MAX_FIELD and not string.find(id, OPEN, 1, true)
-        and not string.find(id, CLOSE, 1, true)
+    return type(id) == "string" and id ~= "" and #id <= MAX_FIELD
+        and not string.find(id, references.OPEN, 1, true) and not string.find(id, references.CLOSE, 1, true)
 end
 
 -- The person with some ID, which is always the same object
@@ -397,7 +393,7 @@ end
 function Sandbox:plain(value, seen, count)
     if type(value) ~= "table" then return nomsu.plain_copy(value) end
     local id = self.people.ids[value]
-    if id then return mention(id) end
+    if id then return references.person(id) end
     if getmetatable(value) ~= nil then
         error("A sandbox value can only be a plain table (one with no metatable).", 0)
     end
@@ -415,10 +411,12 @@ function Sandbox:plain(value, seen, count)
 end
 
 -- A copy of some plain data that's coming into a sandbox, with each person's text as
--- the person
+-- the person. (Text in the history of an older game can have people as they used to be
+-- written, so it's upgraded first: see references.upgraded.)
 function Sandbox:from_plain(value)
     if type(value) == "string" then
-        local id = string.match(value, "^" .. OPEN .. "(.+)" .. CLOSE .. "$")
+        value = references.upgraded(value)
+        local id = references.person_id(value)
         if is_id(id) then return self:person(id) end
         return value
     end
@@ -532,6 +530,7 @@ function Sandbox.new(rules, time, event_log)
                 return list
             end,
             IS_PERSON=function(value) return self.people.ids[value] ~= nil end,
+            TIME_REFERENCE=references.time,
             NOW=function()
                 if not self.now then error("The time is only known while the game handles something.", 0) end
                 return seconds(self.now)
@@ -1261,7 +1260,7 @@ end
 
 -- For the game, and the trials of code in copies of it
 Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MAX_FIELD
-Sandbox.short, Sandbox.describe, Sandbox.mention = short, describe, mention
+Sandbox.short, Sandbox.describe = short, describe
 Sandbox.KERNEL = kernel
 
 return Sandbox
