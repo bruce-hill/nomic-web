@@ -1,5 +1,5 @@
 import {escapeHTML} from "./dom.js";
-import {knownNames, PERSON_TEXT, PERSON_CODE, personHTML} from "./people.js";
+import {knownNames, PERSON_TEXT, PERSON_CODE, personHTML, mentionHTML} from "./people.js";
 
 // Syntax highlighting for Nomsu 8 (see nomsu.8.peg). This is a lexer rather than a parser:
 // it only tells words, operators, values, text, and comments apart, and tracks nesting well
@@ -11,13 +11,14 @@ export const NOMSU_WORD = new RegExp(NOMSU_WORD_CHAR + "+", "y");
 const NOMSU_PLAIN_WORD = new RegExp("(?:'|" + NOMSU_WORD_CHAR + ")+", "y");
 const NOMSU_OP = /[~@^&*+=<>?/%!\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
 export const NOMSU_NUM = /-?(?:0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?)/y;
-// "@" and a person's whole username (see identify in server.lua), like "@alice"
-export const MENTION = /@([A-Za-z0-9_-]+)(?![A-Za-z0-9_-])/y;
+// "@" and a person's whole username (see access.identify and rc_profile.username) in quotes,
+// like @"alice" or @"Alice Aardvark", in code or table talk
+export const MENTION = /@"([A-Za-z0-9_ -]+)"/y;
 
-// If `mentions` is a list, the [start, end] of each @name in the code is added to it. If
-// `links` is a Map, the words that start at its keys and end at their {stop} link to {rule},
-// and to where in it {defined} (as a [start, stop] of byte offsets), if that's known, and
-// {action} is where the action they're in is (likewise).
+// If `mentions` is a list, the [start, end] of each person in the code, like @"alice", is
+// added to it. If `links` is a Map, the words that start at its keys and end at their
+// {stop} link to {rule}, and to where in it {defined} (as a [start, stop] of byte offsets),
+// if that's known, and {action} is where the action they're in is (likewise).
 export function highlightNomsu(src, mentions, links) {
   let html = "", i = 0;
   const stack = [{mode: "code"}];
@@ -101,7 +102,8 @@ export function highlightNomsu(src, mentions, links) {
       else if (c === "@" && (i === 0 || /[\s(){}[\];:,]/.test(src[i - 1]))
                && (MENTION.lastIndex = i, n = MENTION.exec(src)) && knownNames.has(n[1])) {
         if (mentions) mentions.push([i, i + n[0].length]);
-        take("mention", n[0].length);
+        html += `<span class="nt-mention">${mentionHTML(n[1])}</span>`;
+        i += n[0].length;
       }
       else if ((n = match(NOMSU_OP))) take("op", n);
       else if ((n = match(NOMSU_PLAIN_WORD))) take("word", n);

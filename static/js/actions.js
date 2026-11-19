@@ -10,7 +10,9 @@ import {showRule} from "./rules.js";
 // does. Tab completes the words of an action up to its next argument.
 let playerActions = [], ruleActions = [], inRule = false;
 export let actions = playerActions;
-const PATTERN_TOKEN = new RegExp(String.raw`\$\([^)]*\)|\$(?:\.\.\.|${NOMSU_WORD_CHAR}*)|[^\s$]+`, "g");
+// The tokens of an action's pattern: arguments, a person like @"Alice Aardvark" (which Tab
+// completes after "@"), and words
+const PATTERN_TOKEN = new RegExp(String.raw`\$\([^)]*\)|\$(?:\.\.\.|${NOMSU_WORD_CHAR}*)|@"[^"\n]*"|[^\s$]+`, "g");
 
 export function setActions(forPlayers, forRules) {
   const prepare = (list) => {

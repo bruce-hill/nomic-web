@@ -4,7 +4,7 @@ import {element, escapeHTML} from "./dom.js";
 export let myId = null, myName = null, amAdmin = false;
 // The profile, like {username, name, image, pronouns, batches, location, github}, of everyone who has come to the game, by their ID
 let profiles = {};
-// Everyone's usernames, which show as @name tags, and Tab completes after "@", and their IDs
+// Everyone's usernames, which show as @"name" tags, and Tab completes after "@", and their IDs
 export let knownNames = new Map();
 
 // A person in text is their ID in a cartouche, like "𓊆guest:alice𓊇", and in code, it's
@@ -19,8 +19,8 @@ export function setPeople(newProfiles) {
   profiles = newProfiles && !Array.isArray(newProfiles) ? newProfiles : {};
   knownNames = new Map(Object.keys(profiles).map((id) => [nameOf(id), id]));
   document.querySelectorAll(".person").forEach((el) => {
-    el.dataset.name = nameOf(el.dataset.id);
-    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", "@" + el.dataset.name);
+    el.dataset.name = el.querySelector(".who").dataset.name = nameOf(el.dataset.id);
+    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", `@"${el.dataset.name}"`);
   });
   document.querySelectorAll(".person-name").forEach((el) => el.textContent = fullNameOf(el.dataset.id));
 }
@@ -66,13 +66,18 @@ function profileTrigger(id) {
 }
 
 export const mentionsMe = (text) => !!myId && (text.includes(`𓊆${myId}𓊇`)
-  || new RegExp(`(?:^|[^A-Za-z0-9_-])@${myName}(?![A-Za-z0-9_-])`).test(text));
+  || new RegExp(`(?:^|[^A-Za-z0-9_-])@"${myName}"`).test(text));
 
-// A person, who shows as "@" and their name. `raw` is the text they're shown for, which
-// is kept in the page (but not shown), so offsets into the text and copying it still work.
+// A person's name, like @"alice", with its quotes marked so they can be shown fainter
+export const mentionHTML = (name) => `@<span class="nt-quote">"</span>${escapeHTML(name)}<span class="nt-quote">"</span>`;
+
+// A person, who shows as "@" and their name in quotes. `raw` is the text they're shown for,
+// which is kept in the page (but not shown), so offsets into the text and copying it still
+// work. (The name shows with CSS, on the .who in it, which is empty.)
+const whoHTML = (id) => `<span class="who" data-name="${escapeHTML(nameOf(id))}"></span>`;
 export function personHTML(id, raw) {
   return `<span class="nt-mention person${id === myId ? " me" : ""}" data-id="${escapeHTML(id)}"`
-    + ` data-name="${escapeHTML(nameOf(id))}"><span class="raw" aria-hidden="true">${escapeHTML(raw)}</span></span>`;
+    + ` data-name="${escapeHTML(nameOf(id))}">${whoHTML(id)}<span class="raw" aria-hidden="true">${escapeHTML(raw)}</span></span>`;
 }
 
 // Like personHTML, but it shows their profile when clicked
@@ -82,17 +87,18 @@ export function personNode(id, raw) {
   node.dataset.id = id;
   node.dataset.name = nameOf(id);
   // The name shows with CSS, which not everything reads
-  node.setAttribute("aria-label", "@" + node.dataset.name);
+  node.setAttribute("aria-label", `@"${node.dataset.name}"`);
   span.setAttribute("aria-hidden", "true");
+  node.innerHTML = whoHTML(id);
   node.append(span);
   return node;
 }
 
-// An @name in text, which shows their profile when clicked
-export function mentionNode(name, text) {
+// A name like @"alice" in text, which shows their profile when clicked
+export function mentionNode(name) {
   const node = profileTrigger(knownNames.get(name));
   node.className = name === myName ? "nt-mention me" : "nt-mention";
-  node.textContent = text;
+  node.innerHTML = mentionHTML(name);
   return node;
 }
 
@@ -149,7 +155,7 @@ export function showProfile(id, anchor, focus) {
   fillAvatar(picture, id);
   const name = element("div", "profile-name", fullNameOf(id));
   name.id = "profile-name";
-  const sub = element("div", "profile-sub", [`@${nameOf(id)}`, profile.pronouns].filter(Boolean).join(" · "));
+  const sub = element("div", "profile-sub", [`@"${nameOf(id)}"`, profile.pronouns].filter(Boolean).join(" · "));
   const facts = element("dl");
   const fact = (label, value) => {
     if (typeof value === "string" && value) facts.append(element("dt", null, label), element("dd", null, value));

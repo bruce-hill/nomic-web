@@ -10,6 +10,7 @@ import {emojiBeforeCursor} from "./emoji.js";
 // each argument, and partial is whether the last word is still being typed. Returns null
 // if the cursor is in text or a comment.
 const TYPED_WORD = /[^\s"`|(){}[\];:,$.#]+/y, TYPED_TEXT = /"[^"\n]*"|`[^`\n]*`/y;
+const TYPED_NAME = /@(?:"[^"\n]*"?)?/y;
 function actionBeforeCursor() {
   const start = code.selectionStart;
   const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
@@ -33,8 +34,8 @@ function actionBeforeCursor() {
     else if (")}]".includes(c)) { tokens = stack.pop() || []; tokens.push(null); i++; }
     else if (";:,".includes(c)) { tokens = []; i++; }
     else if (c === "$") { tokens.push(null); i += 1 + match(NOMSU_WORD, i + 1); }
-    // A name like @(alice) or @"alice" is an argument, whose parens or text are one
-    else if (c === "@" && (line[i + 1] === "(" || line[i + 1] === '"')) i++;
+    // A name like @"alice" is an argument, even before its closing quote is typed
+    else if (c === "@" && (n = match(TYPED_NAME, i))) { tokens.push(null); i += n; partial = true; }
     // An index, like the ".players" in "$game.players", is part of the argument before it
     else if (c === ".") i += 1 + (tokens[tokens.length - 1] === null ? match(NOMSU_WORD, i + 1) : 0);
     else if (/[0-9]/.test(c) && (n = match(NOMSU_NUM, i))) { tokens.push(null); i += n; }
@@ -111,7 +112,7 @@ export function complete(step = 1) {
     return true;
   }
   cycle = null;
-  // An @name or :emoji: being typed is replaced with the one that fits, or that Tab is at
+  // A name after "@" or an :emoji: being typed is replaced with the one that fits, or that Tab is at
   const word = wordBeforeCursor();
   if (word) {
     const {start, fits} = word;
@@ -150,19 +151,20 @@ export function complete(step = 1) {
   return true;
 }
 
-// The @name being typed before the cursor, outside of text and comments, as {start, fits}:
-// start is where the name starts, after the "@", and fits are the people whose usernames
-// start with what's typed (ignoring case), like the actions that fit, where text is the
-// whole name. Returns null if no name is being typed, or none fits.
+// The name being typed before the cursor after "@" or '@"', outside of text and comments,
+// as {start, fits}: start is where it starts, after the "@", and fits are the people whose
+// usernames start with what's typed (ignoring case, and spaces, so "alicea" fits
+// "Alice Aardvark"), like the actions that fit, where text is the rest of how they're
+// written, like '"Alice Aardvark"'. Returns null if no name is being typed, or none fits.
 function mentionBeforeCursor() {
   const start = code.selectionStart;
   if (start !== code.selectionEnd || !actionBeforeCursor()) return null;
   const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
-  const m = line.match(/(?:^|[\s(){}[\];:,])@([A-Za-z0-9_-]*)$/);
+  const m = line.match(/(?:^|[\s(){}[\];:,])@("[A-Za-z0-9_ -]*|[A-Za-z0-9_-]*)$/);
   if (!m) return null;
-  const typed = m[1].toLowerCase();
-  const fits = [...knownNames.keys()].filter((name) => name.toLowerCase().startsWith(typed))
-    .map((name) => ({action: {pattern: "@" + name, game: true}, text: name}));
+  const squashed = (name) => name.replace(/[" ]/g, "").toLowerCase(), typed = squashed(m[1]);
+  const fits = [...knownNames.keys()].filter((name) => squashed(name).startsWith(typed))
+    .map((name) => ({action: {pattern: `@"${name}"`, game: true}, text: `"${name}"`}));
   return fits.length ? {start: start - m[1].length, fits} : null;
 }
 

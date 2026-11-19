@@ -1,4 +1,4 @@
-# Return a player by their username. Note: `@(name)` or `@"name"` is shorthand for `(player named "name")`
+# Return a player by their username. Note: `@"name"` is shorthand for `(player named "name")`
 when $person says (player named $name): return (player named $name)
 
 (player named $name) means:

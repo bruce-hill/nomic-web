@@ -6,7 +6,7 @@
 --
 -- The game has a persistent sandbox, which runs everything that happens in the game,
 -- once. Code that a person submits runs in a sandbox of their own, which has none of the
--- game in it: only Nomsu, (print $text), @$name, (person with ID $id), and the actions that
+-- game in it: only Nomsu, (print $text), @"name", (person with ID $id), and the actions that
 -- (when $person says ...) rules define, which send requests. The game handles each
 -- request with (handle $event) when it's sent, and the action returns what that returns
 -- (as plain data), like a score. That is the only way to affect the game, or to learn
@@ -592,28 +592,29 @@ function Game:set_profile(person, profile)
 end
 
 -- Who some private table talk is for, as a list of their names, and what it says, if it
--- starts with who it's for and a colon: @names, separated by commas or spaces, like
--- "@alice: hi" or "@alice, @bob: hi", which "psst" can go before, or "psst {@alice, @bob}: hi".
+-- starts with who it's for and a colon: names like @"alice", separated by commas or spaces,
+-- like '@"alice": hi' or '@"alice", @"bob": hi', which "psst" can go before, or
+-- 'psst {@"alice", @"bob"}: hi'.
 -- Nil if it doesn't. This isn't parsed as Nomsu, which would read what's after the colon
 -- as code, and change it, like "ok? (sure" to "ok? (sure)".
 local function private_talk(text)
     local who, said = string.match(text, "^psst%s*{([^}]*)}%s*:%s*(.*)$")
     if not who then
         local unprefixed = string.gsub(text, "^psst%s+", "", 1)
-        who, said = string.match(unprefixed, "^(@[^:\n]*):%s*(.*)$")
+        who, said = string.match(unprefixed, '^(@"[^:\n]*):%s*(.*)$')
     end
     if not who then return nil end
     local names = {}
-    local rest = string.gsub(who, "@([%w_%-]+)", function(n) names[#names + 1] = n return "" end)
+    local rest = string.gsub(who, '@"([%w_%- ]+)"', function(n) names[#names + 1] = n return "" end)
     if #names == 0 or not string.match(rest, "^[%s,]*$") then return nil end
     return names, said
 end
 
--- Some table talk with each @name of a person as that person's text, so that it means
--- them even if they change their name. An @name that's part of a longer word, like in an
--- email address, isn't anyone.
+-- Some table talk with each person named like @"alice" as that person's text, so that it
+-- means them even if they change their name. One that's part of a longer word, like
+-- 'dave@"alice"', isn't anyone.
 function Game:pinned_talk(text)
-    return (string.gsub(text, "()@([%w_%-]+)", function(at, name)
+    return (string.gsub(text, '()@"([%w_%- ]+)"', function(at, name)
         if string.find(string.sub(text, at - 1, at - 1), "^[%w_%-]$") then return nil end
         local id = self.sandbox:id_named(name)
         return id and mention(id)
@@ -644,7 +645,8 @@ function Game:submit(person, code, reply)
         for i, name in ipairs(names) do
             local id = self.sandbox:id_named(name)
             if not id then
-                reply("@" .. name .. " isn't anyone here (or is more than one person), so that wasn't sent.", "error")
+                reply('@"' .. name .. "\" isn't anyone here (or is more than one person), so that wasn't sent.",
+                    "error")
                 return false
             end
             people[i] = mention(id)

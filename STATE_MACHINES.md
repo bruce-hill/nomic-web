@@ -244,6 +244,6 @@ Problems that were fixed are in the git history.
   connection while its code runs (for up to a second, by `LIVE_LIMITS`) and while the
   rules run again to check that it works the same after a restart, and a revert
   replays the history from the newest checkpoint before it before anyone else is served.
-- **Usernames aren't unique.** People who log in with the Recurse Center get their full name
-  without spaces, so two people can have the same one. Then `(player named ...)` gives the
-  first of them, and an @name in table talk isn't anyone.
+- **Usernames aren't unique.** People who log in with the Recurse Center get their full
+  name, so two people can have the same one. Then `(player named ...)` gives the first of
+  them, and a name like @"alice" in table talk isn't anyone.

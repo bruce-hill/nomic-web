@@ -167,7 +167,7 @@ end
 local game = nil
 
 -- Who's online, and the profiles of everyone who has come to the game (which clients
--- complete @names from), by ID
+-- complete names after "@" from), by ID
 local function broadcast_users()
     broadcast({type="users", users=user_order, profiles=game:profiles()})
 end

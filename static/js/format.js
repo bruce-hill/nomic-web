@@ -4,7 +4,7 @@ import {highlightNomsu, MENTION} from "./nomsu.js";
 
 // Light formatting for messages, which include table talk: `code`, fenced code blocks
 // (highlighted if they start with ```nomsu), *bold*, /italic/, _underline_,
-// [links](https://example.com), bare links, @names, and people (see people.js). The
+// [links](https://example.com), bare links, names like @"alice", and people (see people.js). The
 // markers of *bold* and the others only count at the edges of words, so 2*3*4, and/or,
 // and snake_case are left as they are, and they don't go past the end of a line.
 const FENCE = /^\s*```([\w-]*)\s*$/, FENCE_END = /^\s*```\s*$/;
@@ -46,7 +46,7 @@ function linkElement(url, label) {
   return a;
 }
 
-// The code, link, @name or person at i in some text, as {length, node}, or null if there isn't one.
+// The code, link, name like @"alice", or person at i in some text, as {length, node}, or null if there isn't one.
 // Formatting inside these isn't looked for, and *bold* (and the others) can't end in them.
 function formattedAt(text, i) {
   const match = (re) => { re.lastIndex = i; return re.exec(text); };
@@ -68,7 +68,7 @@ function formattedAt(text, i) {
   }
   if (text[i] === "@" && (i === 0 || /[^A-Za-z0-9_-]/.test(text[i - 1])) && (m = match(MENTION))
       && knownNames.has(m[1])) {
-    return {length: m[0].length, node: mentionNode(m[1], m[0])};
+    return {length: m[0].length, node: mentionNode(m[1])};
   }
   return null;
 }

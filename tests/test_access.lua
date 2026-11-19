@@ -39,6 +39,10 @@ local key, now = "test key", os.time()
 local cookie = "session=" .. session.sign(key, "rc:1", {username="Alice"}, now + 60)
 local id, profile = access.identify("theme=dark; " .. cookie, "", key, false)
 expect(id == "rc:1" and profile.username == "Alice", "a session cookie says who someone is")
+id, profile = access.identify("session=" .. session.sign(key, "rc:1", {username="AliceA", name="Alice  A"}, now + 60),
+    "", key, false)
+expect(id == "rc:1" and profile.username == "Alice A",
+    "a username is made from the full name in an older cookie the way it is now")
 expect(access.identify(cookie, "name=mallory", key, true) == "rc:1", "a session cookie comes before a guest's name")
 local _, problem = access.identify("session=" .. session.sign("other key", "rc:1", {}, now + 60), "", key, false)
 expect(problem == "", "a forged cookie isn't anyone")
@@ -60,13 +64,13 @@ id, profile = rc_profile.from({id=1234.0, name="Alice Aardvark", image_path="htt
     pronouns="she/her", github="alice", current_location={name="NYC"},
     stints={{batch={name="Fall 2, 2024"}}, {batch={name="Summer 1, 2025"}}, {}}})
 expect(id == "rc:1234", "an ID is the Recurse Center's number (got " .. tostring(id) .. ")")
-expect(profile.username == "AliceAardvark" and profile.name == "Alice Aardvark" and profile.pronouns == "she/her"
+expect(profile.username == "Alice Aardvark" and profile.name == "Alice Aardvark" and profile.pronouns == "she/her"
     and profile.github == "alice" and profile.location == "NYC" and profile.image == "https://example.com/a.png",
     "a profile has what the Recurse Center says")
 expect(profile.batches == "Fall 2, 2024; Summer 1, 2025", "a profile lists the batches someone was in")
 _, profile = rc_profile.from({id=1, first_name="Bo", last_name="O'Neil", image_path="http://example.com/a.png",
     pronouns="", stints="none"})
-expect(profile.username == "BoONeil" and profile.image == nil and profile.pronouns == nil and profile.batches == nil,
+expect(profile.username == "Bo ONeil" and profile.image == nil and profile.pronouns == nil and profile.batches == nil,
     "without a name, the username is from the first and last names, and unsafe or empty fields are left out")
 expect(rc_profile.username({id=7, name="李 小龍"}) == "rc7", "a username can fall back to the ID")
 expect(#rc_profile.username({id=1, name=string.rep("a", 100)}) == 40, "usernames are at most 40 characters")

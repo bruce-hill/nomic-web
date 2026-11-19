@@ -157,7 +157,7 @@ export function initInput() {
         e.preventDefault();
         deleteText(start - (before.length % 4 || 4), start);
       } else if (mention) {
-        // An @name is deleted all at once
+        // A person, like @"alice", is deleted all at once
         e.preventDefault();
         deleteText(...mention);
       }
@@ -169,7 +169,7 @@ export function initInput() {
       }
     } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !e.altKey && !e.shiftKey
                && code.selectionStart === code.selectionEnd) {
-      // The cursor steps over an @name in one go
+      // The cursor steps over a person, like @"alice", in one go
       const left = e.key === "ArrowLeft", pos = code.selectionStart;
       const mention = mentionSpans.find(([start, end]) => (left ? end : start) === pos);
       if (mention) {

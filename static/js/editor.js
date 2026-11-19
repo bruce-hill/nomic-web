@@ -6,7 +6,7 @@ import {showPrivateHint} from "./private.js";
 export const code = $("code");
 const log = $("log");
 
-// Where each @name in the editor is, as [start, end], so that it's edited as one piece
+// Where each person, like @"alice", in the editor is, as [start, end], so that it's edited as one piece
 export let mentionSpans = [];
 
 // A trailing newline needs something after it to take up space like it does in the textarea

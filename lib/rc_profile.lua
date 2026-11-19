@@ -2,12 +2,13 @@
 -- from the profile that its API gives (/api/v1/profiles/me).
 local rc_profile = {}
 
--- The game's username for someone, which is their full name, like "AliceAardvark",
--- without what can't be in an @name, like spaces
+-- The game's username for someone, which is their full name, like "Alice Aardvark",
+-- without what can't be in a name like @"alice", like quotes, and with one space between words
 function rc_profile.username(me)
     local full = type(me.name) == "string" and me.name
         or table.concat({tostring(me.first_name or ""), tostring(me.last_name or "")}, " ")
-    local name = string.gsub(full, "[^%w_-]", "")
+    local name = string.gsub(string.gsub(full, "[^%w_%- ]", ""), " +", " ")
+    name = string.match(name, "^ *(.-) *$")
     if name == "" then name = "rc" .. tostring(me.id) end
     return string.sub(name, 1, 40)
 end

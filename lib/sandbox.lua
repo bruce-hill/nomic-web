@@ -15,7 +15,7 @@
 --                          $person.id, $person.username and the rest of their profile
 --                          (see Game:set_profile) can be read but not changed. As text,
 --                          a person is their ID in a cartouche, like "𓊆guest:alice𓊇",
---                          which clients show as @alice.
+--                          which clients show as @"alice".
 --   (everyone)             Everyone who has come to the game, sorted by ID.
 --   ($value is a person)   Whether some value is a person.
 --   (system message $text), (chat message $text from $person),
@@ -357,20 +357,18 @@ function Sandbox:from_plain(value)
     return copy
 end
 
--- Some code with each @name of a person replaced by (person with ID "..."), so that it
--- means the same person even if they change their name
+-- Some code with each person named like @"alice" replaced by (person with ID "..."), so
+-- that it means the same person even if they change their name
 function Sandbox:pinned(tree)
     return tree:with(function(t)
         if t.type ~= "Action" or t:get_stub() ~= "@" then return end
-        -- The name is text, like @"Alice Lastname", or words, like @(Alice Lastname) or
-        -- (@: Alice Lastname)
+        -- (A name with code in it, like @"$x", is only known when it runs)
         local name = t[2]
-        if type(name) == "table" and name.type == "Block" and #name == 1 then name = name[1] end
-        if type(name) ~= "table" or (name.type ~= "Action" and name.type ~= "Text") then return end
-        for _, word in ipairs(name) do
-            if type(word) ~= "string" then return end
+        if type(name) ~= "table" or name.type ~= "Text" then return end
+        for _, part in ipairs(name) do
+            if type(part) ~= "string" then return end
         end
-        local id = self:id_named(table.concat(name, " "))
+        local id = self:id_named(table.concat(name))
         if not id then return end
         return SyntaxTree{type="Action", source=t.source, "person", "with", "ID",
             SyntaxTree{type="Text", source=t.source, id}}
@@ -726,8 +724,8 @@ end
 -- indented line (like a block's), starts with "do:", or uses a variable (like $x, but not $5) or any of
 -- the game's actions (like (approve) or (print $text)), even if some of it doesn't parse,
 -- so that mistakes in code are only shown to the player who made them. (Blocks don't make
--- it code, since smileys like ":P" are blocks, and neither do names like @alice, which
--- are in table talk like "thanks @alice".) Table talk can show code in a fenced block,
+-- it code, since smileys like ":P" are blocks, and neither do names like @"alice", which
+-- are in table talk like 'thanks @"alice"'.) Table talk can show code in a fenced block,
 -- which starts with a line of ``` (or ```nomsu), so a line like that means it isn't code.
 function Sandbox:is_code(text)
     text = string.match(text, "^%s*(.-)%s*$")
