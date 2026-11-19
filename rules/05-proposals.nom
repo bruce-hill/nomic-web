@@ -20,7 +20,7 @@ when $person says (propose: $code):
 
 after ($author submitted proposal $proposal with ID $id) do "commentary":
     announce (
-        |$author proposed #$id:
+        |📢 $author proposed #$id:
         |```nomsu
         |$proposal.code
         |```
@@ -58,10 +58,10 @@ after ($author's proposal $id was approved) do "enact":
 
 after ($author's proposal $id was enacted) do "commentary":
     announce (
-        |Congratulations $author! Your proposal has been accepted!
+        |🎉 Congratulations $author! Your proposal has been accepted!
     )
 
 after ($author's proposal $id was rejected) do "commentary":
-    announce "Sorry $author, your proposal was rejected."
+    announce "🪊 Sorry $author, your proposal was rejected."
 
 after ($author's proposal $id was rejected) do "remove proposal": $game.proposal = (nil)

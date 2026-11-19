@@ -29,7 +29,7 @@ show panel "Game Over" to $viewer:
 
 (game over message) means (
     |
-    |🎉 *GAME OVER!* 🎉
+    |🪦 *GAME OVER!* 🪦
     |
     |The winner is: $game.winner 🏆
 )

@@ -8,7 +8,7 @@ $game.players = {}
 # Some things only players can do
 (check that $person is a player) means:
     unless ($person is a player):
-        fail "Only players can do that. To join the game, say: join the game"
+        fail "⚠️ Only players can do that. To join the game, say: join the game"
 
 # Rules can say what to do after someone joins:
 ($person joined the game) is an event
@@ -20,4 +20,4 @@ when $person says (join the game):
         $person joined the game
 
 after ($person joined the game) do "commentary":
-    announce "$person has joined the game!"
+    announce "👋 $person has joined the game!"
