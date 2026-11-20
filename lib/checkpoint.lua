@@ -114,7 +114,7 @@ function checkpoint.restore(rules_text, state_text, event_log)
 end
 
 -- Where the code of everything that a sandbox defines came from, by what it is, like
--- "action wave" or "panel 1 Scoreboard", so that two sandboxes that define the same things
+-- "action wave", "panel 1 Scoreboard" or "menu message 1 React", so that two sandboxes that define the same things
 -- with the same code agree. Nomsu names each function's source like
 -- "@<anonymous file #12>[280:349]": the place in the code that it ran (a rule), with a
 -- number that counts in each process, which is left out. (Compiled code can't be compared
@@ -131,6 +131,12 @@ local function definitions(sandbox)
         add("action " .. Text.from_lua_id(name), value)
     end
     for i, panel in ipairs(sandbox.panels) do add("panel " .. i .. " " .. panel.name, panel.fn) end
+    for stub, clickable in next, sandbox.clickables or {} do
+        defined["clickable " .. stub] = clickable.pattern
+        for i, section in ipairs(clickable.sections) do
+            add("menu " .. stub .. " " .. i .. " " .. section.name, section.fn)
+        end
+    end
     for stub, listeners in next, sandbox.events do
         defined["event " .. stub] = "declared"
         for i, listener in ipairs(listeners) do

@@ -3,7 +3,6 @@ import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
 import {showTab, showSidebar, tab} from "./sidebar.js";
 import {proposeEdit} from "./input.js";
-import {withNames} from "./people.js";
 
 // The rules, where `links` has a list of [start, stop, rule, action_start, action_stop,
 // defined_start, defined_stop] for each, which are the actions' words that link to where
@@ -22,7 +21,7 @@ export function showRules(rules, links, replaced, editable) {
         linked.set(at.get(start), {stop: at.get(stop), rule: number, action: [actionStart, actionStop],
                                    defined: defined.length === 2 && defined});
     }
-    pre.innerHTML = highlightNomsu(rule, null, linked);
+    pre.innerHTML = highlightNomsu(rule, {links: linked});
     for (const [start, stop] of replaced[i] || []) collapse(pre, rule, at.get(start), at.get(stop));
     for (const [start, stop] of editable[i] || []) addEdit(pre, rule, at.get(start), at.get(stop));
     return item;
@@ -70,7 +69,7 @@ function addEdit(pre, text, from, to) {
   edit.addEventListener("click", (e) => {
     // It can be in an action's word, which shouldn't go to its definition too
     e.stopPropagation();
-    proposeEdit(withNames(text.slice(from, to)));
+    proposeEdit(text.slice(from, to));
   });
   at.insertNode(edit);
 }

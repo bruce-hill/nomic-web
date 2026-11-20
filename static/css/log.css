@@ -63,19 +63,50 @@ a.avatar:hover { text-decoration: none; }
 .row.cell.running .status { display: inline; }
 .cell-in pre { margin: 2px 0 4px 8px; padding: 6px 10px; font-size: 13px; background: var(--panel);
                border: 1px solid var(--border); border-radius: 4px; }
-/* Buttons at the end of a row, which show when it's hovered: Edit on a cell, and for admins,
-   Revert on each message, which puts the game back as it was before it */
-button.cell-edit, button.revert { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
+/* Buttons at the end of a row, which show when it's hovered: Edit on a cell, ⋯ on each
+   message, which opens its menu, and for admins, Revert on each message, which puts the
+   game back as it was before it */
+button.cell-edit, button.revert, button.message-menu { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
                                   background: var(--bg); color: var(--muted); border: 1px solid var(--border); opacity: 0; }
-.row.cell:hover button.cell-edit, .row:hover button.revert, button.cell-edit:focus-visible, button.revert:focus-visible {
-  opacity: 1; }
+.row.cell:hover button.cell-edit, .row:hover button.revert, .row:hover button.message-menu,
+button.cell-edit:focus-visible, button.revert:focus-visible, button.message-menu:focus-visible { opacity: 1; }
+button.message-menu:hover { color: var(--text); }
 button.cell-edit:hover { color: var(--text); }
 /* Without hover, a transparent button could be tapped without being seen, so they're hidden */
 @media (hover: none) {
   button.cell-edit, button.revert { visibility: hidden; }
   .row.cell:hover button.cell-edit, .row:hover button.revert { visibility: visible; }
+  /* Except a message's menu, which can't be opened any other way, so it's faint */
+  button.message-menu { opacity: .5; }
 }
 button.revert:hover { color: var(--error); border-color: var(--error); }
+/* A quote of a message (see quoteNode in js/format.js), which goes to it when clicked. One
+   that a message starts with is what it replies to, and goes above it. */
+button.quote { display: inline-flex; gap: 6px; max-width: 100%; padding: 0 6px; font: inherit; font-size: 12.5px;
+               text-align: left; vertical-align: bottom; color: var(--muted); background: rgba(255,255,255,.04);
+               border-left: 3px solid hsl(var(--hue, 40) 55% 60%); border-radius: 3px; }
+button.quote:hover { color: var(--text); }
+.body > button.quote { display: flex; margin: 2px 0; }
+.quote-who { flex: none; font-weight: 600; color: hsl(var(--hue, 40) 70% 76%); }
+.quote-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* What's copied is the quote's reference, which is copied as what it shows (see withQuotes) */
+.quote-who, .quote-text { user-select: none; }
+.quote > .raw, time.relative > .raw { font-size: 0; }
+time.relative > .when { user-select: none; }
+/* Something else that's clickable, like (proposal 15), which opens its menu (see
+   referenceNode in js/format.js) */
+button.ref-pill { display: inline; padding: 0 4px; font: inherit; font-family: var(--mono); font-size: .9em;
+                  color: var(--accent); background: rgb(from var(--accent) r g b / .16); border-radius: 4px;
+                  box-shadow: 0 0 0 1px rgb(from var(--accent) r g b / .35); }
+button.ref-pill:hover { background: rgb(from var(--accent) r g b / .28); }
+.row.flash { animation: flash 1.5s ease-out; }
+@keyframes flash { from { background: rgb(from var(--accent) r g b / .25); } }
+.hidden-message { color: var(--muted); font-style: italic; }
+/* Reactions to a message (see reactionsElement in js/log.js), and yours stand out */
+.reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 1px; }
+button.reaction { padding: 0 7px; font-size: 12px; line-height: 20px; color: var(--text); background: var(--panel);
+                  border: 1px solid var(--border); border-radius: 10px; }
+button.reaction.mine { background: rgb(from var(--accent) r g b / .18); border-color: rgb(from var(--accent) r g b / .6); }
 .cell-out .out { padding-left: 13px; }
 .out { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 6px 11px 0; }
 .out.error { color: var(--error); background: rgb(from var(--error) r g b / .08); border-left: 2px solid var(--error);

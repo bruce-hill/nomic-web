@@ -22,14 +22,15 @@ These are what the machines below exist to keep true.
 | I4 | A client shows each announcement once. | C2 |
 | I5 | Everyone whose code runs has come to the game first: the history has a profile entry for them before their first request, so the rules know their profile, and they're one of the `viewers`. | `play` (server.lua) calls `Game:set_profile` before reading any messages |
 | I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `Sandbox.for_player` |
-| I7 | Panels can't change the game: they're worked out in a transaction that's always rolled back, so only what they return lasts. They aren't part of handling an entry, and replaying the history doesn't work them out. The server works them out for the people who are connected, when the game has changed, at most every half second. | `Sandbox:view`, `Game:show_panels`, `show_panels_when_due` (server.lua) |
+| I7 | Panels and menus can't change the game: they're worked out in a transaction that's always rolled back, so only what they return lasts. They aren't part of handling an entry, and replaying the history doesn't work them out. The server works panels out for the people who are connected, when the game has changed, at most every half second, and a menu when someone opens it. | `Sandbox:view`, `Sandbox:menu`, `Game:show_panels`, `show_panels_when_due` (server.lua) |
 | I8 | The rules show everything in force: code is one of the rules if and only if enacting it worked. Code that fails while it's enacted has done nothing (it's undone, in a transaction), and what led to the enactment still happened. Enacting code also fails if running all the rules again, from the start, wouldn't define the same things (so a restart from a checkpoint gives the same game), which trials check too. | `Sandbox:enact`, `checkpoint.restart_problem`, lib/trial.lua |
 | I9 | What the rules do doesn't depend on where a table's keys are in memory: a loop over a table visits positive whole numbers in order and then the other keys in the order they were added, which is the same every time the history is replayed. | The fork of Lua (vendor/lua/CHANGES-FROM-LUA.md) |
 | I10 | The rules can't tell the time except from the history: `(now)` is the time of the entry that's being handled (in seconds since 1970, from the entry's whole milliseconds), so a replay gives them the same times. An entry is never earlier than the one before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
-| I11 | Everything that's defined (actions, what players can say, what's done after events, and panels) comes from a rule, as it's enacted, or from a starting rule. So running the rules again defines it all again. Code that a request or a panel runs can't define anything: an action it defines is local to it, and the kernel's functions for the rest fail. A definition also can't capture a local variable that holds data (like a loop's variable), which would have another value after a restart. | `Sandbox:may_define`, `Sandbox:check_new_actions`, and Nomsu, which only defines actions in its globals at the top level of the code it runs |
+| I11 | Everything that's defined (actions, what players can say, what's done after events, panels, and menus) comes from a rule, as it's enacted, or from a starting rule. So running the rules again defines it all again. Code that a request or a panel runs can't define anything: an action it defines is local to it, and the kernel's functions for the rest fail. A definition also can't capture a local variable that holds data (like a loop's variable), which would have another value after a restart. | `Sandbox:may_define`, `Sandbox:check_new_actions`, and Nomsu, which only defines actions in its globals at the top level of the code it runs |
 | I12 | After each request, the game's data ($game, and the other variables that rules made at their top level) can be saved: it holds only strings, numbers, booleans, plain tables (which can be shared and have cycles) and people. A request that leaves anything else, like a function or a table with a default value (which has a function in its metatable), is undone. Panels can't break this, since they can't change the game (I7). | `Sandbox:check_state`, `store.check_state` |
 | I13 | The record of each time an event happened is a row of the database's `events` table, and nowhere else: its arguments as they were then, one to a column, with its sequence number and its time. Later changes to the arguments don't change it, and rules only get copies of it, so they can't change the past. The row is added as the event happens, in a savepoint that joins the sandbox's transaction (`EventLog:transaction`), so if what made it fails, it's rolled back with it, and an entry is saved with its events (H1). Rules only see the events up to the sandbox's `event_count`, and none while its rules run as it's made, so a checkpoint's rules run the same way when it's restored. Replaying entries (after a checkpoint, or a revert) forgets the events after the checkpoint first, and records them again. | `FIRE` (lib/sandbox.lua), lib/events.lua, `Game:commit`, `Game:rebuild` |
 | I14 | Timers go off in the history: an alarm entry, at the time it's added, does every timer that's due by then, in order of when each was due, with (now) as each one's own due time. A request first lets the timers that are due go off, so the history is in order of time. A timer is part of the game's data (it's checked, and kept in checkpoints), and goes off again at most once a minute. | `Sandbox:run_timers`, `Game:run_due`, `run_timers_when_due` (server.lua) |
+| I15 | The rules read the same messages every time the history is replayed (they read a message by its number, or by its reference's text, like "(Message 42)", which is all that a request can have of one): an entry keeps the number of the chat's last message when it was handled (`last_message`), and the rules can only read messages up to it, which never change. Reading one counts as the same number of instructions whether or not it was read before (`MESSAGE_COST`). They can't read what was done to messages (reactions, and whether one is hidden), which only the page shows (G4). | `Sandbox:message`, `Sandbox:handle`, `Game:answer`, `Game:run_due` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
@@ -122,6 +123,14 @@ is the last `MAX_RECENT` messages that a person was sent, oldest first, which th
 sent when they connect. A database from before the chat had these tables gets them from
 what its entries kept as `said`, once, when it's opened.
 
+The `marks` table has what was done to messages after they were posted: reactions that
+were added or undone, and messages that were hidden or shown again, each with the seq of
+the entry that did it. They're written in the transaction that saves their entry, like
+messages, and a mark from an entry on a timeline that was undone is undone too.
+`Chat:marks_of` adds up messages' marks, and `Game:recent` and `Game:marks` put that with
+the messages for the page, which leaves out a hidden message's text. People are sent `marked` with
+what a message shows now when an entry or a revert changes it (`Game.marked`).
+
 ## G5: What each player sees (`Game:panels`, `Game.shown`)
 
 A player's view is a list of `{name, parts}` (empty parts: the panel is hidden) or
@@ -163,6 +172,7 @@ but never part of one.
 | accepted | no valid session cookie (or, with `--guests`, an invalid name), or it's a guest's ID that someone online has | sends `rejected`, closes with 1008: **closed** |
 | accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the number of the chat's last message as `last_message`), `rules`, `actions` and `panels`, then `users` to everyone, then the last messages that were to them (`Game:recent`) |
 | playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player, and `uncompiled` if their code couldn't be compiled. Then queues `done` for them: playing |
+| playing | `{menu, request}` | `Game:menu` (protected) for what was clicked, by its reference, and queues `menu` with the same `request` and the sections, or the problem: playing |
 | playing | `{revert, reason}` from an admin | `Game:revert` (protected), or an `error` reply: playing |
 | playing | `{ping=true}`, or anything else | ignored: playing |
 | playing | nothing for `idle_timeout` seconds (the page sends `{ping=true}` every 25 seconds) | logs that they went quiet: **leaving** |
@@ -269,5 +279,6 @@ Problems that were fixed are in the git history.
   rules run again to check that it works the same after a restart, and a revert
   replays the history from the newest checkpoint before it before anyone else is served.
 - **Usernames aren't unique.** People who log in with the Recurse Center get their full
-  name, so two people can have the same one. Then `(player named ...)` gives the first of
-  them, and a name like @"alice" in table talk isn't anyone.
+  name, so two people can have the same one. Code refers to people by their IDs, like
+  `(Person "rc:1234")`, so that only matters to the page's autocomplete after "@", which
+  shows them all.

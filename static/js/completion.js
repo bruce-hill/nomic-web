@@ -1,7 +1,7 @@
 import {$, element} from "./dom.js";
-import {knownNames} from "./people.js";
+import {everyone, nameOf, fullNameOf} from "./people.js";
 import {NOMSU_WORD, NOMSU_NUM} from "./nomsu.js";
-import {code, typeText, deleteText} from "./editor.js";
+import {code, typeText, deleteText, addRanges, personRange, refRanges} from "./editor.js";
 import {actions, useActionsHere, patternElement} from "./actions.js";
 import {emojiBeforeCursor} from "./emoji.js";
 
@@ -10,7 +10,7 @@ import {emojiBeforeCursor} from "./emoji.js";
 // each argument, and partial is whether the last word is still being typed. Returns null
 // if the cursor is in text or a comment.
 const TYPED_WORD = /[^\s"`|(){}[\];:,$.#]+/y, TYPED_TEXT = /"[^"\n]*"|`[^`\n]*`/y;
-const TYPED_NAME = /@(?:"[^"\n]*"?)?/y;
+const TYPED_NAME = /@[A-Za-z0-9_-]*/y;
 function actionBeforeCursor() {
   const start = code.selectionStart;
   const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
@@ -34,7 +34,7 @@ function actionBeforeCursor() {
     else if (")}]".includes(c)) { tokens = stack.pop() || []; tokens.push(null); i++; }
     else if (";:,".includes(c)) { tokens = []; i++; }
     else if (c === "$") { tokens.push(null); i += 1 + match(NOMSU_WORD, i + 1); }
-    // A name like @"alice" is an argument, even before its closing quote is typed
+    // Someone being typed after "@", like @alice, is an argument (see completeMention)
     else if (c === "@" && (n = match(TYPED_NAME, i))) { tokens.push(null); i += n; partial = true; }
     // An index, like the ".players" in "$game.players", is part of the argument before it
     else if (c === ".") i += 1 + (tokens[tokens.length - 1] === null ? match(NOMSU_WORD, i + 1) : 0);
@@ -92,8 +92,11 @@ function fitsBeforeCursor() {
 // end is lead (a space, if one's needed) and what the chosen action adds, and value is
 // what the editor had then, to tell if anything else changed it.
 let cycle = null;
-export const isCycling = () => cycle !== null;
-export function endCycle() { cycle = null; }
+// After Tab puts someone in place of what was typed after "@", the people who fit, which
+// Tab again goes through (see completeMention): {start, end, fits, chosen}
+let mentionCycle = null;
+export const isCycling = () => cycle !== null || mentionCycle !== null;
+export function endCycle() { cycle = mentionCycle = null; }
 
 // Complete the action being typed, as far as all the actions that fit it agree, and show
 // them if that leaves more than one. Pressing Tab again goes through them, or back with
@@ -112,8 +115,9 @@ export function complete(step = 1) {
     return true;
   }
   cycle = null;
-  // A name after "@" or an :emoji: being typed is replaced with the one that fits, or that Tab is at
-  const word = wordBeforeCursor();
+  if (completeMention(false, step)) return true;
+  // An :emoji: being typed is replaced with the one that fits, or that Tab is at
+  const word = emojiBeforeCursor();
   if (word) {
     const {start, fits} = word;
     if (fits.length === 1) {
@@ -151,21 +155,60 @@ export function complete(step = 1) {
   return true;
 }
 
-// The name being typed before the cursor after "@" or '@"', outside of text and comments,
-// as {start, fits}: start is where it starts, after the "@", and fits are the people whose
-// usernames start with what's typed (ignoring case, and spaces, so "alicea" fits
-// "Alice Aardvark"), like the actions that fit, where text is the rest of how they're
-// written, like '"Alice Aardvark"'. Returns null if no name is being typed, or none fits.
+// The person being typed before the cursor after "@", outside of text and comments, as
+// {start, fits, typed}: start is where the "@" is, and fits are the people whose
+// usernames or names start with what's typed (ignoring case, and spaces, so "alicea" fits
+// "Alice Aardvark"), like the actions that fit, with their IDs. Returns null if no one is
+// being typed after "@", or no one fits. A person who's already a reference (see
+// refRanges in editor.js), like one that was just completed, isn't being typed.
 function mentionBeforeCursor() {
   const start = code.selectionStart;
   if (start !== code.selectionEnd || !actionBeforeCursor()) return null;
+  if (refRanges.some((r) => r.start < start && r.end >= start)) return null;
   const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
-  const m = line.match(/(?:^|[\s(){}[\];:,])@("[A-Za-z0-9_ -]*|[A-Za-z0-9_-]*)$/);
+  const m = line.match(/(?:^|[\s(){}[\];:,])@([A-Za-z0-9_-]*)$/);
   if (!m) return null;
-  const squashed = (name) => name.replace(/[" ]/g, "").toLowerCase(), typed = squashed(m[1]);
-  const fits = [...knownNames.keys()].filter((name) => squashed(name).startsWith(typed))
-    .map((name) => ({action: {pattern: `@"${name}"`, game: true}, text: `"${name}"`}));
-  return fits.length ? {start: start - m[1].length, fits} : null;
+  const squashed = (name) => name.replace(/ /g, "").toLowerCase(), typed = squashed(m[1]);
+  const fits = everyone().filter((id) => squashed(nameOf(id)).startsWith(typed)
+    || squashed(fullNameOf(id)).startsWith(typed))
+    .map((id) => ({action: {pattern: "@" + fullNameOf(id), game: true}, id,
+      whole: squashed(nameOf(id)) === typed || squashed(fullNameOf(id)) === typed}))
+    // Someone whose whole name was typed comes first, so @bob isn't completed as @bobby
+    .sort((a, b) => b.whole - a.whole);
+  return fits.length ? {start: start - m[1].length - 1, fits, typed} : null;
+}
+
+// Put the first person who fits what's being typed after "@" in its place, if there is
+// one (and something is typed after the "@", if it has to be), as a reference that shows
+// as "@" and their name (see refRanges in editor.js). Returns false if there isn't, or
+// else {whole}, which is whether what was typed was all of their username or name. With
+// a `step`, from Tab (or -1 from Shift+Tab), it shows who else fits, if anyone does, and
+// Tab again puts the next one in their place.
+export function completeMention(typedOnly = false, step = 0) {
+  const putting = (id, start) => {
+    code.setSelectionRange(start, code.selectionStart);
+    typeText("@" + fullNameOf(id));
+    addRanges([personRange(id, start)]);
+    return start + 1 + fullNameOf(id).length;
+  };
+  const m = mentionCycle;
+  if (step && m && code.selectionStart === m.end && refRanges.some((r) => r.start === m.start && r.end === m.end)) {
+    m.chosen = (m.chosen + step + m.fits.length) % m.fits.length;
+    m.end = putting(m.fits[m.chosen].id, m.start);
+    showActions(m.fits.map((f) => f.action), -1, m.chosen);
+    return {whole: false};
+  }
+  mentionCycle = null;
+  const found = mentionBeforeCursor();
+  if (!found || (typedOnly && !found.typed)) return false;
+  const {start, fits: [{id, whole}]} = found;
+  const end = putting(id, start);
+  updateHint();
+  if (step && found.fits.length > 1) {
+    mentionCycle = {start, end, fits: found.fits, chosen: 0};
+    showActions(found.fits.map((f) => f.action), -1, 0);
+  }
+  return {whole};
 }
 
 const wordBeforeCursor = () => mentionBeforeCursor() || emojiBeforeCursor();
@@ -183,7 +226,7 @@ function choose() {
 
 // Show which actions fit what's being typed, if there are only a few
 export function updateHint() {
-  if (cycle) return;
+  if (isCycling()) return;
   const word = wordBeforeCursor();
   if (word) return showActions(word.fits.map((f) => f.action), -1);
   const found = fitsBeforeCursor();

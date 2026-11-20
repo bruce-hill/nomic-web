@@ -1,19 +1,57 @@
-import {$} from "./dom.js";
+import {$, element} from "./dom.js";
 import {send} from "./connection.js";
-import {code, typeText, deleteText, renderCode, fitCode, syncScroll, mentionSpans} from "./editor.js";
-import {complete, updateHint, isCycling, endCycle} from "./completion.js";
+import {code, typeText, deleteText, renderCode, fitCode, syncScroll, refRanges, forEditor, addRanges,
+  setEditorText, editorText} from "./editor.js";
+import {complete, completeMention, updateHint, isCycling, endCycle} from "./completion.js";
 import {replaceEmoji} from "./emoji.js";
-import {withNames} from "./people.js";
+import {quoteNode} from "./format.js";
+import {messageReference, replyIn, referencesIn, withDisplayText, referencesAsHTML, referencesFromHTML}
+  from "./refs.js";
 
 const log = $("log");
 let history = [], historyPos = 0, draft = "";
 // On a touchscreen there's no Shift+Enter, so Enter always starts a new line, and the Send button sends
 const touch = window.matchMedia("(pointer: coarse) and (not (any-pointer: fine))").matches;
 
+// The message that what's typed replies to, by its number, or null. It shows as a quote
+// above the editor, and what's sent starts with it, like "(Message 42) hi", which the page
+// shows as a reply to it.
+let replyingTo = null;
+export function replyTo(id) {
+  replyingTo = id;
+  const bar = $("reply-bar");
+  bar.classList.toggle("hidden", id === null);
+  if (id === null) return bar.replaceChildren();
+  const cancel = element("button", "reply-cancel", "×");
+  cancel.type = "button";
+  cancel.title = "Don't reply to this";
+  cancel.setAttribute("aria-label", "Don't reply to this");
+  cancel.addEventListener("click", () => { replyTo(null); code.focus(); });
+  bar.replaceChildren("Replying to", quoteNode(id, messageReference(id)), cancel);
+}
+
+// Some text for the editor, which replies to a message if it starts with one (like what a
+// rule's button fills in, or what was sent before), without that message
+function withoutReply(text) {
+  const reply = replyIn(text);
+  replyTo(reply ? reply.id : null);
+  return reply ? text.slice(reply.length) : text;
+}
+
+// Put some text in the editor, in place of what's there (which undo brings back), unless
+// it's only a message to reply to, which keeps what's there. People in it show as their
+// names (see forEditor).
 export function editAgain(text) {
+  const reply = replyIn(text);
+  if (reply && reply.length === text.length) {
+    replyTo(reply.id);
+    return code.focus();
+  }
+  const shown = forEditor(withoutReply(text));
   code.focus();
   code.select();
-  typeText(text);
+  typeText(shown.text);
+  addRanges(shown.ranges, 0, true);
   updateHint();
 }
 
@@ -46,19 +84,22 @@ export function proposeEdit(text) {
 }
 
 // Sends code (or table talk) to run, from the editor or a panel's button, and returns whether it was sent.
-// Only you see code that you run, and what it printed.
-export function run(text) {
-  if (!text.trim() || !send(text)) return false;
+// Only you see code that you run, and what it printed. Table talk can reply to a message,
+// by its number, which goes at the start of what's sent.
+export function run(text, reply = null) {
+  if (!text.trim()) return false;
+  const sent = reply === null ? text : `${messageReference(reply)} ${text}`;
+  if (!send(sent)) return false;
   log.scrollTop = log.scrollHeight;
-  if (history[history.length - 1] !== text) history.push(text);
+  if (history[history.length - 1] !== sent) history.push(sent);
   historyPos = history.length;
   return true;
 }
 
 function submit() {
-  if (!run(code.value.trimEnd())) return;
-  code.value = "";
-  renderCode();
+  if (!run(editorText().trimEnd(), replyingTo)) return;
+  setEditorText("");
+  replyTo(null);
   updateHint();
 }
 
@@ -113,19 +154,58 @@ export function initInput() {
 
   $("editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); code.focus(); });
 
-  // What's copied from the page has people as they're shown, like @"alice", instead of the
-  // text that they stand for, which is in the page but not shown (see personHTML)
+  // What's copied from the page has references (see refs.js) in two ways: as plain text,
+  // they're as they're shown, like "@Alice Aardvark", and as HTML, they're marked with what
+  // they are too, which pasting into the editor reads. What's selected has the references'
+  // text, which is in the page but not shown (see referenceNode in format.js). Code, like
+  // a proposal's, is copied as plain text as it is, since that's what runs.
   document.addEventListener("copy", (e) => {
     if (e.target.closest && e.target.closest("textarea, input")) return;
-    const text = String(document.getSelection()), named = withNames(text);
-    if (named === text) return;
+    const selection = document.getSelection(), text = String(selection);
+    if (!referencesIn(text).length) return;
+    const inCode = (node) => node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)
+      ?.closest("pre, code, .cell-in");
     e.preventDefault();
-    e.clipboardData.setData("text/plain", named);
+    const code = inCode(selection.anchorNode) && inCode(selection.focusNode);
+    e.clipboardData.setData("text/plain", code ? text : withDisplayText(text));
+    e.clipboardData.setData("text/html", referencesAsHTML(text));
   });
 
-  // Re-indent multi-line pastes to sit at the indentation of the line being pasted into
+  // Copying from the editor does the same with the references in it (see refRanges)
+  const copyEditor = (e, cut) => {
+    const start = code.selectionStart, end = code.selectionEnd;
+    const inside = refRanges.filter((r) => r.start >= start && r.end <= end);
+    if (start === end || !inside.length) return;
+    e.preventDefault();
+    let text = "", at = start;
+    const refs = inside.map((r) => {
+      text += code.value.slice(at, r.start);
+      at = r.end;
+      const ref = {index: text.length, length: r.text.length, text: r.text, display: code.value.slice(r.start, r.end)};
+      text += r.text;
+      return ref;
+    });
+    text += code.value.slice(at, end);
+    e.clipboardData.setData("text/plain", code.value.slice(start, end));
+    e.clipboardData.setData("text/html", referencesAsHTML(text, refs));
+    if (cut) deleteText(start, end);
+  };
+  code.addEventListener("copy", (e) => copyEditor(e, false));
+  code.addEventListener("cut", (e) => copyEditor(e, true));
+
+  // Pasting references (marked in HTML from the page, or written as they are, like
+  // (Person "guest:alice")) shows them as they are in the editor (see forEditor), and
+  // multi-line pastes are re-indented to sit at the indentation of the line being pasted into
   code.addEventListener("paste", (e) => {
-    const text = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+    const html = e.clipboardData.getData("text/html");
+    const text = (html && referencesFromHTML(html)) ?? e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+    const shown = forEditor(text);
+    if (shown.ranges.length) {
+      e.preventDefault();
+      const at = code.selectionStart;
+      typeText(shown.text);
+      return addRanges(shown.ranges, at);
+    }
     if (!text.includes("\n")) return;
     e.preventDefault();
     const lineStart = code.value.lastIndexOf("\n", code.selectionStart - 1) + 1;
@@ -147,16 +227,26 @@ export function initInput() {
 
   code.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey;
+    let completed;
     if (e.key !== "Tab" && e.key !== "Shift") endCycle();
     if (mod && e.key === "Enter") {
       e.preventDefault();
       submit();
     } else if (mod && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
-      if (historyPos === history.length) draft = code.value;
+      if (historyPos === history.length) {
+        draft = replyingTo === null ? editorText() : `${messageReference(replyingTo)} ${editorText()}`;
+      }
       historyPos = Math.max(0, Math.min(history.length, historyPos + (e.key === "ArrowUp" ? -1 : 1)));
-      code.value = historyPos === history.length ? draft : history[historyPos];
-      renderCode();
+      setEditorText(withoutReply(historyPos === history.length ? draft : history[historyPos]));
+    } else if ((e.key === "Enter" || e.key === " ") && !mod && !e.altKey && !e.isComposing
+               && (completed = completeMention(true))) {
+      // A person being typed after "@" is the first one that fits. Enter does nothing else,
+      // unless all of their name was typed, which is sent then, as Enter would send it.
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (completed.whole && !e.shiftKey && !touch) submit();
+      }
     } else if (e.key === "Enter" && !mod && !e.altKey && !e.isComposing) {
       // Enter sends what's typed, unless it's clearly unfinished: a line that opens a block or
       // leaves parens open gets a new, further indented line, an indented line gets another
@@ -191,30 +281,9 @@ export function initInput() {
       // With only indentation before the cursor, delete back to the previous level of indentation
       const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
       const before = code.value.slice(lineStart, start);
-      const mention = mentionSpans.find(([, end]) => end === start);
       if (/^ +$/.test(before)) {
         e.preventDefault();
         deleteText(start - (before.length % 4 || 4), start);
-      } else if (mention) {
-        // A person, like @"alice", is deleted all at once
-        e.preventDefault();
-        deleteText(...mention);
-      }
-    } else if (e.key === "Delete" && !mod && !e.altKey && code.selectionStart === code.selectionEnd) {
-      const mention = mentionSpans.find(([start]) => start === code.selectionStart);
-      if (mention) {
-        e.preventDefault();
-        deleteText(...mention);
-      }
-    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !mod && !e.altKey && !e.shiftKey
-               && code.selectionStart === code.selectionEnd) {
-      // The cursor steps over a person, like @"alice", in one go
-      const left = e.key === "ArrowLeft", pos = code.selectionStart;
-      const mention = mentionSpans.find(([start, end]) => (left ? end : start) === pos);
-      if (mention) {
-        e.preventDefault();
-        const to = left ? mention[0] : mention[1];
-        code.setSelectionRange(to, to);
       }
     } else if (e.key === "Tab" && e.shiftKey) {
       e.preventDefault();

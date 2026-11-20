@@ -21,7 +21,7 @@ when $person says (propose: $code):
 
 after ($author submitted proposal $proposal with ID $id) do "commentary":
     announce (
-        |📢 $author proposed #$id:
+        |📢 $author proposed (Proposal $id):
         |```nomsu
         |$proposal.code
         |```

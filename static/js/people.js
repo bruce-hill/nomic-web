@@ -1,38 +1,36 @@
 import {element, escapeHTML, selectedByDrag} from "./dom.js";
+import {fillMenu} from "./menus.js";
 
 // Your ID and username, once the server has welcomed you, and whether you can revert the game
 export let myId = null, myName = null, amAdmin = false;
 // The profile, like {username, name, image, pronouns, batches, location, github}, of everyone who has come to the game, by their ID
 let profiles = {};
-// Everyone's usernames, which show as @"name" tags, and Tab completes after "@", and their IDs
-export let knownNames = new Map();
 
-// A person in text is a reference (see format.js), like "𓊆person:guest:alice𓊇", and in
-// code, it's (person with ID "guest:alice")
-const PERSON_TEXT = /𓊆person:([^𓊇\n]+)𓊇/uy;
-export const PERSON_CODE = /\(person with ID "([^"\\\n]+)"\)/y;
-
-// Some text with each person in it, as text or code, written as they're shown, like
-// @"alice", which is how they're typed
-const PERSON = new RegExp(`${PERSON_TEXT.source}|${PERSON_CODE.source}`, "gu");
-export const withNames = (text) => text.replace(PERSON, (_, inText, inCode) => `@"${nameOf(inText || inCode)}"`);
+// A person in text or code is a reference (see refs.js), like (Person "guest:alice"),
+// which this matches, with their ID (which has to fit in quotes: see references.lua)
+export const PERSON = String.raw`\(Person "([^"\n$]+)"\)`;
+export const PERSON_CODE = new RegExp(PERSON, "y");
+export const personReference = (id) => `(Person "${id}")`;
 
 export function setMe(id, name, admin) { myId = id; myName = name; amAdmin = admin; }
 
 // Everyone's profiles, by ID. People already on the page show their names as they are now.
 export function setPeople(newProfiles) {
   profiles = newProfiles && !Array.isArray(newProfiles) ? newProfiles : {};
-  knownNames = new Map(Object.keys(profiles).map((id) => [nameOf(id), id]));
-  document.querySelectorAll(".person").forEach((el) => {
-    el.dataset.name = el.querySelector(".who").dataset.name = nameOf(el.dataset.id);
-    if (el.hasAttribute("aria-label")) el.setAttribute("aria-label", `@"${el.dataset.name}"`);
+  document.querySelectorAll(".person-pill").forEach((el) => {
+    el.querySelector(".who").dataset.name = fullNameOf(el.dataset.id);
+    el.setAttribute("aria-label", "@" + fullNameOf(el.dataset.id));
   });
   document.querySelectorAll(".person-name").forEach((el) => el.textContent = fullNameOf(el.dataset.id));
 }
 
-const nameOf = (id) => (profiles[id] && profiles[id].username) || id;
+export const nameOf = (id) => (profiles[id] && profiles[id].username) || id;
 // The name that shows for a person, which is their full name if they have one
-const fullNameOf = (id) => (profiles[id] && profiles[id].name) || nameOf(id);
+export const fullNameOf = (id) => (profiles[id] && profiles[id].name) || nameOf(id);
+// Whether someone with some ID has come to the game
+export const isKnown = (id) => Object.hasOwn(profiles, id);
+// The IDs of everyone who has come to the game, which "@" completes (see completion.js)
+export const everyone = () => Object.keys(profiles);
 
 // The page about a person, which people who logged in with the Recurse Center have
 function profileUrl(id) {
@@ -71,40 +69,28 @@ function profileTrigger(id) {
   return node;
 }
 
-export const mentionsMe = (text) => !!myId && (text.includes(`𓊆person:${myId}𓊇`)
-  || new RegExp(`(?:^|[^A-Za-z0-9_-])@"${myName}"`).test(text));
+export const mentionsMe = (text) => !!myId && text.includes(`(Person "${myId}")`);
 
-// A person's name, like @"alice", with its quotes marked so they can be shown fainter
-export const mentionHTML = (name) => `@<span class="nt-quote">"</span>${escapeHTML(name)}<span class="nt-quote">"</span>`;
-
-// A person, who shows as "@" and their name in quotes. `raw` is the text they're shown for,
-// which is kept in the page (but not shown), so offsets into the text and copying it still
-// work. (The name shows with CSS, on the .who in it, which is empty.)
-const whoHTML = (id) => `<span class="who" data-name="${escapeHTML(nameOf(id))}"></span>`;
+// A person (a reference, like (Person "guest:alice"): see refs.js), who shows as a pill
+// with "@" and their name, like "@Alice Aardvark", in code and in text alike. `raw` is the
+// reference, which is kept in the page (but not shown), so offsets into the text and
+// copying it still work. (The name shows with CSS, on the .who in it, which is empty.)
 export function personHTML(id, raw) {
-  return `<span class="nt-mention person${id === myId ? " me" : ""}" data-id="${escapeHTML(id)}"`
-    + ` data-name="${escapeHTML(nameOf(id))}">${whoHTML(id)}<span class="raw" aria-hidden="true">${escapeHTML(raw)}</span></span>`;
+  return `<span class="nt-mention person-pill${id === myId ? " me" : ""}" data-id="${escapeHTML(id)}"`
+    + ` aria-label="@${escapeHTML(fullNameOf(id))}"><span class="who" data-name="${escapeHTML(fullNameOf(id))}"></span>`
+    + `<span class="raw" aria-hidden="true">${escapeHTML(raw)}</span></span>`;
 }
 
 // Like personHTML, but it shows their profile when clicked
 export function personNode(id, raw) {
-  const node = profileTrigger(id), span = element("span", "raw", raw);
-  node.className = id === myId ? "nt-mention person me" : "nt-mention person";
+  const node = profileTrigger(id), span = element("span", "raw", raw), who = element("span", "who");
+  node.className = id === myId ? "nt-mention person-pill me" : "nt-mention person-pill";
   node.dataset.id = id;
-  node.dataset.name = nameOf(id);
+  who.dataset.name = fullNameOf(id);
   // The name shows with CSS, which not everything reads
-  node.setAttribute("aria-label", `@"${node.dataset.name}"`);
+  node.setAttribute("aria-label", "@" + fullNameOf(id));
   span.setAttribute("aria-hidden", "true");
-  node.innerHTML = whoHTML(id);
-  node.append(span);
-  return node;
-}
-
-// A name like @"alice" in text, which shows their profile when clicked
-export function mentionNode(name) {
-  const node = profileTrigger(knownNames.get(name));
-  node.className = name === myName ? "nt-mention me" : "nt-mention";
-  node.innerHTML = mentionHTML(name);
+  node.append(who, span);
   return node;
 }
 
@@ -141,7 +127,8 @@ function fillAvatar(node, id) {
   }
 }
 
-// The popup with a person's picture, name and what else their profile says, beside
+// The popup with a person's picture, name and what else their profile says, and their
+// menu, which the rules define (see menus.js), beside
 // `anchor`, the name or picture that was clicked (see #profile in base.css). It's a popover,
 // so clicking outside it or pressing Escape closes it. If it was opened from the keyboard
 // (`focus`), focus goes to it, and the popover puts focus back when it closes.
@@ -154,6 +141,10 @@ export function showProfile(id, anchor, focus) {
     popup.setAttribute("role", "dialog");
     popup.setAttribute("aria-labelledby", "profile-name");
     popup.tabIndex = -1;
+    // Like a menu's, its menu's buttons close it (see openMenu)
+    popup.addEventListener("click", (e) => {
+      if (e.target.closest(".profile-menu .buttons button")) popup.hidePopover();
+    });
     document.body.append(popup);
   }
   const profile = profiles[id] || {}, url = profileUrl(id);
@@ -161,7 +152,7 @@ export function showProfile(id, anchor, focus) {
   fillAvatar(picture, id);
   const name = element("div", "profile-name", fullNameOf(id));
   name.id = "profile-name";
-  const sub = element("div", "profile-sub", [`@"${nameOf(id)}"`, profile.pronouns].filter(Boolean).join(" · "));
+  const sub = element("div", "profile-sub", ["@" + nameOf(id), profile.pronouns].filter(Boolean).join(" · "));
   const facts = element("dl");
   const fact = (label, value) => {
     if (typeof value === "string" && value) facts.append(element("dt", null, label), element("dd", null, value));
@@ -185,6 +176,9 @@ export function showProfile(id, anchor, focus) {
   popup.replaceChildren(picture, name, sub);
   if (facts.childElementCount) popup.append(facts);
   if (links.childElementCount) popup.append(links);
+  const menu = element("div", "profile-menu");
+  popup.append(menu);
+  fillMenu(menu, personReference(id));
   if (popupAnchor) popupAnchor.style.anchorName = "";
   anchor.style.anchorName = "--profile-anchor";
   popupAnchor = anchor;

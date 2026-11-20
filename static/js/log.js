@@ -1,9 +1,12 @@
 import {$, element, keepPinned} from "./dom.js";
-import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
+import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode, fullNameOf} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
-import {formatMessage, withReferences} from "./format.js";
+import {formatMessage, withReferences, quoteNode} from "./format.js";
 import {editAgain} from "./input.js";
 import {sendRevert} from "./connection.js";
+import {knownMessages, messageRowOf} from "./messages.js";
+import {messageReference, replyIn} from "./refs.js";
+import {openMenu} from "./menus.js";
 
 const log = $("log"), feed = $("feed");
 
@@ -18,11 +21,20 @@ let lastGroup = null;
 // says it's "done", as {row, out}
 let openCell = null;
 
-// Make a change to the log, keeping it scrolled to the bottom if it was, and its length limited
+// Make a change to the log, keeping it scrolled to the bottom if it was, and its length
+// limited. The messages in rows that go are forgotten, so quotes of them say they aren't
+// in the log.
 function changeLog(change) {
   keepPinned(log, () => {
     change();
-    while (feed.children.length > 2000) feed.firstElementChild.remove();
+    while (feed.children.length > 2000) {
+      // (A block of messages that were undone has rows in it)
+      const first = feed.firstElementChild;
+      for (const row of [first, ...first.querySelectorAll(".row")]) {
+        if (row.dataset.id) knownMessages.delete(Number(row.dataset.id));
+      }
+      first.remove();
+    }
   });
 }
 
@@ -51,6 +63,32 @@ function revertButton(seq) {
   return button;
 }
 
+// A button that opens a message's menu (see menus.js), which shows when its row is hovered
+function menuButton(id) {
+  const button = element("button", "message-menu", "⋯");
+  button.type = "button";
+  button.title = "What you can do with this message";
+  button.setAttribute("aria-haspopup", "dialog");
+  button.addEventListener("click", () => openMenu(messageReference(id), button));
+  return button;
+}
+
+// The reactions to a message (see Chat:marks in lib/chat.lua), as a list of {reaction,
+// people}, each of which shows how many people reacted that way, and who when it's
+// hovered, and opens the message's menu when it's clicked
+function reactionsElement(id, reactions) {
+  const div = element("div", "reactions");
+  for (const {reaction, people} of reactions) {
+    if (typeof reaction !== "string" || !Array.isArray(people) || !people.length) continue;
+    const button = element("button", "reaction" + (people.includes(myId) ? " mine" : ""), `${reaction} ${people.length}`);
+    button.type = "button";
+    button.title = people.map(fullNameOf).join(", ");
+    button.addEventListener("click", () => openMenu(messageReference(id), button));
+    div.append(button);
+  }
+  return div;
+}
+
 // The messages that rows show, so that a row can be made again with a header (see
 // withHeader)
 const messageOf = new WeakMap();
@@ -65,10 +103,12 @@ function timeOf(msg) {
   return (msg.time || Date.now()) / 1000;
 }
 
-// A row for a message from the server, {text, from, private, time, id, seq}: chat that
-// the person `from` said (just to some people, if it's private, which its text starts
-// with), or a message from the game if there's no `from`. People are their IDs. A row
-// that's `grouped` with the one before it has no header, only its time.
+// A row for a message from the server, {text, from, private, time, id, seq, reactions,
+// hidden}: chat that the person `from` said (just to some people, if it's private, which
+// its text starts with), or a message from the game if there's no `from`. People are their
+// IDs. A message that starts with another one is a reply to it, which shows a quote of
+// it first. A hidden one shows why in place of its text. A row that's `grouped` with the
+// one before it has no header, only its time.
 function messageRow(msg, grouped) {
   const time = timeOf(msg);
   const row = element("div", "row " + (msg.from ? "chat" : "game"));
@@ -93,11 +133,21 @@ function messageRow(msg, grouped) {
     body.append(head);
   }
   const text = element("div", "text");
-  text.append(formatMessage(msg.text));
+  if (typeof msg.hidden === "string") {
+    text.classList.add("hidden-message");
+    text.append("Hidden: ", ...withReferences(msg.hidden));
+  } else {
+    const reply = replyIn(msg.text);
+    if (reply) body.append(quoteNode(reply.id, messageReference(reply.id)));
+    text.append(formatMessage(reply ? msg.text.slice(reply.length) : msg.text));
+  }
   body.append(text);
+  if (Array.isArray(msg.reactions) && msg.reactions.length) body.append(reactionsElement(msg.id, msg.reactions));
   row.append(gutter, body);
+  if (msg.id !== undefined) row.append(menuButton(msg.id));
   if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
   if (msg.seq) row.dataset.seq = msg.seq;
+  if (msg.id !== undefined) row.dataset.id = msg.id;
   messageOf.set(row, msg);
   return row;
 }
@@ -105,6 +155,7 @@ function messageRow(msg, grouped) {
 // Show a message from the server (see messageRow), in the group of the one before it if
 // it's from the same sender, soon after, with nothing else between them
 export function addMessage(msg) {
+  if (msg.id !== undefined) knownMessages.set(msg.id, msg);
   const time = timeOf(msg), sender = senderOf(msg);
   changeLog(() => {
     const grouped = lastGroup && lastGroup.sender === sender && time - lastGroup.time < GROUP_SECONDS
@@ -124,6 +175,42 @@ function withHeader(row) {
   row.replaceWith(headed);
   if (lastGroup && lastGroup.row === row) lastGroup.row = headed;
   return headed;
+}
+
+// What a message shows now, after someone reacted to it, or it was hidden or shown again,
+// as {id, text, reactions, hidden} (see Game:marks), which its row, and quotes of it, are
+// made again with, if it changed
+export function markMessage(update) {
+  const msg = knownMessages.get(update.id);
+  if (!msg) return;
+  const changed = {text: update.text, reactions: update.reactions || [], hidden: update.hidden};
+  const before = {text: msg.text, reactions: msg.reactions || [], hidden: msg.hidden};
+  if (JSON.stringify(changed) === JSON.stringify(before)) return;
+  Object.assign(msg, changed);
+  changeLog(() => {
+    const row = messageRowOf(update.id);
+    if (row) {
+      const remade = messageRow(msg, !row.classList.contains("first"));
+      row.replaceWith(remade);
+      if (lastGroup && lastGroup.row === row) lastGroup.row = remade;
+    }
+    for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(update.id)}"]`)) {
+      quote.replaceWith(quoteNode(update.id, messageReference(update.id)));
+    }
+  });
+}
+
+// Forget the messages that the log has, which are from a game that the server doesn't
+// have any more, so that the new game's messages, which are numbered again, aren't taken
+// for them. Their rows stay, but what's in them that would do something with them doesn't.
+export function forgetMessages() {
+  knownMessages.clear();
+  for (const row of feed.querySelectorAll(".row[data-id]")) {
+    delete row.dataset.id;
+    row.querySelectorAll("button.message-menu").forEach((button) => button.remove());
+    row.querySelectorAll("button.quote, button.reaction").forEach((button) => button.disabled = true);
+  }
+  for (const quote of document.querySelectorAll("button.quote[data-id]")) quote.disabled = true;
 }
 
 // Code that you ran, which the server shows back to you, in a cell that its output goes under

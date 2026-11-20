@@ -121,6 +121,10 @@ end
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
     ["1 is an event"]=true}
 
+-- What defines a section of a menu, like ((Proposal $n) is clickable with menu "Vote" for
+-- $viewer: ...), by its stub
+local MENU_STUB = "1 is clickable with menu 2 for"
+
 -- The actions that a defining action defines: its first argument that's an action, with
 -- the choices in it, like {a, b} in ({a, b} means ...) or (give $n {point, points})
 local function defined_by(definer)
@@ -181,14 +185,20 @@ function analysis.chunks(sandbox, code, number)
             if panel.name == name then return analysis.rule_of(sandbox, panel.fn) end
         end
     end
+    local function menu_rule(stub, name)
+        local clickable = sandbox.clickables and sandbox.clickables[stub]
+        for _, section in ipairs(clickable and clickable.sections or {}) do
+            if section.name == name then return analysis.rule_of(sandbox, section.fn) end
+        end
+    end
     local function listener_rule(stub, name)
         for _, listener in ipairs(sandbox.events[stub] or {}) do
             if listener.name == name then return analysis.rule_of(sandbox, listener.fn) end
         end
     end
     -- What each statement defines, as keys like "action greet 1", "player action approve",
-    -- "panel Scoreboard" and "listener 1 joined the game give starting point", with the rule that defines it now,
-    -- and which statement defines each last
+    -- "panel Scoreboard", "menu message React" and "listener 1 joined the game give
+    -- starting point", with the rule that defines it now, and which statement defines each last
     local defines, last = {}, {}
     for i, statement in ipairs(tree) do
         local keys = {}
@@ -207,6 +217,11 @@ function analysis.chunks(sandbox, code, number)
             elseif stub == "show panel 1 to" then
                 local name = plain_text(statement[3])
                 if name then keys[1] = {"panel " .. name, panel_rule(name)} end
+            elseif stub == MENU_STUB then
+                local call, name = statement[1], plain_text(statement[6])
+                if name and type(call) == "table" and call.type == "Action" then
+                    keys[1] = {"menu " .. call:get_stub() .. " " .. name, menu_rule(call:get_stub(), name)}
+                end
             elseif stub == "after 1 do" then
                 -- Its events (one, or a list of them, like {(a), (b)}) and name
                 local events, name = statement[2], plain_text(statement[4])

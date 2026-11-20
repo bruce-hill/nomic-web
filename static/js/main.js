@@ -2,8 +2,11 @@
 import {$, element, load, save} from "./dom.js";
 import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
-import {code, renderCode} from "./editor.js";
-import {addMessage, addCell, addOutput, addSystem, finishCell, showUndone} from "./log.js";
+import {code, renderCode, setEditorText} from "./editor.js";
+import {setClickables} from "./refs.js";
+import {addMessage, addCell, addOutput, addSystem, finishCell, showUndone, markMessage, forgetMessages}
+  from "./log.js";
+import {showMenu} from "./menus.js";
 import {showRules, initRules} from "./rules.js";
 import {showPanels} from "./panels.js";
 import {initSidebar} from "./sidebar.js";
@@ -44,8 +47,11 @@ function join(name) {
     if (msg.type === "welcome") {
       welcomed = true;
       setMe(msg.id, msg.name, !!msg.admin);
-      // A shorter chat means the server started a new game
-      if (msg.last_message < lastMessage) lastMessage = 0;
+      // A shorter chat means the server started a new game, whose messages are numbered again
+      if (msg.last_message < lastMessage) {
+        lastMessage = 0;
+        forgetMessages();
+      }
       save("nomic-name", msg.name);
       $("login").close();
       setStatus(true, msg.name);
@@ -72,18 +78,19 @@ function join(name) {
     } else if (msg.type === "panels") {
       showPanels(msg.panels);
     } else if (msg.type === "actions") {
+      setClickables(msg.clickables);
       setActions(msg.actions, msg.rule_actions || []);
       updateHint();
     } else if (msg.type === "uncompiled") {
       // Code that couldn't be compiled comes back to be fixed, unless something else was typed
       if (!code.value) {
-        code.value = msg.text;
-        renderCode();
+        setEditorText(msg.text);
         updateHint();
       }
     } else if (msg.type === "message") {
       if (msg.id !== undefined) {
-        if (msg.id <= lastMessage) return;
+        // One that's shown already might have been reacted to or hidden since
+        if (msg.id <= lastMessage) return markMessage(msg);
         lastMessage = msg.id;
       }
       if (msg.kind === "chat" || msg.kind === "announce") addMessage(msg);
@@ -91,6 +98,10 @@ function join(name) {
       else addOutput(msg.text, msg.kind);
     } else if (msg.type === "undone") {
       showUndone(msg.spans);
+    } else if (msg.type === "marked") {
+      markMessage(msg);
+    } else if (msg.type === "menu") {
+      showMenu(msg);
     } else if (msg.type === "done") {
       finishCell();
     }

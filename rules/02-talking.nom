@@ -7,8 +7,9 @@ when $person says (say $message):
     post (chat message $message from $person) to $game.players
 
 # Players can send messages that are just for some players, and themselves, which start
-# with who they're for. Table talk like `@"alice": let's make a plot`, or
-# `psst {@"alice", @"bob"}: let's make a plot`, is sent like this.
+# with who they're for. Table talk like `(Person "guest:alice"): let's make a plot` (which
+# the page lets people type as @alice), or
+# `psst {(Person "guest:alice"), (Person "guest:bob")}: let's make a plot`, is sent like this.
 when $person says (psst $people $message):
     check that $person can talk
     $people = ({$people} if ($people is a person) else $people)

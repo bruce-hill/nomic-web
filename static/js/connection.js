@@ -33,3 +33,7 @@ export const send = (text) => sendJSON({code: text});
 // Put the game back as it was after the entry with seq `after` (see Game:revert), which
 // only admins can do
 export const sendRevert = (after, reason) => sendJSON({revert: after, reason});
+
+// Ask for the menu of something that was clicked, by its reference (see menus.js), and
+// return whether it was asked
+export const sendMenu = (reference, request) => sendJSON({menu: reference, request});

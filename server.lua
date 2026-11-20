@@ -148,16 +148,21 @@ end
 -- or "error", from the person who ran it), or a message from the game, which is "chat" if someone said it (see
 -- Game.new's tell). Messages from the game have an id (their number in the chat), so a
 -- client that reconnects can skip the ones it already has, and a seq (the position in
--- the game's history of the entry that posted them).
+-- the game's history of the entry that posted them), and older ones can have reactions,
+-- or be hidden (see Game:recent).
+-- Text that's sent to a client, cut short if it's longer than max_output
+local function truncated(text)
+    if #text <= config.max_output then return text end
+    return string.sub(text, 1, config.max_output) .. "\n... (truncated)"
+end
+
 local function send(id, text, kind, message)
     local conn = by_id[id]
     if not conn then return false end
-    if #text > config.max_output then
-        text = string.sub(text, 1, config.max_output) .. "\n... (truncated)"
-    end
+    text = truncated(text)
     message = message or {}
     queue_json(conn, {type="message", kind=kind, text=text, from=message.from, private=message.private,
-        id=message.id, seq=message.seq, time=message.time})
+        id=message.id, seq=message.seq, time=message.time, reactions=message.reactions, hidden=message.hidden})
     return true
 end
 
@@ -166,6 +171,18 @@ local function tell(id, message)
 end
 
 local game = nil
+
+-- What people are shown now of messages whose marks changed (see Game:marks), which is
+-- sent to the people who are online that each one was posted to
+local function marked(messages)
+    for _, message in ipairs(messages) do
+        local update = json.encode({type="marked", id=message.id, text=truncated(message.text),
+            reactions=message.reactions, hidden=message.hidden})
+        for _, id in ipairs(message.to or user_order) do
+            if by_id[id] then queue_text(by_id[id], update) end
+        end
+    end
+end
 
 -- Who's online, and the profiles of everyone who has come to the game (which clients
 -- complete names after "@" from), by ID
@@ -178,7 +195,7 @@ local function rule_messages()
     local info = game:rule_info()
     return {type="rules", rules=info.rules, links=info.links, replaced=info.replaced,
         editable=info.editable},
-        {type="actions", actions=info.actions, rule_actions=info.rule_actions}
+        {type="actions", actions=info.actions, rule_actions=info.rule_actions, clickables=info.clickables}
 end
 
 local function respond(stream, status, content_type, body)
@@ -262,7 +279,9 @@ local function play(server, ws, id, profile)
     queue_json(conn, {type="undone", spans=game.chat:undone()})
 
     -- Each message is {code}, which only the person who sent it sees, with what it
-    -- printed and its errors, from an admin, {revert, reason}, or {ping=true}, which the
+    -- printed and its errors, {menu, request}, which asks for the menu of something that
+    -- the person clicked (see Game:menu), by its reference, and is answered with the
+    -- same request number, from an admin, {revert, reason}, or {ping=true}, which the
     -- page sends every 25 seconds, so that a connection that has gone quiet (like from a
     -- laptop that went to sleep without closing it) is dropped, and the person can connect
     -- again. (WebSocket pings wouldn't do: lua-http answers the pongs to them by itself.)
@@ -292,6 +311,14 @@ local function play(server, ws, id, profile)
             end
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
+        elseif type(message) == "table" and type(message.menu) == "string" then
+            local worked, sections, problem = xpcall(game.menu, debug.traceback, game, id, message.menu)
+            if not worked then
+                log("internal error:", tostring(sections))
+                sections, problem = nil, "That menu couldn't be worked out."
+            end
+            queue_json(conn, {type="menu", request=math.tointeger(message.request), sections=sections,
+                error=problem})
         elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then
             local reason = type(message.reason) == "string" and message.reason or nil
             local reverted, problem = pcall(game.revert, game, id, math.tointeger(message.revert), reason)
@@ -370,6 +397,7 @@ game = Game.new({
     chat=storage.chat,
     load_checkpoint=function(entry) return storage:latest_checkpoint(checkpoint_module.VERSION, entry) end,
     undone=function(spans) broadcast({type="undone", spans=spans}) end,
+    marked=marked,
     rules_changed=function()
         local rules, actions = rule_messages()
         broadcast(rules)

@@ -9,12 +9,21 @@
 --               NULL is everyone (which only older games have: see chat.from_said).
 --   reverts: each time the game was put back as it was (see Game:revert), with the seq
 --            of the entry that did it, and the seq of the entry it went back to
+--   marks: what was done to messages after they were posted, in order: a reaction that
+--          someone added ("react") or undid ("unreact"), with who and the reaction, or a
+--          message that was hidden ("hide"), with why, or unhidden ("unhide"). Each has
+--          the seq of the entry that did it.
 -- A message that's posted to many people is kept once, with a recipient row for each.
 -- Messages stay when the game is put back as it was, but the ones from entries that it
 -- undid are on a timeline that was undone (see Chat:undone), which a later revert that
 -- puts those entries back puts them back on, too. Like the events, they're written in
 -- the transaction that saves their entry (see Game:commit), so an entry that isn't saved
--- posted nothing.
+-- posted nothing. Marks are kept the same way, and a mark from an entry that was undone
+-- is undone too.
+--
+-- The rules can read messages (see Chat:message), but not marks, which only the page
+-- shows: what the rules read has to be the same when the history is replayed, and marks
+-- on timelines that were undone, or from later entries, would change it.
 --
 -- Every statement is prepared when the chat is opened, outside any transaction, for the
 -- reasons in events.lua.
@@ -40,6 +49,15 @@ CREATE TABLE IF NOT EXISTS reverts (
     seq INTEGER PRIMARY KEY,
     revert_to INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS marks (
+    message INTEGER NOT NULL,
+    seq INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    person TEXT,
+    value TEXT
+);
+CREATE INDEX IF NOT EXISTS marks_by_message ON marks (message);
+CREATE INDEX IF NOT EXISTS marks_by_seq ON marks (seq);
 ]]
 
 local Chat = {}
@@ -67,6 +85,12 @@ function chat.open(db)
     self.insert_revert = self:prepare("INSERT INTO reverts (seq, revert_to) VALUES (?, ?)")
     self.select_reverts = self:prepare("SELECT seq, revert_to FROM reverts ORDER BY seq DESC")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(id), 0) FROM messages")
+    self.insert_mark = self:prepare("INSERT INTO marks (message, seq, kind, person, value) VALUES (?, ?, ?, ?, ?)")
+    self.select_marks = self:prepare("SELECT message, seq, kind, person, value FROM marks "
+        .. "WHERE message BETWEEN ? AND ? ORDER BY rowid")
+    self.select_marked = self:prepare("SELECT DISTINCT message FROM marks WHERE seq > ? AND seq < ?")
+    self.select_message = self:prepare("SELECT id, seq, time, sender, private, text FROM messages WHERE id = ?")
+    self.select_recipients = self:prepare("SELECT person FROM recipients WHERE message = ? ORDER BY rowid")
     self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text FROM messages WHERE id IN "
         .. "(SELECT message FROM recipients WHERE person = ?1 OR person IS NULL ORDER BY message DESC LIMIT ?2) "
         .. "ORDER BY id")
@@ -150,16 +174,116 @@ function Chat:recent(person, limit)
     return list
 end
 
--- Change the text of each message that has a reference in it (see references.lua) to
--- fn(text), like when how they're written changes
-function Chat:rewrite(fn)
-    local changed = {}
-    for id, text in self.db:urows("SELECT id, text FROM messages WHERE text LIKE '%𓊆%'") do
-        local new = fn(text)
-        if new ~= text then changed[#changed + 1] = {id, new} end
+-- A message, by its number, as {id, seq, time, text, from, private, to} (like
+-- Chat:recent, with the IDs of the people it was posted to as `to`, which is nil if it
+-- was to everyone), or nil if there's no message with that number
+function Chat:message(id)
+    local row = self:rows(self.select_message, id)[1]
+    if not row then return nil end
+    local to = {}
+    for i, recipient in ipairs(self:rows(self.select_recipients, id)) do
+        if recipient[1] == nil then
+            to = nil
+            break
+        end
+        to[i] = recipient[1]
     end
-    local update = self:prepare("UPDATE messages SET text = ?2 WHERE id = ?1")
-    for _, row in ipairs(changed) do self:rows(update, row[1], row[2]) end
+    return {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6], to=to}
+end
+
+-- Whether a message (as Chat:message gives it) was posted to a person
+function chat.was_sent(message, person)
+    if message.to == nil then return true end
+    for _, id in ipairs(message.to) do
+        if id == person then return true end
+    end
+    return false
+end
+
+-- Keep what entry number `seq` did to messages, as a list of {message, kind, person,
+-- value} (see the marks table)
+function Chat:mark(seq, marks)
+    for _, mark in ipairs(marks) do
+        self:rows(self.insert_mark, mark.message, seq, mark.kind, mark.person, mark.value)
+    end
+end
+
+-- Whether entry number `seq` is on a timeline that was undone, which `spans` (from
+-- Chat:undone) says
+local function is_undone(spans, seq)
+    for _, span in ipairs(spans) do
+        if seq > span[1] and seq < span[2] then return true end
+    end
+    return false
+end
+
+-- What the marks on some messages (by their numbers) that weren't undone add up to, by
+-- the message's number, as {id, reactions, hidden}: reactions is a list of {reaction,
+-- people}, in the order that each was first added, where people is a list of the IDs of
+-- who added it, in order, and hidden is why the message is hidden, or nil if it isn't.
+-- `spans` is from Chat:undone, which this reads if it's nil. The marks of all of them are
+-- read at once, from the first message's to the last's.
+function Chat:marks_of(ids, spans)
+    spans = spans or self:undone()
+    local marks, first, last = {}, math.huge, 0
+    for _, id in ipairs(ids) do
+        marks[id] = {id=id, reactions={}}
+        first, last = math.min(first, id), math.max(last, id)
+    end
+    for _, row in ipairs(#ids > 0 and self:rows(self.select_marks, first, last) or {}) do
+        local message, seq, kind, person, value = row[1], row[2], row[3], row[4], row[5]
+        local mark = marks[message]
+        if mark and not is_undone(spans, seq) then
+            local reactions = mark.reactions
+            if kind == "react" or kind == "unreact" then
+                local found
+                for _, reaction in ipairs(reactions) do
+                    if reaction[1] == value then found = reaction end
+                end
+                if not found and kind == "react" then
+                    found = {value, {}}
+                    reactions[#reactions + 1] = found
+                end
+                local people = found and found[2] or {}
+                local at
+                for i, p in ipairs(people) do
+                    if p == person then at = i end
+                end
+                if kind == "react" and not at then people[#people + 1] = person end
+                if kind == "unreact" and at then table.remove(people, at) end
+            elseif kind == "hide" then
+                mark.hidden = value or ""
+            elseif kind == "unhide" then
+                mark.hidden = nil
+            end
+        end
+    end
+    for _, mark in pairs(marks) do
+        local shown = {}
+        for _, reaction in ipairs(mark.reactions) do
+            if #reaction[2] > 0 then shown[#shown + 1] = {reaction=reaction[1], people=reaction[2]} end
+        end
+        mark.reactions = shown
+    end
+    return marks
+end
+
+-- What the marks on one message add up to (see Chat:marks_of)
+function Chat:marks(id, spans)
+    return self:marks_of({id}, spans)[id]
+end
+
+-- The numbers of the messages that have marks from the entries in some spans (like
+-- Chat:undone's), in order
+function Chat:marked_in(spans)
+    local ids, found = {}, {}
+    for _, span in ipairs(spans) do
+        for _, row in ipairs(self:rows(self.select_marked, span[1], span[2])) do
+            if not found[row[1]] then ids[#ids + 1], found[row[1]] = row[1], true end
+        end
+    end
+    table.sort(ids)
+    return ids
 end
 
 -- Finalize the chat's statements

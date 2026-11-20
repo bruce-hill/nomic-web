@@ -13,7 +13,8 @@ let closedPanels = new Set();
 try { closedPanels = new Set(JSON.parse(load("nomic-closed-panels") || "[]")); } catch {}
 const isText = (v) => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
 
-function panelPart(part) {
+// A part of a panel, or of a section of a menu (see menus.js)
+export function panelPart(part) {
   if (!part || typeof part !== "object") return element("div", "problem", "This part isn't a table.");
   if (isText(part.text)) {
     const div = element("div", "text");

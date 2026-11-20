@@ -14,6 +14,15 @@ when $person says (approve): tally "approve" from $person
 # Players can reject proposals
 when $person says (reject): tally "reject" from $person
 
+# Players can vote on a proposal by its reference, like (vote "approve" on (Proposal 15)),
+# which only counts while it's the one that's pending, so a vote can't go to another one
+when $person says (vote $vote on $ref):
+    $id = ($ref as a reference to "Proposal")
+    unless (($game.proposal != (nil)) and ($game.proposal.id == $id)):
+        fail "(Proposal $id) isn't pending any more."
+    unless ({"approve", "reject"} has $vote): fail "You can vote to approve or reject."
+    tally $vote from $person
+
 # Rules can say what to do after someone successfully votes:
 ($player voted $vote) is an event
 

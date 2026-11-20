@@ -9,10 +9,10 @@ local event_logs = require("events")
 local sqlite3 = require("lsqlite3")
 
 -- People are shown by their IDs, which here are their usernames, like '@"alice"'
-local function rendered(text) return (string.gsub(text, "𓊆person:(.-)𓊇", '@"%1"')) end
+local function rendered(text) return (string.gsub(text, '%(Person "([^"]-)"%)', '@"%1"')) end
 
 -- What the games in a test did, which each test starts without
-local announced, replies, saved, rule_updates, told, logged, inputs
+local announced, replies, saved, rule_updates, told, logged, inputs, marked
 -- A clock that goes on an hour each time it's read, which is how long people wait
 -- between entries, unless a test chooses the time
 local function hourly()
@@ -26,20 +26,25 @@ end
 -- Every game checks each checkpoint as it's made (see Game:checkpoint), which fails a
 -- test (see test) if the game restored from it differs.
 local checkpoints, all_checkpoints = setmetatable({}, {__mode="k"}), setmetatable({}, {__mode="k"})
--- A copy of a game's record of events, like the database that a server starts again with
+-- A copy of a game's record of events, and its chat, like the database that a server
+-- starts again with
+local chat = require("chat")
 local function copy_of_events(log)
     local copy = event_logs.in_memory()
-    local columns = 3 + event_logs.MAX_ARGUMENTS
-    local select = log.db:prepare("SELECT * FROM events")
-    local insert = copy.db:prepare("INSERT INTO events VALUES (?" .. string.rep(", ?", columns - 1) .. ")")
-    while select:step() == sqlite3.ROW do
-        local row = select:get_values()
-        for i = 1, columns do insert:bind(i, row[i]) end
-        insert:step()
-        insert:reset()
+    chat.open(copy.db):close()
+    for _, name in ipairs({"events", "messages", "recipients", "reverts", "marks"}) do
+        local select = log.db:prepare("SELECT * FROM " .. name)
+        local columns = select:columns()
+        local insert = copy.db:prepare("INSERT INTO " .. name .. " VALUES (?" .. string.rep(", ?", columns - 1) .. ")")
+        while select:step() == sqlite3.ROW do
+            local row = select:get_values()
+            for i = 1, columns do insert:bind(i, row[i]) end
+            insert:step()
+            insert:reset()
+        end
+        select:finalize()
+        insert:finalize()
     end
-    select:finalize()
-    insert:finalize()
     return copy
 end
 -- The games that new_game made, by their histories
@@ -78,6 +83,9 @@ local function new_game(entries, clock, from)
         log=function(text) logged[#logged + 1] = rendered(text) end,
         record=function(entry) saved[#saved + 1] = store.serialize(entry) end,
         rules_changed=function(rules) rule_updates[#rule_updates + 1] = #rules end,
+        marked=function(messages)
+            for _, message in ipairs(messages) do marked[#marked + 1] = message end
+        end,
     })
     games[game.history] = game
     return game
@@ -121,7 +129,7 @@ local function expect(cond, what)
 end
 local function test(name, fn)
     if only and not string.find(name, only, 1, true) then return end
-    announced, replies, saved, rule_updates, told, logged, inputs = {}, {}, {}, {}, {}, {}, {}
+    announced, replies, saved, rule_updates, told, logged, inputs, marked = {}, {}, {}, {}, {}, {}, {}, {}
     current = name
     local ok, err = xpcall(fn, debug.traceback)
     if not ok then
@@ -148,7 +156,8 @@ local QUIET = {print=ignore, message=ignore, send=ignore, try=ignore}
 -- the game's state (players can't)
 local function inspect(g, code)
     local printed = {}
-    local copy = Game.new({entries=g.history, tell=ignore, record=ignore, rules_changed=ignore})
+    local copy = Game.new({entries=g.history, event_log=copy_of_events(g.event_log), tell=ignore, record=ignore,
+        rules_changed=ignore})
     local ok, err = copy.sandbox:run(code, {print=function(text) printed[#printed + 1] = text end,
         message=ignore, send=ignore, try=ignore})
     if not ok then return "error: " .. tostring(err) end
@@ -182,7 +191,7 @@ test("players' code can't see or change the game", function()
     game:submit("alice", [[print $game]], reply)
     expect(has(replies, "result: nil"), "players can't see the game's state")
     game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
-    expect(inspect(game, 'print (@"alice"\'s points)') == "10", "players can't change the game's state")
+    expect(inspect(game, 'print ((Person "alice")\'s points)') == "10", "players can't change the game's state")
     for _, code in ipairs({'give "alice" 5 points', 'announce "hi"', 'enact "do nothing"',
             'send {.type = "join the game", .args = {}}', 'post (system message "hi") to "bob"',
             'try enacting "do nothing"'}) do
@@ -190,7 +199,7 @@ test("players' code can't see or change the game", function()
         game:submit("alice", "do: " .. code, reply)
         expect(has(replies, "is not defined"), "players can't use (" .. code .. ")")
     end
-    expect(inspect(game, 'print (@"alice"\'s points)') == "10", "players can't use the game's other actions")
+    expect(inspect(game, 'print ((Person "alice")\'s points)') == "10", "players can't use the game's other actions")
     replies = {}
     game:submit("alice", "(ten) means 10\nprint (ten)", reply)
     expect(has(replies, "error: ") and not has(replies, "result: 10"), "players can't define actions")
@@ -210,21 +219,22 @@ test("messages", function()
     expect(table.concat(rows, " ") == "hello*4", "a message to everyone is kept once, with each of them as a "
         .. "recipient (got " .. table.concat(rows, " ") .. ")")
     told = {}
-    game:submit("dave", 'psst @"alice" "psst"', reply)
+    game:submit("dave", 'psst (Person "alice") "psst"', reply)
     expect(#told == 2 and has(told, "alice: (private) @\"dave\": @\"alice\": psst")
         and has(told, "dave: (private) @\"dave\": @\"alice\": psst"),
         "players can say things to some players, and see what they said")
     told = {}
-    game:submit("dave", "@\"alice\": what? (really", reply)
+    game:submit("dave", "(Person \"alice\"): what? (really", reply)
     expect(#told == 2 and has(told, "alice: (private) @\"dave\": @\"alice\": what? (really"),
         "table talk that starts with someone's name is just for them, as it's typed")
     told = {}
-    game:submit("dave", "psst {@\"alice\", @\"bob\"}: let's make a plot", reply)
+    game:submit("dave", "psst {(Person \"alice\"), (Person \"bob\")}: let's make a plot", reply)
     expect(#told == 3 and has(told, "bob: (private) @\"dave\": @\"alice\", @\"bob\": let's make a plot")
         and not has(told, "carol: (private) @\"dave\": @\"alice\", @\"bob\": let's make a plot"),
         "psst {...}: is just for those people")
-    for _, text in ipairs({"@\"alice\", @\"bob\": let's make a plot", "@\"alice\" @\"bob\": let's make a plot",
-            "psst @\"alice\", @\"bob\": let's make a plot"}) do
+    for _, text in ipairs({'(Person "alice"), (Person "bob"): let\'s make a plot',
+            '(Person "alice") (Person "bob"): let\'s make a plot',
+            'psst (Person "alice"), (Person "bob"): let\'s make a plot'}) do
         told = {}
         game:submit("dave", text, reply)
         expect(#told == 3 and has(told, "alice: (private) @\"dave\": @\"alice\", @\"bob\": let's make a plot")
@@ -232,24 +242,24 @@ test("messages", function()
             "\"" .. text .. "\" is just for those people")
     end
     told = {}
-    game:submit("dave", "@\"alice\" and @\"bob\": let's make a plot", reply)
+    game:submit("dave", "(Person \"alice\") and (Person \"bob\"): let's make a plot", reply)
     expect(#told == 4, "table talk that starts with more than names isn't private")
     told = {}
-    game:submit("dave", "psst @\"alice\": approve", reply)
+    game:submit("dave", "psst (Person \"alice\"): approve", reply)
     expect(#told == 2 and has(told, "alice: (private) @\"dave\": @\"alice\": approve"),
         "private table talk that looks like code is still table talk")
     told, replies = {}, {}
-    game:submit("dave", "@\"zed\": hi", reply)
+    game:submit("dave", "(Person \"zed\"): hi", reply)
     expect(#told == 0
-        and has(replies, "error: @\"zed\" isn't anyone here (or is more than one person), so that wasn't sent."),
+        and has(replies, "error: @\"zed\" isn't anyone here, so that wasn't sent."),
         "private table talk to someone who isn't anyone isn't sent")
     told = {}
     game:submit("dave", "dave@alice.com: hi", reply)
     expect(#told == 4, "an @ inside a word doesn't make table talk private")
     told = {}
-    game:submit("dave", "@alice: hi @(bob)", reply)
-    expect(#told == 4 and last_said(game, "carol") == "@alice: hi @(bob)",
-        "names are only ever in quotes after @")
+    game:submit("dave", '@alice: hi @"bob"', reply)
+    expect(#told == 4 and last_said(game, "carol") == '@alice: hi @"bob"',
+        "names after @ aren't anyone, and don't make table talk private")
     enact(game, "bob", [[
     when $player says (greet me):
         post (system message "hello") to $player
@@ -266,7 +276,7 @@ test("messages", function()
         post (system message "$player whispers: $message") to $other
         print "$player whispered to $other"]])
     told, logged, replies = {}, {}, {}
-    game:submit("carol", 'whisper "psst" to @"alice"', reply)
+    game:submit("carol", 'whisper "psst" to (Person "alice")', reply)
     expect(#told == 1 and has(told, "alice: @\"carol\" whispers: psst"), "a message only goes to its recipient")
     expect(has(logged, "@\"carol\" whispered to @\"alice\"") and not has(announced, "carol whispered"),
         "what the game's sandbox prints goes to the log")
@@ -315,7 +325,7 @@ test("voting on proposals", function()
     game:submit("bob", [[
 propose:
     (greeting) means "hi"]], reply)
-    expect(has(announced, "@\"bob\" proposed #1:"), "proposals are announced, with their numbers")
+    expect(has(announced, "@\"bob\" proposed (Proposal 1):"), "proposals are announced, with their numbers")
     expect(inspect(game, "print (greeting)") ~= "hi", "proposals aren't enacted before the vote")
     replies = {}
     game:submit("bob", "approve", reply)
@@ -330,7 +340,7 @@ propose:
     game:submit("carol", "approve", reply)
     expect(has(announced, "Congratulations @\"bob\"! Your proposal has been accepted!"), "a majority passes a proposal")
     expect(inspect(game, "print (greeting)") == "hi", "a passed proposal is enacted")
-    expect(inspect(game, 'print (@"bob"\'s points)') == "13", "a passed proposal's author gets points")
+    expect(inspect(game, 'print ((Person "bob")\'s points)') == "13", "a passed proposal's author gets points")
     expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "enacted proposals join the rules")
     expect(string.find(game:rules()[rule_count + 1], 'means "hi"', 1, true), "the rules show what was enacted")
 
@@ -366,7 +376,8 @@ test("rejecting proposals", function()
     game:submit("alice", [[
 propose:
     (greeting) means "bye"]], reply)
-    expect(has(announced, '@"alice" proposed #2:\n```nomsu\n(greeting) means "bye"\n```'), "proposals are announced")
+    expect(has(announced, '@"alice" proposed (Proposal 2):\n```nomsu\n(greeting) means "bye"\n```'),
+        "proposals are announced")
     game:submit("bob", "reject", reply)
     expect(has(announced, "Votes: 1 for, 1 against") and not has(announced, "Sorry"),
         "a proposal that could still pass isn't rejected")
@@ -449,53 +460,40 @@ test("defining what players can say", function()
     expect(has(announced, '@"carol" shrugs sadly.'), "handlers can be registered directly")
 end)
 
-test("names with @", function()
-    -- @"alice" is short for (player named "alice"), in players' code and in the rules
+test("people", function()
+    -- Code refers to people by their IDs, as (Person "id"), never by their names, which can change
     local game = game_with({"alice", "bob", "carol", "dave"})
     enact(game, "bob", [[
     when $player says (wave at $other):
         announce "$player waves at $other."]])
     announced, replies = {}, {}
+    game:submit("carol", 'wave at (Person "alice")', reply)
+    expect(has(announced, "@\"carol\" waves at @\"alice\"."), "players' code can name people by their IDs")
+    announced, replies = {}, {}
     game:submit("carol", 'wave at @"alice"', reply)
-    expect(has(announced, "@\"carol\" waves at @\"alice\"."), "players' code can name players with @")
-    game:submit("carol", 'wave at @"zed"', reply)
-    expect(has(replies, "There is no player named zed.") and not has(announced, "waves at zed"),
-        "names with @ have to be players")
-    replies = {}
-    game:submit("carol", 'wave at @(alice)', reply)
-    expect(has(replies, '"@" needs a player\'s name in quotes after it.'), "@ needs a name in quotes")
-    expect(inspect(game, 'print @"alice"') == "@\"alice\"", "the rules can name players with @")
-    expect(inspect(game, 'print (@"alice").username') == "alice" and inspect(game, 'print (@"alice").id') == "alice",
-        "people have IDs and usernames")
-    expect(inspect(game, 'print (@"alice" == (person with ID "alice"))') == "yes", "each person is one object")
-    expect(string.find(inspect(game, 'do: (@"alice").username = "eve"'), "People can't be changed.", 1, true),
+    expect(has(replies, "is not defined") and not has(announced, "waves at"), "code can't name people by their names")
+    expect(inspect(game, 'print ((Person "alice").username)') == "alice"
+        and inspect(game, 'print ((Person "alice").id)') == "alice", "people have IDs and usernames")
+    expect(inspect(game, 'print ((Person "alice") == (Person "alice"))') == "yes", "each person is one object")
+    expect(string.find(inspect(game, 'do: (Person "alice").username = "eve"'), "People can't be changed.", 1, true),
         "people can't be changed")
-    announced = {}
-    game:submit("carol", 'propose:\n    wave at @"alice"', reply)
-    expect(has(announced, 'wave at (person with ID "alice")'), "proposals pin names with @ to who they are now")
+    game:submit("carol", 'propose:\n    wave at (Person "alice")', reply)
+    local _, code = game.sandbox:run("return $game.proposal.code", QUIET)
+    expect(code == 'wave at (Person "alice")', "proposals have people as they're written")
     game:submit("alice", "reject", reply)
     game:submit("bob", "reject", reply)
     told = {}
-    game:submit("dave", 'thanks @"alice"', reply)
-    game:submit("dave", '@"alice"', reply)
+    game:submit("dave", 'thanks (Person "alice")', reply)
+    game:submit("dave", '(Person "alice")', reply)
     expect(has(told, "alice: @\"dave\": thanks @\"alice\"") and has(told, "alice: @\"dave\": @\"alice\""),
-        "names with @ are table talk")
-    expect(last_said(game, "carol") == "𓊆person:alice𓊇", "table talk's names with @ are pinned to who they are")
-    expect(game.sandbox:from_plain("𓊆alice𓊇") == game.sandbox:person("alice")
-        and game.sandbox:from_plain("hi 𓊆alice𓊇") == "hi 𓊆person:alice𓊇",
-        "people in requests from an older game's history, written as they used to be, are still people")
-    game:submit("dave", 'mail dave@alice.com', reply)
-    expect(last_said(game, "carol") == "mail dave@alice.com", "an @ inside a word isn't a name")
-    -- People's profiles are part of the history, so their names can change
-    game:set_profile("alice", {username="alicia"})
-    expect(inspect(game, 'print @"alicia"') == '@"alice"'
-        and string.find(inspect(game, 'print @"alice"'), "There is no player named alice.", 1, true),
-        "people can change their names")
+        "people in table talk don't make it code")
+    expect(game.sandbox:from_plain('(Person "alice")') == game.sandbox:person("alice")
+        and game.sandbox:from_plain('hi (Person "alice")') == 'hi (Person "alice")',
+        "people in requests are their text, which is only a person when it's all that a text is")
+    -- People's profiles are part of the history, so their names can change, but not their IDs
     game:set_profile("alice", {username="Alice Aardvark"})
-    told = {}
-    game:submit("dave", '@"Alice Aardvark": hi', reply)
-    expect(inspect(game, 'print @"Alice Aardvark"') == '@"alice"' and #told == 2,
-        "names can have spaces")
+    expect(inspect(game, 'print ((Person "alice").username)') == "Alice Aardvark",
+        "people can change their names, and stay the same person")
 end)
 
 test("table talk and code", function()
@@ -550,9 +548,9 @@ test("listing actions", function()
     end
     expect(action("rate $thing with $stars and $note").game, "the rules' actions are listed")
     expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
-    expect(action("join the game").rule == 1 and action("say $message").rule == 3,
+    expect(action("join the game").rule == 1 and action("say $message").rule == 2,
         "the starting rules' actions say which rule defines them")
-    expect(action("propose: $code") and action("propose: $code").rule == 6,
+    expect(action("propose: $code") and action("propose: $code").rule == 5,
         "actions that take code are listed with a colon")
     expect(not action("when $person says $pattern $body") and not action("announce $message")
         and not action("send $request"), "the game's other actions aren't listed")
@@ -564,7 +562,7 @@ test("listing actions", function()
             if a.pattern == pattern then return a end
         end
     end
-    expect(rule_action("announce $message") and rule_action("announce $message").rule == 3
+    expect(rule_action("announce $message") and rule_action("announce $message").rule == 2
         and rule_action("$action means $body") and rule_action("when $person says $pattern $body").game,
         "the actions that rules can use are listed")
     expect(rule_action("propose: $code") and not rule_action("propose $code"),
@@ -582,7 +580,7 @@ test("replaying history", function()
     local entries = {}
     for i, text in ipairs(saved) do entries[i] = store.deserialize(text) end
     local count = #game:rules()
-    local state = [[print (greeting) " " (@"bob"'s points)]]
+    local state = [[print (greeting) " " ((Person "bob")'s points)]]
     local live_state = inspect(game, state)
     local loaded = new_game(entries)
     local loaded_state = inspect(loaded, state)
@@ -618,7 +616,7 @@ $scores.alice = 99
 print (my score)]], reply)
     expect(has(replies, "result: 7"), "an answer is a copy, which can't change the game")
     replies = {}
-    answering:submit("alice", [[print (((me).me == (person with ID "alice")) and (me).me.username)]], reply)
+    answering:submit("alice", [[print (((me).me == (Person "alice")) and (me).me.username)]], reply)
     expect(has(replies, "result: alice"), "players in answers are players")
     replies = {}
     answering:submit("alice", "print (bump)\nprint (bump)", reply)
@@ -876,7 +874,7 @@ test("the chat's backlog", function()
     -- many as there are, however many people there are, and none that weren't for them
     local game = game_with({"alice", "bob", "carol", "dave"})
     for i = 1, 120 do game:submit("bob", 'say "message ' .. i .. '"', reply) end
-    game:submit("bob", 'psst @"carol" "secret"', reply)
+    game:submit("bob", 'psst (Person "carol") "secret"', reply)
     local recent = game:recent("alice")
     expect(#recent == 100 and recent[100].text == "message 120" and recent[1].text == "message 21",
         "a person is shown the last 100 messages that they were sent (got " .. #recent .. ")")
@@ -945,7 +943,7 @@ test("panels", function()
     local shown = panel_game()
     for _, name in ipairs({"alice", "bob", "carol"}) do join(shown, name) end
     local rows = part("carol", "Scoreboard", "table").rows
-    expect(#rows == 3 and rows[1][1] == "𓊆person:alice𓊇" and rows[1][2] == "10",
+    expect(#rows == 3 and rows[1][1] == '(Person "alice")' and rows[1][2] == "10",
         "everyone who joins sees the scoreboard")
     expect(names("alice") == "Scoreboard, Game Over, Current proposal, Players, How to play, Last proposals",
         "panels are shown in the order they're defined")
@@ -953,11 +951,11 @@ test("panels", function()
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
     expect(string.find(part("alice", "How to play", "text") or "", "you wait 10 seconds before", 1, true),
         "the guide says how long players wait between proposals")
-    expect(part("alice", "Players", "text") == "*Playing:* 𓊆person:alice𓊇, 𓊆person:bob𓊇, 𓊆person:carol𓊇",
+    expect(part("alice", "Players", "text") == '*Playing:* (Person "alice"), (Person "bob"), (Person "carol")',
         "everyone sees who's playing")
     shown:set_profile("dave", {username="dave"})
     local players = panel("dave", "Players")
-    expect(players and players.parts[2] and players.parts[2].text == "*Watching:* 𓊆person:dave𓊇",
+    expect(players and players.parts[2] and players.parts[2].text == '*Watching:* (Person "dave")',
         "people who come to the game see the panels, and who's only watching")
     expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob),
         "a player who connects gets what they see")
@@ -966,11 +964,11 @@ test("panels", function()
     shown:submit("alice", 'print "hi"', reply)
     expect(#changes == 0, "players are only told what they see when it changes")
 
-    shown:submit("alice", "propose:\n    give @\"bob\" 5 points", reply)
-    expect(part("bob", "Current proposal", "code") == 'give (person with ID "bob") 5 points',
+    shown:submit("alice", "propose:\n    give (Person \"bob\") 5 points", reply)
+    expect(part("bob", "Current proposal", "code") == 'give (Person "bob") 5 points',
         "everyone sees the current proposal")
     local said = part("bob", "Current proposal", "text")
-    expect(string.match(said, "^𓊆person:alice𓊇 proposed #1 𓊆time:%d+𓊇:$"),
+    expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
         "the current proposal says who proposed it, and when")
     local buttons = part("bob", "Current proposal", "buttons")
     expect(buttons and buttons[1].run == "approve" and buttons[2].run == "reject",
@@ -978,7 +976,7 @@ test("panels", function()
     expect(part("alice", "Current proposal", "buttons") == nil, "players who have voted don't get buttons")
     shown:submit("bob", "approve", reply)
     expect(part("bob", "Current proposal", "code") == nil, "the proposal isn't shown once it's decided")
-    expect(part("carol", "Scoreboard", "table").rows[1][1] == "𓊆person:bob𓊇", "the scoreboard changes with the game")
+    expect(part("carol", "Scoreboard", "table").rows[1][1] == '(Person "bob")', "the scoreboard changes with the game")
 
     -- Rules can replace, add and remove panels, and a panel that fails shows its problem
     enact(shown, "alice", [[
@@ -1006,7 +1004,7 @@ test("panels", function()
         end
     end
     expect(part("carol", "Clock", "text") == "Seen 1 times" and clock_now() == "Seen 1 times"
-        and inspect(shown, "print ($SEEN.(@\"carol\") == (nil))") == "yes", "panels can't change the game")
+        and inspect(shown, "print ($SEEN.((Person \"carol\")) == (nil))") == "yes", "panels can't change the game")
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
@@ -1068,7 +1066,7 @@ test("doing things after events", function()
     expect(has(announced, "Thanks, @\"alice\"!"), "rules can say what to do after a proposal is approved")
     announced = {}
     join(events, "dave")
-    expect(inspect(events, "print (@\"dave\"'s points)") == "11" and has(announced, "Welcome, @\"dave\"!"),
+    expect(inspect(events, "print ((Person \"dave\")'s points)") == "11" and has(announced, "Welcome, @\"dave\"!"),
         "everything that rules say to do after an event is done")
 
     enact_events('    after ($someone joined the game) do "starting point": fail "No points left"')
@@ -1081,9 +1079,10 @@ test("doing things after events", function()
     end
     expect(table.concat(told_failed, ", ") == "erin",
         "the person whose request it was is told when something done after an event fails")
-    expect(has(announced, "Welcome, @\"erin\"!") and inspect(events, "print (@\"erin\" is a player)") == "yes",
+    expect(has(announced, "Welcome, @\"erin\"!") and inspect(events, "print ((Person \"erin\") is a player)") == "yes",
         "the rest still happens when something done after an event fails")
-    expect(inspect(events, "print (@\"erin\"'s points)") == "10", "doing something with the same name replaces it")
+    expect(inspect(events, "print ((Person \"erin\")'s points)") == "10",
+        "doing something with the same name replaces it")
 
     enact_events([[
     stop doing "starting point" after ($p joined the game)
@@ -1113,7 +1112,7 @@ test("doing things after events", function()
         and string.find(struck[2], '"starting point"', 1, true) and string.find(struck[3], '"starting point"', 1, true),
         "what's no longer done after an event, and declarations of it, have been replaced (got "
         .. table.concat(struck, ", ") .. ")")
-    expect(inspect(new_game(events.history), "print (@\"dave\"'s points)") == "11",
+    expect(inspect(new_game(events.history), "print ((Person \"dave\")'s points)") == "11",
         "replaying a game does the same after events")
 
     enact_events('    after {($person joined the game), ($author\'s proposal $id was rejected)} do "noticed":\n'
@@ -1152,18 +1151,18 @@ test("looking back at events", function()
         for each time ($author's proposal ?$earlier was approved):
             if ($earlier != $id): $prior += 1
         announce "$author has $prior earlier proposals"]])
-    enact_rule('    give @"bob" 10 points')
+    enact_rule('    give (Person "bob") 10 points')
     expect(has(announced, "@\"alice\" has 1 earlier proposals"), "a rule can look back at the times an event happened")
     expect(has(announced, "@\"bob\" has twenty") and not has(announced, "@\"alice\" has twenty"),
         "what's done after an event can be only for arguments equal to something")
-    enact_rule('    give @"carol" 0 points')
+    enact_rule('    give (Person "carol") 0 points')
     expect(has(announced, "@\"carol\" stayed at 10") and not has(announced, "@\"alice\" stayed"),
         "what's done after an event can be only for arguments that are equal to each other")
     local function count_times(code) return inspect(occurred, "print " .. code) end
     expect(count_times("(the number of times ((?) joined the game))") == "3",
         "rules can count the times an event happened")
-    expect(count_times("(the number of times (@\"alice\"'s proposal (?) was approved))") == "3"
-        and count_times("(the number of times (@\"bob\"'s proposal (?) was approved))") == "0",
+    expect(count_times("(the number of times ((Person \"alice\")'s proposal (?) was approved))") == "3"
+        and count_times("(the number of times ((Person \"bob\")'s proposal (?) was approved))") == "0",
         "rules can count the times an event happened with some arguments")
     expect(count_times("(the number of times ((?)'s points went from (?) to 20))") == "1",
         "counting events can match their arguments")
@@ -1179,7 +1178,7 @@ test("looking back at events", function()
     expect(inspect(occurred, "for each time (?$p joined the game) newest first: print \"$p\"")
         == '@"carol"\n@"bob"\n@"alice"', "rules can go through the times an event happened, the newest first")
     local skipping = "for $i in (1 to 2):\n    for each time (?$p joined the game):\n"
-        .. "        if ($p == @\"bob\"): do next\n        print \"$p\""
+        .. "        if ($p == (Person \"bob\")): do next\n        print \"$p\""
     expect(inspect(occurred, skipping) == '@"alice"\n@"carol"\n@"alice"\n@"carol"',
         "(do next) goes to the next time an event happened")
     expect(inspect(occurred, [[
@@ -1204,7 +1203,7 @@ end)
 test("winning", function()
     -- Someone wins once their points go over the winning points, which ends the game
     local won = game_with({"alice", "bob", "carol"})
-    won:submit("alice", "propose:\n    give @\"bob\" 100 points", reply)
+    won:submit("alice", "propose:\n    give (Person \"bob\") 100 points", reply)
     won:submit("bob", "approve", reply)
     expect(has(announced, "The winner is: @\"bob\"") and inspect(won, "print $game.winner") == "@\"bob\"",
         "a player wins when their points go over the winning points")
@@ -1213,7 +1212,7 @@ test("winning", function()
     -- A proposal can make someone the winner directly, and the game still ends
     announced = {}
     local made = game_with({"alice", "bob"})
-    made:submit("alice", "propose:\n    $game.winner = @\"alice\"", reply)
+    made:submit("alice", "propose:\n    $game.winner = (Person \"alice\")", reply)
     made:submit("bob", "approve", reply)
     expect(has(announced, "The winner is: @\"alice\""), "making someone the winner announces the game over")
 end)
@@ -1236,7 +1235,7 @@ propose:
         "the voter is told that enacting the proposal failed")
     expect(#failing:rules() == rules and string.find(inspect(failing, "print (sneaky)"), "error", 1, true)
         and inspect(failing, "print $game.sneaked") == "nil", "what a failed rule did is undone")
-    expect(not has(announced, "Congratulations") and inspect(failing, "print (@\"alice\"'s points)") == "10",
+    expect(not has(announced, "Congratulations") and inspect(failing, "print ((Person \"alice\")'s points)") == "10",
         "a proposal that fails to be enacted isn't rewarded")
     expect(inspect(failing, "print ($game.proposal == (nil))") == "yes"
         and inspect(failing, "print (the number of times ((?)'s proposal (?) was approved))") == "1",
@@ -1459,7 +1458,7 @@ propose:
     expect(has(replies, "This wouldn't work the same after the game restarts"),
         "a proposal that fails without the game's data is refused")
     -- Rules that use the game's data, but define the same things either way, are fine
-    enact(restarting, "alice", "    give @\"bob\" 5 points\n    (wave) means \"hello\"")
+    enact(restarting, "alice", "    give (Person \"bob\") 5 points\n    (wave) means \"hello\"")
     expect(#restarting:rules() == rules + 1 and inspect(restarting, "print (wave)") == "hello",
         "a rule that defines the same things either way is enacted")
     expect(before < rules, "the rules grew")
@@ -1815,18 +1814,207 @@ test("reverting", function()
         "everyone is told that the game was put back")
     expect(has({inspect(broken, "print ((everyone) joined with \", \")")}, "@\"erin\""),
         "reverting keeps the people who came since")
-    expect(inspect(broken, "print (@\"alice\"'s points)") == "10", "reverting undoes what the rules did since")
+    expect(inspect(broken, "print ((Person \"alice\")'s points)") == "10", "reverting undoes what the rules did since")
     propose("bob", "    (be nice) means: do nothing")
-    expect(inspect(broken, "print (@\"bob\"'s points)") == "13", "proposals work again after reverting")
-    expect(inspect(new_game(broken.history), "print (@\"bob\"'s points)") == "13" and
+    expect(inspect(broken, "print ((Person \"bob\")'s points)") == "13", "proposals work again after reverting")
+    expect(inspect(new_game(broken.history), "print ((Person \"bob\")'s points)") == "13" and
         #new_game(broken.history):rules() == #broken:rules(), "replaying a revert gives the same game")
     logged = {}
     broken:revert("alice", fixed_at, "oops")
-    expect(inspect(broken, "print (@\"alice\"'s points)") == "13" and #broken:rules() == rules,
+    expect(inspect(broken, "print ((Person \"alice\")'s points)") == "13" and #broken:rules() == rules,
         "a later revert can undo an earlier one")
     expect(has(logged, "from the checkpoint after entry " .. fixed_at),
         "a revert starts from the checkpoint at the entry it goes back to")
     expect(not pcall(broken.revert, broken, "alice", #broken.history), "the game can only be put back to before now")
+end)
+
+test("messages' menus, reactions and hiding", function()
+    local game = game_with({"alice", "bob", "carol"})
+    game:set_profile("dave", {username="dave"})
+    game:submit("alice", "hello there", reply)
+    local id = game.chat:latest()
+    local hello = "(Message " .. id .. ")"
+    -- The names of the sections of a person's menu for something, and a section's buttons
+    local function sections(person, reference)
+        local menu, problem = game:menu(person, reference)
+        if not menu then return problem end
+        local names = {}
+        for i, section in ipairs(menu) do names[i] = section.name end
+        return table.concat(names, ", ")
+    end
+    local function button(person, reference, section, label)
+        for _, shown in ipairs(game:menu(person, reference) or {}) do
+            for _, part in ipairs(shown.name == section and shown.parts or {}) do
+                for _, b in ipairs(part.buttons or {}) do
+                    if b.label == label then return b end
+                end
+            end
+        end
+    end
+    local function reactions(person)
+        for _, message in ipairs(game:recent(person)) do
+            if message.id == id then
+                local list = {}
+                for _, r in ipairs(message.reactions) do
+                    list[#list + 1] = r.reaction .. " " .. table.concat(r.people, " ")
+                end
+                return table.concat(list, ", "), message
+            end
+        end
+    end
+    expect(sections("bob", hello) == "React, Reply", "players can react to messages and reply to them")
+    game:submit("alice", 'psst (Person "bob"): a secret', reply)
+    local secret = "(Message " .. game.chat:latest() .. ")"
+    expect(sections("carol", secret) == "That isn't a message you were sent."
+        and sections("dave", hello) == "That isn't a message you were sent.",
+        "only the people who were sent a message have its menu")
+    expect(sections("bob", "(Message 999)") == "That isn't a message you were sent.", "a message has to exist")
+    expect(sections("bob", "(nope 5)") == "Only something clickable has a menu."
+        and sections("bob", "(Message $x)") == "Only something clickable has a menu.",
+        "only a clickable call, with literal arguments, has a menu")
+
+    -- Reacting again takes it back, and the people who were sent the message are told
+    local thumbs = button("bob", hello, "React", "👍")
+    expect(thumbs and thumbs.run == 'react "👍" to ' .. hello, "a button reacts to the message")
+    game:submit("bob", thumbs.run, reply)
+    game:submit("carol", thumbs.run, reply)
+    expect(reactions("alice") == "👍 bob carol", "reactions are shown with the message")
+    expect(#marked == 2 and marked[2].id == id and table.concat(marked[2].to, " ") == "alice bob carol"
+        and marked[2].reactions[1].people[2] == "carol", "everyone who was sent a message is told about its reactions")
+    game:submit("bob", thumbs.run, reply)
+    expect(reactions("alice") == "👍 carol", "reacting the same way again takes the reaction back")
+    game:submit("dave", thumbs.run, reply)
+    expect(has(replies, "Only players can react"), "only players can react")
+    replies = {}
+    game:submit("carol", 'react "👍" to (Message ' .. game.chat:latest() .. ")", reply)
+    expect(has(replies, "only to ones they were sent"), "players can only react to messages they were sent")
+    replies = {}
+    game:submit("bob", 'react "spam" to ' .. hello, reply)
+    expect(has(replies, "You can react with 👍"), "players can only react in the ways the menu offers")
+
+    -- Replying starts table talk with the message, and references don't make table talk code
+    expect(button("bob", hello, "Reply", "Reply").fill == hello .. " ", "replying puts the message in the editor")
+    game:submit("bob", hello .. ' hi (Person "alice")', reply)
+    expect(last_said(game, "carol") == hello .. ' hi (Person "alice")',
+        "a reply is table talk that starts with a message")
+    game:submit("bob", '(Person "alice"): see ' .. hello, reply)
+    expect(last_said(game, "alice") == '(Person "alice"): see ' .. hello
+        and last_said(game, "carol") ~= last_said(game, "alice"),
+        "private table talk can start with people as they're written")
+    replies = {}
+    game:submit("bob", "print (Proposal 15)", reply)
+    expect(has(replies, "result: (Proposal 15)"), "in people's code, what's clickable is its text")
+    told = {}
+    game:submit("bob", hello .. ' (Person "alice"): just us', reply)
+    expect(#told == 2 and last_said(game, "alice") == '(Person "alice"): ' .. hello .. " just us",
+        "a reply can be private, which comes after what it replies to")
+    replies = {}
+    game:submit("bob", hello .. ' print "code"', reply)
+    expect(has(replies, "result: code"), "code after what it replies to runs, and doesn't reply to anything")
+
+    -- Rules can hide a message, and its text isn't sent while it's hidden
+    enact(game, "alice", [[
+    when $person says (hide $ref): hide (Message $ref) because "$person hid it."
+    when $person says (show $ref again): unhide (Message $ref)]])
+    game:submit("alice", "hide " .. hello, reply)
+    local _, hidden = reactions("bob")
+    expect(hidden.text == "" and hidden.hidden == '(Person "alice") hid it.' and reactions("bob") == "👍 carol",
+        "a hidden message says why, and keeps its reactions")
+    expect(marked[#marked].text == "" and marked[#marked].hidden, "people are told that a message was hidden")
+    game:submit("alice", "show " .. hello .. " again", reply)
+    local _, shown = reactions("bob")
+    expect(shown.text == "hello there" and shown.hidden == nil and marked[#marked].text == "hello there",
+        "a message can be shown again")
+
+    -- The rules read messages, which come to them in requests, and only ones from before
+    enact(game, "alice", [[
+    when $person says (quote $ref):
+        $msg = (Message $ref)
+        unless ($msg is a message): return "not a message"
+        return "$msg.from said '$msg.text' at $msg.time, privately: $msg.private"
+    when $person says (keep $ref): $game.kept = (Message $ref)
+    when $person says (pin $ref):
+        $msg = (Message $ref)
+        enact "(pinned) means $msg.id"
+    when $person says (proposal number $ref): return ($ref as a reference to "Proposal")
+    when $person says (react to everything):
+        repeat 300 times: add reaction "👍" from $person to (Message 1)]])
+    local function answer(person, request)
+        local ok, result = game:answer(person, request)
+        return ok and rendered(result) or "error: " .. result
+    end
+    local quoted = answer("bob", {type="quote", args={n=1, hello}})
+    expect(quoted:match("^@\"alice\" said 'hello there' at %d+, privately: no$")
+        and answer("bob", {type="quote", args={n=1, id}}) == quoted,
+        "the rules can read a message in a request, as its text or its number")
+    local next_id = "(Message " .. (game.chat:latest() + 1) .. ")"
+    expect(answer("bob", {type="quote", args={n=1, next_id}}) == "not a message",
+        "the rules can't read messages from after the request")
+    expect(answer("bob", {type="quote", args={n=1, "(Message 0)"}}) == "not a message", "messages count from 1")
+    expect(answer("bob", {type="quote", args={n=1, "(Proposal 1)"}}):match("not a message"),
+        "a reference to something else isn't a message")
+    expect(answer("bob", {type="proposal number", args={n=1, "(Proposal 15)"}}) == "15"
+        and answer("bob", {type="proposal number", args={n=1, hello}}):match("isn't a reference to Proposal"),
+        "the rules can read the arguments of their own references")
+    expect(answer("bob", {type="keep", args={n=1, hello}}):match("can't be saved after this"),
+        "the game's data can't keep a message")
+    expect(game:answer("bob", {type="pin", args={n=1, hello}}) and inspect(game, "print (pinned)") == tostring(id),
+        "a rule can be enacted while a request with a message in it is handled")
+    local marks = #marked
+    expect(answer("bob", {type="react to everything", args={n=0}}):match("too many changes to messages")
+        and #marked == marks, "a request that changes too many messages fails, and changes none of them")
+    expect(not pcall(game.sandbox.menu, game.sandbox, "Message", {999}, "bob", 0, game.chat:latest()),
+        "there's no menu for a message that isn't there")
+    replies = {}
+    game:submit("bob", "print (quote " .. hello .. ")", reply)
+    expect(has(replies, "result: @\"alice\" said 'hello there'"), "people's code can name messages")
+    expect(inspect(game, "print $game.reactions") == "{" .. id .. ' = {"👍" = {@"carol" = (yes)}}}',
+        "replaying the game reads the same messages")
+
+    -- Menus for people, which rules can add to and take away from
+    enact(game, "alice", [[
+    (Person $who) is clickable with menu "Points" for $viewer:
+        return {.text = "$who has $($who's points) points, says $viewer"}
+    stop showing "Reply" on (Message $m)]])
+    local points = game:menu("bob", '(Person "alice")')
+    expect(points and points[1].name == "Points"
+        and rendered(points[1].parts[1].text):match('^@"alice" has %d+ points, says @"bob"$'),
+        "clicking a person shows their menu")
+    expect(sections("bob", '(Person "nobody")') == "That isn't anyone who has come to the game.",
+        "only people who have come to the game have menus")
+    expect(sections("bob", hello) == "React", "rules can take a section away from a menu")
+
+    local proposal = game:menu("bob", "(Proposal 1)")
+    expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
+        "clicking a proposal shows what it was")
+    replies = {}
+    game:submit("bob", 'vote "approve" on (Proposal 1)', reply)
+    expect(has(replies, "(Proposal 1) isn't pending any more."), "a proposal's menu only votes on that proposal")
+    enact(game, "alice", [[
+    (Pair $a and $b) is clickable with menu "Pair" for $viewer: return {.text = "$a, $b, $viewer"}
+    (Nothing) is clickable with menu "Nothing" for $viewer: return {.text = "$viewer"}
+    when $person says (Wave): return "waved"
+    (Wave) is clickable]])
+    local pair, nothing = game:menu("bob", '(Pair 1 and "two")'), game:menu("bob", "(Nothing)")
+    expect(pair and rendered(pair[1].parts[1].text) == '1, two, @"bob"'
+        and nothing and rendered(nothing[1].parts[1].text) == '@"bob"',
+        "menus get the arguments of what was clicked, however many it has, and who clicked it")
+    told, inputs = {}, {}
+    game:submit("bob", "Wave", reply)
+    expect(#told == 0 and has(inputs, "Wave"), "what players can say is code, even if it's clickable")
+
+    -- Putting the game back as it was undoes reactions since then
+    local before = #game.history
+    game:submit("carol", thumbs.run, reply)
+    expect(reactions("alice") == "", "the last reaction can be taken back")
+    marked = {}
+    game:revert("alice", before, "undo")
+    expect(reactions("alice") == "👍 carol" and #marked == 1 and marked[1].reactions[1].reaction == "👍",
+        "reverting puts reactions back, and tells people")
+    marked = {}
+    game:revert("alice", before + 1, "redo")
+    expect(reactions("alice") == "" and #marked == 1 and #marked[1].reactions == 0,
+        "a later revert can undo that, and tells people")
 end)
 
 if failures > 0 then

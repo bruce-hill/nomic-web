@@ -1,0 +1,43 @@
+# Clicking a message shows its menu, where players can react to it, like with 👍, or reply
+# to it. Reacting the same way again takes the reaction back.
+# Only the page shows reactions, so the game keeps who reacted how, by each message's ID.
+# A message comes in a request as its text, like "(Message 42)", which (Message $ref) reads.
+$game.reactions = {}
+
+(the reactions to choose from) means {"👍", "👎", "❤️", "😂", "🎉", "🤔"}
+
+($person can react to $message) means (($person is a player) and ($person was sent $message))
+
+(check that $person can react to $message) means:
+    unless ($person can react to $message):
+        fail "⚠️ Only players can react to messages, and only to ones they were sent."
+
+when $person says (react $emoji to $ref):
+    $message = (Message $ref)
+    unless $message: fail "Only a message can be reacted to."
+    check that $person can react to $message
+    $choices = (the reactions to choose from)
+    unless ($choices has $emoji): fail "You can react with $($choices joined with " ")."
+    unless $game.reactions.($message.id): $game.reactions.($message.id) = {}
+    $reacted = $game.reactions.($message.id)
+    unless $reacted.$emoji: $reacted.$emoji = {}
+    if $reacted.$emoji.$person:
+        $reacted.$emoji.$person = (nil)
+        undo reaction $emoji from $person on $message
+    ..else:
+        $reacted.$emoji.$person = (yes)
+        add reaction $emoji from $person to $message
+
+(Message $message) is clickable with menu "React" for $viewer:
+    unless ($viewer can react to $message): return (nil)
+    $buttons = {}
+    for $emoji in (the reactions to choose from):
+        $code = |react "$emoji" to $message
+        add {.label = $emoji, .run = $code} to $buttons
+    return {.buttons = $buttons}
+
+# A reply is table talk that starts with the message it replies to, which shows above it.
+# Filling the editor with a message replies to it.
+(Message $message) is clickable with menu "Reply" for $viewer:
+    unless ($viewer is a player): return (nil)
+    return {.buttons = {{.label = "Reply", .fill = "$message "}}}

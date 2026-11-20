@@ -91,12 +91,23 @@ invariants that these come from.
   same table as a live one. Only text, numbers, yes or no, people and nil can be
   matched, so keep what's worth asking about in arguments of their own. An event has
   at most 8 arguments, and text in them is at most 1024 bytes.
-- **Panels can't change the game.** Whatever a panel changes is undone once it's
-  worked out, and panels are only worked out for people who are online.
+- **Panels and menus can't change the game.** Whatever a panel or a menu changes is
+  undone once it's worked out, and panels are only worked out for people who are
+  online.
+- **References are code.** A person, a message or anything else that the rules make
+  clickable is mentioned in text as a call with literal arguments, like
+  `(Person "rc:1234")`, `(Message 42)` or `(Proposal 15)`, which means the same in
+  table talk as in code. The page shows them as pills, which open menus that rules
+  define with `(Proposal $n) is clickable with menu "Vote" for $viewer: ...`. In
+  people's code, a clickable call is its text, so a request has the text, which
+  rules read with `(Message $ref)`, `(Person $ref)` or
+  `($ref as a reference to "Proposal")`. Clickable actions are capitalized, like
+  types, so they don't clash with variables like `$message`, which Nomsu would give the
+  same Lua name as an action named `(message $ref)`.
 - **Time comes from the history.** `(now)` is the time of what the game is
   handling, in seconds since 1970, so replaying the history gives the same times.
-  `($time as a time)` is a time as text that the page shows like "3 hours ago",
-  anywhere text is shown, like `"Proposed $($when as a time)"`.
+  `(Timestamp $seconds)` is a time as text that the page shows like "3 hours ago",
+  anywhere text is shown, like `"Proposed $(Timestamp $when)"`.
   `(how long $seconds is)` is a length of time as text.
 - **Rules can schedule actions,** like `schedule (close the vote $p) in (10 minutes)`
   or `schedule (tick) every (1 hour)`, and `cancel scheduled (tick)`. The

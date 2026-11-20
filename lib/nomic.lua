@@ -6,7 +6,7 @@
 --
 -- The game has a persistent sandbox, which runs everything that happens in the game,
 -- once. Code that a person submits runs in a sandbox of their own, which has none of the
--- game in it: only Nomsu, (print $text), @"name", (person with ID $id), and the actions that
+-- game in it: only Nomsu, (print $text), (Person $id), and the actions that
 -- (when $person says ...) rules define, which send requests. The game handles each
 -- request with (handle $event) when it's sent, and the action returns what that returns
 -- (as plain data), like a score. That is the only way to affect the game, or to learn
@@ -34,13 +34,15 @@ local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
 local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_RECENT = 100        -- messages shown to people when they connect
 local MAX_MESSAGES = 64 * 1024 -- bytes of messages that handling one request can send
+local MAX_MARKS = 256         -- things that handling one request can do to messages (see chat.lua)
 local CHAT = "say"            -- the type of request that table talk is sent as, like (say $message)
 local PRIVATE_CHAT = "psst"   -- and private table talk, like (psst $people $message)
 local MAX_PROFILE = 16        -- fields in a person's profile
 local ALARM_RETRY = 60000     -- milliseconds that timers still due after an alarm wait
 local MAX_FIELD = Sandbox.MAX_FIELD
 local short, describe = Sandbox.short, Sandbox.describe
-local mention = require("references").person
+local references = require("references")
+local mention = references.person
 local function ignore() end
 
 -- The time, as a whole number of milliseconds since 1970. Entries of the history record
@@ -153,10 +155,65 @@ function Game:note(entry, messages)
     return sent
 end
 
+-- What people are shown of a message (like one from Chat:recent), with what its marks
+-- add up to (from Chat:marks_of): its reactions, and why it's hidden, if it is, in which
+-- case its text is left out, as ""
+local function with_marks(message, marks)
+    message.reactions, message.hidden = marks.reactions, marks.hidden
+    if marks.hidden then message.text = "" end
+    return message
+end
+
 -- The last messages that a person was sent, oldest first, which they're shown when they
--- connect, as a list of {id, seq, time, text, from, private} (see Chat:recent)
+-- connect, as a list of {id, seq, time, text, from, private, reactions, hidden} (see
+-- Chat:recent and with_marks)
 function Game:recent(person)
-    return self.chat:recent(person, MAX_RECENT)
+    local list, ids = self.chat:recent(person, MAX_RECENT), {}
+    for i, message in ipairs(list) do ids[i] = message.id end
+    local marks = self.chat:marks_of(ids)
+    for _, message in ipairs(list) do with_marks(message, marks[message.id]) end
+    return list
+end
+
+-- What people are shown of some messages, by their numbers, as a list of {id, text, to,
+-- reactions, hidden} (see with_marks), where `to` is who it was posted to, as a list of
+-- IDs, or nil if it was to everyone. `spans` is from Chat:undone, which this reads if it's
+-- nil.
+function Game:marks(ids, spans)
+    local list, marks = {}, self.chat:marks_of(ids, spans)
+    for _, id in ipairs(ids) do
+        local message = self.chat:message(id)
+        if message then
+            with_marks(message, marks[id])
+            list[#list + 1] = {id=id, text=message.text, to=message.to, reactions=message.reactions,
+                hidden=message.hidden}
+        end
+    end
+    return list
+end
+
+-- The menu that a person sees when they click something, by its reference (see
+-- references.lua), like "(Proposal 15)", or a message that they were sent, like
+-- "(Message 42)", or a person who has come to the game, like '(Person "guest:alice")'.
+-- It's a list of the sections that show something, each like a panel (see
+-- Sandbox:menu). Returns nil and the problem if there's no menu for it. Menus can't
+-- change the game.
+function Game:menu(person, reference)
+    local stub, args = nil, nil
+    if type(reference) == "string" then stub, args = self.sandbox:reference(reference) end
+    local clickable = stub and self.sandbox.clickables[stub]
+    local _, arity = string.gsub(clickable and clickable.pattern or "", "%$", "")
+    if not clickable or #args ~= arity then return nil, "Only something clickable has a menu." end
+    if stub == "Message" then
+        local message = math.tointeger(args[1]) and self.chat:message(math.tointeger(args[1]))
+        if not message or not chat.was_sent(message, person) then return nil, "That isn't a message you were sent." end
+    elseif stub == "Person" and not self.sandbox.people.profiles[args[1]] then
+        return nil, "That isn't anyone who has come to the game."
+    end
+    if not self.sandbox.people.profiles[person] then return nil, "Only people who have come to the game have menus." end
+    return Limits.run_unlimited(function()
+        return self.sandbox:menu(stub, args, person, self:now(), self.chat:latest())
+    end)
 end
 
 -- opts:
@@ -179,6 +236,9 @@ end
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
 --   undone: fn(spans), optional, called with which entries are on timelines that were
 --           undone (see Chat:undone) when the game is put back as it was
+--   marked: fn(messages), optional, called with what people are shown now of the
+--           messages whose marks changed (see Game:marks), like when someone reacted to
+--           one, or the game was put back as it was
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
 --   online: fn(), optional, which returns the IDs of the people whose panels are worked
@@ -220,7 +280,7 @@ function Game.new(opts)
     self.clock = opts.clock or system_clock
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
-    self.undone = opts.undone or ignore
+    self.undone, self.marked = opts.undone or ignore, opts.marked or ignore
     self.online = opts.online or function() return self.sandbox.viewers end
     self.panels_due = opts.panels_due or function() self:show_panels() end
     self.schedule_changed = opts.schedule_changed or ignore
@@ -286,6 +346,7 @@ function Game:rebuild(from)
         self.sandbox = Sandbox.new(nil, nil, self.event_log)
         indices = effective(self.history, #self.history)
     end
+    self.sandbox.find_message = function(id) return self.chat:message(id) end
     self.event_log:forget_after(self.sandbox.event_count)
     local failures = self.sandbox:replay(self.history, indices)
     self.log("Replaying finished with " .. #failures .. " failures"
@@ -342,13 +403,33 @@ function Game:revert(person, to, reason)
     local text = mention(person) .. " put the game back as it was after entry " .. to
         .. (reason and ": " .. reason or ".")
     local entry = {person=person, revert_to=to, reason=reason, time=self:now()}
+    local undone_before = self.chat:undone()
     local sent = self:commit(entry, function()
         self.chat:revert(#self.history + 1, to)
         return {{text=text, to=self.sandbox.viewers}}
     end)
     self:rebuild(self.load_checkpoint(to))
     self:after_entry(true)
-    self.undone(self.chat:undone())
+    local undone = self.chat:undone()
+    self.undone(undone)
+    -- Marks that were undone, or put back, change what people are shown of their
+    -- messages, and those are the marks on timelines that were undone before or are now,
+    -- but not both
+    local spans, was, now = {}, {}, {}
+    for _, span in ipairs(undone_before) do was[span[1] .. ":" .. span[2]] = true end
+    for _, span in ipairs(undone) do now[span[1] .. ":" .. span[2]] = true end
+    for _, span in ipairs(undone_before) do
+        if not now[span[1] .. ":" .. span[2]] then spans[#spans + 1] = span end
+    end
+    for _, span in ipairs(undone) do
+        if not was[span[1] .. ":" .. span[2]] then spans[#spans + 1] = span end
+    end
+    local marked, before, changed = self.chat:marked_in(spans), {}, {}
+    for _, message in ipairs(self:marks(marked, undone_before)) do before[message.id] = store.serialize(message) end
+    for _, message in ipairs(self:marks(marked, undone)) do
+        if before[message.id] ~= store.serialize(message) then changed[#changed + 1] = message end
+    end
+    if #changed > 0 then self.marked(changed) end
     for _, message in ipairs(sent) do self.tell(message.to, message) end
     self.rules_changed(self.sandbox.rules)
     self:changed()
@@ -363,7 +444,7 @@ end
 -- against that code's limits (and the game's sandbox gets its own).
 function Game:handle_entry(entry, who)
     return Limits.run_unlimited(function()
-        local printed, posted, posted_size = Buffer.new(), {}, 0
+        local printed, posted, posted_size, marks = Buffer.new(), {}, 0, {}
         local recorded, uncompiled = {}, false
         entry.recorded = recorded
         local rule_count = #self.sandbox.rules
@@ -389,6 +470,12 @@ function Game:handle_entry(entry, who)
                         has={[recipient]=true}}
                 end
             end,
+            mark=function(mark)
+                if #marks >= MAX_MARKS then
+                    error("That's too many changes to messages at once (the limit is " .. MAX_MARKS .. ").", 0)
+                end
+                marks[#marks + 1] = mark
+            end,
             send=ignore,
             try=function(code)
                 local problem, problem_uncompiled = self:trial(code)
@@ -401,6 +488,7 @@ function Game:handle_entry(entry, who)
             if handled then
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
                 if #self.sandbox.handled_checks > 0 then entry.checked = self.sandbox.handled_checks end
+                self.chat:mark(#self.history + 1, marks)
                 return merged(posted), true, answer, printed:flush(), uncompiled
             end
             -- An entry that the rules failed to handle did nothing, and replays skip it.
@@ -414,6 +502,13 @@ function Game:handle_entry(entry, who)
             return false
         end
         for _, message in ipairs(sent) do self.tell(message.to, message) end
+        if run_ok and #marks > 0 then
+            local ids, seen = {}, {}
+            for _, mark in ipairs(marks) do
+                if not seen[mark.message] then ids[#ids + 1], seen[mark.message] = mark.message, true end
+            end
+            self.marked(self:marks(ids))
+        end
         if output ~= "" then self.log("the game printed, handling " .. who .. ": " .. output) end
         if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
         self:after_entry(#self.sandbox.rules ~= rule_count)
@@ -433,7 +528,8 @@ function Game:answer(person, request)
     -- Timers that are already due go first, so the history stays in order of time
     self:run_due()
     local kind = type(request) == "table" and tostring(request.type) or type(request)
-    local entry = {person=person, request=request, time=self:now()}
+    -- The rules can read the messages before this (see Sandbox:message)
+    local entry = {person=person, request=request, time=self:now(), last_message=self.chat:latest()}
     local saved, run_ok, result, uncompiled = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request")
     if not saved then return false, "The game couldn't save that, so it didn't happen.", false end
     if not run_ok then return false, "The game had an error: " .. short(result), uncompiled end
@@ -463,7 +559,7 @@ function Game:run_due()
     if not due then return end
     local time = self:now()
     if due > time then return end
-    self:handle_entry({alarm=true, time=time}, "the timers that were due")
+    self:handle_entry({alarm=true, time=time, last_message=self.chat:latest()}, "the timers that were due")
     -- Timers that are still due, because doing them failed or there were too many of them
     -- (like one that schedules itself again right away), wait before they're tried again,
     -- so they don't keep the server busy
@@ -481,7 +577,7 @@ function Game:show_panels()
         if joined[id] and self.shown_at[id] ~= self.changes then ids[#ids + 1] = id end
     end
     if #ids == 0 then return end
-    local views = Limits.run_unlimited(function() return self.sandbox:view(ids, self:now()) end)
+    local views = Limits.run_unlimited(function() return self.sandbox:view(ids, self:now(), self.chat:latest()) end)
     for _, id in ipairs(ids) do
         local view = views[id]
         self.shown_at[id] = self.changes
@@ -499,7 +595,9 @@ end
 -- to the game. Panels can't change the game (see Sandbox:view).
 function Game:panels(person)
     if not self.sandbox.people.profiles[person] then return {} end
-    local views = Limits.run_unlimited(function() return self.sandbox:view({person}, self:now()) end)
+    local views = Limits.run_unlimited(function()
+        return self.sandbox:view({person}, self:now(), self.chat:latest())
+    end)
     local view = views[person]
     local ok, text = pcall(store.serialize, view)
     if ok then self.shown[person], self.shown_at[person] = text, self.changes end
@@ -545,7 +643,8 @@ function Game:rule_actions()
 end
 
 -- The rules and what's worked out from them, for showing people: {rules, links, replaced,
--- editable, actions, rule_actions}, from the methods above. Working them out takes a
+-- editable, actions, rule_actions, clickables}, from the methods above (and
+-- Sandbox:clickable_list). Working them out takes a
 -- while, so it's only done again when the rules change (when one is enacted, or the game
 -- is put back).
 function Game:rule_info()
@@ -553,7 +652,8 @@ function Game:rule_info()
     if not (cached and cached.sandbox == sandbox and cached.count == #sandbox.rules) then
         local replaced, editable = self:chunks()
         cached = {sandbox=sandbox, count=#sandbox.rules, info={rules=self:rules(), links=self:rule_links(),
-            replaced=replaced, editable=editable, actions=self:actions(), rule_actions=self:rule_actions()}}
+            replaced=replaced, editable=editable, actions=self:actions(), rule_actions=self:rule_actions(),
+            clickables=sandbox:clickable_list()}}
         self.rule_info_cache = cached
     end
     return cached.info
@@ -586,34 +686,26 @@ function Game:set_profile(person, profile)
     self:changed()
 end
 
--- Who some private table talk is for, as a list of their names, and what it says, if it
--- starts with who it's for and a colon: names like @"alice", separated by commas or spaces,
--- like '@"alice": hi' or '@"alice", @"bob": hi', which "psst" can go before, or
--- 'psst {@"alice", @"bob"}: hi'.
+-- Who some private table talk is for, as a list of IDs, and what it says, if it starts
+-- with who it's for and a colon: people like '(Person "guest:alice")', separated by
+-- commas or spaces, like '(Person "guest:alice"), (Person "guest:bob"): hi', which "psst"
+-- can go before, or 'psst {(Person "guest:alice"), (Person "guest:bob")}: hi'. (The page
+-- lets people type these as @alice.)
 -- Nil if it doesn't. This isn't parsed as Nomsu, which would read what's after the colon
 -- as code, and change it, like "ok? (sure" to "ok? (sure)".
 local function private_talk(text)
-    local who, said = string.match(text, "^psst%s*{([^}]*)}%s*:%s*(.*)$")
-    if not who then
-        local unprefixed = string.gsub(text, "^psst%s+", "", 1)
-        who, said = string.match(unprefixed, '^(@"[^:\n]*):%s*(.*)$')
+    local rest, braced = string.gsub(text, "^psst%s*{", "", 1)
+    if braced == 0 then rest = string.gsub(text, "^psst%s+", "", 1) end
+    local people, at = {}, 1
+    while true do
+        local id, after = string.match(rest, "^[%s,]*" .. references.PERSON_PATTERN .. "()", at)
+        if not id then break end
+        people[#people + 1], at = id, after
     end
-    if not who then return nil end
-    local names = {}
-    local rest = string.gsub(who, '@"([%w_%- ]+)"', function(n) names[#names + 1] = n return "" end)
-    if #names == 0 or not string.match(rest, "^[%s,]*$") then return nil end
-    return names, said
-end
-
--- Some table talk with each person named like @"alice" as that person's text, so that it
--- means them even if they change their name. One that's part of a longer word, like
--- 'dave@"alice"', isn't anyone.
-function Game:pinned_talk(text)
-    return (string.gsub(text, '()@"([%w_%- ]+)"', function(at, name)
-        if string.find(string.sub(text, at - 1, at - 1), "^[%w_%-]$") then return nil end
-        local id = self.sandbox:id_named(name)
-        return id and mention(id)
-    end))
+    if #people == 0 then return nil end
+    local said = string.match(rest, braced > 0 and "^[%s,]*}%s*:%s*(.*)$" or "^%s*:%s*(.*)$", at)
+    if not said then return nil end
+    return people, said
 end
 
 -- The game handles table talk, like Game:answer, and replies with the problem
@@ -630,27 +722,31 @@ end
 -- it (like a proposal), couldn't be compiled, so the person can fix it.
 -- If what they submit isn't code (see Sandbox:is_code), it's table talk, which the game
 -- handles like (say $message), so people don't have to quote what they say, and if it
--- starts with who it's for (see private_talk), like (psst $people $message). Code is shown
--- back to them first, with reply(code, "input"). Other people don't see it.
+-- starts with who it's for (see private_talk), like (psst $people $message). Table talk
+-- that replies to a message starts with it, like "(Message 42) hi", before anything else,
+-- like who it's for, and what comes after it is what's code or private: code doesn't reply
+-- to anything, and private table talk's message starts with what it replies to. Code is
+-- shown back to them first, with reply(code, "input"). Other people don't see it.
 function Game:submit(person, code, reply)
     local said = string.match(code, "^%s*(.-)%s*$")
-    local names, private = private_talk(said)
-    if names then
+    local replying, rest = string.match(said, "^(" .. references.MESSAGE_PATTERN .. ")%s*(.*)$")
+    if replying then code = rest end
+    local who, private = private_talk(rest or said)
+    if who and replying then private = replying .. " " .. private end
+    if who then
         local people = {}
-        for i, name in ipairs(names) do
-            local id = self.sandbox:id_named(name)
-            if not id then
-                reply('@"' .. name .. "\" isn't anyone here (or is more than one person), so that wasn't sent.",
-                    "error")
+        for i, id in ipairs(who) do
+            if not self.sandbox.people.profiles[id] then
+                reply(mention(id) .. " isn't anyone here, so that wasn't sent.", "error")
                 return false
             end
             people[i] = mention(id)
         end
-        return self:talk(person, {type=PRIVATE_CHAT, args={n=2, people, self:pinned_talk(private)}}, reply)
+        return self:talk(person, {type=PRIVATE_CHAT, args={n=2, people, private}}, reply)
     end
     local sandbox = Sandbox.for_player(self.sandbox)
     if not sandbox:is_code(code) then
-        return self:talk(person, {type=CHAT, args={n=1, self:pinned_talk(said)}}, reply)
+        return self:talk(person, {type=CHAT, args={n=1, said}}, reply)
     end
     reply(code, "input")
     local buf = Buffer.new()

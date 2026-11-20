@@ -23,6 +23,12 @@ textarea::selection { background: rgb(from var(--accent) r g b / .3); color: tra
                 border-left: 3px dashed rgb(from var(--whisper) r g b / .8); }
 #private-hint.problem { color: var(--error); background: rgb(from var(--error) r g b / .08);
                         border-left-color: var(--error); }
+/* The message that what's typed replies to (see replyTo in js/input.js) */
+#reply-bar { display: flex; align-items: center; gap: 8px; padding: 5px 16px 5px 13px; border-top: 1px solid var(--border);
+             font-size: 12px; color: var(--muted); border-left: 3px solid var(--accent); }
+#reply-bar button.quote { flex: 0 1 auto; min-width: 0; }
+#reply-bar .reply-cancel { margin-left: auto; padding: 0 6px; background: none; color: var(--muted); font-size: 14px; }
+#reply-bar .reply-cancel:hover { color: var(--text); }
 form#editor.private textarea { border: 1px dashed var(--whisper); }
 #send { display: flex; align-items: center; gap: 6px; }
 #send svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }

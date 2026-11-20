@@ -22,6 +22,45 @@
 
 (remove panel $name) means: REMOVE PANEL $name
 
+($value is a message) means (IS MESSAGE $value)
+($text as a reference to $name) means (REFERENCE ARGUMENTS $text $name)
+($person was sent $message) means (WAS SENT $person $message)
+(add reaction $emoji from $person to $message) means: REACT $message $person $emoji (yes)
+(undo reaction $emoji from $person on $message) means: REACT $message $person $emoji (no)
+(hide $message because $reason) means: HIDE $message (yes) $reason
+(unhide $message) means: HIDE $message (no) (nil)
+
+($call is clickable) compiles to:
+    lua> (
+        string (
+            |return LuaCode("CLICKABLE(", CLICKABLE_CALL($call), ");")
+        )
+    )
+
+($call is clickable with menu $name for $viewer $body) compiles to:
+    lua> (
+        string (
+            |CLICKABLE_CALL($call)
+            |local $params = $call:get_args()
+            |$params[#$params + 1] = $viewer
+            |return LuaCode("MENU(", CLICKABLE_CALL($call), ", ", $(nomsu environment):compile($name), ", ",
+            |    
+        ) (\(func \$params \$body) as lua) (
+            |, ");")
+        )
+    )
+
+(stop showing $name on $call) compiles to:
+    lua> (
+        string (
+            |return LuaCode("REMOVE_MENU(", CLICKABLE_CALL($call), ", ", $(nomsu environment):compile($name), ");")
+        )
+    )
+
+(Person $id) is clickable
+(Message $id) is clickable
+(Timestamp $seconds) is clickable
+
 ($event is an event) compiles to:
     lua> (
         |if $($event).type ~= "Action" then
@@ -147,9 +186,6 @@
 ($n {hour, hours}) means ($n * 3600)
 ($n {day, days}) means ($n * 86400)
 
-# A time (in seconds since 1970, like (now)) as text that the page shows like "3 hours
-# ago", and keeps up to date, like "Proposed $($when as a time)"
-($time as a time) means (TIME REFERENCE $time)
 
 # A length of time as text, like "2 hours, 3 minutes", in whole seconds, rounded up
 (how long $seconds is) means:

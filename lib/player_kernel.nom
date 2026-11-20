@@ -1,14 +1,14 @@
 #!/usr/bin/env nomsu -V8.0.0
 (print (etc)) means: say (etc)
 
-# A player, by their name in quotes, like @"alice"
-@$name compiles to:
-    unless ($name.type == "Text"):
-        at $name fail (
-            |Compile error: "@" needs a player's name in quotes after it.
-            |Hint: Write it like: @"alice"
-        )
+# Code refers to people by their IDs, never by their names, which can change. (The page
+# lets people type @alice for (Person "guest:alice").)
+(Person $id) means (PERSON $id)
 
-    return (\(player named \$name) as lua)
+# A person's sandbox can't read messages, so a message is its text, like
+# "(Message 42)", which the rules read as the message with (Message $ref)
+(Message $id) means (MESSAGE $id)
 
-(person with ID $id) means (PERSON $id)
+# A time (in seconds since 1970, like (now)) as text that the page shows like "3 hours
+# ago", and keeps up to date, like "Proposed $(Timestamp $when)"
+(Timestamp $seconds) means (TIMESTAMP $seconds)

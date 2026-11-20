@@ -10,12 +10,13 @@
 --   (print $text)          Show some text to whoever is watching this sandbox: the person
 --                          whose code is running, or the server's log if it's the game's
 --                          sandbox.
---   (person with ID $id)   The person with some ID, like "guest:alice". Each person is one
+--   (Person $id)           The person with some ID, like "guest:alice", or with the text of
+--                          one, like '(Person "guest:alice")'. Each person is one
 --                          object, so people can be compared and used as keys, and
 --                          $person.id, $person.username and the rest of their profile
 --                          (see Game:set_profile) can be read but not changed. As text,
 --                          a person is a reference (see references.lua), like
---                          "𓊆person:guest:alice𓊇", which clients show as @"alice".
+--                          '(Person "guest:alice")', which the page shows as their name.
 --   (everyone)             Everyone who has come to the game, sorted by ID.
 --   ($value is a person)   Whether some value is a person.
 --   (system message $text), (chat message $text from $person),
@@ -28,6 +29,39 @@
 --   (post $message to $people)
 --                          Show a message in the chat of each of some people, or one
 --                          person.
+--   (Message $id)          A message in the chat, by its number, or by the text of one,
+--                          like "(Message 42)", which was posted before what the game is
+--                          handling, or nil if there isn't one (and an error if the text
+--                          is a reference to something else). Each
+--                          message is one object, like a person, and $message.id,
+--                          .from (a person, or nil if it's from the game), .text, .time
+--                          (like (now)) and .private can be read but not changed. As
+--                          text, a message is a reference (see references.lua), like
+--                          "(Message 42)", which the page shows as a quote of it. In
+--                          people's sandboxes, which can't read messages, it's that text,
+--                          so a request has the text, which the rules read with this.
+--                          The game's data can't keep a message, so it keeps $message.id.
+--   ($text as a reference to $name)
+--                          The argument of a reference of some kind, like 15 for
+--                          ("(Proposal 15)" as a reference to "Proposal"), or a list of
+--                          them if it has more than one, or an error if it isn't one.
+--                          Clickable actions are capitalized, like types, so they don't
+--                          clash with variables, like $message, which Nomsu would give the
+--                          same Lua name as an action named (message $id).
+--   ($value is a message)  Whether some value is a message.
+--   ($person was sent $message)
+--                          Whether a message was posted to someone.
+--   (add reaction $emoji from $person to $message),
+--   (undo reaction $emoji from $person on $message)
+--                          Show that someone reacted to a message, like with "👍", or
+--                          stop showing it. (Undoing a reaction isn't putting the game
+--                          back as it was.) Only the page shows reactions: the rules
+--                          can't read them, so a rule that needs to know who reacted
+--                          keeps that itself.
+--   (hide $message because $reason), (unhide $message)
+--                          Show why a message is hidden in place of its text, or show
+--                          its text again. Its text is kept, and the rules can still
+--                          read it.
 --   (send $request)        Send a request (plain data) to the game, and return its answer.
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox, which makes it one of
@@ -46,7 +80,7 @@
 --                          Cancel the timers that do an action.
 --   ($n seconds), ($n minutes), ($n hours), ($n days)
 --                          A length of time, in seconds.
---   ($time as a time)      A time (like (now)) as text, which is a reference (see
+--   (Timestamp $seconds)   A time (like (now)) as text, which is a reference (see
 --                          references.lua) that the page shows like "3 hours ago", and
 --                          keeps up to date.
 --   (how long $seconds is) A length of time as text, like "2 hours, 3 minutes".
@@ -70,6 +104,25 @@
 --                          instead of .run, puts it in their editor). Defining a panel
 --                          with the name of one replaces it, in its place.
 --   (remove panel $name)   Stop showing a panel.
+--   ($call is clickable)   Make a call of an action, like (Proposal $n), clickable: the
+--                          page shows a call of it with literal arguments, like
+--                          (Proposal 15), as a pill wherever text has one, which opens
+--                          its menu when it's clicked. In people's sandboxes, a call of
+--                          it is its argument (or a list of them, if it has more than
+--                          one), so a request has that, which the rules look up. People,
+--                          messages and timestamps are clickable.
+--   $call is clickable with menu $name for $viewer: ...
+--                          Make a call clickable, and define a section of its menu,
+--                          which shows what the body returns for someone, with the
+--                          call's arguments, like a panel: nil (or an empty list)
+--                          leaves the section out. The arguments of a person or a
+--                          message are the person or the message, and only the people
+--                          who were sent a message have its menu. Each section has a
+--                          name, and defining one with the name of another for the
+--                          same action replaces it, in its place.
+--   (stop showing $name on $call)
+--                          Stop showing a section of a call's menu, like
+--                          (stop showing "Vote" on (Proposal $n)).
 --   ($event is an event)   Define ($event), like ($person joined the game), which does
 --                          what rules say to do after it, in order. Declaring it again
 --                          keeps those. An event has at most 8 arguments, and each one
@@ -106,7 +159,6 @@
 require("nomsu_install")
 local nomsu = require("nomsu")
 local Text = require("text")
-local SyntaxTree = require("syntax_tree")
 local LuaCode = require("code_obj").LuaCode
 local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
 local store = require("store")
@@ -120,6 +172,8 @@ local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
 local MAX_COPY = 1e6          -- values in one copy of what leaves a sandbox
 local CODE_WIDTH = 80         -- columns that code passed to actions is formatted to fit
 local MAX_FIELD = 1024        -- bytes of a person's ID, or one field of their profile
+local MAX_REACTION = 64       -- bytes of a reaction to a message
+local MESSAGE_COST = 100      -- instructions that reading a message counts as (see Sandbox:message)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 
@@ -299,6 +353,8 @@ end
 --   message: fn(recipient, text, from, private), called with the messages that the code
 --            posts to people, by ID: from is who said it, for chat, or nil if it's from
 --            the game, and private is whether that chat is just for some people
+--   mark: fn(mark), called with what the code does to messages that were posted, as
+--         {message, kind, person, value} (see the marks table in chat.lua)
 --   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code, n), returns the problem with some code, or nil, for the run's nth try
 --        (which is recorded with the entry, for replays)
@@ -316,7 +372,7 @@ end
 
 -- Effects that do nothing, and that can't try anything, for some reason
 local function inert(why)
-    return {print=ignore, message=ignore, send=ignore, try=function() error(why, 0) end}
+    return {print=ignore, message=ignore, mark=ignore, send=ignore, try=function() error(why, 0) end}
 end
 local SILENT = inert("Code that's being tried can't try enacting anything.")
 -- What panels can do while they're worked out: nothing but look at the game
@@ -324,7 +380,7 @@ local VIEWING = inert("A panel can't try enacting anything.")
 
 -- Running something from the game's history again gives the same results as the first time
 local function replaying(entry)
-    return {print=ignore, message=ignore, send=ignore,
+    return {print=ignore, message=ignore, mark=ignore, send=ignore,
         try=function(_, n) return entry.recorded[n] or nil end,
         checked=function(n) return entry.checked and entry.checked[n] end}
 end
@@ -356,10 +412,9 @@ local function new_people()
     return people
 end
 
--- Whether some value can be a person's ID
+-- Whether some value can be a person's ID, which has to fit in quotes (see references.lua)
 local function is_id(id)
-    return type(id) == "string" and id ~= "" and #id <= MAX_FIELD
-        and not string.find(id, references.OPEN, 1, true) and not string.find(id, references.CLOSE, 1, true)
+    return type(id) == "string" and id ~= "" and #id <= MAX_FIELD and references.is_quotable(id)
 end
 
 -- The person with some ID, which is always the same object
@@ -377,16 +432,34 @@ function Sandbox:person(id)
     return person
 end
 
--- The ID of the one person with some username, if there is one
-function Sandbox:id_named(name)
-    local found
-    for id, profile in pairs(self.people.profiles) do
-        if profile.username == name then
-            if found then return nil end
-            found = id
+-- The message in the chat with some number, which is always the same object, or nil if
+-- there isn't one that the rules can read now. Those are the ones that were posted before
+-- the entry that's being handled (see Sandbox:handle), or before a panel or menu is worked
+-- out, so a replay of the entry reads the same ones. Messages never change, so neither
+-- does what the rules read of them. find_message(id) is how the game's sandbox finds a
+-- message, as {id, seq, time, text, from, private} (see Chat:message), which the game
+-- sets.
+--
+-- Reading one counts as MESSAGE_COST instructions, against the limits of the code that
+-- reads it, and nothing else that's done here counts, since what's done depends on
+-- whether the message was read before and is still kept (which depends on when Lua
+-- collects garbage), so a replay counts the same.
+function Sandbox:message(id)
+    id = math.tointeger(id)
+    if not self.find_message or not id or id < 1 or id > (self.last_message or 0) then return nil end
+    local limits = self.nomsu.limits
+    if limits and limits.instructions then limits.instructions = limits.instructions - MESSAGE_COST end
+    return Limits.run_unlimited(function()
+        local messages = self.messages
+        local message = messages.objects[id]
+        if not message then
+            local row = self.find_message(id)
+            if not row then return nil end
+            message = setmetatable({}, messages.meta)
+            messages.objects[id], messages.rows[message] = message, row
         end
-    end
-    return found
+        return message
+    end)
 end
 
 -- A copy of some value that's leaving a sandbox, with each person as their text, or an
@@ -395,6 +468,8 @@ function Sandbox:plain(value, seen, count)
     if type(value) ~= "table" then return nomsu.plain_copy(value) end
     local id = self.people.ids[value]
     if id then return references.person(id) end
+    local message = self.messages and self.messages.rows[value]
+    if message then return references.message(message.id) end
     if getmetatable(value) ~= nil then
         error("A sandbox value can only be a plain table (one with no metatable).", 0)
     end
@@ -412,11 +487,9 @@ function Sandbox:plain(value, seen, count)
 end
 
 -- A copy of some plain data that's coming into a sandbox, with each person's text as
--- the person. (Text in the history of an older game can have people as they used to be
--- written, so it's upgraded first: see references.upgraded.)
+-- the person
 function Sandbox:from_plain(value)
     if type(value) == "string" then
-        value = references.upgraded(value)
         local id = references.person_id(value)
         if is_id(id) then return self:person(id) end
         return value
@@ -425,24 +498,6 @@ function Sandbox:from_plain(value)
     local copy = {}
     for k, v in pairs(value) do copy[self:from_plain(k)] = self:from_plain(v) end
     return copy
-end
-
--- Some code with each person named like @"alice" replaced by (person with ID "..."), so
--- that it means the same person even if they change their name
-function Sandbox:pinned(tree)
-    return tree:with(function(t)
-        if t.type ~= "Action" or t:get_stub() ~= "@" then return end
-        -- (A name with code in it, like @"$x", is only known when it runs)
-        local name = t[2]
-        if type(name) ~= "table" or name.type ~= "Text" then return end
-        for _, part in ipairs(name) do
-            if type(part) ~= "string" then return end
-        end
-        local id = self:id_named(table.concat(name))
-        if not id then return end
-        return SyntaxTree{type="Action", source=t.source, "person", "with", "ID",
-            SyntaxTree{type="Text", source=t.source, id}}
-    end)
 end
 
 -- The text of some code that's passed to an action, like the block in (propose: ...),
@@ -466,6 +521,30 @@ end
 local QUERY_COST = 1000
 local VISIT_COST = 100
 
+-- What has a name in a list of {name, fn}, like panels, and where it is in the list
+local function named(list, name)
+    for i, item in ipairs(list) do
+        if item.name == name then return item, i end
+    end
+end
+
+-- Define something with a name in a list of {name, fn}, which replaces what has that name,
+-- in its place, or goes at the end
+local function define_named(list, name, fn)
+    local item = named(list, name)
+    if item then
+        item.fn = fn
+    else
+        list[#list + 1] = {name=name, fn=fn}
+    end
+end
+
+-- Stop defining what has a name in a list of {name, fn}, if anything does
+local function remove_named(list, name)
+    local _, i = named(list, name)
+    if i then table.remove(list, i) end
+end
+
 -- A new sandbox for the game, with the starting rules, or else `rules` (a list of code, run
 -- in order, which is how a checkpoint brings the rules back; see checkpoint.lua). Rules
 -- that run while `time` is given read it as (now). With `rules`, one that fails doesn't
@@ -480,6 +559,13 @@ function Sandbox.new(rules, time, event_log)
     --         booleans, by stub
     -- panels: what (show panel ...) defined, as a list of {name, fn}, in the order they
     --         were first defined
+    -- clickables: what ($call is clickable) made clickable, by the call's stub, as
+    --             {pattern, sections}: pattern is the call with "$" for each argument,
+    --             like "Proposal $", and sections are its menu, a list like panels
+    -- messages: each message that the rules have read, by its number (objects), and
+    --           what the chat has of each one, by the message (rows; see
+    --           Sandbox:message), which are both weak, like people
+    -- last_message: the number of the last message that the rules can read now
     -- viewers: the IDs of everyone who has come to the game, sorted, which this sandbox's
     --          history says (not who's online)
     -- events: what ($event is an event) declared, by stub, as the list of what to do after
@@ -493,8 +579,11 @@ function Sandbox.new(rules, time, event_log)
     -- now: the time of the entry that's being handled, which the rules read as (now), or
     --      nil when none is
     local people = new_people()
+    local clickables = {}
+    local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={},
-        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, viewers={},
+        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
+        viewers={},
         events={}, event_log=event_log or events.in_memory(), event_count=0, people=people, enacting=0,
         timers={}, timer_count=0}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
@@ -503,6 +592,31 @@ function Sandbox.new(rules, time, event_log)
     end
     local function id_of(value) return people.ids[value] end
     local function person_with_id(id) return self:person(id) end
+    messages.meta = {
+        __index=function(message, key)
+            local row = messages.rows[message]
+            if key == "id" then return row.id end
+            if key == "from" then return row.from and self:person(row.from) end
+            if key == "text" then return row.text end
+            if key == "time" then return seconds(row.time) end
+            if key == "private" then return row.private == true end
+        end,
+        __newindex=function() error("Messages can't be changed.", 2) end,
+        __tostring=function(message) return references.message(messages.rows[message].id) end,
+        __metatable=false,
+    }
+    -- What the chat has of a message, or an error, for what's done to it
+    local function message_row(message, what)
+        local row = messages.rows[message]
+        if not row then error(what .. ", not " .. type(message) .. ".", 0) end
+        return row
+    end
+    -- What's clickable with a stub, which is made clickable if it isn't
+    local function clickable(stub, pattern)
+        if type(stub) ~= "string" or type(pattern) ~= "string" then error("Only an action can be clickable.", 0) end
+        clickables[stub] = clickables[stub] or {pattern=pattern, sections={}}
+        return clickables[stub]
+    end
     -- Queries of the events count against the limits of the code that runs them (see
     -- Sandbox:atomically), and see only the events that have happened by now (none while
     -- the rules run as the sandbox is made)
@@ -521,7 +635,7 @@ function Sandbox.new(rules, time, event_log)
         -- which keeps it out of the actions that people are shown (see analysis.each_action)
         environment={
             send=function(request) self.effects.send(request) end,
-            PERSON=function(id) return self:person(id) end,
+            PERSON=function(id) return self:person(self:referred(id, "Person")) end,
             EVERYONE=function()
                 local ids = {}
                 for id in pairs(self.people.profiles) do ids[#ids + 1] = id end
@@ -531,7 +645,45 @@ function Sandbox.new(rules, time, event_log)
                 return list
             end,
             IS_PERSON=function(value) return self.people.ids[value] ~= nil end,
-            TIME_REFERENCE=references.time,
+            TIMESTAMP=references.timestamp,
+            MESSAGE=function(id)
+                if messages.rows[id] then return id end
+                return self:message(self:referred(id, "Message"))
+            end,
+            REFERENCE_ARGUMENTS=function(text, name)
+                local stub, args = self:reference(text)
+                if stub ~= name then
+                    error("That isn't a reference to " .. tostring(name) .. ", like (" .. tostring(name) .. " ...).", 0)
+                end
+                if #args == 1 then return args[1] end
+                return args
+            end,
+            IS_MESSAGE=function(value) return messages.rows[value] ~= nil end,
+            WAS_SENT=function(person, message)
+                local row = message_row(message, "Only a message can be sent to someone")
+                local id = people.ids[person]
+                if row.to == nil then return id ~= nil end
+                for _, recipient in ipairs(row.to) do
+                    if recipient == id then return true end
+                end
+                return false
+            end,
+            REACT=function(message, person, reaction, on)
+                local row = message_row(message, "Only a message can be reacted to")
+                local id = people.ids[person]
+                if not id then error("Only a person can react to a message, not " .. type(person) .. ".", 0) end
+                if type(reaction) ~= "string" or reaction == "" or #reaction > MAX_REACTION then
+                    error("A reaction has to be some text, at most " .. MAX_REACTION .. " bytes.", 0)
+                end
+                self.effects.mark({message=row.id, kind=on and "react" or "unreact", person=id, value=reaction})
+            end,
+            HIDE=function(message, hidden, reason)
+                local row = message_row(message, "Only a message can be hidden")
+                if hidden and (type(reason) ~= "string" or #reason > MAX_FIELD) then
+                    error("Why a message is hidden has to be some text.", 0)
+                end
+                self.effects.mark({message=row.id, kind=hidden and "hide" or "unhide", value=hidden and reason or nil})
+            end,
             NOW=function()
                 if not self.now then error("The time is only known while the game handles something.", 0) end
                 return seconds(self.now)
@@ -583,22 +735,45 @@ function Sandbox.new(rules, time, event_log)
                 if type(name) ~= "string" or type(fn) ~= "function" then
                     error("A panel needs a name and a function.", 0)
                 end
-                for _, panel in ipairs(self.panels) do
-                    if panel.name == name then
-                        panel.fn = fn
-                        return
-                    end
-                end
-                self.panels[#self.panels + 1] = {name=name, fn=fn}
+                define_named(self.panels, name, fn)
             end,
             REMOVE_PANEL=function(name)
                 self:may_define("Panels")
-                for i, panel in ipairs(self.panels) do
-                    if panel.name == name then
-                        table.remove(self.panels, i)
-                        return
+                remove_named(self.panels, name)
+            end,
+            -- The stub and pattern of a call (a syntax tree) that's made clickable, as Lua
+            -- code, while it's compiled
+            CLICKABLE_CALL=function(call)
+                local fail = self.nomsu.environment.at_1_fail
+                if type(call) ~= "table" or call.type ~= "Action" then
+                    fail(call, "Compile error: Only a call of an action, like (Proposal $n), can be clickable.")
+                end
+                local parts = {}
+                for i, part in ipairs(call) do
+                    if type(part) == "string" then
+                        parts[i] = part
+                    elseif part.type == "Var" then
+                        parts[i] = "$"
+                    else
+                        fail(part, "Compile error: What's clickable has variables, like (Proposal $n).")
                     end
                 end
+                return Text.as_lua(call:get_stub()) .. ", " .. Text.as_lua(table.concat(parts, " "))
+            end,
+            CLICKABLE=function(stub, pattern)
+                self:may_define("What's clickable")
+                clickable(stub, pattern)
+            end,
+            MENU=function(stub, pattern, name, fn)
+                self:may_define("Menus", fn)
+                if type(name) ~= "string" or type(fn) ~= "function" then
+                    error("A section of a menu needs a name and a function.", 0)
+                end
+                define_named(clickable(stub, pattern).sections, name, fn)
+            end,
+            REMOVE_MENU=function(stub, _, name)
+                self:may_define("Menus")
+                if clickables[stub] then remove_named(clickables[stub].sections, name) end
             end,
             -- Declaring an event again keeps what's done after it, and the times it happened
             EVENT=function(stub, fn)
@@ -723,6 +898,9 @@ function Sandbox.new(rules, time, event_log)
     -- What's in Nomsu's globals before the rules, which isn't the game's data
     self.kernel_globals = {}
     for name in next, self.nomsu.environment.RUNTIME_ENV do self.kernel_globals[name] = true end
+    -- ($event, which is only there while an entry is handled, isn't the game's data either,
+    -- and it can have messages in it, which can't be saved)
+    self.kernel_globals.event = true
     -- rules: the text of each rule, as people see it; code: each one's code, as it was run
     self.rules, self.problems, self.now = {table.unpack(rules or initial_rules)}, {}, time
     self.code, self.setting_up = {table.unpack(self.rules)}, true
@@ -749,7 +927,8 @@ function Sandbox.for_player(game)
         origins={}, game=game, effects=SILENT, people=game.people, enacting=0}, Sandbox)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
-        environment={PERSON=function(id) return self:person(id) end},
+        environment={PERSON=function(id) return self:person(id) end, MESSAGE=references.message,
+            TIMESTAMP=references.timestamp},
         modules={kernel=player_kernel},
         limits=LIVE_LIMITS,
     }
@@ -766,13 +945,13 @@ function Sandbox.for_player(game)
             return self.effects.send({type=stub, args={n=n, ...}})
         end
         -- Where it's used, an argument that's code is passed as its text, like
-        -- propose("do nothing"), with people's names pinned to who they are now
+        -- propose("do nothing")
         local id, quoted = Text.as_lua_id(stub), game.quoted[stub]
         local compile_rule = function(compiler, tree, ...)
             local call = LuaCode:from(tree.source, id, "(")
             for i, arg in ipairs({...}) do
                 if i > 1 then call:add(", ") end
-                call:add(quoted[i] and Text.as_lua(code_text(self:pinned(arg))) or compiler:compile(arg))
+                call:add(quoted[i] and Text.as_lua(code_text(arg)) or compiler:compile(arg))
             end
             call:add(")")
             return call
@@ -781,6 +960,14 @@ function Sandbox.for_player(game)
         self.action_rules[compile_rule] = true
         runtime[id] = action
         self.origins[action] = fn
+    end
+    -- A call of what the rules made clickable is its text, like "(Proposal 15)", which the
+    -- rules read (see ($text as a reference to $name)). The kernel's are in its first part.
+    for stub, clickable in pairs(game.clickables) do
+        local id = Text.as_lua_id(stub)
+        if not game.player_actions[stub] and rawget(runtime, id) == nil then
+            runtime[id] = function(...) return references.call(clickable.pattern, {...}) end
+        end
     end
     return self
 end
@@ -799,9 +986,10 @@ end
 -- indented line (like a block's), starts with "do:", or uses a variable (like $x, but not $5) or any of
 -- the game's actions (like (approve) or (print $text)), even if some of it doesn't parse,
 -- so that mistakes in code are only shown to the player who made them. (Blocks don't make
--- it code, since smileys like ":P" are blocks, and neither do names like @"alice", which
--- are in table talk like 'thanks @"alice"'.) Table talk can show code in a fenced block,
--- which starts with a line of ``` (or ```nomsu), so a line like that means it isn't code.
+-- it code, since smileys like ":P" are blocks, and neither do references, like
+-- "see (Proposal 15)".)
+-- Table talk can show code in a fenced block, which starts with a line of ``` (or
+-- ```nomsu), so a line like that means it isn't code.
 function Sandbox:is_code(text)
     text = string.match(text, "^%s*(.-)%s*$")
     if string.find("\n" .. text, "\n%s*```") then return false end
@@ -810,7 +998,9 @@ function Sandbox:is_code(text)
     if not ok then return false end
     local function is_code(t)
         if type(t) ~= "table" then return false end
-        if t.type == "Action" and t:get_stub() == "@" then return false end
+        -- (References don't make it code, like "see (Proposal 15)", unless they're what
+        -- players can say, too)
+        if self:literal_args(t) and not (self.game or self).player_actions[t:get_stub()] then return false end
         if t.type == "Var" and (type(t[1]) ~= "string" or string.match(t[1], "^[%a_]")) then return true end
         if t.type == "Action" and analysis.is_the_games(self, t:get_stub()) then return true end
         for _, child in ipairs(t) do
@@ -1049,22 +1239,112 @@ end
 -- nothing a panel does lasts (I7), but what they return does, since it's made in the
 -- transaction (see vendor/lua/CHANGES-FROM-LUA.md). They're worked out as if at `time`
 -- (which they read as (now)), and not as part of any entry, so replaying the history
--- doesn't work them out.
+-- doesn't work them out. They can read the messages up to number `last_message`.
 local VIEWED = {}
-function Sandbox:view(ids, time)
+-- What fn() returns, worked out as panels are, in a transaction that's always rolled back
+function Sandbox:worked_out(time, last_message, fn)
     local ok, err = pcall(self.transaction, self, function()
-        self.now = time
+        self.now, self.last_message = time, last_message
+        error({VIEWED, fn()}, 0)
+    end)
+    assert(not ok)
+    if type(err) ~= "table" or err[1] ~= VIEWED then error(err, 0) end
+    return err[2]
+end
+
+function Sandbox:view(ids, time, last_message)
+    return self:worked_out(time, last_message, function()
         local views = {}
         for _, id in ipairs(ids) do
             local view = {}
             for _, panel in ipairs(self.panels) do view[#view + 1] = self:view_panel(panel, self:person(id)) end
             views[id] = view
         end
-        error({VIEWED, views}, 0)
+        return views
     end)
-    assert(not ok)
-    if type(err) ~= "table" or err[1] ~= VIEWED then error(err, 0) end
-    return err[2]
+end
+
+-- What a reference of the kind `stub` (like "Message") refers to, if `value` is the text
+-- of one, like "(Message 42)", which is its argument, or else `value` itself. It fails if
+-- `value` is a reference of another kind.
+function Sandbox:referred(value, stub)
+    if type(value) ~= "string" or not string.match(value, "^%(.*%)$") then return value end
+    local found, args = self:reference(value)
+    if not found then return value end
+    if found ~= stub then error("That's " .. value .. ", not a " .. string.lower(stub) .. ".", 0) end
+    return args[1]
+end
+
+-- A reference (see references.lua) in some text that's just that: a call of an action
+-- that's clickable, with arguments that are numbers or quoted text, as its stub and a
+-- list of its arguments, or nil
+function Sandbox:reference(text)
+    local ok, tree = pcall(self.nomsu.environment._1_parsed, text)
+    if not ok or type(tree) ~= "table" or tree.type ~= "File" or #tree ~= 1 then return nil end
+    local args = self:literal_args(tree[1])
+    if args then return tree[1]:get_stub(), args end
+end
+
+-- The arguments of a call (a syntax tree) of an action that's clickable, if each one is
+-- a number or quoted text, as a list, or nil (see Sandbox:reference)
+function Sandbox:literal_args(call)
+    local clickables = (self.game or self).clickables
+    if type(call) ~= "table" or call.type ~= "Action" or not clickables[call:get_stub()] then return nil end
+    local args = {}
+    for _, arg in ipairs(call:get_args()) do
+        if arg.type == "Number" and tonumber(arg[1]) then
+            args[#args + 1] = tonumber(arg[1])
+        elseif arg.type == "Text" and #arg == 1 and references.is_quotable(arg[1]) then
+            args[#args + 1] = arg[1]
+        elseif arg.type == "Text" and #arg == 0 then
+            args[#args + 1] = ""
+        else
+            return nil
+        end
+    end
+    return args
+end
+
+-- The menu that someone (by their ID) sees when they click a reference, by its stub and
+-- arguments (see Sandbox:reference), as a list of the sections that show something,
+-- each like a panel (see Sandbox:view_panel). It's worked out like panels (see
+-- Sandbox:view), so nothing it does lasts. A person's or a message's menu gets the
+-- person or the message. It fails if there's no such message.
+function Sandbox:menu(stub, args, viewer, time, last_message)
+    return self:worked_out(time, last_message, function()
+        local clickable = self.clickables[stub]
+        if not clickable then error("That isn't clickable.", 0) end
+        local targets = {table.unpack(args)}
+        if stub == "Message" then
+            targets[1] = self:message(args[1])
+            if not targets[1] then error("There's no message " .. tostring(args[1]) .. ".", 0) end
+        elseif stub == "Person" then
+            targets[1] = self:person(args[1])
+        end
+        local sections = {}
+        for _, section in ipairs(clickable.sections) do
+            local function fn(v)
+                local given = {table.unpack(targets, 1, #args)}
+                given[#args + 1] = v
+                return section.fn(table.unpack(given, 1, #args + 1))
+            end
+            local shown = self:view_panel({name=section.name, fn=fn}, self:person(viewer))
+            if shown.error or #shown.parts > 0 then sections[#sections + 1] = shown end
+        end
+        return sections
+    end)
+end
+
+-- What's clickable (see Sandbox.new), as a list of {stub, pattern, rule}, sorted by stub,
+-- where rule is the rule that defines the first section of its menu, if one does
+function Sandbox:clickable_list()
+    local list = {}
+    for stub, clickable in next, self.clickables do
+        local first = clickable.sections[1]
+        list[#list + 1] = {stub=stub, pattern=clickable.pattern, rule=first and analysis.rule_of(self, first.fn)}
+    end
+    table.sort(list, function(a, b) return a.stub < b.stub end)
+    return list
 end
 
 -- Timers: an action (which rules define) that's done later, once or again and again, with
@@ -1213,6 +1493,9 @@ function Sandbox:handle(entry, effects)
         return true
     end
     local runtime = self.nomsu.environment.RUNTIME_ENV
+    -- The rules can read the messages that were posted before the entry, which it keeps
+    -- (see Sandbox:message)
+    self.last_message = entry.last_message or 0
     if not entry.alarm then
         runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
     end
@@ -1236,7 +1519,7 @@ function Sandbox:handle(entry, effects)
         if type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
     end
     runtime.event = nil
-    self.now = nil
+    self.now, self.last_message = nil, nil
     return ok, result, salvaged
 end
 

@@ -3,7 +3,7 @@
 local rc_profile = {}
 
 -- The game's username for someone, which is their full name, like "Alice Aardvark",
--- without what can't be in a name like @"alice", like quotes, and with one space between words
+-- without anything but letters, digits, "_", "-" and spaces, with one space between words
 function rc_profile.username(me)
     local full = type(me.name) == "string" and me.name
         or table.concat({tostring(me.first_name or ""), tostring(me.last_name or "")}, " ")

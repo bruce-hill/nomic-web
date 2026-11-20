@@ -1,10 +1,13 @@
 import {element} from "./dom.js";
-import {knownNames, personNode, mentionNode} from "./people.js";
-import {highlightNomsu, MENTION} from "./nomsu.js";
+import {personNode, fullNameOf, hueOf} from "./people.js";
+import {highlightNomsu} from "./nomsu.js";
+import {knownMessages, messageRowOf} from "./messages.js";
+import {referenceAt, referencesIn, quoted} from "./refs.js";
+import {openMenu} from "./menus.js";
 
 // Light formatting for messages, which include table talk: `code`, fenced code blocks
 // (highlighted if they start with ```nomsu), *bold*, /italic/, _underline_,
-// [links](https://example.com), bare links, names like @"alice", and references. The
+// [links](https://example.com), bare links, and references, like (Person "guest:alice"). The
 // markers of *bold* and the others only count at the edges of words, so 2*3*4, and/or,
 // and snake_case are left as they are, and they don't go past the end of a line.
 const FENCE = /^\s*```([\w-]*)\s*$/, FENCE_END = /^\s*```\s*$/;
@@ -29,31 +32,74 @@ export function formatMessage(text) {
   return out;
 }
 
-// A reference (see references.lua) is its kind and what it refers to in a cartouche, like
-// "𓊆person:guest:alice𓊇" or "𓊆time:1763560000𓊇". One that isn't of a kind shown here, or
-// that refers to something it can't, is shown as it's written.
-const REFERENCE = /𓊆([a-z]+):([^𓊇\n]+)𓊇/uy;
-function referenceNode(kind, value, raw) {
-  if (kind === "person") return personNode(value, raw);
-  if (kind === "time" && /^-?[0-9]+$/.test(value)) return relativeTime(Number(value));
-  return null;
+// A reference (see refs.js) as what it's shown as: a person as their name, a message as a
+// quote of it, a time as how long ago it was, and anything else that's clickable as a pill
+// that opens its menu. Each one keeps its reference's text, which is what's selected and
+// copied (see the copy handler in input.js), and is marked with it as data-ref.
+function referenceNode(ref) {
+  const [arg] = ref.args;
+  let node;
+  if (ref.kind === "Person" && typeof arg === "string") node = personNode(arg, ref.text);
+  else if (ref.kind === "Message" && Number.isInteger(arg)) node = quoteNode(arg, ref.text);
+  else if (ref.kind === "Timestamp" && typeof arg === "number") node = relativeTime(arg, ref.text);
+  else {
+    node = element("button", "ref-pill", ref.text);
+    node.type = "button";
+    node.setAttribute("aria-haspopup", "dialog");
+    node.addEventListener("click", () => openMenu(ref.text, node));
+  }
+  node.dataset.ref = ref.text;
+  return node;
+}
+
+// The text of a reference, which is in the page so that it's what's selected, but isn't shown
+function rawText(raw) {
+  const span = element("span", "raw", raw);
+  span.setAttribute("aria-hidden", "true");
+  return span;
+}
+
+// A message, by its number, which shows as a quote of it: who said it, and the start of
+// what they said, which goes to the message when it's clicked, if it's still in the log.
+// A message that the page wasn't sent shows that it isn't here. `raw` is its reference.
+export function quoteNode(id, raw) {
+  const msg = knownMessages.get(id), node = element("button", "quote");
+  node.type = "button";
+  node.dataset.id = id;
+  node.dataset.ref = raw;
+  if (msg && msg.from) node.style.setProperty("--hue", hueOf(msg.from));
+  const who = element("span", "quote-who", msg ? (msg.from ? fullNameOf(msg.from) : "Game") : "A message");
+  const said = element("span", "quote-text");
+  said.append(...withReferences(quoted(msg)));
+  node.append(who, said, rawText(raw));
+  node.title = msg ? "Go to this message" : "This message isn't in the log";
+  node.addEventListener("click", () => {
+    const row = messageRowOf(id);
+    if (!row) return;
+    row.scrollIntoView({block: "center", behavior: "smooth"});
+    row.classList.remove("flash");
+    void row.offsetWidth;
+    row.classList.add("flash");
+  });
+  return node;
 }
 
 // A time (in seconds since 1970) as how long ago it was, with the time itself when it's
 // hovered over, which keepTimesFresh keeps up to date. (A time too far away to be a date is
-// shown as it is.)
-function relativeTime(seconds) {
+// shown as it is.) `raw` is its reference.
+function relativeTime(seconds, raw) {
   const date = new Date(seconds * 1000);
-  if (Number.isNaN(date.getTime())) return document.createTextNode(String(seconds));
-  const node = element("time", "relative", formatRelative(seconds));
+  if (Number.isNaN(date.getTime())) return element("span", null, raw);
+  const node = element("time", "relative");
+  node.append(element("span", "when", formatRelative(seconds)), rawText(raw));
   node.dateTime = date.toISOString();
   node.title = date.toLocaleString();
   node.dataset.seconds = String(seconds);
   return node;
 }
 function keepTimesFresh() {
-  for (const node of document.querySelectorAll("time.relative")) {
-    node.textContent = formatRelative(Number(node.dataset.seconds));
+  for (const node of document.querySelectorAll("time.relative > .when")) {
+    node.textContent = formatRelative(Number(node.parentNode.dataset.seconds));
   }
 }
 setInterval(keepTimesFresh, 30000);
@@ -75,7 +121,7 @@ function linkElement(url, label) {
   return a;
 }
 
-// The code, link, name like @"alice", or reference at i in some text, as {length, node}, or null if there isn't one.
+// The code, link, or reference at i in some text, as {length, node}, or null if there isn't one.
 // Formatting inside these isn't looked for, and *bold* (and the others) can't end in them.
 function formattedAt(text, i) {
   const match = (re) => { re.lastIndex = i; return re.exec(text); };
@@ -83,10 +129,7 @@ function formattedAt(text, i) {
   if (text[i] === "`" && (m = match(INLINE_CODE))) {
     return {length: m[0].length, node: element("code", null, m[1])};
   }
-  if (text.startsWith("𓊆", i) && (m = match(REFERENCE))) {
-    const node = referenceNode(m[1], m[2], m[0]);
-    if (node) return {length: m[0].length, node};
-  }
+  if (text[i] === "(" && (m = referenceAt(text, i))) return {length: m.length, node: referenceNode(m)};
   if (text[i] === "[" && (m = match(LINK))) return {length: m[0].length, node: linkElement(m[2], m[1])};
   if (text[i] === "h" && (i === 0 || /\W/.test(text[i - 1])) && (m = match(BARE_LINK))) {
     // Punctuation at the end, like a period or a ")" that wasn't opened, isn't part of a link
@@ -97,10 +140,6 @@ function formattedAt(text, i) {
       else break;
     }
     if (/^https?:\/\/./.test(url)) return {length: url.length, node: linkElement(url, url)};
-  }
-  if (text[i] === "@" && (i === 0 || /[^A-Za-z0-9_-]/.test(text[i - 1])) && (m = match(MENTION))
-      && knownNames.has(m[1])) {
-    return {length: m[0].length, node: mentionNode(m[1])};
   }
   return null;
 }
@@ -131,11 +170,9 @@ function emphasisAt(text, i, budget) {
 export function withReferences(text) {
   const nodes = [];
   let start = 0;
-  for (const m of text.matchAll(new RegExp(REFERENCE.source, "gu"))) {
-    const node = referenceNode(m[1], m[2], m[0]);
-    if (!node) continue;
-    nodes.push(document.createTextNode(text.slice(start, m.index)), node);
-    start = m.index + m[0].length;
+  for (const ref of referencesIn(text)) {
+    nodes.push(document.createTextNode(text.slice(start, ref.index)), referenceNode(ref));
+    start = ref.index + ref.length;
   }
   nodes.push(document.createTextNode(text.slice(start)));
   return nodes;

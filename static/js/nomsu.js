@@ -1,5 +1,6 @@
 import {escapeHTML} from "./dom.js";
-import {knownNames, PERSON_CODE, personHTML, mentionHTML} from "./people.js";
+import {PERSON_CODE, personHTML} from "./people.js";
+import {referenceAt} from "./refs.js";
 
 // Syntax highlighting for Nomsu 8 (see nomsu.8.peg). This is a lexer rather than a parser:
 // it only tells words, operators, values, text, and comments apart, and tracks nesting well
@@ -15,16 +16,17 @@ export const NOMSU_NUM = /0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(
 // A number like ".5", which can't come right after a value (where the "." would get a key)
 const NOMSU_DOT_NUM = /\.[0-9]+(?:_+[0-9]+)*/y;
 const VALUE_END = /[A-Za-z0-9_)}"`'\u0080-\uFFFF]/;
-// "@" and a person's whole username (see access.identify and rc_profile.username) in quotes,
-// like @"alice" or @"Alice Aardvark", in code or table talk
-export const MENTION = /@"([A-Za-z0-9_ -]+)"/y;
-
-// If `mentions` is a list, the [start, end] of each person in the code, like @"alice", is
-// added to it. If `links` is a Map, the words that start at its keys and end at their
-// {stop} link to {rule}, and to where in it {defined} (as a [start, stop] of byte offsets),
-// if that's known, and {action} is where the action they're in is (likewise).
-export function highlightNomsu(src, mentions, links) {
-  let html = "", i = 0;
+// If `links` is a Map, the words that start at its keys and end at their {stop} link to
+// {rule}, and to where in it {defined} (as a [start, stop] of byte offsets), if that's
+// known, and {action} is where the action they're in is (likewise). In the editor, which
+// passes `ranges` (see refRanges in editor.js), what's shown has to line up with what's
+// typed, so a range shows as a pill, as it's typed, and so does every other reference,
+// like (Proposal 15). Elsewhere, a person shows as their name (see personHTML), and other
+// references as pills.
+export function highlightNomsu(src, {links, ranges} = {}) {
+  const editing = ranges !== undefined;
+  ranges = ranges || [];
+  let html = "", i = 0, nextRange = 0;
   const stack = [{mode: "code"}];
   // Add the next `len` characters to the output with the class `cls`
   const take = (cls, len) => {
@@ -38,11 +40,10 @@ export function highlightNomsu(src, mentions, links) {
     i += len;
   };
   const match = (re, pos = i) => { re.lastIndex = pos; const m = re.exec(src); return m ? m[0].length : 0; };
-  // A person in code (see people.js), who shows as their name, except in the editor (which
-  // passes `mentions`), where the text has to line up with what's typed. (References in
-  // text, like "𓊆person:guest:alice𓊇", are shown as they're written.)
+  // A person in code (see people.js), who shows as their name, except in the editor.
+  // (References in text, like "(Person "guest:alice")" in quotes, are shown as they're written.)
   const person = (re) => {
-    if (mentions) return false;
+    if (editing) return false;
     re.lastIndex = i;
     const m = re.exec(src);
     if (!m) return false;
@@ -82,6 +83,13 @@ export function highlightNomsu(src, mentions, links) {
 
   if (src.startsWith("#!")) take("comment", eol(0));
   while (i < src.length) {
+    while (nextRange < ranges.length && ranges[nextRange].start < i) nextRange++;
+    const range = ranges[nextRange];
+    if (range && range.start === i) {
+      html += `<span class="nt-ref">${escapeHTML(src.slice(range.start, range.end))}</span>`;
+      i = range.end;
+      continue;
+    }
     const top = stack[stack.length - 1], c = src[i];
     if (top.mode === "text") {
       // Text in quotes ends at its closing quote, and text after "|" at the end of the line
@@ -107,16 +115,14 @@ export function highlightNomsu(src, mentions, links) {
         if ((n = match(NOMSU_WORD)) && !/[0-9]/.test(src[i])) take("key", n);
       }
       else if (c === "(" && person(PERSON_CODE)) { /* it took the person */ }
+      else if (c === "(" && (n = referenceAt(src, i))) {
+        html += `<span class="nt-ref">${escapeHTML(n.text)}</span>`;
+        i += n.length;
+      }
       else if (c === "(" && top.cls) take("punct", 1);
       else if (c === "(" || c === "{") { take("punct", 1); stack.push({mode: "code", close: c === "(" ? ")" : "}"}); }
       else if ((c === ")" || c === "}") && top.close === c) { take(top.cls || "punct", 1); stack.pop(); }
       else if (":,)}".includes(c)) take("punct", 1);
-      else if (c === "@" && (i === 0 || /[\s(){}[\];:,]/.test(src[i - 1]))
-               && (MENTION.lastIndex = i, n = MENTION.exec(src)) && knownNames.has(n[1])) {
-        if (mentions) mentions.push([i, i + n[0].length]);
-        html += `<span class="nt-mention">${mentionHTML(n[1])}</span>`;
-        i += n[0].length;
-      }
       else if ((n = match(NOMSU_PLAIN_WORD))) take("word", n);
       else if ((n = match(NOMSU_OP))) take("op", n);
       else take(null, 1);

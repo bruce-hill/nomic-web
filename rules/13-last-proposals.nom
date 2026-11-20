@@ -4,7 +4,7 @@ show panel "Last proposals" to $viewer:
     for $player in $game.players:
         $when = (the last time ($player submitted proposal (?) with ID ?$id))
         if $when:
-            add {$player, $when as a time, outcome of proposal $id} to $rows
+            add {$player, (Timestamp $when), outcome of proposal $id} to $rows
         ..else: add {$player, "never", ""} to $rows
 
     return {

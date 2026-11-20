@@ -18,7 +18,7 @@ show panel "Current proposal" to $viewer:
     $id = $prop.id
     $when = (the last time ((?) submitted proposal (?) with ID $id))
     $parts = {
-        {.text = "$prop.author proposed #$id $($when as a time):"}
+        {.text = "$prop.author proposed (Proposal $id) $(Timestamp $when):"}
         {.code = $prop.code}
         {
             .text = (
@@ -37,4 +37,15 @@ show panel "Current proposal" to $viewer:
             }
         } to $parts
 
+    return $parts
+
+# Clicking a proposal shows what it was, and lets players vote on it while it's pending
+(Proposal $id) is clickable with menu "Proposal" for $viewer:
+    $prop = (proposal $id)
+    unless $prop: return (nil)
+    $parts = {{.text = "$prop.author proposed it:"}, {.code = $prop.code}}
+    if (($game.proposal != (nil)) and ($game.proposal.id == $id) and (not ($viewer's vote))):
+        $approve = |vote "approve" on (Proposal $id)
+        $reject = |vote "reject" on (Proposal $id)
+        add {.buttons = {{.label = "Approve", .run = $approve}, {.label = "Reject", .run = $reject}}} to $parts
     return $parts

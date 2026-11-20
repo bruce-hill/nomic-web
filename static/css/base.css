@@ -89,3 +89,23 @@ button:disabled { opacity: .4; cursor: default; }
 #profile dt { color: var(--muted); }
 #profile dd { margin: 0; }
 #profile .profile-links { display: flex; gap: 14px; margin-top: 12px; font-size: 13px; }
+/* Menus that the rules define (see js/menus.js): one that a message's ⋯ button opens, and
+   the one at the bottom of a person's profile */
+#menu { min-width: 180px; max-width: 320px; padding: 10px 12px; color: var(--text); background: var(--panel);
+        border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+@supports (position-anchor: --a) {
+  #menu { position-anchor: --menu-anchor; position-area: block-end span-inline-start; inset: auto; margin: 4px 0;
+          position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+          position-visibility: anchors-visible; }
+}
+#menu, .profile-menu { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+#menu:not(:popover-open) { display: none; }
+.profile-menu:not(:empty) { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.menu-section { display: flex; flex-direction: column; gap: 6px; }
+.menu-section h3 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase;
+                   letter-spacing: .04em; }
+.menu-section .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.menu-section .buttons button { padding: 4px 10px; font-size: 12px; }
+.menu-section pre.code { margin: 0; padding: 6px 8px; font-size: 12px; background: var(--bg);
+                         border: 1px solid var(--border); border-radius: 4px; }
+.menu-note { color: var(--muted); }

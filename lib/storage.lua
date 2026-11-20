@@ -14,10 +14,6 @@
 --   checkpoints: checkpoints of the game (see checkpoint.lua), each after an entry, with
 --                the version of the code that made it, and whether it's kept for good
 --                (those made after a rule is enacted are; others are thinned out)
--- Its user_version (see SQLite's PRAGMA user_version) is the version of how it's kept,
--- which is upgraded when it's opened:
---   0: people in the chat are written as their IDs alone, like "𓊆guest:alice𓊇"
---   1: they're references, like "𓊆person:guest:alice𓊇" (see references.lua)
 --
 -- The database is in write-ahead-log mode, and a commit doesn't wait for the disk, so a
 -- crash of the machine can lose the last few entries, but never leaves part of one, or
@@ -26,7 +22,6 @@ local sqlite3 = require("lsqlite3")
 local store = require("store")
 local events = require("events")
 local chat = require("chat")
-local references = require("references")
 
 local Storage = {}
 Storage.__index = Storage
@@ -93,24 +88,7 @@ function Storage.open(path)
     end
     self.events = events.open(db)
     if chat.exists(db) then self.chat = chat.open(db) else self:start_chat() end
-    if first_row(db, "PRAGMA user_version")[1] < 1 then self:upgrade() end
     return self
-end
-
--- Upgrade the database from version 0, all at once, so that if it fails, it's done again
--- next time
-function Storage:upgrade()
-    local db, what = self.db, "Upgrading " .. self.path
-    check(db, db:exec("BEGIN"), what)
-    local ok, err = pcall(function()
-        self.chat:rewrite(references.upgraded)
-        check(db, db:exec("PRAGMA user_version = 1"), what)
-        check(db, db:exec("COMMIT"), what)
-    end)
-    if not ok then
-        db:exec("ROLLBACK")
-        error(err, 0)
-    end
 end
 
 -- Make the chat, with what the entries of an older game said, which they kept themselves,
