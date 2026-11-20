@@ -3,7 +3,7 @@ panel "How to play" for $viewer:
     $wait = (how long (time between proposals) is)
     $guide = (
         |*The game*
-        |Nomic is a game with self-modifying rules. Gameplay revolves around proposing rule changes, and the game evolves over time. The current rules are in the Rules tab, and the game's state, like scores and proposals, is here in the Game tab.
+        |Nomic is a game with self-modifying rules. Gameplay revolves around proposing rule changes, and the game evolves over time. The current rules are on the Rules page, and the game's state, like scores and proposals, is here beside the chat.
         |
         |*Talking and running code*
         |• Plain text that you type is sent as a chat message.

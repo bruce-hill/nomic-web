@@ -1,24 +1,19 @@
 import {$, load, save} from "./dom.js";
 
-// Which tab of the sidebar is showing: "game" (the panels) or "rules" (the rules)
-export let tab = "game";
-const tabs = () => [...document.querySelectorAll("#tabs [role=tab]")];
-export function showTab(name) {
-  tab = name;
-  // Only the chosen tab is in the Tab order, and the arrow keys go between them
-  for (const b of tabs()) {
-    const chosen = b.dataset.tab === name;
-    $(b.dataset.tab).classList.toggle("hidden", !chosen);
-    b.setAttribute("aria-selected", chosen);
-    b.tabIndex = chosen ? 0 : -1;
-  }
-  save("nomic-tab", name);
+// Which page is showing: "chat" (the log, with the sidebar's panels beside it) or "rules"
+export let page = "chat";
+export function showPage(name) {
+  page = name;
+  $("panes").classList.toggle("hidden", name !== "chat");
+  $("rules").classList.toggle("hidden", name !== "rules");
+  save("nomic-page", name);
   showView();
 }
 
-// On a narrow screen, the header's buttons for the log ("chat") and each of the sidebar's tabs
+// The header's buttons for the pages. On a narrow screen, the sidebar covers the log, so
+// there's one for the log ("chat") and one for the sidebar ("game") too.
 function showView() {
-  const view = $("sidebar").classList.contains("hidden") ? "chat" : tab;
+  const view = page === "chat" && narrow() && !$("sidebar").classList.contains("hidden") ? "game" : page;
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", b.dataset.view === view);
 }
 
@@ -75,29 +70,19 @@ function initResizer() {
     resize(to);
   });
   fitWidth();
-  window.addEventListener("resize", fitWidth);
+  window.addEventListener("resize", () => { fitWidth(); showView(); });
 }
 
 export function initSidebar() {
-  tabs().forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
-  $("tabs").addEventListener("keydown", (e) => {
-    const all = tabs(), i = all.indexOf(document.activeElement);
-    const to = {ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: all.length - 1}[e.key];
-    if (i < 0 || to === undefined) return;
-    e.preventDefault();
-    const next = all[(to + all.length) % all.length];
-    showTab(next.dataset.tab);
-    next.focus();
-  });
-  const saved = load("nomic-tab");
-  if (saved === "rules") showTab(saved);
-
+  if (load("nomic-page") === "rules") showPage("rules");
   if (narrow() || load("nomic-sidebar") === "hidden") showSidebar(false);
   initResizer();
   for (const b of document.querySelectorAll("#views button")) {
     b.addEventListener("click", () => {
-      if (b.dataset.view !== "chat") showTab(b.dataset.view);
-      showSidebar(b.dataset.view !== "chat");
+      const view = b.dataset.view;
+      showPage(view === "rules" ? "rules" : "chat");
+      if (view === "game") showSidebar(true);
+      else if (view === "chat" && narrow()) showSidebar(false);
     });
   }
   $("toggle-sidebar").addEventListener("click", () => showSidebar($("sidebar").classList.contains("hidden")));

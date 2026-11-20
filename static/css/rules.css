@@ -1,0 +1,35 @@
+/* The rules' page, which shows in place of the log and the sidebar. It scrolls at the
+   window's edge, and what's in it is in a column down the middle. */
+#rules { flex: 1; min-height: 0; overflow-y: auto; padding: 20px max(16px, calc((100% - 960px) / 2)) 24px; }
+#rules:focus-visible { outline-offset: -2px; }
+#rules h2 { font-size: 18px; margin: 0; }
+#rules > p { color: var(--muted); font-size: 13px; margin: 4px 0 16px; }
+#rule-list { list-style: none; margin: 0; padding: 0; }
+#rule-list pre { position: relative; font-size: 13px; background: var(--panel); border: 1px solid var(--border);
+                 border-radius: 6px; padding: 10px 14px; margin: 0 0 12px; white-space: pre; overflow-x: auto; }
+#rule-list pre.flash { outline: 2px solid var(--accent); }
+button.rule-link { background: none; color: var(--accent); padding: 0; margin-left: 8px; font: inherit;
+                   font-size: 11px; font-weight: normal; }
+button.rule-link:hover { text-decoration: underline; }
+/* Definitions that have been replaced since, collapsed to their first line */
+#rule-list details.replaced { display: block; margin: 0; opacity: .5; }
+#rule-list details.replaced > summary { display: block; font: inherit; color: inherit; margin: 0; cursor: pointer;
+                                        user-select: text; }
+#rule-list details.replaced > summary::after { content: "  (replaced)"; color: var(--muted); font: 11px var(--sans); }
+::highlight(defined) { background-color: rgb(from var(--accent) r g b / .35); }
+::highlight(action) { background-color: rgb(from var(--accent) r g b / .18); }
+/* A button at the start of each definition that's in force, which proposes it again to be
+   changed. It's at the right of the line it starts on, and shows when the rule is hovered.
+   Its label is in CSS, so it isn't in the rule's text. */
+button.rule-edit { position: absolute; right: 8px; padding: 0 8px; font: 500 11px var(--sans); background: var(--bg);
+                   color: var(--muted); border: 1px solid var(--border); opacity: 0; }
+button.rule-edit::before { content: "Edit"; }
+#rule-list pre:hover button.rule-edit, button.rule-edit:focus-visible { opacity: 1; }
+button.rule-edit:hover { color: var(--text); }
+@media (hover: none) {
+  button.rule-edit { visibility: hidden; }
+  #rule-list pre:hover button.rule-edit { visibility: visible; }
+}
+/* Words of actions in the rules, which go to the rule that defines them */
+#rule-list .def { cursor: pointer; }
+#rule-list .def:hover { text-decoration: underline; text-decoration-color: var(--accent); }

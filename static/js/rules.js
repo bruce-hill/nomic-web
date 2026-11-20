@@ -1,7 +1,7 @@
 import {$, element, selectedByDrag} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
-import {showTab, showSidebar, tab} from "./sidebar.js";
+import {showPage, page} from "./sidebar.js";
 import {proposeEdit} from "./input.js";
 
 // The rules, where `links` has a list of [start, stop, rule, action_start, action_stop,
@@ -26,7 +26,7 @@ export function showRules(rules, links, replaced, editable) {
     for (const [start, stop] of editable[i] || []) addEdit(pre, rule, at.get(start), at.get(stop));
     return item;
   }));
-  if (grew && tab === "rules") $("sidebar").scrollTop = $("sidebar").scrollHeight;
+  if (grew && page === "rules") $("rules").scrollTop = $("rules").scrollHeight;
 }
 
 // Collapse the text from `from` to `to` (indexes in `text`, which `pre` shows) to its first
@@ -80,8 +80,7 @@ let flashed = null;
 export function showRule(number, defined) {
   const pre = $(`rule-${number}`);
   if (!pre) return;
-  showSidebar(true);
-  showTab("rules");
+  showPage("rules");
   const range = defined && rangeOfBytes(pre, ...defined);
   // What it goes to might be collapsed
   for (let d = range && range.startContainer.parentElement.closest("details"); d; d = d.parentElement.closest("details"))
@@ -89,7 +88,7 @@ export function showRule(number, defined) {
   clearTimeout(flashed);
   const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   if (range && window.CSS && CSS.highlights) {
-    const box = $("sidebar"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    const box = $("rules"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
     box.scrollBy({top: top - box.clientHeight / 3, behavior});
     CSS.highlights.set("defined", new Highlight(range));
     flashed = setTimeout(() => CSS.highlights.delete("defined"), 1500);

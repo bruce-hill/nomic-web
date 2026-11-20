@@ -5,6 +5,7 @@ import {code, typeText, deleteText, renderCode, fitCode, syncScroll, refRanges, 
 import {complete, completeMention, updateHint, isCycling, endCycle} from "./completion.js";
 import {replaceEmoji} from "./emoji.js";
 import {quoteNode} from "./format.js";
+import {showPage} from "./sidebar.js";
 import {messageReference, replyIn, referencesIn, withDisplayText, referencesAsHTML, referencesFromHTML}
   from "./refs.js";
 
@@ -98,6 +99,8 @@ export function run(text, reply = null) {
 
 function submit() {
   if (!run(editorText().trimEnd(), replyingTo)) return;
+  // What it said is in the log
+  showPage("chat");
   setEditorText("");
   replyTo(null);
   updateHint();

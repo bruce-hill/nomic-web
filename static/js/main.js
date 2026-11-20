@@ -56,7 +56,7 @@ function join(name) {
       save("nomic-name", msg.name);
       $("login").close();
       setStatus(true, msg.name);
-      addSystem(`Connected as ${msg.name}. See "How to play" in the sidebar's Game tab for how this works.`);
+      addSystem(`Connected as ${msg.name}. See "How to play" in the side panel for how this works.`);
       code.focus();
     } else if (msg.type === "rejected") {
       // Not logged in (which says nothing), or there was a problem

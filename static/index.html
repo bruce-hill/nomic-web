@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/nomsu.css">
 <link rel="stylesheet" href="css/log.css">
 <link rel="stylesheet" href="css/sidebar.css">
+<link rel="stylesheet" href="css/rules.css">
 <link rel="stylesheet" href="css/editor.css">
 <script type="module" src="js/main.js"></script>
 </head>
@@ -33,18 +34,14 @@
   <div id="sidebar-resizer" role="separator" aria-controls="sidebar" aria-orientation="vertical" aria-label="Resize side panel"
        aria-valuemin="280" tabindex="0" title="Drag to resize, double-click to reset"></div>
   <section id="sidebar" aria-label="Side panel">
-    <div id="tabs" role="tablist" aria-label="Sidebar">
-      <button type="button" role="tab" id="tab-game" data-tab="game" aria-controls="game" aria-selected="true">Game</button>
-      <button type="button" role="tab" id="tab-rules" data-tab="rules" aria-controls="rules" aria-selected="false" tabindex="-1">Rules</button>
-    </div>
-    <div id="game" role="tabpanel" aria-labelledby="tab-game" tabindex="0"><p>The rules don't show anything here yet.</p></div>
-    <div id="rules" class="hidden" role="tabpanel" aria-labelledby="tab-rules" tabindex="0">
-    <h2>Current rules</h2>
-    <p>Rules run in order, so later rules replace anything they redefine.</p>
-    <ol id="rule-list"></ol>
-    </div>
+    <div id="game"><p>The rules don't show anything here yet.</p></div>
   </section>
 </div>
+<section id="rules" class="hidden" aria-labelledby="rules-title" tabindex="0">
+  <h2 id="rules-title">Current rules</h2>
+  <p>Rules run in order, so later rules replace anything they redefine.</p>
+  <ol id="rule-list"></ol>
+</section>
 <div id="completions" class="hidden"></div>
 <div id="reply-bar" class="hidden" role="status"></div>
 <div id="private-hint" class="hidden" role="status"></div>
