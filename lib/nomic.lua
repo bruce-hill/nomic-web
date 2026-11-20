@@ -658,6 +658,14 @@ function Game:rules()
     return self.sandbox.rules
 end
 
+-- Who proposed each rule, as a list of their IDs, with false for one that nobody proposed,
+-- and how many of the rules the game started with
+function Game:rule_authors()
+    local sandbox, authors = self.sandbox, {}
+    for i = 1, #sandbox.rules do authors[i] = sandbox.authors[i] or false end
+    return authors, sandbox.starting
+end
+
 -- Where each rule uses actions that rules define, as a list for each rule (see
 -- analysis.rule_links)
 function Game:rule_links()
@@ -691,8 +699,8 @@ function Game:rule_actions()
     return analysis.actions(self.sandbox)
 end
 
--- The rules and what's worked out from them, for showing people: {rules, links, replaced,
--- editable, actions, rule_actions, clickables}, from the methods above (and
+-- The rules and what's worked out from them, for showing people: {rules, authors, starting,
+-- links, replaced, editable, actions, rule_actions, clickables}, from the methods above (and
 -- Sandbox:clickable_list). Working them out takes a
 -- while, so it's only done again when the rules change (when one is enacted, or the game
 -- is put back).
@@ -700,7 +708,9 @@ function Game:rule_info()
     local sandbox, cached = self.sandbox, self.rule_info_cache
     if not (cached and cached.sandbox == sandbox and cached.count == #sandbox.rules) then
         local replaced, editable = self:chunks()
-        cached = {sandbox=sandbox, count=#sandbox.rules, info={rules=self:rules(), links=self:rule_links(),
+        local authors, starting = self:rule_authors()
+        cached = {sandbox=sandbox, count=#sandbox.rules, info={rules=self:rules(), authors=authors,
+            starting=starting, links=self:rule_links(),
             replaced=replaced, editable=editable, actions=self:actions(), rule_actions=self:rule_actions(),
             clickables=sandbox:clickable_list()}}
         self.rule_info_cache = cached

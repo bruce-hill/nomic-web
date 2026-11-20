@@ -59,7 +59,7 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 after ($author's proposal $id was approved) do "close": $game.proposal = (nil)
 
 after ($author's proposal $id was approved) do "enact":
-    enact (proposal $id).code
+    enact (proposal $id).code by $author
     $author's proposal $id was enacted
 
 after ($author's proposal $id was enacted) do "commentary":

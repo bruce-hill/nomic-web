@@ -56,6 +56,7 @@
 (undo reaction $emoji from $person on $message) means: REACT $message $person $emoji (no)
 (hide $message because $reason) means: HIDE $message (yes) $reason
 (unhide $message) means: HIDE $message (no) (nil)
+(enact $code by $author) means: enact $code $author
 
 ($call is clickable) compiles to:
     lua> (

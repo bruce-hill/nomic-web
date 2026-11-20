@@ -83,7 +83,8 @@ function checkpoint.capture(sandbox, entry, time)
     local state = {entry=entry, time=time, data=data_of(sandbox), profiles=sandbox.people.profiles,
         event_count=sandbox.event_count, timers=sandbox.timers, timer_count=sandbox.timer_count,
         random=random_state(sandbox)}
-    return store.serialize({code=sandbox.code, shown=sandbox.rules, time=time}),
+    return store.serialize({code=sandbox.code, shown=sandbox.rules, starting=sandbox.starting,
+        authors=sandbox.authors, time=time}),
         store.serialize_state(state, function(v) return ids[v] end)
 end
 
@@ -96,7 +97,16 @@ function checkpoint.restore(rules_text, state_text, event_log)
     -- (the rules run first, at the checkpoint's time, and the state is read after, with
     -- the sandbox's people)
     local sandbox = Sandbox.new(rules.code, rules.time, event_log)
-    sandbox.rules = rules.shown
+    sandbox.rules, sandbox.authors = rules.shown, rules.authors or {}
+    -- (a checkpoint from before the number of starting rules was kept has its enacted rules
+    -- start with what Sandbox:enact puts at the top of them)
+    sandbox.starting = rules.starting or 0
+    if not rules.starting then
+        while sandbox.rules[sandbox.starting + 1]
+            and not sandbox.rules[sandbox.starting + 1]:match("^# Rule %d+: enacted during the game\n") do
+            sandbox.starting = sandbox.starting + 1
+        end
+    end
     local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
     local runtime = sandbox.nomsu.environment.RUNTIME_ENV
     for name in next, data_of(sandbox) do

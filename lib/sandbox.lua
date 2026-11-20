@@ -69,6 +69,9 @@
 --                          (The game's sandbox ignores what it sends.)
 --   (enact $code)          Run some code (as text) in this sandbox, which makes it one of
 --                          the rules. If it fails, it has done nothing.
+--   (enact $code by $author)
+--                          The same, for a rule that someone proposed, which the rules
+--                          are shown with.
 --   (try enacting $code)   Try running some code in the game, which is undone after,
 --                          and return the problem with it (or nil if there isn't
 --                          one), which can be that it calls an action that nothing
@@ -737,7 +740,7 @@ function Sandbox.new(rules, time, event_log)
     local people = new_people()
     local clickables = {}
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
-    local self = setmetatable({rules={}, rule_numbers={}, player_actions={},
+    local self = setmetatable({rules={}, authors={}, rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
         viewers={},
         events={}, event_log=event_log or events.in_memory(), event_count=0, people=people, enacting=0,
@@ -899,7 +902,7 @@ function Sandbox.new(rules, time, event_log)
             BUTTON_CODE=function(templates, values) return self:button_code(templates, values) end,
             -- The Lua code for what a button runs, while it's compiled (see button_code)
             BUTTON_CODE_FOR=function(body) return button_code(self.nomsu.environment, body, clickables) end,
-            enact=function(code) self:enact(code) end,
+            enact=function(code, author) self:enact(code, author) end,
             try_enacting=function(code) return self:try_enacting(code) end,
             PLAYER_ACTION=function(stub, fn, quoted)
                 self:may_define("What players can say", fn)
@@ -1084,8 +1087,11 @@ function Sandbox.new(rules, time, event_log)
     -- ($event, which is only there while an entry is handled, isn't the game's data either,
     -- and it can have messages in it, which can't be saved)
     self.kernel_globals.event = true
-    -- rules: the text of each rule, as people see it; code: each one's code, as it was run
+    -- rules: the text of each rule, as people see it; code: each one's code, as it was run;
+    -- starting: how many of them the game started with (see checkpoint.restore for a game
+    -- that's started again); authors: who proposed each of the others, by number, as IDs
     self.rules, self.problems, self.now = {table.unpack(rules or initial_rules)}, {}, time
+    self.starting = #self.rules
     self.code, self.setting_up = {table.unpack(self.rules)}, true
     for number, rule in ipairs(self.rules) do
         self.rule_numbers[rule] = number
@@ -1242,8 +1248,12 @@ end
 -- checkpoint) wouldn't define the same things (see checkpoint.restart_problem). That's
 -- checked in a copy of the game that's made by running its rules again, outside the
 -- limits of the running code, so it costs as much as starting the game.
-function Sandbox:enact(code)
+--
+-- `author` is who proposed it, if anyone did, which the rules are shown with.
+function Sandbox:enact(code, author)
     if self.viewing then error("A panel can't enact anything.", 0) end
+    local author_id = author ~= nil and self.people.ids[author]
+    if author ~= nil and not author_id then error("A rule's author has to be a person.", 0) end
     self:atomically(function()
         local number = #self.rules + 1
         self.rule_numbers[code] = number
@@ -1255,6 +1265,7 @@ function Sandbox:enact(code)
         self.enacting = self.enacting - 1
         self.rules[number] = "# Rule " .. number .. ": enacted during the game\n" .. code
         self.code[number] = code
+        self.authors[number] = author_id or nil
         -- (not while the rules run again, in a copy, which this would do again forever)
         if not self.setting_up then
             local restart = self:check_restart()

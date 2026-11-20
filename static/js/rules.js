@@ -3,17 +3,30 @@ import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
 import {showPage, page} from "./sidebar.js";
 import {proposeEdit} from "./input.js";
+import {nameNode} from "./people.js";
 
-// The rules, where `links` has a list of [start, stop, rule, action_start, action_stop,
-// defined_start, defined_stop] for each, which are the actions' words that link to where
-// a rule defines them, and the actions they're in, as byte offsets, and `replaced` has a
-// list of [start, stop] for each, its definitions that have been replaced since, and
-// `editable` has a list of [start, stop] for each, its definitions that are still in force
-export function showRules(rules, links, replaced, editable) {
+// Where a rule came from: the game started with it, or someone proposed it, or it was
+// enacted some other way
+function ruleOrigin(number, author, starting) {
+  const origin = element("div", "rule-origin", `Rule ${number} · `);
+  if (number <= starting) origin.append("Starting rule");
+  else if (author) origin.append("Proposed by ", nameNode(author, "rule-author"));
+  else origin.append("Enacted during the game");
+  return origin;
+}
+
+// The rules, where `authors` has the ID of who proposed each one (or false), the first
+// `starting` of them are the ones the game started with, `links` has a list of [start,
+// stop, rule, action_start, action_stop, defined_start, defined_stop] for each, which are
+// the actions' words that link to where a rule defines them, and the actions they're in,
+// as byte offsets, and `replaced` has a list of [start, stop] for each, its definitions
+// that have been replaced since, and `editable` has a list of [start, stop] for each, its
+// definitions that are still in force
+export function showRules(rules, authors, starting, links, replaced, editable) {
   const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
   list.replaceChildren(...rules.map((rule, i) => {
     const item = element("li"), pre = element("pre");
-    item.append(pre);
+    item.append(ruleOrigin(i + 1, authors[i], starting), pre);
     pre.id = `rule-${i + 1}`;
     const at = indexesOfBytes(rule), linked = new Map();
     for (const [start, stop, number, actionStart, actionStop, ...defined] of links[i] || []) {

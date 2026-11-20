@@ -334,6 +334,9 @@ propose:
     expect(inspect(game, 'print ((Person "bob")\'s points)') == "13", "a passed proposal's author gets points")
     expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "enacted proposals join the rules")
     expect(string.find(game:rules()[rule_count + 1], 'means "hi"', 1, true), "the rules show what was enacted")
+    local authors, starting = game:rule_authors()
+    expect(authors[rule_count + 1] == "bob" and authors[1] == false and starting == rule_count,
+        "the rules show who proposed each one, and which the game started with")
 
     -- Each word of an action that a rule defines links to where it's defined, except in
     -- its definition
@@ -1426,6 +1429,9 @@ test("starting from a checkpoint", function()
     expect(state(restarted) == state(live), "a game started from a checkpoint goes on the same way")
     expect(#restarted:rules() == #live:rules() and restarted:rules()[#live:rules()] == live:rules()[#live:rules()],
         "a game started from a checkpoint has the same rules")
+    local authors, starting = restarted:rule_authors()
+    expect(authors[#authors] == "alice" and starting == #authors - 1,
+        "a game started from a checkpoint knows who proposed its rules")
     -- A checkpoint from after an entry that a revert undid isn't used
     local reverting = game_with({"alice", "bob"})
     local before = #reverting.history
