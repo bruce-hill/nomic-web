@@ -229,6 +229,23 @@ function Game:menu(person, reference)
     end)
 end
 
+-- Open a menu for a person (see Game:menu), which is worked out again with their panels
+-- when the game changes (see Game:show_panels), until they close it, or open another.
+-- `request` is what the page calls it, which it's told with each change. Returns the
+-- menu, or nil and the problem, like Game:menu.
+function Game:open_menu(person, reference, request)
+    local sections, problem = self:menu(person, reference)
+    self.menus[person] = {reference=reference, request=request, shown=store.serialize({sections, problem})}
+    return sections, problem
+end
+
+-- Close the menu that a person has open, if it's the one that `request` opened, or any
+-- menu, if `request` is nil
+function Game:close_menu(person, request)
+    local open = self.menus[person]
+    if open and (request == nil or open.request == request) then self.menus[person] = nil end
+end
+
 -- opts:
 --   entries: what happened in earlier sessions (the entries passed to record), as a list
 --   history: instead of entries, something like a list of them, which reads each one
@@ -254,6 +271,8 @@ end
 --           one, or the game was put back as it was
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
+--   menu_changed: fn(person, request, sections, problem), optional, called with what the
+--                 menu that a person has open shows (see Game:open_menu) when it changes
 --   online: fn(), optional, which returns the IDs of the people whose panels are worked
 --           out when the game changes (everyone who has come to the game, if it's not
 --           given)
@@ -293,6 +312,7 @@ function Game.new(opts)
     self.clock = opts.clock or system_clock
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
+    self.menu_changed = opts.menu_changed or ignore
     self.undone, self.marked = opts.undone or ignore, opts.marked or ignore
     self.online = opts.online or function() return self.sandbox.viewers end
     self.panels_due = opts.panels_due or function() self:show_panels() end
@@ -300,6 +320,8 @@ function Game.new(opts)
     -- What each person was last shown, serialized, to tell when it changes, and how many
     -- times the game had changed by then (see Game:changed)
     self.shown, self.shown_at, self.changes = {}, {}, 0
+    -- The menu that each person has open, by their ID (see Game:open_menu)
+    self.menus = {}
     self.save_checkpoint, self.check_checkpoints = opts.save_checkpoint, opts.check_checkpoints
     self.load_checkpoint = opts.load_checkpoint or ignore
     self.event_log = opts.event_log or events.in_memory()
@@ -583,8 +605,8 @@ end
 
 -- Work out what the people who are online see, if the game has changed since they were
 -- last shown it, and tell each one whose panels changed what they see now (see
--- Game:panels). Each panel was serialized when it was worked out, so the whole view can be
--- too.
+-- Game:panels), and whose open menu changed what it shows (see Game:open_menu). Each
+-- panel was serialized when it was worked out, so the whole view can be too.
 function Game:show_panels()
     local joined, ids = self.sandbox.people.profiles, {}
     for _, id in ipairs(self.online()) do
@@ -599,6 +621,19 @@ function Game:show_panels()
         if ok and text ~= self.shown[id] then
             self.shown[id] = text
             self.panels_changed(id, view)
+        end
+        local open = self.menus[id]
+        if open then
+            local worked, sections, problem = xpcall(self.menu, debug.traceback, self, id, open.reference)
+            if not worked then
+                self.log("working out a menu failed: " .. tostring(sections))
+                sections, problem = nil, "That menu couldn't be worked out."
+            end
+            local shown = store.serialize({sections, problem})
+            if shown ~= open.shown then
+                open.shown = shown
+                self.menu_changed(id, open.request, sections, problem)
+            end
         end
     end
 end

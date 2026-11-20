@@ -282,8 +282,9 @@ local function play(server, ws, id, profile)
 
     -- Each message is {code}, which only the person who sent it sees, with what it
     -- printed and its errors, {menu, request}, which asks for the menu of something that
-    -- the person clicked (see Game:menu), by its reference, and is answered with the
-    -- same request number, from an admin, {revert, reason}, or {ping=true}, which the
+    -- the person clicked (see Game:open_menu), by its reference, and is answered with the
+    -- same request number, and again whenever it changes, until {closed_menu = request}
+    -- says it was closed, from an admin, {revert, reason}, or {ping=true}, which the
     -- page sends every 25 seconds, so that a connection that has gone quiet (like from a
     -- laptop that went to sleep without closing it) is dropped, and the person can connect
     -- again. (WebSocket pings wouldn't do: lua-http answers the pongs to them by itself.)
@@ -314,13 +315,15 @@ local function play(server, ws, id, profile)
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
         elseif type(message) == "table" and type(message.menu) == "string" then
-            local worked, sections, problem = xpcall(game.menu, debug.traceback, game, id, message.menu)
+            local request = math.tointeger(message.request)
+            local worked, sections, problem = xpcall(game.open_menu, debug.traceback, game, id, message.menu, request)
             if not worked then
                 log("internal error:", tostring(sections))
                 sections, problem = nil, "That menu couldn't be worked out."
             end
-            queue_json(conn, {type="menu", request=math.tointeger(message.request), sections=sections,
-                error=problem})
+            queue_json(conn, {type="menu", request=request, sections=sections, error=problem})
+        elseif type(message) == "table" and message.closed_menu ~= nil then
+            game:close_menu(id, math.tointeger(message.closed_menu))
         elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then
             local reason = type(message.reason) == "string" and message.reason or nil
             local reverted, problem = pcall(game.revert, game, id, math.tointeger(message.revert), reason)
@@ -334,6 +337,7 @@ local function play(server, ws, id, profile)
 
     if by_id[id] == conn then
         by_id[id] = nil
+        game:close_menu(id)
         for i, n in ipairs(user_order) do
             if n == id then
                 table.remove(user_order, i)
@@ -407,6 +411,9 @@ game = Game.new({
     end,
     panels_changed=function(id, panels)
         if by_id[id] then queue_json(by_id[id], {type="panels", panels=panels}) end
+    end,
+    menu_changed=function(id, request, sections, problem)
+        if by_id[id] then queue_json(by_id[id], {type="menu", request=request, sections=sections, error=problem}) end
     end,
     -- Only the people who are connected are shown their panels, when they're due
     online=function() return user_order end,

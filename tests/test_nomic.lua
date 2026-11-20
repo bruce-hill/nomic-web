@@ -1725,6 +1725,40 @@ test("when panels are worked out", function()
     expect(#g:panels("nobody") == 0, "someone who hasn't come to the game has no panels")
 end)
 
+test("open menus change with the game", function()
+    -- A menu that's open is worked out again with its person's panels, and they're told
+    -- when it changes, until they close it
+    local changes = {}
+    local g = Game.new({clock=hourly(), tell=ignore, record=ignore, rules_changed=ignore,
+        menu_changed=function(person, request, sections)
+            changes[#changes + 1] = {person=person, request=request, sections=sections}
+        end})
+    for _, name in ipairs({"alice", "bob", "carol"}) do join(g, name) end
+    g:submit("alice", "propose:\n    (greeting) means \"hi\"", reply)
+    -- The buttons in the first section of a menu
+    local function buttons(sections)
+        local labels = {}
+        for _, part in ipairs(sections and sections[1].parts or {}) do
+            if part.kind == "button" then labels[#labels + 1] = part.label end
+        end
+        return table.concat(labels, ", ")
+    end
+    local menu = g:open_menu("bob", "(Proposal 1)", 7)
+    expect(buttons(menu) == "Approve, Reject", "an open menu shows what it shows now")
+    g:show_panels()
+    expect(#changes == 0, "a menu that hasn't changed isn't sent again")
+    g:submit("carol", "approve", reply)
+    expect(#changes == 1 and changes[1].person == "bob" and changes[1].request == 7
+        and buttons(changes[1].sections) == "", "an open menu is sent again when it changes")
+    g:close_menu("bob", 6)
+    g:submit("alice", "propose:\n    (greeting) means \"bye\"", reply)
+    expect(#changes == 1, "closing another menu leaves it open, and it only changes when what it shows does")
+    g:close_menu("bob", 7)
+    g:open_menu("carol", "(Proposal 2)", 1)
+    g:submit("bob", "approve", reply)
+    expect(#changes == 2 and changes[2].person == "carol", "a closed menu isn't worked out again")
+end)
+
 test("waiting between proposals", function()
     -- A player has to wait ten seconds after proposing before they propose again
     local SECOND = 1000

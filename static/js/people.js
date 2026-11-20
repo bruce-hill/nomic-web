@@ -1,5 +1,5 @@
 import {element, escapeHTML, selectedByDrag} from "./dom.js";
-import {fillMenu} from "./menus.js";
+import {fillMenu, closeMenusIn} from "./menus.js";
 
 // Your ID and username, once the server has welcomed you, and whether you can revert the game
 export let myId = null, myName = null, amAdmin = false;
@@ -145,6 +145,8 @@ export function showProfile(id, anchor, focus) {
     popup.addEventListener("click", (e) => {
       if (e.target.closest(".profile-menu .buttons button")) popup.hidePopover();
     });
+    // (Toggle events come later, when it might have been opened again)
+    popup.addEventListener("toggle", () => { if (!popup.matches(":popover-open")) closeMenusIn(popup); });
     document.body.append(popup);
   }
   const profile = profiles[id] || {}, url = profileUrl(id);

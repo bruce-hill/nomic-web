@@ -37,3 +37,6 @@ export const sendRevert = (after, reason) => sendJSON({revert: after, reason});
 // Ask for the menu of something that was clicked, by its reference (see menus.js), and
 // return whether it was asked
 export const sendMenu = (reference, request) => sendJSON({menu: reference, request});
+
+// Say that the menu that a request opened was closed, so the server stops working it out
+export const sendClosedMenu = (request) => sendJSON({closed_menu: request});

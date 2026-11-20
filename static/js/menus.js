@@ -1,48 +1,71 @@
-import {element} from "./dom.js";
-import {sendMenu} from "./connection.js";
+import {$, element} from "./dom.js";
+import {sendMenu, sendClosedMenu} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 
 // Menus that the rules define for what people click, like a message or a person (see
-// Game:menu). The server is asked for a menu when it's opened, by the reference of what
-// was clicked, and answers with a list of sections, each like a panel, {name, parts} or
-// {name, error}, or with the problem. Each request has a number, which the answer says,
-// so an answer that comes after another menu was opened is left out.
+// Game:open_menu). The server is asked for a menu when it's opened, by the reference of
+// what was clicked, and answers with a list of sections, each like a panel, {name, parts}
+// or {name, error}, or with the problem, and answers again whenever that changes, until
+// it's told that the menu was closed. Each request has a number, which the answers say,
+// so answers for a menu that isn't open any more are left out.
 let requests = 0;
-const waiting = new Map();
+const open = new Map();
+// How long a menu's buttons can't be clicked after it changes, so a click that was meant
+// for what was there before doesn't land on something else
+const SETTLE_MS = 300;
 
 // Ask for the menu of something, by its reference, and fill `box` with its sections when
-// the answer comes, or with `empty` if it has none. Without `empty`, like for the menu in
-// a profile, it's left empty if there's nothing to show, or a problem. Menus that were
-// asked for in boxes that aren't on the page any more, or the same box, aren't waited for.
+// the answers come, or with `empty` if it has none. Without `empty`, like for the menu in
+// a profile, it's left empty if there's nothing to show, or a problem. A menu that was in
+// the same box, or in a box that isn't on the page any more, isn't open any more.
 export function fillMenu(box, reference, empty) {
-  for (const [n, pending] of waiting) if (pending.box === box || !pending.box.isConnected) waiting.delete(n);
+  for (const [n, menu] of open) if (menu.box === box || !menu.box.isConnected) open.delete(n);
   const request = ++requests;
   box.replaceChildren(...(empty ? [element("div", "menu-note", "…")] : []));
   if (!sendMenu(reference, request)) {
     if (empty) box.replaceChildren(element("div", "menu-note", "Not connected."));
     return;
   }
-  waiting.set(request, {box, empty});
+  open.set(request, {box, empty, shown: false});
 }
 
-// The server's answer to a request for a menu
-export function showMenu(msg) {
-  const pending = waiting.get(msg.request);
-  if (!pending) return;
-  waiting.delete(msg.request);
-  const sections = Array.isArray(msg.sections) ? msg.sections : [];
-  if (msg.error !== undefined && !pending.empty) return pending.box.replaceChildren();
-  if (msg.error !== undefined) return pending.box.replaceChildren(element("div", "problem", String(msg.error)));
-  if (!sections.length) {
-    return pending.box.replaceChildren(...(pending.empty ? [element("div", "menu-note", pending.empty)] : []));
+// Close the menus in some element, like a popup that was closed, and tell the server
+export function closeMenusIn(container) {
+  for (const [n, menu] of open) {
+    if (container.contains(menu.box)) {
+      open.delete(n);
+      sendClosedMenu(n);
+    }
   }
-  pending.box.replaceChildren(...sections.map((section) => {
-    const div = element("section", "menu-section");
-    div.append(element("h3", null, String(section.name)));
-    if (section.error !== undefined) div.append(element("div", "problem", String(section.error)));
-    else div.append(...widgetElements(section.parts));
-    return div;
-  }));
+}
+
+// The server's answer to a request for a menu, or what it shows now that it changed
+export function showMenu(msg) {
+  const menu = open.get(msg.request);
+  if (!menu) return;
+  if (!menu.box.isConnected) return void open.delete(msg.request);
+  const sections = Array.isArray(msg.sections) ? msg.sections : [];
+  if (msg.error !== undefined && !menu.empty) menu.box.replaceChildren();
+  else if (msg.error !== undefined) menu.box.replaceChildren(element("div", "problem", String(msg.error)));
+  else if (!sections.length) menu.box.replaceChildren(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
+  else {
+    menu.box.replaceChildren(...sections.map((section) => {
+      const div = element("section", "menu-section");
+      div.append(element("h3", null, String(section.name)));
+      if (section.error !== undefined) div.append(element("div", "problem", String(section.error)));
+      else div.append(...widgetElements(section.parts));
+      return div;
+    }));
+  }
+  if (menu.shown) settle(menu.box);
+  menu.shown = true;
+}
+
+// Keep the buttons in a menu that changed from being clicked for a moment
+function settle(box) {
+  const buttons = [...box.querySelectorAll(".buttons button:not(:disabled)")];
+  buttons.forEach((b) => b.disabled = true);
+  setTimeout(() => buttons.forEach((b) => b.disabled = $("send").disabled), SETTLE_MS);
 }
 
 // The popup with a menu, beside `anchor`, what was clicked (see #menu in base.css). It's a
@@ -58,6 +81,8 @@ export function openMenu(reference, anchor) {
     popup.setAttribute("aria-label", "Menu");
     popup.tabIndex = -1;
     popup.addEventListener("click", (e) => { if (e.target.closest(".buttons button")) popup.hidePopover(); });
+    // (Toggle events come later, when it might have been opened again)
+    popup.addEventListener("toggle", () => { if (!popup.matches(":popover-open")) closeMenusIn(popup); });
     document.body.append(popup);
   }
   fillMenu(popup, reference, "There's nothing to do with this.");
