@@ -1,4 +1,4 @@
-import {$, element} from "./dom.js";
+import {element} from "./dom.js";
 import {highlightNomsu, NOMSU_WORD_CHAR} from "./nomsu.js";
 import {code} from "./editor.js";
 import {showRule} from "./rules.js";
@@ -23,7 +23,6 @@ export function setActions(forPlayers, forRules) {
   playerActions = prepare(forPlayers);
   ruleActions = prepare(forRules);
   actions = inRule ? ruleActions : playerActions;
-  showActionList();
 }
 
 // Whether the cursor is in a proposal, whose code is a rule: after "propose:" on its line,
@@ -53,28 +52,12 @@ function inProposal() {
   return false;
 }
 
-// Use the actions that fit where the cursor is, and show them in the sidebar if that changed
+// Use the actions that fit where the cursor is
 export function useActionsHere() {
   const here = inProposal();
   if (here === inRule) return;
   inRule = here;
   actions = inRule ? ruleActions : playerActions;
-  showActionList();
-}
-
-function showActionList() {
-  $("actions-heading").textContent = inRule ? "Actions in rules" : "Actions";
-  $("actions-note").textContent = inRule
-    ? "What the rules can use, since this is in a proposal. Tab completes these as you type."
-    : "What you can do, which changes as the rules do. Tab completes these as you type.";
-  const row = (action) => {
-    const li = element("li");
-    li.append(patternElement(action));
-    if (!action.rule && action.game) li.append(element("span", "built-in", "built in"));
-    return li;
-  };
-  $("action-list").replaceChildren(...actions.filter((a) => a.game).map(row));
-  $("language-actions").replaceChildren(...actions.filter((a) => !a.game).map(row));
 }
 
 // An action's pattern, highlighted, with its word or argument number `at` underlined, and

@@ -24,11 +24,8 @@ body.resizing { cursor: col-resize; user-select: none; }
 button.rule-link { background: none; color: var(--accent); padding: 0; margin-left: 8px; font: inherit;
                    font-size: 11px; font-weight: normal; }
 button.rule-link:hover { text-decoration: underline; }
-#sidebar h2 + p + .action-list, #sidebar details { margin-bottom: 14px; }
-.action-list, #rule-list { list-style: none; margin: 0; padding: 0; }
-.action-list { font: 12px/1.6 var(--mono); }
-.action-list > li { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.action-list .built-in { color: var(--muted); font: 11px var(--sans); white-space: nowrap; }
+#sidebar details { margin-bottom: 14px; }
+#rule-list { list-style: none; margin: 0; padding: 0; }
 #sidebar summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-bottom: 4px; user-select: none; }
 #sidebar pre.flash { outline: 2px solid var(--accent); }
 /* Definitions that have been replaced since, collapsed to their first line */

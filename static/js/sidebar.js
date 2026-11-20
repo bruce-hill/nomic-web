@@ -1,6 +1,6 @@
 import {$, load, save} from "./dom.js";
 
-// Which tab of the sidebar is showing: "game" (the panels) or "rules" (the actions and rules)
+// Which tab of the sidebar is showing: "game" (the panels) or "rules" (the rules)
 export let tab = "game";
 const tabs = () => [...document.querySelectorAll("#tabs [role=tab]")];
 export function showTab(name) {
