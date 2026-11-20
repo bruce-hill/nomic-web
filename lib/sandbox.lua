@@ -112,6 +112,9 @@
 --                          clickable stays a call. Buttons in a row are one bar.
 --   (button $label fills $text)
 --                          A button that puts some text in the person's editor.
+--   (disabled button $label), (disabled button $label because $reason)
+--                          A button that can't be clicked, which says why when it's
+--                          hovered.
 --   A view that adds nothing isn't shown. Widgets can be added by actions that a view
 --   calls, so views can share them, but not outside a view.
 --   panel $name for $viewer: ...
@@ -564,11 +567,12 @@ local function code_text(tree)
 end
 
 -- The widgets that views show (see the kernel's views, above), by kind, with their fields,
--- which are text ("text", or "text?" if it can be left out) or lists of text ("cells")
+-- which are text ("text", or "text?" if it can be left out), lists of text ("cells"), or
+-- yes or no ("yes or no?", which can be left out)
 local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
     header={cells="cells"}, row={cells="cells"},
-    button={label="text", run="text?", fill="text?"},
+    button={label="text", run="text?", fill="text?", disabled="yes or no?", reason="text?"},
 }
 
 -- A copy of a widget (see WIDGETS) with only its fields, or an error if it isn't one
@@ -584,14 +588,22 @@ local function widget(part)
                 if type(cell) ~= "string" then error("A table's cells have to be text.", 0) end
                 copy[field][i] = cell
             end
-        elseif type(value) == "string" or (value == nil and kind == "text?") then
+        elseif kind == "yes or no?" and (value == nil or type(value) == "boolean") then
+            copy[field] = value or nil
+        elseif (kind == "text" and type(value) == "string")
+            or (kind == "text?" and (value == nil or type(value) == "string")) then
             copy[field] = value
         else
-            error("A widget's " .. field .. " has to be text, not " .. type(value) .. ".", 0)
+            local should = ({cells="a list of text", ["yes or no?"]="yes or no"})[kind] or "text"
+            error("A widget's " .. field .. " has to be " .. should .. ", not " .. type(value) .. ".", 0)
         end
     end
-    if part.kind == "button" and (copy.run == nil) == (copy.fill == nil) then
-        error("A button either runs some code or fills the editor with some text.", 0)
+    if part.kind == "button" then
+        if copy.disabled and (copy.run or copy.fill) then
+            error("A disabled button doesn't run code or fill the editor.", 0)
+        elseif not copy.disabled and (copy.run ~= nil) == (copy.fill ~= nil) then
+            error("A button either runs some code or fills the editor with some text.", 0)
+        end
     end
     return copy
 end
@@ -622,7 +634,8 @@ local function button_code(env, body, clickables)
                 parts[i] = Text.as_lua(part)
             elseif part.type == "Action" and clickables[part:get_stub()] then
                 parts[i] = template(part)
-            elseif part.type == "Action" and string.match(part[1] or "", "^%u") and #part:get_args() > 0 then
+            elseif part.type == "Action" and type(part[1]) == "string" and string.match(part[1], "^%u")
+                and #part:get_args() > 0 then
                 -- Like (Proposal $id), which would be clickable, but isn't yet
                 fail(part, "Compile error: A button can only use (" .. part:get_stub() .. ") once it's"
                     .. " clickable, like ((Proposal $n) is clickable), which has to come first.")
@@ -908,8 +921,11 @@ function Sandbox.new(rules, time, event_log)
                 remove_named(self.panels, name)
             end,
             -- The stub and pattern of a call (a syntax tree) that's made clickable, as Lua
-            -- code, while it's compiled
-            CLICKABLE_CALL=function(call)
+            -- code, while it's compiled. If it's being made clickable (`now`) by a rule
+            -- that's being enacted, it's clickable at once, so the rest of the rule can use
+            -- it, like a button that calls (vote "approve" on (Proposal $id)), which is
+            -- compiled before the rule runs.
+            CLICKABLE_CALL=function(call, now)
                 local fail = self.nomsu.environment.at_1_fail
                 if type(call) ~= "table" or call.type ~= "Action" then
                     fail(call, "Compile error: Only a call of an action, like (Proposal $n), can be clickable.")
@@ -924,6 +940,7 @@ function Sandbox.new(rules, time, event_log)
                         fail(part, "Compile error: What's clickable has variables, like (Proposal $n).")
                     end
                 end
+                if now and self.enacting > 0 then clickable(call:get_stub(), table.concat(parts, " ")) end
                 return Text.as_lua(call:get_stub()) .. ", " .. Text.as_lua(table.concat(parts, " "))
             end,
             CLICKABLE=function(stub, pattern)

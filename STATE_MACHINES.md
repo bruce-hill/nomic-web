@@ -203,7 +203,7 @@ replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can b
 menus and the game's messages show their widgets with `widgetElements` (static/js/widgets.js). A button
 with `run` sends its code like the Run button (`run`); one with `fill` puts it in the
 editor. Buttons are disabled while offline. The log shows widgets only for messages
-without a sender.
+without a sender. Disabled buttons stay disabled when the others are enabled again.
 
 ## C1: The browser's connection (static/js/main.js)
 

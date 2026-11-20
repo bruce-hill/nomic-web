@@ -26,7 +26,8 @@ function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
   $("status").textContent = text;
   $("send").disabled = !online;
-  document.querySelectorAll("#game button, #feed .widgets button").forEach((b) => b.disabled = !online);
+  document.querySelectorAll("#game button:not(.unavailable), #feed .widgets button:not(.unavailable)")
+    .forEach((b) => b.disabled = !online);
 }
 
 // Who's online, by ID

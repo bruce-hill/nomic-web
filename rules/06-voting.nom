@@ -26,11 +26,14 @@ when $person says (vote $vote on $ref):
 (proposal $id is pending) means (($game.proposal != (nil)) and ($game.proposal.id == $id))
 
 # Players who haven't voted on a pending proposal can vote with buttons, which say what
-# they voted once they have
+# they voted once they have, and can't be clicked again
 (show the vote on proposal $id for $viewer) means:
     unless (proposal $id is pending): return
     if ($viewer's vote):
-        show "You voted to *$($viewer's vote)*."
+        $vote = ($viewer's vote)
+        show "You voted to *$vote*."
+        disabled button "Approve" because "You voted to $vote."
+        disabled button "Reject" because "You voted to $vote."
     ..else:
         button "Approve": vote "approve" on (Proposal $id)
         button "Reject": vote "reject" on (Proposal $id)

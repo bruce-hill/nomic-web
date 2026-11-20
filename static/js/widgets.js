@@ -26,8 +26,19 @@ function tableRow(tag, values) {
 }
 
 // A button runs its code as if you'd typed it, or puts its text in the editor, and it
-// shows what it does when it's hovered
+// shows what it does when it's hovered. One that's disabled can't be clicked (even when
+// other buttons are enabled again; see setStatus in main.js), and shows why, if it says,
+// when what it's in is hovered (some browsers don't show the titles of disabled buttons).
 function button(w) {
+  if (w.disabled === true) {
+    const node = element("button", "unavailable", isText(w.label) ? w.label : "");
+    node.type = "button";
+    node.disabled = true;
+    const box = element("span", "unavailable-button");
+    if (isText(w.reason)) box.title = w.reason;
+    box.append(node);
+    return box;
+  }
   const runs = isText(w.run), text = runs ? w.run : w.fill;
   if (!isText(text)) return null;
   const node = element("button", runs ? "run" : "fill", isText(w.label) ? w.label : text);

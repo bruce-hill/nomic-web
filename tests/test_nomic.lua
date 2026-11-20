@@ -972,9 +972,10 @@ test("panels", function()
     local buttons = widgets("bob", "Current proposal", "button")
     expect(#buttons == 2 and buttons[1].label == "Approve" and buttons[1].run == 'vote "approve" on (Proposal 1)'
         and buttons[2].run == 'vote "reject" on (Proposal 1)', "players who haven't voted can vote with buttons")
-    local texts = widgets("alice", "Current proposal", "text")
-    expect(#widgets("alice", "Current proposal", "button") == 0 and texts[#texts].text == "You voted to *approve*.",
-        "players who have voted don't get buttons, and see how they voted")
+    local texts, voted = widgets("alice", "Current proposal", "text"), widgets("alice", "Current proposal", "button")
+    expect(#voted == 2 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted to approve."
+        and texts[#texts].text == "You voted to *approve*.",
+        "players who have voted can't click the buttons, which say why, and see how they voted")
     shown:submit("bob", buttons[1].run, reply)
     expect(part("bob", "Current proposal", "code") == nil, "the proposal isn't shown once it's decided")
     expect(part("carol", "Scoreboard", "row").cells[1] == '(Person "bob")', "the scoreboard changes with the game")
@@ -1652,8 +1653,13 @@ test("views in messages, and buttons", function()
         button "Poke yourself": poke $viewer with $stuff
         button "Poke with lines": poke $viewer with "two$(newline)lines"
         button "Draft" fills "poke $viewer with "
+        disabled button "Later" because "Not yet"
     panel "Broken button" for $viewer:
         button "Greet": greeting
+    panel "Odd button" for $viewer:
+        ADD PART {.kind = "button", .label = "Odd", .disabled = (yes), .fill = "x"}
+    panel "Odd field" for $viewer:
+        ADD PART {.kind = "button", .label = "Odd", .disabled = "yes", .fill = "x"}
     post to (everyone):
         show heading "Poking"
         button "Poke": poke (Person "alice") with (Message 1)]==])
@@ -1669,8 +1675,14 @@ test("views in messages, and buttons", function()
     expect(poking[2].run == 'poke (Person "bob") with (\n    |two\n    |lines\n)',
         "text with lines in it is written out as it is (got " .. tostring(poking[2].run) .. ")")
     expect(poking[3].fill == 'poke (Person "bob") with ' and poking[3].run == nil, "a button can fill the editor")
+    expect(poking[4].disabled == true and poking[4].reason == "Not yet"
+        and poking[4].run == nil and poking[4].fill == nil, "a button can be disabled, and say why")
     expect(string.find(panel("Broken button").error or "", "only do what players can say", 1, true),
         "a button can only do what players can say")
+    expect(string.find(panel("Odd button").error or "", "disabled button doesn't", 1, true),
+        "a disabled button doesn't do anything")
+    expect(string.find(panel("Odd field").error or "", "has to be yes or no", 1, true),
+        "whether a button is disabled has to be yes or no")
     replies = {}
     game:submit("bob", poking[1].run, reply)
     expect(string.find(last_message("carol").text, 'poked (Person "bob") with', 1, true),
@@ -1757,6 +1769,14 @@ test("open menus change with the game", function()
     g:open_menu("carol", "(Proposal 2)", 1)
     g:submit("bob", "approve", reply)
     expect(#changes == 2 and changes[2].person == "carol", "a closed menu isn't worked out again")
+    -- A rule's buttons can use what it makes clickable, which is compiled before it runs
+    enact(g, "alice", [[
+    (Thing $n) is clickable
+    when $person says (poke $thing): return "poked"
+    panel "Things" for $viewer: button "Poke": poke (Thing 3)]])
+    local panels = g:panels("bob")
+    expect(panels[#panels].parts and panels[#panels].parts[1].run == "poke (Thing 3)",
+        "a rule's buttons can use what it makes clickable")
 end)
 
 test("waiting between proposals", function()

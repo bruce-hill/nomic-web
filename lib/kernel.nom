@@ -36,6 +36,9 @@
 (show header ($cells etc)) means: ADD PART {.kind = "header", .cells = ("$c" for $c in $cells)}
 (show row ($cells etc)) means: ADD PART {.kind = "row", .cells = ("$c" for $c in $cells)}
 (button $label fills $text) means: ADD PART {.kind = "button", .label = "$label", .fill = "$text"}
+(disabled button $label) means: ADD PART {.kind = "button", .label = "$label", .disabled = (yes)}
+(disabled button $label because $reason) means:
+    ADD PART {.kind = "button", .label = "$label", .disabled = (yes), .reason = "$reason"}
 
 # The code that a button runs is written out as it's shown (see button_code in sandbox.lua)
 (button $label $body) compiles to:
@@ -57,14 +60,14 @@
 ($call is clickable) compiles to:
     lua> (
         string (
-            |return LuaCode("CLICKABLE(", CLICKABLE_CALL($call), ");")
+            |return LuaCode("CLICKABLE(", CLICKABLE_CALL($call, true), ");")
         )
     )
 
 (menu $name on $call for $viewer $body) compiles to:
     lua> (
         string (
-            |CLICKABLE_CALL($call)
+            |CLICKABLE_CALL($call, true)
             |local $params = $call:get_args()
             |$params[#$params + 1] = $viewer
             |return LuaCode("MENU(", CLICKABLE_CALL($call), ", ", $(nomsu environment):compile($name), ", ",

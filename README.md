@@ -94,8 +94,9 @@ invariants that these come from.
 - **Panels, menus and the game's messages are views.** A view is code that shows
   widgets, in order: `show "text"`, `show heading "..."`, `show code $code`,
   `show header "Player" "Points"` and `show row $p ($p's points)` (rows in a row
-  are a table), and `button "Approve": vote "approve" on (Proposal $id)`, or
-  `button "Reply" fills "$message "`. An action that a view calls can show widgets
+  are a table), and `button "Approve": vote "approve" on (Proposal $id)`,
+  `button "Reply" fills "$message "`, or `disabled button "Approve" because "You voted."`.
+  An action that a view calls can show widgets
   too, so views can share them. They're defined with `panel "Scoreboard" for $viewer:
   ...`, `menu "Vote" on (Proposal $n) for $viewer: ...` and `post to (everyone): ...`.
 - **Buttons only do what players can say.** What a button runs is calls of what
