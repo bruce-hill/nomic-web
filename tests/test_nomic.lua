@@ -953,7 +953,7 @@ test("panels", function()
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Game Over, Current proposal, How to play, Last proposals",
+    expect(names("alice") == "Scoreboard, Game Over, Current proposal, How to play",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
@@ -997,7 +997,7 @@ test("panels", function()
     $SEEN = {}]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
-        == "Scoreboard, Game Over, Current proposal, How to play, Last proposals, Broken, Clock, Sneaky",
+        == "Scoreboard, Game Over, Current proposal, How to play, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
     expect(string.find(panel("carol", "Sneaky").error or "", "can't enact", 1, true), "panels can't enact anything")
@@ -1013,7 +1013,7 @@ test("panels", function()
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Game Over, Current proposal, How to play, Last proposals, Clock",
+    expect(names("carol") == "Scoreboard, Game Over, Current proposal, How to play, Clock",
         "panels can be removed")
 
     -- Definitions that have been replaced since, with their comments, are found
