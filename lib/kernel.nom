@@ -87,7 +87,7 @@
             |for i, event in ipairs(list) do
             |    local match = MATCH_EVENT($(nomsu environment), event)
             |    if not match then
-            |        at_1_fail(event, "Compile error: This needs an event, like (after ($$person joined the game) do ...), or a list of them.")
+            |        at_1_fail(event, "Compile error: This needs an event, like (after ($$player voted $$vote) do ...), or a list of them.")
             |    end
             |    local $params = match.vars
             |    if i > 1 then lua:add("\n") end
@@ -106,7 +106,7 @@
     lua> (
         |local query, wrong, problem = MATCH_QUERY($(nomsu environment), $event)
         |if not query then
-        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (the last time ($$person joined the game)).")
+        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (the last time ($$player voted $$vote)).")
         |end
         |if not query.setter then return LuaCode("LAST_TIME(", query.call, ")") end
         |return LuaCode("LAST_TIME(", query.call, ", ", query.setter, ")")
@@ -116,7 +116,7 @@
     lua> (
         |local query, wrong, problem = MATCH_QUERY($(nomsu environment), $event)
         |if not query then
-        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (the number of times ($$person joined the game)).")
+        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (the number of times ($$player voted $$vote)).")
         |end
         |return LuaCode("COUNT_TIMES(", query.call, ")")
     )
@@ -136,7 +136,7 @@
     lua> (
         |local loop, wrong, problem = EACH_TIME_LOOP($(nomsu environment), $event, $body, false)
         |if not loop then
-        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (for each time ($$person joined the game): ...).")
+        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (for each time ($$player voted $$vote): ...).")
         |end
         |return loop
     )
@@ -145,7 +145,7 @@
     lua> (
         |local loop, wrong, problem = EACH_TIME_LOOP($(nomsu environment), $event, $body, true)
         |if not loop then
-        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (for each time ($$person joined the game) newest first: ...).")
+        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (for each time ($$player voted $$vote) newest first: ...).")
         |end
         |return loop
     )
@@ -210,7 +210,7 @@
         |for i, event in ipairs(list) do
         |    local match = MATCH_EVENT($(nomsu environment), event)
         |    if not match then
-        |        at_1_fail(event, "Compile error: This needs an event, like (stop doing ... after ($$person joined the game)), or a list of them.")
+        |        at_1_fail(event, "Compile error: This needs an event, like (stop doing ... after ($$player voted $$vote)), or a list of them.")
         |    end
         |    if i > 1 then lua:add("\n") end
         |    lua:add("STOP_DOING(", match.stub:as_lua(), ", ", $(nomsu environment):compile($name), ");")

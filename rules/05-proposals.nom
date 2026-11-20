@@ -30,7 +30,6 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 # Players can propose one thing at a time, until the game is over, and have to wait a while
 # after proposing before they propose again
 (check that $person can propose $code) means:
-    check that $person is a player
     if (the game is over): fail "The game is over"
     if ($game.proposal != (nil)): fail "There's already a pending proposal!"
     check that $person has waited to propose

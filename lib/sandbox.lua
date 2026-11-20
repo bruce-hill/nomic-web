@@ -5,8 +5,7 @@
 -- players can change. The kernel (kernel.nom, after player_kernel.nom, which is all that
 -- people's sandboxes have) gives the rules a few things that can't be done in a sandbox,
 -- with the help of the functions that Sandbox.new gives it:
--- People are everyone who has come to the game, and players are the people that the
--- rules say are playing it (like the ones who said (join the game)).
+-- People are everyone who has come to the game.
 --   (print $text)          Show some text to whoever is watching this sandbox: the person
 --                          whose code is running, or the server's log if it's the game's
 --                          sandbox.
@@ -123,7 +122,7 @@
 --   (stop showing $name on $call)
 --                          Stop showing a section of a call's menu, like
 --                          (stop showing "Vote" on (Proposal $n)).
---   ($event is an event)   Define ($event), like ($person joined the game), which does
+--   ($event is an event)   Define ($event), like ($player voted $vote), which does
 --                          what rules say to do after it, in order. Declaring it again
 --                          keeps those. An event has at most 8 arguments, and each one
 --                          that's text is at most 1024 bytes (see events.lua).

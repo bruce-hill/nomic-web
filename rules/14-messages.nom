@@ -6,11 +6,11 @@ $game.reactions = {}
 
 (the reactions to choose from) means {"👍", "👎", "❤️", "😂", "🎉", "🤔"}
 
-($person can react to $message) means (($person is a player) and ($person was sent $message))
+($person can react to $message) means ($person was sent $message)
 
 (check that $person can react to $message) means:
     unless ($person can react to $message):
-        fail "⚠️ Only players can react to messages, and only to ones they were sent."
+        fail "⚠️ You can only react to messages you were sent."
 
 when $person says (react $emoji to $ref):
     $message = (Message $ref)
@@ -39,5 +39,4 @@ when $person says (react $emoji to $ref):
 # A reply is table talk that starts with the message it replies to, which shows above it.
 # Filling the editor with a message replies to it.
 (Message $message) is clickable with menu "Reply" for $viewer:
-    unless ($viewer is a player): return (nil)
     return {.buttons = {{.label = "Reply", .fill = "$message "}}}

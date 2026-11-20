@@ -1,7 +1,7 @@
 # Everyone can see when each player last proposed something, and what happened to it
 show panel "Last proposals" to $viewer:
     $rows = {}
-    for $player in $game.players:
+    for $player in (everyone):
         $when = (the last time ($player submitted proposal (?) with ID ?$id))
         if $when:
             add {$player, (Timestamp $when), outcome of proposal $id} to $rows

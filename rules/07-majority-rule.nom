@@ -16,5 +16,21 @@
     $votes = (vote counts)
     return (($votes.approve + $votes.undecided) >= (required approvals))
 
-# More than half the players must approve to pass
-(required approvals) means (1 + (floor ((length of $game.players) / 2)))
+# More than half of the active players must approve to pass, and never fewer than the
+# fewest approvals, so nobody passes a proposal alone
+(required approvals) means:
+    $majority = (1 + (floor ((length of (active players)) / 2)))
+    return ($majority if ($majority > (fewest approvals)) else (fewest approvals))
+
+(fewest approvals) means 2
+
+# Players are active if they've proposed, voted or stopped lurking lately
+(active players) means ($p for $p in (everyone) if ($p is active))
+
+($person is active) means:
+    if ((the last time ($person voted (?))) is recent): return (yes)
+    if ((the last time ($person stopped lurking)) is recent): return (yes)
+    return ((the last time ($person submitted proposal (?) with ID (?))) is recent)
+
+($time is recent) means (($time != (nil)) and ($time > ((now) - (how long players stay active))))
+(how long players stay active) means (7 days)

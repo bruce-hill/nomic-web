@@ -1,17 +1,19 @@
-# The server can announce things to all players:
-(announce $message) means: post (system message $message) to $game.players
+# The server can announce things to everyone:
+(announce $message) means: post (system message $message) to (everyone)
+
+# Rules can say what to do after someone who isn't active talks:
+($person stopped lurking) is an event
 
 # Players can send messages to everyone:
 when $person says (say $message):
-    check that $person can talk
-    post (chat message $message from $person) to $game.players
+    unless ($person is active): $person stopped lurking
+    post (chat message $message from $person) to (everyone)
 
 # Players can send messages that are just for some players, and themselves, which start
 # with who they're for. Table talk like `(Person "guest:alice"): let's make a plot` (which
 # the page lets people type as @alice), or
 # `psst {(Person "guest:alice"), (Person "guest:bob")}: let's make a plot`, is sent like this.
 when $person says (psst $people $message):
-    check that $person can talk
     $people = ({$people} if ($people is a person) else $people)
     $text = "$($people joined with ", "): $message"
     post (private message $text from $person) to
@@ -22,6 +24,3 @@ when $person says (psst $people $message):
     $audience = {$person}
     for $p in $people: add $p to $audience
     return $audience
-
-# Only players can talk
-(check that $person can talk) means (check that $person is a player)

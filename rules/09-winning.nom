@@ -16,7 +16,7 @@
 
         return
 
-    for $p in $game.players:
+    for $p in (everyone):
         if ($p has won):
             $game.winner = $p
             $p won the game

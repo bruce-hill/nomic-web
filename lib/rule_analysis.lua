@@ -33,7 +33,7 @@ local function action_pattern(stub, fn, skip, quoted)
     return (string.gsub(string.gsub(pattern, " ' ?", "'"), " : ", ": "))
 end
 
--- How an event is used, like "$person joined the game"
+-- How an event is used, like "$player voted $vote"
 function analysis.event_pattern(sandbox, stub)
     local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     if type(fn) == "function" then return action_pattern(stub, fn, 0) end
@@ -197,8 +197,8 @@ function analysis.chunks(sandbox, code, number)
         end
     end
     -- What each statement defines, as keys like "action greet 1", "player action approve",
-    -- "panel Scoreboard", "menu message React" and "listener 1 joined the game give
-    -- starting point", with the rule that defines it now, and which statement defines each last
+    -- "panel Scoreboard", "menu message React" and "listener 1 voted tally",
+    -- with the rule that defines it now, and which statement defines each last
     local defines, last = {}, {}
     for i, statement in ipairs(tree) do
         local keys = {}

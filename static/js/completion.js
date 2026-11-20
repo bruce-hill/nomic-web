@@ -36,7 +36,7 @@ function actionBeforeCursor() {
     else if (c === "$") { tokens.push(null); i += 1 + match(NOMSU_WORD, i + 1); }
     // Someone being typed after "@", like @alice, is an argument (see completeMention)
     else if (c === "@" && (n = match(TYPED_NAME, i))) { tokens.push(null); i += n; partial = true; }
-    // An index, like the ".players" in "$game.players", is part of the argument before it
+    // An index, like the ".points" in "$game.points", is part of the argument before it
     else if (c === ".") i += 1 + (tokens[tokens.length - 1] === null ? match(NOMSU_WORD, i + 1) : 0);
     else if (/[0-9]/.test(c) && (n = match(NOMSU_NUM, i))) { tokens.push(null); i += n; }
     else { n = match(TYPED_WORD, i); tokens.push(line.substr(i, n)); i += n; partial = true; }

@@ -92,10 +92,8 @@ storage = Storage.open(path)
 local game
 game = Game.new({tell=ignore, rules_changed=ignore, event_log=storage.events,
     chat=storage.chat, record=function(entry) storage:append(#game.history, entry) end})
-for _, name in ipairs({"alice", "bob"}) do
-    game:set_profile(name, {username=name})
-    game:answer(name, {type="join the game", args={n=0}})
-end
+for _, name in ipairs({"alice", "bob"}) do game:set_profile(name, {username=name}) end
+game:answer("alice", {type="propose", args={n=1, "do nothing"}})
 game:submit("alice", 'say "hello"', ignore)
 storage:close()
 storage = Storage.open(path)
@@ -104,8 +102,8 @@ local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
 local rows = saved_events(storage)
-expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[2].time
-    and rows[2].time == entries[4].time and rows[2].stub == "1 joined the game",
+expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[3].time
+    and rows[2].time == entries[3].time and rows[2].stub == "1 voted",
     "the game's events are saved with their entries")
 
 -- A revert forgets the events of the entries it undoes, and a later revert that puts them
@@ -128,7 +126,7 @@ expect(spans_text(storage.chat:undone()) == "2-" .. first_revert,
     "a revert puts the messages of the entries it undoes on a timeline that was undone")
 expect(told_undone and spans_text(told_undone) == "2-" .. first_revert, "the server is told what was undone")
 local undone = saved_events(storage)
-expect(#undone == 1 and game.sandbox.event_count == 1 and undone[1].time == rows[1].time,
+expect(#undone == 0 and game.sandbox.event_count == 0,
     "a revert forgets the events of the entries it undoes")
 game:revert("alice", last, "undo")
 expect(spans_text(storage.chat:undone()) == last .. "-" .. #game.history,
@@ -160,10 +158,7 @@ do
     end
     local hour = 0
     local playing = Game.new(options({clock=function() hour = hour + 3600000 return hour end}))
-    for _, name in ipairs({"alice", "bob"}) do
-        playing:set_profile(name, {username=name})
-        playing:answer(name, {type="join the game", args={n=0}})
-    end
+    for _, name in ipairs({"alice", "bob"}) do playing:set_profile(name, {username=name}) end
     for i = 1, 300 do playing:submit(i % 2 == 0 and "alice" or "bob", 'say "message ' .. i .. '"', ignore) end
     playing:checkpoint(false)
     local entries_then = #playing.history
@@ -200,10 +195,9 @@ local fragile = new_game(game.history, function(entry)
 end)
 saving = false
 local events_before = fragile.event_log:latest()
-local answered, problem = fragile:answer("bob", {type="join the game", args={n=0}})
+local answered, problem = fragile:answer("bob", {type="approve", args={n=0}})
 expect(not answered and string.find(problem, "couldn't save that", 1, true), "the person is told it wasn't saved")
 expect(#fragile.history == before, "an entry that can't be saved isn't in the history")
-fragile:answer("dave", {type="join the game", args={n=0}})
 expect(fragile.event_log:latest() == events_before and fragile.sandbox.event_count == events_before,
     "an entry that can't be saved keeps none of its events")
 ok, err = pcall(fragile.set_profile, fragile, "carol", {username="carol"})
