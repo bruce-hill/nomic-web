@@ -1,5 +1,5 @@
 # Everyone can always see the scoreboard
-show panel "Scoreboard" to $viewer:
-    $top_players = ((everyone) sorted by $p -> -($p's points))
-    $rows = ({$p, "$($p's points)"} for $p in $top_players)
-    return {.table = {.columns = {"Player", "Points"}, .rows = $rows}}
+panel "Scoreboard" for $viewer:
+    show header "Player" "Points"
+    for $p in ((everyone) sorted by $p -> -($p's points)):
+        show row $p ($p's points)

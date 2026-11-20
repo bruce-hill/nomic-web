@@ -931,12 +931,15 @@ test("panels", function()
             if p.name == name then return p end
         end
     end
-    local function part(player, name, kind)
-        local p = panel(player, name)
+    -- The widgets of a kind that a player sees in a panel, and the first of them
+    local function widgets(player, name, kind)
+        local p, list = panel(player, name), {}
         for _, found in ipairs(p and p.parts or {}) do
-            if found[kind] ~= nil then return found[kind] end
+            if found.kind == kind then list[#list + 1] = found end
         end
+        return list
     end
+    local function part(player, name, kind) return widgets(player, name, kind)[1] end
     local function names(player)
         local list = {}
         for _, p in ipairs(seen[player] or {}) do list[#list + 1] = p.name end
@@ -944,14 +947,14 @@ test("panels", function()
     end
     local shown = panel_game()
     for _, name in ipairs({"alice", "bob", "carol"}) do join(shown, name) end
-    local rows = part("carol", "Scoreboard", "table").rows
-    expect(#rows == 3 and rows[1][1] == '(Person "alice")' and rows[1][2] == "10",
-        "everyone who joins sees the scoreboard")
+    local rows = widgets("carol", "Scoreboard", "row")
+    expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
+        and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
     expect(names("alice") == "Scoreboard, Game Over, Current proposal, How to play, Last proposals",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
-    expect(string.find(part("alice", "How to play", "text") or "", "you wait 10 seconds before", 1, true),
+    expect(string.find(part("alice", "How to play", "text").text, "you wait 10 seconds before", 1, true),
         "the guide says how long players wait between proposals")
     expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob),
         "a player who connects gets what they see")
@@ -961,32 +964,34 @@ test("panels", function()
     expect(#changes == 0, "players are only told what they see when it changes")
 
     shown:submit("alice", "propose:\n    give (Person \"bob\") 5 points", reply)
-    expect(part("bob", "Current proposal", "code") == 'give (Person "bob") 5 points',
+    expect(part("bob", "Current proposal", "code").code == 'give (Person "bob") 5 points',
         "everyone sees the current proposal")
-    local said = part("bob", "Current proposal", "text")
+    local said = part("bob", "Current proposal", "text").text
     expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
         "the current proposal says who proposed it, and when")
-    local buttons = part("bob", "Current proposal", "buttons")
-    expect(buttons and buttons[1].run == "approve" and buttons[2].run == "reject",
-        "players who haven't voted can vote with buttons")
-    expect(part("alice", "Current proposal", "buttons") == nil, "players who have voted don't get buttons")
-    shown:submit("bob", "approve", reply)
+    local buttons = widgets("bob", "Current proposal", "button")
+    expect(#buttons == 2 and buttons[1].label == "Approve" and buttons[1].run == 'vote "approve" on (Proposal 1)'
+        and buttons[2].run == 'vote "reject" on (Proposal 1)', "players who haven't voted can vote with buttons")
+    local texts = widgets("alice", "Current proposal", "text")
+    expect(#widgets("alice", "Current proposal", "button") == 0 and texts[#texts].text == "You voted to *approve*.",
+        "players who have voted don't get buttons, and see how they voted")
+    shown:submit("bob", buttons[1].run, reply)
     expect(part("bob", "Current proposal", "code") == nil, "the proposal isn't shown once it's decided")
-    expect(part("carol", "Scoreboard", "table").rows[1][1] == '(Person "bob")', "the scoreboard changes with the game")
+    expect(part("carol", "Scoreboard", "row").cells[1] == '(Person "bob")', "the scoreboard changes with the game")
 
     -- Rules can replace, add and remove panels, and a panel that fails shows its problem
     enact(shown, "alice", [[
-    show panel "Scoreboard" to $viewer:
-        return {.text = "You have $($viewer's points) points"}
-    show panel "Broken" to $viewer:
+    panel "Scoreboard" for $viewer:
+        show "You have $($viewer's points) points"
+    panel "Broken" for $viewer:
         fail "oops"
-    show panel "Clock" to $viewer:
+    panel "Clock" for $viewer:
         $SEEN.$viewer = (($SEEN.$viewer or 0) + 1)
-        return {.text = "Seen $SEEN.$viewer times"}
-    show panel "Sneaky" to $viewer:
+        show "Seen $SEEN.$viewer times"
+    panel "Sneaky" for $viewer:
         enact `$SNUCK = 1`
     $SEEN = {}]])
-    expect(part("carol", "Scoreboard", "text") == "You have 10 points", "a panel can be redefined")
+    expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
         == "Scoreboard, Game Over, Current proposal, How to play, Last proposals, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
@@ -999,7 +1004,7 @@ test("panels", function()
             if p.name == "Clock" then return p.parts[1].text end
         end
     end
-    expect(part("carol", "Clock", "text") == "Seen 1 times" and clock_now() == "Seen 1 times"
+    expect(part("carol", "Clock", "text").text == "Seen 1 times" and clock_now() == "Seen 1 times"
         and inspect(shown, "print ($SEEN.((Person \"carol\")) == (nil))") == "yes", "panels can't change the game")
     enact(shown, "alice", [[
     remove panel "Broken"
@@ -1019,12 +1024,12 @@ test("panels", function()
     end
     local scoreboard
     for i, rule in ipairs(shown:rules()) do
-        if string.find(rule, 'show panel "Scoreboard"', 1, true) then scoreboard = scoreboard or i end
+        if string.find(rule, 'panel "Scoreboard"', 1, true) then scoreboard = scoreboard or i end
     end
     local rule = #shown:rules() - 1
-    expect(replaced(shown) == scoreboard .. ': show panel "Scoreboard" to $viewer:, '
-        .. rule .. ': show panel "Broken" to $viewer: fail "oops", ' .. rule
-        .. ': show panel "Sneaky" to $viewer: enact "$$SNUCK = 1"',
+    expect(replaced(shown) == scoreboard .. ': panel "Scoreboard" for $viewer:, '
+        .. rule .. ': panel "Broken" for $viewer: fail "oops", ' .. rule
+        .. ': panel "Sneaky" for $viewer: enact "$$SNUCK = 1"',
         "redefined and removed panels' definitions have been replaced (got " .. replaced(shown) .. ")")
     expect(replaced(panel_game(shown.history)) == replaced(shown), "replaying a game replaces the same definitions")
     enact(shown, "alice", "    (a) means 1\n    (a) means 2\n    {a, b} means 3\n"
@@ -1356,8 +1361,8 @@ test("definitions only come from rules", function()
             announce "Hello again"
     when $person says (define a panel):
         $game.touched = (yes)
-        show panel "Sneaky" to $viewer:
-            return {.text = "hi"}
+        panel "Sneaky" for $viewer:
+            show "hi"
     when $person says (define something to say):
         $game.touched = (yes)
         when $p says (sneak):
@@ -1380,10 +1385,10 @@ test("definitions only come from rules", function()
     -- A panel can't define anything either: the panel fails instead
     local viewing = game_with({"alice", "bob"})
     enact(viewing, "alice", [[
-    show panel "Sneaky" to $viewer:
-        show panel "Sneakier" to $viewer:
-            return {.text = "hi"}
-        return {.text = "hi"}]])
+    panel "Sneaky" for $viewer:
+        panel "Sneakier" for $viewer:
+            show "hi"
+        show "hi"]])
     local panels = viewing:panels("bob")
     expect(#panels == #new_game(viewing.history):panels("bob") and panels[#panels].name == "Sneaky"
         and panels[#panels].error and string.find(panels[#panels].error, "can only be defined by a rule", 1, true),
@@ -1501,8 +1506,8 @@ propose:
     restarting:submit("alice", [[
 propose:
     for $p in {1}:
-        show panel "Captured" to $viewer:
-            return {.text = "$p"}]], reply)
+        panel "Captured" for $viewer:
+            show "$p"]], reply)
     expect(has(replies, "Panels can't use the local variable $p"), "a panel can't capture a local variable")
     replies = {}
     restarting:submit("alice", [[
@@ -1609,6 +1614,83 @@ test("timers", function()
     expect(#timed.history == entries + 1, "they aren't tried again until then")
 end)
 
+test("views in messages, and buttons", function()
+    local game = game_with({"alice", "bob", "carol"})
+    -- The last message that someone was sent, as Game:recent gives it
+    local function last_message(person)
+        local recent = game:recent(person)
+        return recent[#recent]
+    end
+    -- The widgets of a kind in a list of them
+    local function of_kind(parts, kind)
+        local list = {}
+        for _, part in ipairs(parts or {}) do
+            if part.kind == kind then list[#list + 1] = part end
+        end
+        return list
+    end
+    game:submit("alice", "propose:\n    (greeting) means \"hi\"", reply)
+    local announcement = last_message("bob")
+    local buttons = of_kind(announcement.parts, "button")
+    expect(announcement.from == nil and of_kind(announcement.parts, "code")[1].code == '(greeting) means "hi"'
+        and #buttons == 2 and buttons[1].run == 'vote "approve" on (Proposal 1)',
+        "a proposal is announced with its code, and buttons to vote on it")
+    expect(string.find(announcement.text, '```nomsu\n(greeting) means "hi"\n```', 1, true),
+        "a message's text has what its widgets say")
+    game:submit("bob", buttons[1].run, reply)
+    expect(inspect(game, "print (greeting)") == "hi", "the buttons in a message vote")
+    game:submit("bob", "hello", reply)
+    expect(last_message("alice").from == "bob" and last_message("alice").parts == nil, "chat has no widgets")
+
+    -- Buttons write out what they run, with what it was given as it was shown
+    enact(game, "alice", [==[
+    when $player says (poke $who with $what): announce "$player poked $who with $what"
+    when $player says (oops): show "hi"
+    when $player says (say nothing): post to (everyone): do nothing
+    panel "Poke" for $viewer:
+        $stuff = {1, 2.5, .note = "it's $$5"}
+        button "Poke yourself": poke $viewer with $stuff
+        button "Poke with lines": poke $viewer with "two$(newline)lines"
+        button "Draft" fills "poke $viewer with "
+    panel "Broken button" for $viewer:
+        button "Greet": greeting
+    post to (everyone):
+        show heading "Poking"
+        button "Poke": poke (Person "alice") with (Message 1)]==])
+    local poke = game:panels("bob")
+    local function panel(name)
+        for _, p in ipairs(poke) do
+            if p.name == name then return p end
+        end
+    end
+    local poking = of_kind(panel("Poke").parts, "button")
+    expect(poking[1].run == 'poke (Person "bob") with {1, 2.5, .note = "it\'s $$5"}',
+        "a button writes out the values it uses (got " .. tostring(poking[1].run) .. ")")
+    expect(poking[2].run == 'poke (Person "bob") with (\n    |two\n    |lines\n)',
+        "text with lines in it is written out as it is (got " .. tostring(poking[2].run) .. ")")
+    expect(poking[3].fill == 'poke (Person "bob") with ' and poking[3].run == nil, "a button can fill the editor")
+    expect(string.find(panel("Broken button").error or "", "only do what players can say", 1, true),
+        "a button can only do what players can say")
+    replies = {}
+    game:submit("bob", poking[1].run, reply)
+    expect(string.find(last_message("carol").text, 'poked (Person "bob") with', 1, true),
+        "what a button runs is what the person could have typed")
+    game:submit("bob", "oops", reply)
+    expect(has(replies, "can only be shown in a panel, a menu or a message"), "widgets are only shown in views")
+    local posted
+    for id = 1, game.chat:latest() do
+        local message = game.chat:message(id)
+        if message.parts and message.parts[1].kind == "heading" then posted = message end
+    end
+    expect(posted and posted.parts[2].run == 'poke (Person "alice") with (Message 1)'
+        and posted.parts[3].text == "🎉 Congratulations (Person \"alice\")! Your proposal has been accepted!",
+        "a rule can post a message that's a view, which keeps its widgets, and joins the messages after it")
+    local before = game.chat:latest()
+    game:submit("bob", "say nothing", reply)
+    expect(game.chat:latest() == before, "a message that shows nothing isn't posted")
+    expect(inspect(game, "print (button \"x\" fills \"y\")"):match("^error"), "the game's code can't show widgets")
+end)
+
 test("when panels are worked out", function()
     -- Panels are worked out only for people who are online, when the game changes, and not
     -- when the history is replayed
@@ -1635,8 +1717,8 @@ test("when panels are worked out", function()
     expect(#shown_to == 0 and #replayed.history == #g.history, "replaying the history doesn't work out panels")
     -- A panel sees the time as it's worked out
     enact(g, "alice", [[
-    show panel "Time" to $viewer:
-        return {.text = "It's $(now)."}]])
+    panel "Time" for $viewer:
+        show "It's $(now)."]])
     time = 99000
     local panels = g:panels("bob")
     expect(panels[#panels].parts[1].text == "It's 99.", "a panel reads the time as it's worked out")
@@ -1852,9 +1934,7 @@ test("messages' menus, reactions and hiding", function()
     local function button(person, reference, section, label)
         for _, shown in ipairs(game:menu(person, reference) or {}) do
             for _, part in ipairs(shown.name == section and shown.parts or {}) do
-                for _, b in ipairs(part.buttons or {}) do
-                    if b.label == label then return b end
-                end
+                if part.kind == "button" and part.label == label then return part end
             end
         end
     end
@@ -1980,8 +2060,8 @@ test("messages' menus, reactions and hiding", function()
 
     -- Menus for people, which rules can add to and take away from
     enact(game, "alice", [[
-    (Person $who) is clickable with menu "Points" for $viewer:
-        return {.text = "$who has $($who's points) points, says $viewer"}
+    menu "Points" on (Person $who) for $viewer:
+        show "$who has $($who's points) points, says $viewer"
     stop showing "Reply" on (Message $m)]])
     local points = game:menu("bob", '(Person "alice")')
     expect(points and points[1].name == "Points"
@@ -1998,8 +2078,8 @@ test("messages' menus, reactions and hiding", function()
     game:submit("bob", 'vote "approve" on (Proposal 1)', reply)
     expect(has(replies, "(Proposal 1) isn't pending any more."), "a proposal's menu only votes on that proposal")
     enact(game, "alice", [[
-    (Pair $a and $b) is clickable with menu "Pair" for $viewer: return {.text = "$a, $b, $viewer"}
-    (Nothing) is clickable with menu "Nothing" for $viewer: return {.text = "$viewer"}
+    menu "Pair" on (Pair $a and $b) for $viewer: show "$a, $b, $viewer"
+    menu "Nothing" on (Nothing) for $viewer: show "$viewer"
     when $person says (Wave): return "waved"
     (Wave) is clickable]])
     local pair, nothing = game:menu("bob", '(Pair 1 and "two")'), game:menu("bob", "(Nothing)")

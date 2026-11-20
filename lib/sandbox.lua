@@ -28,6 +28,10 @@
 --   (post $message to $people)
 --                          Show a message in the chat of each of some people, or one
 --                          person.
+--   post to $people: ...   Show a message from the game that's a view (see below), which
+--                          is worked out once, as it's posted, so everyone it's posted to
+--                          sees the same widgets. Its text, which the rules read, is
+--                          what its widgets say, without its buttons.
 --   (Message $id)          A message in the chat, by its number, or by the text of one,
 --                          like "(Message 42)", which was posted before what the game is
 --                          handling, or nil if there isn't one (and an error if the text
@@ -92,16 +96,28 @@
 --                          An argument that's a block, like (when $person says (propose: $code): ...), is
 --                          code: people give it a block (or other code), and $code is
 --                          its text.
---   show panel $name to $viewer: ...
---                          Define a panel, which everyone who has come to the game sees, and
---                          which shows what the body returns for them: nil hides it, or
---                          it's a part, or a list of parts, each of which is one of
---                          {.text = $text}, {.code = $code},
---                          {.table = {.columns = {...}, .rows = {{...}, ...}}}, and
---                          {.buttons = {{.label = $label, .run = $code}, ...}}, where
---                          a button runs code as if the person typed it (or with .fill
---                          instead of .run, puts it in their editor). Defining a panel
---                          with the name of one replaces it, in its place.
+--   Views are what panels, menus and messages from the game show: code that adds widgets,
+--   in order, which are:
+--   (show $text), (show heading $text), (show code $code)
+--                          Some text (which can have references, and *bold* and the
+--                          rest that chat can have), a heading, or some Nomsu code.
+--   (show header $cell ...), (show row $cell ...)
+--                          A row of a table, of headings or of cells (as text). Rows
+--                          in a row are one table, and a header starts another.
+--   button $label: ...     A button that runs code as if the person who clicks it typed
+--                          it, which is its body: calls of what players can say, with
+--                          each argument worked out as it's shown and written as a
+--                          literal, like (vote "approve" on (Proposal 15)) for
+--                          (vote "approve" on (Proposal $id)). A call of something
+--                          clickable stays a call. Buttons in a row are one bar.
+--   (button $label fills $text)
+--                          A button that puts some text in the person's editor.
+--   A view that adds nothing isn't shown. Widgets can be added by actions that a view
+--   calls, so views can share them, but not outside a view.
+--   panel $name for $viewer: ...
+--                          Define a panel, which everyone who has come to the game sees,
+--                          and which is a view, for each of them. Defining a panel with
+--                          the name of one replaces it, in its place.
 --   (remove panel $name)   Stop showing a panel.
 --   ($call is clickable)   Make a call of an action, like (Proposal $n), clickable: the
 --                          page shows a call of it with literal arguments, like
@@ -110,13 +126,12 @@
 --                          it is its argument (or a list of them, if it has more than
 --                          one), so a request has that, which the rules look up. People,
 --                          messages and timestamps are clickable.
---   $call is clickable with menu $name for $viewer: ...
+--   menu $name on $call for $viewer: ...
 --                          Make a call clickable, and define a section of its menu,
---                          which shows what the body returns for someone, with the
---                          call's arguments, like a panel: nil (or an empty list)
---                          leaves the section out. The arguments of a person or a
---                          message are the person or the message, and only the people
---                          who were sent a message have its menu. Each section has a
+--                          which is a view for someone, with the call's arguments, like
+--                          a panel. The arguments of a person or a message are the
+--                          person or the message, and only the people who were sent a
+--                          message have its menu. Each section has a
 --                          name, and defining one with the name of another for the
 --                          same action replaces it, in its place.
 --   (stop showing $name on $call)
@@ -160,6 +175,7 @@ local nomsu = require("nomsu")
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
+local SyntaxTree = require("syntax_tree")
 local store = require("store")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
@@ -349,9 +365,11 @@ end
 -- Sandboxed code can only reach the outside world through its effects, which are given
 -- for each run:
 --   print: fn(text), called with what the code prints
---   message: fn(recipient, text, from, private), called with the messages that the code
---            posts to people, by ID: from is who said it, for chat, or nil if it's from
---            the game, and private is whether that chat is just for some people
+--   message: fn(recipient, text, from, private, parts), called with the messages that the
+--            code posts to people, by ID: from is who said it, for chat, or nil if it's
+--            from the game, private is whether that chat is just for some people, and
+--            parts are the widgets of a message from the game that's a view, or nil
+--            (posting one message to many people gives each the same parts)
 --   mark: fn(mark), called with what the code does to messages that were posted, as
 --         {message, kind, person, value} (see the marks table in chat.lua)
 --   send: fn(request), called with the requests that the code sends, returns the answer
@@ -499,6 +517,43 @@ function Sandbox:from_plain(value)
     return copy
 end
 
+-- Some plain data as Nomsu code (a syntax tree) that means it, like (yes), 15, "hi",
+-- {1, .x = 2}, or a reference, for a person, a message, or text that's a reference, like
+-- (Person "guest:alice") or (Proposal 15), or an error if it isn't plain data
+function Sandbox:literal(value, seen)
+    local kind = type(value)
+    if value == nil or kind == "boolean" then
+        return SyntaxTree{type="Action", value == nil and "nil" or value and "yes" or "no"}
+    elseif kind == "number" then
+        if value ~= value or value == math.huge or value == -math.huge then
+            error("A button can't use " .. tostring(value) .. ".", 0)
+        end
+        return SyntaxTree{type="Number", value}
+    elseif kind == "string" then
+        if self:reference(value) then return self.nomsu.environment._1_parsed(value)[1] end
+        return SyntaxTree{type="Text", value ~= "" and value or nil}
+    end
+    local id = self.people.ids[value]
+    if id then return SyntaxTree{type="Action", "Person", SyntaxTree{type="Text", id}} end
+    local message = self.messages.rows[value]
+    if message then return SyntaxTree{type="Action", "Message", SyntaxTree{type="Number", message.id}} end
+    if kind ~= "table" or getmetatable(value) ~= nil then error("A button can't use " .. kind .. ".", 0) end
+    seen = seen or {}
+    if seen[value] then error("A button can't use a table with a cycle.", 0) end
+    seen[value] = true
+    local items, count = SyntaxTree{type="Block"}, #value
+    for i = 1, count do items[i] = self:literal(value[i], seen) end
+    for k, v in pairs(value) do
+        if type(k) == "string" then
+            items[#items + 1] = SyntaxTree{type="Action", SyntaxTree{type="Text", k}, "=", self:literal(v, seen)}
+        elseif not (math.type(k) == "integer" and k >= 1 and k <= count) then
+            error("A button can only use a table whose keys are text, or a list.", 0)
+        end
+    end
+    seen[value] = nil
+    return SyntaxTree{type="Action", "table", items}
+end
+
 -- The text of some code that's passed to an action, like the block in (propose: ...),
 -- which is its statements, one per line
 local function code_text(tree)
@@ -506,6 +561,93 @@ local function code_text(tree)
     local lines = {}
     for i, statement in ipairs(statements) do lines[i] = tree_to_nomsu(statement, CODE_WIDTH):text() end
     return table.concat(lines, "\n")
+end
+
+-- The widgets that views show (see the kernel's views, above), by kind, with their fields,
+-- which are text ("text", or "text?" if it can be left out) or lists of text ("cells")
+local WIDGETS = {
+    text={text="text"}, heading={text="text"}, code={code="text"},
+    header={cells="cells"}, row={cells="cells"},
+    button={label="text", run="text?", fill="text?"},
+}
+
+-- A copy of a widget (see WIDGETS) with only its fields, or an error if it isn't one
+local function widget(part)
+    local fields = type(part) == "table" and WIDGETS[part.kind]
+    if not fields then error("Only a widget, like (show $text), can be shown.", 0) end
+    local copy = {kind=part.kind}
+    for field, kind in pairs(fields) do
+        local value = part[field]
+        if kind == "cells" and type(value) == "table" then
+            copy[field] = {}
+            for i, cell in ipairs(value) do
+                if type(cell) ~= "string" then error("A table's cells have to be text.", 0) end
+                copy[field][i] = cell
+            end
+        elseif type(value) == "string" or (value == nil and kind == "text?") then
+            copy[field] = value
+        else
+            error("A widget's " .. field .. " has to be text, not " .. type(value) .. ".", 0)
+        end
+    end
+    if part.kind == "button" and (copy.run == nil) == (copy.fill == nil) then
+        error("A button either runs some code or fills the editor with some text.", 0)
+    end
+    return copy
+end
+
+-- The text of a message from the game that's a view: what its text and headings say, and
+-- its code, in a block of code like chat has
+local function text_of(parts)
+    local lines = {}
+    for _, part in ipairs(parts) do
+        if part.kind == "text" or part.kind == "heading" then lines[#lines + 1] = part.text end
+        if part.kind == "code" then lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```" end
+    end
+    return table.concat(lines, "\n")
+end
+
+-- The Lua code for the code that a button runs (see (button $label $body) in kernel.nom),
+-- from its body: calls (one, or a block of them), each of which is kept as a template, a
+-- list of its words and arguments, where an argument is {hole = $n}, the nth value that's
+-- worked out as the button is shown, or a template itself, for a call of something
+-- clickable. BUTTON_CODE (see Sandbox.new) makes the code from the templates and values.
+local function button_code(env, body, clickables)
+    local fail = env.at_1_fail
+    local values = {}
+    local function template(call)
+        local parts = {}
+        for i, part in ipairs(call) do
+            if type(part) == "string" then
+                parts[i] = Text.as_lua(part)
+            elseif part.type == "Action" and clickables[part:get_stub()] then
+                parts[i] = template(part)
+            elseif part.type == "Action" and string.match(part[1] or "", "^%u") and #part:get_args() > 0 then
+                -- Like (Proposal $id), which would be clickable, but isn't yet
+                fail(part, "Compile error: A button can only use (" .. part:get_stub() .. ") once it's"
+                    .. " clickable, like ((Proposal $n) is clickable), which has to come first.")
+            elseif part.type == "Block" then
+                fail(part, "Compile error: A button can't give code to an action, since it's written out"
+                    .. " as it's shown.")
+            else
+                values[#values + 1] = env:compile(part)
+                parts[i] = "{hole = " .. #values .. "}"
+            end
+        end
+        return "{" .. table.concat(parts, ", ") .. "}"
+    end
+    local templates = {}
+    for i, statement in ipairs(body.type == "Block" and body or {body}) do
+        if statement.type ~= "Action" then
+            fail(statement, "Compile error: A button runs calls of what players can say, like"
+                .. " (vote \"approve\" on (Proposal $id)).")
+        end
+        templates[i] = template(statement)
+    end
+    local lua = LuaCode("BUTTON_CODE({", table.concat(templates, ", "), "}, {n = ", tostring(#values))
+    for _, value in ipairs(values) do lua:add(", ", value) end
+    lua:add("})")
+    return lua
 end
 
 -- A time from the history (in milliseconds since 1970) as the rules see it, in seconds
@@ -575,6 +717,8 @@ function Sandbox.new(rules, time, event_log)
     -- timers: the timers that are scheduled (see Sandbox:schedule), in the order they
     --         were scheduled
     -- timer_count: how many timers have been scheduled
+    -- building: the widgets of each view that's being worked out (see Sandbox:collect),
+    --           innermost last
     -- now: the time of the entry that's being handled, which the rules read as (now), or
     --      nil when none is
     local people = new_people()
@@ -584,7 +728,7 @@ function Sandbox.new(rules, time, event_log)
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
         viewers={},
         events={}, event_log=event_log or events.in_memory(), event_count=0, people=people, enacting=0,
-        timers={}, timer_count=0}, Sandbox)
+        timers={}, timer_count=0, building={}}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
@@ -624,6 +768,39 @@ function Sandbox.new(rules, time, event_log)
         local limits = self.nomsu.limits
         if limits and limits.instructions then limits.instructions = limits.instructions - cost end
         return self.setting_up and 0 or self.event_count
+    end
+    -- Post a message, with the widgets of a view (see Sandbox:collect) if it's from the game
+    -- and is one. Checks everything before posting anything, so a mistake posts nothing.
+    local function post(message, recipients, parts)
+        local ids = self.people.ids
+        if type(message) ~= "table" or type(message.text) ~= "string" then
+            error("Only a message, like (system message $text), can be posted, not "
+                .. type(message) .. ".", 0)
+        end
+        if message.from ~= nil and not ids[message.from] then
+            error("A message can only be from a person, not " .. type(message.from) .. ".", 0)
+        end
+        if message.private ~= nil and type(message.private) ~= "boolean" then
+            error("Whether a message is private has to be yes or no.", 0)
+        end
+        if message.private and message.from == nil then
+            error("Only a message from a person can be private.", 0)
+        end
+        if ids[recipients] then recipients = {recipients} end
+        if type(recipients) ~= "table" then
+            error("Messages can only be posted to a person or a list of people, not "
+                .. type(recipients) .. ".", 0)
+        end
+        local to, seen = {}, {}
+        for _, person in ipairs(recipients) do
+            if not ids[person] then
+                error("Messages can only be posted to people, not " .. type(person) .. ".", 0)
+            end
+            if not seen[person] then to[#to + 1], seen[person] = ids[person], true end
+        end
+        for _, id in ipairs(to) do
+            self.effects.message(id, message.text, ids[message.from], message.private == true, parts)
+        end
     end
     -- What to do about each type of request, which (when $player says ...) rules set
     local handlers = {}
@@ -687,38 +864,28 @@ function Sandbox.new(rules, time, event_log)
                 if not self.now then error("The time is only known while the game handles something.", 0) end
                 return seconds(self.now)
             end,
-            -- Checks everything before posting anything, so a mistake posts nothing
-            POST=function(message, recipients)
-                local ids = self.people.ids
-                if type(message) ~= "table" or type(message.text) ~= "string" then
-                    error("Only a message, like (system message $text), can be posted, not "
-                        .. type(message) .. ".", 0)
+            POST=function(message, recipients) post(message, recipients) end,
+            -- A message from the game that's a view, from fn() (see Sandbox:collect),
+            -- which posts nothing if the view adds nothing
+            POST_VIEW=function(recipients, fn)
+                local parts = self:collect(fn)
+                if #parts == 0 then return end
+                local ok, serialized = pcall(store.serialize, parts)
+                if not ok or #serialized > MAX_PANEL then
+                    error("This message can't be posted: " .. (ok and "it's too big" or serialized), 0)
                 end
-                if message.from ~= nil and not ids[message.from] then
-                    error("A message can only be from a person, not " .. type(message.from) .. ".", 0)
-                end
-                if message.private ~= nil and type(message.private) ~= "boolean" then
-                    error("Whether a message is private has to be yes or no.", 0)
-                end
-                if message.private and message.from == nil then
-                    error("Only a message from a person can be private.", 0)
-                end
-                if ids[recipients] then recipients = {recipients} end
-                if type(recipients) ~= "table" then
-                    error("Messages can only be posted to a person or a list of people, not "
-                        .. type(recipients) .. ".", 0)
-                end
-                local to, seen = {}, {}
-                for _, person in ipairs(recipients) do
-                    if not ids[person] then
-                        error("Messages can only be posted to people, not " .. type(person) .. ".", 0)
-                    end
-                    if not seen[person] then to[#to + 1], seen[person] = ids[person], true end
-                end
-                for _, id in ipairs(to) do
-                    self.effects.message(id, message.text, ids[message.from], message.private == true)
-                end
+                post({text=text_of(parts)}, recipients, parts)
             end,
+            ADD_PART=function(part)
+                local building = self.building[#self.building]
+                if not building then
+                    error("Widgets, like (show $text), can only be shown in a panel, a menu or a message.", 0)
+                end
+                building[#building + 1] = widget(part)
+            end,
+            BUTTON_CODE=function(templates, values) return self:button_code(templates, values) end,
+            -- The Lua code for what a button runs, while it's compiled (see button_code)
+            BUTTON_CODE_FOR=function(body) return button_code(self.nomsu.environment, body, clickables) end,
             enact=function(code) self:enact(code) end,
             try_enacting=function(code) return self:try_enacting(code) end,
             PLAYER_ACTION=function(stub, fn, quoted)
@@ -866,7 +1033,7 @@ function Sandbox.new(rules, time, event_log)
             VIEW_PANEL=function()
                 local viewing = self.viewing
                 if not viewing then error("Panels can only be worked out by the game.", 0) end
-                return viewing.fn(viewing.viewer)
+                return self:collect(viewing.fn, viewing.viewer)
             end,
             set_the_handler_for_1_to=function(type, handler)
                 self:may_define("What players can say", handler)
@@ -1195,33 +1362,49 @@ function Sandbox:run(code, effects)
     return pcall(self.plain, self, b)
 end
 
--- What one panel shows one person: {name, parts}, where parts is a list (empty if the
--- panel is hidden), or {name, error} if working it out failed
-local PART_KINDS = {"text", "code", "table", "buttons"}
-local function is_part(value)
-    for _, kind in ipairs(PART_KINDS) do
-        if value[kind] ~= nil then return true end
-    end
-    return false
+-- The widgets that a view adds (see WIDGETS) as fn(...) runs, as a list, in order. Views
+-- can be worked out while another is, like a message that a menu would post.
+function Sandbox:collect(fn, ...)
+    local parts = {}
+    table.insert(self.building, parts)
+    local ok, err = pcall(fn, ...)
+    table.remove(self.building)
+    if not ok then error(err, 0) end
+    return parts
 end
 
+-- The code that a button runs (see button_code), from its templates and the values of
+-- their holes, each written as a literal (see Sandbox:literal), one call per line. Each
+-- call has to be of something that players can say.
+function Sandbox:button_code(templates, values)
+    local game = self.game or self
+    local function tree(template)
+        local call = {type="Action"}
+        for i, part in ipairs(template) do
+            if type(part) == "string" then call[i] = part
+            elseif part.hole then call[i] = self:literal(values[part.hole])
+            else call[i] = tree(part) end
+        end
+        return SyntaxTree(call)
+    end
+    local lines = {}
+    for i, template in ipairs(templates) do
+        local call = tree(template)
+        if not game.player_actions[call.stub] then
+            error("A button can only do what players can say, and (" .. call.stub .. ") isn't that.", 0)
+        end
+        lines[i] = code_text(call)
+    end
+    return table.concat(lines, "\n")
+end
+
+-- What one panel shows one person: {name, parts}, where parts is the list of its widgets
+-- (empty if the panel is hidden), or {name, error} if working it out failed
 function Sandbox:view_panel(panel, viewer)
     self.viewing = {fn=panel.fn, viewer=viewer}
     local ok, result = self:run("return (VIEW PANEL)", VIEWING)
     self.viewing = nil
-    if ok and result ~= nil and type(result) ~= "table" then
-        ok, result = false, "A panel can only show a part or a list of parts, not " .. type(result) .. "."
-    elseif ok and result ~= nil and not is_part(result) then
-        -- Anything else would be sent as a list of parts that isn't a list, which can't be shown
-        for key in pairs(result) do
-            if math.type(key) ~= "integer" or key < 1 or key > #result then
-                ok, result = false,
-                    "A panel can only show a part (with .text, .code, .table or .buttons) or a list of parts."
-                break
-            end
-        end
-    end
-    if ok and result ~= nil then
+    if ok then
         local serialized_ok, serialized = pcall(store.serialize, result)
         if not serialized_ok or #serialized > MAX_PANEL then
             local why = serialized_ok and "it's too big" or serialized
@@ -1229,8 +1412,7 @@ function Sandbox:view_panel(panel, viewer)
         end
     end
     if not ok then return {name=panel.name, error=(short(result))} end
-    if result == nil then return {name=panel.name, parts={}} end
-    return {name=panel.name, parts=is_part(result) and {result} or result}
+    return {name=panel.name, parts=result}
 end
 
 -- What some people see (by their IDs): each one's view (see Sandbox:view_panel), by ID.

@@ -121,9 +121,9 @@ end
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
     ["1 is an event"]=true}
 
--- What defines a section of a menu, like ((Proposal $n) is clickable with menu "Vote" for
--- $viewer: ...), by its stub
-local MENU_STUB = "1 is clickable with menu 2 for"
+-- What defines a section of a menu, like (menu "Vote" on (Proposal $n) for $viewer: ...),
+-- by its stub
+local MENU_STUB = "menu 1 on 2 for"
 
 -- The actions that a defining action defines: its first argument that's an action, with
 -- the choices in it, like {a, b} in ({a, b} means ...) or (give $n {point, points})
@@ -214,11 +214,11 @@ function analysis.chunks(sandbox, code, number)
                         and {"player action " .. defined, player_rule(defined)}
                         or {"action " .. defined, current_rule(defined)}
                 end
-            elseif stub == "show panel 1 to" then
-                local name = plain_text(statement[3])
+            elseif stub == "panel 1 for" then
+                local name = plain_text(statement[2])
                 if name then keys[1] = {"panel " .. name, panel_rule(name)} end
             elseif stub == MENU_STUB then
-                local call, name = statement[1], plain_text(statement[6])
+                local call, name = statement[4], plain_text(statement[2])
                 if name and type(call) == "table" and call.type == "Action" then
                     keys[1] = {"menu " .. call:get_stub() .. " " .. name, menu_rule(call:get_stub(), name)}
                 end

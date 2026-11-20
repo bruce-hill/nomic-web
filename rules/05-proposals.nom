@@ -10,6 +10,9 @@ when $person says (propose: $code):
     $game.proposal = {.id = $id, .code = $code, .author = $person, .votes = {}}
     $person submitted proposal $game.proposal with ID $id
 
+# A proposal can be mentioned like (Proposal 15), which shows it, and opens its menu
+(Proposal $id) is clickable
+
 # Proposals are numbered, counting from 1
 (next proposal ID) means
 ..((the number of times ((?) submitted proposal (?) with ID (?))) + 1)
@@ -20,12 +23,15 @@ when $person says (propose: $code):
     return $proposal
 
 after ($author submitted proposal $proposal with ID $id) do "commentary":
-    announce (
-        |📢 $author proposed (Proposal $id):
-        |```nomsu
-        |$proposal.code
-        |```
-    )
+    post to (everyone):
+        show "📢 $author proposed (Proposal $id):"
+        show code $proposal.code
+
+# What a proposal is, which panels and menus show
+(show proposal $id) means:
+    $when = (the last time ((?) submitted proposal ?$proposal with ID $id))
+    show "$proposal.author proposed (Proposal $id) $(Timestamp $when):"
+    show code $proposal.code
 
 # Players can propose one thing at a time, until the game is over, and have to wait a while
 # after proposing before they propose again

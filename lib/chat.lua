@@ -4,7 +4,8 @@
 --             seq of the entry that posted it (its position in the history), that entry's
 --             time (in milliseconds since 1970), its sender (a person's ID for chat, or
 --             NULL for a message from the game), whether it's private (see
---             (psst $people $message)), and its text
+--             (psst $people $message)), its text, and its widgets, as JSON, if it's
+--             from the game and is a view (see POST_VIEW in sandbox.lua), or NULL
 --   recipients: who each message was posted to, one row for each of them. A person of
 --               NULL is everyone (which only older games have: see chat.from_said).
 --   reverts: each time the game was put back as it was (see Game:revert), with the seq
@@ -28,6 +29,7 @@
 -- Every statement is prepared when the chat is opened, outside any transaction, for the
 -- reasons in events.lua.
 local sqlite3 = require("lsqlite3")
+local json = require("json")
 
 local chat = {}
 
@@ -38,7 +40,8 @@ CREATE TABLE IF NOT EXISTS messages (
     time INTEGER NOT NULL,
     sender TEXT,
     private INTEGER NOT NULL,
-    text TEXT NOT NULL
+    text TEXT NOT NULL,
+    parts TEXT
 );
 CREATE TABLE IF NOT EXISTS recipients (
     message INTEGER NOT NULL,
@@ -80,7 +83,8 @@ end
 function chat.open(db)
     check(db, db:exec(SCHEMA), "Setting up the chat")
     local self = setmetatable({db=db, statements={}}, Chat)
-    self.insert = self:prepare("INSERT INTO messages (seq, time, sender, private, text) VALUES (?, ?, ?, ?, ?)")
+    self.insert = self:prepare("INSERT INTO messages (seq, time, sender, private, text, parts) "
+        .. "VALUES (?, ?, ?, ?, ?, ?)")
     self.insert_recipient = self:prepare("INSERT INTO recipients (message, person) VALUES (?, ?)")
     self.insert_revert = self:prepare("INSERT INTO reverts (seq, revert_to) VALUES (?, ?)")
     self.select_reverts = self:prepare("SELECT seq, revert_to FROM reverts ORDER BY seq DESC")
@@ -89,9 +93,9 @@ function chat.open(db)
     self.select_marks = self:prepare("SELECT message, seq, kind, person, value FROM marks "
         .. "WHERE message BETWEEN ? AND ? ORDER BY rowid")
     self.select_marked = self:prepare("SELECT DISTINCT message FROM marks WHERE seq > ? AND seq < ?")
-    self.select_message = self:prepare("SELECT id, seq, time, sender, private, text FROM messages WHERE id = ?")
+    self.select_message = self:prepare("SELECT id, seq, time, sender, private, text, parts FROM messages WHERE id = ?")
     self.select_recipients = self:prepare("SELECT person FROM recipients WHERE message = ? ORDER BY rowid")
-    self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text FROM messages WHERE id IN "
+    self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text, parts FROM messages WHERE id IN "
         .. "(SELECT message FROM recipients WHERE person = ?1 OR person IS NULL ORDER BY message DESC LIMIT ?2) "
         .. "ORDER BY id")
     return self
@@ -123,11 +127,12 @@ function Chat:rows(statement, ...)
 end
 
 -- Keep the messages that entry number `seq` posted, at `time`, as a list of {text, from,
--- private, to}, where `to` is a list of the IDs of the people it was posted to, or nil
+-- private, parts, to}, where `to` is a list of the IDs of the people it was posted to, or nil
 -- if it was to everyone. Each message is given its number, as its id.
 function Chat:post(seq, time, messages)
     for _, message in ipairs(messages) do
-        self:rows(self.insert, seq, time, message.from, message.private and 1 or 0, message.text)
+        self:rows(self.insert, seq, time, message.from, message.private and 1 or 0, message.text,
+            message.parts and json.encode(message.parts))
         message.id = self.db:last_insert_rowid()
         if message.to == nil then
             self:rows(self.insert_recipient, message.id, nil)
@@ -165,16 +170,18 @@ function Chat:latest()
 end
 
 -- The last `limit` messages that a person was sent, oldest first, as a list of {id, seq,
--- time, text, from, private}, where private is true or nil
+-- time, text, from, private, parts}, where private is true or nil, and parts is nil unless
+-- it's a view
 function Chat:recent(person, limit)
     local list = {}
     for i, row in ipairs(self:rows(self.select_recent, person, limit)) do
-        list[i] = {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6]}
+        list[i] = {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6],
+            parts=row[7] and json.decode(row[7])}
     end
     return list
 end
 
--- A message, by its number, as {id, seq, time, text, from, private, to} (like
+-- A message, by its number, as {id, seq, time, text, from, private, parts, to} (like
 -- Chat:recent, with the IDs of the people it was posted to as `to`, which is nil if it
 -- was to everyone), or nil if there's no message with that number
 function Chat:message(id)
@@ -188,7 +195,8 @@ function Chat:message(id)
         end
         to[i] = recipient[1]
     end
-    return {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6], to=to}
+    return {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6],
+        parts=row[7] and json.decode(row[7]), to=to}
 end
 
 -- Whether a message (as Chat:message gives it) was posted to a person

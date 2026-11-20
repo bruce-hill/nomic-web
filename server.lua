@@ -149,7 +149,8 @@ end
 -- Game.new's tell). Messages from the game have an id (their number in the chat), so a
 -- client that reconnects can skip the ones it already has, and a seq (the position in
 -- the game's history of the entry that posted them), and older ones can have reactions,
--- or be hidden (see Game:recent).
+-- or be hidden (see Game:recent). A message from the game that's a view has the widgets
+-- that it shows, as parts (see POST_VIEW in sandbox.lua).
 -- Text that's sent to a client, cut short if it's longer than max_output
 local function truncated(text)
     if #text <= config.max_output then return text end
@@ -162,7 +163,8 @@ local function send(id, text, kind, message)
     text = truncated(text)
     message = message or {}
     queue_json(conn, {type="message", kind=kind, text=text, from=message.from, private=message.private,
-        id=message.id, seq=message.seq, time=message.time, reactions=message.reactions, hidden=message.hidden})
+        parts=message.parts, id=message.id, seq=message.seq, time=message.time, reactions=message.reactions,
+        hidden=message.hidden})
     return true
 end
 
@@ -177,7 +179,7 @@ local game = nil
 local function marked(messages)
     for _, message in ipairs(messages) do
         local update = json.encode({type="marked", id=message.id, text=truncated(message.text),
-            reactions=message.reactions, hidden=message.hidden})
+            parts=message.parts, reactions=message.reactions, hidden=message.hidden})
         for _, id in ipairs(message.to or user_order) do
             if by_id[id] then queue_text(by_id[id], update) end
         end

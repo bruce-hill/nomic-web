@@ -1,51 +1,18 @@
 # Everyone can see the current proposal, and vote on it
-show panel "Current proposal" to $viewer:
-    $prop = $game.proposal
-    unless $prop:
-        return {
-            {.text = "There's no proposal right now."}
-            {
-                .buttons = {
-                    {
-                        .label = "Propose something"
-                        .fill = "propose:$(newline)    "
-                    }
-                }
-            }
-        }
+panel "Current proposal" for $viewer:
+    unless $game.proposal:
+        show "There's no proposal right now."
+        button "Propose something" fills "propose:$(newline)    "
+        return
 
+    $id = $game.proposal.id
+    show proposal $id
     $counts = (vote counts)
-    $id = $prop.id
-    $when = (the last time ((?) submitted proposal (?) with ID $id))
-    $parts = {
-        {.text = "$prop.author proposed (Proposal $id) $(Timestamp $when):"}
-        {.code = $prop.code}
-        {
-            .text = (
-                |Votes: $counts.approve for, $counts.reject against, $counts.undecided undecided
-            )
-        }
-    }
-
-    if ($viewer's vote):
-        add {.text = "You voted to *$($viewer's vote)*."} to $parts
-    ..else:
-        add {
-            .buttons = {
-                {.label = "Approve", .run = "approve"}
-                {.label = "Reject", .run = "reject"}
-            }
-        } to $parts
-
-    return $parts
+    show "Votes: $counts.approve for, $counts.reject against, $counts.undecided undecided"
+    show the vote on proposal $id for $viewer
 
 # Clicking a proposal shows what it was, and lets players vote on it while it's pending
-(Proposal $id) is clickable with menu "Proposal" for $viewer:
-    $prop = (proposal $id)
-    unless $prop: return (nil)
-    $parts = {{.text = "$prop.author proposed it:"}, {.code = $prop.code}}
-    if (($game.proposal != (nil)) and ($game.proposal.id == $id) and (not ($viewer's vote))):
-        $approve = |vote "approve" on (Proposal $id)
-        $reject = |vote "reject" on (Proposal $id)
-        add {.buttons = {{.label = "Approve", .run = $approve}, {.label = "Reject", .run = $reject}}} to $parts
-    return $parts
+menu "Proposal" on (Proposal $id) for $viewer:
+    unless (proposal $id): return
+    show proposal $id
+    show the vote on proposal $id for $viewer

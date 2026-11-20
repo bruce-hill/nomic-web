@@ -7,6 +7,7 @@ import {sendRevert} from "./connection.js";
 import {knownMessages, messageRowOf} from "./messages.js";
 import {messageReference, replyIn} from "./refs.js";
 import {openMenu} from "./menus.js";
+import {widgetElements} from "./widgets.js";
 
 const log = $("log"), feed = $("feed");
 
@@ -103,11 +104,13 @@ function timeOf(msg) {
   return (msg.time || Date.now()) / 1000;
 }
 
-// A row for a message from the server, {text, from, private, time, id, seq, reactions,
-// hidden}: chat that the person `from` said (just to some people, if it's private, which
-// its text starts with), or a message from the game if there's no `from`. People are their
-// IDs. A message that starts with another one is a reply to it, which shows a quote of
-// it first. A hidden one shows why in place of its text. A row that's `grouped` with the
+// A row for a message from the server, {text, from, private, time, id, seq, parts,
+// reactions, hidden}: chat that the person `from` said (just to some people, if it's
+// private, which its text starts with), or a message from the game if there's no `from`,
+// which shows its widgets (see widgets.js) in place of its text if it has them. Only the
+// game's messages show widgets, so nobody's chat has buttons that do something that it
+// doesn't say. People are their IDs. A message that starts with another one is a reply
+// to it, which shows a quote of it first. A hidden one shows why in place of its text. A row that's `grouped` with the
 // one before it has no header, only its time.
 function messageRow(msg, grouped) {
   const time = timeOf(msg);
@@ -136,6 +139,9 @@ function messageRow(msg, grouped) {
   if (typeof msg.hidden === "string") {
     text.classList.add("hidden-message");
     text.append("Hidden: ", ...withReferences(msg.hidden));
+  } else if (!msg.from && Array.isArray(msg.parts)) {
+    text.className = "widgets";
+    text.append(...widgetElements(msg.parts));
   } else {
     const reply = replyIn(msg.text);
     if (reply) body.append(quoteNode(reply.id, messageReference(reply.id)));
@@ -178,13 +184,13 @@ function withHeader(row) {
 }
 
 // What a message shows now, after someone reacted to it, or it was hidden or shown again,
-// as {id, text, reactions, hidden} (see Game:marks), which its row, and quotes of it, are
-// made again with, if it changed
+// as {id, text, parts, reactions, hidden} (see Game:marks), which its row, and quotes of
+// it, are made again with, if it changed
 export function markMessage(update) {
   const msg = knownMessages.get(update.id);
   if (!msg) return;
-  const changed = {text: update.text, reactions: update.reactions || [], hidden: update.hidden};
-  const before = {text: msg.text, reactions: msg.reactions || [], hidden: msg.hidden};
+  const changed = {text: update.text, parts: update.parts, reactions: update.reactions || [], hidden: update.hidden};
+  const before = {text: msg.text, parts: msg.parts, reactions: msg.reactions || [], hidden: msg.hidden};
   if (JSON.stringify(changed) === JSON.stringify(before)) return;
   Object.assign(msg, changed);
   changeLog(() => {

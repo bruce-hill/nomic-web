@@ -12,12 +12,36 @@
 (post $message to $people) means (POST $message $people)
 ($value is a person) means (IS PERSON $value)
 
-(show panel $name to $viewer $body) compiles to:
+# Views: what panels, menus and messages from the game show (see sandbox.lua), which their
+# code adds widgets to, in order
+(panel $name for $viewer $body) compiles to:
     return (
         Lua (
             string "PANEL($($name as lua expr), "
             ..(\(func $viewer \$body) as lua) ")"
         )
+    )
+
+(post to $people $body) compiles to:
+    return (
+        Lua (
+            string "POST_VIEW($($people as lua expr), "
+            ..(\(func \$body) as lua) ")"
+        )
+    )
+
+(show $text) means: ADD PART {.kind = "text", .text = "$text"}
+(show heading $text) means: ADD PART {.kind = "heading", .text = "$text"}
+(show code $code) means: ADD PART {.kind = "code", .code = "$code"}
+(show header ($cells etc)) means: ADD PART {.kind = "header", .cells = ("$c" for $c in $cells)}
+(show row ($cells etc)) means: ADD PART {.kind = "row", .cells = ("$c" for $c in $cells)}
+(button $label fills $text) means: ADD PART {.kind = "button", .label = "$label", .fill = "$text"}
+
+# The code that a button runs is written out as it's shown (see button_code in sandbox.lua)
+(button $label $body) compiles to:
+    lua> (
+        |return LuaCode('ADD_PART({kind = "button", label = tostring(', $(nomsu environment):compile($label),
+        |    '), run = ', BUTTON_CODE_FOR($body), '})')
     )
 
 (remove panel $name) means: REMOVE PANEL $name
@@ -37,7 +61,7 @@
         )
     )
 
-($call is clickable with menu $name for $viewer $body) compiles to:
+(menu $name on $call for $viewer $body) compiles to:
     lua> (
         string (
             |CLICKABLE_CALL($call)

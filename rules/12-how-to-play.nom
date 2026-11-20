@@ -1,5 +1,5 @@
 # Everyone can see how to play, which proposals that change how it's played can change too
-show panel "How to play" to $viewer:
+panel "How to play" for $viewer:
     $wait = (how long (time between proposals) is)
     $guide = (
         |*The game*
@@ -38,4 +38,4 @@ show panel "How to play" to $viewer:
         |Only one proposal can be pending at a time, and after you propose something, you wait $wait before you can propose again.
     )
 
-    return {.text = $guide}
+    show $guide

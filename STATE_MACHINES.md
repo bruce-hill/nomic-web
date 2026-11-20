@@ -134,8 +134,9 @@ what a message shows now when an entry or a revert changes it (`Game.marked`).
 ## G5: What each player sees (`Game:panels`, `Game.shown`)
 
 A player's view is a list of `{name, parts}` (empty parts: the panel is hidden) or
-`{name, error}`, which `Sandbox:view` works out (I7). Each panel's result is checked like
-an answer (serializable, at most `MAX_PANEL`). `Game.shown` is what each player was last
+`{name, error}`, which `Sandbox:view` works out (I7). Parts are the widgets that the panel
+showed (`Sandbox:collect`), each checked as it's shown (`widget`), and all of them at most
+`MAX_PANEL`. `Game.shown` is what each player was last
 sent, serialized, and `Game.shown_at` is how many times the game had changed by then
 (`Game.changes`). `Game:show_panels` works out views only for players who are online and
 whose `shown_at` is behind, and sends a view only if it differs from what was shown.
@@ -197,9 +198,11 @@ the old WebSocket is still closing.
 
 Panels are the Game tab of the sidebar (including How to play, which the starting rules show as a
 panel), beside the Rules tab (actions and rules); which tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
-replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can be closed, which is remembered by its name. A button
+replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can be closed, which is remembered by its name. Panels,
+menus and the game's messages show their widgets with `widgetElements` (static/js/widgets.js). A button
 with `run` sends its code like the Run button (`run`); one with `fill` puts it in the
-editor. Buttons are disabled while offline.
+editor. Buttons are disabled while offline. The log shows widgets only for messages
+without a sender.
 
 ## C1: The browser's connection (static/js/main.js)
 

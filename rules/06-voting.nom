@@ -4,7 +4,7 @@ after ($person submitted proposal $proposal with ID $id) do "voting":
 
     # If the author's vote wasn't enough to end voting:
     if $game.proposal:
-        announce "🗳️ Vote on the proposal using `approve` or `reject`"
+        post to (everyone): show the vote on proposal $id for (nil)
 
 ($someone's vote) means ($game.proposal and $game.proposal.votes.$someone)
 
@@ -18,10 +18,22 @@ when $person says (reject): tally "reject" from $person
 # which only counts while it's the one that's pending, so a vote can't go to another one
 when $person says (vote $vote on $ref):
     $id = ($ref as a reference to "Proposal")
-    unless (($game.proposal != (nil)) and ($game.proposal.id == $id)):
-        fail "(Proposal $id) isn't pending any more."
+    unless (proposal $id is pending): fail "(Proposal $id) isn't pending any more."
     unless ({"approve", "reject"} has $vote): fail "You can vote to approve or reject."
     tally $vote from $person
+
+# Whether a proposal, by its ID, is the one that's pending
+(proposal $id is pending) means (($game.proposal != (nil)) and ($game.proposal.id == $id))
+
+# Players who haven't voted on a pending proposal can vote with buttons, which say what
+# they voted once they have
+(show the vote on proposal $id for $viewer) means:
+    unless (proposal $id is pending): return
+    if ($viewer's vote):
+        show "You voted to *$($viewer's vote)*."
+    ..else:
+        button "Approve": vote "approve" on (Proposal $id)
+        button "Reject": vote "reject" on (Proposal $id)
 
 # Rules can say what to do after someone successfully votes:
 ($player voted $vote) is an event

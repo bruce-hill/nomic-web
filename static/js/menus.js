@@ -1,6 +1,6 @@
 import {element} from "./dom.js";
 import {sendMenu} from "./connection.js";
-import {panelPart} from "./panels.js";
+import {widgetElements} from "./widgets.js";
 
 // Menus that the rules define for what people click, like a message or a person (see
 // Game:menu). The server is asked for a menu when it's opened, by the reference of what
@@ -40,7 +40,7 @@ export function showMenu(msg) {
     const div = element("section", "menu-section");
     div.append(element("h3", null, String(section.name)));
     if (section.error !== undefined) div.append(element("div", "problem", String(section.error)));
-    else div.append(...(Array.isArray(section.parts) ? section.parts : []).map(panelPart));
+    else div.append(...widgetElements(section.parts));
     return div;
   }));
 }

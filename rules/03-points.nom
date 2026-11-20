@@ -27,3 +27,8 @@ after ($player's points went from $old to $new) do "commentary":
         announce (
             |🧮 $player lost $(quantity -$delta "point") and now has $(quantity $new "point")
         )
+
+# Clicking someone shows their points
+menu "Points" on (Person $player) for $viewer:
+    $points = ($player's points)
+    show "$player has $(quantity $points "point")."

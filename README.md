@@ -91,14 +91,26 @@ invariants that these come from.
   same table as a live one. Only text, numbers, yes or no, people and nil can be
   matched, so keep what's worth asking about in arguments of their own. An event has
   at most 8 arguments, and text in them is at most 1024 bytes.
+- **Panels, menus and the game's messages are views.** A view is code that shows
+  widgets, in order: `show "text"`, `show heading "..."`, `show code $code`,
+  `show header "Player" "Points"` and `show row $p ($p's points)` (rows in a row
+  are a table), and `button "Approve": vote "approve" on (Proposal $id)`, or
+  `button "Reply" fills "$message "`. An action that a view calls can show widgets
+  too, so views can share them. They're defined with `panel "Scoreboard" for $viewer:
+  ...`, `menu "Vote" on (Proposal $n) for $viewer: ...` and `post to (everyone): ...`.
+- **Buttons only do what players can say.** What a button runs is calls of what
+  players can say, with their arguments written out as they're shown, like
+  `vote "approve" on (Proposal 15)`, which the page shows when it's hovered, and
+  clicking it runs that as if the player typed it. Only the game's messages can have
+  widgets, so people's chat can't have buttons.
 - **Panels and menus can't change the game.** Whatever a panel or a menu changes is
   undone once it's worked out, and panels are only worked out for people who are
-  online.
+  online. A message that's a view is worked out once, as it's posted.
 - **References are code.** A person, a message or anything else that the rules make
   clickable is mentioned in text as a call with literal arguments, like
   `(Person "rc:1234")`, `(Message 42)` or `(Proposal 15)`, which means the same in
   table talk as in code. The page shows them as pills, which open menus that rules
-  define with `(Proposal $n) is clickable with menu "Vote" for $viewer: ...`. In
+  define with `menu "Vote" on (Proposal $n) for $viewer: ...`. In
   people's code, a clickable call is its text, so a request has the text, which
   rules read with `(Message $ref)`, `(Person $ref)` or
   `($ref as a reference to "Proposal")`. Clickable actions are capitalized, like

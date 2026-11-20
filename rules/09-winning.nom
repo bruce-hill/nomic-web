@@ -32,8 +32,8 @@ after ($author's proposal $id was approved) do "check for winner":
 after ($player won the game) do "commentary": announce (game over message)
 
 # Everyone sees who won, once someone has
-show panel "Game Over" to $viewer:
-    if (the game is over): return {.text = (game over message)}
+panel "Game Over" for $viewer:
+    if (the game is over): show (game over message)
 
 (game over message) means (
     |

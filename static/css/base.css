@@ -104,8 +104,19 @@ button:disabled { opacity: .4; cursor: default; }
 .menu-section { display: flex; flex-direction: column; gap: 6px; }
 .menu-section h3 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase;
                    letter-spacing: .04em; }
-.menu-section .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-.menu-section .buttons button { padding: 4px 10px; font-size: 12px; }
-.menu-section pre.code { margin: 0; padding: 6px 8px; font-size: 12px; background: var(--bg);
-                         border: 1px solid var(--border); border-radius: 4px; }
+/* Widgets, which panels, menus and messages from the game show (see js/widgets.js) */
+.widgets { display: flex; flex-direction: column; gap: 6px; }
+:is(.widgets, .panel-body, .menu-section) .heading { font-weight: 600; }
+:is(.widgets, .panel-body, .menu-section) pre.code { margin: 0; padding: 6px 8px; font-size: 12px; background: var(--panel);
+                                                     border: 1px solid var(--border); border-radius: 4px; }
+:is(.widgets, .panel-body, .menu-section) table { width: 100%; border-collapse: collapse; font-size: 13px; }
+:is(.widgets, .panel-body, .menu-section) th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px;
+                                               border-bottom: 1px solid var(--border); padding: 2px 6px 4px 0; }
+:is(.widgets, .panel-body, .menu-section) td { padding: 3px 6px 3px 0; vertical-align: top; }
+:is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--announce); }
+:is(.widgets, .panel-body, .menu-section) .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(.widgets, .panel-body, .menu-section) .buttons button { padding: 4px 12px; font-size: 12px; line-height: 18px; }
+:is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: var(--panel); color: var(--text);
+                                                                 border: 1px solid var(--border); }
+.menu-section pre.code { background: var(--bg); }
 .menu-note { color: var(--muted); }

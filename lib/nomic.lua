@@ -103,17 +103,30 @@ local function same_list(a, b)
     return true
 end
 
+-- The widgets of a message from the game: its own, if it's a view, or else its text
+local function parts_of(message)
+    return message.parts or {{kind="text", text=message.text}}
+end
+
 -- What a list of messages (see Chat:post) is when messages in a row from the same sender,
--- just as private, to the same people, are joined into one, a line each
+-- just as private, to the same people, are joined into one, a line each, or with the
+-- widgets of each, one after the other, if one is a view
 local function merged(messages)
     local list = {}
     for _, message in ipairs(messages) do
         local last = list[#list]
         if last and last.from == message.from and last.private == message.private
             and same_list(last.to, message.to) then
-            last.text = last.text .. "\n" .. message.text
+            if last.parts or message.parts then
+                local parts = {table.unpack(parts_of(last))}
+                table.move(parts_of(message), 1, #parts_of(message), #parts + 1, parts)
+                last.parts = parts
+            end
+            last.text = (last.text == "" or message.text == "") and last.text .. message.text
+                or last.text .. "\n" .. message.text
         else
-            list[#list + 1] = {text=message.text, from=message.from, private=message.private, to=message.to}
+            list[#list + 1] = {text=message.text, from=message.from, private=message.private, parts=message.parts,
+                to=message.to}
         end
     end
     return list
@@ -138,7 +151,7 @@ end
 
 -- Add something that happened to what the game knows about, and the messages that it
 -- posted to the chat (see Game:commit), and return those as a list of {id, to, text,
--- from, private, seq, time}, one for each person that each is to. Requests can be any
+-- from, private, parts, seq, time}, one for each person that each is to. Requests can be any
 -- plain data, like a number, not just tables.
 function Game:note(entry, messages)
     table.insert(self.history, entry)
@@ -149,7 +162,7 @@ function Game:note(entry, messages)
     for _, message in ipairs(messages) do
         for _, to in ipairs(message.to) do
             sent[#sent + 1] = {id=message.id, to=to, text=message.text, from=message.from,
-                private=message.private, seq=seq, time=entry.time}
+                private=message.private, parts=message.parts, seq=seq, time=entry.time}
         end
     end
     return sent
@@ -157,15 +170,15 @@ end
 
 -- What people are shown of a message (like one from Chat:recent), with what its marks
 -- add up to (from Chat:marks_of): its reactions, and why it's hidden, if it is, in which
--- case its text is left out, as ""
+-- case its text is left out, as "", and so are its widgets
 local function with_marks(message, marks)
     message.reactions, message.hidden = marks.reactions, marks.hidden
-    if marks.hidden then message.text = "" end
+    if marks.hidden then message.text, message.parts = "", nil end
     return message
 end
 
 -- The last messages that a person was sent, oldest first, which they're shown when they
--- connect, as a list of {id, seq, time, text, from, private, reactions, hidden} (see
+-- connect, as a list of {id, seq, time, text, from, private, parts, reactions, hidden} (see
 -- Chat:recent and with_marks)
 function Game:recent(person)
     local list, ids = self.chat:recent(person, MAX_RECENT), {}
@@ -175,8 +188,8 @@ function Game:recent(person)
     return list
 end
 
--- What people are shown of some messages, by their numbers, as a list of {id, text, to,
--- reactions, hidden} (see with_marks), where `to` is who it was posted to, as a list of
+-- What people are shown of some messages, by their numbers, as a list of {id, text, parts,
+-- to, reactions, hidden} (see with_marks), where `to` is who it was posted to, as a list of
 -- IDs, or nil if it was to everyone. `spans` is from Chat:undone, which this reads if it's
 -- nil.
 function Game:marks(ids, spans)
@@ -185,8 +198,8 @@ function Game:marks(ids, spans)
         local message = self.chat:message(id)
         if message then
             with_marks(message, marks[id])
-            list[#list + 1] = {id=id, text=message.text, to=message.to, reactions=message.reactions,
-                hidden=message.hidden}
+            list[#list + 1] = {id=id, text=message.text, parts=message.parts, to=message.to,
+                reactions=message.reactions, hidden=message.hidden}
         end
     end
     return list
@@ -455,18 +468,19 @@ function Game:handle_entry(entry, who)
             print=function(text) printed:write(text) end,
             -- Posting to many people sends them the same message in turn, which is one
             -- message to all of them (see merged for messages in a row)
-            message=function(recipient, text, from, private)
+            message=function(recipient, text, from, private, parts)
                 private = private or nil
                 local last = posted[#posted]
                 if last and last.text == text and last.from == from and last.private == private
-                    and not last.has[recipient] then
+                    and last.parts == parts and not last.has[recipient] then
                     posted_size = posted_size + #recipient
                     if posted_size > MAX_MESSAGES then return end
                     last.to[#last.to + 1], last.has[recipient] = recipient, true
                 else
                     posted_size = posted_size + #recipient + #text + #(from or "")
+                        + (parts and #store.serialize(parts) or 0)
                     if posted_size > MAX_MESSAGES then return end
-                    posted[#posted + 1] = {text=text, from=from, private=private, to={recipient},
+                    posted[#posted + 1] = {text=text, from=from, private=private, parts=parts, to={recipient},
                         has={[recipient]=true}}
                 end
             end,
