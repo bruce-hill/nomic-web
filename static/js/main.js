@@ -8,7 +8,7 @@ import {addMessage, startRun, addProblem, addSystem, finishRun, showUndone, mark
   from "./log.js";
 import {showMenu} from "./menus.js";
 import {showRules, initRules} from "./rules.js";
-import {showPanels} from "./panels.js";
+import {showPanels, setPanelDefinitions} from "./panels.js";
 import {initSidebar} from "./sidebar.js";
 import {setActions} from "./actions.js";
 import {updateHint} from "./completion.js";
@@ -77,6 +77,7 @@ function join(name) {
     } else if (msg.type === "rules") {
       showRules(msg.rules, msg.authors || [], msg.starting || 0, msg.links || [], msg.replaced || [], msg.editable || [],
                 msg.merged || []);
+      setPanelDefinitions(msg.panels);
     } else if (msg.type === "panels") {
       showPanels(msg.panels);
     } else if (msg.type === "actions") {

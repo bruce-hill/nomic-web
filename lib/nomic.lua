@@ -685,6 +685,23 @@ function Game:chunks()
     return replaced, editable
 end
 
+-- Where each panel is defined now, as a list of {name, code}, where code is the
+-- definition that's in force (see analysis.statements), with its comments, which can be edited
+function Game:panel_definitions()
+    local sandbox, definitions = self.sandbox, {}
+    for i, rule in ipairs(sandbox.rules) do
+        for _, statement in ipairs(analysis.statements(sandbox, rule, i)) do
+            for _, key in ipairs(statement.in_force and statement.defines or {}) do
+                local name = string.match(key, "^panel (.*)")
+                if name then
+                    definitions[#definitions + 1] = {name, string.sub(rule, statement[1] + 1, statement[2])}
+                end
+            end
+        end
+    end
+    return definitions
+end
+
 -- The rules as they are now, for reading: a list with what to show for each rule, which is
 -- empty for a rule that has nothing in force any more. Each definition in force shows where
 -- what it defines was first defined, so a change to a rule shows in it, and definitions
@@ -755,7 +772,7 @@ function Game:rule_actions()
 end
 
 -- The rules and what's worked out from them, for showing people: {rules, authors, starting,
--- links, replaced, editable, merged, actions, rule_actions, clickables}, from the methods above (and
+-- links, replaced, editable, merged, panels, actions, rule_actions, clickables}, from the methods above (and
 -- Sandbox:clickable_list). Working them out takes a
 -- while, so it's only done again when the rules change (when one is enacted, or the game
 -- is put back).
@@ -766,7 +783,8 @@ function Game:rule_info()
         local authors, starting = self:rule_authors()
         cached = {sandbox=sandbox, count=#sandbox.rules, info={rules=self:rules(), authors=authors,
             starting=starting, links=self:rule_links(),
-            replaced=replaced, editable=editable, merged=self:merged_rules(), actions=self:actions(),
+            replaced=replaced, editable=editable, merged=self:merged_rules(), panels=self:panel_definitions(),
+            actions=self:actions(),
             rule_actions=self:rule_actions(), clickables=sandbox:clickable_list()}}
         self.rule_info_cache = cached
     end

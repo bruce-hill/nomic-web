@@ -1102,6 +1102,12 @@ test("panels", function()
     expect(editable == "# About e\n(e) means 1, # Two\n# lines\n(d) means 3",
         "definitions in force can be edited, and code that isn't a definition can't (got " .. editable .. ")")
 
+    -- Each panel's definition that's in force can be edited, by its name
+    local panels = {}
+    for _, p in ipairs(shown:rule_info().panels) do panels[p[1]] = p[2] end
+    expect(panels.Scoreboard and string.find(panels.Scoreboard, '^panel "Scoreboard" for $viewer:')
+        and not panels.Broken, "panels' definitions in force can be edited, and removed ones can't")
+
     -- The rules as they are now show each definition in force where it was first defined
     enact(shown, "alice", "    # Tweaks\n    (starting points) means 20\n    (f) means 6")
     enact(shown, "alice", "    # More\n    (starting points) means 30\n    give (Person \"alice\") 1 point")
