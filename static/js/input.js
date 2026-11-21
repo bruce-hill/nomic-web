@@ -173,7 +173,7 @@ export function initInput() {
     const selection = document.getSelection(), text = String(selection);
     if (!referencesIn(text).length) return;
     const inCode = (node) => node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)
-      ?.closest("pre, code, .cell-in");
+      ?.closest("pre, code");
     e.preventDefault();
     const asCode = inCode(selection.anchorNode) && inCode(selection.focusNode);
     e.clipboardData.setData("text/plain", asCode ? text : withDisplayText(text));

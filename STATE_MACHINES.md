@@ -213,12 +213,13 @@ The code input's history (Ctrl+Up/Down) is separate: `historyPos` is between 0 a
 
 Announcements are messages from the game (`announce`) or chat (`chat`, with `from`), and
 messages in a row from the same sender, within 5 minutes, with nothing else between them,
-share one header. Code that you ran comes back as `input`, which opens a cell: one line
-with its first line, which opens to show all of it; "running…" shows until it's done.
-`result` and `error` replies go under the open cell, or on their own if none is open, like
-a problem with table talk. `done` (or a new
-cell, or a note about the connection) closes it. Announcements that the code caused come after its
-cell, as they do for everyone else.
+share one header. Code that you ran comes back as `input`, which starts a run, but shows
+nothing. `result` and `error` replies are kept with the run, or shown on their own if
+there isn't one, like a problem with table talk. `done` (or new `input`, or a note about
+the connection) ends it, and only if it has replies does it show a row that's just for
+you, with the code, its replies and, if one is an error, a button that puts the code in
+the editor again. So the row comes after the announcements that the code caused, and code
+that worked without printing anything only shows in what it caused.
 
 
 Each run of messages from entries in an undone span (see G4), with whatever came between
