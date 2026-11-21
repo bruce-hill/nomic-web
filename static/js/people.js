@@ -1,5 +1,5 @@
 import {element, escapeHTML, selectedByDrag} from "./dom.js";
-import {fillMenu, closeMenusIn} from "./menus.js";
+import {fillMenu, popup} from "./menus.js";
 
 // Your ID and username, once the server has welcomed you, and whether you can revert the game
 export let myId = null, amAdmin = false;
@@ -69,7 +69,7 @@ function profileTrigger(id) {
   return node;
 }
 
-export const mentionsMe = (text) => !!myId && text.includes(`(Person "${myId}")`);
+export const mentionsMe = (text) => !!myId && text.includes(personReference(myId));
 
 // A person (a reference, like (Person "guest:alice"): see refs.js), who shows as a pill
 // with "@" and their name, like "@Alice Aardvark", in code and in text alike. `raw` is the
@@ -128,27 +128,17 @@ function fillAvatar(node, id) {
 }
 
 // The popup with a person's picture, name and what else their profile says, and their
-// menu, which the rules define (see menus.js), beside
-// `anchor`, the name or picture that was clicked (see #profile in base.css). It's a popover,
-// so clicking outside it or pressing Escape closes it. If it was opened from the keyboard
-// (`focus`), focus goes to it, and the popover puts focus back when it closes.
-let popup = null, popupAnchor = null;
+// menu, which the rules define (see menus.js), beside `anchor`, the name or picture that
+// was clicked (see popup in menus.js), which its menu's buttons close. If it was opened
+// from the keyboard (`focus`), focus goes to it, and the popover puts focus back when it
+// closes.
+let profilePopup = null;
 export function showProfile(id, anchor, focus) {
-  if (!popup) {
-    popup = element("div");
-    popup.id = "profile";
-    popup.popover = "auto";
-    popup.setAttribute("role", "dialog");
-    popup.setAttribute("aria-labelledby", "profile-name");
-    popup.tabIndex = -1;
-    // Like a menu's, its menu's buttons close it (see openMenu)
-    popup.addEventListener("click", (e) => {
-      if (e.target.closest(".profile-menu .buttons button")) popup.hidePopover();
-    });
-    // (Toggle events come later, when it might have been opened again)
-    popup.addEventListener("toggle", () => { if (!popup.matches(":popover-open")) closeMenusIn(popup); });
-    document.body.append(popup);
+  if (!profilePopup) {
+    profilePopup = popup("profile", "--profile-anchor", ".profile-menu .buttons button");
+    profilePopup.node.setAttribute("aria-labelledby", "profile-name");
   }
+  const node = profilePopup.node;
   const profile = profiles[id] || {}, url = profileUrl(id);
   const picture = element("div", "avatar");
   fillAvatar(picture, id);
@@ -174,18 +164,15 @@ export function showProfile(id, anchor, focus) {
   if (typeof profile.github === "string" && /^[A-Za-z0-9-]+$/.test(profile.github)) {
     link("GitHub ↗", `https://github.com/${profile.github}`);
   }
-  popup.style.setProperty("--hue", hueOf(id));
-  popup.replaceChildren(picture, name, sub);
-  if (facts.childElementCount) popup.append(facts);
-  if (links.childElementCount) popup.append(links);
+  node.style.setProperty("--hue", hueOf(id));
+  node.replaceChildren(picture, name, sub);
+  if (facts.childElementCount) node.append(facts);
+  if (links.childElementCount) node.append(links);
   const menu = element("div", "profile-menu");
-  popup.append(menu);
+  node.append(menu);
   fillMenu(menu, personReference(id));
-  if (popupAnchor) popupAnchor.style.anchorName = "";
-  anchor.style.anchorName = "--profile-anchor";
-  popupAnchor = anchor;
-  popup.showPopover();
-  if (focus) popup.focus({preventScroll: true});
+  profilePopup.show(anchor);
+  if (focus) node.focus({preventScroll: true});
 }
 
 // Each person's name and avatar have their own color

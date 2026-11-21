@@ -6,44 +6,42 @@ import {widgetElements} from "./widgets.js";
 // Game:open_menu). The server is asked for a menu when it's opened, by the reference of
 // what was clicked, and answers with a list of sections, each like a panel, {name, parts}
 // or {name, error}, or with the problem, and answers again whenever that changes, until
-// it's told that the menu was closed. Each request has a number, which the answers say,
-// so answers for a menu that isn't open any more are left out.
+// it's told that the menu was closed. The server keeps one menu open for each person, so
+// opening another replaces it. Each request has a number, which the answers say, so
+// answers for a menu that isn't open any more are left out.
 let requests = 0;
-const open = new Map();
+// The menu that's open, as {request, box, empty, shown}, or null
+let current = null;
 // How long a menu's buttons can't be clicked after it changes, so a click that was meant
 // for what was there before doesn't land on something else
 const SETTLE_MS = 300;
 
 // Ask for the menu of something, by its reference, and fill `box` with its sections when
 // the answers come, or with `empty` if it has none. Without `empty`, like for the menu in
-// a profile, it's left empty if there's nothing to show, or a problem. A menu that was in
-// the same box, or in a box that isn't on the page any more, isn't open any more.
+// a profile, it's left empty if there's nothing to show, or a problem.
 export function fillMenu(box, reference, empty) {
-  for (const [n, menu] of open) if (menu.box === box || !menu.box.isConnected) open.delete(n);
   const request = ++requests;
+  current = null;
   box.replaceChildren(...(empty ? [element("div", "menu-note", "…")] : []));
   if (!sendMenu(reference, request)) {
     if (empty) box.replaceChildren(element("div", "menu-note", "Not connected."));
     return;
   }
-  open.set(request, {box, empty, shown: false});
+  current = {request, box, empty, shown: false};
 }
 
-// Close the menus in some element, like a popup that was closed, and tell the server
-export function closeMenusIn(container) {
-  for (const [n, menu] of open) {
-    if (container.contains(menu.box)) {
-      open.delete(n);
-      sendClosedMenu(n);
-    }
-  }
+// Close the menu if it's in some element, like a popup that was closed, and tell the server
+function closeMenuIn(container) {
+  if (!current || !container.contains(current.box)) return;
+  sendClosedMenu(current.request);
+  current = null;
 }
 
 // The server's answer to a request for a menu, or what it shows now that it changed
 export function showMenu(msg) {
-  const menu = open.get(msg.request);
-  if (!menu) return;
-  if (!menu.box.isConnected) return void open.delete(msg.request);
+  const menu = current;
+  if (!menu || menu.request !== msg.request) return;
+  if (!menu.box.isConnected) return void (current = null);
   const sections = Array.isArray(msg.sections) ? msg.sections : [];
   if (msg.error !== undefined && !menu.empty) menu.box.replaceChildren();
   else if (msg.error !== undefined) menu.box.replaceChildren(element("div", "problem", String(msg.error)));
@@ -68,27 +66,39 @@ function settle(box) {
   setTimeout(() => buttons.forEach((b) => b.disabled = $("send").disabled), SETTLE_MS);
 }
 
-// The popup with a menu, beside `anchor`, what was clicked (see #menu in base.css). It's a
-// popover, so clicking outside it or pressing Escape closes it, and so does clicking one
-// of its sections' buttons (but not a reference in it, which can open another menu here).
-let popup = null, popupAnchor = null;
+// A popup with the id `id` (see #menu and #profile in base.css), which show(anchor) puts
+// beside what was clicked, by the anchor name `anchorName`. It's a popover, so clicking
+// outside it or pressing Escape closes it, and so does clicking a button in it that
+// `closers` selects (but not a reference in it, which can open another menu). Closing it
+// closes the menu in it.
+export function popup(id, anchorName, closers) {
+  const node = element("div");
+  node.id = id;
+  node.popover = "auto";
+  node.setAttribute("role", "dialog");
+  node.tabIndex = -1;
+  node.addEventListener("click", (e) => { if (e.target.closest(closers)) node.hidePopover(); });
+  // (Toggle events come later, when it might have been opened again)
+  node.addEventListener("toggle", () => { if (!node.matches(":popover-open")) closeMenuIn(node); });
+  document.body.append(node);
+  let anchored = null;
+  const show = (anchor) => {
+    if (anchored) anchored.style.anchorName = "";
+    anchor.style.anchorName = anchorName;
+    anchored = anchor;
+    node.showPopover();
+  };
+  return {node, show};
+}
+
+// The popup with a menu, beside `anchor`, what was clicked, which its sections' buttons close
+let menuPopup = null;
 export function openMenu(reference, anchor) {
-  if (!popup) {
-    popup = element("div");
-    popup.id = "menu";
-    popup.popover = "auto";
-    popup.setAttribute("role", "dialog");
-    popup.setAttribute("aria-label", "Menu");
-    popup.tabIndex = -1;
-    popup.addEventListener("click", (e) => { if (e.target.closest(".buttons button")) popup.hidePopover(); });
-    // (Toggle events come later, when it might have been opened again)
-    popup.addEventListener("toggle", () => { if (!popup.matches(":popover-open")) closeMenusIn(popup); });
-    document.body.append(popup);
+  if (!menuPopup) {
+    menuPopup = popup("menu", "--menu-anchor", ".buttons button");
+    menuPopup.node.setAttribute("aria-label", "Menu");
   }
-  fillMenu(popup, reference, "There's nothing to do with this.");
-  if (popupAnchor) popupAnchor.style.anchorName = "";
-  anchor.style.anchorName = "--menu-anchor";
-  popupAnchor = anchor;
-  popup.showPopover();
-  popup.focus({preventScroll: true});
+  fillMenu(menuPopup.node, reference, "There's nothing to do with this.");
+  menuPopup.show(anchor);
+  menuPopup.node.focus({preventScroll: true});
 }
