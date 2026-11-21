@@ -255,11 +255,6 @@ function Chat:marks_of(ids, spans)
     return marks
 end
 
--- What the marks on one message add up to (see Chat:marks_of)
-function Chat:marks(id, spans)
-    return self:marks_of({id}, spans)[id]
-end
-
 -- The numbers of the messages that have marks from the entries in some spans (like
 -- Chat:undone's), in order
 function Chat:marked_in(spans)
