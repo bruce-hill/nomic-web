@@ -76,16 +76,19 @@ button:disabled { opacity: .4; cursor: default; }
   #views { margin-left: auto; }
   #views button { padding: 6px 10px; }
 }
-/* The popup about a person, from clicking their name or picture (see showProfile). It goes
-   below them, or above if there's no room, and hides when they scroll out of view. Without
-   anchor positioning, it's in the middle of the window. */
-#profile { width: 240px; padding: 16px; color: var(--text); background: var(--panel);
-           border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+/* Popups beside what was clicked: the one about a person, from clicking their name or
+   picture (see showProfile), and menus (see js/menus.js). Each goes below it, or above if
+   there's no room, and hides when it scrolls out of view. Without anchor positioning, it's
+   in the middle of the window. */
+#profile, #menu { color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+                  box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 @supports (position-anchor: --a) {
-  #profile { position-anchor: --profile-anchor; position-area: block-end span-inline-end; inset: auto; margin: 6px 0;
-             position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-             position-visibility: anchors-visible; }
+  #profile, #menu { inset: auto; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+                    position-visibility: anchors-visible; }
+  #profile { position-anchor: --profile-anchor; position-area: block-end span-inline-end; margin: 6px 0; }
+  #menu { position-anchor: --menu-anchor; position-area: block-end span-inline-start; margin: 4px 0; }
 }
+#profile { width: 240px; padding: 16px; }
 #profile .avatar { width: 100%; height: auto; aspect-ratio: 1; font-size: 72px; border-radius: 8px; margin-bottom: 10px; }
 #profile .profile-name { font-size: 16px; font-weight: 700; color: hsl(var(--hue) 70% 76%); }
 #profile .profile-sub { color: var(--muted); font-size: 13px; }
@@ -95,13 +98,7 @@ button:disabled { opacity: .4; cursor: default; }
 #profile .profile-links { display: flex; gap: 14px; margin-top: 12px; font-size: 13px; }
 /* Menus that the rules define (see js/menus.js): one that a message's ⋯ button opens, and
    the one at the bottom of a person's profile */
-#menu { min-width: 180px; max-width: 320px; padding: 10px 12px; color: var(--text); background: var(--panel);
-        border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
-@supports (position-anchor: --a) {
-  #menu { position-anchor: --menu-anchor; position-area: block-end span-inline-start; inset: auto; margin: 4px 0;
-          position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-          position-visibility: anchors-visible; }
-}
+#menu { min-width: 180px; max-width: 320px; padding: 10px 12px; }
 #menu, .profile-menu { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 #menu:not(:popover-open) { display: none; }
 .profile-menu:not(:empty) { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
