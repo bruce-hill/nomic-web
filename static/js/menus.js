@@ -67,11 +67,17 @@ function settle(box) {
   setTimeout(() => buttons.forEach((b) => b.disabled = $("send").disabled), SETTLE_MS);
 }
 
-// A popup with the id `id` (see #menu and #profile in base.css), which show(anchor) puts
-// beside what was clicked, by the anchor name `anchorName`. It's a popover, so clicking
-// outside it or pressing Escape closes it, and so does clicking a button in it that
-// `closers` selects (but not a reference in it, which can open another menu). Closing it
-// closes the menu in it.
+// The popup that's open (popups are popovers, which close each other, so only one is), as
+// {node, anchor, byHover}: what it's beside, and whether hovering opened it (see onHover),
+// or null; and the timer that opens or closes one for hovering
+let shown = null, hoverTimer = 0;
+
+// A popup with the id `id` (see #menu and #profile in base.css), which show(anchor, hover)
+// puts beside what was clicked or hovered over, by the anchor name `anchorName`. It's a
+// popover, so clicking outside it or pressing Escape closes it, and so does clicking a
+// button in it that `closers` selects (but not a reference in it, which can open another
+// menu). Closing it closes the menu in it. One that hovering opened closes when the pointer
+// leaves it and what it's beside, unless it's clicked open.
 export function popup(id, anchorName, closers) {
   const node = element("div");
   node.id = id;
@@ -80,63 +86,50 @@ export function popup(id, anchorName, closers) {
   node.tabIndex = -1;
   node.addEventListener("click", (e) => { if (e.target.closest(closers)) node.hidePopover(); });
   // (Toggle events come later, when it might have been opened again)
-  node.addEventListener("toggle", () => { if (!node.matches(":popover-open")) closeMenuIn(node); });
+  node.addEventListener("toggle", () => {
+    if (node.matches(":popover-open")) return;
+    closeMenuIn(node);
+    if (shown && shown.node === node) shown = null;
+  });
+  node.addEventListener("pointerenter", () => clearTimeout(hoverTimer));
+  node.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") closeSoon(); });
   document.body.append(node);
   let anchored = null;
-  const show = (anchor) => {
+  const show = (anchor, hover = false) => {
+    clearTimeout(hoverTimer);
+    const again = isShownBeside(anchor);
     if (anchored) anchored.style.anchorName = "";
     anchor.style.anchorName = anchorName;
     anchored = anchor;
-    node.showPopover();
+    if (!node.matches(":popover-open")) node.showPopover();
+    shown = {node, anchor, byHover: hover && (!again || shown.byHover)};
   };
   return {node, show};
 }
 
-// The popup with a menu, beside `anchor`, what was clicked or hovered over (see
-// menuOnHover), which its sections' buttons close. One that was opened by hovering closes
-// when the pointer leaves, unless it's clicked open. Its buttons settle when it's shown,
-// since it can open under a pointer that's passing by.
-let menuPopup = null, menuAnchor = null, byHover = false, hoverTimer = 0;
-export function openMenu(reference, anchor, hover = false) {
-  if (!menuPopup) {
-    menuPopup = popup("menu", "--menu-anchor", ".buttons button");
-    menuPopup.node.setAttribute("aria-label", "Menu");
-    menuPopup.node.addEventListener("pointerenter", () => clearTimeout(hoverTimer));
-    menuPopup.node.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") closeSoon(); });
-    menuPopup.node.addEventListener("toggle", () => {
-      if (!menuPopup.node.matches(":popover-open")) [menuAnchor, byHover] = [null, false];
-    });
-  }
-  clearTimeout(hoverTimer);
-  const open = menuAnchor === anchor && menuPopup.node.matches(":popover-open");
-  if (!open) {
-    fillMenu(menuPopup.node, reference, "There's nothing to do with this.", hover);
-    menuPopup.show(anchor);
-    menuAnchor = anchor;
-  }
-  byHover = hover && (!open || byHover);
-  if (!hover) menuPopup.node.focus({preventScroll: true});
-}
+// Whether a popup is open beside something
+export const isShownBeside = (anchor) => !!shown && shown.anchor === anchor && shown.node.matches(":popover-open");
 
-// How long the pointer has to stay over something before its menu opens, and how long
-// after it leaves that and the menu that the menu closes
+// How long the pointer has to stay over something before its popup opens, and how long
+// after it leaves that and the popup that the popup closes
 const HOVER_MS = 400, LEAVE_MS = 300;
 
-// Close the menu soon, if it was opened by hovering
+// Close the popup soon, if hovering opened it
 function closeSoon() {
-  if (!byHover) return;
+  if (!shown || !shown.byHover) return;
   clearTimeout(hoverTimer);
-  hoverTimer = setTimeout(() => menuPopup.node.hidePopover(), LEAVE_MS);
+  const {node} = shown;
+  hoverTimer = setTimeout(() => node.hidePopover(), LEAVE_MS);
 }
 
-// Open the menu of something (by its reference) when a mouse hovers over `node`, which
-// still opens it when it's clicked, like on a touch screen. One in a popup, like a menu,
-// only opens when it's clicked, so that a menu doesn't move while the pointer crosses it.
-export function menuOnHover(node, reference) {
+// Call open() to open a popup beside `node` when a mouse hovers over it, which still opens
+// it when it's clicked, like on a touch screen. One in a popup, like a menu, only opens
+// when it's clicked, so that a popup doesn't move while the pointer crosses it.
+export function onHover(node, open) {
   node.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse" || node.closest("[popover]")) return;
     clearTimeout(hoverTimer);
-    if (menuAnchor !== node) hoverTimer = setTimeout(() => openMenu(reference, node, true), HOVER_MS);
+    if (!isShownBeside(node)) hoverTimer = setTimeout(open, HOVER_MS);
   });
   node.addEventListener("pointerleave", (e) => {
     if (e.pointerType !== "mouse") return;
@@ -144,3 +137,20 @@ export function menuOnHover(node, reference) {
     closeSoon();
   });
 }
+
+// The popup with a menu, beside `anchor`, what was clicked or hovered over, which its
+// sections' buttons close. Its buttons settle when hovering opens it, since it can open
+// under a pointer that's passing by.
+let menuPopup = null;
+export function openMenu(reference, anchor, hover = false) {
+  if (!menuPopup) {
+    menuPopup = popup("menu", "--menu-anchor", ".buttons button");
+    menuPopup.node.setAttribute("aria-label", "Menu");
+  }
+  if (!isShownBeside(anchor)) fillMenu(menuPopup.node, reference, "There's nothing to do with this.", hover);
+  menuPopup.show(anchor, hover);
+  if (!hover) menuPopup.node.focus({preventScroll: true});
+}
+
+// Open the menu of something (by its reference) when a mouse hovers over `node`
+export const menuOnHover = (node, reference) => onHover(node, () => openMenu(reference, node, true));

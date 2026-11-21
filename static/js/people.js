@@ -1,5 +1,5 @@
 import {element, escapeHTML, selectedByDrag} from "./dom.js";
-import {fillMenu, popup} from "./menus.js";
+import {fillMenu, popup, onHover, isShownBeside} from "./menus.js";
 
 // Your ID and username, once the server has welcomed you, and whether you can revert the game
 export let myId = null, amAdmin = false;
@@ -38,8 +38,8 @@ function profileUrl(id) {
   return m && `https://www.recurse.com/directory/${m[1]}`;
 }
 
-// Something that shows a person's profile when clicked: a link to their page if they
-// have one (so it can still be opened in a new tab), or a span
+// Something that shows a person's profile when it's clicked or hovered over: a link to
+// their page if they have one (so it can still be opened in a new tab), or a span
 function profileTrigger(id) {
   const url = profileUrl(id);
   let node;
@@ -66,6 +66,7 @@ function profileTrigger(id) {
     // A click with no mouse clicks in it came from the keyboard, like Enter on a link
     showProfile(id, node, e.detail === 0);
   });
+  onHover(node, () => showProfile(id, node, false, true));
   return node;
 }
 
@@ -129,16 +130,21 @@ function fillAvatar(node, id) {
 
 // The popup with a person's picture, name and what else their profile says, and their
 // menu, which the rules define (see menus.js), beside `anchor`, the name or picture that
-// was clicked (see popup in menus.js), which its menu's buttons close. If it was opened
-// from the keyboard (`focus`), focus goes to it, and the popover puts focus back when it
-// closes.
+// was clicked or hovered over (see popup in menus.js), which its menu's buttons close. If
+// it was opened from the keyboard (`focus`), focus goes to it, and the popover puts focus
+// back when it closes. Its menu's buttons settle when hovering opens it (`hover`).
 let profilePopup = null;
-export function showProfile(id, anchor, focus) {
+export function showProfile(id, anchor, focus, hover = false) {
   if (!profilePopup) {
     profilePopup = popup("profile", "--profile-anchor", ".profile-menu .buttons button");
     profilePopup.node.setAttribute("aria-labelledby", "profile-name");
   }
   const node = profilePopup.node;
+  if (isShownBeside(anchor)) {
+    profilePopup.show(anchor, hover);
+    if (focus) node.focus({preventScroll: true});
+    return;
+  }
   const profile = profiles[id] || {}, url = profileUrl(id);
   const picture = element("div", "avatar");
   fillAvatar(picture, id);
@@ -170,8 +176,8 @@ export function showProfile(id, anchor, focus) {
   if (links.childElementCount) node.append(links);
   const menu = element("div", "profile-menu");
   node.append(menu);
-  fillMenu(menu, personReference(id));
-  profilePopup.show(anchor);
+  fillMenu(menu, personReference(id), undefined, hover);
+  profilePopup.show(anchor, hover);
   if (focus) node.focus({preventScroll: true});
 }
 
