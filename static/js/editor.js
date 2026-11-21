@@ -1,7 +1,7 @@
 import {$, keepPinned} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {showPrivateHint} from "./private.js";
-import {referencesIn} from "./refs.js";
+import {referencesIn, referenceAt, displayText} from "./refs.js";
 import {fullNameOf, personReference} from "./people.js";
 
 // The editor: a textarea whose text is invisible, over a highlighted copy of it
@@ -10,10 +10,11 @@ const log = $("log");
 
 
 // References in the editor that show as something else, like a person as "@Alice
-// Aardvark", as {start, end, text}: where they are in what's typed, and the reference
-// (see refs.js), in order. They move with what's typed around them, and one that's edited
-// inside becomes the plain text it shows as. What's sent has the references in their
-// place (see editorText). Other references, like (Proposal 15), are typed as themselves.
+// Aardvark", or (Proposal 15) as "Proposal 15", as {start, end, text}: where they are in
+// what's typed, and the reference (see refs.js), in order. They move with what's typed
+// around them, and one that's edited inside becomes the plain text it shows as. What's
+// sent has the references in their place (see editorText). Messages and times are typed
+// as themselves, since they show as more than fits in a line.
 export let refRanges = [];
 // What the editor had when refRanges were last moved to fit it
 let lastValue = "";
@@ -40,13 +41,14 @@ function followEdit() {
 }
 
 // Some text with references in it (see refs.js), as it shows in the editor, as {text,
-// ranges}: each person shows as "@" and their name, which is one of the ranges
+// ranges}: each one, other than a message or a time, shows as it does elsewhere (see
+// displayText), like a person as "@" and their name, which is one of the ranges
 export function forEditor(text) {
   let out = "", at = 0;
   const ranges = [];
   for (const ref of referencesIn(text)) {
-    if (ref.kind !== "Person" || typeof ref.args[0] !== "string") continue;
-    const shown = "@" + fullNameOf(ref.args[0]);
+    if (ref.kind === "Message" || ref.kind === "Timestamp") continue;
+    const shown = displayText(ref);
     out += text.slice(at, ref.index);
     ranges.push({start: out.length, end: out.length + shown.length, text: ref.text});
     out += shown;
@@ -83,6 +85,69 @@ export function editorText() {
     at = r.end;
   }
   return text + code.value.slice(at);
+}
+
+// References in the editor are edited whole, like one character: the cursor can't go inside
+// one. The reference around a place in what's typed, with the place inside it (not at
+// either end), or undefined if there isn't one
+const rangeAround = (pos) => refRanges.find((r) => r.start < pos && pos < r.end);
+
+// Keep the selection out of the middle of references, like after a click: a cursor in one
+// goes to its nearer end, and a selection that ends in one grows to cover it
+export function keepSelectionWhole() {
+  if (code.value !== lastValue) return;
+  const {selectionStart: start, selectionEnd: end, selectionDirection: direction} = code;
+  const first = rangeAround(start), last = rangeAround(end);
+  if (start === end && first) {
+    const to = start - first.start < first.end - start ? first.start : first.end;
+    code.setSelectionRange(to, to);
+  } else if (first || last) {
+    code.setSelectionRange(first ? first.start : start, last ? last.end : end, direction);
+  }
+}
+
+// Step over references with the arrow keys (with Shift too), and delete them whole with
+// Backspace and Delete, for a key that's pressed in the editor. Returns whether it did.
+export function stepOverReference(e) {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || code.value !== lastValue) return false;
+  const {selectionStart: start, selectionEnd: end, selectionDirection: direction} = code;
+  if (e.key === "Backspace" || e.key === "Delete") {
+    const back = e.key === "Backspace", range = start === end
+      && refRanges.find((r) => (back ? r.end : r.start) === start);
+    // (The key deletes what's selected)
+    if (range) code.setSelectionRange(range.start, range.end);
+    return !!range;
+  }
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return false;
+  // (Without Shift, an arrow key only collapses a selection)
+  if (!e.shiftKey && start !== end) return false;
+  // The end of the selection that moves, and the end that stays, with Shift
+  const left = e.key === "ArrowLeft", backward = direction === "backward";
+  const moving = e.shiftKey && !backward ? end : start;
+  const staying = !e.shiftKey ? null : backward ? end : start;
+  const range = refRanges.find((r) => (left ? r.end : r.start) === moving);
+  if (!range) return false;
+  e.preventDefault();
+  const to = left ? range.start : range.end;
+  if (staying === null) code.setSelectionRange(to, to);
+  else code.setSelectionRange(Math.min(to, staying), Math.max(to, staying), to < staying ? "backward" : "forward");
+  return true;
+}
+
+// A reference that was just typed, like (Proposal 15), whose ")" is just before the cursor,
+// shows as it does elsewhere (see forEditor)
+export function showTypedReference() {
+  const {start, lineStart, before} = lineBeforeCursor();
+  if (start !== code.selectionEnd || !before.endsWith(")")) return;
+  for (let open = before.lastIndexOf("("); open >= 0; open = before.lastIndexOf("(", open - 1)) {
+    const ref = referenceAt(code.value, lineStart + open);
+    if (!ref || lineStart + open + ref.length !== start) continue;
+    const shown = forEditor(ref.text);
+    if (!shown.ranges.length) return;
+    code.setSelectionRange(lineStart + open, start);
+    typeText(shown.text);
+    return addRanges(shown.ranges, lineStart + open);
+  }
 }
 
 // A person as a reference, which addRanges takes

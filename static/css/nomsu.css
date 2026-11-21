@@ -8,10 +8,14 @@
 .nt-key { color: #73daca; }
 .nt-punct { color: #9aa5ce; }
 .nt-comment { color: #8089ab; font-style: italic; }
-/* A person, or a reference like (Proposal 15) (see refRanges in js/editor.js), looks like a
-   tag, but takes up no more room than its text, to line up with the textarea */
-.nt-mention, .nt-ref { color: var(--accent); background: rgb(from var(--accent) r g b / .16); border-radius: 3px;
-                       box-shadow: 0 0 0 1px rgb(from var(--accent) r g b / .35); }
+/* A person, or a reference like (Proposal 15), looks like a tag, with a little room around
+   its text, wherever it is (see referenceNode in js/format.js). In the editor, negative
+   margins take that room back, so it takes up no more room than its text, to line up with
+   the textarea (see refRanges in js/editor.js). */
+.nt-mention, .nt-ref, button.ref-pill { padding: 0 3px; color: var(--accent); border-radius: 4px;
+                                        background: rgb(from var(--accent) r g b / .16);
+                                        box-shadow: 0 0 0 1px rgb(from var(--accent) r g b / .35); }
+#code-hl :is(.nt-mention, .nt-ref) { margin: 0 -3px; }
 /* A person shows as "@" and their name (see personHTML), and the reference they stand for
    stays in the page, for copying */
 .person-pill > .who::before { content: "@" attr(data-name); }

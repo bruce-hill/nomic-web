@@ -94,11 +94,9 @@ button.quote:hover { color: var(--text); }
 .quote > .raw, time.relative > .raw, .ref-pill > .raw { font-size: 0; }
 .ref-name { user-select: none; }
 time.relative > .when { user-select: none; }
-/* Something else that's clickable, like (Proposal 15), which opens its menu (see
-   referenceNode in js/format.js) */
-button.ref-pill { display: inline; padding: 0 4px; font: inherit; font-family: var(--mono); font-size: .9em;
-                  color: var(--accent); background: rgb(from var(--accent) r g b / .16); border-radius: 4px;
-                  box-shadow: 0 0 0 1px rgb(from var(--accent) r g b / .35); }
+/* Something else that's clickable, like (Proposal 15), which opens its menu, looks like a
+   person (see nomsu.css), and is a button (see referenceNode in js/format.js) */
+button.ref-pill { display: inline; font: inherit; }
 button.ref-pill:hover { background: rgb(from var(--accent) r g b / .28); }
 .row.flash { animation: flash 1.5s ease-out; }
 @keyframes flash { from { background: rgb(from var(--accent) r g b / .25); } }

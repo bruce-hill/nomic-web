@@ -1,7 +1,8 @@
 import {$, element} from "./dom.js";
 import {send} from "./connection.js";
 import {code, typeText, deleteText, renderCode, fitCode, syncScroll, refRanges, forEditor, addRanges,
-  setEditorText, editorText, lineBeforeCursor} from "./editor.js";
+  setEditorText, editorText, lineBeforeCursor, showTypedReference, keepSelectionWhole,
+  stepOverReference} from "./editor.js";
 import {complete, completeMention, updateHint, isCycling, endCycle} from "./completion.js";
 import {replaceEmoji} from "./emoji.js";
 import {quoteNode} from "./format.js";
@@ -40,8 +41,8 @@ function withoutReply(text) {
 }
 
 // Put some text in the editor, in place of what's there (which undo brings back), unless
-// it's only a message to reply to, which keeps what's there. People in it show as their
-// names (see forEditor).
+// it's only a message to reply to, which keeps what's there. References in it show as they
+// do elsewhere, like people as their names (see forEditor).
 export function editAgain(text) {
   const reply = replyIn(text);
   if (reply && reply.length === text.length) {
@@ -149,7 +150,12 @@ function shiftLines(dir) {
 
 // Typing in the editor
 export function initInput() {
-  code.addEventListener("input", (e) => { if (e.data === ":") replaceEmoji(); renderCode(); updateHint(); });
+  code.addEventListener("input", (e) => {
+    if (e.data === ":") replaceEmoji();
+    if (e.data === ")") showTypedReference();
+    renderCode();
+    updateHint();
+  });
   code.addEventListener("click", () => { endCycle(); updateHint(); });
   code.addEventListener("keyup", (e) => { if (e.key !== "Tab" && e.key !== "Shift") updateHint(); });
   code.addEventListener("scroll", syncScroll);
@@ -228,6 +234,19 @@ export function initInput() {
       ...lines.slice(1).map(line => line.trim() ? base + line.slice(common) : "")].join("\n"));
   });
 
+  // The cursor can't go inside a reference (see keepSelectionWhole), except while the mouse
+  // is dragging a selection, which it fits once the mouse is let go
+  let dragging = false;
+  code.addEventListener("pointerdown", () => { dragging = true; });
+  document.addEventListener("pointerup", () => {
+    if (!dragging) return;
+    dragging = false;
+    keepSelectionWhole();
+  });
+  document.addEventListener("selectionchange", () => {
+    if (!dragging && document.activeElement === code) keepSelectionWhole();
+  });
+
   code.addEventListener("keydown", (e) => {
     const mod = e.ctrlKey || e.metaKey;
     let completed;
@@ -279,6 +298,8 @@ export function initInput() {
         code.setSelectionRange(lineStart, start);
         typeText(before.slice(4) + ".");
       }
+    } else if (stepOverReference(e)) {
+      // It stepped over a reference, or selected one for Backspace or Delete to delete
     } else if (e.key === "Backspace" && !mod && !e.altKey && code.selectionStart === code.selectionEnd) {
       // With only indentation before the cursor, delete back to the previous level of indentation
       const {start, before} = lineBeforeCursor();
