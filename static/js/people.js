@@ -2,7 +2,7 @@ import {element, escapeHTML, selectedByDrag} from "./dom.js";
 import {fillMenu, closeMenusIn} from "./menus.js";
 
 // Your ID and username, once the server has welcomed you, and whether you can revert the game
-export let myId = null, myName = null, amAdmin = false;
+export let myId = null, amAdmin = false;
 // The profile, like {username, name, image, pronouns, batches, location, github}, of everyone who has come to the game, by their ID
 let profiles = {};
 
@@ -12,7 +12,7 @@ export const PERSON = String.raw`\(Person "([^"\n$]+)"\)`;
 export const PERSON_CODE = new RegExp(PERSON, "y");
 export const personReference = (id) => `(Person "${id}")`;
 
-export function setMe(id, name, admin) { myId = id; myName = name; amAdmin = admin; }
+export function setMe(id, admin) { myId = id; amAdmin = admin; }
 
 // Everyone's profiles, by ID. People already on the page show their names as they are now.
 export function setPeople(newProfiles) {

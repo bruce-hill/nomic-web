@@ -89,11 +89,11 @@ button.quote:hover { color: var(--text); }
 .body > button.quote { display: flex; margin: 2px 0; }
 .quote-who { flex: none; font-weight: 600; color: hsl(var(--hue, 40) 70% 76%); }
 .quote-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* What's copied is the quote's reference, which is copied as what it shows (see withQuotes) */
+/* What's copied is the quote's reference, which is copied as what it shows (see displayText in js/refs.js) */
 .quote-who, .quote-text { user-select: none; }
 .quote > .raw, time.relative > .raw { font-size: 0; }
 time.relative > .when { user-select: none; }
-/* Something else that's clickable, like (proposal 15), which opens its menu (see
+/* Something else that's clickable, like (Proposal 15), which opens its menu (see
    referenceNode in js/format.js) */
 button.ref-pill { display: inline; padding: 0 4px; font: inherit; font-family: var(--mono); font-size: .9em;
                   color: var(--accent); background: rgb(from var(--accent) r g b / .16); border-radius: 4px;

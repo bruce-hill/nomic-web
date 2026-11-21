@@ -47,7 +47,7 @@ function join(name) {
   connect(name, (msg) => {
     if (msg.type === "welcome") {
       welcomed = true;
-      setMe(msg.id, msg.name, !!msg.admin);
+      setMe(msg.id, !!msg.admin);
       // A shorter chat means the server started a new game, whose messages are numbered again
       if (msg.last_message < lastMessage) {
         lastMessage = 0;

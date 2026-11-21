@@ -8,14 +8,14 @@
 .nt-key { color: #73daca; }
 .nt-punct { color: #9aa5ce; }
 .nt-comment { color: #8089ab; font-style: italic; }
-/* A name like @"alice" looks like a tag, but takes up no more room than its text, to line up with the textarea */
+/* A person looks like a tag, but takes up no more room than its text, to line up with the textarea */
 .nt-mention { color: var(--accent); background: rgb(from var(--accent) r g b / .16); border-radius: 3px;
               box-shadow: 0 0 0 1px rgb(from var(--accent) r g b / .35); }
 /* A person shows as "@" and their name (see personHTML), and the reference they stand for
    stays in the page, for copying */
 .person-pill > .who::before { content: "@" attr(data-name); }
 .person-pill > .raw { font-size: 0; }
-/* A reference, like (proposal 15), or a person in the editor that shows as their name (see
+/* A reference, like (Proposal 15), or a person in the editor that shows as their name (see
    refRanges in js/editor.js), as a pill that takes up no more room than its text */
 .nt-ref { color: var(--accent); background: rgb(from var(--accent) r g b / .16); border-radius: 3px;
           box-shadow: 0 0 0 1px rgb(from var(--accent) r g b / .35); }
