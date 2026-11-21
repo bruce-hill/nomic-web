@@ -144,19 +144,19 @@ local function broadcast(value)
     end
 end
 
--- Sends some text to one person: a reply to some code, of some kind ("input", "result"
--- or "error", from the person who ran it), or a message from the game, which is "chat" if someone said it (see
--- Game.new's tell). Messages from the game have an id (their number in the chat), so a
--- client that reconnects can skip the ones it already has, and a seq (the position in
--- the game's history of the entry that posted them), and older ones can have reactions,
--- or be hidden (see Game:recent). A message from the game that's a view has the widgets
--- that it shows, as parts (see POST_VIEW in sandbox.lua).
 -- Text that's sent to a client, cut short if it's longer than max_output
 local function truncated(text)
     if #text <= config.max_output then return text end
     return string.sub(text, 1, config.max_output) .. "\n... (truncated)"
 end
 
+-- Sends some text to one person: a reply to some code, of some kind ("input", "result"
+-- or "error", from the person who ran it), or a message from the game, which is "chat" if
+-- someone said it (see Game.new's tell). Messages from the game have an id (their number
+-- in the chat), so a client that reconnects can skip the ones it already has, and a seq
+-- (the position in the game's history of the entry that posted them), and older ones can
+-- have reactions, or be hidden (see Game:recent). A message from the game that's a view
+-- has the widgets that it shows, as parts (see POST_VIEW in sandbox.lua).
 local function send(id, text, kind, message)
     local conn = by_id[id]
     if not conn then return false end
@@ -180,7 +180,7 @@ local function marked(messages)
     for _, message in ipairs(messages) do
         local update = json.encode({type="marked", id=message.id, text=truncated(message.text),
             parts=message.parts, reactions=message.reactions, hidden=message.hidden})
-        for _, id in ipairs(message.to or user_order) do
+        for _, id in ipairs(message.to) do
             if by_id[id] then queue_text(by_id[id], update) end
         end
     end
