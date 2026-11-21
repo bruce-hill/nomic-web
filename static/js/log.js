@@ -216,7 +216,12 @@ export function forgetMessages() {
     row.querySelectorAll("button.message-menu").forEach((button) => button.remove());
     row.querySelectorAll("button.quote, button.reaction").forEach((button) => button.disabled = true);
   }
-  for (const quote of document.querySelectorAll("button.quote[data-id]")) quote.disabled = true;
+  for (const quote of document.querySelectorAll("button.quote[data-id]")) {
+    // Without its number, so that markMessage doesn't remake it for the new game's message
+    // with that number
+    quote.disabled = true;
+    delete quote.dataset.id;
+  }
 }
 
 // Code that you ran, which the server shows back to you, in a cell that its output goes under

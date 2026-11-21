@@ -201,7 +201,7 @@ export function initInput() {
   // multi-line pastes are re-indented to sit at the indentation of the line being pasted into
   code.addEventListener("paste", (e) => {
     const html = e.clipboardData.getData("text/html");
-    const text = (html && referencesFromHTML(html)) ?? e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+    const text = (html && referencesFromHTML(html)) || e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
     const shown = forEditor(text);
     if (shown.ranges.length) {
       e.preventDefault();
