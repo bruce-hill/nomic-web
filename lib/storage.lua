@@ -18,12 +18,14 @@
 -- crash of the machine can lose the last few entries, but never leaves part of one, or
 -- the file in a state that SQLite can't read.
 local sqlite3 = require("lsqlite3")
+local sql = require("sql")
 local store = require("store")
 local events = require("events")
 local chat = require("chat")
 
 local Storage = {}
 Storage.__index = Storage
+sql.statements(Storage, "the database")
 
 local SCHEMA = [[
 PRAGMA journal_mode = WAL;
@@ -45,23 +47,7 @@ CREATE TABLE IF NOT EXISTS checkpoints (
 -- How many checkpoints that aren't kept for good are kept, the newest ones
 local THINNED_TO = 3
 
--- Raises an error that says what SQLite said, unless code is OK (or `allowed`)
-local function check(db, code, what, allowed)
-    if code ~= sqlite3.OK and code ~= allowed then
-        error(what .. " failed: " .. db:errmsg(), 0)
-    end
-end
-
--- The first row that some SQL gives with some values, as a list, or nil. Its statement is
--- finalized here, rather than left for the garbage collector.
-local function first_row(db, sql, ...)
-    local statement = db:prepare(sql)
-    if not statement then error("Reading " .. sql .. " failed: " .. db:errmsg(), 0) end
-    check(db, statement:bind_values(...), "Reading " .. sql)
-    local row = statement:step() == sqlite3.ROW and statement:get_values() or nil
-    statement:finalize()
-    return row
-end
+local check = sql.check
 
 -- Returns the database at a path (made if there isn't one). Its entries are read only
 -- when they're needed (see Storage:history), its record of events is self.events, and
@@ -69,22 +55,22 @@ end
 function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
-    local self = setmetatable({db=db, path=path, added={}, count=0}, Storage)
+    local self = setmetatable({db=db, path=path, added={}, count=0, statements={}}, Storage)
     check(db, db:exec(SCHEMA), "Setting up " .. path)
-    local count, last = table.unpack(first_row(db, "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM journal"))
-    if count ~= last then error(path .. " is missing entries of the history", 0) end
-    self.count = count
-    self.select_entry = db:prepare("SELECT entry FROM journal WHERE seq = ?")
-    self.insert = db:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
-    self.insert_checkpoint = db:prepare(
+    self.select_entry = self:prepare("SELECT entry FROM journal WHERE seq = ?")
+    self.insert = self:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
+    self.insert_checkpoint = self:prepare(
         "INSERT INTO checkpoints (entry, version, kept, rules, state) VALUES (?, ?, ?, ?, ?) "
         .. "ON CONFLICT (entry) DO UPDATE SET version = excluded.version, kept = MAX(kept, excluded.kept), "
         .. "rules = excluded.rules, state = excluded.state")
-    self.thin = db:prepare("DELETE FROM checkpoints WHERE NOT kept AND entry NOT IN "
+    self.thin = self:prepare("DELETE FROM checkpoints WHERE NOT kept AND entry NOT IN "
         .. "(SELECT entry FROM checkpoints WHERE NOT kept ORDER BY entry DESC LIMIT " .. THINNED_TO .. ")")
-    if not (self.insert and self.insert_checkpoint and self.thin and self.select_entry) then
-        error("Preparing to save to " .. path .. " failed: " .. db:errmsg(), 0)
-    end
+    self.select_checkpoint = self:prepare("SELECT entry, rules, state FROM checkpoints "
+        .. "WHERE version = ? AND entry <= ? ORDER BY entry DESC LIMIT 1")
+    local count, last = table.unpack(self:rows(self:prepare(
+        "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM journal"))[1])
+    if count ~= last then error(path .. " is missing entries of the history", 0) end
+    self.count = count
     self.events = events.open(db)
     self.chat = chat.open(db)
     return self
@@ -92,12 +78,9 @@ end
 
 -- Entry number `seq` of the history, read from the database
 function Storage:entry(seq)
-    local statement, text = self.select_entry, nil
-    check(self.db, statement:bind_values(seq), "Reading entry " .. seq)
-    for row in statement:urows() do text = row end
-    statement:reset()
-    if text == nil then error(self.path .. " has no entry " .. seq .. " of the history", 0) end
-    return store.deserialize(text)
+    local row = self:rows(self.select_entry, seq)[1]
+    if not row then error(self.path .. " has no entry " .. seq .. " of the history", 0) end
+    return store.deserialize(row[1])
 end
 
 -- The history, like a list of its entries, which reads each one from the database when
@@ -119,19 +102,12 @@ function Storage:history()
     })
 end
 
-local function run(db, statement, what, ...)
-    check(db, statement:bind_values(...), what)
-    local code = statement:step()
-    statement:reset()
-    check(db, code, what, sqlite3.DONE)
-end
-
 -- Save an entry of the history as entry number `seq`. Raises an error if it couldn't be
 -- saved. Its events are saved in the same transaction, which the game opens (see
 -- Game:commit), so if it's not saved, they aren't either.
 function Storage:append(seq, entry)
     local text = store.serialize(entry)
-    run(self.db, self.insert, "Saving entry " .. seq, seq, math.tointeger(entry.time) or 0, text)
+    self:rows(self.insert, seq, math.tointeger(entry.time) or 0, text)
     -- (an entry that the history had added is saved now, so it's read from here)
     if seq == self.count + 1 then
         self.count = seq
@@ -146,8 +122,8 @@ function Storage:save_checkpoint(entry, version, kept, rules, state)
     local db, what = self.db, "Saving a checkpoint after entry " .. entry
     check(db, db:exec("BEGIN"), what)
     local ok, err = pcall(function()
-        run(db, self.insert_checkpoint, what, entry, version, kept and 1 or 0, rules, state)
-        run(db, self.thin, what)
+        self:rows(self.insert_checkpoint, entry, version, kept and 1 or 0, rules, state)
+        self:rows(self.thin)
         check(db, db:exec("COMMIT"), what)
     end)
     if not ok then
@@ -159,18 +135,14 @@ end
 -- The newest checkpoint made by code of some version, as {entry, rules, state}, or nil.
 -- With `before`, the newest one after an entry no later than that.
 function Storage:latest_checkpoint(version, before)
-    local row = first_row(self.db, "SELECT entry, rules, state FROM checkpoints WHERE version = ? AND entry <= ? "
-        .. "ORDER BY entry DESC LIMIT 1", version, before and math.tointeger(before) or math.maxinteger)
+    local row = self:rows(self.select_checkpoint, version, before and math.tointeger(before) or math.maxinteger)[1]
     return row and {entry=row[1], rules=row[2], state=row[3]}
 end
 
 function Storage:close()
     self.events:close()
     self.chat:close()
-    self.insert:finalize()
-    self.insert_checkpoint:finalize()
-    self.thin:finalize()
-    self.select_entry:finalize()
+    self:finalize()
     self.db:close()
 end
 

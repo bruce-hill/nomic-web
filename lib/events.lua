@@ -22,6 +22,7 @@
 -- transaction, and they're finalized when it's closed. (The fork of Lua doesn't run
 -- finalizers in a transaction, so a record that's never closed is safe to collect.)
 local sqlite3 = require("lsqlite3")
+local sql = require("sql")
 local store = require("store")
 
 local events = {}
@@ -55,21 +56,19 @@ local QUERIES = {
 -- up to, and then, for each argument, 1 if it has to be equal to a value, and that value
 -- (see query). It uses the index of the argument numbered `indexed`, or of the stub alone
 -- if that's 0.
-local function where(sql, indexed)
+local function where(text, indexed)
     local conditions = {"stub = ?1 AND sequence > ?2 AND sequence <= ?3"}
     if indexed > 0 then conditions[2] = "a" .. indexed .. " IS ?" .. (3 + 2 * indexed) end
     for i = 1, MAX_ARGUMENTS do
         conditions[#conditions + 1] = "(?" .. (2 + 2 * i) .. " = 0 OR a" .. i .. " IS ?" .. (3 + 2 * i) .. ")"
     end
-    return string.format(sql, table.concat(conditions, " AND "))
+    return string.format(text, table.concat(conditions, " AND "))
 end
 
 local EventLog = {}
 EventLog.__index = EventLog
-
-local function check(db, code, what, allowed)
-    if code ~= sqlite3.OK and code ~= allowed then error(what .. " failed: " .. db:errmsg(), 0) end
-end
+sql.statements(EventLog, "the record of events")
+local check = sql.check
 
 -- The record of events in a SQLite database (an lsqlite3 connection), which is made there
 -- if it isn't
@@ -82,9 +81,9 @@ function events.open(db)
     self.delete_after = self:prepare("DELETE FROM events WHERE sequence > ?")
     -- The queries (see where), by kind, and by the argument whose index they use (or 0)
     self.queries = {}
-    for kind, sql in pairs(QUERIES) do
+    for kind, text in pairs(QUERIES) do
         self.queries[kind] = {}
-        for indexed = 0, MAX_ARGUMENTS do self.queries[kind][indexed] = self:prepare(where(sql, indexed)) end
+        for indexed = 0, MAX_ARGUMENTS do self.queries[kind][indexed] = self:prepare(where(text, indexed)) end
     end
     return self
 end
@@ -95,35 +94,6 @@ function events.in_memory()
     local log = events.open(sqlite3.open_memory())
     log.owns_db = true
     return log
-end
-
--- A prepared statement, which is finalized when the record is closed
-function EventLog:prepare(sql)
-    local statement = self.db:prepare(sql)
-    if not statement then error("Preparing a query of the events failed: " .. self.db:errmsg(), 0) end
-    self.statements[#self.statements + 1] = statement
-    return statement
-end
-
--- The rows that a statement gives with some values, as lists. It's reset first, since the
--- limits of the code that's running can stop it partway through its last use, between
--- the time it was stepped and the time it was reset (see the event queries in
--- sandbox.lua).
-function EventLog:rows(statement, ...)
-    statement:reset()
-    local values = table.pack(...)
-    for i = 1, values.n do check(self.db, statement:bind(i, values[i]), "Querying the events") end
-    local rows = {}
-    while true do
-        local code = statement:step()
-        if code == sqlite3.ROW then
-            rows[#rows + 1] = statement:get_values()
-        else
-            statement:reset()
-            if code ~= sqlite3.DONE then error("Querying the events failed: " .. self.db:errmsg(), 0) end
-            return rows
-        end
-    end
 end
 
 -- A savepoint, which is released when it's closed, or rolled back if that's because of an
@@ -190,12 +160,7 @@ function EventLog:add(sequence, time, stub, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
     local values = {sequence, time, stub}
     for i = 1, n do values[3 + i] = encode((select(i, ...)), id_of) end
-    local statement = self.insert
-    statement:reset()  -- (see EventLog:rows)
-    for i = 1, 3 + MAX_ARGUMENTS do check(self.db, statement:bind(i, values[i]), "Saving an event") end
-    local code = statement:step()
-    statement:reset()
-    check(self.db, code, "Saving an event", sqlite3.DONE)
+    self:rows(self.insert, table.unpack(values, 1, 3 + MAX_ARGUMENTS))
 end
 
 -- Which events a query is about: the ones with some stub, and arguments that match a
@@ -280,8 +245,7 @@ end
 -- Finalize the record's statements, and close its database if it's its own (see
 -- events.in_memory)
 function EventLog:close()
-    for _, statement in ipairs(self.statements) do statement:finalize() end
-    self.statements = {}
+    self:finalize()
     if self.owns_db then self.db:close() end
 end
 

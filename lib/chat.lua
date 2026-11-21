@@ -27,7 +27,7 @@
 --
 -- Every statement is prepared when the chat is opened, outside any transaction, for the
 -- reasons in events.lua.
-local sqlite3 = require("lsqlite3")
+local sql = require("sql")
 local json = require("json")
 
 local chat = {}
@@ -64,14 +64,11 @@ CREATE INDEX IF NOT EXISTS marks_by_seq ON marks (seq);
 
 local Chat = {}
 Chat.__index = Chat
-
-local function check(db, code, what, allowed)
-    if code ~= sqlite3.OK and code ~= allowed then error(what .. " failed: " .. db:errmsg(), 0) end
-end
+sql.statements(Chat, "the chat")
 
 -- The chat in a SQLite database (an lsqlite3 connection), which is made there if it isn't
 function chat.open(db)
-    check(db, db:exec(SCHEMA), "Setting up the chat")
+    sql.check(db, db:exec(SCHEMA), "Setting up the chat")
     local self = setmetatable({db=db, statements={}}, Chat)
     self.insert = self:prepare("INSERT INTO messages (seq, time, sender, private, text, parts) "
         .. "VALUES (?, ?, ?, ?, ?, ?)")
@@ -89,31 +86,6 @@ function chat.open(db)
         .. "(SELECT message FROM recipients WHERE person = ?1 ORDER BY message DESC LIMIT ?2) "
         .. "ORDER BY id")
     return self
-end
-
--- A prepared statement, which is finalized when the chat is closed
-function Chat:prepare(sql)
-    local statement = self.db:prepare(sql)
-    if not statement then error("Preparing a query of the chat failed: " .. self.db:errmsg(), 0) end
-    self.statements[#self.statements + 1] = statement
-    return statement
-end
-
--- Run a statement with some values, and return its rows, as lists
-function Chat:rows(statement, ...)
-    statement:reset()
-    check(self.db, statement:bind_values(...), "Using the chat")
-    local rows = {}
-    while true do
-        local code = statement:step()
-        if code == sqlite3.ROW then
-            rows[#rows + 1] = statement:get_values()
-        else
-            statement:reset()
-            if code ~= sqlite3.DONE then error("Using the chat failed: " .. self.db:errmsg(), 0) end
-            return rows
-        end
-    end
 end
 
 -- Keep the messages that entry number `seq` posted, at `time`, as a list of {text, from,
@@ -269,9 +241,6 @@ function Chat:marked_in(spans)
 end
 
 -- Finalize the chat's statements
-function Chat:close()
-    for _, statement in ipairs(self.statements) do statement:finalize() end
-    self.statements = {}
-end
+Chat.close = Chat.finalize
 
 return chat
