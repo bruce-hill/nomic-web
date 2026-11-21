@@ -1,7 +1,6 @@
 -- Who can connect to the game, and which files it serves (see server.lua).
 local http_util = require("http.util")
 local session = require("session")
-local rc_profile = require("rc_profile")
 
 local access = {}
 
@@ -39,7 +38,7 @@ function access.identify(cookie_header, query, session_key, guests)
     if session_key then
         local value = session.cookie(cookie_header, "session")
         local id, profile = session.verify(session_key, value or "")
-        if id then return rc_profile.fixed_id(id), profile end
+        if id then return id, profile end
     end
     local name
     for k, v in http_util.query_args(query or "") do

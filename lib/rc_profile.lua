@@ -45,10 +45,4 @@ function rc_profile.from(me)
     return "rc:" .. id, profile
 end
 
--- IDs used to be made from the float that JSON gives, like "rc:1234.0" for "rc:1234". This
--- is the ID as it is now
-function rc_profile.fixed_id(id)
-    return (string.gsub(id, "^(rc:%d+)%.0$", "%1"))
-end
-
 return rc_profile

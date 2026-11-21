@@ -52,8 +52,6 @@ for _, name in ipairs({"", "has space", "a.b", "x" .. string.rep("y", 20), "%F0%
     local _, why = access.identify(nil, "name=" .. name, nil, true)
     expect(why and why ~= "", "'" .. name .. "' isn't a guest's name")
 end
-expect(access.identify("session=" .. session.sign(key, "rc:6721.0", {}, now + 60), "", key, false) == "rc:6721",
-    "cookies with IDs from before they were fixed are the same people")
 
 -- Recurse Center profiles
 id, profile = rc_profile.from({id=1234.0, name="Alice Aardvark", image_path="https://example.com/a.png",

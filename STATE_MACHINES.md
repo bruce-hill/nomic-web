@@ -276,11 +276,6 @@ Problems that were fixed are in the git history.
 - **A new game is only noticed if it has fewer messages.** If the server is started with a
   new game whose chat has already grown past a client's `lastMessage` by the time it reconnects,
   that client skips announcements it hasn't seen.
-- **The text of a table lists its keys in Lua's order.** Text like `"\$t"` comes from
-  Nomsu's own `as_text`, which uses Lua's `pairs`, not the sandbox's (I9), so its order
-  can differ between replays. A rule that keeps that text in the game's state, or compares
-  it, could break I1. Fixing it means swapping out Lua's global `pairs` while the game's
-  sandbox runs.
 - **Slow work stops everything.** Game code never yields, so each try holds up every
   connection while its code runs (for up to a second, by `LIVE_LIMITS`) and while the
   rules run again to check that it works the same after a restart, and a revert
