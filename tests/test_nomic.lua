@@ -176,25 +176,28 @@ end
 
 test("players' code can't see or change the game", function()
     local game = game_with({"alice", "bob"})
-    game:submit("alice", [[print "alice has $(2 + 3)"]], reply)
-    expect(has(replies, "result: alice has 5"), "sandbox output goes to the player")
-    expect(not has(announced, "alice has 5"), "sandbox output isn't announced")
-    replies = {}
-    game:submit("alice", [[print $game]], reply)
-    expect(has(replies, "result: nil"), "players can't see the game's state")
+    game:submit("alice", [[say "$game"]], reply)
+    expect(last_said(game, "bob") == "nil", "players can't see the game's state")
     game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
     expect(inspect(game, 'print ((Person "alice")\'s points)') == "10", "players can't change the game's state")
     for _, code in ipairs({'give "alice" 5 points', 'announce "hi"', 'enact "do nothing"',
             'send {.type = "join the game", .args = {}}', 'post (system message "hi") to "bob"',
-            'try enacting "do nothing"'}) do
+            'try enacting "do nothing"', 'print "hi"'}) do
         replies = {}
         game:submit("alice", "do: " .. code, reply)
         expect(has(replies, "is not defined"), "players can't use (" .. code .. ")")
     end
     expect(inspect(game, 'print ((Person "alice")\'s points)') == "10", "players can't use the game's other actions")
     replies = {}
-    game:submit("alice", "(ten) means 10\nprint (ten)", reply)
-    expect(has(replies, "error: ") and not has(replies, "result: 10"), "players can't define actions")
+    told = {}
+    game:submit("alice", "(ten) means 10\nsay \"$(ten)\"", reply)
+    expect(has(replies, "error: ") and #told == 0, "players can't define actions")
+    replies = {}
+    game:submit("alice", 'do: say "a" inline', reply)
+    expect(has(replies, "is not defined"), "players can't print with Nomsu's (say $text inline)")
+    replies = {}
+    game:submit("alice", 'do: $x = (ask "x")', reply)
+    expect(has(replies, "is not defined"), "players can't ask for input")
 end)
 
 test("messages", function()
@@ -303,11 +306,10 @@ test("limits and errors", function()
     game:submit("alice", "repeat:\n    do nothing", reply)
     expect(has(replies, "limit"), "infinite loops are stopped")
     replies = {}
-    game:submit("alice", [[print (1 + {})]], reply)
+    game:submit("alice", [[say "$(1 + {})"]], reply)
     expect(has(replies, "error: "), "errors are reported")
-    replies = {}
-    game:submit("alice", [[print "still here"]], reply)
-    expect(has(replies, "result: still here"), "the game still works after errors")
+    game:submit("alice", [[say "still here"]], reply)
+    expect(last_said(game, "alice") == "still here", "the game still works after errors")
 end)
 
 test("voting on proposals", function()
@@ -462,6 +464,9 @@ test("proposals with problems", function()
     game:submit("bob", 'propose:\n    print (1 + {})', reply)
     expect(#told == 0 and has(replies, "error: The game had an error: Your proposal has a problem: "),
         "proposals with errors are rejected")
+    replies = {}
+    game:submit("bob", 'propose:\n    $x = (ask "x")', reply)
+    expect(has(replies, "The game has no input to read."), "proposals can't wait for the server's input")
     expect(#game:rules() == rule_count, "proposals with errors don't join the rules")
 
     -- Code that can't be compiled says why, and only the player is told
@@ -568,8 +573,9 @@ test("table talk and code", function()
     told, replies = {}, {}
     game:submit("dave", 'this is some prose\n\nand another paragraph', reply)
     expect(has(told, "alice: @\"dave\": this is some prose\n\nand another paragraph"), "lines of prose are table talk")
-    game:submit("dave", 'print "one"\nprint "two"', reply)
-    expect(has(replies, "result: one\ntwo") and not has(told, 'print "one"'), "lines of code are code")
+    game:submit("dave", 'say "one"\nsay "two"', reply)
+    expect(has(told, 'alice: @"dave": one') and has(told, 'alice: @"dave": two') and not has(told, 'say "one"'),
+        "lines of code are code")
     game:submit("dave", 'here is a block:\n    of something', reply)
     expect(not has(told, "here is a block"), "indented lines are code")
 
@@ -584,7 +590,7 @@ test("table talk and code", function()
     end
     -- What uses the game's actions, has a block or an indented line, or uses variables is
     -- code, even if it doesn't parse, and its problems are only shown to the player
-    for _, code in ipairs({"approve", 'print "hi"', 'say "See $(starting points)"', "print (foo }",
+    for _, code in ipairs({"approve", 'say "hi"', 'say "See $(starting points)"', "say (foo }",
             "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork:\n    zork"}) do
         told, replies, inputs = {}, {}, {}
         chatting:submit("alice", code, reply)
@@ -593,7 +599,7 @@ test("table talk and code", function()
     end
     expect(has(told, "alice: ") == false and has(replies, "error: "), "problems with code are only shown to the player")
     -- Code that doesn't parse is still code, so only the player sees its problem
-    for _, code in ipairs({"$x = [1, 2", "do: (", "print (foo }", "if (yes):\n    print (foo }"}) do
+    for _, code in ipairs({"$x = [1, 2", "do: (", "say (foo }", "if (yes):\n    say (foo }"}) do
         told, replies, inputs = {}, {}, {}
         chatting:submit("alice", code, reply)
         expect(has(replies, "error: ") and not has(told, "@\"alice\": "),
@@ -672,27 +678,27 @@ test("answers", function()
         $scores.($player.username) += 1
         return $scores.($player.username)]])
     replies = {}
-    answering:submit("alice", "print (my score)", reply)
-    expect(has(replies, "result: 7"), "actions return the game's answer")
-    replies = {}
+    answering:submit("alice", 'say "$(my score)"', reply)
+    expect(last_said(answering, "bob") == "7", "actions return the game's answer")
     answering:submit("alice", [[
 $scores = (the scores)
 $scores.alice = 99
-print (my score)]], reply)
-    expect(has(replies, "result: 7"), "an answer is a copy, which can't change the game")
-    replies = {}
-    answering:submit("alice", [[print (((me).me == (Person "alice")) and (me).me.username)]], reply)
-    expect(has(replies, "result: alice"), "players in answers are players")
-    replies = {}
-    answering:submit("alice", "print (bump)\nprint (bump)", reply)
-    expect(has(replies, "result: 8\n9"), "each request is handled when it's sent")
-    replies = {}
-    answering:submit("alice", "oops\nbump\nprint \"after\"", reply)
-    expect(has(replies, "error: The game had an error: oops") and not has(replies, "after"),
+say "$(my score)"]], reply)
+    expect(last_said(answering, "bob") == "7", "an answer is a copy, which can't change the game")
+    answering:submit("alice", [[
+$me = (me).me
+$answer = (($me == (Person "alice")) and $me.username)
+say $answer]], reply)
+    expect(last_said(answering, "bob") == "alice", "players in answers are players")
+    answering:submit("alice", 'say "$(bump) $(bump)"', reply)
+    expect(last_said(answering, "bob") == "8 9", "each request is handled when it's sent")
+    replies, told = {}, {}
+    answering:submit("alice", "oops\nbump\nsay \"after\"", reply)
+    expect(has(replies, "error: The game had an error: oops") and not has(told, "after"),
         "a request that fails stops the code that sent it")
     expect(inspect(answering, "print $scores.alice") == "9", "requests after a failed one aren't sent")
     replies = {}
-    answering:submit("alice", "print (cheat)", reply)
+    answering:submit("alice", 'say "$(cheat)"', reply)
     expect(has(replies, "error: The game had an error: A sandbox value can only be plain data"),
         "answers can only be plain data")
     replies = {}
@@ -701,40 +707,35 @@ print (my score)]], reply)
         $text = "x"
         repeat 17 times: $text = "$text$text"
         return $text]])
-    answering:submit("alice", "print (everything)", reply)
+    answering:submit("alice", 'say "$(everything)"', reply)
     expect(has(replies, "error: The game's answer can't be sent: it's too big"), "answers can't be too big")
-    replies = {}
+    told = {}
     answering:submit("alice", [[
 try: oops
-..if it fails with $e: print "caught: $e"
-print (my score)]], reply)
-    expect(has(replies, "result: caught: ") and has(replies, "The game had an error: oops") and has(replies, "\n9"),
-        "players can catch a request's error")
+..if it fails with $e: say "caught: $e"
+say "$(my score)"]], reply)
+    expect(has(told, 'bob: @"alice": caught: ') and has(told, "The game had an error: oops")
+        and last_said(answering, "bob") == "9", "players can catch a request's error")
     -- Handling a request is the game's work, which doesn't count against the player's limits
     enact(answering, "alice", [[
     when $player says (work):
         repeat 20000 times: do nothing
         return "done"]])
     replies = {}
-    answering:submit("alice", "repeat 10 times: print (work)", reply)
-    expect(has(replies, "result: " .. string.rep("done\n", 9) .. "done") and not has(replies, "error: "),
+    answering:submit("alice", '$n = 0\nrepeat 10 times: if ((work) == "done"): $n += 1\nsay "$n"', reply)
+    expect(last_said(answering, "bob") == "10" and not has(replies, "error: "),
         "requests don't count against the player's limits")
     expect(inspect(new_game(answering.history), "print $scores.alice") == "9", "replaying gives the same answers")
 end)
 
-test("printing and saying", function()
-    -- Printing is only seen by the player, and saying is seen by everyone
+test("saying", function()
+    -- Saying is seen by everyone
     local talking = new_game()
     talking:set_profile("alice", {username="alice"})
     talking:set_profile("bob", {username="bob"})
     announced, replies = {}, {}
-    talking:submit("alice", 'print "just for me"', reply)
-    expect(has(replies, "result: just for me"), "print shows the text to the player")
-    expect(not has(announced, "just for me"), "print isn't announced")
-    replies = {}
     talking:submit("alice", 'say "hi all"', reply)
     expect(has(announced, "@\"alice\": hi all"), "say is announced with the player's name")
-    expect(not has(replies, "hi all"), "say doesn't print locally")
 
     -- What saying means can be changed by a proposal
     enact(talking, "alice", [[
@@ -944,7 +945,7 @@ test("numbered announcements", function()
     })
     join(numbered, "alice")
     numbered:submit("alice", 'say "hello"', reply)
-    numbered:submit("alice", 'print "quietly"', reply)
+    numbered:submit("alice", 'do: $x = "quietly"', reply)
     join(numbered, "bob")
     numbered:submit("bob", 'say "hi"', reply)
     -- 1 and 3 set alice's and bob's profiles
@@ -1008,7 +1009,7 @@ test("panels", function()
         "a player who connects gets what they see")
 
     changes = {}
-    shown:submit("alice", 'print "hi"', reply)
+    shown:submit("alice", 'do: $x = "hi"', reply)
     expect(#changes == 0, "players are only told what they see when it changes")
 
     shown:submit("alice", "propose:\n    give (Person \"bob\") 5 points", reply)
@@ -2166,16 +2167,14 @@ test("messages' menus, reactions and hiding", function()
     expect(last_said(game, "alice") == '(Person "alice"): see ' .. hello
         and last_said(game, "carol") ~= last_said(game, "alice"),
         "private table talk can start with people as they're written")
-    replies = {}
-    game:submit("bob", "print (Proposal 15)", reply)
-    expect(has(replies, "result: (Proposal 15)"), "in people's code, what's clickable is its text")
+    game:submit("bob", 'say "$(Proposal 15)"', reply)
+    expect(last_said(game, "carol") == "(Proposal 15)", "in people's code, what's clickable is its text")
     told = {}
     game:submit("bob", hello .. ' (Person "alice"): just us', reply)
     expect(#told == 2 and last_said(game, "alice") == '(Person "alice"): ' .. hello .. " just us",
         "a reply can be private, which comes after what it replies to")
-    replies = {}
-    game:submit("bob", hello .. ' print "code"', reply)
-    expect(has(replies, "result: code"), "code after what it replies to runs, and doesn't reply to anything")
+    game:submit("bob", hello .. ' say "code"', reply)
+    expect(last_said(game, "carol") == "code", "code after what it replies to runs, and doesn't reply to anything")
 
     -- Rules can hide a message, and its text isn't sent while it's hidden
     enact(game, "alice", [[
@@ -2230,9 +2229,9 @@ test("messages' menus, reactions and hiding", function()
         and #marked == marks, "a request that changes too many messages fails, and changes none of them")
     expect(not pcall(game.sandbox.menu, game.sandbox, "Message", {999}, "bob", 0, game.chat:latest()),
         "there's no menu for a message that isn't there")
-    replies = {}
-    game:submit("bob", "print (quote " .. hello .. ")", reply)
-    expect(has(replies, "result: @\"alice\" said 'hello there'"), "people's code can name messages")
+    game:submit("bob", "$said = (quote " .. hello .. ")\nsay $said", reply)
+    expect(string.find(rendered(last_said(game, "carol")), "@\"alice\" said 'hello there'", 1, true),
+        "people's code can name messages")
     expect(inspect(game, "print $game.reactions." .. id) == '{"👍" = {@"carol" = (yes)}}',
         "replaying the game reads the same messages")
 

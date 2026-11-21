@@ -4,7 +4,7 @@ import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
 import {code, renderCode} from "./editor.js";
 import {setClickables} from "./refs.js";
-import {addMessage, startRun, addOutput, addSystem, finishRun, showUndone, markMessage, forgetMessages}
+import {addMessage, startRun, addProblem, addSystem, finishRun, showUndone, markMessage, forgetMessages}
   from "./log.js";
 import {showMenu} from "./menus.js";
 import {showRules, initRules} from "./rules.js";
@@ -91,7 +91,7 @@ function join(name) {
       }
       if (msg.kind === "chat" || msg.kind === "announce") addMessage(msg);
       else if (msg.kind === "input") startRun(msg);
-      else addOutput(msg.text, msg.kind);
+      else if (msg.kind === "error") addProblem(msg.text);
     } else if (msg.type === "undone") {
       showUndone(msg.spans);
     } else if (msg.type === "marked") {

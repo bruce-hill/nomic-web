@@ -9,8 +9,8 @@ them, and why some of them are as they are.
 
 People are everyone who has come to the game.
 
-- `(print $text)`: Show some text to whoever is watching this sandbox: the person whose
-  code is running, or the server's log if it's the game's sandbox.
+- `(print $text)`: Write some text in the server's log. People's code can't print: it
+  shows things to people with what the rules let it do, like (say $message).
 - `(Person $id)`: The person with some ID, like "guest:alice", or with the text of one,
   like '(Person "guest:alice")'. Each person is one object, so people can be compared and
   used as keys, and $person.id, $person.username and the rest of their profile (see

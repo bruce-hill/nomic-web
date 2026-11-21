@@ -71,7 +71,7 @@ nothing (`Sandbox:atomically`).
 |---|---|---|---|
 | game | `Game.new`, once | `REPLAYED_LIMITS` (instructions and memory, no time limit) | live (G1), or `replaying(entry)` at startup |
 | the game, trying | `Game:trial`, for each try: the game's sandbox as it is partway through the entry that tries, in a transaction that's always rolled back | `LIVE_LIMITS` (adds a 1 second limit) | `SILENT` |
-| player's | `PlayerSandbox.new` (lib/player_sandbox.lua), for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: what it prints, and the requests it sends, which the game handles (G1) before the action returns |
+| player's | `PlayerSandbox.new` (lib/player_sandbox.lua), for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: the requests it sends, which the game handles (G1) before the action returns (it can't print) |
 
 | From | Event | To |
 |---|---|---|
@@ -214,12 +214,12 @@ The code input's history (Ctrl+Up/Down) is separate: `historyPos` is between 0 a
 Announcements are messages from the game (`announce`) or chat (`chat`, with `from`), and
 messages in a row from the same sender, within 5 minutes, with nothing else between them,
 share one header. Code that you ran comes back as `input`, which starts a run, but shows
-nothing. `result` and `error` replies are kept with the run, or shown on their own if
-there isn't one, like a problem with table talk. `done` (or new `input`, or a note about
-the connection) ends it, and only if it has replies does it show a row that's just for
-you, with the code, its replies and, if one is an error, a button that puts the code in
-the editor again. So the row comes after the announcements that the code caused, and code
-that worked without printing anything only shows in what it caused.
+nothing. `error` replies are kept with the run, or shown on their own if there isn't one,
+like a problem with table talk. `done` (or new `input`, or a note about the connection)
+ends it, and only if it had a problem does it show a row that's just for you, with the
+code, its problems and a button that puts the code in the editor again. So the row comes
+after the announcements that the code caused, and code that worked only shows in what it
+caused.
 
 
 Each run of messages from entries in an undone span (see G4), with whatever came between

@@ -6,7 +6,7 @@
 --
 -- The game has a persistent sandbox, which runs everything that happens in the game,
 -- once. Code that a person submits runs in a sandbox of their own, which has none of the
--- game in it: only Nomsu, (print $text), (Person $id), and the actions that
+-- game in it: only Nomsu (but not printing), (Person $id), and the actions that
 -- (when $person says ...) rules define, which send requests. The game handles each
 -- request with (handle $event) when it's sent, and the action returns what that returns
 -- (as plain data), like a score. That is the only way to affect the game, or to learn
@@ -861,10 +861,8 @@ function Game:submit(person, code, reply)
         return self:talk(person, {type=CHAT, args={n=1, said}}, reply)
     end
     reply(code, "input")
-    local buf = Buffer.new()
     local requests = 0
     local ok, err = sandbox:run(code, {
-        print=function(text) buf:write(text) end,
         send=function(request)
             if requests >= MAX_REQUESTS then
                 error("That's too many requests at once (the limit is " .. MAX_REQUESTS .. ").", 0)
@@ -875,8 +873,6 @@ function Game:submit(person, code, reply)
             return self.sandbox:from_plain(result)
         end,
     })
-    local output = buf:flush()
-    if output ~= "" then reply(output, "result") end
     if not ok then
         self.log(person .. "'s code failed: " .. describe(err))
         reply(short(err), "error")

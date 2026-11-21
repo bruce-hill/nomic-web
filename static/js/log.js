@@ -11,15 +11,14 @@ import {widgetElements} from "./widgets.js";
 const log = $("log"), feed = $("feed");
 
 // The log has three kinds of rows: messages from the game and chat from people (addMessage),
-// what code you ran printed and its problems, with the code (startRun, addOutput, finishRun),
+// problems with code you ran, with the code (startRun, addProblem, finishRun),
 // and notes about the connection (addSystem).
 const GROUP_SECONDS = 5 * 60;
 // The last message's sender and time, and its row, which the next message from the same
 // sender joins if it comes soon after and nothing else came between them
 let lastGroup = null;
 // The code you're running, from when the server shows it as "input" until it says it's
-// "done", and what it printed and its problems, as {code, outputs}, where each output is
-// {text, kind}
+// "done", and its problems, as {code, problems}
 let run = null;
 
 // Make a change to the log, keeping it scrolled to the bottom if it was, and its length
@@ -225,20 +224,20 @@ export function forgetMessages() {
 }
 
 // Code that you ran, which the server shows back to you before it runs it. Nothing shows
-// it unless it prints something or has a problem (see finishRun).
+// it unless it has a problem (see finishRun).
 export function startRun(msg) {
   finishRun();
-  run = {code: msg.text, outputs: []};
+  run = {code: msg.text, problems: []};
 }
 
-// The server is done running some code. If it printed something or had a problem, that
-// shows in a row that's just for you, after what the game said while it ran, with the
-// code, and if it had a problem, a button that puts the code in the editor again.
+// The server is done running some code. If it had a problem, that shows in a row that's
+// just for you, after what the game said while it ran, with the code, and a button that
+// puts it in the editor again.
 export function finishRun() {
   if (!run) return;
-  const {code, outputs} = run;
+  const {code, problems} = run;
   run = null;
-  if (!outputs.length) return;
+  if (!problems.length) return;
   changeLog(() => {
     const row = element("div", "row private first run"), gutter = element("div", "gutter");
     const body = element("div", "body"), head = element("div", "head"), text = element("div", "text");
@@ -246,33 +245,29 @@ export function finishRun() {
     gutter.append(avatarNode(myId));
     head.append(element("span", "name", "Your code"), element("span", "tag", "just you"), timeElement(Date.now() / 1000));
     text.append(formatMessage("```nomsu\n" + code + "\n```"));
-    body.append(head, text, ...outputs.map(({text, kind}) => outputElement(text, kind)));
-    if (outputs.some(({kind}) => kind === "error")) {
-      const edit = element("button", "edit-run", "Edit");
-      edit.type = "button";
-      edit.title = "Put this code in the editor";
-      edit.addEventListener("click", () => editAgain(code));
-      body.append(edit);
-    }
+    const edit = element("button", "edit-run", "Edit");
+    edit.type = "button";
+    edit.title = "Put this code in the editor";
+    edit.addEventListener("click", () => editAgain(code));
+    body.append(head, text, ...problems.map(problemElement), edit);
     row.append(gutter, body);
     feed.append(row);
   });
 }
 
-function outputElement(text, kind) {
-  const out = element("div", "out " + kind);
-  out.append(...withReferences(text));
-  return out;
+function problemElement(text) {
+  const problem = element("div", "out error");
+  problem.append(...withReferences(text));
+  return problem;
 }
 
-// A reply to what you sent, like what your code printed ("result") or a problem ("error"),
-// which waits to show with the code you're running (see finishRun), or shows on its own if
-// there isn't any (like a problem with table talk)
-export function addOutput(text, kind) {
-  if (run) return run.outputs.push({text, kind});
+// A problem with what you sent, which waits to show with the code you're running (see
+// finishRun), or shows on its own if there isn't any (like a problem with table talk)
+export function addProblem(text) {
+  if (run) return run.problems.push(text);
   changeLog(() => {
     const row = element("div", "row first"), body = element("div", "body");
-    body.append(outputElement(text, kind));
+    body.append(problemElement(text));
     row.append(element("div", "gutter"), body);
     feed.append(row);
   });

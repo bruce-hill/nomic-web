@@ -11,19 +11,19 @@ panel "How to play" for $viewer:
         |• Start it with someone and a colon, like `@alice: let's make a plot`, to send it just to them, or with a few people, like `@alice, @bob:`, to send it to them.
         |• Some text is recognized as code, and the server runs it.
         |• `Enter` runs, `Shift+Enter` starts a new line, `Tab` completes, and `Ctrl+↑/↓` go through what you've run.
-        |• Only you see the code you run and what it prints. Other players see what it does in the game, like announcements and chat.
+        |• Only you see the code you run, if it has a problem. Other players see what it does in the game, like announcements and chat.
         |
         |*Nomsu*
         |Game code is written in [Nomsu](https://nomsu.bruce-hill.com), which uses a natural language syntax:
         |```nomsu
         |# A comment
         |$$x = 5
-        |print "x is $$x, twice is $$($$x * 2)"
+        |say "x is $$x, twice is $$($$x * 2)"
         |$$names = {"alice", "bob"}
         |$$scores = {.alice = 3, .bob = 7}
         |for $$name in $$names:
         |    if ($$scores.$$name > 5):
-        |        print "$$name is ahead"
+        |        say "$$name is ahead"
         |```
         |
         |*Changing the rules*

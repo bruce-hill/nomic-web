@@ -150,8 +150,8 @@ local function truncated(text)
     return string.sub(text, 1, config.max_output) .. "\n... (truncated)"
 end
 
--- Sends some text to one person: a reply to some code, of some kind ("input", "result"
--- or "error", from the person who ran it), or a message from the game, which is "chat" if
+-- Sends some text to one person: a reply to some code, of some kind ("input" or "error",
+-- from the person who ran it), or a message from the game, which is "chat" if
 -- someone said it (see Game.new's tell). Messages from the game have an id (their number
 -- in the chat), so a client that reconnects can skip the ones it already has, and a seq
 -- (the position in the game's history of the entry that posted them), and older ones can

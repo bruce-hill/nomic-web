@@ -1,3 +1,6 @@
+# What the rules print goes to the server's log
+(print (etc)) means: say (etc)
+
 (everyone) means (EVERYONE)
 (now) means (NOW)
 (system message $text) means {.text = "$text"}

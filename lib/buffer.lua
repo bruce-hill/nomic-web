@@ -1,5 +1,5 @@
 
--- What some code prints, collected to send as one reply (see Game:submit), or to log.
+-- What the game's sandbox prints, collected to log (see Game:handle_entry).
 -- Once it has MAX_OUTPUT bytes, what's printed after that is dropped. The server also
 -- cuts each message it sends to its own max_output (see send in server.lua).
 local MAX_OUTPUT = 64 * 1024

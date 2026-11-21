@@ -22,7 +22,10 @@ function PlayerSandbox.new(game)
         origins={}, game=game, clickables=game.clickables, effects=Sandbox.SILENT, people=game.people,
         enacting=0}, PlayerSandbox)
     self.nomsu = nomsu.Runtime{
-        print=function(text) self.effects.print(text) end,
+        -- Nomsu's own printing and input are undefined below, but if a rule's (say $message)
+        -- went away, Nomsu's (say) would print, so nothing reaches the server's output or input
+        print=function() error("Players' code can't print.", 0) end,
+        input=function() error("Players' code can't read input.", 0) end,
         environment={PERSON=function(id) return self:person(id) end, MESSAGE=references.message,
             TIMESTAMP=references.timestamp, RULE=references.rule},
         modules={kernel=Sandbox.PLAYER_KERNEL},
@@ -31,10 +34,13 @@ function PlayerSandbox.new(game)
     self.limits = Sandbox.LIVE_LIMITS
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
-    -- Players can only use actions, not define them
+    -- Players can only use actions, not define them, and their code shows things to people
+    -- with what the rules let it do, like (say $message), so it can't print or ask
     local rules = self.nomsu.environment.COMPILE_RULES
     rules["1 means"] = nil
     local runtime = self.nomsu.environment.RUNTIME_ENV
+    runtime.say_1_inline = nil
+    runtime.ask = nil
     for stub, fn in pairs(game.player_actions) do
         local n = debug.getinfo(fn, "u").nparams
         local action = function(...)
@@ -70,7 +76,7 @@ end
 
 -- Whether what a player sent is code, rather than table talk. It's code if it has an
 -- indented line (like a block's), starts with "do:", or uses a variable (like $x, but not $5) or any of
--- the game's actions (like (approve) or (print $text)), even if some of it doesn't parse,
+-- the game's actions (like (approve) or (say $message)), even if some of it doesn't parse,
 -- so that mistakes in code are only shown to the player who made them. (Blocks don't make
 -- it code, since smileys like ":P" are blocks, and neither do references, like
 -- "see (Proposal 15)".)
