@@ -109,13 +109,13 @@ export function syncScroll() {
   $("code-hl").scrollLeft = code.scrollLeft;
 }
 
-// Replace the selection with `text` as if it were typed, so that undo works
 // Where the cursor is, where its line starts, and the text of the line before it
 export function lineBeforeCursor() {
   const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
   return {start, lineStart, before: code.value.slice(lineStart, start)};
 }
 
+// Replace the selection with `text` as if it were typed, so that undo works
 export function typeText(text) {
   if (!document.execCommand("insertText", false, text)) {
     code.setRangeText(text, code.selectionStart, code.selectionEnd, "end");
