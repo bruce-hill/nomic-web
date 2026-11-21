@@ -46,7 +46,7 @@ of the player's budget is left can't change what the game does (I1).
 | start | request is plain data | **running** in the game's sandbox, with effects that collect the messages it posts (one message, with its recipients, for each post to many people), collect what's printed (for the server's log), and call `Game:trial` (lib/trial.lua) for tries |
 | running | the rules finish | **handled**: the sandbox may have changed |
 | running | the rules fail (error or limit) | **undone**: the transaction that they ran in is rolled back, so the sandbox is as it was before the request, and so is everything the effects collected, except what was printed and whether a try's code compiled (`effects.failed`). The entry is marked `failed`. Panels aren't worked out again. Goes on from **noted**, with nothing to tell anyone. |
-| handled | `Game:note` | **noted**: in `history` and `joined`, and its messages are in the chat (G4) |
+| handled | `Game:note` | **noted**: in `history`, and its messages are in the chat (G4) |
 | noted | `record` (H1), the last thing in the transaction that the entry is done in (`Game:commit`) | **recorded** |
 | noted | `record` fails | **lost**: the transaction is rolled back, so the game is as it was before the request, and the person is told that it couldn't be saved |
 | recorded | | tell each recipient what was sent to them, log what was printed, send the rules if there are more of them, and say that panels are due (`Game:changed`, I7) |
@@ -96,10 +96,10 @@ messages and prints go nowhere, and trying or enacting anything fails.
 | a player's sandbox | nothing: it has no `try enacting` |
 
 The live and replayed runs see the same results in the same order, as long as the rules
-make the same tries. They do if I1 holds before the entry. The copy sees what the entry
+make the same tries. They do if I1 holds before the entry. A try sees what the entry
 has done so far (like a variable the handler set before it tried), which a replay can't
-reproduce, and doesn't need to, since it uses the recorded results. Nothing the copy does
-reaches the game: it's another process.
+reproduce, and doesn't need to, since it uses the recorded results. Nothing a try does
+reaches the game: its transaction is always rolled back.
 
 ## G4: The chat (`Chat`, lib/chat.lua)
 
@@ -108,8 +108,7 @@ in order (its `id`), with the `seq` of the entry that posted it (its position in
 `game.history`), that entry's `time` (in milliseconds since 1970, see I10), its sender
 (`from`, a player for chat, or nil for a message from the game), whether it's `private`
 (see `(psst $people $message)`), and its text. The `recipients` table says who it was
-posted to, with a row for each of them, so a message to everyone is kept once. A
-recipient of NULL is everyone, which only older games have.
+posted to, with a row for each of them, so a message to everyone is kept once.
 
 Messages are written in `Game:note`, in the transaction that saves their entry, so an
 entry that isn't saved posted nothing. They aren't part of the entries, aren't made again
@@ -120,8 +119,7 @@ them) are on a timeline that was undone, which `Chat:undone` gives as `{after, b
 spans. Their messages are too, until a later revert puts those entries back. Pages are
 sent the spans after the recent messages when they connect, and after each revert. `Game:recent`
 is the last `MAX_RECENT` messages that a person was sent, oldest first, which they're
-sent when they connect. A database from before the chat had these tables gets them from
-what its entries kept as `said`, once, when it's opened.
+sent when they connect.
 
 The `marks` table has what was done to messages after they were posted: reactions that
 were added or undone, and messages that were hidden or shown again, each with the seq of
@@ -165,13 +163,13 @@ but never part of one.
 | From | Event | To |
 |---|---|---|
 | request | not a GET | 405 |
-| request | `/`, or an html, css, or js file in static/ | the page, or that file |
+| request | `/`, or an html, css, js, svg or txt file in static/ (see `access.static_file`) | the page, or that file |
 | request | anything else but `/ws` | 404 |
 | request | `/ws`, but not an upgrade | 400 |
 | request | `/ws` from another site's page (its `Origin` isn't this host) | 403 |
 | request | `/ws` upgrade | **accepted** |
 | accepted | no valid session cookie (or, with `--guests`, an invalid name), or it's a guest's ID that someone online has | sends `rejected`, closes with 1008: **closed** |
-| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the number of the chat's last message as `last_message`), `rules`, `actions` and `panels`, then `users` to everyone, then the last messages that were to them (`Game:recent`) |
+| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the number of the chat's last message as `last_message`), `rules`, `actions` and `panels`, then `users` to everyone, then the last messages that were to them (`Game:recent`), then `undone` |
 | playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player, and `uncompiled` if their code couldn't be compiled. Then queues `done` for them: playing |
 | playing | `{menu, request}` | `Game:open_menu` (protected) for what was clicked, by its reference, and queues `menu` with the same `request` and the sections, or the problem. The game works it out again with the person's panels, and the server queues `menu` again when it changes (`menu_changed`): playing |
 | playing | `{closed_menu}` | `Game:close_menu`, if it's the request that opened the menu that's open; closing the connection closes it too: playing |
@@ -194,16 +192,6 @@ the old WebSocket is still closing.
 | any | more than `max_queued` bytes are queued (`queue_text` empties the queue and sets `conn.behind`) | shuts down the socket, likewise: **done** |
 | waiting | `conn.closed` and nothing is queued | **done** |
 | waiting | `conn.replaced` and nothing is queued | shuts down the socket, which ends S1's read (which only takes the person out of `by_id` and `user_order` if they haven't connected again): **done** |
-
-## C3: Panels in the browser (`showPanels`, static/js/panels.js)
-
-Panels are the Game tab of the sidebar (including How to play, which the starting rules show as a
-panel), beside the Rules tab (actions and rules); which tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
-replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can be closed, which is remembered by its name. Panels,
-menus and the game's messages show their widgets with `widgetElements` (static/js/widgets.js). A button
-with `run` sends its code like the Run button (`run`); one with `fill` puts it in the
-editor. Buttons are disabled while offline. The log shows widgets only for messages
-without a sender. Disabled buttons stay disabled when the others are enabled again.
 
 ## C1: The browser's connection (static/js/main.js)
 
@@ -241,6 +229,16 @@ were open, since a revert can put messages back.
 announcement with an id at or below it is skipped, since it's already in the log. A
 `welcome` whose `last_message` is less than `lastMessage` means the server started a new
 game, so it resets to 0.
+
+## C3: Panels in the browser (`showPanels`, static/js/panels.js)
+
+Panels are the Game tab of the sidebar (including How to play, which the starting rules show as a
+panel), beside the Rules tab (actions and rules); which tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
+replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can be closed, which is remembered by its name. Panels,
+menus and the game's messages show their widgets with `widgetElements` (static/js/widgets.js). A button
+with `run` sends its code like the Run button (`run`); one with `fill` puts it in the
+editor. Buttons are disabled while offline. The log shows widgets only for messages
+without a sender. Disabled buttons stay disabled when the others are enabled again.
 
 ---
 
