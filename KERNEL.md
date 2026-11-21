@@ -94,6 +94,9 @@ in order, which are:
   references, and *bold* and the rest that chat can have), a heading, or some Nomsu code.
 - `(show rule $number)`: A rule, by its number, which the page shows as its code, with a
   button that goes to it on the rules page.
+- `(show changes $code)`: Some code, like a proposal, as what it would change in the
+  rules if it were enacted now: each part of it that replaces a definition in force shows
+  what it replaces, and which rule that's in, and the rest shows as new.
 - `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, of headings or of
   cells (as text). Rows in a row are one table, and a header starts another.
 - `button $label: ...`: A button that runs code as if the person who clicks it typed it,

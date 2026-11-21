@@ -449,6 +449,14 @@ function Sandbox.new(rules, time, event_log)
                 end
                 building[#building + 1] = views.widget(part)
             end,
+            SHOW_CHANGES=function(code)
+                local building = self.building[#self.building]
+                if not building then
+                    error("Widgets, like (show $text), can only be shown in a panel, a menu or a message.", 0)
+                end
+                if type(code) ~= "string" then error("Only code (as text) can be shown as changes.", 0) end
+                for _, part in ipairs(self:changes(code)) do building[#building + 1] = views.widget(part) end
+            end,
             BUTTON_CODE=function(templates, values) return views.button_code(self, templates, values) end,
             -- The Lua code for what a button runs, while it's compiled (see views.button_lua)
             BUTTON_CODE_FOR=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
@@ -835,6 +843,44 @@ function Sandbox:try_enacting(code)
     local problem = self.effects.try(code, self.tries)
     self.tried[self.tries] = problem or false
     return problem
+end
+
+-- What some code, like a proposal, would change in the rules, if it were enacted now, as
+-- the widgets that (show changes $code) shows: one {kind="change", code, old, rule} for
+-- each of its statements (see analysis.statements), where code is the statement, with the
+-- text between it and the one before, old is what it would replace in the rules, if
+-- anything, and rule is the first rule that that's in. Code that can't be parsed is one
+-- change, which replaces nothing.
+function Sandbox:changes(code)
+    local statements = analysis.statements(self, code, #self.rules + 1)
+    if #statements == 0 then return {{kind="change", code=code}} end
+    local rules = {}
+    -- The definitions in force in a rule that define any of some things, as their text
+    local function replaced(number, keys)
+        rules[number] = rules[number] or analysis.statements(self, self.rules[number], number)
+        local wanted, found = {}, {}
+        for _, key in ipairs(keys) do wanted[key] = true end
+        for _, statement in ipairs(rules[number]) do
+            local matches = false
+            for _, key in ipairs(statement.in_force and statement.defines or {}) do
+                matches = matches or wanted[key]
+            end
+            if matches then found[#found + 1] = string.sub(self.rules[number], statement[1] + 1, statement[2]) end
+        end
+        return found
+    end
+    local changes = {}
+    for _, statement in ipairs(statements) do
+        local change = {kind="change", code=statement.sep .. string.sub(code, statement[1] + 1, statement[2])}
+        local old = {}
+        for _, number in ipairs(statement.replaces or {}) do
+            for _, text in ipairs(replaced(number, statement.defines)) do old[#old + 1] = text end
+            change.rule = change.rule or (#old > 0 and number or nil)
+        end
+        if #old > 0 then change.old = table.concat(old, "\n\n") end
+        changes[#changes + 1] = change
+    end
+    return changes
 end
 
 -- Run some code, and return whether it worked, and what it returned (see Sandbox:plain)

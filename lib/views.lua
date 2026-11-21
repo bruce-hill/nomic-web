@@ -21,10 +21,11 @@ end
 
 -- The widgets that views show (see the views in KERNEL.md), by kind, with their fields,
 -- which are text ("text", or "text?" if it can be left out), lists of text ("cells"), yes
--- or no ("yes or no?", which can be left out), or a rule's number ("rule")
+-- or no ("yes or no?", which can be left out), or a rule's number ("rule", or "rule?")
 local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
     header={cells="cells"}, row={cells="cells"}, rule={number="rule"},
+    change={code="text", old="text?", rule="rule?"},
     button={label="text", run="text?", fill="text?", disabled="yes or no?", reason="text?"},
 }
 
@@ -43,15 +44,16 @@ function views.widget(part)
             end
         elseif kind == "yes or no?" and (value == nil or type(value) == "boolean") then
             copy[field] = value or nil
-        elseif kind == "rule" and type(value) == "number" and math.tointeger(value)
-                and value >= 1 then
+        elseif (kind == "rule" or (kind == "rule?" and value ~= nil)) and type(value) == "number"
+                and math.tointeger(value) and value >= 1 then
             copy[field] = math.tointeger(value)
         elseif (kind == "text" and type(value) == "string")
-            or (kind == "text?" and (value == nil or type(value) == "string")) then
+            or (kind == "text?" and (value == nil or type(value) == "string"))
+            or (kind == "rule?" and value == nil) then
             copy[field] = value
         else
             local should = ({cells="a list of text", ["yes or no?"]="yes or no",
-                rule="a rule's number"})[kind] or "text"
+                rule="a rule's number", ["rule?"]="a rule's number"})[kind] or "text"
             error("A widget's " .. field .. " has to be " .. should .. ", not " .. type(value) .. ".", 0)
         end
     end
@@ -66,12 +68,18 @@ function views.widget(part)
 end
 
 -- The text of a message from the game that's a view: what its text and headings say, its
--- code, in a block of code like chat has, and its rules, as references to them
+-- code, in a block of code like chat has (with changes in a row as one, as they'd be), and
+-- its rules, as references to them
 function views.text_of(parts)
     local lines = {}
-    for _, part in ipairs(parts) do
+    for i, part in ipairs(parts) do
         if part.kind == "text" or part.kind == "heading" then lines[#lines + 1] = part.text end
         if part.kind == "code" then lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```" end
+        if part.kind == "change" and (parts[i - 1] or {}).kind == "change" then
+            lines[#lines] = string.sub(lines[#lines], 1, -5) .. part.code .. "\n```"
+        elseif part.kind == "change" then
+            lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```"
+        end
         if part.kind == "rule" then lines[#lines + 1] = references.rule(part.number) end
     end
     return table.concat(lines, "\n")

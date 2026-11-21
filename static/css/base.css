@@ -123,6 +123,19 @@ button:disabled { opacity: .4; cursor: default; }
 :is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: var(--panel); color: var(--text);
                                                                  border: 1px solid var(--border); }
 .menu-section pre.code { background: var(--bg); }
+/* What a proposal would change (see change in js/widgets.js): lines that go, and lines
+   that come, which fill the width of the code */
+pre.code.changes .line.del, pre.code.changes .line.ins { margin: 0 -8px; padding: 0 8px 0 6px; border-left: 2px solid; }
+pre.code.changes .line.del { background: color-mix(in srgb, var(--error) 14%, transparent); border-color: var(--error); }
+pre.code.changes .line.ins { background: color-mix(in srgb, var(--result) 14%, transparent); border-color: var(--result); }
+/* Which lines go and come, for screen readers, which don't see their colors */
+pre.code.changes .line.del::before { content: "" / "Removed: "; }
+pre.code.changes .line.ins::before { content: "" / "Added: "; }
+/* The words of a line that changed */
+pre.code.changes mark { color: inherit; border-radius: 2px; }
+pre.code.changes .line.del mark { background: color-mix(in srgb, var(--error) 40%, transparent); }
+pre.code.changes .line.ins mark { background: color-mix(in srgb, var(--result) 40%, transparent); }
+pre.code.changes .change-note { font: 11px/1.6 var(--sans); color: var(--muted); }
 /* A rule (see ruleView in js/rules.js): where it came from, its code, and a button that goes
    to it */
 .rule-view { display: flex; flex-direction: column; gap: 6px; }

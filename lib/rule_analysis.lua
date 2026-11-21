@@ -167,13 +167,15 @@ local function plain_text(tree)
 end
 
 -- The statements at the top level of some code (rule number `number`), as a list of
--- {start, stop, sep, comment, lasting, defines, in_force}: start and stop are byte offsets
--- (from 0, with stop just past the end), which include the comment just before a statement
--- (unless it's the first statement, which is the rule's title), sep is the text between
--- it and the one before, comment is whether it's only comments, lasting is whether it keeps
--- doing something though it isn't a definition (see LASTING), defines is a list of what
--- it defines (see below), or nil if it isn't a definition, and in_force is whether it's a
--- definition that hasn't been replaced since, by later rules or later in it, or removed.
+-- {start, stop, sep, comment, lasting, defines, in_force, replaces}: start and stop are
+-- byte offsets (from 0, with stop just past the end), which include the comment just
+-- before a statement (unless it's the first statement, which is the rule's title), sep is
+-- the text between it and the one before, comment is whether it's only comments, lasting
+-- is whether it keeps doing something though it isn't a definition (see LASTING), defines
+-- is a list of what it defines (see below), or nil if it isn't a definition, in_force is
+-- whether it's a definition that hasn't been replaced since, by later rules or later in
+-- it, or removed, and replaces is a list of the other rules that define what it defines
+-- now, in order, which it would replace (if it's new, like a proposal's).
 -- A definition is an action's (see DEFINERS), a panel's or what's done after an event,
 -- and it's replaced when everything it defines is. Empty if the code can't be parsed.
 function analysis.statements(sandbox, code, number)
@@ -262,11 +264,17 @@ function analysis.statements(sandbox, code, number)
                 sep=string.sub(code, stop + 1, tree[first].source.start - 1), comment=comment,
                 lasting=type(tree[i]) == "table" and tree[i].type == "Action" and LASTING[tree[i]:get_stub()] == true}
             if #keys > 0 then
-                statement.defines, statement.in_force = {}, false
+                statement.defines, statement.in_force, statement.replaces = {}, false, {}
+                local seen = {}
                 for _, key in ipairs(keys) do
                     statement.defines[#statement.defines + 1] = key[1]
                     if last[key[1]] == i and key[2] == number then statement.in_force = true end
+                    if key[2] and key[2] ~= number and not seen[key[2]] then
+                        seen[key[2]] = true
+                        statement.replaces[#statement.replaces + 1] = key[2]
+                    end
                 end
+                table.sort(statement.replaces)
             end
             statements[#statements + 1] = statement
             first, stop = i + 1, tree[i].source.stop - 1

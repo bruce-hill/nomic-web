@@ -387,6 +387,52 @@ propose:
     expect(inspect(game, "print $game.proposal") == "nil", "there's no current proposal after one is enacted")
 end)
 
+test("proposals show what they'd change", function()
+    local game = game_with({"alice", "bob", "carol"})
+    local code = [[
+# Players get points when their proposals are enacted
+after ($author's proposal $id was enacted) do "reward":
+    give $author 5 points (because "a successful proposal")
+(bonus) means 1]]
+    game:submit("alice", "propose:\n" .. string.gsub(code, "\n", "\n    "):gsub("^", "    "), reply)
+    local changes
+    for _, message in ipairs(game:recent("bob")) do
+        for _, part in ipairs(message.parts or {}) do
+            if part.kind == "change" then changes = changes or {} changes[#changes + 1] = part end
+        end
+    end
+    expect(changes and #changes == 3, "a proposal is announced as its changes (got " .. #(changes or {}) .. ")")
+    if not changes then return end
+    expect(changes[1].old == nil and changes[3].old == nil and changes[3].code == "\n(bonus) means 1",
+        "what a proposal adds replaces nothing")
+    expect(changes[2].rule == 8 and string.find(changes[2].old or "", "give $author 3 points", 1, true)
+            and string.find(changes[2].code, "give $author 5 points", 1, true),
+        "what a proposal redefines shows what it replaces, and its rule (got " .. tostring(changes[2].old) .. ")")
+    local menu = game:menu("bob", "(Proposal 1)")
+    local amend
+    for _, part in ipairs(menu and menu[1].parts or {}) do
+        if part.kind == "button" and part.label == "Amend" then amend = part end
+    end
+    expect(amend and amend.fill == "propose:\n    " .. string.gsub(code, "\n", "\n    "),
+        "a proposal's menu can put it in the editor, to propose again (got " .. tostring(amend and amend.fill) .. ")")
+    game:submit("bob", "reject", reply)
+    game:submit("carol", "reject", reply)
+    menu = game:menu("bob", "(Proposal 1)")
+    expect(menu and menu[1].parts[2].kind == "code", "a proposal that isn't pending shows its code")
+    -- What a proposal replaces in a big rule is found within the game's limits
+    enact(game, "bob", '    (filler) means "' .. string.rep("words ", 8000) .. '"\n    (target) means 1')
+    expect(inspect(game, "print (target)") == "1", "a big rule can be enacted")
+    game:submit("carol", "propose:\n    (target) means 2", reply)
+    local last
+    for _, message in ipairs(game:recent("bob")) do
+        for _, part in ipairs(message.parts or {}) do
+            if part.kind == "change" then last = part end
+        end
+    end
+    expect(last and last.code == "(target) means 2" and last.old == "(target) means 1",
+        "what a proposal replaces in a big rule is shown (got " .. tostring(last and last.old) .. ")")
+end)
+
 test("rejecting proposals", function()
     -- A proposal is rejected once it can't get most of the votes
     local game = game_with({"alice", "bob", "carol", "dave"})
@@ -967,20 +1013,22 @@ test("panels", function()
     expect(#changes == 0, "players are only told what they see when it changes")
 
     shown:submit("alice", "propose:\n    give (Person \"bob\") 5 points", reply)
-    expect(part("bob", "Current proposal", "code").code == 'give (Person "bob") 5 points',
+    expect(part("bob", "Current proposal", "change").code == 'give (Person "bob") 5 points',
         "everyone sees the current proposal")
     local said = part("bob", "Current proposal", "text").text
     expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
         "the current proposal says who proposed it, and when")
     local buttons = widgets("bob", "Current proposal", "button")
-    expect(#buttons == 2 and buttons[1].label == "Approve" and buttons[1].run == 'vote "approve" on (Proposal 1)'
+    expect(#buttons == 3 and buttons[1].label == "Approve" and buttons[1].run == 'vote "approve" on (Proposal 1)'
         and buttons[2].run == 'vote "reject" on (Proposal 1)', "players who haven't voted can vote with buttons")
+    expect(buttons[3].label == "Amend" and buttons[3].fill == 'propose:\n    give (Person "bob") 5 points',
+        "players can amend the current proposal")
     local texts, voted = widgets("alice", "Current proposal", "text"), widgets("alice", "Current proposal", "button")
-    expect(#voted == 2 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted to approve."
+    expect(#voted == 3 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted to approve."
         and texts[#texts].text == "You voted to *approve*.",
         "players who have voted can't click the buttons, which say why, and see how they voted")
     shown:submit("bob", buttons[1].run, reply)
-    expect(part("bob", "Current proposal", "code") == nil, "the proposal isn't shown once it's decided")
+    expect(part("bob", "Current proposal", "change") == nil, "the proposal isn't shown once it's decided")
     expect(part("carol", "Scoreboard", "row").cells[1] == '(Person "bob")', "the scoreboard changes with the game")
 
     -- Rules can replace, add and remove panels, and a panel that fails shows its problem
@@ -1710,7 +1758,7 @@ test("views in messages, and buttons", function()
     game:submit("alice", "propose:\n    (greeting) means \"hi\"", reply)
     local announcement = last_message("bob")
     local buttons = of_kind(announcement.parts, "button")
-    expect(announcement.from == nil and of_kind(announcement.parts, "code")[1].code == '(greeting) means "hi"'
+    expect(announcement.from == nil and of_kind(announcement.parts, "change")[1].code == '(greeting) means "hi"'
         and #buttons == 2 and buttons[1].run == 'vote "approve" on (Proposal 1)',
         "a proposal is announced with its code, and buttons to vote on it")
     expect(string.find(announcement.text, '```nomsu\n(greeting) means "hi"\n```', 1, true),
@@ -1833,12 +1881,12 @@ test("open menus change with the game", function()
         return table.concat(labels, ", ")
     end
     local menu = g:open_menu("bob", "(Proposal 1)", 7)
-    expect(buttons(menu) == "Approve, Reject", "an open menu shows what it shows now")
+    expect(buttons(menu) == "Approve, Reject, Amend", "an open menu shows what it shows now")
     g:show_panels()
     expect(#changes == 0, "a menu that hasn't changed isn't sent again")
     g:submit("carol", "approve", reply)
     expect(#changes == 1 and changes[1].person == "bob" and changes[1].request == 7
-        and buttons(changes[1].sections) == "", "an open menu is sent again when it changes")
+        and buttons(changes[1].sections) == "Amend", "an open menu is sent again when it changes")
     g:close_menu("bob", 6)
     g:submit("alice", "propose:\n    (greeting) means \"bye\"", reply)
     expect(#changes == 1, "closing another menu leaves it open, and it only changes when what it shows does")

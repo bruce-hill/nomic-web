@@ -25,13 +25,22 @@ when $person says (propose: $code):
 after ($author submitted proposal $proposal with ID $id) do "commentary":
     post to (everyone):
         show "📢 $author proposed (Proposal $id):"
-        show code $proposal.code
+        show changes $proposal.code
 
-# What a proposal is, which panels and menus show
+# What a proposal is, which panels and menus show. While it's pending, it shows what it
+# would change in the rules, and after that, the code it was.
 (show proposal $id) means:
     $when = (the last time ((?) submitted proposal ?$proposal with ID $id))
     show "$proposal.author proposed (Proposal $id) $(Timestamp $when):"
-    show code $proposal.code
+    if (proposal $id is pending):
+        show changes $proposal.code
+    ..else:
+        show code $proposal.code
+
+# A button that puts a proposal in the editor as a new one, to change and propose again
+(show amend button for proposal $id) means:
+    $code = (with (proposal $id).code: indented)
+    button "Amend" fills "propose:$(newline)$code"
 
 # Players can propose one thing at a time, until the game is over, and have to wait a while
 # after proposing before they propose again
@@ -66,7 +75,9 @@ after ($author's proposal $id was enacted) do "commentary":
     announce "🎉 Congratulations $author! Your proposal has been accepted!"
 
 after ($author's proposal $id was rejected) do "commentary":
-    announce "🪊 Sorry $author, your proposal was rejected."
+    post to (everyone):
+        show "🪊 Sorry $author, your proposal was rejected."
+        show amend button for proposal $id
 
 after ($author's proposal $id was rejected) do "remove proposal":
     $game.proposal = (nil)

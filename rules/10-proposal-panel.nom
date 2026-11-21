@@ -10,9 +10,11 @@ panel "Current proposal" for $viewer:
     $counts = (vote counts)
     show "Votes: $counts.approve for, $counts.reject against, $counts.undecided undecided"
     show the vote on proposal $id for $viewer
+    show amend button for proposal $id
 
 # Clicking a proposal shows what it was, and lets players vote on it while it's pending
 menu "Proposal" on (Proposal $id) for $viewer:
     unless (proposal $id): return
     show proposal $id
     show the vote on proposal $id for $viewer
+    show amend button for proposal $id
