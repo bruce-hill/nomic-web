@@ -3,30 +3,36 @@ $game.points = {}
 ($someone's points) means ($game.points.$someone or (starting points))
 (starting points) means 10
 
-# Rules can say what to do after someone's points change:
-($player's points went from $old to $new) is an event
+# Rules can say what to do after someone's points change, and why they changed (or nil):
+($player's points went from $old to $new for $reason) is an event
 
-# Give points
-(give $player $n {points, point}) means:
-    set $player's points to (($player's points) + $n)
+# Give points, for a reason like "a successful proposal"
+(give $player $n {points, point} for $reason) means:
+    set $player's points to (($player's points) + $n) for $reason
 
-# Set points exactly
-(set $player's points to $n) means:
+(give $player $n {points, point}) means: give $player $n points for (nil)
+
+# Set points exactly, for a reason
+(set $player's points to $n for $reason) means:
     $old = ($player's points)
     $game.points.$player = $n
-    $player's points went from $old to ($player's points)
+    $player's points went from $old to ($player's points) for $reason
 
-after ($player's points went from $old to $new) do "commentary":
+(set $player's points to $n) means: set $player's points to $n for (nil)
+
+# How a reason reads after a change in points, like " for a successful proposal"
+(points reason $reason) means:
+    if ($reason == (nil)): return ""
+    return " for $reason"
+
+after ($player's points went from $old to $new for $reason) do "commentary":
     $delta = ($new - $old)
+    $score = "new score: $(quantity $new "point")"
     if ($delta > 0):
-        announce (
-            |🧮 $player gained +$(quantity $delta "point") and now has $(quantity $new "point")
-        )
+        announce "🧮 $player gained +$(quantity $delta "point")$(points reason $reason), $score"
 
     if ($delta < 0):
-        announce (
-            |🧮 $player lost $(quantity -$delta "point") and now has $(quantity $new "point")
-        )
+        announce "🧮 $player lost $(quantity -$delta "point")$(points reason $reason), $score"
 
 # Clicking someone shows their points
 menu "Points" on (Person $player) for $viewer:
