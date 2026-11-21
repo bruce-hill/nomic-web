@@ -854,7 +854,6 @@ function Sandbox.new(rules, time, event_log)
             WAS_SENT=function(person, message)
                 local row = message_row(message, "Only a message can be sent to someone")
                 local id = people.ids[person]
-                if row.to == nil then return id ~= nil end
                 for _, recipient in ipairs(row.to) do
                     if recipient == id then return true end
                 end

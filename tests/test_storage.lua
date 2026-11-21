@@ -21,11 +21,6 @@ local function saved_events(storage)
     return list
 end
 
--- The number that some SQL counts
-local function first_row_count(db, sql)
-    for count in db:urows(sql) do return count end -- luacheck: ignore 512
-end
-
 local dir = os.tmpname()
 os.remove(dir)
 local path = dir .. ".db"
@@ -227,52 +222,6 @@ do
         "reverts that were undone don't undo anything (got " .. spans_text(history:undone()) .. ")")
     history:close()
     db:close()
-end
-
--- A database from before the chat was kept in its own tables gets it from what its
--- entries said, in all the ways that older games said it
-clean()
-do
-    local sqlite3 = require("lsqlite3")
-    local store = require("store")
-    local db = sqlite3.open(path)
-    db:exec("CREATE TABLE journal (seq INTEGER PRIMARY KEY, time INTEGER NOT NULL, entry TEXT NOT NULL)")
-    local old = {
-        {person="alice", request={type="join the game", args={}}, recorded={}, said={alice="hello\nthere"}, time=1},
-        {person="bob", request={type="join the game", args={}}, recorded={}, said="for everyone", time=2},
-        {person="bob", request={type="say", args={n=1, "hi"}}, recorded={}, time=3,
-            said={alice={{text="hi", from="bob"}}, bob={{text="hi", from="bob"}}}},
-        {person="bob", request={type="psst", args={n=2}}, recorded={}, time=4,
-            said={alice={{text="psst", from="bob", private="alice"}}}},
-        {person="alice", revert_to=2, time=5, said={alice={{text="put back"}}, bob={{text="put back"}}}},
-    }
-    local insert = db:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
-    for seq, entry in ipairs(old) do
-        insert:bind_values(seq, entry.time, store.serialize(entry))
-        insert:step()
-        insert:reset()
-    end
-    insert:finalize()
-    db:close()
-    storage = Storage.open(path)
-    local function shown(person)
-        local list = {}
-        for _, m in ipairs(storage.chat:recent(person, 100)) do
-            list[#list + 1] = m.seq .. ":" .. (m.from or "") .. (m.private and "(private)" or "") .. ":" .. m.text
-        end
-        return table.concat(list, " | ")
-    end
-    expect(shown("alice") == "1::hello\nthere | 2::for everyone | 3:bob:hi | 4:bob(private):psst | 5::put back",
-        "an older game's messages are moved to the chat (alice was shown " .. shown("alice") .. ")")
-    expect(shown("bob") == "2::for everyone | 3:bob:hi | 5::put back",
-        "each person has their own (bob was shown " .. shown("bob") .. ")")
-    local moved = first_row_count(storage.db, "SELECT COUNT(*) FROM messages")
-    expect(moved == 5, "a message to many people is moved once (got " .. moved .. ")")
-    expect(spans_text(storage.chat:undone()) == "2-5", "an older game's reverts are moved too")
-    storage:close()
-    storage = Storage.open(path)
-    expect(first_row_count(storage.db, "SELECT COUNT(*) FROM messages") == 5, "it's only moved once")
-    storage:close()
 end
 
 clean()

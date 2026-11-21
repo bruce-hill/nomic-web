@@ -190,8 +190,7 @@ end
 
 -- What people are shown of some messages, by their numbers, as a list of {id, text, parts,
 -- to, reactions, hidden} (see with_marks), where `to` is who it was posted to, as a list of
--- IDs, or nil if it was to everyone. `spans` is from Chat:undone, which this reads if it's
--- nil.
+-- IDs. `spans` is from Chat:undone, which this reads if it's nil.
 function Game:marks(ids, spans)
     local list, marks = {}, self.chat:marks_of(ids, spans)
     for _, id in ipairs(ids) do

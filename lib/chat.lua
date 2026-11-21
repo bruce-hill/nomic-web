@@ -6,8 +6,7 @@
 --             NULL for a message from the game), whether it's private (see
 --             (psst $people $message)), its text, and its widgets, as JSON, if it's
 --             from the game and is a view (see POST_VIEW in sandbox.lua), or NULL
---   recipients: who each message was posted to, one row for each of them. A person of
---               NULL is everyone (which only older games have: see chat.from_said).
+--   recipients: who each message was posted to, one row for each of them.
 --   reverts: each time the game was put back as it was (see Game:revert), with the seq
 --            of the entry that did it, and the seq of the entry it went back to
 --   marks: what was done to messages after they were posted, in order: a reaction that
@@ -70,15 +69,6 @@ local function check(db, code, what, allowed)
     if code ~= sqlite3.OK and code ~= allowed then error(what .. " failed: " .. db:errmsg(), 0) end
 end
 
--- Whether a database has a chat yet
-function chat.exists(db)
-    local sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'messages'"
-    for _ in db:urows(sql) do -- luacheck: ignore 512
-        return true
-    end
-    return false
-end
-
 -- The chat in a SQLite database (an lsqlite3 connection), which is made there if it isn't
 function chat.open(db)
     check(db, db:exec(SCHEMA), "Setting up the chat")
@@ -96,7 +86,7 @@ function chat.open(db)
     self.select_message = self:prepare("SELECT id, seq, time, sender, private, text, parts FROM messages WHERE id = ?")
     self.select_recipients = self:prepare("SELECT person FROM recipients WHERE message = ? ORDER BY rowid")
     self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text, parts FROM messages WHERE id IN "
-        .. "(SELECT message FROM recipients WHERE person = ?1 OR person IS NULL ORDER BY message DESC LIMIT ?2) "
+        .. "(SELECT message FROM recipients WHERE person = ?1 ORDER BY message DESC LIMIT ?2) "
         .. "ORDER BY id")
     return self
 end
@@ -127,18 +117,14 @@ function Chat:rows(statement, ...)
 end
 
 -- Keep the messages that entry number `seq` posted, at `time`, as a list of {text, from,
--- private, parts, to}, where `to` is a list of the IDs of the people it was posted to, or nil
--- if it was to everyone. Each message is given its number, as its id.
+-- private, parts, to}, where `to` is a list of the IDs of the people it was posted to.
+-- Each message is given its number, as its id.
 function Chat:post(seq, time, messages)
     for _, message in ipairs(messages) do
         self:rows(self.insert, seq, time, message.from, message.private and 1 or 0, message.text,
             message.parts and json.encode(message.parts))
         message.id = self.db:last_insert_rowid()
-        if message.to == nil then
-            self:rows(self.insert_recipient, message.id, nil)
-        else
-            for _, person in ipairs(message.to) do self:rows(self.insert_recipient, message.id, person) end
-        end
+        for _, person in ipairs(message.to) do self:rows(self.insert_recipient, message.id, person) end
     end
 end
 
@@ -182,26 +168,19 @@ function Chat:recent(person, limit)
 end
 
 -- A message, by its number, as {id, seq, time, text, from, private, parts, to} (like
--- Chat:recent, with the IDs of the people it was posted to as `to`, which is nil if it
--- was to everyone), or nil if there's no message with that number
+-- Chat:recent, with the IDs of the people it was posted to as `to`), or nil if there's
+-- no message with that number
 function Chat:message(id)
     local row = self:rows(self.select_message, id)[1]
     if not row then return nil end
     local to = {}
-    for i, recipient in ipairs(self:rows(self.select_recipients, id)) do
-        if recipient[1] == nil then
-            to = nil
-            break
-        end
-        to[i] = recipient[1]
-    end
+    for i, recipient in ipairs(self:rows(self.select_recipients, id)) do to[i] = recipient[1] end
     return {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6],
         parts=row[7] and json.decode(row[7]), to=to}
 end
 
 -- Whether a message (as Chat:message gives it) was posted to a person
 function chat.was_sent(message, person)
-    if message.to == nil then return true end
     for _, id in ipairs(message.to) do
         if id == person then return true end
     end
@@ -298,34 +277,6 @@ end
 function Chat:close()
     for _, statement in ipairs(self.statements) do statement:finalize() end
     self.statements = {}
-end
-
--- The messages that an entry of an older game posted, from what it kept as entry.said, as
--- a list for Chat:post. entry.said mapped each recipient to a list of {text, from,
--- private} that was sent to them. (Some older games have private as who it was to, or
--- only text from the game: to each recipient as text, or to everyone, with entry.said as
--- text.) The same message to many people is one message, posted to all of them.
-function chat.from_said(said)
-    if said == nil then return {} end
-    if type(said) == "string" then return {{text=said}} end
-    local people, list, found = {}, {}, {}
-    for person in pairs(said) do people[#people + 1] = person end
-    table.sort(people)
-    for _, person in ipairs(people) do
-        local sent = said[person]
-        if type(sent) == "string" then sent = {{text=sent}} end
-        for _, message in ipairs(sent) do
-            local private = message.private ~= nil and message.private ~= false or nil
-            local key = (message.from or "") .. "\0" .. tostring(private) .. "\0" .. message.text
-            if not found[key] then
-                found[key] = {text=message.text, from=message.from, private=private, to={}}
-                list[#list + 1] = found[key]
-            end
-            local to = found[key].to
-            if to[#to] ~= person then to[#to + 1] = person end
-        end
-    end
-    return list
 end
 
 return chat
