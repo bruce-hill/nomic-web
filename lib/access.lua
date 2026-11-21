@@ -39,15 +39,7 @@ function access.identify(cookie_header, query, session_key, guests)
     if session_key then
         local value = session.cookie(cookie_header, "session")
         local id, profile = session.verify(session_key, value or "")
-        if id then
-            id = rc_profile.fixed_id(id)
-            -- The username is made from their full name again, so that it's made the way it
-            -- is now even if they logged in before that changed
-            if type(profile.name) == "string" then
-                profile.username = rc_profile.username({id=string.match(id, "^rc:(.*)$"), name=profile.name})
-            end
-            return id, profile
-        end
+        if id then return rc_profile.fixed_id(id), profile end
     end
     local name
     for k, v in http_util.query_args(query or "") do

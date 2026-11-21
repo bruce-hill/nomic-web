@@ -71,25 +71,9 @@ local function check(db, code, what, allowed)
     if code ~= sqlite3.OK and code ~= allowed then error(what .. " failed: " .. db:errmsg(), 0) end
 end
 
--- Whether a database has a table of events from before they were kept one argument to a
--- column
-local function is_old(db)
-    local old = false
-    local statement = db:prepare("SELECT name FROM pragma_table_info('events')")
-    while statement:step() == sqlite3.ROW do
-        if statement:get_value(0) == "arguments" then old = true end
-    end
-    statement:finalize()
-    return old
-end
-
 -- The record of events in a SQLite database (an lsqlite3 connection), which is made there
 -- if it isn't
 function events.open(db)
-    if is_old(db) then
-        error("The database is from an older version of the game, which kept events another way. "
-            .. "Start a new game with: make clean", 0)
-    end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
     local self = setmetatable({db=db, statements={}}, EventLog)
     self.insert = self:prepare("INSERT INTO events (sequence, time, stub, " .. ARGUMENTS

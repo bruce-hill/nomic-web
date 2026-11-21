@@ -39,10 +39,6 @@ local key, now = "test key", os.time()
 local cookie = "session=" .. session.sign(key, "rc:1", {username="Alice"}, now + 60)
 local id, profile = access.identify("theme=dark; " .. cookie, "", key, false)
 expect(id == "rc:1" and profile.username == "Alice", "a session cookie says who someone is")
-id, profile = access.identify("session=" .. session.sign(key, "rc:1", {username="AliceA", name="Alice  A"}, now + 60),
-    "", key, false)
-expect(id == "rc:1" and profile.username == "Alice A",
-    "a username is made from the full name in an older cookie the way it is now")
 expect(access.identify(cookie, "name=mallory", key, true) == "rc:1", "a session cookie comes before a guest's name")
 local _, problem = access.identify("session=" .. session.sign("other key", "rc:1", {}, now + 60), "", key, false)
 expect(problem == "", "a forged cookie isn't anyone")

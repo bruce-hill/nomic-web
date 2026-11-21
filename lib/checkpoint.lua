@@ -97,16 +97,7 @@ function checkpoint.restore(rules_text, state_text, event_log)
     -- (the rules run first, at the checkpoint's time, and the state is read after, with
     -- the sandbox's people)
     local sandbox = Sandbox.new(rules.code, rules.time, event_log)
-    sandbox.rules, sandbox.authors = rules.shown, rules.authors or {}
-    -- (a checkpoint from before the number of starting rules was kept has its enacted rules
-    -- start with what Sandbox:enact puts at the top of them)
-    sandbox.starting = rules.starting or 0
-    if not rules.starting then
-        while sandbox.rules[sandbox.starting + 1]
-            and not sandbox.rules[sandbox.starting + 1]:match("^# Rule %d+: enacted during the game\n") do
-            sandbox.starting = sandbox.starting + 1
-        end
-    end
+    sandbox.rules, sandbox.authors, sandbox.starting = rules.shown, rules.authors, rules.starting
     local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
     local runtime = sandbox.nomsu.environment.RUNTIME_ENV
     for name in next, data_of(sandbox) do

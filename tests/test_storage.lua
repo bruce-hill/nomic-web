@@ -44,15 +44,6 @@ expect(#entries == 2 and entries[1].profile.username == "alice" and entries[2].r
     and entries[2].failed == true and entries[2].time == 1001, "entries come back in order, exactly")
 storage:close()
 
--- A database from before events were kept one argument to a column isn't used
-clean()
-do
-    local old = require("lsqlite3").open(path)
-    old:exec("CREATE TABLE events (entry INTEGER, n INTEGER, arguments TEXT)")
-    old:close()
-end
-ok, err = pcall(Storage.open, path)
-expect(not ok and string.find(err, "make clean", 1, true), "a database that keeps events the old way isn't used")
 clean()
 
 -- Checkpoints: the newest of a version is found, and those that aren't kept are thinned
