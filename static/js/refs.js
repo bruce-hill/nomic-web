@@ -77,8 +77,8 @@ export function quoted(msg) {
 export const quoteWho = (msg) => !msg ? "A message" : msg.from ? fullNameOf(msg.from) : "Game";
 
 // How a reference is written as plain text, as it's shown: a person as "@" and their name,
-// a message as a quote of it, a time as the date and time, a rule as "Rule" and its
-// number, and anything else as itself
+// a message as a quote of it, a time as the date and time, and anything else as itself,
+// without its parentheses, like "Proposal 15"
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
   if (ref.kind === "Message") {
@@ -89,8 +89,7 @@ export function displayText(ref) {
     const date = new Date(ref.args[0] * 1000);
     if (!Number.isNaN(date.getTime())) return date.toLocaleString();
   }
-  if (ref.kind === "Rule" && Number.isInteger(ref.args[0])) return `Rule ${ref.args[0]}`;
-  return ref.text;
+  return ref.text.slice(1, -1);
 }
 
 // Some text with each reference written as it's shown (see displayText)

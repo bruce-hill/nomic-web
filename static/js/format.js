@@ -2,7 +2,7 @@ import {element} from "./dom.js";
 import {personNode, hueOf} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
-import {referenceAt, referencesIn, quoted, quoteWho} from "./refs.js";
+import {referenceAt, referencesIn, quoted, quoteWho, displayText} from "./refs.js";
 import {openMenu} from "./menus.js";
 import {showRule} from "./rules.js";
 
@@ -46,8 +46,9 @@ function referenceNode(ref) {
   else if (ref.kind === "Timestamp" && typeof arg === "number") node = relativeTime(arg, ref.text);
   else if (ref.kind === "Rule" && Number.isInteger(arg)) node = ruleNode(arg, ref.text);
   else {
-    node = element("button", "ref-pill", ref.text);
+    node = element("button", "ref-pill");
     node.type = "button";
+    node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
     node.setAttribute("aria-haspopup", "dialog");
     node.addEventListener("click", () => openMenu(ref.text, node));
   }
@@ -103,9 +104,9 @@ function relativeTime(seconds, raw) {
 // A rule, by its number, which goes to it on the rules page when it's clicked. `raw` is
 // its reference.
 function ruleNode(number, raw) {
-  const node = element("button", "rule-link");
+  const node = element("button", "ref-pill");
   node.type = "button";
-  node.append(element("span", "rule-name", `Rule ${number}`), rawText(raw));
+  node.append(element("span", "ref-name", `Rule ${number}`), rawText(raw));
   node.title = "Go to this rule";
   node.addEventListener("click", () => showRule(number));
   return node;
