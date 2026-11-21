@@ -197,9 +197,10 @@ the old WebSocket is still closing.
 
 | From | Event | To |
 |---|---|---|
+| (start) | the page loads | **connecting**, with the session cookie, behind the login dialog |
 | logged out | submit the login form | **connecting**: drops any older socket's `onclose` handler and closes it |
-| connecting | `welcome` | **online**: saves the name, hides the login, enables Run |
-| connecting | `rejected` | shows why; the server closes the socket |
+| connecting | `welcome` | **online**: saves the name, hides the login, enables Send |
+| connecting | `rejected` | shows why, and the Recurse Center's login link or a guest's name, whichever the server allows; the server closes the socket |
 | connecting | closed | **logged out**: "Couldn't connect" unless a rejection is showing |
 | online | every 25 seconds | sends `{ping=true}`, so that the server knows it's still there (S1) |
 | online | `replaced` (they connected somewhere else) | online, until it's closed |
@@ -226,18 +227,22 @@ When new spans come, the blocks are unfolded and folded again, keeping open the 
 were open, since a revert can put messages back.
 
 `lastMessage` is the id of the last announcement shown (its number in the chat, G4). An
-announcement with an id at or below it is skipped, since it's already in the log. A
-`welcome` whose `last_message` is less than `lastMessage` means the server started a new
-game, so it resets to 0.
+announcement with an id at or below it is already in the log, so it only updates what it
+shows there, like its reactions (as `marked` does). A `welcome` whose `last_message` is
+less than `lastMessage` means the server started a new game, so it resets to 0, and the
+log forgets the old game's messages (`forgetMessages`), whose rows stay, but can't be
+clicked.
 
 ## C3: Panels in the browser (`showPanels`, static/js/panels.js)
 
-Panels are the Game tab of the sidebar (including How to play, which the starting rules show as a
-panel), beside the Rules tab (actions and rules); which tab shows is remembered, and a link to a rule switches to Rules. Each `panels` message
-replaces all the panels. Hidden panels (no parts) aren't shown. Each panel can be closed, which is remembered by its name. Panels,
-menus and the game's messages show their widgets with `widgetElements` (static/js/widgets.js). A button
-with `run` sends its code like the Run button (`run`); one with `fill` puts it in the
-editor. Buttons are disabled while offline. The log shows widgets only for messages
+Panels are in the sidebar beside the log (including How to play, which the starting rules
+show as a panel). The header switches between the chat (the log and the sidebar) and the
+Rules page (actions and rules), which is remembered, and a link to a rule shows the Rules
+page. On a narrow screen the sidebar covers the log, and the header has a Game button for
+it. Each `panels` message replaces all the panels. Hidden panels (no parts) aren't shown.
+Each panel can be closed, which is remembered by its name. Panels, menus and the game's
+messages show their widgets with `widgetElements` (static/js/widgets.js). A button with
+`run` sends its code like the Send button; one with `fill` puts it in the editor. Buttons are disabled while offline. The log shows widgets only for messages
 without a sender. Disabled buttons stay disabled when the others are enabled again.
 
 ---
