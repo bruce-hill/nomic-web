@@ -1,7 +1,7 @@
 import {$, element} from "./dom.js";
 import {everyone, nameOf, fullNameOf} from "./people.js";
 import {NOMSU_WORD, NOMSU_NUM} from "./nomsu.js";
-import {code, typeText, deleteText, addRanges, personRange, refRanges} from "./editor.js";
+import {code, typeText, deleteText, addRanges, personRange, refRanges, lineBeforeCursor} from "./editor.js";
 import {actions, useActionsHere, patternElement} from "./actions.js";
 import {emojiBeforeCursor} from "./emoji.js";
 
@@ -12,8 +12,7 @@ import {emojiBeforeCursor} from "./emoji.js";
 const TYPED_WORD = /[^\s"`|(){}[\];:,$.#]+/y, TYPED_TEXT = /"[^"\n]*"|`[^`\n]*`/y;
 const TYPED_NAME = /@[A-Za-z0-9_-]*/y;
 function actionBeforeCursor() {
-  const start = code.selectionStart;
-  const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
+  const line = lineBeforeCursor().before;
   const stack = [], match = (re, i) => { re.lastIndex = i; const m = re.exec(line); return m ? m[0].length : 0; };
   let tokens = [], i = 0, n, partial = false;
   while (i < line.length) {
@@ -165,8 +164,7 @@ function mentionBeforeCursor() {
   const start = code.selectionStart;
   if (start !== code.selectionEnd || !actionBeforeCursor()) return null;
   if (refRanges.some((r) => r.start < start && r.end >= start)) return null;
-  const line = code.value.slice(code.value.lastIndexOf("\n", start - 1) + 1, start);
-  const m = line.match(/(?:^|[\s(){}[\];:,])@([A-Za-z0-9_-]*)$/);
+  const m = lineBeforeCursor().before.match(/(?:^|[\s(){}[\];:,])@([A-Za-z0-9_-]*)$/);
   if (!m) return null;
   const squashed = (name) => name.replace(/ /g, "").toLowerCase(), typed = squashed(m[1]);
   const fits = everyone().filter((id) => squashed(nameOf(id)).startsWith(typed)

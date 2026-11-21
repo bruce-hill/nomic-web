@@ -1,7 +1,7 @@
 import {$, element} from "./dom.js";
 import {send} from "./connection.js";
 import {code, typeText, deleteText, renderCode, fitCode, syncScroll, refRanges, forEditor, addRanges,
-  setEditorText, editorText} from "./editor.js";
+  setEditorText, editorText, lineBeforeCursor} from "./editor.js";
 import {complete, completeMention, updateHint, isCycling, endCycle} from "./completion.js";
 import {replaceEmoji} from "./emoji.js";
 import {quoteNode} from "./format.js";
@@ -211,7 +211,7 @@ export function initInput() {
     }
     if (!text.includes("\n")) return;
     e.preventDefault();
-    const lineStart = code.value.lastIndexOf("\n", code.selectionStart - 1) + 1;
+    const {lineStart} = lineBeforeCursor();
     const base = code.value.slice(lineStart).match(/^ */)[0];
     const lines = text.split("\n");
     const indentOf = (line) => line.match(/^ */)[0].length;
@@ -257,10 +257,10 @@ export function initInput() {
       // sends it. Shift+Enter always starts a new line, and so does Enter in a ``` block of
       // table talk that hasn't been closed yet. On a touchscreen, Enter is always a new line.
       e.preventDefault();
-      const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
+      const {start, lineStart, before} = lineBeforeCursor();
       let lineEnd = code.value.indexOf("\n", start);
       if (lineEnd < 0) lineEnd = code.value.length;
-      const before = code.value.slice(lineStart, start), line = code.value.slice(lineStart, lineEnd);
+      const line = code.value.slice(lineStart, lineEnd);
       const indent = line.match(/^ */)[0], opens = opensBlock(before) || leavesOpen(before);
       const inFence = code.value.slice(0, start).split("\n").filter((l) => /^\s*```/.test(l)).length % 2 === 1;
       if (e.shiftKey || touch || opens || inFence || (indent && line.trim())) {
@@ -272,8 +272,7 @@ export function initInput() {
         submit();
       }
     } else if (e.key === "." && !mod && !e.shiftKey && !e.altKey && !e.isComposing) {
-      const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
-      const before = code.value.slice(lineStart, start);
+      const {start, lineStart, before} = lineBeforeCursor();
       if (start === code.selectionEnd && /^ {4,}\.$/.test(before)) {
         // A line starting with ".." (like "..else:") goes back to the indentation of the line it continues
         e.preventDefault();
@@ -282,8 +281,7 @@ export function initInput() {
       }
     } else if (e.key === "Backspace" && !mod && !e.altKey && code.selectionStart === code.selectionEnd) {
       // With only indentation before the cursor, delete back to the previous level of indentation
-      const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
-      const before = code.value.slice(lineStart, start);
+      const {start, before} = lineBeforeCursor();
       if (/^ +$/.test(before)) {
         e.preventDefault();
         deleteText(start - (before.length % 4 || 4), start);
