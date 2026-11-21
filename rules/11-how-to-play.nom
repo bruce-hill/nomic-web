@@ -2,11 +2,11 @@
 panel "How to play" for $viewer:
     $wait = (how long (time between proposals) is)
     $guide = (
-        |Nomic is a game where any of the rules can be changed.
-        |You can see the rules on the Rules page.
+        |Nomic is a game where /any/ of the rules can be changed.
+        .. You can see the rules on the Rules page.
         |
         |Plain text is sent as chat messages (use `@alice: hi` for a DM).
-        |Code written in [Nomsu](https://nomsu.bruce-hill.com) is run on the server.
+        .. Code written in [Nomsu](https://nomsu.bruce-hill.com) is run on the server.
         |
         |To change the rules, use Nomsu code to make a proposal:
         |```nomsu
@@ -15,7 +15,8 @@ panel "How to play" for $viewer:
         |        post (system message "$$player waves at you") to $$someone
         |```
         |If the other players accept it, the proposal is enacted.
-        |Only one proposal can be pending at a time and you must wait $wait before proposing again.
+        .. Only one proposal can be pending at a time and you must wait $wait
+        .. before proposing again.
     )
 
     show $guide
