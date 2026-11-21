@@ -2,6 +2,11 @@
    window's edge, and what's in it is in a column down the middle. */
 #rules { flex: 1; min-height: 0; overflow-y: auto; padding: 20px max(16px, calc((100% - 960px) / 2)) 24px; }
 #rules:focus-visible { outline-offset: -2px; }
+/* The title and the In force / History toggle stay at the top as the rules scroll, and
+   what's scrolled to isn't under them */
+#rules { scroll-padding-top: 48px; }
+#rules-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky;
+              top: -20px; z-index: 1; background: var(--bg); padding: 8px 0; margin-top: -8px; }
 #rules h2 { font-size: 18px; margin: 0; }
 #rules > p { color: var(--muted); font-size: 13px; margin: 4px 0 16px; }
 #rule-list { list-style: none; margin: 0; padding: 0; }
@@ -9,7 +14,11 @@
                  border-radius: 6px; padding: 10px 14px; margin: 0 0 12px; white-space: pre; overflow-x: auto; }
 #rule-list .rule-origin { color: var(--muted); font-size: 12px; margin: 0 0 4px 2px; }
 #rule-list .rule-author { color: var(--text); font-weight: 500; }
-#rule-list pre.flash { outline: 2px solid var(--accent); }
+#rule-list .flash { outline: 2px solid var(--accent); }
+/* In the rules as they are now, each part of a rule is a block, with as many blank lines
+   before it as --blank, and a part that changed it, from a later rule, is marked */
+#rule-list pre .piece { display: block; margin-top: calc(var(--blank, 0) * 1lh); }
+#rule-list pre .piece.moved { margin-left: -14px; padding-left: 12px; border-left: 2px solid var(--accent); }
 button.rule-link { background: none; color: var(--accent); padding: 0; margin-left: 8px; font: inherit;
                    font-size: 11px; font-weight: normal; }
 button.rule-link:hover { text-decoration: underline; }

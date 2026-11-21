@@ -75,7 +75,8 @@ function join(name) {
       renderCode();
       showUsers(msg.users);
     } else if (msg.type === "rules") {
-      showRules(msg.rules, msg.authors || [], msg.starting || 0, msg.links || [], msg.replaced || [], msg.editable || []);
+      showRules(msg.rules, msg.authors || [], msg.starting || 0, msg.links || [], msg.replaced || [], msg.editable || [],
+                msg.merged || []);
     } else if (msg.type === "panels") {
       showPanels(msg.panels);
     } else if (msg.type === "actions") {

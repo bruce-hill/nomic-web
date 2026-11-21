@@ -196,7 +196,7 @@ end
 local function rule_messages()
     local info = game:rule_info()
     return {type="rules", rules=info.rules, authors=info.authors, starting=info.starting, links=info.links,
-        replaced=info.replaced, editable=info.editable},
+        replaced=info.replaced, editable=info.editable, merged=info.merged},
         {type="actions", actions=info.actions, rule_actions=info.rule_actions, clickables=info.clickables}
 end
 

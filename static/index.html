@@ -38,8 +38,14 @@
   </section>
 </div>
 <section id="rules" class="hidden" aria-labelledby="rules-title" tabindex="0">
-  <h2 id="rules-title">Current rules</h2>
-  <p>Rules run in order, so later rules replace anything they redefine.</p>
+  <div id="rules-head">
+    <h2 id="rules-title">Current rules</h2>
+    <div id="rules-mode" role="group" aria-label="Show the rules">
+      <button type="button" data-mode="merged" aria-pressed="true">In force</button>
+      <button type="button" data-mode="history" aria-pressed="false">History</button>
+    </div>
+  </div>
+  <p id="rules-note"></p>
   <ol id="rule-list"></ol>
 </section>
 <div id="completions" class="hidden"></div>

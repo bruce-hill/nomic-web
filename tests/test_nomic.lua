@@ -1053,6 +1053,39 @@ test("panels", function()
     editable = table.concat(editable, ", ")
     expect(editable == "# About e\n(e) means 1, # Two\n# lines\n(d) means 3",
         "definitions in force can be edited, and code that isn't a definition can't (got " .. editable .. ")")
+
+    -- The rules as they are now show each definition in force where it was first defined
+    enact(shown, "alice", "    # Tweaks\n    (starting points) means 20\n    (f) means 6")
+    enact(shown, "alice", "    # More\n    (starting points) means 30\n    give (Person \"alice\") 1 point")
+    local function merged(n)
+        local parts = {}
+        for _, p in ipairs(shown:rule_info().merged[n]) do
+            parts[#parts + 1] = p[4] .. string.sub(shown:rules()[p[1]], p[2] + 1, p[3])
+        end
+        return table.concat(parts)
+    end
+    local points
+    for i, code in ipairs(shown:rules()) do
+        if string.find(code, "(starting points) means 10", 1, true) then points = points or i end
+    end
+    number = #shown:rules()
+    expect(string.find(merged(points), "(starting points) means 30", 1, true)
+        and not string.find(merged(points), "means 10", 1, true)
+        and not string.find(merged(points), "means 20", 1, true),
+        "a changed definition shows in place of the first one (got " .. merged(points) .. ")")
+    expect(merged(number - 1) == "# Rule " .. (number - 1) .. ": enacted during the game\n(f) means 6",
+        "a rule keeps what it first defined (got " .. merged(number - 1) .. ")")
+    expect(merged(number) == "", "a rule with nothing in force left doesn't show")
+    enact(shown, "alice", "    (g) means 7\n    give (Person \"alice\") 1 point")
+    expect(merged(#shown:rules()) == "# Rule " .. #shown:rules() .. ": enacted during the game\n(g) means 7",
+        "what a proposal did once doesn't show (got " .. merged(#shown:rules()) .. ")")
+    enact(shown, "alice", "    (nap) means (do nothing)\n    schedule (nap) every (1 day)\n"
+        .. "    give (Person \"alice\") 1 point")
+    expect(merged(#shown:rules()) == "# Rule " .. #shown:rules() .. ": enacted during the game\n"
+        .. "(nap) means (do nothing)\nschedule (nap) every (1 day)",
+        "what a proposal keeps doing shows (got " .. merged(#shown:rules()) .. ")")
+    expect(merged(1) == string.match(shown:rules()[1], "^(.-)%s*$"),
+        "starting rules that aren't definitions show (got " .. merged(1) .. ")")
 end)
 
 test("doing things after events", function()

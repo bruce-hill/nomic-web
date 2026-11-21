@@ -690,6 +690,65 @@ function Game:chunks()
     return replaced, editable
 end
 
+-- The rules as they are now, for reading: a list with what to show for each rule, which is
+-- empty for a rule that has nothing in force any more. Each definition in force shows where
+-- what it defines was first defined, so a change to a rule shows in it, and definitions
+-- that have been replaced don't show. What isn't a definition, like (give $player 10 points),
+-- was done once, when its rule was enacted, so it only shows in the starting rules, where
+-- it sets the game up, unless it keeps doing something, like what's scheduled to happen
+-- every day. A rule with only comments left doesn't show. What to show is a list of
+-- {rule, start, stop, sep, edit} (see analysis.statements), where rule is the rule that
+-- it's from, and edit is whether it's a definition, which can be edited.
+function Game:merged_rules()
+    local sandbox, statements = self.sandbox, {}
+    for i, rule in ipairs(sandbox.rules) do statements[i] = analysis.statements(sandbox, rule, i) end
+    -- Where each thing was first defined, as {rule, statement}
+    local home = {}
+    for i, list in ipairs(statements) do
+        for j, statement in ipairs(list) do
+            for _, key in ipairs(statement.defines or {}) do home[key] = home[key] or {i, j} end
+        end
+    end
+    -- The definitions in force that show where something else was defined, by rule and statement
+    local moved = {}
+    for i, list in ipairs(statements) do
+        for j, statement in ipairs(list) do
+            if statement.in_force then
+                local at = {i, j}
+                for _, key in ipairs(statement.defines) do
+                    local h = home[key]
+                    if h[1] < at[1] or (h[1] == at[1] and h[2] < at[2]) then at = h end
+                end
+                if at[1] ~= i or at[2] ~= j then
+                    moved[at[1]] = moved[at[1]] or {}
+                    moved[at[1]][at[2]] = moved[at[1]][at[2]] or {}
+                    table.insert(moved[at[1]][at[2]], {rule=i, statement=statement})
+                end
+                statement.moved = at[1] ~= i or at[2] ~= j
+            end
+        end
+    end
+    local layout = {}
+    for i, list in ipairs(statements) do
+        local shown, any = {}, false
+        local function show(rule, statement, sep)
+            shown[#shown + 1] = {rule, statement[1], statement[2], #shown > 0 and sep or "",
+                statement.defines ~= nil}
+            any = any or not statement.comment
+        end
+        for j, statement in ipairs(list) do
+            local once = not statement.defines and not statement.comment
+            if (once and (i <= sandbox.starting or statement.lasting)) or statement.comment
+                    or (statement.in_force and not statement.moved) then
+                show(i, statement, statement.sep)
+            end
+            for _, m in ipairs(moved[i] and moved[i][j] or {}) do show(m.rule, m.statement, statement.sep) end
+        end
+        layout[i] = any and shown or {}
+    end
+    return layout
+end
+
 -- The actions that people can use (see analysis.actions)
 function Game:actions()
     return analysis.actions(PlayerSandbox.new(self.sandbox))
@@ -701,7 +760,7 @@ function Game:rule_actions()
 end
 
 -- The rules and what's worked out from them, for showing people: {rules, authors, starting,
--- links, replaced, editable, actions, rule_actions, clickables}, from the methods above (and
+-- links, replaced, editable, merged, actions, rule_actions, clickables}, from the methods above (and
 -- Sandbox:clickable_list). Working them out takes a
 -- while, so it's only done again when the rules change (when one is enacted, or the game
 -- is put back).
@@ -712,8 +771,8 @@ function Game:rule_info()
         local authors, starting = self:rule_authors()
         cached = {sandbox=sandbox, count=#sandbox.rules, info={rules=self:rules(), authors=authors,
             starting=starting, links=self:rule_links(),
-            replaced=replaced, editable=editable, actions=self:actions(), rule_actions=self:rule_actions(),
-            clickables=sandbox:clickable_list()}}
+            replaced=replaced, editable=editable, merged=self:merged_rules(), actions=self:actions(),
+            rule_actions=self:rule_actions(), clickables=sandbox:clickable_list()}}
         self.rule_info_cache = cached
     end
     return cached.info

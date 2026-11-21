@@ -121,6 +121,11 @@ end
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
     ["1 is an event"]=true}
 
+-- Statements that keep doing something after their rule is enacted, though they aren't
+-- definitions, by their stubs: what's scheduled to happen again and again, and what can be
+-- clicked
+local LASTING = {["schedule 1 every"]=true, ["1 is clickable"]=true}
+
 -- What defines a section of a menu, like (menu "Vote" on (Proposal $n) for $viewer: ...),
 -- by its stub
 local MENU_STUB = "menu 1 on 2 for"
@@ -161,17 +166,20 @@ local function plain_text(tree)
     end
 end
 
--- Where some code (rule number `number`) has definitions, as two lists of {start, stop}
--- byte offsets (from 0, with stop just past the end), which include the comment just
--- before one (unless it's the first statement, which is the rule's title): the ones that
--- have been replaced since, by later rules or later in it, or removed, and the ones that
--- are still in force, which can be edited. A definition is an action's (see DEFINERS), a
--- panel's or what's done after an event, at the top level of the code, and it's replaced
--- when everything it defines is. Both are empty if the code can't be parsed.
-function analysis.chunks(sandbox, code, number)
+-- The statements at the top level of some code (rule number `number`), as a list of
+-- {start, stop, sep, comment, lasting, defines, in_force}: start and stop are byte offsets
+-- (from 0, with stop just past the end), which include the comment just before a statement
+-- (unless it's the first statement, which is the rule's title), sep is the text between
+-- it and the one before, comment is whether it's only comments, lasting is whether it keeps
+-- doing something though it isn't a definition (see LASTING), defines is a list of what
+-- it defines (see below), or nil if it isn't a definition, and in_force is whether it's a
+-- definition that hasn't been replaced since, by later rules or later in it, or removed.
+-- A definition is an action's (see DEFINERS), a panel's or what's done after an event,
+-- and it's replaced when everything it defines is. Empty if the code can't be parsed.
+function analysis.statements(sandbox, code, number)
     local env = sandbox.nomsu.environment
     local ok, tree = pcall(env._1_parsed, code)
-    if not ok or not tree then return {}, {} end
+    if not ok or not tree then return {} end
     local function current_rule(stub)
         local fn = definition_of(sandbox, stub)
         return fn and analysis.rule_of(sandbox, fn)
@@ -244,21 +252,38 @@ function analysis.chunks(sandbox, code, number)
         for _, key in ipairs(keys) do last[key[1]] = i end
         defines[i] = keys
     end
-    local replaced, editable = {}, {}
+    local statements, first, stop = {}, 1, 0
     for i, keys in ipairs(defines) do
-        if #keys > 0 then
-            local in_force = false
-            for _, key in ipairs(keys) do
-                if last[key[1]] == i and key[2] == number then in_force = true end
+        local comment = type(tree[i]) == "table" and tree[i].type == "Comment"
+        -- The comment just before a statement (each of its lines) goes with it, except the
+        -- rule's first statement, which is its title, so it stays
+        if not comment or i == 1 or i == #tree then
+            local statement = {tree[first].source.start - 1, tree[i].source.stop - 1,
+                sep=string.sub(code, stop + 1, tree[first].source.start - 1), comment=comment,
+                lasting=type(tree[i]) == "table" and tree[i].type == "Action" and LASTING[tree[i]:get_stub()] == true}
+            if #keys > 0 then
+                statement.defines, statement.in_force = {}, false
+                for _, key in ipairs(keys) do
+                    statement.defines[#statement.defines + 1] = key[1]
+                    if last[key[1]] == i and key[2] == number then statement.in_force = true end
+                end
             end
-            -- The comment just before it (each of its lines) goes with it, except the
-            -- rule's first statement, which is its title, so it stays
-            local first = i
-            while first > 2 and type(tree[first - 1]) == "table" and tree[first - 1].type == "Comment" do
-                first = first - 1
-            end
-            local list = in_force and editable or replaced
-            list[#list + 1] = {tree[first].source.start - 1, tree[i].source.stop - 1}
+            statements[#statements + 1] = statement
+            first, stop = i + 1, tree[i].source.stop - 1
+        end
+    end
+    return statements
+end
+
+-- Where some code (rule number `number`) has definitions, as two lists of {start, stop}
+-- (see analysis.statements): the ones that have been replaced since and the ones that are
+-- still in force, which can be edited
+function analysis.chunks(sandbox, code, number)
+    local replaced, editable = {}, {}
+    for _, statement in ipairs(analysis.statements(sandbox, code, number)) do
+        if statement.defines then
+            local list = statement.in_force and editable or replaced
+            list[#list + 1] = {statement[1], statement[2]}
         end
     end
     return replaced, editable

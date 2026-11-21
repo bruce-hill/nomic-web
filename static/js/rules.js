@@ -1,4 +1,4 @@
-import {$, element, selectedByDrag} from "./dom.js";
+import {$, element, selectedByDrag, load, save} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
 import {showPage, page} from "./sidebar.js";
@@ -15,51 +15,142 @@ function ruleOrigin(number, author, starting) {
   return origin;
 }
 
-// The rules as they were last shown, with who proposed each one, and how many the game
-// started with, for showing one in a view (see ruleView)
-let shown = {rules: [], authors: [], starting: 0};
+// The words in a rule that link to where actions are defined, for highlightNomsu, from its
+// `links` (see showRules), where `at` is from indexesOfBytes, for the part of it from byte
+// `start` to `stop`
+function linksIn(links, at, start, stop) {
+  const linked = new Map(), from = at.get(start);
+  for (const [s, e, number, actionStart, actionStop, ...defined] of links || []) {
+    if (s >= start && e <= stop && at.has(s) && at.has(e))
+      linked.set(at.get(s) - from, {stop: at.get(e) - from, rule: number, action: [actionStart, actionStop],
+                                    defined: defined.length === 2 && defined});
+  }
+  return linked;
+}
+
+// Which way the rules show: "merged", as they are now (see Game:merged_rules), or
+// "history", each rule as it was enacted
+let mode = load("nomic-rules-mode") === "history" ? "history" : "merged", info = null;
+const NOTES = {
+  merged: "What's in force now, where it was first defined. A changed part is marked.",
+  history: "Rules run in order, so later rules replace anything they redefine.",
+};
 
 // The rules, where `authors` has the ID of who proposed each one (or false), the first
 // `starting` of them are the ones the game started with, `links` has a list of [start,
 // stop, rule, action_start, action_stop, defined_start, defined_stop] for each, which are
 // the actions' words that link to where a rule defines them, and the actions they're in,
-// as byte offsets, and `replaced` has a list of [start, stop] for each, its definitions
-// that have been replaced since, and `editable` has a list of [start, stop] for each, its
-// definitions that are still in force
-export function showRules(rules, authors, starting, links, replaced, editable) {
-  shown = {rules, authors, starting};
-  const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
-  list.replaceChildren(...rules.map((rule, i) => {
-    const item = element("li"), pre = element("pre");
+// as byte offsets, `replaced` has a list of [start, stop] for each, its definitions
+// that have been replaced since, `editable` has a list of [start, stop] for each, its
+// definitions that are still in force, and `merged` is what to show for each, as they are
+// now (see Game:merged_rules)
+export function showRules(rules, authors, starting, links, replaced, editable, merged) {
+  const grew = info && rules.length > info.rules.length;
+  info = {rules, authors, starting, links, replaced, editable, merged};
+  const place = page === "rules" && readingPlace();
+  renderRules();
+  if (place) keepPlace(place);
+  // A new rule is pointed out, without moving away from what's being read
+  if (grew) for (const part of partsOf(rules.length)) flash(part);
+  // Rules shown in menus show what they are now
+  for (const view of document.querySelectorAll("[data-rule-view]")) view.replaceWith(ruleView(Number(view.dataset.ruleView)));
+}
+
+// The parts of the rules (see mergedRule and ruleHistory) that are from a rule
+const partsOf = (number) => [...document.querySelectorAll(`#rule-list .piece[data-rule="${number}"]`)];
+
+// Where someone is reading on the rules page: the first part of the rules that shows at
+// the top, as its rule and where in it the part starts, and how far down the page it is,
+// or null
+function readingPlace() {
+  const top = $("rules").getBoundingClientRect().top;
+  for (const part of document.querySelectorAll("#rule-list .piece")) {
+    const box = part.getBoundingClientRect();
+    if (box.bottom > top) return {rule: part.dataset.rule, start: part.dataset.start, y: box.top - top};
+  }
+  return null;
+}
+
+// Scroll so that the part of the rules at a reading place is where it was, if it still shows
+function keepPlace(place) {
+  const part = document.querySelector(`#rule-list .piece[data-rule="${place.rule}"][data-start="${place.start}"]`);
+  if (!part) return;
+  const top = $("rules").getBoundingClientRect().top;
+  $("rules").scrollTop += part.getBoundingClientRect().top - top - place.y;
+}
+
+// Outline a part of the rules for a moment
+const flashes = new WeakMap();
+function flash(part) {
+  part.classList.add("flash");
+  clearTimeout(flashes.get(part));
+  flashes.set(part, setTimeout(() => part.classList.remove("flash"), 1500));
+}
+
+function renderRules() {
+  for (const b of document.querySelectorAll("#rules-mode button")) b.setAttribute("aria-pressed", b.dataset.mode === mode);
+  $("rules-note").textContent = NOTES[mode];
+  if (!info) return;
+  const {rules, authors, starting} = info, items = [];
+  rules.forEach((rule, i) => {
+    const pre = mode === "merged" ? mergedRule(i + 1) : ruleHistory(i + 1);
+    if (!pre) return;
+    const item = element("li");
     item.append(ruleOrigin(i + 1, authors[i], starting), pre);
-    pre.id = `rule-${i + 1}`;
-    const at = indexesOfBytes(rule), linked = new Map();
-    for (const [start, stop, number, actionStart, actionStop, ...defined] of links[i] || []) {
-      if (at.has(start) && at.has(stop))
-        linked.set(at.get(start), {stop: at.get(stop), rule: number, action: [actionStart, actionStop],
-                                   defined: defined.length === 2 && defined});
-    }
-    pre.innerHTML = highlightNomsu(rule, {links: linked});
-    for (const [start, stop] of replaced[i] || []) collapse(pre, rule, at.get(start), at.get(stop));
-    for (const [start, stop] of editable[i] || []) addEdit(pre, rule, at.get(start), at.get(stop));
-    return item;
-  }));
-  if (grew && page === "rules") $("rules").scrollTop = $("rules").scrollHeight;
+    items.push(item);
+  });
+  $("rule-list").replaceChildren(...items);
 }
 
 // A rule as a view shows it (see the rule widget in widgets.js): where it came from, its
 // code, and a button that goes to it on the rules page
 export function ruleView(number) {
-  const rule = shown.rules[number - 1];
-  if (rule === undefined) return element("div", "menu-note", `There's no rule ${number}.`);
-  const view = element("div", "rule-view"), pre = element("pre", "code");
+  const rule = info && info.rules[number - 1];
+  const view = rule === undefined || rule === null ? element("div", "menu-note", `There's no rule ${number}.`)
+    : element("div", "rule-view");
+  // So it can show what the rule is now when the rules change (see showRules)
+  view.dataset.ruleView = number;
+  if (!rule) return view;
+  const pre = element("pre", "code");
   pre.innerHTML = highlightNomsu(rule);
   const buttons = element("div", "buttons"), go = element("button", "fill", "Go to definition");
   go.type = "button";
   go.addEventListener("click", () => showRule(number));
   buttons.append(go);
-  view.append(ruleOrigin(number, shown.authors[number - 1], shown.starting), pre, buttons);
+  view.append(ruleOrigin(number, info.authors[number - 1], info.starting), pre, buttons);
   return view;
+}
+
+// A rule as it was enacted, with its definitions that have been replaced collapsed
+function ruleHistory(number) {
+  const rule = info.rules[number - 1], pre = element("pre", "piece"), at = indexesOfBytes(rule);
+  pre.dataset.rule = number;
+  pre.dataset.start = 0;
+  pre.innerHTML = highlightNomsu(rule, {links: linksIn(info.links[number - 1], at, 0, Infinity)});
+  for (const [start, stop] of info.replaced[number - 1] || []) collapse(pre, rule, at.get(start), at.get(stop));
+  for (const [start, stop] of info.editable[number - 1] || []) addEdit(pre, rule, at.get(start), at.get(stop));
+  return pre;
+}
+
+// A rule as it is now, from its parts, each of which is from it or a later rule that
+// changed it, or null if nothing in it is in force
+function mergedRule(number) {
+  const parts = (info.merged || [])[number - 1] || [];
+  if (!parts.length) return null;
+  const pre = element("pre");
+  for (const [from, start, stop, sep, edit] of parts) {
+    const rule = info.rules[from - 1], at = indexesOfBytes(rule), text = rule.slice(at.get(start), at.get(stop));
+    const part = element("span", from === number ? "piece" : "piece moved");
+    part.dataset.rule = from;
+    part.dataset.start = start;
+    part.dataset.stop = stop;
+    if (from !== number) part.title = `Changed by Rule ${from}`;
+    part.style.setProperty("--blank", Math.max(0, sep.split("\n").length - 2));
+    part.innerHTML = highlightNomsu(text, {links: linksIn(info.links[from - 1], at, start, stop)});
+    if (edit) addEdit(part, text, 0, text.length);
+    pre.append(part);
+  }
+  return pre;
 }
 
 // Collapse the text from `from` to `to` (indexes in `text`, which `pre` shows) to its first
@@ -108,13 +199,22 @@ function addEdit(pre, text, from, to) {
 }
 
 // Show a rule, or if `defined` is the [start, stop] of something in it (as byte offsets),
-// show that
+// show that. In the rules as they are now, it can be in another rule's place, and if
+// nothing in it is in force, the rules show as they were enacted.
 let flashed = null;
 export function showRule(number, defined) {
-  const pre = $(`rule-${number}`);
-  if (!pre) return;
+  let parts = partsOf(number);
+  if (!parts.length && mode === "merged" && info && info.rules[number - 1] !== undefined) {
+    mode = "history";
+    renderRules();
+    parts = partsOf(number);
+  }
+  const part = parts.find((p) => defined && defined[0] >= Number(p.dataset.start)
+                                 && defined[0] < Number(p.dataset.stop ?? Infinity)) || parts[0];
+  if (!part) return;
   showPage("rules");
-  const range = defined && rangeOfBytes(pre, ...defined);
+  const offset = Number(part.dataset.start);
+  const range = defined && rangeOfBytes(part, defined[0] - offset, defined[1] - offset);
   // What it goes to might be collapsed
   for (let d = range && range.startContainer.parentElement.closest("details"); d; d = d.parentElement.closest("details"))
     d.open = true;
@@ -126,14 +226,21 @@ export function showRule(number, defined) {
     CSS.highlights.set("defined", new Highlight(range));
     flashed = setTimeout(() => CSS.highlights.delete("defined"), 1500);
   } else {
-    pre.scrollIntoView({block: "nearest", behavior});
-    pre.classList.add("flash");
-    flashed = setTimeout(() => pre.classList.remove("flash"), 1500);
+    part.scrollIntoView({block: "nearest", behavior});
+    flash(part);
   }
 }
 
 // Words of actions in the rules go to where they're defined
 export function initRules() {
+  for (const b of document.querySelectorAll("#rules-mode button")) {
+    b.addEventListener("click", () => {
+      mode = b.dataset.mode;
+      save("nomic-rules-mode", mode);
+      renderRules();
+    });
+  }
+  renderRules();
   $("rule-list").addEventListener("click", (e) => {
     const def = e.target.closest(".def");
     if (!def || selectedByDrag(e)) return;
@@ -144,7 +251,9 @@ export function initRules() {
   $("rule-list").addEventListener("mouseover", (e) => {
     const def = e.target.closest(".def");
     if (!def || !window.CSS || !CSS.highlights) return;
-    const range = rangeOfBytes(def.closest("pre"), ...def.dataset.action.split(",").map(Number));
+    const part = def.closest(".piece"), offset = Number(part.dataset.start);
+    const [start, stop] = def.dataset.action.split(",").map(Number);
+    const range = rangeOfBytes(part, start - offset, stop - offset);
     if (range) CSS.highlights.set("action", new Highlight(range));
   });
   $("rule-list").addEventListener("mouseout", (e) => {
