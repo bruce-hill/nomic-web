@@ -1,8 +1,8 @@
 import {element} from "./dom.js";
-import {personNode, fullNameOf, hueOf} from "./people.js";
+import {personNode, hueOf} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
-import {referenceAt, referencesIn, quoted} from "./refs.js";
+import {referenceAt, referencesIn, quoted, quoteWho} from "./refs.js";
 import {openMenu} from "./menus.js";
 
 // Light formatting for messages, which include table talk: `code`, fenced code blocks
@@ -68,7 +68,7 @@ export function quoteNode(id, raw) {
   node.dataset.id = id;
   node.dataset.ref = raw;
   if (msg && msg.from) node.style.setProperty("--hue", hueOf(msg.from));
-  const who = element("span", "quote-who", msg ? (msg.from ? fullNameOf(msg.from) : "Game") : "A message");
+  const who = element("span", "quote-who", quoteWho(msg));
   const said = element("span", "quote-text");
   said.append(...withReferences(quoted(msg)));
   node.append(who, said, rawText(raw));

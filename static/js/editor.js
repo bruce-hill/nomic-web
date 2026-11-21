@@ -1,8 +1,8 @@
 import {$, keepPinned} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {showPrivateHint} from "./private.js";
-import {referencesIn, personReference} from "./refs.js";
-import {fullNameOf} from "./people.js";
+import {referencesIn} from "./refs.js";
+import {fullNameOf, personReference} from "./people.js";
 
 // The editor: a textarea whose text is invisible, over a highlighted copy of it
 export const code = $("code");

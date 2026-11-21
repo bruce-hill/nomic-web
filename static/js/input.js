@@ -169,8 +169,8 @@ export function initInput() {
     const inCode = (node) => node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement)
       ?.closest("pre, code, .cell-in");
     e.preventDefault();
-    const code = inCode(selection.anchorNode) && inCode(selection.focusNode);
-    e.clipboardData.setData("text/plain", code ? text : withDisplayText(text));
+    const asCode = inCode(selection.anchorNode) && inCode(selection.focusNode);
+    e.clipboardData.setData("text/plain", asCode ? text : withDisplayText(text));
     e.clipboardData.setData("text/html", referencesAsHTML(text));
   });
 

@@ -1,5 +1,5 @@
 import {escapeHTML} from "./dom.js";
-import {fullNameOf, personReference} from "./people.js";
+import {fullNameOf} from "./people.js";
 import {knownMessages} from "./messages.js";
 
 // References (see lib/references.lua): calls of actions that are clickable, with arguments
@@ -50,9 +50,8 @@ export function referencesIn(text) {
   return found;
 }
 
-// A message as a reference, like "(Message 42)", and a person, like '(Person "guest:alice")'
+// A message as a reference, like "(Message 42)"
 export const messageReference = (id) => `(Message ${id})`;
-export {personReference};
 
 // The message that some text starts with, which it replies to, as its number, and how long
 // that is with the space after it, or null if it doesn't start with one
@@ -73,14 +72,17 @@ export function quoted(msg) {
   return [...text].length > QUOTE_LENGTH ? [...text].slice(0, QUOTE_LENGTH).join("") + "…" : text;
 }
 
+// Who said a message, as a quote of it shows it: their name, or "Game", or "A message" if
+// the log doesn't have it
+export const quoteWho = (msg) => !msg ? "A message" : msg.from ? fullNameOf(msg.from) : "Game";
+
 // How a reference is written as plain text, as it's shown: a person as "@" and their name,
 // a message as a quote of it, a time as the date and time, and anything else as itself
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
   if (ref.kind === "Message") {
     const msg = knownMessages.get(ref.args[0]);
-    const who = !msg ? "A message" : msg.from ? "@" + fullNameOf(msg.from) : "Game";
-    return `“${who}: ${withDisplayText(quoted(msg))}”`;
+    return `“${msg && msg.from ? "@" : ""}${quoteWho(msg)}: ${withDisplayText(quoted(msg))}”`;
   }
   if (ref.kind === "Timestamp" && typeof ref.args[0] === "number") {
     const date = new Date(ref.args[0] * 1000);

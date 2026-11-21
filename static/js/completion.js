@@ -186,8 +186,9 @@ export function completeMention(typedOnly = false, step = 0) {
   const putting = (id, start) => {
     code.setSelectionRange(start, code.selectionStart);
     typeText("@" + fullNameOf(id));
-    addRanges([personRange(id, start)]);
-    return start + 1 + fullNameOf(id).length;
+    const range = personRange(id, start);
+    addRanges([range]);
+    return range.end;
   };
   const m = mentionCycle;
   if (step && m && code.selectionStart === m.end && refRanges.some((r) => r.start === m.start && r.end === m.end)) {
