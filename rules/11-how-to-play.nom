@@ -2,40 +2,20 @@
 panel "How to play" for $viewer:
     $wait = (how long (time between proposals) is)
     $guide = (
-        |*The game*
-        |Nomic is a game with self-modifying rules. Gameplay revolves around proposing rule changes, and the game evolves over time. The current rules are on the Rules page, and the game's state, like scores and proposals, is here beside the chat.
+        |Nomic is a game where any of the rules can be changed.
+        |You can see the rules on the Rules page.
         |
-        |*Talking and running code*
-        |• Plain text that you type is sent as a chat message.
-        |• Type `@` and someone's name to mention them, like `@alice`, and `Tab`, `Space` or `Enter` picks who it is.
-        |• Start it with someone and a colon, like `@alice: let's make a plot`, to send it just to them, or with a few people, like `@alice, @bob:`, to send it to them.
-        |• Some text is recognized as code, and the server runs it.
-        |• `Enter` runs, `Shift+Enter` starts a new line, `Tab` completes, and `Ctrl+↑/↓` go through what you've run.
-        |• Only you see the code you run, if it has a problem. Other players see what it does in the game, like announcements and chat.
+        |Plain text is sent as chat messages (use `@alice: hi` for a DM).
+        |Code written in [Nomsu](https://nomsu.bruce-hill.com) is run on the server.
         |
-        |*Nomsu*
-        |Game code is written in [Nomsu](https://nomsu.bruce-hill.com), which uses a natural language syntax:
-        |```nomsu
-        |# A comment
-        |$$x = 5
-        |say "x is $$x, twice is $$($$x * 2)"
-        |$$names = {"alice", "bob"}
-        |$$scores = {.alice = 3, .bob = 7}
-        |for $$name in $$names:
-        |    if ($$scores.$$name > 5):
-        |        say "$$name is ahead"
-        |```
-        |
-        |*Changing the rules*
-        |The first rule you might want to use is `propose`, which looks like this:
+        |To change the rules, use Nomsu code to make a proposal:
         |```nomsu
         |propose:
         |    when $$player says (wave at $$someone):
         |        post (system message "$$player waves at you") to $$someone
         |```
-        |If the other players accept this proposal, it becomes one of the game's rules, and after that, any player can say `wave at @alice` to send Alice a message that they waved, instead of saying it to everyone.
-        |
-        |Only one proposal can be pending at a time, and after you propose something, you wait $wait before you can propose again.
+        |If the other players accept it, the proposal is enacted.
+        |Only one proposal can be pending at a time and you must wait $wait before proposing again.
     )
 
     show $guide
