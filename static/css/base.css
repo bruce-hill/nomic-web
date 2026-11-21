@@ -2,6 +2,8 @@
   --bg: #15171c; --panel: #1d2027; --border: #2c303a; --text: #d8dbe2; --muted: #8a909e;
   --accent: #7aa2f7; --error: #f7768e; --result: #9ece6a; --announce: #e0af68;
   --whisper: #bb9af7;
+  /* What's raised over the page, like popups, which stands out from panels */
+  --raised: #282c36; --raised-border: #414756;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
 }
@@ -80,8 +82,8 @@ button:disabled { opacity: .4; cursor: default; }
    picture (see showProfile), and menus (see js/menus.js). Each goes below it, or above if
    there's no room, and hides when it scrolls out of view. Without anchor positioning, it's
    in the middle of the window. */
-#profile, #menu { color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-                  box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+#profile, #menu { color: var(--text); background: var(--raised); border: 1px solid var(--raised-border);
+                  border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4); }
 @supports (position-anchor: --a) {
   #profile, #menu { inset: auto; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
                     position-visibility: anchors-visible; }
