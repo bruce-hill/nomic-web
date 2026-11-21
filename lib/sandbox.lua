@@ -714,8 +714,8 @@ function Sandbox.new(rules, time, event_log)
     --                 (when $player says ...) defined here
     -- quoted: which arguments of those are code, like (propose: $code), as a list of
     --         booleans, by stub
-    -- panels: what (show panel ...) defined, as a list of {name, fn}, in the order they
-    --         were first defined
+    -- panels: what (panel $name for $viewer: ...) defined, as a list of {name, fn}, in
+    --         the order they were first defined
     -- clickables: what ($call is clickable) made clickable, by the call's stub, as
     --             {pattern, sections}: pattern is the call with "$" for each argument,
     --             like "Proposal $", and sections are its menu, a list like panels
@@ -1105,9 +1105,8 @@ function Sandbox.new(rules, time, event_log)
 end
 
 -- A sandbox for a person's code, with Nomsu (except for defining actions), the first
--- part of the kernel, and the
--- actions that players can use in the game's sandbox. Those send the same requests as
--- they do there, but nothing else of the game is here. origins maps each of them to the
+-- part of the kernel, and the actions that players can use in the game's sandbox. Those
+-- send the same requests as they do there, but nothing else of the game is here. origins maps each of them to the
 -- function in the game's sandbox that it stands for, and action_rules are the compile
 -- rules for those actions.
 function Sandbox.for_player(game)
