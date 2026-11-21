@@ -3,8 +3,7 @@ import {personNode, hueOf} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
 import {referenceAt, referencesIn, quoted, quoteWho, displayText} from "./refs.js";
-import {openMenu} from "./menus.js";
-import {showRule} from "./rules.js";
+import {openMenu, menuOnHover} from "./menus.js";
 
 // Light formatting for messages, which include table talk: `code`, fenced code blocks
 // (highlighted if they start with ```nomsu), *bold*, /italic/, _underline_,
@@ -34,8 +33,8 @@ export function formatMessage(text) {
 }
 
 // A reference (see refs.js) as what it's shown as: a person as their name, a message as a
-// quote of it, a time as how long ago it was, a rule as a link to it, and anything else
-// that's clickable as a pill that opens its menu. Each one keeps its reference's text,
+// quote of it, a time as how long ago it was, and anything else that's clickable as a pill
+// that opens its menu when it's clicked or hovered over. Each one keeps its reference's text,
 // which is what's selected and copied (see the copy handler in input.js), and is marked
 // with it as data-ref.
 function referenceNode(ref) {
@@ -44,13 +43,13 @@ function referenceNode(ref) {
   if (ref.kind === "Person" && typeof arg === "string") node = personNode(arg, ref.text);
   else if (ref.kind === "Message" && Number.isInteger(arg)) node = quoteNode(arg, ref.text);
   else if (ref.kind === "Timestamp" && typeof arg === "number") node = relativeTime(arg, ref.text);
-  else if (ref.kind === "Rule" && Number.isInteger(arg)) node = ruleNode(arg, ref.text);
   else {
     node = element("button", "ref-pill");
     node.type = "button";
     node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
     node.setAttribute("aria-haspopup", "dialog");
     node.addEventListener("click", () => openMenu(ref.text, node));
+    menuOnHover(node, ref.text);
   }
   node.dataset.ref = ref.text;
   return node;
@@ -101,17 +100,6 @@ function relativeTime(seconds, raw) {
   node.dataset.seconds = String(seconds);
   return node;
 }
-// A rule, by its number, which goes to it on the rules page when it's clicked. `raw` is
-// its reference.
-function ruleNode(number, raw) {
-  const node = element("button", "ref-pill");
-  node.type = "button";
-  node.append(element("span", "ref-name", `Rule ${number}`), rawText(raw));
-  node.title = "Go to this rule";
-  node.addEventListener("click", () => showRule(number));
-  return node;
-}
-
 function keepTimesFresh() {
   for (const node of document.querySelectorAll("time.relative > .when")) {
     node.textContent = formatRelative(Number(node.parentNode.dataset.seconds));

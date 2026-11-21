@@ -22,7 +22,9 @@ function ruleOrigin(number, author, starting) {
 // as byte offsets, and `replaced` has a list of [start, stop] for each, its definitions
 // that have been replaced since, and `editable` has a list of [start, stop] for each, its
 // definitions that are still in force
+let shown = {rules: [], authors: [], starting: 0};
 export function showRules(rules, authors, starting, links, replaced, editable) {
+  shown = {rules, authors, starting};
   const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;
   list.replaceChildren(...rules.map((rule, i) => {
     const item = element("li"), pre = element("pre");
@@ -40,6 +42,21 @@ export function showRules(rules, authors, starting, links, replaced, editable) {
     return item;
   }));
   if (grew && page === "rules") $("rules").scrollTop = $("rules").scrollHeight;
+}
+
+// A rule as a view shows it (see the rule widget in widgets.js): where it came from, its
+// code, and a button that goes to it on the rules page
+export function ruleView(number) {
+  const rule = shown.rules[number - 1];
+  if (rule === undefined) return element("div", "menu-note", `There's no rule ${number}.`);
+  const view = element("div", "rule-view"), pre = element("pre", "code");
+  pre.innerHTML = highlightNomsu(rule);
+  const buttons = element("div", "buttons"), go = element("button", "fill", "Go to definition");
+  go.type = "button";
+  go.addEventListener("click", () => showRule(number));
+  buttons.append(go);
+  view.append(ruleOrigin(number, shown.authors[number - 1], shown.starting), pre, buttons);
+  return view;
 }
 
 // Collapse the text from `from` to `to` (indexes in `text`, which `pre` shows) to its first

@@ -3,6 +3,7 @@ import {mentionsMe} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
 import {run, editAgain} from "./input.js";
+import {ruleView} from "./rules.js";
 
 // The widgets of a view: what panels, menus and messages from the game show (see the views
 // in lib/sandbox.lua). A view is a list of widgets, like {kind: "text", text}, which are
@@ -68,6 +69,7 @@ const WIDGETS = {
     pre.innerHTML = highlightNomsu(w.code);
     return pre;
   }},
+  rule: {show: (w) => Number.isInteger(w.number) ? ruleView(w.number) : null},
   header: {group: "table", starts: true, show: (w) => tableRow("th", cells(w))},
   row: {group: "table", show: (w) => {
     const tr = tableRow("td", cells(w));

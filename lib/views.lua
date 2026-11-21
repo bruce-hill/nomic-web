@@ -2,6 +2,7 @@
 -- views in KERNEL.md), and the code that buttons run, which is written out as it's shown.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
+local references = require("references")
 local SyntaxTree = require("syntax_tree")
 local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
 
@@ -19,11 +20,11 @@ function views.code_text(tree)
 end
 
 -- The widgets that views show (see the views in KERNEL.md), by kind, with their fields,
--- which are text ("text", or "text?" if it can be left out), lists of text ("cells"), or
--- yes or no ("yes or no?", which can be left out)
+-- which are text ("text", or "text?" if it can be left out), lists of text ("cells"), yes
+-- or no ("yes or no?", which can be left out), or a rule's number ("rule")
 local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
-    header={cells="cells"}, row={cells="cells"},
+    header={cells="cells"}, row={cells="cells"}, rule={number="rule"},
     button={label="text", run="text?", fill="text?", disabled="yes or no?", reason="text?"},
 }
 
@@ -42,11 +43,14 @@ function views.widget(part)
             end
         elseif kind == "yes or no?" and (value == nil or type(value) == "boolean") then
             copy[field] = value or nil
+        elseif kind == "rule" and math.tointeger(value) and value >= 1 then
+            copy[field] = math.tointeger(value)
         elseif (kind == "text" and type(value) == "string")
             or (kind == "text?" and (value == nil or type(value) == "string")) then
             copy[field] = value
         else
-            local should = ({cells="a list of text", ["yes or no?"]="yes or no"})[kind] or "text"
+            local should = ({cells="a list of text", ["yes or no?"]="yes or no",
+                rule="a rule's number"})[kind] or "text"
             error("A widget's " .. field .. " has to be " .. should .. ", not " .. type(value) .. ".", 0)
         end
     end
@@ -60,13 +64,14 @@ function views.widget(part)
     return copy
 end
 
--- The text of a message from the game that's a view: what its text and headings say, and
--- its code, in a block of code like chat has
+-- The text of a message from the game that's a view: what its text and headings say, its
+-- code, in a block of code like chat has, and its rules, as references to them
 function views.text_of(parts)
     local lines = {}
     for _, part in ipairs(parts) do
         if part.kind == "text" or part.kind == "heading" then lines[#lines + 1] = part.text end
         if part.kind == "code" then lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```" end
+        if part.kind == "rule" then lines[#lines + 1] = references.rule(part.number) end
     end
     return table.concat(lines, "\n")
 end

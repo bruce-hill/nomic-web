@@ -18,8 +18,9 @@ const SETTLE_MS = 300;
 
 // Ask for the menu of something, by its reference, and fill `box` with its sections when
 // the answers come, or with `empty` if it has none. Without `empty`, like for the menu in
-// a profile, it's left empty if there's nothing to show, or a problem.
-export function fillMenu(box, reference, empty) {
+// a profile, it's left empty if there's nothing to show, or a problem. With `settleFirst`,
+// its buttons settle (see settle) when it's first shown, not only when it changes.
+export function fillMenu(box, reference, empty, settleFirst = false) {
   const request = ++requests;
   current = null;
   box.replaceChildren(...(empty ? [element("div", "menu-note", "…")] : []));
@@ -27,7 +28,7 @@ export function fillMenu(box, reference, empty) {
     if (empty) box.replaceChildren(element("div", "menu-note", "Not connected."));
     return;
   }
-  current = {request, box, empty, shown: false};
+  current = {request, box, empty, shown: settleFirst};
 }
 
 // Close the menu if it's in some element, like a popup that was closed, and tell the server
@@ -91,14 +92,54 @@ export function popup(id, anchorName, closers) {
   return {node, show};
 }
 
-// The popup with a menu, beside `anchor`, what was clicked, which its sections' buttons close
-let menuPopup = null;
-export function openMenu(reference, anchor) {
+// The popup with a menu, beside `anchor`, what was clicked or hovered over (see
+// menuOnHover), which its sections' buttons close. One that was opened by hovering closes
+// when the pointer leaves, unless it's clicked open. Its buttons settle when it's shown,
+// since it can open under a pointer that's passing by.
+let menuPopup = null, menuAnchor = null, byHover = false, hoverTimer = 0;
+export function openMenu(reference, anchor, hover = false) {
   if (!menuPopup) {
     menuPopup = popup("menu", "--menu-anchor", ".buttons button");
     menuPopup.node.setAttribute("aria-label", "Menu");
+    menuPopup.node.addEventListener("pointerenter", () => clearTimeout(hoverTimer));
+    menuPopup.node.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") closeSoon(); });
+    menuPopup.node.addEventListener("toggle", () => {
+      if (!menuPopup.node.matches(":popover-open")) [menuAnchor, byHover] = [null, false];
+    });
   }
-  fillMenu(menuPopup.node, reference, "There's nothing to do with this.");
-  menuPopup.show(anchor);
-  menuPopup.node.focus({preventScroll: true});
+  clearTimeout(hoverTimer);
+  const open = menuAnchor === anchor && menuPopup.node.matches(":popover-open");
+  if (!open) {
+    fillMenu(menuPopup.node, reference, "There's nothing to do with this.", hover);
+    menuPopup.show(anchor);
+    menuAnchor = anchor;
+  }
+  byHover = hover && (!open || byHover);
+  if (!hover) menuPopup.node.focus({preventScroll: true});
+}
+
+// How long the pointer has to stay over something before its menu opens, and how long
+// after it leaves that and the menu that the menu closes
+const HOVER_MS = 400, LEAVE_MS = 300;
+
+// Close the menu soon, if it was opened by hovering
+function closeSoon() {
+  if (!byHover) return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => menuPopup.node.hidePopover(), LEAVE_MS);
+}
+
+// Open the menu of something (by its reference) when a mouse hovers over `node`, which
+// still opens it when it's clicked, like on a touch screen
+export function menuOnHover(node, reference) {
+  node.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "mouse") return;
+    clearTimeout(hoverTimer);
+    if (menuAnchor !== node) hoverTimer = setTimeout(() => openMenu(reference, node, true), HOVER_MS);
+  });
+  node.addEventListener("pointerleave", (e) => {
+    if (e.pointerType !== "mouse") return;
+    if (menuAnchor === node) closeSoon();
+    else clearTimeout(hoverTimer);
+  });
 }

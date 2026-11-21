@@ -121,4 +121,9 @@ button:disabled { opacity: .4; cursor: default; }
 :is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: var(--panel); color: var(--text);
                                                                  border: 1px solid var(--border); }
 .menu-section pre.code { background: var(--bg); }
+/* A rule (see ruleView in js/rules.js): where it came from, its code, and a button that goes
+   to it */
+.rule-view { display: flex; flex-direction: column; gap: 6px; }
+.rule-view .rule-origin { color: var(--muted); font-size: 12px; }
+.rule-view pre.code { max-height: 50vh; overflow: auto; }
 .menu-note { color: var(--muted); }

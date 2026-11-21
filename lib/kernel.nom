@@ -33,6 +33,7 @@
 (show $text) means: ADD PART {.kind = "text", .text = "$text"}
 (show heading $text) means: ADD PART {.kind = "heading", .text = "$text"}
 (show code $code) means: ADD PART {.kind = "code", .code = "$code"}
+(show rule $number) means: ADD PART {.kind = "rule", .number = $number}
 (show header ($cells etc)) means: ADD PART {.kind = "header", .cells = ("$c" for $c in $cells)}
 (show row ($cells etc)) means: ADD PART {.kind = "row", .cells = ("$c" for $c in $cells)}
 (button $label fills $text) means: ADD PART {.kind = "button", .label = "$label", .fill = "$text"}
