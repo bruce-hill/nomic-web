@@ -13,6 +13,7 @@ local short, describe = errors.short, errors.describe
 local function problem_with(sandbox, code)
     sandbox.limits = LIVE_LIMITS
     sandbox.enacting = 1  -- (the code is tried as if it was being enacted)
+    sandbox.rule_numbers[code] = #sandbox.rules + 1
     local calls = {}
     local before = sandbox:actions_now()
     local ok, err = analysis.with_calls_gathered(sandbox, calls, function()

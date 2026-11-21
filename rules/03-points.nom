@@ -3,36 +3,40 @@ $game.points = {}
 ($someone's points) means ($game.points.$someone or (starting points))
 (starting points) means 10
 
-# Rules can say what to do after someone's points change, and why they changed (or nil):
-($player's points went from $old to $new for $reason) is an event
+# Rules can say what to do after someone's points change, and why they changed (or nil),
+# which is from (because $reason), like {.text = "a successful proposal", .rule = "(Rule 8)"}:
+($player's points went from $old to $new because $why) is an event
 
-# Give points, for a reason like "a successful proposal"
-(give $player $n {points, point} for $reason) means:
-    set $player's points to (($player's points) + $n) for $reason
+# Give points, and say why, if you like, like
+# (give $author 3 points (because "a successful proposal"))
+(give $player $n {points, point} $why) means:
+    set $player's points to (($player's points) + $n) $why
 
-(give $player $n {points, point}) means: give $player $n points for (nil)
-
-# Set points exactly, for a reason
-(set $player's points to $n for $reason) means:
+# Set points exactly, and say why, if you like
+(set $player's points to $n $why) means:
     $old = ($player's points)
     $game.points.$player = $n
-    $player's points went from $old to ($player's points) for $reason
+    $player's points went from $old to ($player's points) because $why
 
-(set $player's points to $n) means: set $player's points to $n for (nil)
+# How the reason for a change in points reads, like " for a successful proposal"
+(points reason $why) means:
+    if ($why == (nil)): return ""
+    return " for $why.text"
 
-# How a reason reads after a change in points, like " for a successful proposal"
-(points reason $reason) means:
-    if ($reason == (nil)): return ""
-    return " for $reason"
+# A link to the rule that changed someone's points, at the end of what's announced, like
+# " (Rule 8)", or nothing if it isn't known
+(points link $why) means:
+    if ($why == (nil)): return ""
+    return " $why.rule"
 
-after ($player's points went from $old to $new for $reason) do "commentary":
+after ($player's points went from $old to $new because $why) do "commentary":
     $delta = ($new - $old)
-    $score = "new score: $(quantity $new "point")"
+    $score = "new score: $(quantity $new "point")$(points link $why)"
     if ($delta > 0):
-        announce "🧮 $player gained +$(quantity $delta "point")$(points reason $reason), $score"
+        announce "🧮 $player gained +$(quantity $delta "point")$(points reason $why), $score"
 
     if ($delta < 0):
-        announce "🧮 $player lost $(quantity -$delta "point")$(points reason $reason), $score"
+        announce "🧮 $player lost $(quantity -$delta "point")$(points reason $why), $score"
 
 # Clicking someone shows their points
 menu "Points" on (Person $player) for $viewer:

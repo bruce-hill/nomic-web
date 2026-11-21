@@ -377,6 +377,18 @@ function Sandbox.new(rules, time, event_log)
             end,
             IS_PERSON=function(value) return self.people.ids[value] ~= nil end,
             TIMESTAMP=references.timestamp,
+            RULE=references.rule,
+            -- The rule that some code (a syntax tree) is in, as a reference to it, while
+            -- it's compiled, or a compile error, which says that `what` can only be used
+            -- in a rule, if it isn't in one (see analysis.rule_of)
+            RULE_OF=function(tree, what)
+                local env = self.nomsu.environment
+                local number = self.rule_numbers[env.SOURCES[tree.source.filename]]
+                if not number then
+                    env.at_1_fail(tree, "Compile error: " .. what .. " can only be used in a rule.")
+                end
+                return references.rule(number)
+            end,
             MESSAGE=function(id)
                 if messages.rows[id] then return id end
                 return self:message(self:referred(id, "Message"))

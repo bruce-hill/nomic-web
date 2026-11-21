@@ -22,6 +22,11 @@ expect(references.message(42) == "(Message 42)" and references.message(42.0) == 
 for _, bad in ipairs({0, 4.5, "4x"}) do
     expect(not pcall(references.message, bad), "a message's number has to be a whole number, not " .. tostring(bad))
 end
+expect(references.rule(8) == "(Rule 8)", "a rule is its number")
+for _, bad in ipairs({0, 2.5, "8x"}) do
+    expect(not pcall(references.rule, bad),
+        "a rule's number has to be a whole number, not " .. tostring(bad))
+end
 expect(references.call("Proposal $", {15}) == "(Proposal 15)"
     and references.call("vote $ on $", {"yes", 2.5}) == '(vote "yes" on 2.5)',
     "a call is its pattern with its arguments")

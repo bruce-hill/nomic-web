@@ -88,6 +88,20 @@
 (Person $id) is clickable
 (Message $id) is clickable
 (Timestamp $seconds) is clickable
+(Rule $number) is clickable
+
+# The rule that some code is in, as a reference to it, like "(Rule 8)", which is worked out
+# as the code is compiled, so it's the rule that (this rule) is written in
+(this rule) compiles to:
+    lua> "return LuaCode(RULE_OF($(this tree), '(this rule)'):as_lua())"
+
+# Why something was done, with the rule that did it, like {.text = "a successful
+# proposal", .rule = "(Rule 8)"}, for (because "a successful proposal") in rule 8
+(because $reason) compiles to:
+    lua> (
+        |return LuaCode("{text=", $(nomsu environment):compile($reason), ", rule=",
+        |    RULE_OF($(this tree), "(because $$reason)"):as_lua(), "}")
+    )
 
 ($event is an event) compiles to:
     lua> (

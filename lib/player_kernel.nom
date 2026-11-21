@@ -12,3 +12,6 @@
 # A time (in seconds since 1970, like (now)) as text that the page shows like "3 hours
 # ago", and keeps up to date, like "Proposed $(Timestamp $when)"
 (Timestamp $seconds) means (TIMESTAMP $seconds)
+
+# A rule, by its number, as text that the page shows as a link to it, like "$(Rule 8)"
+(Rule $number) means (RULE $number)

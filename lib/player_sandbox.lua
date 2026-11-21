@@ -24,7 +24,7 @@ function PlayerSandbox.new(game)
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment={PERSON=function(id) return self:person(id) end, MESSAGE=references.message,
-            TIMESTAMP=references.timestamp},
+            TIMESTAMP=references.timestamp, RULE=references.rule},
         modules={kernel=Sandbox.PLAYER_KERNEL},
         limits=Sandbox.LIVE_LIMITS,
     }

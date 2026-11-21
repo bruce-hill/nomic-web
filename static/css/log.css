@@ -91,7 +91,18 @@ button.quote:hover { color: var(--text); }
 .quote-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* What's copied is the quote's reference, which is copied as what it shows (see displayText in js/refs.js) */
 .quote-who, .quote-text { user-select: none; }
-.quote > .raw, time.relative > .raw { font-size: 0; }
+.quote > .raw, time.relative > .raw, .rule-link > .raw { font-size: 0; }
+/* A rule (see ruleNode in js/format.js), which looks like a citation, and goes to the rule
+   when it's clicked */
+button.rule-link { display: inline-flex; align-items: baseline; gap: 3px; margin-left: 2px;
+                   padding: 0 7px; font: inherit; font-family: var(--sans); font-size: 11.5px;
+                   font-weight: 600; line-height: 1.5; vertical-align: 1px; color: var(--muted);
+                   background: rgba(255,255,255,.05); border: 1px solid var(--border);
+                   border-radius: 999px; cursor: pointer; }
+button.rule-link::before { content: "§"; opacity: .7; }
+button.rule-link:hover { color: var(--accent); background: rgb(from var(--accent) r g b / .12);
+                         border-color: rgb(from var(--accent) r g b / .5); }
+.rule-name { user-select: none; }
 time.relative > .when { user-select: none; }
 /* Something else that's clickable, like (Proposal 15), which opens its menu (see
    referenceNode in js/format.js) */

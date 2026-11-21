@@ -1,6 +1,6 @@
 -- References: things that text can mention, which are each a Nomsu expression that's a
 -- call of an action with literal arguments, like (Person "guest:alice"), (Message 42) or
--- (Timestamp 1763560000). That's how they're kept, sent and pasted, and it means the
+-- (Timestamp 1763560000) or (Rule 8). That's how they're kept, sent and pasted, and it means the
 -- same in table talk as in code. The page shows the ones it knows (see the clickable
 -- actions in sandbox.lua) as pills, like a person's name, but the text works without
 -- that. Anyone can write any reference, so text that has one shows nothing that its
@@ -36,6 +36,15 @@ function references.timestamp(seconds)
     local whole = type(seconds) == "number" and math.tointeger(math.floor(seconds))
     if not whole then error("A time has to be a number of seconds since 1970.", 0) end
     return "(Timestamp " .. whole .. ")"
+end
+
+-- A rule, by its number, as text
+function references.rule(number)
+    local whole = math.tointeger(number)
+    if not whole or whole < 1 then
+        error("A rule's number has to be a whole number, at least 1.", 0)
+    end
+    return "(Rule " .. whole .. ")"
 end
 
 -- A call of an action, by its pattern (with "$" for each argument, like "Proposal $"), with

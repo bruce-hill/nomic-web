@@ -123,6 +123,10 @@ the rules.
   `(Timestamp $seconds)` is a time as text that the page shows like "3 hours ago",
   anywhere text is shown, like `"Proposed $(Timestamp $when)"`.
   `(how long $seconds is)` is a length of time as text.
+- **Rules can link to rules.** `(Rule 8)` shows as a link to rule 8, and `(this rule)`
+  is the rule that it's written in. `(because $reason)` is a reason with the rule it's
+  in, like in `give $author 3 points (because "a successful proposal")`, which links
+  what's announced to the rule that gave them.
 - **Rules can schedule actions,** like `schedule (close the vote $p) in (10 minutes)`
   or `schedule (tick) every (1 hour)`, and `cancel scheduled (tick)`. The
   arguments are kept as data, and a recurring timer goes off at most once a minute.

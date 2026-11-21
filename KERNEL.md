@@ -71,6 +71,14 @@ People are everyone who has come to the game.
 - `(Timestamp $seconds)`: A time (like (now)) as text, which is a reference (see
   references.lua) that the page shows like "3 hours ago", and keeps up to date.
 - `(how long $seconds is)`: A length of time as text, like "2 hours, 3 minutes".
+- `(Rule $number)`: A rule as text, which is a reference (see references.lua), like
+  "(Rule 8)", which the page shows as a link to the rule.
+- `(this rule)`: The rule that the code is in, as a reference to it, which is worked out
+  as it's compiled. It's an error in code that isn't a rule.
+- `(because $reason)`: Why something was done, with the rule that did it, as
+  {.text = $reason, .rule = (this rule)}, like {.text = "a successful proposal", .rule =
+  "(Rule 8)"}, for rules to pass along, like (give $author 3 points (because "a successful
+  proposal")).
 - `when $person says (...action...): ...`: Define (...action...), which sends a request to
   the game and returns what the body returns for it, pass what to do about that request to
   (set the handler for $type to $handler), and let people use (...action...). An argument

@@ -1158,9 +1158,9 @@ test("looking back at events", function()
     enact_rule([[
     ($person waved) is an event
     when $person says (wave): $person waved
-    after ($player's points went from $old to 20 for $reason) do "twenty":
+    after ($player's points went from $old to 20 because $why) do "twenty":
         announce "$player has twenty"
-    after ($player's points went from $same to $same for $reason) do "same":
+    after ($player's points went from $same to $same because $why) do "same":
         announce "$player stayed at $same"
     after ($author's proposal $id was approved) do "seniority":
         $prior = 0
@@ -1174,8 +1174,8 @@ test("looking back at events", function()
         "what's done after an event can be only for arguments equal to something")
     expect(has(announced, "🧮 @\"bob\" gained +10 points, new score: 20 points")
         and has(announced,
-            "🧮 @\"alice\" gained +3 points for a successful proposal, new score: 16 points"),
-        "changes in points are announced, with why they changed if there's a reason")
+            "🧮 @\"alice\" gained +3 points for a successful proposal, new score: 16 points (Rule 8)"),
+        "changes in points are announced, with why they changed and the rule that changed them")
     enact_rule('    give (Person "carol") 0 points')
     expect(has(announced, "@\"carol\" stayed at 10") and not has(announced, "@\"alice\" stayed"),
         "what's done after an event can be only for arguments that are equal to each other")
@@ -1185,17 +1185,19 @@ test("looking back at events", function()
     expect(count_times("(the number of times ((Person \"alice\")'s proposal (?) was approved))") == "3"
         and count_times("(the number of times ((Person \"bob\")'s proposal (?) was approved))") == "0",
         "rules can count the times an event happened with some arguments")
-    expect(count_times("(the number of times ((?)'s points went from (?) to 20 for (?)))") == "1",
+    expect(count_times("(the number of times ((?)'s points went from (?) to 20 because (?)))")
+            == "1",
         "counting events can match their arguments")
-    expect(count_times("(the number of times ((?)'s points went from (?) to (?) for (?)) since "
+    expect(count_times("(the number of times "
+        .. "((?)'s points went from (?) to (?) because (?)) since "
         .. "((?)'s proposal (?) was approved))") == "2",
         "rules can count the times an event happened since another one last did")
     expect(count_times("(the number of times ((?)'s proposal (?) was approved) since "
-        .. "((?)'s points went from (?) to 20 for (?)))") == "1"
+        .. "((?)'s points went from (?) to 20 because (?)))") == "1"
         and count_times("(the number of times ((?) waved) since "
-            .. "((?)'s points went from 5 to (?) for (?)))") == "3",
+            .. "((?)'s points went from 5 to (?) because (?)))") == "3",
         "counting since an event matches its arguments, and counts every time if it never happened")
-    expect(inspect(occurred, "for each time ((?)'s points went from ?$old to 20 for (?)): "
+    expect(inspect(occurred, "for each time ((?)'s points went from ?$old to 20 because (?)): "
         .. "print \"$old\"") == "10",
         "rules can do something for each time an event happened")
     expect(inspect(occurred, "for each time (?$p waved) newest first: print \"$p\"")
@@ -1205,9 +1207,9 @@ test("looking back at events", function()
     expect(inspect(occurred, skipping) == '@"alice"\n@"carol"\n@"alice"\n@"carol"',
         "(do next) goes to the next time an event happened")
     expect(inspect(occurred, [[
-$when = (the last time (?$who's points went from (?) to ?$new for (?)))
+$when = (the last time (?$who's points went from (?) to ?$new because (?)))
 print "$who $new $($when > 0)"
-$never = (the last time (?$who's points went from (?) to 1000 for (?)))
+$never = (the last time (?$who's points went from (?) to 1000 because (?)))
 print "$who $never"]]) == '@"alice" 19 yes\nnil nil',
         "the last time an event happened captures its arguments, or nil if it never did")
     expect(string.find(inspect(occurred, "print (the last time ({} waved))"), "only be matched", 1, true),
@@ -1221,6 +1223,27 @@ print "$who $never"]]) == '@"alice" 19 yes\nnil nil',
     expect(string.match(table.concat(live), "^%d+") == "3"
         and count_times("(the number of times ((?)'s proposal (?) was approved))") == "3",
         "replaying a game gives the same times events happened")
+end)
+
+test("referring to rules", function()
+    -- (this rule) is the rule that it's written in, and (Rule $n) refers to any rule
+    local referring = game_with({"alice", "bob"})
+    local rules = #referring.sandbox.rules
+    enact(referring, "alice", '    (where am i) means "in $(this rule)"')
+    expect(inspect(referring, "print (where am i)") == "in (Rule " .. rules + 1 .. ")",
+        "(this rule) is the rule that it's written in")
+    expect(string.find(inspect(referring, "print (this rule)"), "can only be used in a rule", 1,
+            true),
+        "code that isn't a rule has no rule to refer to")
+    expect(inspect(referring, "print \"see $(Rule 3)\"") == "see (Rule 3)",
+        "a rule can be referred to by its number")
+    enact(referring, "alice", '    (why) means (because "no reason")')
+    expect(inspect(referring, "$why = (why)\nprint \"$why.text $why.rule\"")
+            == "no reason (Rule " .. rules + 2 .. ")",
+        "(because $reason) is a reason with the rule that it's written in")
+    expect(string.find(inspect(referring, "print (because \"x\")"), "can only be used in a rule", 1,
+            true),
+        "code that isn't a rule can't say why with (because $reason)")
 end)
 
 test("winning", function()

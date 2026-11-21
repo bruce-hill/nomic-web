@@ -1,3 +1,3 @@
 # Players get points when their proposals are enacted
 after ($author's proposal $id was enacted) do "reward":
-    give $author 3 points for "a successful proposal"
+    give $author 3 points (because "a successful proposal")

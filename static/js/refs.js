@@ -9,7 +9,7 @@ import {knownMessages} from "./messages.js";
 // The server says what's clickable, as patterns with "$" for each argument, like
 // "Proposal $" (see Sandbox:clickable_list). The kernel's are known before it does.
 const LITERAL = String.raw`([0-9]+(?:\.[0-9]+)?|"[^"\n$]*")`;
-const KERNEL = ["Person $", "Message $", "Timestamp $"];
+const KERNEL = ["Person $", "Message $", "Timestamp $", "Rule $"];
 let patterns = [];
 
 // What's clickable, as a list of {stub, pattern, rule}
@@ -77,7 +77,8 @@ export function quoted(msg) {
 export const quoteWho = (msg) => !msg ? "A message" : msg.from ? fullNameOf(msg.from) : "Game";
 
 // How a reference is written as plain text, as it's shown: a person as "@" and their name,
-// a message as a quote of it, a time as the date and time, and anything else as itself
+// a message as a quote of it, a time as the date and time, a rule as "Rule" and its
+// number, and anything else as itself
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
   if (ref.kind === "Message") {
@@ -88,6 +89,7 @@ export function displayText(ref) {
     const date = new Date(ref.args[0] * 1000);
     if (!Number.isNaN(date.getTime())) return date.toLocaleString();
   }
+  if (ref.kind === "Rule" && Number.isInteger(ref.args[0])) return `Rule ${ref.args[0]}`;
   return ref.text;
 }
 
