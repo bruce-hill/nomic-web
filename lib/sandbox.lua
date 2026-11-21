@@ -362,8 +362,6 @@ function Sandbox.new(rules, time, event_log)
     self.handlers = handlers
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
-        -- Nomsu's (ask $prompt) would wait for the server's input, which would stop the game
-        input=function() error("The game has no input to read.", 0) end,
         -- What the kernel uses, but people and rules aren't meant to, is named in capitals,
         -- which keeps it out of the actions that people are shown (see analysis.each_action)
         environment={
@@ -644,6 +642,12 @@ function Sandbox.new(rules, time, event_log)
     assert(self.nomsu:run("seed random with 1"))
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
+    -- The rules can't ask for the server's input, which would stop the game while it waits,
+    -- or exit
+    local runtime = self.nomsu.environment.RUNTIME_ENV
+    runtime.ask = nil
+    runtime.exit = nil
+    runtime.quit = nil
     -- What's in Nomsu's globals before the rules, which isn't the game's data
     self.kernel_globals = {}
     for name in next, self.nomsu.environment.RUNTIME_ENV do self.kernel_globals[name] = true end

@@ -198,6 +198,9 @@ test("players' code can't see or change the game", function()
     replies = {}
     game:submit("alice", 'do: $x = (ask "x")', reply)
     expect(has(replies, "is not defined"), "players can't ask for input")
+    replies = {}
+    game:submit("alice", "do: exit", reply)
+    expect(has(replies, "is not defined"), "players can't exit")
 end)
 
 test("messages", function()
@@ -466,7 +469,7 @@ test("proposals with problems", function()
         "proposals with errors are rejected")
     replies = {}
     game:submit("bob", 'propose:\n    $x = (ask "x")', reply)
-    expect(has(replies, "The game has no input to read."), "proposals can't wait for the server's input")
+    expect(has(replies, "The action (ask) is not defined."), "proposals can't wait for the server's input")
     expect(#game:rules() == rule_count, "proposals with errors don't join the rules")
 
     -- Code that can't be compiled says why, and only the player is told

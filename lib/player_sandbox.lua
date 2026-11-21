@@ -22,10 +22,6 @@ function PlayerSandbox.new(game)
         origins={}, game=game, clickables=game.clickables, effects=Sandbox.SILENT, people=game.people,
         enacting=0}, PlayerSandbox)
     self.nomsu = nomsu.Runtime{
-        -- Nomsu's own printing and input are undefined below, but if a rule's (say $message)
-        -- went away, Nomsu's (say) would print, so nothing reaches the server's output or input
-        print=function() error("Players' code can't print.", 0) end,
-        input=function() error("Players' code can't read input.", 0) end,
         environment={PERSON=function(id) return self:person(id) end, MESSAGE=references.message,
             TIMESTAMP=references.timestamp, RULE=references.rule},
         modules={kernel=Sandbox.PLAYER_KERNEL},
@@ -34,13 +30,17 @@ function PlayerSandbox.new(game)
     self.limits = Sandbox.LIVE_LIMITS
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
-    -- Players can only use actions, not define them, and their code shows things to people
-    -- with what the rules let it do, like (say $message), so it can't print or ask
+    -- Players can only use actions, not define them. Their code shows things to people with
+    -- what the rules let it do, like (say $message), which replaces Nomsu's (say) if the
+    -- rules define it, so it can't print, ask for input or exit.
     local rules = self.nomsu.environment.COMPILE_RULES
     rules["1 means"] = nil
     local runtime = self.nomsu.environment.RUNTIME_ENV
+    runtime.say = nil
     runtime.say_1_inline = nil
     runtime.ask = nil
+    runtime.exit = nil
+    runtime.quit = nil
     for stub, fn in pairs(game.player_actions) do
         local n = debug.getinfo(fn, "u").nparams
         local action = function(...)
