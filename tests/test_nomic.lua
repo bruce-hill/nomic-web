@@ -1242,8 +1242,12 @@ test("referring to rules", function()
             == "no reason (Rule " .. rules + 2 .. ")",
         "(because $reason) is a reason with the rule that it's written in")
     local menu = referring:menu("bob", "(Rule 8)")
-    expect(menu and menu[1].name == "Rule" and menu[1].parts[1].kind == "rule" and menu[1].parts[1].number == 8,
+    expect(menu and menu[1].name == "Rule" and menu[1].parts[1].kind == "rule"
+            and menu[1].parts[1].number == 8,
         "a rule's menu shows it")
+    expect(string.find(inspect(referring, 'post to (everyone): show rule "8"'),
+            "has to be a rule's number", 1, true),
+        "a rule widget needs a rule's number")
     expect(string.find(inspect(referring, "print (because \"x\")"), "can only be used in a rule", 1,
             true),
         "code that isn't a rule can't say why with (because $reason)")

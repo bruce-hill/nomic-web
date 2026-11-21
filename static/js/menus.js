@@ -130,16 +130,17 @@ function closeSoon() {
 }
 
 // Open the menu of something (by its reference) when a mouse hovers over `node`, which
-// still opens it when it's clicked, like on a touch screen
+// still opens it when it's clicked, like on a touch screen. One in a popup, like a menu,
+// only opens when it's clicked, so that a menu doesn't move while the pointer crosses it.
 export function menuOnHover(node, reference) {
   node.addEventListener("pointerenter", (e) => {
-    if (e.pointerType !== "mouse") return;
+    if (e.pointerType !== "mouse" || node.closest("[popover]")) return;
     clearTimeout(hoverTimer);
     if (menuAnchor !== node) hoverTimer = setTimeout(() => openMenu(reference, node, true), HOVER_MS);
   });
   node.addEventListener("pointerleave", (e) => {
     if (e.pointerType !== "mouse") return;
-    if (menuAnchor === node) closeSoon();
-    else clearTimeout(hoverTimer);
+    clearTimeout(hoverTimer);
+    closeSoon();
   });
 }

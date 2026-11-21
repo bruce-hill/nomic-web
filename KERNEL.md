@@ -90,10 +90,10 @@ People are everyone who has come to the game.
 Views are what panels, menus and messages from the game show: code that adds widgets,
 in order, which are:
 
-- `(show rule $number)`: A rule, by its number, which the page shows as its code, with a
-  button that goes to it on the rules page.
 - `(show $text)`, `(show heading $text)`, `(show code $code)`: Some text (which can have
   references, and *bold* and the rest that chat can have), a heading, or some Nomsu code.
+- `(show rule $number)`: A rule, by its number, which the page shows as its code, with a
+  button that goes to it on the rules page.
 - `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, of headings or of
   cells (as text). Rows in a row are one table, and a header starts another.
 - `button $label: ...`: A button that runs code as if the person who clicks it typed it,

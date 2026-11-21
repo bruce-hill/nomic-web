@@ -15,6 +15,10 @@ function ruleOrigin(number, author, starting) {
   return origin;
 }
 
+// The rules as they were last shown, with who proposed each one, and how many the game
+// started with, for showing one in a view (see ruleView)
+let shown = {rules: [], authors: [], starting: 0};
+
 // The rules, where `authors` has the ID of who proposed each one (or false), the first
 // `starting` of them are the ones the game started with, `links` has a list of [start,
 // stop, rule, action_start, action_stop, defined_start, defined_stop] for each, which are
@@ -22,7 +26,6 @@ function ruleOrigin(number, author, starting) {
 // as byte offsets, and `replaced` has a list of [start, stop] for each, its definitions
 // that have been replaced since, and `editable` has a list of [start, stop] for each, its
 // definitions that are still in force
-let shown = {rules: [], authors: [], starting: 0};
 export function showRules(rules, authors, starting, links, replaced, editable) {
   shown = {rules, authors, starting};
   const list = $("rule-list"), grew = list.children.length && rules.length > list.children.length;

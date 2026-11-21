@@ -43,7 +43,8 @@ function views.widget(part)
             end
         elseif kind == "yes or no?" and (value == nil or type(value) == "boolean") then
             copy[field] = value or nil
-        elseif kind == "rule" and math.tointeger(value) and value >= 1 then
+        elseif kind == "rule" and type(value) == "number" and math.tointeger(value)
+                and value >= 1 then
             copy[field] = math.tointeger(value)
         elseif (kind == "text" and type(value) == "string")
             or (kind == "text?" and (value == nil or type(value) == "string")) then
