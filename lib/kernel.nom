@@ -12,7 +12,7 @@
 (post $message to $people) means (POST $message $people)
 ($value is a person) means (IS PERSON $value)
 
-# Views: what panels, menus and messages from the game show (see sandbox.lua), which their
+# Views: what panels, menus and messages from the game show (see views.lua), which their
 # code adds widgets to, in order
 (panel $name for $viewer $body) compiles to:
     return (
@@ -40,7 +40,7 @@
 (disabled button $label because $reason) means:
     ADD PART {.kind = "button", .label = "$label", .disabled = (yes), .reason = "$reason"}
 
-# The code that a button runs is written out as it's shown (see button_code in sandbox.lua)
+# The code that a button runs is written out as it's shown (see views.lua)
 (button $label $body) compiles to:
     lua> (
         |return LuaCode('ADD_PART({kind = "button", label = tostring(', $(nomsu environment):compile($label),
@@ -107,16 +107,9 @@
 (after $events do $name $body) compiles to:
     lua> (
         string (
-            |-- A list of events is a table, like {(a), (b)}
-            |local list = {$events}
-            |if $($events).type == "Action" and $events:get_stub() == "table" then list = $events[2] or {} end
-            |if #list == 0 then at_1_fail($events, "Compile error: This needs at least one event.") end
+            |local matches = EVENTS_IN($(nomsu environment), $events, "an event, like (after ($$player voted $$vote) do ...)")
             |local lua = LuaCode()
-            |for i, event in ipairs(list) do
-            |    local match = MATCH_EVENT($(nomsu environment), event)
-            |    if not match then
-            |        at_1_fail(event, "Compile error: This needs an event, like (after ($$player voted $$vote) do ...), or a list of them.")
-            |    end
+            |for i, match in ipairs(matches) do
             |    local $params = match.vars
             |    if i > 1 then lua:add("\n") end
             |    lua:add("AFTER(", match.stub:as_lua(), ", ", $(nomsu environment):compile($name), ", ",
@@ -128,84 +121,52 @@
         )
     )
 
-# Queries of the events (see match_query in sandbox.lua), like
+# Queries of the events (see kernel_syntax.lua), like
 # (the last time ($person submitted proposal (?) with ID ?$id))
 (the last time $event) compiles to:
     lua> (
-        |local query, wrong, problem = MATCH_QUERY($(nomsu environment), $event)
-        |if not query then
-        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (the last time ($$player voted $$vote)).")
-        |end
+        |local query = MATCH_QUERY($(nomsu environment), $event, "an event, like (the last time ($$player voted $$vote))")
         |if not query.setter then return LuaCode("LAST_TIME(", query.call, ")") end
         |return LuaCode("LAST_TIME(", query.call, ", ", query.setter, ")")
     )
 
 (the number of times $event) compiles to:
     lua> (
-        |local query, wrong, problem = MATCH_QUERY($(nomsu environment), $event)
-        |if not query then
-        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (the number of times ($$player voted $$vote)).")
-        |end
+        |local query = MATCH_QUERY($(nomsu environment), $event, "an event, like (the number of times ($$player voted $$vote))")
         |return LuaCode("COUNT_TIMES(", query.call, ")")
     )
 
 (the number of times $event since $other) compiles to:
     lua> (
-        |local query, wrong, problem = MATCH_QUERY($(nomsu environment), $event)
-        |local other, other_wrong, other_problem = MATCH_QUERY($(nomsu environment), $other)
-        |if not (query and other) then
-        |    at_1_fail(wrong or other_wrong or (query and $other or $event), problem or other_problem
-        |        or "Compile error: This needs an event, like (the number of times ($$p voted (?)) since ((?)'s proposal (?) was approved)).")
-        |end
+        |local example = "an event, like (the number of times ($$p voted (?)) since ((?)'s proposal (?) was approved))"
+        |local query = MATCH_QUERY($(nomsu environment), $event, example)
+        |local other = MATCH_QUERY($(nomsu environment), $other, example)
         |return LuaCode("COUNT_TIMES(", query.call, ", LAST_SEQUENCE(", other.call, "))")
     )
 
 (for each time $event $body) compiles to:
     lua> (
-        |local loop, wrong, problem = EACH_TIME_LOOP($(nomsu environment), $event, $body, false)
-        |if not loop then
-        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (for each time ($$player voted $$vote): ...).")
-        |end
-        |return loop
+        |return EACH_TIME_LOOP($(nomsu environment), $event, $body, false)
     )
 
 (for each time $event newest first $body) compiles to:
     lua> (
-        |local loop, wrong, problem = EACH_TIME_LOOP($(nomsu environment), $event, $body, true)
-        |if not loop then
-        |    at_1_fail(wrong or $event, problem or "Compile error: This needs an event, like (for each time ($$player voted $$vote) newest first: ...).")
-        |end
-        |return loop
+        |return EACH_TIME_LOOP($(nomsu environment), $event, $body, true)
     )
 
 (schedule $call in $delay) compiles to:
     lua> (
-        |if $($call).type ~= "Action" then
-        |    at_1_fail($call, "Compile error: This needs an action to do later, like (schedule (close the vote) in (10 minutes)).")
-        |end
-        |local lua = LuaCode("SCHEDULE(", $call:get_stub():as_lua(), ", {n = ", tostring(#$call:get_args()))
-        |for i, arg in ipairs($call:get_args()) do lua:add(", ", $(nomsu environment):compile(arg)) end
-        |lua:add("}, ", $(nomsu environment):compile($delay), ", nil)")
-        |return lua
+        |return SCHEDULE_LUA($(nomsu environment), $call, $delay, nil)
     )
 
 (schedule $call every $interval) compiles to:
     lua> (
-        |if $($call).type ~= "Action" then
-        |    at_1_fail($call, "Compile error: This needs an action to do again and again, like (schedule (tick) every (5 minutes)).")
-        |end
-        |local lua = LuaCode("SCHEDULE(", $call:get_stub():as_lua(), ", {n = ", tostring(#$call:get_args()))
-        |for i, arg in ipairs($call:get_args()) do lua:add(", ", $(nomsu environment):compile(arg)) end
-        |lua:add("}, nil, ", $(nomsu environment):compile($interval), ")")
-        |return lua
+        |return SCHEDULE_LUA($(nomsu environment), $call, nil, $interval)
     )
 
 (cancel scheduled $call) compiles to:
     lua> (
-        |if $($call).type ~= "Action" then
-        |    at_1_fail($call, "Compile error: This needs an action that was scheduled, like (cancel scheduled (tick)).")
-        |end
-        |return LuaCode("CANCEL(", $call:get_stub():as_lua(), ")")
+        |return CANCEL_LUA($(nomsu environment), $call)
     )
 
 # Lengths of time, in seconds, like (now)
@@ -213,7 +174,6 @@
 ($n {minute, minutes}) means ($n * 60)
 ($n {hour, hours}) means ($n * 3600)
 ($n {day, days}) means ($n * 86400)
-
 
 # A length of time as text, like "2 hours, 3 minutes", in whole seconds, rounded up
 (how long $seconds is) means:
@@ -230,16 +190,9 @@
 
 (stop doing $name after $events) compiles to:
     lua> (
-        |-- A list of events is a table, like {(a), (b)}
-        |local list = {$events}
-        |if $($events).type == "Action" and $events:get_stub() == "table" then list = $events[2] or {} end
-        |if #list == 0 then at_1_fail($events, "Compile error: This needs at least one event.") end
+        |local matches = EVENTS_IN($(nomsu environment), $events, "an event, like (stop doing ... after ($$player voted $$vote))")
         |local lua = LuaCode()
-        |for i, event in ipairs(list) do
-        |    local match = MATCH_EVENT($(nomsu environment), event)
-        |    if not match then
-        |        at_1_fail(event, "Compile error: This needs an event, like (stop doing ... after ($$player voted $$vote)), or a list of them.")
-        |    end
+        |for i, match in ipairs(matches) do
         |    if i > 1 then lua:add("\n") end
         |    lua:add("STOP_DOING(", match.stub:as_lua(), ", ", $(nomsu environment):compile($name), ");")
         |end

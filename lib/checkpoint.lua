@@ -11,7 +11,7 @@
 --   profiles: what the game knows about each person, by ID
 --   event_count: how many events have happened
 --   timers: the timers that are scheduled, and timer_count, how many have been (see
---           Sandbox:schedule)
+--           timers.lua)
 --   random: the state of Nomsu's random number generator
 -- The record of every event that happened (see events.lua) isn't in a checkpoint. It's
 -- kept in the game's database, and the restored sandbox shares it.
@@ -33,10 +33,11 @@ local function hash(text)
 end
 
 -- What a checkpoint depends on, other than itself: the kernel, the code that makes
--- and restores checkpoints and what's in them (this file, sandbox.lua, events.lua and
--- store.lua), and the versions of Nomsu and Lua. A checkpoint made with another version
--- isn't used, and the game replays its history instead. FORMAT is changed by hand when
--- what a checkpoint holds changes in a way the code's text doesn't show.
+-- and restores checkpoints and what's in them (this file, sandbox.lua, kernel_syntax.lua,
+-- views.lua, timers.lua, events.lua and store.lua), and the versions of Nomsu and Lua. A
+-- checkpoint made with another version isn't used, and the game replays its history
+-- instead. FORMAT is changed by hand when what a checkpoint holds changes in a way the
+-- code's text doesn't show.
 local FORMAT = 2
 local HERE = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
 local function read(name)
@@ -47,7 +48,9 @@ local function read(name)
 end
 do
     local parts = {"format " .. FORMAT, Sandbox.KERNEL, table.concat(require("nomsu_version"), "."), _VERSION}
-    for _, name in ipairs({"checkpoint.lua", "sandbox.lua", "events.lua", "store.lua"}) do
+    local files = {"checkpoint.lua", "sandbox.lua", "kernel_syntax.lua", "views.lua", "timers.lua", "events.lua",
+        "store.lua"}
+    for _, name in ipairs(files) do
         parts[#parts + 1] = read(name)
     end
     checkpoint.VERSION = hash(table.concat(parts, "\0"))

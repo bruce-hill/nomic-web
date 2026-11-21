@@ -21,7 +21,7 @@ These are what the machines below exist to keep true.
 | I3 | Every person in `by_id` has a connection that is reading, and is listed once in `user_order`. | S1 |
 | I4 | A client shows each announcement once. | C2 |
 | I5 | Everyone whose code runs has come to the game first: the history has a profile entry for them before their first request, so the rules know their profile, and they're one of the `viewers`. | `play` (server.lua) calls `Game:set_profile` before reading any messages |
-| I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `Sandbox.for_player` |
+| I6 | A player's sandbox never sees or changes the game: it has none of the game's state or actions, and can't define actions, only use Nomsu and the actions that `(when $player says ...)` rules define, which send requests. | `PlayerSandbox.new` (lib/player_sandbox.lua) |
 | I7 | Panels and menus can't change the game: they're worked out in a transaction that's always rolled back, so only what they return lasts. They aren't part of handling an entry, and replaying the history doesn't work them out. The server works panels out for the people who are connected, when the game has changed, at most every half second, and a menu when someone opens it, and again with their panels while it's open. | `Sandbox:view`, `Sandbox:menu`, `Game:show_panels`, `show_panels_when_due` (server.lua) |
 | I8 | The rules show everything in force: code is one of the rules if and only if enacting it worked. Code that fails while it's enacted has done nothing (it's undone, in a transaction), and what led to the enactment still happened. Enacting code also fails if running all the rules again, from the start, wouldn't define the same things (so a restart from a checkpoint gives the same game), which trials check too. | `Sandbox:enact`, `checkpoint.restart_problem`, lib/trial.lua |
 | I9 | What the rules do doesn't depend on where a table's keys are in memory: a loop over a table visits positive whole numbers in order and then the other keys in the order they were added, which is the same every time the history is replayed. | The fork of Lua (vendor/lua/CHANGES-FROM-LUA.md) |
@@ -71,7 +71,7 @@ nothing (`Sandbox:atomically`).
 |---|---|---|---|
 | game | `Game.new`, once | `REPLAYED_LIMITS` (instructions and memory, no time limit) | live (G1), or `replaying(entry)` at startup |
 | the game, trying | `Game:trial`, for each try: the game's sandbox as it is partway through the entry that tries, in a transaction that's always rolled back | `LIVE_LIMITS` (adds a 1 second limit) | `SILENT` |
-| player's | `Sandbox.for_player`, for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: what it prints, and the requests it sends, which the game handles (G1) before the action returns |
+| player's | `PlayerSandbox.new` (lib/player_sandbox.lua), for each submission (and to list the actions players can use) | `LIVE_LIMITS` | the player's: what it prints, and the requests it sends, which the game handles (G1) before the action returns |
 
 | From | Event | To |
 |---|---|---|

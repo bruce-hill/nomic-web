@@ -1,197 +1,27 @@
--- The sandboxes that Nomsu code runs in: the game's, which runs its rules, and the ones
--- that people's code runs in (see Sandbox.for_player).
+-- The game's sandbox, where Nomsu code runs its rules, which is the base of the sandboxes
+-- that people's code runs in (see player_sandbox.lua).
 --
 -- Almost everything about the game is defined by its rules, which are Nomsu code that
 -- players can change. The kernel (kernel.nom, after player_kernel.nom, which is all that
 -- people's sandboxes have) gives the rules a few things that can't be done in a sandbox,
--- with the help of the functions that Sandbox.new gives it:
--- People are everyone who has come to the game.
---   (print $text)          Show some text to whoever is watching this sandbox: the person
---                          whose code is running, or the server's log if it's the game's
---                          sandbox.
---   (Person $id)           The person with some ID, like "guest:alice", or with the text of
---                          one, like '(Person "guest:alice")'. Each person is one
---                          object, so people can be compared and used as keys, and
---                          $person.id, $person.username and the rest of their profile
---                          (see Game:set_profile) can be read but not changed. As text,
---                          a person is a reference (see references.lua), like
---                          '(Person "guest:alice")', which the page shows as their name.
---   (everyone)             Everyone who has come to the game, sorted by ID.
---   ($value is a person)   Whether some value is a person.
---   (system message $text), (chat message $text from $person),
---   (private message $text from $person)
---                          A message, to post: one from the game, someone's chat
---                          (table talk), or someone's chat that's just for some people,
---                          which shows differently. A message is plain data:
---                          {.text = $text}, with .from = $person for chat, and
---                          .private = (yes) for private chat.
---   (post $message to $people)
---                          Show a message in the chat of each of some people, or one
---                          person.
---   post to $people: ...   Show a message from the game that's a view (see below), which
---                          is worked out once, as it's posted, so everyone it's posted to
---                          sees the same widgets. Its text, which the rules read, is
---                          what its widgets say, without its buttons.
---   (Message $id)          A message in the chat, by its number, or by the text of one,
---                          like "(Message 42)", which was posted before what the game is
---                          handling, or nil if there isn't one (and an error if the text
---                          is a reference to something else). Each
---                          message is one object, like a person, and $message.id,
---                          .from (a person, or nil if it's from the game), .text, .time
---                          (like (now)) and .private can be read but not changed. As
---                          text, a message is a reference (see references.lua), like
---                          "(Message 42)", which the page shows as a quote of it. In
---                          people's sandboxes, which can't read messages, it's that text,
---                          so a request has the text, which the rules read with this.
---                          The game's data can't keep a message, so it keeps $message.id.
---   ($text as a reference to $name)
---                          The argument of a reference of some kind, like 15 for
---                          ("(Proposal 15)" as a reference to "Proposal"), or a list of
---                          them if it has more than one, or an error if it isn't one.
---                          Clickable actions are capitalized, like types, so they don't
---                          clash with variables, like $message, which Nomsu would give the
---                          same Lua name as an action named (message $id).
---   ($value is a message)  Whether some value is a message.
---   ($person was sent $message)
---                          Whether a message was posted to someone.
---   (add reaction $emoji from $person to $message),
---   (undo reaction $emoji from $person on $message)
---                          Show that someone reacted to a message, like with "👍", or
---                          stop showing it. (Undoing a reaction isn't putting the game
---                          back as it was.) Only the page shows reactions: the rules
---                          can't read them, so a rule that needs to know who reacted
---                          keeps that itself.
---   (hide $message because $reason), (unhide $message)
---                          Show why a message is hidden in place of its text, or show
---                          its text again. Its text is kept, and the rules can still
---                          read it.
---   (send $request)        Send a request (plain data) to the game, and return its answer.
---                          (The game's sandbox ignores what it sends.)
---   (enact $code)          Run some code (as text) in this sandbox, which makes it one of
---                          the rules. If it fails, it has done nothing.
---   (enact $code by $author)
---                          The same, for a rule that someone proposed, which the rules
---                          are shown with.
---   (try enacting $code)   Try running some code in the game, which is undone after,
---                          and return the problem with it (or nil if there isn't
---                          one), which can be that it calls an action that nothing
---                          defines.
---   (now)                  The time of what the game is handling, in seconds since 1970
---                          (or a timer's own time, as it goes off).
---   (schedule $action in $delay), (schedule $action every $interval)
---                          Do an action later, like (schedule (tick) every (5 minutes)),
---                          once, or again and again (at most once a minute). Its
---                          arguments are worked out now, and have to be data.
---   (cancel scheduled $action)
---                          Cancel the timers that do an action.
---   ($n seconds), ($n minutes), ($n hours), ($n days)
---                          A length of time, in seconds.
---   (Timestamp $seconds)   A time (like (now)) as text, which is a reference (see
---                          references.lua) that the page shows like "3 hours ago", and
---                          keeps up to date.
---   (how long $seconds is) A length of time as text, like "2 hours, 3 minutes".
---   when $person says (...action...): ...
---                          Define (...action...), which sends a request to the
---                          game and returns what the body returns for it, pass
---                          what to do about that request to (set the handler
---                          for $type to $handler), and let people use
---                          (...action...).
---                          An argument that's a block, like (when $person says (propose: $code): ...), is
---                          code: people give it a block (or other code), and $code is
---                          its text.
---   Views are what panels, menus and messages from the game show: code that adds widgets,
---   in order, which are:
---   (show $text), (show heading $text), (show code $code)
---                          Some text (which can have references, and *bold* and the
---                          rest that chat can have), a heading, or some Nomsu code.
---   (show header $cell ...), (show row $cell ...)
---                          A row of a table, of headings or of cells (as text). Rows
---                          in a row are one table, and a header starts another.
---   button $label: ...     A button that runs code as if the person who clicks it typed
---                          it, which is its body: calls of what players can say, with
---                          each argument worked out as it's shown and written as a
---                          literal, like (vote "approve" on (Proposal 15)) for
---                          (vote "approve" on (Proposal $id)). A call of something
---                          clickable stays a call. Buttons in a row are one bar.
---   (button $label fills $text)
---                          A button that puts some text in the person's editor.
---   (disabled button $label), (disabled button $label because $reason)
---                          A button that can't be clicked, which says why when it's
---                          hovered.
---   A view that adds nothing isn't shown. Widgets can be added by actions that a view
---   calls, so views can share them, but not outside a view.
---   panel $name for $viewer: ...
---                          Define a panel, which everyone who has come to the game sees,
---                          and which is a view, for each of them. Defining a panel with
---                          the name of one replaces it, in its place.
---   (remove panel $name)   Stop showing a panel.
---   ($call is clickable)   Make a call of an action, like (Proposal $n), clickable: the
---                          page shows a call of it with literal arguments, like
---                          (Proposal 15), as a pill wherever text has one, which opens
---                          its menu when it's clicked. In people's sandboxes, a call of
---                          it is its argument (or a list of them, if it has more than
---                          one), so a request has that, which the rules look up. People,
---                          messages and timestamps are clickable.
---   menu $name on $call for $viewer: ...
---                          Make a call clickable, and define a section of its menu,
---                          which is a view for someone, with the call's arguments, like
---                          a panel. The arguments of a person or a message are the
---                          person or the message, and only the people who were sent a
---                          message have its menu. Each section has a
---                          name, and defining one with the name of another for the
---                          same action replaces it, in its place.
---   (stop showing $name on $call)
---                          Stop showing a section of a call's menu, like
---                          (stop showing "Vote" on (Proposal $n)).
---   ($event is an event)   Define ($event), like ($player voted $vote), which does
---                          what rules say to do after it, in order. Declaring it again
---                          keeps those. An event has at most 8 arguments, and each one
---                          that's text is at most 1024 bytes (see events.lua).
---   after $event do $name: ...
---   after {$event, ...} do $name: ...
---                          Do something (with the event's arguments) after an event,
---                          or after each of a list of them, which is named, so that it
---                          can be replaced (by doing something else with that name) or
---                          stopped. If it fails, the person whose request it was is
---                          told, and the rest still happens. Arguments of $event that
---                          aren't variables, like 0 in ($player's points went from 0 to
---                          $new), and variables used again, have to be equal to what it
---                          happened with (or to each other), or nothing's done.
---   (stop doing $name after $event), (stop doing $name after {$event, ...})
---                          Stop doing something after an event, or a list of them.
---   (the last time $event) When an event last happened, like (now), or nil if it hasn't.
---   for each time $event: ..., for each time $event newest first: ...
---   (the number of times $event), (the number of times $event since $other)
---                          Do something for each time an event has happened (in order,
---                          or the newest first, including the one that's happening, if
---                          it is), or count the times (since the last time $other
---                          happened, if it has). The event is a pattern, like
---                          ($person submitted proposal (?) with ID ?$id): (?) matches
---                          any argument, ?$var captures one in $var (which is nil if
---                          nothing matches), and anything else, like $person or 0, has to
---                          be equal to it. Captured arguments are copies of what the event
---                          happened with, so changing them doesn't change the past.
---   (handle $event)        Do what the handler for $event.request says, with
---                          $event.person and the request's arguments. Rules can redefine
---                          this to change how every request is handled.
---                          (This is syntax, which sandboxed code can't define.)
-
+-- which KERNEL.md lists, with the help of the functions that Sandbox.new gives it.
 require("nomsu_install")
 local nomsu = require("nomsu")
 local Text = require("text")
-local LuaCode = require("code_obj").LuaCode
-local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
-local SyntaxTree = require("syntax_tree")
 local store = require("store")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
 local events = require("events")
 local references = require("references")
+local errors = require("errors")
+local syntax = require("kernel_syntax")
+local views = require("views")
+local timers = require("timers")
+local short, describe = errors.short, errors.describe
 
 local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
 local MAX_COPY = 1e6          -- values in one copy of what leaves a sandbox
-local CODE_WIDTH = 80         -- columns that code passed to actions is formatted to fit
 local MAX_FIELD = 1024        -- bytes of a person's ID, or one field of their profile
 local MAX_REACTION = 64       -- bytes of a reaction to a message
 local MESSAGE_COST = 100      -- instructions that reading a message counts as (see Sandbox:message)
@@ -227,147 +57,6 @@ do
     for _, path in ipairs(paths) do table.insert(initial_rules, read(path)) end
 end
 
--- How code (like (after ...) or (for each time ...)) matches an event, like
--- ($player's points went from 0 to $new), as the event's stub, a Lua name for each of its
--- arguments (args), the variables in it (vars, which each get the argument named in bound),
--- and Lua code that's true when the other arguments match (check), or nil if they all do.
--- An argument that isn't a variable, like 0, has to be equal to it, and so does an argument
--- that's a variable used again, to what that variable got the first time. Returns nil if
--- it isn't an event.
-local function match_event(env, event)
-    if type(event) ~= "table" or event.type ~= "Action" then return nil end
-    local match, bound_to, checks = {stub=event:get_stub(), args={}, vars={}, bound={}}, {}, {}
-    for i, arg in ipairs(event:get_args()) do
-        local name = "_event_arg_" .. i
-        match.args[i] = name
-        local var = arg.type == "Var" and env:compile(arg):text()
-        if var and not bound_to[var] then
-            bound_to[var] = name
-            match.vars[#match.vars + 1], match.bound[#match.bound + 1] = arg, name
-        else
-            checks[#checks + 1] = name .. " == " .. (bound_to[var] or env:_1_as_lua_expr(arg):text())
-        end
-    end
-    match.check = #checks > 0 and "(" .. table.concat(checks, ") and (") .. ")" or nil
-    -- A function (as Lua code) that's given the event's arguments, and calls `fn` with what
-    -- the vars get, if they match, or else returns `otherwise`
-    function match.guard(fn, otherwise)
-        if not match.check then return fn end
-        return LuaCode("(function(_guarded) return function(", table.concat(match.args, ", "),
-            ") if ", match.check, " then return _guarded(", table.concat(match.bound, ", "),
-            ") end return ", otherwise or "nil", " end end)(", fn, ")")
-    end
-    return match
-end
-
--- How a query of the events (like (the last time ...)) matches them, like
--- ($person submitted proposal (?) with ID ?$id), where (?) matches any argument, ?$var
--- captures one, and anything else has to be equal to it. It's the event's stub, `call`
--- (Lua code for the stub, a mask with a character for each argument, and a table of the
--- values that arguments have to be equal to; see events.lua), `captures` (the Lua names
--- of the variables that captured arguments go in, by position), and `setter` (Lua code for
--- a function that's given the arguments and puts the captured ones in their variables,
--- or nil if none are). Returns nil if it isn't an event, or nil, the part that's wrong,
--- and why.
-local function match_query(env, event)
-    if type(event) ~= "table" or event.type ~= "Action" then return nil end
-    local args = event:get_args()
-    local mask, values, captures, vars, seen = {}, LuaCode("{n = ", tostring(#args)), {}, {}, {}
-    for i, arg in ipairs(args) do
-        local wildcard = arg.type == "Action" and arg:get_stub() == "?"
-        local captured = wildcard and arg:get_args()[1]
-        if wildcard and captured == nil then
-            mask[i] = "_"
-        elseif wildcard then
-            if captured.type ~= "Var" or #arg:get_args() > 1 then
-                return nil, arg, "Compile error: Only a variable can be captured, like ?$$id."
-            end
-            local var = env:compile(captured):text()
-            if seen[var] then return nil, arg, "Compile error: A variable can only be captured once." end
-            mask[i], captures[i], seen[var] = "?", var, true
-            vars[#vars + 1] = var
-        else
-            mask[i] = "="
-            values:add(", [", tostring(i), "] = ", env:compile(arg))
-        end
-    end
-    values:add("}")
-    local query = {stub=event:get_stub(), captures=captures, vars=vars}
-    query.call = LuaCode(query.stub:as_lua(), ", ", Text.as_lua(table.concat(mask)), ", ", values)
-    if #vars > 0 then
-        local params, sets = {}, {}
-        for i = 1, #args do params[i] = "_event_arg_" .. i end
-        for i, var in pairs(captures) do sets[#sets + 1] = var .. " = _event_arg_" .. i end
-        query.setter = LuaCode("function(", table.concat(params, ", "), ") ", table.concat(sets, "; "), " end")
-        query.setter:add_free_vars(vars)
-    end
-    return query
-end
-
--- The Lua code for (for each time $event $body): a loop over the times that an event
--- happened, in order (or the newest first), with the captured arguments in their
--- variables, which are local to the loop. Returns nil, and what's wrong, like match_query.
-local function each_time_loop(env, event, body, newest_first)
-    local query, wrong, problem = match_query(env, event)
-    if not query then return nil, wrong, problem end
-    local params, captured, names = {"_sequence"}, {}, {}
-    for i = 1, #event:get_args() do params[i + 1] = "_event_arg_" .. i end
-    for i, var in pairs(query.captures) do captured[#captured + 1], names[#names + 1] = var, "_event_arg_" .. i end
-    local lua = LuaCode("for ", table.concat(params, ", "), " in EACH_TIME(", query.call, ", ",
-        tostring(newest_first), ") do")
-    if #captured > 0 then lua:add("\n    local ", table.concat(captured, ", "), " = ", table.concat(names, ", ")) end
-    -- (do next) and (do next $var) go to the end of the loop's body
-    local labels = {"::continue::"}
-    for i, var in ipairs(captured) do labels[i + 1] = "::continue_" .. var .. "::" end
-    lua:add("\n    ", env:compile(body), "\n    ", table.concat(labels, " "), "\nend")
-    lua:remove_free_vars(captured)
-    return lua
-end
-
-local GENERIC_TITLES = {Error=true, Failure=true, ["Compile error"]=true, ["Parse error"]=true}
-
--- Nomsu's error messages show the code where the error happened. Just keep the message,
--- and whether the error was that the code couldn't be compiled.
-local function short(err)
-    if type(err) == "table" and err.limit then
-        return "That went over the " .. tostring(err.limit) .. " limit."
-    end
-    err = string.gsub(tostring(err), "\027%[[%d;]*m", "")
-    -- Nomsu raises parse errors from Lua, so they start with where, like "nomsu_compiler.lua:367: "
-    err = string.gsub(err, "^[^\n]-%.lua:%d+: ", "")
-    -- When Lua can't compile the code that Nomsu made, the message comes after that code,
-    -- and starts with where the code came from, like "<anonymous file #3>[1:5]:2: "
-    if string.match(err, "^Failed to compile generated code:") then
-        local message = string.match(err, "\n\n[^\n]-:%d+: ([^\n]*)") or string.match(err, "\n\n([^\n]*)")
-        return "Couldn't compile this code: " .. (message or "unknown error"), true
-    end
-    -- Otherwise the message is in a box under the code, indented two spaces and wrapped
-    -- across lines, and it can be followed by a suggestion. When the Lua that Nomsu made
-    -- won't load, the box shows that Lua, then what Lua says about it.
-    local lua_says = string.match(err, "\n  Lua says: (.-)\n  Suggestion:")
-    if lua_says then
-        return "Couldn't compile this code: " .. string.match(string.gsub(lua_says, "%s+", " "), "^(.-) ?$"), true
-    end
-    local first_line = string.match(err, "[^\n]*")
-    local words = {}
-    for line in string.gmatch(err, "[^\n]+") do
-        -- Lines of the code around the error, like "  7|    stop", are padded to line up
-        local text = not string.match(line, "^%s*%d+|") and string.match(line, "^  (%S.-)%s*$")
-        if text and string.match(text, "^Suggestion:") then break end
-        if text then words[#words + 1] = text
-        elseif #words > 0 then break end
-    end
-    local message = #words > 0 and table.concat(words, " ") or first_line
-    -- (fail "Title: message") puts the title before where the error happened, like
-    -- "Title at <anonymous file #3>:6,18", so keep titles that aren't Nomsu's usual ones
-    local title = string.match(first_line, "^(.-) at .-:%d+,%d+$")
-    if #words > 0 and title and not GENERIC_TITLES[title] then
-        message = title .. ": " .. message
-    end
-    return message, string.find(first_line, "Parse error at", 1, true) ~= nil
-        or string.find(first_line, "Compile error at", 1, true) ~= nil
-end
-
 -- Sandboxed code can only reach the outside world through its effects, which are given
 -- for each run:
 --   print: fn(text), called with what the code prints
@@ -385,13 +74,6 @@ end
 --            after a restart found (see Sandbox:enact), as it was recorded with the entry:
 --            the problem, or false, or nil if it wasn't recorded (then it's checked)
 local function ignore() end
-
--- The whole of an error, for the server's log, which (unlike what people see) keeps the
--- code where it happened
-local function describe(err)
-    if type(err) == "table" and err.limit then return "went over the " .. tostring(err.limit) .. " limit" end
-    return tostring(err)
-end
 
 -- Effects that do nothing, and that can't try anything, for some reason
 local function inert(why)
@@ -523,149 +205,6 @@ function Sandbox:from_plain(value)
     return copy
 end
 
--- Some plain data as Nomsu code (a syntax tree) that means it, like (yes), 15, "hi",
--- {1, .x = 2}, or a reference, for a person, a message, or text that's a reference, like
--- (Person "guest:alice") or (Proposal 15), or an error if it isn't plain data
-function Sandbox:literal(value, seen)
-    local kind = type(value)
-    if value == nil or kind == "boolean" then
-        return SyntaxTree{type="Action", value == nil and "nil" or value and "yes" or "no"}
-    elseif kind == "number" then
-        if value ~= value or value == math.huge or value == -math.huge then
-            error("A button can't use " .. tostring(value) .. ".", 0)
-        end
-        return SyntaxTree{type="Number", value}
-    elseif kind == "string" then
-        if self:reference(value) then return self.nomsu.environment._1_parsed(value)[1] end
-        return SyntaxTree{type="Text", value ~= "" and value or nil}
-    end
-    local id = self.people.ids[value]
-    if id then return SyntaxTree{type="Action", "Person", SyntaxTree{type="Text", id}} end
-    local message = self.messages.rows[value]
-    if message then return SyntaxTree{type="Action", "Message", SyntaxTree{type="Number", message.id}} end
-    if kind ~= "table" or getmetatable(value) ~= nil then error("A button can't use " .. kind .. ".", 0) end
-    seen = seen or {}
-    if seen[value] then error("A button can't use a table with a cycle.", 0) end
-    seen[value] = true
-    local items, count = SyntaxTree{type="Block"}, #value
-    for i = 1, count do items[i] = self:literal(value[i], seen) end
-    for k, v in pairs(value) do
-        if type(k) == "string" then
-            items[#items + 1] = SyntaxTree{type="Action", SyntaxTree{type="Text", k}, "=", self:literal(v, seen)}
-        elseif not (math.type(k) == "integer" and k >= 1 and k <= count) then
-            error("A button can only use a table whose keys are text, or a list.", 0)
-        end
-    end
-    seen[value] = nil
-    return SyntaxTree{type="Action", "table", items}
-end
-
--- The text of some code that's passed to an action, like the block in (propose: ...),
--- which is its statements, one per line
-local function code_text(tree)
-    local statements = tree.type == "Block" and tree or {tree}
-    local lines = {}
-    for i, statement in ipairs(statements) do lines[i] = tree_to_nomsu(statement, CODE_WIDTH):text() end
-    return table.concat(lines, "\n")
-end
-
--- The widgets that views show (see the kernel's views, above), by kind, with their fields,
--- which are text ("text", or "text?" if it can be left out), lists of text ("cells"), or
--- yes or no ("yes or no?", which can be left out)
-local WIDGETS = {
-    text={text="text"}, heading={text="text"}, code={code="text"},
-    header={cells="cells"}, row={cells="cells"},
-    button={label="text", run="text?", fill="text?", disabled="yes or no?", reason="text?"},
-}
-
--- A copy of a widget (see WIDGETS) with only its fields, or an error if it isn't one
-local function widget(part)
-    local fields = type(part) == "table" and WIDGETS[part.kind]
-    if not fields then error("Only a widget, like (show $text), can be shown.", 0) end
-    local copy = {kind=part.kind}
-    for field, kind in pairs(fields) do
-        local value = part[field]
-        if kind == "cells" and type(value) == "table" then
-            copy[field] = {}
-            for i, cell in ipairs(value) do
-                if type(cell) ~= "string" then error("A table's cells have to be text.", 0) end
-                copy[field][i] = cell
-            end
-        elseif kind == "yes or no?" and (value == nil or type(value) == "boolean") then
-            copy[field] = value or nil
-        elseif (kind == "text" and type(value) == "string")
-            or (kind == "text?" and (value == nil or type(value) == "string")) then
-            copy[field] = value
-        else
-            local should = ({cells="a list of text", ["yes or no?"]="yes or no"})[kind] or "text"
-            error("A widget's " .. field .. " has to be " .. should .. ", not " .. type(value) .. ".", 0)
-        end
-    end
-    if part.kind == "button" then
-        if copy.disabled and (copy.run or copy.fill) then
-            error("A disabled button doesn't run code or fill the editor.", 0)
-        elseif not copy.disabled and (copy.run ~= nil) == (copy.fill ~= nil) then
-            error("A button either runs some code or fills the editor with some text.", 0)
-        end
-    end
-    return copy
-end
-
--- The text of a message from the game that's a view: what its text and headings say, and
--- its code, in a block of code like chat has
-local function text_of(parts)
-    local lines = {}
-    for _, part in ipairs(parts) do
-        if part.kind == "text" or part.kind == "heading" then lines[#lines + 1] = part.text end
-        if part.kind == "code" then lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```" end
-    end
-    return table.concat(lines, "\n")
-end
-
--- The Lua code for the code that a button runs (see (button $label $body) in kernel.nom),
--- from its body: calls (one, or a block of them), each of which is kept as a template, a
--- list of its words and arguments, where an argument is {hole = $n}, the nth value that's
--- worked out as the button is shown, or a template itself, for a call of something
--- clickable. BUTTON_CODE (see Sandbox.new) makes the code from the templates and values.
-local function button_code(env, body, clickables)
-    local fail = env.at_1_fail
-    local values = {}
-    local function template(call)
-        local parts = {}
-        for i, part in ipairs(call) do
-            if type(part) == "string" then
-                parts[i] = Text.as_lua(part)
-            elseif part.type == "Action" and clickables[part:get_stub()] then
-                parts[i] = template(part)
-            elseif part.type == "Action" and type(part[1]) == "string" and string.match(part[1], "^%u")
-                and #part:get_args() > 0 then
-                -- Like (Proposal $id), which would be clickable, but isn't yet
-                fail(part, "Compile error: A button can only use (" .. part:get_stub() .. ") once it's"
-                    .. " clickable, like ((Proposal $n) is clickable), which has to come first.")
-            elseif part.type == "Block" then
-                fail(part, "Compile error: A button can't give code to an action, since it's written out"
-                    .. " as it's shown.")
-            else
-                values[#values + 1] = env:compile(part)
-                parts[i] = "{hole = " .. #values .. "}"
-            end
-        end
-        return "{" .. table.concat(parts, ", ") .. "}"
-    end
-    local templates = {}
-    for i, statement in ipairs(body.type == "Block" and body or {body}) do
-        if statement.type ~= "Action" then
-            fail(statement, "Compile error: A button runs calls of what players can say, like"
-                .. " (vote \"approve\" on (Proposal $id)).")
-        end
-        templates[i] = template(statement)
-    end
-    local lua = LuaCode("BUTTON_CODE({", table.concat(templates, ", "), "}, {n = ", tostring(#values))
-    for _, value in ipairs(values) do lua:add(", ", value) end
-    lua:add("})")
-    return lua
-end
-
 -- A time from the history (in milliseconds since 1970) as the rules see it, in seconds
 local function seconds(ms)
     if math.type(ms) == "integer" and ms % 1000 == 0 then return ms // 1000 end
@@ -730,7 +269,7 @@ function Sandbox.new(rules, time, event_log)
     -- event_log: the record of every event that happened (see events.lua)
     -- event_count: how many events have happened, of every kind, which is the number of
     --              the last one, and the last that the rules can see
-    -- timers: the timers that are scheduled (see Sandbox:schedule), in the order they
+    -- timers: the timers that are scheduled (see timers.lua), in the order they
     --         were scheduled
     -- timer_count: how many timers have been scheduled
     -- building: the widgets of each view that's being worked out (see Sandbox:collect),
@@ -889,18 +428,18 @@ function Sandbox.new(rules, time, event_log)
                 if not ok or #serialized > MAX_PANEL then
                     error("This message can't be posted: " .. (ok and "it's too big" or serialized), 0)
                 end
-                post({text=text_of(parts)}, recipients, parts)
+                post({text=views.text_of(parts)}, recipients, parts)
             end,
             ADD_PART=function(part)
                 local building = self.building[#self.building]
                 if not building then
                     error("Widgets, like (show $text), can only be shown in a panel, a menu or a message.", 0)
                 end
-                building[#building + 1] = widget(part)
+                building[#building + 1] = views.widget(part)
             end,
-            BUTTON_CODE=function(templates, values) return self:button_code(templates, values) end,
-            -- The Lua code for what a button runs, while it's compiled (see button_code)
-            BUTTON_CODE_FOR=function(body) return button_code(self.nomsu.environment, body, clickables) end,
+            BUTTON_CODE=function(templates, values) return views.button_code(self, templates, values) end,
+            -- The Lua code for what a button runs, while it's compiled (see views.button_lua)
+            BUTTON_CODE_FOR=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
             enact=function(code, author) self:enact(code, author) end,
             try_enacting=function(code) return self:try_enacting(code) end,
             PLAYER_ACTION=function(stub, fn, quoted)
@@ -1002,7 +541,7 @@ function Sandbox.new(rules, time, event_log)
                 listeners[#listeners + 1] = {name=name, fn=fn}
             end,
             -- The queries of the events, each given an event's stub, and a mask and values
-            -- that its arguments match (see match_query and events.lua)
+            -- that its arguments match (see kernel_syntax.lua and events.lua)
             -- When the last time an event happened (in seconds since 1970, like (now)), or
             -- nil if it hasn't, and set(...) is given its captured arguments (or nothing)
             LAST_TIME=function(stub, mask, values, set)
@@ -1032,9 +571,12 @@ function Sandbox.new(rules, time, event_log)
                     return next_time()
                 end
             end,
-            MATCH_EVENT=match_event,
-            MATCH_QUERY=match_query,
-            EACH_TIME_LOOP=each_time_loop,
+            -- The Lua code for the kernel's syntax of events and timers (see kernel_syntax.lua)
+            EVENTS_IN=syntax.events_in,
+            MATCH_QUERY=syntax.match_query,
+            EACH_TIME_LOOP=syntax.each_time_loop,
+            SCHEDULE_LUA=syntax.schedule,
+            CANCEL_LUA=syntax.cancel,
             SCHEDULE=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
             CANCEL=function(stub) self:cancel(stub) end,
             RUN_TIMERS=function() self:run_timers() end,
@@ -1104,61 +646,6 @@ function Sandbox.new(rules, time, event_log)
     return self
 end
 
--- A sandbox for a person's code, with Nomsu (except for defining actions), the first
--- part of the kernel, and the actions that players can use in the game's sandbox. Those
--- send the same requests as they do there, but nothing else of the game is here. origins maps each of them to the
--- function in the game's sandbox that it stands for, and action_rules are the compile
--- rules for those actions.
-function Sandbox.for_player(game)
-    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={},
-        origins={}, game=game, effects=SILENT, people=game.people, enacting=0}, Sandbox)
-    self.nomsu = nomsu.Runtime{
-        print=function(text) self.effects.print(text) end,
-        environment={PERSON=function(id) return self:person(id) end, MESSAGE=references.message,
-            TIMESTAMP=references.timestamp},
-        modules={kernel=player_kernel},
-        limits=LIVE_LIMITS,
-    }
-    self.limits = LIVE_LIMITS
-    assert(self.nomsu:run("use \"kernel\""))
-    self.nomsu:seal()
-    -- Players can only use actions, not define them
-    local rules = self.nomsu.environment.COMPILE_RULES
-    rules["1 means"] = nil
-    local runtime = self.nomsu.environment.RUNTIME_ENV
-    for stub, fn in pairs(game.player_actions) do
-        local n = debug.getinfo(fn, "u").nparams
-        local action = function(...)
-            return self.effects.send({type=stub, args={n=n, ...}})
-        end
-        -- Where it's used, an argument that's code is passed as its text, like
-        -- propose("do nothing")
-        local id, quoted = Text.as_lua_id(stub), game.quoted[stub]
-        local compile_rule = function(compiler, tree, ...)
-            local call = LuaCode:from(tree.source, id, "(")
-            for i, arg in ipairs({...}) do
-                if i > 1 then call:add(", ") end
-                call:add(quoted[i] and Text.as_lua(code_text(arg)) or compiler:compile(arg))
-            end
-            call:add(")")
-            return call
-        end
-        rules[stub] = compile_rule
-        self.action_rules[compile_rule] = true
-        runtime[id] = action
-        self.origins[action] = fn
-    end
-    -- A call of what the rules made clickable is its text, like "(Proposal 15)", which the
-    -- rules read (see ($text as a reference to $name)). The kernel's are in its first part.
-    for stub, clickable in pairs(game.clickables) do
-        local id = Text.as_lua_id(stub)
-        if not game.player_actions[stub] and rawget(runtime, id) == nil then
-            runtime[id] = function(...) return references.call(clickable.pattern, {...}) end
-        end
-    end
-    return self
-end
-
 -- Something that's done after an event failed, which the person whose request it was is
 -- told about, and which is printed for the server's log
 function Sandbox:listener_failed(stub, listener, err)
@@ -1167,35 +654,6 @@ function Sandbox:listener_failed(stub, listener, err)
     local event = self.nomsu.environment.RUNTIME_ENV.event
     local id = event and self.people.ids[event.person]
     if id then self.effects.message(id, what .. short(err)) end
-end
-
--- Whether what a player sent is code, rather than table talk. It's code if it has an
--- indented line (like a block's), starts with "do:", or uses a variable (like $x, but not $5) or any of
--- the game's actions (like (approve) or (print $text)), even if some of it doesn't parse,
--- so that mistakes in code are only shown to the player who made them. (Blocks don't make
--- it code, since smileys like ":P" are blocks, and neither do references, like
--- "see (Proposal 15)".)
--- Table talk can show code in a fenced block, which starts with a line of ``` (or
--- ```nomsu), so a line like that means it isn't code.
-function Sandbox:is_code(text)
-    text = string.match(text, "^%s*(.-)%s*$")
-    if string.find("\n" .. text, "\n%s*```") then return false end
-    if string.find(text, "\n[ \t]+%S") or string.match(text, "^do%s*:") then return true end
-    local ok, tree = pcall(self.nomsu.environment._1_parsed, text)
-    if not ok then return false end
-    local function is_code(t)
-        if type(t) ~= "table" then return false end
-        -- (References don't make it code, like "see (Proposal 15)", unless they're what
-        -- players can say, too)
-        if self:literal_args(t) and not (self.game or self).player_actions[t:get_stub()] then return false end
-        if t.type == "Var" and (type(t[1]) ~= "string" or string.match(t[1], "^[%a_]")) then return true end
-        if t.type == "Action" and analysis.is_the_games(self, t:get_stub()) then return true end
-        for _, child in ipairs(t) do
-            if is_code(child) then return true end
-        end
-        return false
-    end
-    return is_code(tree)
 end
 
 -- Call fn(...) in a transaction (see vendor/lua/CHANGES-FROM-LUA.md), which the record of
@@ -1399,31 +857,6 @@ function Sandbox:collect(fn, ...)
     return parts
 end
 
--- The code that a button runs (see button_code), from its templates and the values of
--- their holes, each written as a literal (see Sandbox:literal), one call per line. Each
--- call has to be of something that players can say.
-function Sandbox:button_code(templates, values)
-    local game = self.game or self
-    local function tree(template)
-        local call = {type="Action"}
-        for i, part in ipairs(template) do
-            if type(part) == "string" then call[i] = part
-            elseif part.hole then call[i] = self:literal(values[part.hole])
-            else call[i] = tree(part) end
-        end
-        return SyntaxTree(call)
-    end
-    local lines = {}
-    for i, template in ipairs(templates) do
-        local call = tree(template)
-        if not game.player_actions[call.stub] then
-            error("A button can only do what players can say, and (" .. call.stub .. ") isn't that.", 0)
-        end
-        lines[i] = code_text(call)
-    end
-    return table.concat(lines, "\n")
-end
-
 -- What one panel shows one person: {name, parts}, where parts is the list of its widgets
 -- (empty if the panel is hidden), or {name, error} if working it out failed
 function Sandbox:view_panel(panel, viewer)
@@ -1461,13 +894,13 @@ end
 
 function Sandbox:view(ids, time, last_message)
     return self:worked_out(time, last_message, function()
-        local views = {}
+        local shown = {}
         for _, id in ipairs(ids) do
             local view = {}
             for _, panel in ipairs(self.panels) do view[#view + 1] = self:view_panel(panel, self:person(id)) end
-            views[id] = view
+            shown[id] = view
         end
-        return views
+        return shown
     end)
 end
 
@@ -1495,7 +928,7 @@ end
 -- The arguments of a call (a syntax tree) of an action that's clickable, if each one is
 -- a number or quoted text, as a list, or nil (see Sandbox:reference)
 function Sandbox:literal_args(call)
-    local clickables = (self.game or self).clickables
+    local clickables = self.clickables
     if type(call) ~= "table" or call.type ~= "Action" or not clickables[call:get_stub()] then return nil end
     local args = {}
     for _, arg in ipairs(call:get_args()) do
@@ -1552,111 +985,6 @@ function Sandbox:clickable_list()
     end
     table.sort(list, function(a, b) return a.stub < b.stub end)
     return list
-end
-
--- Timers: an action (which rules define) that's done later, once or again and again, with
--- arguments that were given when it was scheduled. Each one is
--- {action=its stub, args, due (the time it's next done), interval (or nil, if it's done
--- once), number (in the order they were scheduled)}. They're part of the game's data.
-local MIN_INTERVAL = 60        -- seconds between the times a timer is done, at least
-local MAX_TIMER_RUNS = 1000   -- times timers can be done in one alarm entry
-local MISSED_AFTER = 600000   -- milliseconds after which a timer that's behind skips ahead
-
--- A length of time in seconds, as a whole number of milliseconds, or nil if it isn't a
--- length of time that a timer can wait
-local function milliseconds(length)
-    if type(length) ~= "number" or length ~= length or length < 0 then return nil end
-    return math.tointeger(math.floor(length * 1000 + 0.5))
-end
-
--- Schedule an action to be done in `delay` seconds (or, if it's nil, in `interval`
--- seconds), and then every `interval` seconds if that's given. Timers keep their times in
--- milliseconds, like the history.
-function Sandbox:schedule(stub, args, delay, interval)
-    if delay == nil then delay = interval end
-    if not self.now then error("Timers can only be scheduled while the game handles something.", 0) end
-    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
-    if type(fn) ~= "function" then
-        error("Only an action that's defined can be scheduled, and (" .. analysis.event_pattern(self, stub)
-            .. ") isn't.", 0)
-    end
-    local wait = milliseconds(delay)
-    if not wait then
-        error("How long to wait before a timer goes off has to be a number of seconds, at least 0.", 0)
-    end
-    if interval ~= nil and (not milliseconds(interval) or interval < MIN_INTERVAL) then
-        error("A timer can go off again at most once a minute.", 0)
-    end
-    self.timer_count = self.timer_count + 1
-    self.timers[#self.timers + 1] = {action=stub, args=args, due=self.now + wait,
-        interval=interval and milliseconds(interval), number=self.timer_count}
-end
-
--- Cancel every timer that does an action
-function Sandbox:cancel(stub)
-    for i = #self.timers, 1, -1 do
-        if self.timers[i].action == stub then table.remove(self.timers, i) end
-    end
-end
-
--- When the next timer is due, or nil if none is scheduled
-function Sandbox:next_due()
-    local due
-    for _, timer in ipairs(self.timers) do
-        if not due or timer.due < due then due = timer.due end
-    end
-    return due
-end
-
--- Do every timer that's due by now, in order of when they're due (and then of when they
--- were scheduled), as if each was done at its own time, which it reads as (now). A timer
--- that goes off again is due its interval later, so one that's a little behind catches
--- up. One that's more than MISSED_AFTER (ten minutes) behind, like after the server was
--- down, is done once, and then it's due its interval after now. Each one does all it does or, if it
--- fails, nothing, like what's done after an event, and the others are still done.
-function Sandbox:run_timers()
-    local now = self.now
-    local ids = self.people.ids
-    -- A copy of some data, with people as they are, which shares tables like it
-    local function copy(value, copies)
-        if type(value) ~= "table" or ids[value] then return value end
-        if copies[value] then return copies[value] end
-        local result = {}
-        copies[value] = result
-        for k, v in next, value do result[copy(k, copies)] = copy(v, copies) end
-        return result
-    end
-    for _ = 1, MAX_TIMER_RUNS do
-        local next_timer, index
-        for i, timer in ipairs(self.timers) do
-            if timer.due <= now and (not next_timer or timer.due < next_timer.due
-                    or (timer.due == next_timer.due and timer.number < next_timer.number)) then
-                next_timer, index = timer, i
-            end
-        end
-        if not next_timer then break end
-        local due = next_timer.due
-        if next_timer.interval then
-            next_timer.due = due + next_timer.interval
-            if next_timer.due <= now - MISSED_AFTER then next_timer.due = now + next_timer.interval end
-        else
-            table.remove(self.timers, index)
-        end
-        self.now = due
-        local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(next_timer.action))
-        local ok, err = pcall(self.atomically, self, function()
-            if type(fn) ~= "function" then error("It isn't defined any more.", 0) end
-            -- A copy, so what the action does to its arguments isn't done to the next time's
-            local args = copy(next_timer.args, {})
-            fn(table.unpack(args, 1, args.n))
-        end)
-        self.now = now
-        if not ok then
-            if type(err) == "table" and err.limit then error(err, 0) end
-            self.effects.print("Doing (" .. analysis.event_pattern(self, next_timer.action) .. ") on time failed: "
-                .. describe(err) .. "\n")
-        end
-    end
 end
 
 -- Fails unless the game's data can be saved (see store.serialize_state): $game, and the
@@ -1733,7 +1061,7 @@ end
 -- Replays the entries of the history at these indices, in order. Returns the errors that
 -- happened, as {entry=number, err=error}
 function Sandbox:replay(history, indices)
-    local errors = {}
+    local failures = {}
     for _, i in ipairs(indices) do
         local entry = history[i]
         -- An entry that failed did nothing (see Sandbox:handle), so there's nothing to
@@ -1743,15 +1071,18 @@ function Sandbox:replay(history, indices)
             -- game) is one of the errors, rather than stopping the replay
             local handled, ok, err = pcall(self.handle, self, entry, replaying(entry))
             if not handled then ok, err = false, ok end
-            if not ok then errors[#errors + 1] = {entry=i, err=err} end
+            if not ok then failures[#failures + 1] = {entry=i, err=err} end
         end
     end
-    return errors
+    return failures
 end
 
--- For the game, and the trials of code in copies of it
+-- Timers (see timers.lua)
+Sandbox.schedule, Sandbox.cancel, Sandbox.next_due, Sandbox.run_timers =
+    timers.schedule, timers.cancel, timers.next_due, timers.run
+
+-- For the game, people's sandboxes, and trials of code
 Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MAX_FIELD
-Sandbox.short, Sandbox.describe = short, describe
-Sandbox.KERNEL = kernel
+Sandbox.KERNEL, Sandbox.PLAYER_KERNEL = kernel, player_kernel
 
 return Sandbox

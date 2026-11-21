@@ -11,7 +11,7 @@
 -- request with (handle $event) when it's sent, and the action returns what that returns
 -- (as plain data), like a score. That is the only way to affect the game, or to learn
 -- about it (other than its rules, which are public). What a person sends that isn't code
--- (see Sandbox:is_code), like "nice proposal!", is table talk, which the game handles as
+-- (see PlayerSandbox:is_code), like "nice proposal!", is table talk, which the game handles as
 -- a request to (say $message).
 --
 -- People leave a sandbox (in requests, answers and panels) as their text, which is plain
@@ -20,6 +20,7 @@
 -- Replaying history has to give the same results every time, so everything that gets
 -- replayed runs with limits that don't depend on how fast the server is.
 local Sandbox = require("sandbox")
+local PlayerSandbox = require("player_sandbox")
 local checkpoint = require("checkpoint")
 local trial = require("trial")
 local analysis = require("rule_analysis")
@@ -40,7 +41,8 @@ local PRIVATE_CHAT = "psst"   -- and private table talk, like (psst $people $mes
 local MAX_PROFILE = 16        -- fields in a person's profile
 local ALARM_RETRY = 60000     -- milliseconds that timers still due after an alarm wait
 local MAX_FIELD = Sandbox.MAX_FIELD
-local short, describe = Sandbox.short, Sandbox.describe
+local errors = require("errors")
+local short, describe = errors.short, errors.describe
 local references = require("references")
 local mention = references.person
 local function ignore() end
@@ -578,7 +580,7 @@ function Game:answer(person, request)
     return true, result, uncompiled
 end
 
--- When the next timer is due (see Sandbox:schedule), in milliseconds since 1970, or nil
+-- When the next timer is due (see timers.lua), in milliseconds since 1970, or nil
 -- if none is scheduled
 function Game:next_due()
     local due = self.sandbox:next_due()
@@ -690,7 +692,7 @@ end
 
 -- The actions that people can use (see analysis.actions)
 function Game:actions()
-    return analysis.actions(Sandbox.for_player(self.sandbox))
+    return analysis.actions(PlayerSandbox.new(self.sandbox))
 end
 
 -- The actions that the rules can use, like ones in a proposal (see analysis.actions)
@@ -774,11 +776,11 @@ function Game:talk(person, request, reply)
 end
 
 -- A person submits some code, which runs in a sandbox of their own (see
--- Sandbox.for_player) and reports back to them with reply(text, kind). The game handles each
+-- PlayerSandbox.new) and reports back to them with reply(text, kind). The game handles each
 -- request that the code sends when it's sent, and the code gets the answer, or fails
 -- with the problem. Returns whether the code, or code that the game tried enacting for
 -- it (like a proposal), couldn't be compiled, so the person can fix it.
--- If what they submit isn't code (see Sandbox:is_code), it's table talk, which the game
+-- If what they submit isn't code (see PlayerSandbox:is_code), it's table talk, which the game
 -- handles like (say $message), so people don't have to quote what they say, and if it
 -- starts with who it's for (see private_talk), like (psst $people $message). Table talk
 -- that replies to a message starts with it, like "(Message 42) hi", before anything else,
@@ -802,7 +804,7 @@ function Game:submit(person, code, reply)
         end
         return self:talk(person, {type=PRIVATE_CHAT, args={n=2, people, private}}, reply)
     end
-    local sandbox = Sandbox.for_player(self.sandbox)
+    local sandbox = PlayerSandbox.new(self.sandbox)
     if not sandbox:is_code(code) then
         return self:talk(person, {type=CHAT, args={n=1, said}}, reply)
     end

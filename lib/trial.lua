@@ -4,7 +4,9 @@ local checkpoint = require("checkpoint")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
 
-local SILENT, LIVE_LIMITS, short, describe = Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.short, Sandbox.describe
+local SILENT, LIVE_LIMITS = Sandbox.SILENT, Sandbox.LIVE_LIMITS
+local errors = require("errors")
+local short, describe = errors.short, errors.describe
 
 -- The problem with some code, as {problem, uncompiled, description}, or {} if there isn't
 -- one, found by running it in the sandbox, which is left as the code left it

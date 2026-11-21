@@ -62,7 +62,8 @@ Rules are Nomsu code, and the game's state is ordinary Nomsu values, which rules
 change with ordinary assignments, like `$game.president = $bob`. A few things
 keep the game the same when the server restarts from a checkpoint, which runs
 every rule again and then puts the game's data back. `STATE_MACHINES.md` has the
-invariants that these come from.
+invariants that these come from, and `KERNEL.md` lists everything that the kernel gives
+the rules.
 
 - **The game's data has to be data.** `$game`, and the other variables that rules
   make at their top level, can hold text, numbers, booleans, people, and tables of

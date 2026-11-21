@@ -1,0 +1,142 @@
+# The kernel
+
+What the rules can use that can't be done in a sandbox: lib/kernel.nom, after
+lib/player_kernel.nom, which is all that people's sandboxes have, with the help of the
+functions that `Sandbox.new` (lib/sandbox.lua) gives them. README.md says how rules use
+them, and why some of them are as they are.
+
+## What the rules can use
+
+People are everyone who has come to the game.
+
+- `(print $text)`: Show some text to whoever is watching this sandbox: the person whose
+  code is running, or the server's log if it's the game's sandbox.
+- `(Person $id)`: The person with some ID, like "guest:alice", or with the text of one,
+  like '(Person "guest:alice")'. Each person is one object, so people can be compared and
+  used as keys, and $person.id, $person.username and the rest of their profile (see
+  Game:set_profile) can be read but not changed. As text, a person is a reference (see
+  references.lua), like '(Person "guest:alice")', which the page shows as their name.
+- `(everyone)`: Everyone who has come to the game, sorted by ID.
+- `($value is a person)`: Whether some value is a person.
+- `(system message $text)`, `(chat message $text from $person)`, `(private message $text
+  from $person)`: A message, to post: one from the game, someone's chat (table talk), or
+  someone's chat that's just for some people, which shows differently. A message is plain
+  data: {.text = $text}, with .from = $person for chat, and .private = (yes) for private
+  chat.
+- `(post $message to $people)`: Show a message in the chat of each of some people, or one
+  person.
+- `post to $people: ...`: Show a message from the game that's a view (see below), which is
+  worked out once, as it's posted, so everyone it's posted to sees the same widgets. Its
+  text, which the rules read, is what its widgets say, without its buttons.
+- `(Message $id)`: A message in the chat, by its number, or by the text of one, like
+  "(Message 42)", which was posted before what the game is handling, or nil if there isn't
+  one (and an error if the text is a reference to something else). Each message is one
+  object, like a person, and $message.id, .from (a person, or nil if it's from the game),
+  .text, .time (like (now)) and .private can be read but not changed. As text, a message
+  is a reference (see references.lua), like "(Message 42)", which the page shows as a
+  quote of it. In people's sandboxes, which can't read messages, it's that text, so a
+  request has the text, which the rules read with this. The game's data can't keep a
+  message, so it keeps $message.id.
+- `($text as a reference to $name)`: The argument of a reference of some kind, like 15 for
+  ("(Proposal 15)" as a reference to "Proposal"), or a list of them if it has more than
+  one, or an error if it isn't one. Clickable actions are capitalized, like types, so they
+  don't clash with variables, like $message, which Nomsu would give the same Lua name as
+  an action named (message $id).
+- `($value is a message)`: Whether some value is a message.
+- `($person was sent $message)`: Whether a message was posted to someone.
+- `(add reaction $emoji from $person to $message)`, `(undo reaction $emoji from $person on
+  $message)`: Show that someone reacted to a message, like with "👍", or stop showing it.
+  (Undoing a reaction isn't putting the game back as it was.) Only the page shows
+  reactions: the rules can't read them, so a rule that needs to know who reacted keeps
+  that itself.
+- `(hide $message because $reason)`, `(unhide $message)`: Show why a message is hidden in
+  place of its text, or show its text again. Its text is kept, and the rules can still
+  read it.
+- `(send $request)`: Send a request (plain data) to the game, and return its answer. (The
+  game's sandbox ignores what it sends.)
+- `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
+  rules. If it fails, it has done nothing.
+- `(enact $code by $author)`: The same, for a rule that someone proposed, which the rules
+  are shown with.
+- `(try enacting $code)`: Try running some code in the game, which is undone after, and
+  return the problem with it (or nil if there isn't one), which can be that it calls an
+  action that nothing defines.
+- `(now)`: The time of what the game is handling, in seconds since 1970 (or a timer's own
+  time, as it goes off).
+- `(schedule $action in $delay)`, `(schedule $action every $interval)`: Do an action
+  later, like (schedule (tick) every (5 minutes)), once, or again and again (at most once
+  a minute). Its arguments are worked out now, and have to be data.
+- `(cancel scheduled $action)`: Cancel the timers that do an action.
+- `($n seconds)`, `($n minutes)`, `($n hours)`, `($n days)`: A length of time, in seconds.
+- `(Timestamp $seconds)`: A time (like (now)) as text, which is a reference (see
+  references.lua) that the page shows like "3 hours ago", and keeps up to date.
+- `(how long $seconds is)`: A length of time as text, like "2 hours, 3 minutes".
+- `when $person says (...action...): ...`: Define (...action...), which sends a request to
+  the game and returns what the body returns for it, pass what to do about that request to
+  (set the handler for $type to $handler), and let people use (...action...). An argument
+  that's a block, like (when $person says (propose: $code): ...), is code: people give it
+  a block (or other code), and $code is its text.
+
+## Views
+
+Views are what panels, menus and messages from the game show: code that adds widgets,
+in order, which are:
+
+- `(show $text)`, `(show heading $text)`, `(show code $code)`: Some text (which can have
+  references, and *bold* and the rest that chat can have), a heading, or some Nomsu code.
+- `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, of headings or of
+  cells (as text). Rows in a row are one table, and a header starts another.
+- `button $label: ...`: A button that runs code as if the person who clicks it typed it,
+  which is its body: calls of what players can say, with each argument worked out as it's
+  shown and written as a literal, like (vote "approve" on (Proposal 15)) for (vote
+  "approve" on (Proposal $id)). A call of something clickable stays a call. Buttons in a
+  row are one bar.
+- `(button $label fills $text)`: A button that puts some text in the person's editor.
+- `(disabled button $label)`, `(disabled button $label because $reason)`: A button that
+  can't be clicked, which says why when it's hovered.
+
+A view that adds nothing isn't shown. Widgets can be added by actions that a view
+calls, so views can share them, but not outside a view.
+
+## What rules define
+
+- `panel $name for $viewer: ...`: Define a panel, which everyone who has come to the game
+  sees, and which is a view, for each of them. Defining a panel with the name of one
+  replaces it, in its place.
+- `(remove panel $name)`: Stop showing a panel.
+- `($call is clickable)`: Make a call of an action, like (Proposal $n), clickable: the
+  page shows a call of it with literal arguments, like (Proposal 15), as a pill wherever
+  text has one, which opens its menu when it's clicked. In people's sandboxes, a call of
+  it is its argument (or a list of them, if it has more than one), so a request has that,
+  which the rules look up. People, messages and timestamps are clickable.
+- `menu $name on $call for $viewer: ...`: Make a call clickable, and define a section of
+  its menu, which is a view for someone, with the call's arguments, like a panel. The
+  arguments of a person or a message are the person or the message, and only the people
+  who were sent a message have its menu. Each section has a name, and defining one with
+  the name of another for the same action replaces it, in its place.
+- `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
+  showing "Vote" on (Proposal $n)).
+- `($event is an event)`: Define ($event), like ($player voted $vote), which does what
+  rules say to do after it, in order. Declaring it again keeps those. An event has at most
+  8 arguments, and each one that's text is at most 1024 bytes (see events.lua).
+- `after $event do $name: ...`, `after {$event, ...} do $name: ...`: Do something (with
+  the event's arguments) after an event, or after each of a list of them, which is named,
+  so that it can be replaced (by doing something else with that name) or stopped. If it
+  fails, the person whose request it was is told, and the rest still happens. Arguments of
+  $event that aren't variables, like 0 in ($player's points went from 0 to $new), and
+  variables used again, have to be equal to what it happened with (or to each other), or
+  nothing's done.
+- `(stop doing $name after $event)`, `(stop doing $name after {$event, ...})`: Stop doing
+  something after an event, or a list of them.
+- `(the last time $event)`: When an event last happened, like (now), or nil if it hasn't.
+- `for each time $event: ...`, `for each time $event newest first: ...`, `(the number of
+  times $event)`, `(the number of times $event since $other)`: Do something for each time
+  an event has happened (in order, or the newest first, including the one that's
+  happening, if it is), or count the times (since the last time $other happened, if it
+  has). The event is a pattern, like ($person submitted proposal (?) with ID ?$id): (?)
+  matches any argument, ?$var captures one in $var (which is nil if nothing matches), and
+  anything else, like $person or 0, has to be equal to it. Captured arguments are copies
+  of what the event happened with, so changing them doesn't change the past.
+- `(handle $event)`: Do what the handler for $event.request says, with $event.person and
+  the request's arguments. Rules can redefine this to change how every request is handled.
+  (This is syntax, which sandboxed code can't define.)
