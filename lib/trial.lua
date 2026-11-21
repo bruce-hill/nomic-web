@@ -8,7 +8,7 @@ local SILENT, LIVE_LIMITS = Sandbox.SILENT, Sandbox.LIVE_LIMITS
 local errors = require("errors")
 local short, describe = errors.short, errors.describe
 
--- The problem with some code, as {problem, uncompiled, description}, or {} if there isn't
+-- The problem with some code, as {problem, description}, or {} if there isn't
 -- one, found by running it in the sandbox, which is left as the code left it
 local function problem_with(sandbox, code)
     sandbox.limits = LIVE_LIMITS
@@ -20,14 +20,10 @@ local function problem_with(sandbox, code)
         return sandbox:run(code, SILENT)
     end)
     if ok then ok, err = pcall(sandbox.check_new_actions, sandbox, before) end
-    if not ok then
-        local problem, uncompiled = short(err)
-        return {problem, uncompiled == true, describe(err)}
-    end
-    -- Calling an action that isn't defined is a mistake to fix, like code that doesn't
-    -- compile
+    if not ok then return {short(err), describe(err)} end
+    -- Calling an action that isn't defined is a mistake, like code that doesn't compile
     local problem = analysis.problem_with_calls(sandbox, calls, code)
-    if problem then return {problem, true, problem} end
+    if problem then return {problem, problem} end
     -- It has to work the same after a restart, like an enactment (see Sandbox:enact).
     -- All of this is undone, so it can be one of the rules here.
     sandbox.code[#sandbox.code + 1] = code
@@ -35,14 +31,13 @@ local function problem_with(sandbox, code)
     local restart = checkpoint.restart_problem(sandbox, sandbox.now)
     if restart then
         problem = "This wouldn't work the same after the game restarts: " .. restart
-        return {problem, false, problem}
+        return {problem, problem}
     end
     return {}
 end
 
 -- Try running some code in the game, and return the problem with it (or nil if there
--- isn't one), and whether it's a mistake in the code to fix: that it couldn't be
--- compiled, or that it calls an action that nothing defines.
+-- isn't one).
 -- It's tried in the game's sandbox as it is then, which can be partway through an entry,
 -- in a transaction that's always rolled back (see Sandbox:transaction), so nothing it
 -- does lasts, including the events that happen. What it finds is made in the
@@ -61,7 +56,7 @@ return function(sandbox, code, log)
         return {"Trying that didn't work."}
     end)
     if result[1] then
-        if result[3] then log("trying some code failed: " .. tostring(result[3])) end
-        return result[1], result[2]
+        if result[2] then log("trying some code failed: " .. tostring(result[2])) end
+        return result[1]
     end
 end

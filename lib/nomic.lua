@@ -91,7 +91,7 @@ local Game = {}
 Game.__index = Game
 
 -- Try running some code in the game, undoing it after (see trial.lua), and return the
--- problem with it (or nil if there isn't one), and whether it's a mistake in the code to fix
+-- problem with it (or nil if there isn't one)
 function Game:trial(code)
     return trial(self.sandbox, code, self.log)
 end
@@ -474,20 +474,19 @@ end
 -- The game handles an entry of the history (a request, or the alarm for timers that are
 -- due), and saves it, and tells people what it said. `who` says whose it is, in the log,
 -- like "alice's request". Returns whether it was saved, and then whether the sandbox
--- handled it, and its answer or the problem, and whether some code that the rules tried
--- enacting couldn't be compiled. If it wasn't saved, it didn't happen.
+-- handled it, and its answer or the problem. If it wasn't saved, it didn't happen.
 -- Handling it is the game's work, so if some person's code is running, it doesn't count
 -- against that code's limits (and the game's sandbox gets its own).
 function Game:handle_entry(entry, who)
     return Limits.run_unlimited(function()
         local printed, posted, posted_size, marks = Buffer.new(), {}, 0, {}
-        local recorded, uncompiled = {}, false
+        local recorded = {}
         entry.recorded = recorded
         local rule_count = #self.sandbox.rules
         local effects = {
             -- If the rules fail, everything here is undone with what they did (see
             -- Sandbox:handle), except what this returns, which is made then
-            failed=function() return {printed=printed:flush(), uncompiled=uncompiled} end,
+            failed=function() return {printed=printed:flush()} end,
             print=function(text) printed:write(text) end,
             -- Posting to many people sends them the same message in turn, which is one
             -- message to all of them (see merged for messages in a row)
@@ -514,25 +513,21 @@ function Game:handle_entry(entry, who)
                 marks[#marks + 1] = mark
             end,
             send=ignore,
-            try=function(code)
-                local problem, problem_uncompiled = self:trial(code)
-                uncompiled = uncompiled or problem_uncompiled
-                return problem
-            end,
+            try=function(code) return self:trial(code) end,
         }
-        local saved, sent, run_ok, result, output, uncompiled_now = pcall(self.commit, self, entry, function()
+        local saved, sent, run_ok, result, output = pcall(self.commit, self, entry, function()
             local handled, answer, salvaged = self.sandbox:handle(entry, effects)
             if handled then
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
                 if #self.sandbox.handled_checks > 0 then entry.checked = self.sandbox.handled_checks end
                 self.chat:mark(#self.history + 1, marks)
-                return merged(posted), true, answer, printed:flush(), uncompiled
+                return merged(posted), true, answer, printed:flush()
             end
             -- An entry that the rules failed to handle did nothing, and replays skip it.
             -- It's still part of the history, which says everything that was asked.
             entry.failed, entry.recorded = true, nil
             salvaged = salvaged or {printed=""}
-            return nil, false, answer, salvaged.printed, salvaged.uncompiled or false
+            return nil, false, answer, salvaged.printed
         end)
         if not saved then
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
@@ -551,12 +546,12 @@ function Game:handle_entry(entry, who)
         self:after_entry(#self.sandbox.rules ~= rule_count)
         self:changed()
         if not run_ok then self.log("the game failed to handle " .. who .. ": " .. describe(result)) end
-        return true, run_ok, result, uncompiled_now
+        return true, run_ok, result
     end)
 end
 
 -- The game handles a request. Returns whether it did, and its answer or the problem
--- (as text), and whether some code that the rules tried enacting couldn't be compiled.
+-- (as text).
 function Game:answer(person, request)
     local ok, request_text = pcall(store.serialize, request)
     if not ok or #request_text > MAX_REQUEST then
@@ -567,17 +562,17 @@ function Game:answer(person, request)
     local kind = type(request) == "table" and tostring(request.type) or type(request)
     -- The rules can read the messages before this (see Sandbox:message)
     local entry = {person=person, request=request, time=self:now(), last_message=self.chat:latest()}
-    local saved, run_ok, result, uncompiled = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request")
-    if not saved then return false, "The game couldn't save that, so it didn't happen.", false end
-    if not run_ok then return false, "The game had an error: " .. short(result), uncompiled end
+    local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request")
+    if not saved then return false, "The game couldn't save that, so it didn't happen." end
+    if not run_ok then return false, "The game had an error: " .. short(result) end
     if result ~= nil then
         local serialized_ok, serialized = pcall(store.serialize, result)
         if not serialized_ok or #serialized > MAX_ANSWER then
             local why = serialized_ok and "it's too big" or serialized
-            return false, "The game's answer can't be sent: " .. why, uncompiled
+            return false, "The game's answer can't be sent: " .. why
         end
     end
-    return true, result, uncompiled
+    return true, result
 end
 
 -- When the next timer is due (see timers.lua), in milliseconds since 1970, or nil
@@ -829,16 +824,14 @@ end
 
 -- The game handles table talk, like Game:answer, and replies with the problem
 function Game:talk(person, request, reply)
-    local ok, problem, uncompiled = self:answer(person, request)
+    local ok, problem = self:answer(person, request)
     if not ok then reply(problem, "error") end
-    return uncompiled
 end
 
 -- A person submits some code, which runs in a sandbox of their own (see
 -- PlayerSandbox.new) and reports back to them with reply(text, kind). The game handles each
 -- request that the code sends when it's sent, and the code gets the answer, or fails
--- with the problem. Returns whether the code, or code that the game tried enacting for
--- it (like a proposal), couldn't be compiled, so the person can fix it.
+-- with the problem.
 -- If what they submit isn't code (see PlayerSandbox:is_code), it's table talk, which the game
 -- handles like (say $message), so people don't have to quote what they say, and if it
 -- starts with who it's for (see private_talk), like (psst $people $message). Table talk
@@ -857,7 +850,7 @@ function Game:submit(person, code, reply)
         for i, id in ipairs(who) do
             if not self.sandbox.people.profiles[id] then
                 reply(mention(id) .. " isn't anyone here, so that wasn't sent.", "error")
-                return false
+                return
             end
             people[i] = mention(id)
         end
@@ -869,7 +862,7 @@ function Game:submit(person, code, reply)
     end
     reply(code, "input")
     local buf = Buffer.new()
-    local requests, uncompiled = 0, false
+    local requests = 0
     local ok, err = sandbox:run(code, {
         print=function(text) buf:write(text) end,
         send=function(request)
@@ -877,8 +870,7 @@ function Game:submit(person, code, reply)
                 error("That's too many requests at once (the limit is " .. MAX_REQUESTS .. ").", 0)
             end
             requests = requests + 1
-            local answered, result, request_uncompiled = self:answer(person, self.sandbox:plain(request))
-            uncompiled = uncompiled or request_uncompiled
+            local answered, result = self:answer(person, self.sandbox:plain(request))
             if not answered then error(result, 0) end
             return self.sandbox:from_plain(result)
         end,
@@ -887,11 +879,8 @@ function Game:submit(person, code, reply)
     if output ~= "" then reply(output, "result") end
     if not ok then
         self.log(person .. "'s code failed: " .. describe(err))
-        local problem, problem_uncompiled = short(err)
-        uncompiled = uncompiled or problem_uncompiled
-        reply(problem, "error")
+        reply(short(err), "error")
     end
-    return uncompiled
 end
 
 return Game

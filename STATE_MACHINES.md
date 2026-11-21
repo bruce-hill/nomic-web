@@ -170,7 +170,7 @@ but never part of one.
 | request | `/ws` upgrade | **accepted** |
 | accepted | no valid session cookie (or, with `--guests`, an invalid name), or it's a guest's ID that someone online has | sends `rejected`, closes with 1008: **closed** |
 | accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the number of the chat's last message as `last_message`), `rules`, `actions` and `panels`, then `users` to everyone, then the last messages that were to them (`Game:recent`), then `undone` |
-| playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player, and `uncompiled` if their code couldn't be compiled. Then queues `done` for them: playing |
+| playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player. Then queues `done` for them: playing |
 | playing | `{menu, request}` | `Game:open_menu` (protected) for what was clicked, by its reference, and queues `menu` with the same `request` and the sections, or the problem. The game works it out again with the person's panels, and the server queues `menu` again when it changes (`menu_changed`): playing |
 | playing | `{closed_menu}` | `Game:close_menu`, if it's the request that opened the menu that's open; closing the connection closes it too: playing |
 | playing | `{revert, reason}` from an admin | `Game:revert` (protected), or an `error` reply: playing |

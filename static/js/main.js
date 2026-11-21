@@ -2,7 +2,7 @@
 import {$, element, load, save} from "./dom.js";
 import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
-import {code, renderCode, setEditorText} from "./editor.js";
+import {code, renderCode} from "./editor.js";
 import {setClickables} from "./refs.js";
 import {addMessage, startRun, addOutput, addSystem, finishRun, showUndone, markMessage, forgetMessages}
   from "./log.js";
@@ -83,12 +83,6 @@ function join(name) {
       setClickables(msg.clickables);
       setActions(msg.actions, msg.rule_actions || []);
       updateHint();
-    } else if (msg.type === "uncompiled") {
-      // Code that couldn't be compiled comes back to be fixed, unless something else was typed
-      if (!code.value) {
-        setEditorText(msg.text);
-        updateHint();
-      }
     } else if (msg.type === "message") {
       if (msg.id !== undefined) {
         // One that's shown already might have been reacted to or hidden since

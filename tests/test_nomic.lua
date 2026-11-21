@@ -463,24 +463,21 @@ test("proposals with problems", function()
     expect(#told == 0 and has(replies, "error: The game had an error: Your proposal has a problem: "),
         "proposals with errors are rejected")
     expect(#game:rules() == rule_count, "proposals with errors don't join the rules")
-    expect(not game:submit("bob", 'propose:\n    print (1 + {})', reply), "errors when running aren't compile errors")
 
-    -- Code that can't be compiled says why, and the player is told so they can fix it
+    -- Code that can't be compiled says why, and only the player is told
     told, replies = {}, {}
-    expect(game:submit("bob", 'propose:\n    stop', reply), "proposals that don't compile are reported")
-    expect(has(replies, "error: The game had an error: Your proposal has a problem: "
+    game:submit("bob", 'propose:\n    stop', reply)
+    expect(#told == 0 and has(replies, "error: The game had an error: Your proposal has a problem: "
             .. "Couldn't compile this code: break outside loop"),
         "proposals that don't compile say why")
-    expect(game:submit("bob", 'do: stop', reply), "code that doesn't compile is reported")
+    game:submit("bob", 'do: stop', reply)
     expect(has(replies, "error: Couldn't compile this code: break outside loop"), "code that doesn't compile says why")
-    expect(game:submit("bob", 'print (foo }', reply), "code that doesn't parse is reported")
     expect(#game:rules() == rule_count, "proposals that don't compile don't join the rules")
 
     -- Calling an action that isn't defined is caught, even where it hasn't run yet, and
     -- the kernel's internals aren't suggested instead
     told, replies = {}, {}
-    expect(game:submit("bob", 'propose:\n    when $player says (do thing): anounce "hi"', reply),
-        "proposals with undefined actions are reported to be fixed")
+    game:submit("bob", 'propose:\n    when $player says (do thing): anounce "hi"', reply)
     expect(has(replies, "Your proposal has a problem: The action (anounce \"hi\") isn't defined."
             .. " Maybe you meant (announce $message)?"),
         "proposals with undefined actions say which, and suggest others")
@@ -581,7 +578,8 @@ test("table talk and code", function()
     for _, text in ipairs({"nice proposal!", "hmm, maybe (or not)", 'she said "no"', "stop", "$5 is a lot", "ok.",
             "lol :)", "give me 5 points :P", "note: brb", "zork\nzork"}) do
         told, replies, inputs = {}, {}, {}
-        expect(not chatting:submit("alice", "  " .. text .. "\n", reply) and has(told, "bob: @\"alice\": " .. text)
+        chatting:submit("alice", "  " .. text .. "\n", reply)
+        expect(has(told, "bob: @\"alice\": " .. text)
             and #replies == 0 and #inputs == 0, "(" .. text .. ") is table talk, which isn't shown back as input")
     end
     -- What uses the game's actions, has a block or an indented line, or uses variables is
@@ -594,11 +592,12 @@ test("table talk and code", function()
             "(" .. code .. ") is code, which is shown back as input")
     end
     expect(has(told, "alice: ") == false and has(replies, "error: "), "problems with code are only shown to the player")
-    -- Code that doesn't parse is still code, so it comes back to be fixed
+    -- Code that doesn't parse is still code, so only the player sees its problem
     for _, code in ipairs({"$x = [1, 2", "do: (", "print (foo }", "if (yes):\n    print (foo }"}) do
         told, replies, inputs = {}, {}, {}
-        expect(chatting:submit("alice", code, reply) and has(replies, "error: ")
-            and not has(told, "@\"alice\": "), "(" .. code .. ") doesn't parse, and comes back to be fixed")
+        chatting:submit("alice", code, reply)
+        expect(has(replies, "error: ") and not has(told, "@\"alice\": "),
+            "(" .. code .. ") doesn't parse, and only the player sees its problem")
     end
 end)
 
@@ -1466,10 +1465,10 @@ test("requests that fail", function()
     local replayed = new_game(atomic.history)
     expect(inspect(atomic, "print $game.counter") == "5" and inspect(replayed, "print $game.counter") == "5",
         "replaying skips a request that failed")
-    -- A proposal with a problem fails, and the person is still told when it doesn't compile
-    local _, _, uncompiled = atomic:answer("alice", {type="propose", args={"print (", n=1}})
-    expect(uncompiled == true and atomic.history[#atomic.history].failed,
-        "a failed request still says that its code couldn't be compiled")
+    -- A proposal with a problem fails, and says what it is
+    local answered, problem = atomic:answer("alice", {type="propose", args={"print (", n=1}})
+    expect(not answered and string.find(problem, "Your proposal has a problem", 1, true)
+        and atomic.history[#atomic.history].failed, "a failed request says what its problem was")
 end)
 
 test("definitions only come from rules", function()

@@ -4,8 +4,7 @@ local errors = {}
 
 local GENERIC_TITLES = {Error=true, Failure=true, ["Compile error"]=true, ["Parse error"]=true}
 
--- Nomsu's error messages show the code where the error happened. Just keep the message,
--- and whether the error was that the code couldn't be compiled.
+-- Nomsu's error messages show the code where the error happened. Just keep the message.
 function errors.short(err)
     if type(err) == "table" and err.limit then
         return "That went over the " .. tostring(err.limit) .. " limit."
@@ -17,14 +16,14 @@ function errors.short(err)
     -- and starts with where the code came from, like "<anonymous file #3>[1:5]:2: "
     if string.match(err, "^Failed to compile generated code:") then
         local message = string.match(err, "\n\n[^\n]-:%d+: ([^\n]*)") or string.match(err, "\n\n([^\n]*)")
-        return "Couldn't compile this code: " .. (message or "unknown error"), true
+        return "Couldn't compile this code: " .. (message or "unknown error")
     end
     -- Otherwise the message is in a box under the code, indented two spaces and wrapped
     -- across lines, and it can be followed by a suggestion. When the Lua that Nomsu made
     -- won't load, the box shows that Lua, then what Lua says about it.
     local lua_says = string.match(err, "\n  Lua says: (.-)\n  Suggestion:")
     if lua_says then
-        return "Couldn't compile this code: " .. string.match(string.gsub(lua_says, "%s+", " "), "^(.-) ?$"), true
+        return "Couldn't compile this code: " .. string.match(string.gsub(lua_says, "%s+", " "), "^(.-) ?$")
     end
     local first_line = string.match(err, "[^\n]*")
     local words = {}
@@ -42,8 +41,7 @@ function errors.short(err)
     if #words > 0 and title and not GENERIC_TITLES[title] then
         message = title .. ": " .. message
     end
-    return message, string.find(first_line, "Parse error at", 1, true) ~= nil
-        or string.find(first_line, "Compile error at", 1, true) ~= nil
+    return message
 end
 
 -- The whole of an error, for the server's log, which (unlike what people see) keeps the

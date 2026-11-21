@@ -928,7 +928,7 @@ function Sandbox:view_panel(panel, viewer)
             ok, result = false, "What this panel shows can't be sent: " .. why
         end
     end
-    if not ok then return {name=panel.name, error=(short(result))} end
+    if not ok then return {name=panel.name, error=short(result)} end
     return {name=panel.name, parts=result}
 end
 
