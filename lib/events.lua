@@ -4,7 +4,8 @@
 --   stubs: each stub that an event has had, like "1 won the game", with a number
 --   events: one row for each time an event happened. A row has the event's sequence
 --           number. The sequence numbers count every event in the game. A row also has
---           the event's time in milliseconds since 1970, like an entry's time. A row also
+--           the number of the history entry that the event happened in (`entry`), and the
+--           event's time in milliseconds since 1970, like an entry's time. A row also
 --           has the number of the event's stub from `stubs`, and the event's arguments,
 --           one to a column (a1 to a8). Each argument position has an index with the
 --           stub, so a query that matches any argument can use an index. Every row and
@@ -34,6 +35,7 @@ local sqlite3 = require("lsqlite3")
 local sql = require("sql")
 local store = require("store")
 local proposals = require("proposals")
+local game_info = require("game_info")
 local rule_log = require("rule_log")
 local thread_log = require("thread_log")
 local timer_log = require("timer_log")
@@ -51,9 +53,10 @@ for i = 1, MAX_ARGUMENTS do COLUMNS[i] = "a" .. i end
 local ARGUMENTS = table.concat(COLUMNS, ", ")
 
 local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub TEXT NOT NULL UNIQUE)",
-    "CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, time INTEGER, "
+    "CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, "
     .. "stub INTEGER NOT NULL, " .. table.concat(COLUMNS, ", ") .. ")",
-    "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)"}
+    "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)",
+    "CREATE INDEX IF NOT EXISTS events_by_entry ON events (entry)"}
 for i = 1, MAX_ARGUMENTS do
     SCHEMA[#SCHEMA + 1] = "CREATE INDEX IF NOT EXISTS events_by_a" .. i .. " ON events (stub, a" .. i .. ", sequence)"
 end
@@ -88,27 +91,31 @@ local check = sql.check
 
 -- The record of events in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the record's table and indexes if the database doesn't have them yet.
--- The record's `proposals`, `rules`, `threads`, `timers` and `profiles` are kept in the
--- same database (see proposals.lua, rule_log.lua, thread_log.lua, timer_log.lua and
--- profile_log.lua). They join the record's transactions.
+-- The record's `proposals`, `rules`, `threads`, `timers`, `profiles` and `info` are kept
+-- in the same database (see proposals.lua, rule_log.lua, thread_log.lua, timer_log.lua,
+-- profile_log.lua and game_info.lua). They join the record's transactions.
 function events.open(db)
-    -- If the events table keeps stubs as text, drop the table and make it again.
-    -- Replaying the history records the events again (see Game:rebuild). The game doesn't
-    -- use the checkpoints that were made with the old table, because this file is part of
-    -- the checkpoints' version.
-    local old = false
+    -- If the events table is from an older version, drop the table and make it again.
+    -- Replaying the history records the events again (see Game:rebuild). The game replays
+    -- the history, because this file is part of the code's version (see code_version.lua).
+    local exists, has_entry, text_stub = false, false, false
     for column in db:nrows("PRAGMA table_info(events)") do
-        if column.name == "stub" and column.type ~= "INTEGER" then old = true end
+        exists = true
+        has_entry = has_entry or column.name == "entry"
+        text_stub = text_stub or (column.name == "stub" and column.type ~= "INTEGER")
     end
-    if old then check(db, db:exec("DROP TABLE events"), "Making the record of events again") end
+    if exists and (text_stub or not has_entry) then
+        check(db, db:exec("DROP TABLE events"), "Making the record of events again")
+    end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
     local self = setmetatable({db=db, statements={}, proposals=proposals.open(db), rules=rule_log.open(db),
-        threads=thread_log.open(db), timers=timer_log.open(db), profiles=profile_log.open(db)}, EventLog)
+        threads=thread_log.open(db), timers=timer_log.open(db), profiles=profile_log.open(db),
+        info=game_info.open(db)}, EventLog)
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
-    self.insert = self:prepare("INSERT INTO events (sequence, time, stub, " .. ARGUMENTS
-        .. ") VALUES (?, ?, (SELECT id FROM stubs WHERE stub = ?)" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
+    self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, " .. ARGUMENTS
+        .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?)" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
-    self.delete_after = self:prepare("DELETE FROM events WHERE sequence > ?")
+    self.delete_after = self:prepare("DELETE FROM events WHERE entry > ?")
     -- The prepared queries (see where), by kind and by the number of the argument whose
     -- index the query uses, or 0
     self.queries = {}
@@ -187,14 +194,16 @@ local function decode(kept, person)
     return SPECIAL[kept]
 end
 
--- Record that an event happened. The record keeps the event's sequence number, time,
--- stub, and n arguments (...).
-function EventLog:add(sequence, time, stub, id_of, n, ...)
+-- Record that an event happened. The record keeps the event's sequence number, the number
+-- of the history entry that it happened in, its time, its stub, and n arguments (...).
+-- `entry` is nil for an event that happens outside an entry, like in a panel. A panel's
+-- changes are always undone.
+function EventLog:add(sequence, entry, time, stub, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
-    local values = {sequence, time, stub}
-    for i = 1, n do values[3 + i] = encode((select(i, ...)), id_of) end
+    local values = {sequence, entry, time, stub}
+    for i = 1, n do values[4 + i] = encode((select(i, ...)), id_of) end
     self:rows(self.insert_stub, stub)
-    self:rows(self.insert, table.unpack(values, 1, 3 + MAX_ARGUMENTS))
+    self:rows(self.insert, table.unpack(values, 1, 4 + MAX_ARGUMENTS))
 end
 
 -- The statement and parameters for a query of some kind (see QUERIES). The query picks
@@ -272,15 +281,22 @@ function EventLog:latest()
     return self:rows(self.select_latest)[1][1]
 end
 
--- Forget the events after number `sequence`. Replaying the history records those events
--- again.
-function EventLog:forget_after(sequence)
-    self:rows(self.delete_after, sequence)
+-- Forget what the history entries after entry `entry` did: their events, and their
+-- proposals, rules, threads, timers and profiles. Replaying the entries does the same
+-- things again. With 0 for `entry`, the starting rules are forgotten too, so that a new
+-- game can start (see Sandbox.start).
+function EventLog:forget_after(entry)
+    self:rows(self.delete_after, entry)
+    self.proposals:forget_after(entry)
+    self.threads:forget_after(entry)
+    self.timers:forget_after(entry)
+    self.profiles:forget_after(entry)
+    if entry == 0 then self.rules:forget_all() else self.rules:forget_after(entry) end
 end
 
 -- Finalize the record's statements, and the statements of the proposals, the rules, the
--- threads, the timers and the profiles. If the record owns its database, close the
--- database too (see events.in_memory).
+-- threads, the timers, the profiles and the game's facts. If the record owns its
+-- database, close the database too (see events.in_memory).
 function EventLog:close()
     self:finalize()
     self.proposals:finalize()
@@ -288,6 +304,7 @@ function EventLog:close()
     self.threads:finalize()
     self.timers:finalize()
     self.profiles:finalize()
+    self.info:finalize()
     if self.owns_db then self.db:close() end
 end
 

@@ -25,7 +25,7 @@
 -- replayed runs with limits that don't depend on the server's speed.
 local Sandbox = require("sandbox")
 local PlayerSandbox = require("player_sandbox")
-local checkpoint = require("checkpoint")
+local code_version = require("code_version")
 local trial = require("trial")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
@@ -66,7 +66,7 @@ end
 -- was after entry N, except that people's profiles stay as they are. So a revert entry
 -- stands for the entries that make the game as it was after entry N, followed by the
 -- profile entries after N. This function reads only the entries after `from`, so a game
--- that starts from a checkpoint doesn't read its whole history.
+-- that starts from its database doesn't read its whole history.
 local function effective(history, last, from)
     from = from or 0
     local backward = {}
@@ -94,11 +94,10 @@ local function effective(history, last, from)
     return indices
 end
 
--- The newest entry no later than `entry` whose checkpoint agrees with the record of
--- events. A revert forgets the events after its checkpoint (see Game:rebuild). Then later
--- entries record other events with the same numbers. So once a revert goes back to before
--- an entry, the entry's checkpoint no longer agrees with the record, even if a later revert
--- undoes that revert.
+-- The newest entry no later than `entry` after which the game's database still has the
+-- game's data as it was. A revert forgets the data of the entries after its target (see
+-- Game:rebuild). So once a revert goes back to before an entry, the database no longer has
+-- the data as it was after that entry, even if a later revert undoes that revert.
 local function trusted_entry(history, entry)
     local i = entry + 1
     while i <= #history do
@@ -175,6 +174,8 @@ function Game:commit(entry, fn)
     return self.event_log:transaction(function()
         local results = table.pack(fn())
         local sent = self:note(entry, results[1] or {})
+        -- The database's data now includes this entry (see game_info.lua)
+        self.event_log.info:set("head", #self.history)
         self.record(entry)
         return sent, table.unpack(results, 2, results.n)
     end)
@@ -385,21 +386,8 @@ end
 --   clock: fn(), optional, which returns the time as a whole number of milliseconds since
 --          1970. The default is the system's clock. A test can pass a clock of its own to
 --          choose the time.
---   checkpoint: {entry, state}, optional, a checkpoint of the game after one of the
---               entries (see checkpoint.lua). If the record of events has the events up
---               to the checkpoint, the game starts from the checkpoint instead of
---               replaying all of the entries.
---   save_checkpoint: fn(entry, kept, state), optional, which saves a checkpoint
---                    (see Game:checkpoint). Without `save_checkpoint`, the game makes no
---                    checkpoints.
---   load_checkpoint: fn(entry), optional, which returns the newest checkpoint after an
---                    entry no later than `entry`, or nil. The checkpoint format is
---                    {entry, state}. A revert starts from that checkpoint (see
---                    Game:revert).
---   checkpoint_every: the greatest number of entries between checkpoints (default: 50)
---   check_checkpoints: if true, the game restores each checkpoint as it's
---                      made, and compares the restored sandbox with the game. A
---                      difference is an error (see Game:checkpoint).
+--   replay: if true, the game replays the whole history, even if the database already
+--           has the game's data (see Game:rebuild)
 function Game.new(opts)
     local self = setmetatable({}, Game)
     -- The history can be a list, or an object that acts like a list and reads entries
@@ -428,13 +416,16 @@ function Game.new(opts)
     self.shown, self.shown_at, self.changes = {}, {}, 0
     -- The menu that each person has open, by their ID (see Game:open_menu)
     self.menus = {}
-    self.save_checkpoint, self.check_checkpoints = opts.save_checkpoint, opts.check_checkpoints
-    self.load_checkpoint = opts.load_checkpoint or ignore
     self.event_log = opts.event_log or events.in_memory()
     self.chat = opts.chat or chat.open(self.event_log.db)
-    self.checkpoint_every = opts.checkpoint_every or 50
-    self:rebuild(opts.checkpoint)
-    self.checkpointed = self.started_from or 0
+    -- The database usually has the game's data as it was after the whole history (see
+    -- game_info.lua). Then the game replays nothing. The game replays the whole history if
+    -- the data was made with other code, or if the database has data from entries that
+    -- the history doesn't have.
+    local info = self.event_log.info
+    local head = math.tointeger(tonumber(info:get("head") or "")) or 0
+    if opts.replay or info:get("version") ~= code_version or head > #self.history then head = 0 end
+    self:rebuild(trusted_entry(self.history, head))
     return self
 end
 
@@ -459,93 +450,50 @@ function Game:changed()
     self.schedule_changed()
 end
 
--- Make the game's sandbox again by replaying the history (see effective). If a checkpoint
--- is given, the game starts from the checkpoint and replays only the entries after it.
--- The game replays the whole history instead if the checkpoint doesn't load, or if a
--- revert after the checkpoint went back to before it. The game forgets the events, the
--- proposals, the rules, the threads, the timers and the profiles after the checkpoint, or
--- all of them if it doesn't start from one. A game that doesn't start from a checkpoint
--- runs the starting rules in rules/*.nom again. Replaying the entries makes the forgotten
--- things again. All of this happens in one transaction of the database.
+-- Make the game's sandbox from the game's database, as the game was after entry `from` of
+-- the history. First, the database forgets what the entries after `from` did (see
+-- EventLog:forget_after). Then the game replays the entries after `from` that are in
+-- effect (see effective). The game starts over if `from` is 0, if a revert after `from`
+-- went back to before it, or if the rules in the database don't run. Then the game runs
+-- the starting rules in rules/*.nom and replays the whole history. All of this happens in
+-- one transaction of the database. Afterward, the database has the game's data as it is
+-- after the whole history.
 function Game:rebuild(from)
     local _ <close> = self.event_log:savepoint()
-    local indices
     local function find_message(id) return self.chat:message(id) end
-    self.started_from = nil
-    if from and from.entry <= #self.history and trusted_entry(self.history, from.entry) == from.entry then
-        local after = effective(self.history, #self.history, from.entry)
-        if after then
-            -- The checkpoint's sandbox runs the rules that the database keeps
-            self.event_log.rules:forget_after(from.entry)
-            self.event_log.threads:forget_after(from.entry)
-            self.event_log.timers:forget_after(from.entry)
-            self.event_log.profiles:forget_after(from.entry)
-            local time = math.tointeger(self.history[from.entry].time) or 0
-            local ok, sandbox = pcall(checkpoint.restore, from.state, self.event_log, find_message, time)
-            if ok and self.event_log:latest() < sandbox.event_count then
-                ok, sandbox = false, "the record of events doesn't have the events before it"
-            end
-            if ok then
-                self.sandbox, self.started_from = sandbox, from.entry
-                for _, problem in ipairs(sandbox.problems) do self.log("restoring a checkpoint: " .. problem) end
-                indices = after
-            else
-                self.log("the checkpoint after entry " .. from.entry .. " didn't load: " .. tostring(sandbox))
-            end
+    local indices = from > 0 and effective(self.history, #self.history, from)
+    if indices then
+        self.event_log:forget_after(from)
+        local time = math.tointeger(self.history[from].time) or 0
+        local ok, sandbox = pcall(Sandbox.new, self.event_log, find_message, time)
+        if ok then
+            self.sandbox = sandbox
+            self.sandbox.event_count = self.event_log:latest()
+            for _, problem in ipairs(sandbox.problems) do self.log("running the rules again: " .. problem) end
+        else
+            self.log("the game's data after entry " .. from .. " didn't load: " .. tostring(sandbox))
+            indices = nil
         end
     end
-    if not self.started_from then
-        self.event_log.threads:forget_after(0)
-        self.event_log.timers:forget_after(0)
-        self.event_log.profiles:forget_after(0)
+    if not indices then
+        from, indices = 0, effective(self.history, #self.history)
+        self.event_log:forget_after(0)
         self.sandbox = Sandbox.start(self.event_log, find_message)
-        indices = effective(self.history, #self.history)
     end
-    self.event_log:forget_after(self.sandbox.event_count)
-    self.event_log.proposals:forget_after(self.started_from or 0)
+    -- The entry after which the game replayed the history, for the log and the tests
+    self.replayed_from = from
     local failures = self.sandbox:replay(self.history, indices)
-    self.log("Replaying finished with " .. #failures .. " failures"
-        .. (self.started_from and " (from the checkpoint after entry " .. self.started_from .. ")" or ""))
-end
-
--- Save a checkpoint of the game as it is (see checkpoint.lua), if the game has somewhere
--- to save checkpoints. A checkpoint that's `kept` is never thinned out. With
--- check_checkpoints, the game restores the checkpoint and compares the restored sandbox
--- with the game. A difference is an error.
-function Game:checkpoint(kept)
-    if not self.save_checkpoint or #self.history == 0 then return end
-    local entry = #self.history
-    local time = math.tointeger(self.history[entry].time) or 0
-    local state = checkpoint.capture(self.sandbox, entry, time)
-    self.save_checkpoint(entry, kept, state)
-    self.checkpointed = entry
-    if self.check_checkpoints then
-        local restored = checkpoint.restore(state, self.event_log, self.sandbox.find_message, time)
-        local difference = checkpoint.difference(self.sandbox, restored, entry, time)
-        if difference then
-            error("The checkpoint after entry " .. entry .. " differs from the game: " .. difference, 0)
-        end
-    end
-end
-
--- After an entry, make a checkpoint if a rule was enacted, and keep that checkpoint for
--- good. Otherwise, make a checkpoint every checkpoint_every entries. If making a
--- checkpoint fails, the game logs the problem, but the entry still happened.
-function Game:after_entry(enacted)
-    if not self.save_checkpoint then return end
-    if enacted or #self.history - self.checkpointed >= self.checkpoint_every then
-        local ok, err = pcall(self.checkpoint, self, enacted)
-        if not ok then self.log("making a checkpoint failed: " .. tostring(err)) end
-    end
+    self.event_log.info:set("head", #self.history)
+    self.event_log.info:set("version", code_version)
+    self.log("Replaying " .. #indices .. " entries after entry " .. from .. " finished with " .. #failures
+        .. " failures")
 end
 
 -- Put the game back as it was after entry `to` of the history. `to` is the entry's seq.
 -- A revert can undo a rule that broke the game in a way that the rules might not be able
--- to fix, like a rule that makes every proposal fail. The game starts from the newest
--- checkpoint at or before entry `to`, if there is one. Then the game replays the entries
--- after that checkpoint and makes a new checkpoint. The game forgets the events of the
--- entries that the revert undoes. A later revert that puts those entries back records
--- their events again by replaying them. A revert is the kernel's work, not
+-- to fix, like a rule that makes every proposal fail. The game forgets the data of the
+-- entries that the revert undoes (see Game:rebuild). A later revert that puts those
+-- entries back makes their data again by replaying them. A revert is the kernel's work, not
 -- the rules' work, so broken rules can't stop it. A revert is an entry of its own,
 -- so nothing is lost from the history. A later revert to an entry before this revert
 -- undoes this revert. The messages that were posted after entry `to` stay in the chat, on
@@ -566,8 +514,7 @@ function Game:revert(person, to, reason)
         self.chat:revert(#self.history + 1, to)
         return {{text=text, to=self:everyone_ids()}}
     end)
-    self:rebuild(self.load_checkpoint(trusted_entry(self.history, to)))
-    self:after_entry(true)
+    self:rebuild(trusted_entry(self.history, to))
     local undone = self.chat:undone()
     self.undone(undone)
     -- Marks that were undone or put back change how people are shown the marked messages.
@@ -678,9 +625,7 @@ function Game:handle_entry(entry, who)
             self.marked(self:marks(ids))
         end
         if output ~= "" then self.log("the game printed, handling " .. who .. ": " .. output) end
-        local enacted = self.sandbox:rule_count() ~= rule_count
-        if enacted then self.rules_changed(self:rules()) end
-        self:after_entry(enacted)
+        if self.sandbox:rule_count() ~= rule_count then self.rules_changed(self:rules()) end
         self:changed()
         if not run_ok then self.log("the game failed to handle " .. who .. ": " .. describe(result)) end
         return true, run_ok, result
@@ -963,7 +908,6 @@ function Game:set_profile(person, profile)
     self:run_due()
     local entry = {person=person, profile=profile, time=self:now()}
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
-    self:after_entry(false)
     self:changed()
 end
 

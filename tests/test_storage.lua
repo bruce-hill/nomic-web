@@ -47,27 +47,19 @@ storage:close()
 
 clean()
 
--- The newest checkpoint of each version is found. Old checkpoints that aren't kept for good
--- are thinned out.
+-- A database keeps its game's secret (see game_info.lua). The database drops the
+-- checkpoints that older versions kept.
 storage = Storage.open(path)
-expect(storage:latest_checkpoint("v1") == nil, "there are no checkpoints at first")
-storage:save_checkpoint(1, "v1", true, "state 1")
-for entry = 2, 7 do storage:save_checkpoint(entry, "v1", false, "state " .. entry) end
-storage:save_checkpoint(8, "v2", false, "state 8")
-local latest = storage:latest_checkpoint("v1")
-expect(latest.entry == 7 and latest.state == "state 7",
-    "the newest checkpoint of a version is found")
-expect(storage:latest_checkpoint("v2").entry == 8 and storage:latest_checkpoint("v3") == nil,
-    "checkpoints of other versions aren't used")
-local kept = {}
-for entry in storage.db:urows("SELECT entry FROM checkpoints ORDER BY entry") do kept[#kept + 1] = entry end
-expect(table.concat(kept, " ") == "1 6 7 8",
-    "of the checkpoints that aren't kept for good, only the newest few remain (" .. table.concat(kept, " ") .. ")")
-storage:save_checkpoint(1, "v1", false, "state 1")
-for entry = 9, 12 do storage:save_checkpoint(entry, "v2", false, "state " .. entry) end
-local first_kept
-for row in storage.db:urows("SELECT kept FROM checkpoints WHERE entry = 1") do first_kept = row end
-expect(first_kept == 1, "a checkpoint that's kept for good stays kept when it's saved again")
+local secret = storage.events.info:get("secret")
+storage.db:exec("CREATE TABLE checkpoints (entry INTEGER)")
+storage:close()
+storage = Storage.open(path)
+expect(secret and #secret == 64 and storage.events.info:get("secret") == secret, "a database keeps its game's secret")
+local old_tables = 0
+for _ in storage.db:urows("SELECT name FROM sqlite_master WHERE name = 'checkpoints'") do
+    old_tables = old_tables + 1
+end
+expect(old_tables == 0, "a database drops the checkpoints of older versions")
 storage:close()
 
 -- A game that's saved replays as it was
@@ -128,20 +120,16 @@ local redone = saved_events(storage)
 expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[#redone].time == rows[#rows].time,
     "a later revert records the events again")
 
--- A game that starts from a checkpoint reads only the entries after the checkpoint, not
--- the whole history. The game's chat is still there.
+-- A restarted game starts from the database's data, and it reads only a few entries of
+-- the history, not the whole history. The game's chat is still there.
 do
     local long_path = path .. "-long"
     local long = Storage.open(long_path)
-    local checkpoint = require("checkpoint")
     local function options(extra)
         local opts = {tell=ignore, rules_changed=ignore, history=long:history(),
             record=function(entry) long:append(#long:history(), entry) end,
             event_log=long.events,
-            chat=long.chat,
-            save_checkpoint=function(entry, keep, state)
-                long:save_checkpoint(entry, checkpoint.VERSION, keep, state)
-            end}
+            chat=long.chat}
         for k, v in pairs(extra or {}) do opts[k] = v end
         return opts
     end
@@ -149,7 +137,6 @@ do
     local playing = Game.new(options({clock=function() hour = hour + 3600000 return hour end}))
     for _, name in ipairs({"alice", "bob"}) do playing:set_profile(name, {username=name}) end
     for i = 1, 300 do playing:submit(i % 2 == 0 and "alice" or "bob", 'say "message ' .. i .. '"', ignore) end
-    playing:checkpoint(false)
     local entries_then = #playing.history
     long:close()
     long = Storage.open(long_path)
@@ -159,9 +146,9 @@ do
         reads = reads + 1
         return read(...)
     end
-    local restarted = Game.new(options({checkpoint=long:latest_checkpoint(checkpoint.VERSION)}))
-    expect(restarted.started_from == entries_then and #restarted.history == entries_then,
-        "a game starts from its checkpoint, with its whole history there to read")
+    local restarted = Game.new(options())
+    expect(restarted.replayed_from == entries_then and #restarted.history == entries_then,
+        "a game starts from the database's data, with its whole history there to read")
     expect(reads > 0 and reads < entries_then / 2, "only some entries are read when it starts (" .. reads
         .. " of " .. entries_then .. ")")
     local recent = restarted:recent("alice")

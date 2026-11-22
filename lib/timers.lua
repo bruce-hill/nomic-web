@@ -20,10 +20,10 @@ end
 
 -- Schedule an action to run in `delay` seconds, and then every `interval` seconds if
 -- `interval` is given. If `delay` is nil, the first run is in `interval` seconds. Timers
--- keep their times in milliseconds, like the history. While the rules run again for a
--- checkpoint (see checkpoint.restore), scheduling does nothing, because the database
--- already has the timers that the rules scheduled. A new game's starting rules run without
--- a time (see Sandbox.start), so they can't schedule anything.
+-- keep their times in milliseconds, like the history. While the rules run again (see
+-- Game:rebuild), scheduling does nothing, because the database already has the timers
+-- that the rules scheduled. A new game's starting rules run without a time (see
+-- Sandbox.start), so they can't schedule anything.
 function timers.schedule(sandbox, stub, args, delay, interval)
     if delay == nil then delay = interval end
     if not sandbox.now then error("Timers can only be scheduled while the game handles something.", 0) end

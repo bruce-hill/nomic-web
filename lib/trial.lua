@@ -1,6 +1,5 @@
 -- Trying some code in the game, like a proposal's code, to find the problem with it.
 local Sandbox = require("sandbox")
-local checkpoint = require("checkpoint")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
 
@@ -36,7 +35,7 @@ local function problem_with(sandbox, code)
     -- rules here.
     sandbox.event_log.rules:add(sandbox:rule_count() + 1, sandbox.entry_number or 0, code, nil,
         sandbox.last_message or 0)
-    local restart = checkpoint.restart_problem(sandbox, sandbox.now)
+    local restart = sandbox:restart_problem()
     if restart then
         problem = "This wouldn't work the same after the game restarts: " .. restart
         return {problem, problem}

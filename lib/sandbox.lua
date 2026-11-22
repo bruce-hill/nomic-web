@@ -19,6 +19,7 @@ local errors = require("errors")
 local syntax = require("kernel_syntax")
 local views = require("views")
 local timers = require("timers")
+local hmac = require("openssl.hmac")
 local short, describe = errors.short, errors.describe
 local NomsuCode, LuaCode, Source = code_obj.NomsuCode, code_obj.LuaCode, code_obj.Source
 
@@ -344,9 +345,9 @@ local function compiling_run(self, run, clickable, clickables)
 end
 
 -- A sandbox for the game. The sandbox records events in `event_log` (see events.lua). The
--- sandbox runs the rules that the log's database keeps, in order (see rule_log.lua). A
--- checkpoint brings the game back this way (see checkpoint.lua), and Sandbox.start starts
--- a new game this way. Rules that run while `time` is given read `time` as (now). A rule
+-- sandbox runs the rules that the log's database keeps, in order (see rule_log.lua). The
+-- game starts again this way (see Game:rebuild), and Sandbox.start starts a new game this
+-- way. Rules that run while `time` is given read `time` as (now). A rule
 -- that fails doesn't stop the other rules, and self.problems lists the failed rule's
 -- problem. While the rules run in Sandbox.new, the sandbox doesn't record events,
 -- and the rules see no events. Each rule reads the messages that it could read when it was
@@ -867,8 +868,8 @@ function Sandbox.new(event_log, find_message, time)
             -- number, time and arguments (see events.lua). The number counts events of
             -- every kind. Each listener gets the original arguments. Each listener runs
             -- even if an earlier listener failed. A listener that fails does nothing.
-            -- While the rules run in Sandbox.new, the log doesn't keep events. Restoring a
-            -- checkpoint works the same way, because the checkpoint already has the log.
+            -- While the rules run in Sandbox.new, the log doesn't keep events, because the
+            -- log already has the events that happened when the rules were enacted.
             FIRE=function(stub, ...)
                 self:check_call(stub)
                 -- An event that can only happen in some actions has to happen in those
@@ -881,7 +882,8 @@ function Sandbox.new(event_log, find_message, time)
                     error(self:label(stub) .. " can only happen in " .. table.concat(names, " or ") .. ".", 0)
                 end
                 if not self.setting_up then
-                    self.event_log:add(self.event_count + 1, self.now, stub, id_of, select("#", ...), ...)
+                    self.event_log:add(self.event_count + 1, self.entry_number, self.now, stub, id_of,
+                        select("#", ...), ...)
                     self.event_count = self.event_count + 1
                 end
                 -- Each listener runs atomically. If a listener fails, its work is undone.
@@ -1057,6 +1059,8 @@ function Sandbox.new(event_log, find_message, time)
     local rules = self.event_log.rules:all()
     if #rules == 0 then error("The game's database has no rules.", 0) end
     self.problems, self.now, self.setting_up = {}, time, true
+    -- The rules' random numbers are the same each time that the rules run again
+    self.nomsu.environment.RANDOM.seed(1)
     for number, rule in ipairs(rules) do
         self.rule_numbers[rule.code] = number
         self.last_message = rule.last_message
@@ -1140,9 +1144,9 @@ end
 -- approved the code.
 --
 -- Enacting also fails if running the rules again wouldn't define the same things (see
--- checkpoint.restart_problem). The server runs the rules again when it starts from a
--- checkpoint. The check runs the rules again in a copy of the game, outside the limits of
--- the running code. So the check costs as much as starting the game.
+-- Sandbox:restart_problem). The server runs the rules again when it starts. The check runs
+-- the rules again in a copy of the game, outside the limits of the running code. So the
+-- check costs as much as starting the game.
 --
 -- `author` is the person who proposed the code, if anyone did. The rules are shown with
 -- their authors. `earned` is the set of mandates that the code's proposal earned.
@@ -1191,7 +1195,7 @@ end
 -- The source of the code for each definition in a sandbox. Each key names a definition,
 -- like "action wave", "panel 1 Scoreboard" or "menu message 1 Reply". Two sandboxes that
 -- define the same things with the same code give the same table (see
--- checkpoint.restart_problem). Enacting a rule compares the table before and after the
+-- Sandbox:restart_problem). Enacting a rule compares the table before and after the
 -- rule runs to find the changes (see Sandbox:enact). Nomsu names a function's source like
 -- "@<anonymous file #12>[280:349]". The numbers in brackets give the function's place in a
 -- rule. The number after "#" counts up in each process, so the table leaves that number
@@ -1745,7 +1749,7 @@ end
 
 -- Every definition in the game has to come from a rule as it's enacted, or from a starting
 -- rule. Definitions include actions, listeners, panels and the rest. Then running the rules
--- again defines everything again (I11). A checkpoint of the game is the game's rules and
+-- again defines everything again (I11). The game's database keeps the game's rules and
 -- data, and the data can't hold functions.
 --
 -- Nomsu code can only define a global, like an action, at the top level of the code that
@@ -1760,10 +1764,10 @@ function Sandbox:may_define(what, fn)
 end
 
 -- A definition can't capture a local variable that holds data. Examples are ($x -> ...)
--- inside a (with ...) block, and a listener's argument. A restart from a checkpoint runs
--- the rules again, and the variable could get other values then. Comparing the
--- definitions can't detect the new values (see checkpoint.restart_problem). Data that a
--- definition needs goes in events, and checkpoints keep the events.
+-- inside a (with ...) block, and a listener's argument. A restart runs the rules again, and
+-- the variable could get other values then. Comparing the definitions can't detect the
+-- new values (see Sandbox:restart_problem). Data that a definition needs goes in events,
+-- and the database keeps the events.
 -- This function also checks each function that the definition captures, like a listener's
 -- function that checks an event's arguments.
 local function captured_data(fn, seen)
@@ -1829,10 +1833,28 @@ function Sandbox:check_restart()
     if recorded ~= nil then
         problem = recorded or nil
     else
-        problem = Limits.run_unlimited(require("checkpoint").restart_problem, self, self.now)
+        problem = Limits.run_unlimited(self.restart_problem, self)
     end
     self.checked[self.checks] = problem or false
     return problem
+end
+
+-- Nil if running the sandbox's rules again defines the same things that the sandbox has
+-- now. Otherwise, the difference as text (see I8 in STATE_MACHINES.md). A rule might
+-- choose the rule's definitions based on the game's data, or a rule might fail without
+-- the game's data. Such a rule could define something else when the server starts again,
+-- because starting runs the rules from the start (see Sandbox.new).
+function Sandbox:restart_problem()
+    local restored = Sandbox.new(self.event_log, self.find_message, self.now)
+    if #restored.problems > 0 then return restored.problems[1] end
+    local a, b = self:definitions(), restored:definitions()
+    for what, code in next, a do
+        if b[what] ~= code then return what .. " wouldn't be defined the same way" end
+    end
+    for what in next, b do
+        if a[what] == nil then return what .. " would be defined, but isn't now" end
+    end
+    return nil
 end
 
 -- Try enacting some code, and return the problem, or nil if there's no problem.
@@ -2143,6 +2165,10 @@ function Sandbox:handle(entry, effects, number)
     -- can't read any other time, so a replay of the entry gives the rules the same time.
     -- People's messages go in the thread that the entry was sent from (see post).
     self.now, self.thread, self.entry_number = entry.time, entry.thread, number
+    -- Each entry's random numbers come from the game's secret and the entry's number (see
+    -- game_info.lua). So a replay of the entry gives the same random numbers.
+    local seed = hmac.new(self.event_log.info:get("secret"), "sha256"):final(tostring(number))
+    self.nomsu.environment.RANDOM.seed(string.unpack(">I4", seed))
     local ok, result = pcall(self.transaction, self, function()
         local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
         if ran then

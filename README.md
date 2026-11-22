@@ -45,25 +45,25 @@ logins to the login helper and all other requests to the server.
 
 The server saves everything that happens in the game in a SQLite database,
 `state/game.db`. The database has every entry of the game's history, every event, every
-proposal, the rules, the threads, the timers, people's profiles, the chat, and checkpoints
-of the game. Reverting the game keeps the chat messages sent after the revert point. The
-page shows those messages as a folded, undone timeline. On startup,
-the server restores the newest checkpoint and replays only the entries after it. The
-server makes a checkpoint after a rule is enacted, at least every 50 entries, after a
-revert, and when SIGINT or SIGTERM stops it. To start a fresh game, stop the server and
+proposal, the rules, the threads, the timers, people's profiles, and the chat. The
+database saves each entry together with what the entry did. On startup, the server runs
+the rules in the database, and replays nothing. After the server's code changes, the
+server replays the whole history once. Reverting the game forgets what the undone entries
+did. Reverting keeps the chat messages sent after the revert point, and the page shows
+those messages as a folded, undone timeline. To start a fresh game, stop the server and
 run `make clean`. `make clean` deletes the database.
 
-`--check-checkpoints` restores each checkpoint as the server makes it, and compares the
-restored game with the live game. The check is slow, but it finds any checkpoint that
-wouldn't give the same game. The tests always run this check.
+Each entry's random numbers come from the game's secret and the entry's number. The
+database makes the secret when it makes the game. So a replay gives the same random
+numbers, and nobody can predict them without the secret.
 
 ## Writing rules
 
 Rules are Nomsu code. The game's state is in the game's events. An event says what
 happened, like `$player's points went from 10 to 13 because $why`. Rules query events with
 `(the last time ...)`. For example, a player's points are what they last went to. When the
-server restarts from a checkpoint, it runs every rule in the database again and then
-restores the rest of the game's data. Several of the points below keep the game the same
+server restarts, it runs every rule in the database again, and the rest of the game's data
+is already in the database. Several of the points below keep the game the same
 after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
 `KERNEL.md` lists everything that the kernel gives the rules.
 

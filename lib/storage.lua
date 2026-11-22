@@ -22,10 +22,8 @@
 --             forgets and remakes them like events.
 --   messages, recipients, reverts and marks: the chat (see chat.lua). The game writes the
 --                                            chat in the same transactions as the entries.
---   checkpoints: checkpoints of the game (see checkpoint.lua), each after an entry. A row
---                has the version of the code that made the checkpoint, and whether the
---                checkpoint is kept for good. Checkpoints made after a rule is enacted are
---                kept for good, and the game thins out the others.
+--   game_info: facts about the game's data, like the number of entries that the data
+--              includes (see game_info.lua)
 --
 -- The database is in write-ahead-log mode, and a commit doesn't wait for the disk. So a
 -- crash of the machine can lose the last few entries. A crash never leaves part of an
@@ -48,17 +46,7 @@ CREATE TABLE IF NOT EXISTS journal (
     time INTEGER NOT NULL,
     entry TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS checkpoints (
-    entry INTEGER PRIMARY KEY,
-    version TEXT NOT NULL,
-    kept INTEGER NOT NULL,
-    state TEXT NOT NULL
-);
 ]]
-
--- The number of checkpoints that the database keeps among the checkpoints that aren't
--- kept for good. The database keeps the newest of those checkpoints.
-local THINNED_TO = 3
 
 local check = sql.check
 
@@ -69,22 +57,11 @@ function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
     local self = setmetatable({db=db, path=path, added={}, count=0, statements={}}, Storage)
-    -- Checkpoints that keep the rules in a column of their own are from an older version.
-    -- The game can't use them, so the database drops them (see checkpoint.lua).
-    local old = false
-    for column in db:nrows("PRAGMA table_info(checkpoints)") do old = old or column.name == "rules" end
-    if old then check(db, db:exec("DROP TABLE checkpoints"), "Dropping old checkpoints") end
+    -- Older versions kept checkpoints of the game. The game's data is in the database now.
+    check(db, db:exec("DROP TABLE IF EXISTS checkpoints"), "Dropping old checkpoints")
     check(db, db:exec(SCHEMA), "Setting up " .. path)
     self.select_entry = self:prepare("SELECT entry FROM journal WHERE seq = ?")
     self.insert = self:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
-    self.insert_checkpoint = self:prepare(
-        "INSERT INTO checkpoints (entry, version, kept, state) VALUES (?, ?, ?, ?) "
-        .. "ON CONFLICT (entry) DO UPDATE SET version = excluded.version, kept = MAX(kept, excluded.kept), "
-        .. "state = excluded.state")
-    self.thin = self:prepare("DELETE FROM checkpoints WHERE NOT kept AND entry NOT IN "
-        .. "(SELECT entry FROM checkpoints WHERE NOT kept ORDER BY entry DESC LIMIT " .. THINNED_TO .. ")")
-    self.select_checkpoint = self:prepare("SELECT entry, state FROM checkpoints "
-        .. "WHERE version = ? AND entry <= ? ORDER BY entry DESC LIMIT 1")
     local count, last = table.unpack(self:rows(self:prepare(
         "SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM journal"))[1])
     if count ~= last then error(path .. " is missing entries of the history", 0) end
@@ -133,32 +110,6 @@ function Storage:append(seq, entry)
         self.count = seq
         if self.added[1] ~= nil then table.remove(self.added, 1) end
     end
-end
-
--- Save a checkpoint of the game after entry number `entry` (see checkpoint.lua).
--- `version` is the version of the code that made the checkpoint. If `kept` is true, the
--- database keeps the checkpoint for good. The database keeps only the newest few
--- checkpoints that aren't kept for good. Raises an error if saving the checkpoint fails.
-function Storage:save_checkpoint(entry, version, kept, state)
-    local db, what = self.db, "Saving a checkpoint after entry " .. entry
-    check(db, db:exec("BEGIN"), what)
-    local ok, err = pcall(function()
-        self:rows(self.insert_checkpoint, entry, version, kept and 1 or 0, state)
-        self:rows(self.thin)
-        check(db, db:exec("COMMIT"), what)
-    end)
-    if not ok then
-        db:exec("ROLLBACK")
-        error(err, 0)
-    end
-end
-
--- The newest checkpoint that code of `version` made, or nil. The checkpoint format is
--- {entry, state}. With `before`, the result is the newest checkpoint after an
--- entry no later than `before`.
-function Storage:latest_checkpoint(version, before)
-    local row = self:rows(self.select_checkpoint, version, before and math.tointeger(before) or math.maxinteger)[1]
-    return row and {entry=row[1], state=row[2]}
 end
 
 function Storage:close()

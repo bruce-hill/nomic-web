@@ -101,8 +101,9 @@ function store.serialize(value)
     return table.concat(out)
 end
 
--- Conversion of the game's state to Lua source, and back, with the same shape (see I1
--- and checkpoint.lua). The state can share tables, have cycles, and have people in it.
+-- Conversion of the game's state to Lua source, and back, with the same shape (see I1,
+-- and the table arguments in events.lua and timer_log.lua). The state can share tables,
+-- have cycles, and have people in it.
 --   store.serialize_state(value, id_of) gives the text. id_of(v) is the ID of the person
 --   v, or nil if v isn't a person. The text has each person's ID in place of the person.
 --   store.deserialize_state(text, person) gives the value again. person(id) is the person

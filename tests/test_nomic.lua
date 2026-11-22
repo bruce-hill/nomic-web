@@ -24,11 +24,6 @@ local function hourly()
         return time
     end
 end
--- The checkpoints that each game makes. `checkpoints` has each game's newest checkpoint,
--- and `all_checkpoints` has all of them. The checkpoint format is {entry, state}.
--- Every game checks each checkpoint as the game makes it (see Game:checkpoint). If a game
--- restored from the checkpoint differs, the game logs a problem, and test() fails the test.
-local checkpoints, all_checkpoints = setmetatable({}, {__mode="k"}), setmetatable({}, {__mode="k"})
 -- Copies every table of a game's database, like the events, the proposals and the chat.
 -- The copy is like the database that a restarted server opens.
 local chat = require("chat")
@@ -38,7 +33,9 @@ local function copy_of_events(log)
     for name in log.db:urows("SELECT name FROM sqlite_master WHERE type = 'table'") do
         local select = log.db:prepare("SELECT * FROM " .. name)
         local columns = select:columns()
-        local insert = copy.db:prepare("INSERT INTO " .. name .. " VALUES (?" .. string.rep(", ?", columns - 1) .. ")")
+        -- (The copy already has a secret of its own, so the copy's rows are replaced)
+        local insert = copy.db:prepare("INSERT OR REPLACE INTO " .. name .. " VALUES (?"
+            .. string.rep(", ?", columns - 1) .. ")")
         while select:step() == sqlite3.ROW do
             local row = select:get_values()
             for i = 1, columns do insert:bind(i, row[i]) end
@@ -52,30 +49,18 @@ local function copy_of_events(log)
 end
 -- The games that new_game made, by their histories
 local games = setmetatable({}, {__mode="k"})
-local function new_game(entries, clock, from)
-    local game
-    -- A game made from another game's history gets a copy of the other game's events. The
-    -- copy is like the database that a restarted server opens.
+-- A new game, or a game made from another game's history. A game made from another game's
+-- history gets a copy of the other game's database, like the database that a restarted
+-- server opens, so the game can read the other game's chat. If `restart` is set, the game
+-- starts from the database's data, like a restarted server. Otherwise, the game replays
+-- the whole history.
+local function new_game(entries, clock, restart)
     local other = entries and games[entries]
-    game = Game.new({
+    local game = Game.new({
         entries=entries,
         event_log=other and copy_of_events(other.event_log),
         clock=clock or hourly(),
-        checkpoint=from,
-        save_checkpoint=function(entry, _, state)
-            checkpoints[game] = {entry=entry, state=state}
-            all_checkpoints[game] = all_checkpoints[game] or {}
-            table.insert(all_checkpoints[game], checkpoints[game])
-        end,
-        load_checkpoint=function(entry)
-            local found
-            for _, cp in ipairs(all_checkpoints[game] or {}) do
-                if cp.entry <= entry and (not found or cp.entry > found.entry) then found = cp end
-            end
-            return found
-        end,
-        check_checkpoints=true,
-        checkpoint_every=5,
+        replay=not restart,
         tell=function(recipient, message)
             -- Chat shows the sender, like '@"dave": hello'. Private chat starts with
             -- "(private) ".
@@ -133,13 +118,6 @@ local function test(name, fn)
     if not ok then
         failures = failures + 1
         print("FAIL " .. name .. ": " .. tostring(err))
-    end
-    for _, line in ipairs(logged) do
-        if string.find(line, "making a checkpoint failed", 1, true) then
-            failures = failures + 1
-            print("FAIL " .. name .. ": " .. line)
-            break
-        end
     end
 end
 local function has(list, text)
@@ -1822,21 +1800,18 @@ test("definitions only come from rules", function()
         "a panel can't define anything")
 end)
 
-test("starting from a checkpoint", function()
-    -- A game started from a checkpoint replays only the entries after the checkpoint. The
-    -- result is the same game as a game that replays every entry.
+test("restarting", function()
+    -- The game's database keeps the game's data along with the history. So a restarted
+    -- game runs the rules in the database and replays nothing. The result is the same game
+    -- as a game that replays every entry, including random numbers.
     local live = game_with({"alice", "bob", "carol"})
     enact(live, "alice", [[
     ($n was rolled) is an event
     when $person says (roll):
         (random integer 1000) was rolled]])
-    local cp = checkpoints[live]
     for _ = 1, 3 do live:submit("bob", "roll", reply) end
-    expect(cp and cp.entry < #live.history, "a checkpoint was made when the rule was enacted")
-    logged = {}
-    local restarted = new_game(live.history, nil, cp)
-    expect(restarted.started_from == cp.entry and has(logged, "from the checkpoint after entry " .. cp.entry),
-        "a game starts from its checkpoint")
+    local restarted = new_game(live.history, nil, true)
+    expect(restarted.replayed_from == #live.history, "a restarted game replays nothing")
     local function state(g)
         return inspect(g, [[
 $rolls = {}
@@ -1844,36 +1819,37 @@ for each time (?$n was rolled): add $n to $rolls
 print ($rolls joined with ",")]])
     end
     expect(state(restarted) == state(live) and state(live) == state(new_game(live.history)),
-        "a game started from a checkpoint is the same as a game that replays every entry (" .. state(live) .. ")")
+        "a restarted game is the same as a game that replays every entry (" .. state(live) .. ")")
     expect(string.find(state(live), "^%d+,%d+,%d+$"), "the game has rolled (" .. state(live) .. ")")
     -- The restarted game goes on the same way as the live game, including random numbers.
     live:submit("bob", "roll", reply)
     restarted:submit("bob", "roll", reply)
-    expect(state(restarted) == state(live), "a game started from a checkpoint goes on the same way")
+    expect(state(restarted) == state(live), "a restarted game goes on the same way")
     expect(#restarted:rules() == #live:rules() and restarted:rules()[#live:rules()] == live:rules()[#live:rules()],
-        "a game started from a checkpoint has the same rules")
+        "a restarted game has the same rules")
     local authors, starting = restarted:rule_authors()
-    expect(authors[#authors] == "alice" and starting == #authors - 1,
-        "a game started from a checkpoint knows who proposed its rules")
-    -- A checkpoint from after an entry that a revert undid isn't used
+    expect(authors[#authors] == "alice" and starting == #authors - 1, "a restarted game knows who proposed its rules")
+    -- A game restarted after a revert has the data as it was after the revert
     local reverting = game_with({"alice", "bob"})
     local before = #reverting.history
     enact(reverting, "alice", "    (reverted) means (yes)")
-    cp = checkpoints[reverting]
     reverting:revert("alice", before, "test")
-    local after_revert = new_game(reverting.history, nil, cp)
-    expect(after_revert.started_from ~= cp.entry
+    local after_revert = new_game(reverting.history, nil, true)
+    expect(after_revert.replayed_from == #reverting.history
         and string.find(inspect(after_revert, "print (reverted)"), "error", 1, true),
-        "a checkpoint from after a reverted entry isn't used")
-    -- A checkpoint that doesn't load is logged, and the game replays everything
+        "a game restarted after a revert has the data as it was after the revert")
+    -- Data that older code made isn't used, and the game replays everything
+    local older = copy_of_events(live.event_log)
+    older.info:set("version", "older code")
     logged = {}
-    local broken = new_game(live.history, nil, {entry=cp.entry, rules="{", state="return 1"})
-    expect(broken.started_from == nil and has(logged, "didn't load") and state(broken) == state(new_game(live.history)),
-        "a checkpoint that doesn't load isn't used")
+    local upgraded = Game.new({entries=live.history, event_log=older, clock=hourly(), tell=ignore, record=ignore,
+        rules_changed=ignore, log=function(text) logged[#logged + 1] = text end})
+    expect(upgraded.replayed_from == 0 and state(upgraded) == state(live),
+        "a game replays everything after its code changes")
 end)
 
 test("rules that work the same after a restart", function()
-    -- A game restarts from a checkpoint by running all of its rules again from the start.
+    -- A game restarts by running all of its rules again from the start.
     -- So a rule has to define the same things at a restart as when it was enacted.
     local restarting = game_with({"alice", "bob"})
     local before = #restarting:rules()
@@ -2022,12 +1998,13 @@ test("timers", function()
     expect(#timed.history == ticks + 1, "the missed runs are one alarm entry")
     expect(data("counted"):match("^[1 ]+$"), "a timer that goes off again gets a copy of its arguments each time ("
         .. data("counted") .. ")")
-    -- Replaying, and starting from a checkpoint, give the same timers
+    -- Replaying, and restarting, give the same timers
     expect(new_game(timed.history, function() return 0 end):next_due() == timed:next_due()
         and data("ticked") == data("ticked", new_game(timed.history)),
         "replaying gives the same timers")
-    local restarted = new_game(timed.history, function() return time end, checkpoints[timed])
-    expect(restarted.started_from and restarted:next_due() == timed:next_due(), "a checkpoint keeps the timers")
+    local restarted = new_game(timed.history, function() return time end, true)
+    expect(restarted.replayed_from == #timed.history and restarted:next_due() == timed:next_due(),
+        "a restarted game has the same timers")
     -- Timers can be cancelled. A repeating timer can go off at most once a minute. A timer
     -- needs an action that's defined.
     replies = {}
@@ -2384,21 +2361,20 @@ test("proposals", function()
     expect(has(announced, again .. " was approved, but it couldn't be enacted:") and has(announced, "isn't open"),
         "a proposal's code can't enact the proposal again")
     -- The game still has the proposals after it restarts.
-    local restarted = new_game(voting.history, nil, checkpoints[voting])
+    local restarted = new_game(voting.history, nil, true)
     expect(inspect(restarted, "print (" .. second .. " is open)") == "yes"
         and inspect(restarted, "print (the author of " .. first .. ")") == '@"alice"',
-        "a checkpoint keeps the proposals")
-    -- A checkpoint doesn't load without the rules in the database, and the game replays the
-    -- whole history instead.
+        "a restarted game has the same proposals")
+    -- The game's data doesn't load without the rules in the database, and the game replays
+    -- the whole history instead.
     local without_rules = copy_of_events(voting.event_log)
     without_rules.rules:forget_all()
     logged = {}
-    local replayed = Game.new({entries=voting.history, event_log=without_rules, clock=hourly(),
-        checkpoint=checkpoints[voting], tell=ignore, record=ignore, rules_changed=ignore,
-        log=function(text) logged[#logged + 1] = text end})
-    expect(has(logged, "The game's database has no rules.") and not replayed.started_from
+    local replayed = Game.new({entries=voting.history, event_log=without_rules, clock=hourly(), tell=ignore,
+        record=ignore, rules_changed=ignore, log=function(text) logged[#logged + 1] = text end})
+    expect(has(logged, "The game's database has no rules.") and replayed.replayed_from == 0
         and inspect(replayed, "print (greeting)") == "hi",
-        "a checkpoint doesn't load without the rules, and the game replays the history instead")
+        "the game's data doesn't load without the rules, and the game replays the history instead")
 end)
 
 -- Rules that define their own mandates for the authority tests. A proposal that a player
@@ -2557,10 +2533,11 @@ test("authorize", function()
     expect(passed("authorize with (majority approval)\nwhen $p says (zap $m with help): zap $m for me", "bob") == "ok"
         and answer("carol", "zap 1 with help", spam):match("%(Rule " .. helper .. "%) can't do %(censor"),
         "a rule's calls are checked against that rule's mandates, whoever calls the rule's code")
-    -- A rule still holds its mandates after the game restarts from a checkpoint.
-    local restarted = new_game(game.history, nil, checkpoints[game])
+    -- A rule still holds its mandates after the game restarts.
+    local restarted = new_game(game.history, nil, true)
     local ok, result = restarted:answer("carol", {type="zap", args={n=1, spam}})
-    expect(restarted.started_from and ok, "a rule holds its mandates after a restart (got " .. tostring(result) .. ")")
+    expect(restarted.replayed_from == #game.history and ok,
+        "a rule holds its mandates after a restart (got " .. tostring(result) .. ")")
 end)
 
 test("events that can only happen in some actions", function()
@@ -2755,8 +2732,8 @@ test("reverting", function()
     broken:revert("alice", fixed_at, "oops")
     expect(inspect(broken, "print ((Person \"alice\")'s points)") == "13" and #broken:rules() == rules,
         "a later revert can undo an earlier one")
-    expect(not has(logged, "from the checkpoint after entry " .. fixed_at),
-        "a revert doesn't start from a checkpoint that an earlier revert undid")
+    expect(has(logged, "after entry " .. before .. " finished"),
+        "a revert replays from before an earlier revert that went further back")
     expect(not pcall(broken.revert, broken, "alice", #broken.history), "the game can only be put back to before now")
 end)
 
@@ -2867,8 +2844,8 @@ test("messages' menus and hiding", function()
     expect(shown("bob").censored == "spam", "the reason for censoring a message can be plain text")
     game:submit("alice", "show " .. hello .. " again", reply)
 
-    -- A proposal can censor a message. Starting the game from a checkpoint runs the
-    -- proposal's rule again. The rule reads the same messages that it read when it was
+    -- A proposal can censor a message. Restarting the game runs the proposal's rule
+    -- again. The rule reads the same messages that it read when it was
     -- enacted, so it censors the same message again.
     local fill = button("carol", hello, "Censor", "Propose censoring it").fill
     expect(fill == "propose:\n    censor " .. hello .. ' (because "")',
@@ -2876,16 +2853,15 @@ test("messages' menus and hiding", function()
     enact(game, "carol", (fill:gsub('^propose:\n', ""):gsub('""', '"violates the no cussing rule"')))
     local why = "violates the no cussing rule (Rule " .. #game:rules() .. ")"
     expect(shown("bob").censored == why, "a proposal can censor a message, and the message names the proposal's rule")
-    local cp = checkpoints[game]
     logged = {}
-    local restarted = new_game(game.history, nil, cp)
+    local restarted = new_game(game.history, nil, true)
     local still_censored
     for _, message in ipairs(restarted:recent("bob")) do
         if message.id == id then still_censored = message.censored end
     end
-    expect(restarted.started_from == cp.entry and not has(logged, "restoring a checkpoint")
+    expect(restarted.replayed_from == #game.history and not has(logged, "running the rules again")
         and still_censored == why,
-        "a rule that reads a message reads it again when the game starts from a checkpoint")
+        "a rule that reads a message reads it again when the game restarts")
     game:submit("alice", "show " .. hello .. " again", reply)
 
     -- Rules can read the messages that come in requests. Rules can only read messages from

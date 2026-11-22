@@ -3,7 +3,6 @@
 -- rules of the game are also Nomsu code, and the rules decide what people's code does.
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
---                        [--check-checkpoints]
 --                        [--listen-fd N] [--session-key FILE] [--guests] [--admin ID]...
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket that
@@ -20,11 +19,9 @@
 -- for when a rule breaks the game.
 --
 -- The server saves everything that happens in the game in a database (see storage.lua).
--- The server starts from the newest checkpoint of the game in the database (see
--- checkpoint.lua) and replays the entries after that checkpoint. The server makes a
--- checkpoint after a rule is enacted, every so often, and when the server stops with
--- SIGINT or SIGTERM. With --check-checkpoints, the server restores each new checkpoint
--- and compares the restored game with the game. That check is slow. Delete the database
+-- The database keeps the game's data along with the history, so the server starts by
+-- running the rules in the database, and it replays nothing (see Game.new). After the
+-- server's code changes, the server replays the whole history once. Delete the database
 -- with `make clean` to start a fresh game.
 if not transaction then
     io.stderr:write("The server needs the fork of Lua in vendor/lua (see README.md). "
@@ -64,11 +61,10 @@ do
     local i = 1
     while i <= #arg do
         local flag, value = arg[i], arg[i + 1]
-        -- Each flag takes a value, except --guests and --check-checkpoints
-        local alone = flag == "--guests" or flag == "--check-checkpoints"
+        -- Each flag takes a value, except --guests
+        local alone = flag == "--guests"
         i = i + (alone and 1 or 2)
         if flag == "--guests" then config.guests = true
-        elseif flag == "--check-checkpoints" then config.check_checkpoints = true
         elseif flag == "--host" then config.host = value
         elseif flag == "--port" then config.port = assert(tonumber(value), "--port needs a number")
         elseif flag == "--database" then config.database = value
@@ -82,7 +78,6 @@ do
         elseif flag == "--admin" and value then config.admins[value] = true
         else
             io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--database FILE] [--listen-fd N]"
-                .. " [--check-checkpoints]"
                 .. " [--session-key FILE] [--guests] [--admin ID]...\n")
             os.exit(1)
         end
@@ -423,20 +418,13 @@ local function on_stream(server, stream)
 end
 
 local storage = Storage.open(config.database)
-local checkpoint_module = require("checkpoint")
 game = Game.new({
     history=storage:history(),
-    checkpoint=storage:latest_checkpoint(checkpoint_module.VERSION),
-    save_checkpoint=function(entry, kept, state)
-        storage:save_checkpoint(entry, checkpoint_module.VERSION, kept, state)
-    end,
-    check_checkpoints=config.check_checkpoints,
     tell=tell,
     -- By now, the entry is the last entry of game.history
     record=function(entry) storage:append(#game.history, entry) end,
     event_log=storage.events,
     chat=storage.chat,
-    load_checkpoint=function(entry) return storage:latest_checkpoint(checkpoint_module.VERSION, entry) end,
     undone=function(spans) broadcast({type="undone", spans=spans}) end,
     marked=marked,
     rules_changed=function()
@@ -514,15 +502,13 @@ local function run_timers_when_due()
 end
 server.cq:wrap(run_timers_when_due)
 
--- When the server stops, it makes a checkpoint first, so the next start replays
--- nothing
+-- When the server stops, it closes the database first
 local signal = require("cqueues.signal")
 signal.block(signal.SIGINT, signal.SIGTERM)
 server.cq:wrap(function()
     local stopping = signal.listen(signal.SIGINT, signal.SIGTERM)
     stopping:wait()
-    local ok, err = pcall(game.checkpoint, game, false)
-    log(ok and "stopping, after making a checkpoint" or "stopping, but making a checkpoint failed: " .. tostring(err))
+    log("stopping")
     storage:close()
     os.exit(0)
 end)
