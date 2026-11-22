@@ -1,5 +1,5 @@
-# Moderators can censor messages without a vote. Who's a moderator comes from events, which
-# can't change after they happen.
+# Moderators can censor messages without a vote. The game decides who is a moderator from
+# events. Events can't change after they happen.
 ($person became a moderator) is an event
 ($person stopped being a moderator) is an event
 
@@ -18,11 +18,12 @@
 
     return (no)
 
-# Making someone a moderator needs a supermajority, and a majority can remove one
+# Making someone a moderator needs a supermajority. A majority can remove a moderator.
 ($person became a moderator) needs (a supermajority)
 ($person stopped being a moderator) needs (a majority)
 
-# One moderator's approval is enough to censor a message, and so is a majority
+# One moderator's approval is enough to censor or uncensor a message. A majority is enough
+# too.
 (censor $message $why) needs ((a moderator's approval) or (a majority))
 (uncensor $message) needs ((a moderator's approval) or (a majority))
 changing {censor $message $why, uncensor $message} needs (a supermajority)

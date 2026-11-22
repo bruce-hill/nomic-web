@@ -45,7 +45,7 @@ local deep = {}
 for _ = 1, 150 do deep = {deep} end
 rejects(deep, "nested too deeply")
 
--- The game's state, which can share tables, have cycles, and have people in it
+-- The game's state can share tables, have cycles, and have people in it.
 do
     local ids = setmetatable({}, {__mode="k"})
     local objects = {}
@@ -99,7 +99,7 @@ do
     expect(save(back) == save(ordered) and save(load_state(save(state))) == save(state),
         "the same state gives the same text")
 
-    -- What can't be saved is named
+    -- Errors name the value that can't be saved.
     local function problem(value)
         local ok, err = pcall(save, value)
         return not ok and err
@@ -114,14 +114,14 @@ do
     expect(string.find(problem(long), "^value%.%.%.%.next%.next") and #problem(long) < 200,
         "a long path only shows its end")
     expect(string.find(problem({list={1, {coroutine.create(print)}}}), "value.list[2][1] is a thread", 1, true),
-        "where something can't be saved is named")
+        "errors name the path to a value that can't be saved")
     expect(string.find(problem({points={[alice]={print}}}), "value.points[rc:1][1] is a function", 1, true),
         "a person as a key is named by their ID")
     expect(string.find(problem({setmetatable({}, {})}), "value[1] has a metatable", 1, true),
         "a table with a metatable can't be saved")
     expect(string.find(problem({[print]=1}), "value (a key) is a function", 1, true), "a function can't be a key")
 
-    -- Text that does much more than a saved state would, like a loop, is stopped
+    -- Loading stops text that does much more work than a saved state would, like a loop.
     local function loads(source) return (pcall(store.deserialize_state, source, person)) end
     expect(not loads("while true do end") and not loads("local t = {} for i = 1, 1e9 do t[i] = i end return t"),
         "text that does too much isn't loaded")

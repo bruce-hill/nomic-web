@@ -1,4 +1,5 @@
-# Everyone can see how to play, which proposals that change how it's played can change too
+# Everyone can see how to play. A proposal that changes how the game is played can change
+# this guide too.
 panel "How to play" for $viewer:
     $wait = (how long (time between proposals) is)
     $guide = (

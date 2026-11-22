@@ -18,7 +18,7 @@ local file, content_type = access.static_file("/")
 expect(file == "/index.html" and content_type == "text/html; charset=utf-8", "/ is the page")
 expect(access.static_file("/js/main.js") == "/js/main.js", "the page's scripts are served")
 expect(access.static_file("/.well-known/security.txt") == "/security.txt",
-    "security.txt is served where it's looked for")
+    "security.txt is served at its standard path")
 for _, path in ipairs({"/../secrets.env", "/js/../../secrets.env", "/..%2fsecrets.env", "//etc/passwd.txt",
         "/secrets.env", "/state/game.db", "/js/main.JS", "/.hidden.js", "/js/.hidden.js", "/index.html?x=1",
         "/js/main.js/", "", "index.html"}) do
@@ -34,7 +34,8 @@ expect(not access.same_origin("null", "nomic.party"), "pages with no origin can'
 expect(not access.same_origin(nil, "nomic.party") and not access.same_origin("https://nomic.party", nil),
     "a request without an origin or host can't connect")
 
--- People are who their session cookie says, or with guests allowed, who they say
+-- A person is whoever their session cookie says. When guests are allowed, a person without
+-- a valid cookie can say who they are.
 local key, now = "test key", os.time()
 local cookie = "session=" .. session.sign(key, "rc:1", {username="Alice"}, now + 60)
 local id, profile = access.identify("theme=dark; " .. cookie, "", key, false)

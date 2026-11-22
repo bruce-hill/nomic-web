@@ -1,4 +1,4 @@
-# See if a proposal passes or fails
+# Check whether a proposal passes or fails
 (check the outcome of proposal $id) means:
     if (proposal $id is decided): return
     $proposal = (the proposal with ID $id)
@@ -9,8 +9,8 @@
     unless (proposal $id can still pass):
         $proposal.author's proposal $id was rejected
 
-# A proposal passes once the ballot's approvals would earn what the proposal needs (see rule
-# 14).
+# A proposal passes once the approvals on the proposal's ballot would earn the proposal's
+# requirements (see rule 14).
 (proposal $id passes) means ((the proposal with ID $id).ballot would be allowed)
 
 # A proposal can still pass if the players who haven't voted on the proposal could pass the
@@ -20,7 +20,7 @@
     $undecided = ($p for $p in (everyone) if (not ($p's vote on $proposal)))
     return ($proposal.ballot would be allowed if $undecided approved)
 
-# Players are active if they've proposed, voted or stopped lurking lately
+# Players are active if they've recently proposed, voted or stopped lurking
 (active players) means ($p for $p in (everyone) if ($p is active))
 
 ($person is active) means:

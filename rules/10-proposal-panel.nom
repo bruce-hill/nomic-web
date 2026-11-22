@@ -15,7 +15,8 @@ panel "Current proposal" for $viewer:
     show the vote on proposal $id for $viewer
     show amend button for proposal $id for $viewer
 
-# Clicking a proposal shows what it was, and lets players vote on it while it's pending
+# Clicking a proposal shows it. While the proposal is pending, players can vote on it from
+# its menu.
 menu "Proposal" on (Proposal $id) for $viewer:
     unless (the proposal with ID $id): return
     show proposal $id

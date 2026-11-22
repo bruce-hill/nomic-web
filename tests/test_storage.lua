@@ -47,7 +47,8 @@ storage:close()
 
 clean()
 
--- Checkpoints: the newest of a version is found, and those that aren't kept are thinned
+-- The newest checkpoint of each version is found. Old checkpoints that aren't kept for good
+-- are thinned out.
 storage = Storage.open(path)
 expect(storage:latest_checkpoint("v1") == nil, "there are no checkpoints at first")
 storage:save_checkpoint(1, "v1", true, "rules 1", "state 1")
@@ -60,8 +61,8 @@ expect(storage:latest_checkpoint("v2").entry == 8 and storage:latest_checkpoint(
     "checkpoints of other versions aren't used")
 local kept = {}
 for entry in storage.db:urows("SELECT entry FROM checkpoints ORDER BY entry") do kept[#kept + 1] = entry end
-expect(table.concat(kept, " ") == "1 6 7 8", "only the newest few that aren't kept for good are kept ("
-    .. table.concat(kept, " ") .. ")")
+expect(table.concat(kept, " ") == "1 6 7 8",
+    "of the checkpoints that aren't kept for good, only the newest few remain (" .. table.concat(kept, " ") .. ")")
 storage:save_checkpoint(1, "v1", false, "rules 1", "state 1")
 for entry = 9, 12 do storage:save_checkpoint(entry, "v2", false, "rules " .. entry, "state " .. entry) end
 local first_kept
@@ -93,8 +94,8 @@ expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[
     and rows[2].time == entries[3].time and rows[2].stub == "1 submitted proposal 2 with ID",
     "the game's events are saved with their entries")
 
--- A revert forgets the events of the entries it undoes, and a later revert that puts them
--- back records them again
+-- A revert forgets the events of the entries that the revert undoes. A later revert that
+-- puts those entries back records their events again.
 storage:close()
 storage = Storage.open(path)
 local last = #storage:history()
@@ -117,17 +118,17 @@ expect(#undone == 0 and game.sandbox.event_count == 0,
     "a revert forgets the events of the entries it undoes")
 game:revert("alice", last, "undo")
 expect(spans_text(storage.chat:undone()) == last .. "-" .. #game.history,
-    "a later revert that puts them back puts their messages back, and undoes the first revert's")
+    "a later revert restores the undone entries' messages, and undoes the first revert's messages")
 local said = {}
 for _, message in ipairs(game:recent("bob")) do said[#said + 1] = message.text end
 expect(string.find(said[#said - 2], "hello", 1, true) and string.find(said[#said - 1], "after entry 2: test", 1, true)
     and string.find(said[#said], "undo", 1, true), "what was said stays said when the game is put back")
 local redone = saved_events(storage)
 expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[#redone].time == rows[#rows].time,
-    "a later revert records them again")
+    "a later revert records the events again")
 
--- A game that starts from a checkpoint reads only the entries after it, not its whole
--- history, and its chat is still there
+-- A game that starts from a checkpoint reads only the entries after the checkpoint, not
+-- the whole history. The game's chat is still there.
 do
     local long_path = path .. "-long"
     local long = Storage.open(long_path)
@@ -201,8 +202,8 @@ expect(#fragile.history == before + 1 and fragile.sandbox.people.profiles.carol 
     "the game carries on once it can save again")
 storage:close()
 
--- Going back from the last entry, each revert skips the entries it undid, and the
--- reverts among them
+-- The undone entries are found by going back from the last entry. Each revert skips the
+-- entries that it undid, including any reverts among those entries.
 do
     local chat = require("chat")
     local db = require("lsqlite3").open_memory()
@@ -216,8 +217,8 @@ do
     db:close()
 end
 
--- An events table that keeps stubs as text is made again. Replaying the history records the
--- events again.
+-- Opening the database recreates an events table that keeps stubs as text. Replaying the
+-- history records the events again.
 clean()
 do
     local old = require("lsqlite3").open(path)
@@ -229,7 +230,7 @@ do
     for column in storage.db:nrows("PRAGMA table_info(events)") do
         if column.name == "stub" then stub_type = column.type end
     end
-    expect(stub_type == "INTEGER" and #saved_events(storage) == 0, "an old record of events is made again")
+    expect(stub_type == "INTEGER" and #saved_events(storage) == 0, "an old events table is recreated")
     storage:close()
 end
 

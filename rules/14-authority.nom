@@ -1,21 +1,22 @@
-# Authority: what a proposal needs to be enacted (see AUTHORITY.md). A mandate is something
-# that a proposal's ballot earns from the people who approved of the ballot. A rule asks for
-# mandates with (authorize with ...). The rule keeps the mandates that its ballot earned, for
-# good, and the rule's code can do what those mandates allow.
+# Authority is the set of requirements that a proposal has to meet to be enacted (see
+# AUTHORITY.md). A mandate is something that a proposal's ballot earns from the people who
+# approved of the ballot. A rule asks for mandates with (authorize with ...). The rule keeps
+# the mandates that its ballot earned for good. The rule's code can do anything that those
+# mandates allow.
 #
-# Who can vote on proposals. Everyone can, unless a rule says otherwise, like only
-# citizens. Changing this changes what every mandate means.
+# Everyone can vote on proposals, unless a rule says otherwise. For example, a rule could
+# let only citizens vote. Changing this definition changes the meaning of every mandate.
 ($person can vote) means (yes)
 
-# The people that a majority is a majority of. They're the active players who can vote (see
-# rule 7).
+# The electorate is the active players who can vote (see rule 7). A majority is counted
+# from the electorate.
 (the electorate) means ($p for $p in (active players) if ($p can vote))
 
-# The approvals that count toward a mandate. They're the approvals of people who can vote.
+# Only the approvals of people who can vote count toward a mandate.
 (the votes that count) means ($p for $p in (the approvers) if ($p can vote))
 
-# Whether at least some number of the votes count. The number is never less than the fewest
-# approvals, so nobody can pass a proposal alone.
+# Whether at least some number of votes count. The number is never less than (fewest
+# approvals), so nobody can pass a proposal alone.
 (at least $needed of the votes) means:
     if ($needed < (fewest approvals)): $needed = (fewest approvals)
     return ((length of (the votes that count)) >= $needed)
@@ -35,14 +36,15 @@
 # A rule that asks for a supermajority holds a majority too
 authorization (a supermajority) includes (a majority)
 
-# Doing anything that nothing else covers needs a majority, and so does changing a rule.
-# These two declarations are part of the constitution.
+# Anything that no other requirement covers needs a majority. Changing a rule needs a
+# majority too. These two declarations are part of the constitution.
 (anything else) needs (a majority)
 changing (anything else) needs (a majority)
 
-# The constitution says how authority works, and changing the constitution needs a
+# The constitution says how authority works. Changing the constitution needs a
 # supermajority. Changing anything that the constitution lists counts as changing the
-# constitution. So does changing anything that those call, or what a mandate means.
+# constitution. Changing anything that the listed actions call counts too, and so does
+# changing the meaning of a mandate.
 changing (the constitution) needs (a supermajority)
 
 the constitution has {

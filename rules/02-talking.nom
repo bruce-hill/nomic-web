@@ -6,17 +6,19 @@ when $person says (say $message):
     unless ($person is active): $person stopped lurking
     post (chat message $message from $person) to (everyone)
 
-# Players can send messages that are just for some players, and themselves, which start
-# with who they're for. Table talk like `(Person "guest:alice"): let's make a plot` (which
-# the page lets people type as @alice), or
-# `psst {(Person "guest:alice"), (Person "guest:bob")}: let's make a plot`, is sent like this.
+# Players can send private messages to some of the players. The sender sees the message
+# too. A private message starts with the names of the people it's for. Table talk like
+# `(Person "guest:alice"): let's make a plot` is sent with this action. On the page, people
+# can type @alice in place of (Person "guest:alice"). Table talk like
+# `psst {(Person "guest:alice"), (Person "guest:bob")}: let's make a plot` is sent with this
+# action too.
 when $person says (psst $people $message):
     $people = ({$people} if ($people is a person) else $people)
     $text = "$($people joined with ", "): $message"
     post (private message $text from $person) to
     ..(psst audience $people from $person)
 
-# Who sees a private message: who it's for, and who sent it
+# A private message is seen by the people it's for and by the person who sent it
 (psst audience $people from $person) means:
     $audience = {$person}
     for $p in $people: add $p to $audience
