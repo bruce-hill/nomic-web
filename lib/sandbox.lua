@@ -387,7 +387,7 @@ function Sandbox.new(event_log, find_message, time)
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
     self = setmetatable({rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
-        events={}, event_log=event_log, event_count=0, people=people, enacting=0,
+        events={}, event_log=event_log, event_count=event_log:latest(), people=people, enacting=0,
         building={}, find_message=find_message}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
@@ -2124,13 +2124,6 @@ function Sandbox:check_variables()
     end
 end
 
--- Fail unless the game's data can be saved (see store.serialize_state). No rule may keep
--- data in a variable. (Scheduling a timer checks that the timer's arguments are data, see
--- timers.schedule.)
-function Sandbox:check_state()
-    self:check_variables()
-end
-
 -- Have the rules handle an entry from the history. `number` is the entry's number in the
 -- history. The proposals keep the numbers of the entries that made and closed them (see
 -- proposals.lua). Return whether the rules handled the entry, and then the answer or the
@@ -2172,9 +2165,9 @@ function Sandbox:handle(entry, effects, number)
     local ok, result = pcall(self.transaction, self, function()
         local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
         if ran then
-            -- If the game's data can't be saved afterward, the rollback undoes the request.
-            local savable, problem = pcall(self.check_state, self)
-            if not savable then ran, answer = false, "The game's data can't be saved after this: " .. problem end
+            -- If a rule kept data in a variable, the rollback undoes the request
+            local kept, problem = pcall(self.check_variables, self)
+            if not kept then ran, answer = false, problem end
         end
         if not ran then error({FAILED, answer, effects and effects.failed and effects.failed()}, 0) end
         self.handled_tries, self.handled_checks = self.tried, self.checked

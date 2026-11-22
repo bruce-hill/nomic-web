@@ -468,7 +468,6 @@ function Game:rebuild(from)
         local ok, sandbox = pcall(Sandbox.new, self.event_log, find_message, time)
         if ok then
             self.sandbox = sandbox
-            self.sandbox.event_count = self.event_log:latest()
             for _, problem in ipairs(sandbox.problems) do self.log("running the rules again: " .. problem) end
         else
             self.log("the game's data after entry " .. from .. " didn't load: " .. tostring(sandbox))

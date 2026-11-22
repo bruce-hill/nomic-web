@@ -1,6 +1,6 @@
--- The database where the game is saved, so that the server can replay the game on
--- startup. The database is one SQLite file, plus the -wal and -shm files that SQLite
--- keeps beside it. The database has these tables:
+-- The database where the game is saved, so that the server can start the game again. The
+-- database is one SQLite file, plus the -wal and -shm files that SQLite keeps beside it.
+-- The database has these tables:
 --   journal: the game's history, with one row for each entry, in order. A row has the
 --            entry's sequence number and time (see Game:now). The sequence number is the
 --            entry's position in the history. A row also has the entry as plain data (see

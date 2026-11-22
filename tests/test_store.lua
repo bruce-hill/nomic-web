@@ -45,7 +45,7 @@ local deep = {}
 for _ = 1, 150 do deep = {deep} end
 rejects(deep, "nested too deeply")
 
--- The game's state can share tables, have cycles, and have people in it.
+-- The rules' tables can share tables, have cycles, and have people in them.
 do
     local ids = setmetatable({}, {__mode="k"})
     local objects = {}

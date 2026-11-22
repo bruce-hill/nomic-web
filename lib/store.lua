@@ -2,8 +2,8 @@
 -- numbers, booleans and tables of plain data, with no cycles, shared tables or
 -- metatables. The history is saved this way (see storage.lua). The game also uses this
 -- module to check and measure the values that leave the game's sandbox, like requests,
--- answers and panels. The game's state needs more than plain data, so it has functions
--- of its own (see store.serialize_state).
+-- answers and panels. The tables that the rules keep in events and timers need more than
+-- plain data, so they have functions of their own (see store.serialize_state).
 local store = {}
 
 -- Lua can't parse table literals nested ~200 deep
@@ -101,9 +101,9 @@ function store.serialize(value)
     return table.concat(out)
 end
 
--- Conversion of the game's state to Lua source, and back, with the same shape (see I1,
--- and the table arguments in events.lua and timer_log.lua). The state can share tables,
--- have cycles, and have people in it.
+-- Conversion of the rules' tables to Lua source, and back, with the same shape (see I1,
+-- and the table arguments in events.lua and timer_log.lua). The tables can share tables,
+-- have cycles, and have people in them.
 --   store.serialize_state(value, id_of) gives the text. id_of(v) is the ID of the person
 --   v, or nil if v isn't a person. The text has each person's ID in place of the person.
 --   store.deserialize_state(text, person) gives the value again. person(id) is the person
