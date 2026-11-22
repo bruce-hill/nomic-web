@@ -343,18 +343,16 @@ local function compiling_run(self, run, clickable, clickables)
     end
 end
 
--- A new sandbox for the game. The sandbox runs the starting rules, or `rules` if `rules` is
--- given. `rules` is a list of code that runs in order. A checkpoint brings the rules back
--- this way (see checkpoint.lua). Rules that run while `time` is given read `time` as (now).
--- With `rules`, a rule that fails doesn't stop the other rules, and self.problems lists the
--- failed rule's problem. The sandbox records events in `event_log` (see events.lua), or in
--- a new in-memory log if `event_log` isn't given. While the rules run in Sandbox.new, the
--- sandbox doesn't record events, and the rules see no events. Restoring a checkpoint works
--- the same way. Each rule reads the messages that it could read when it was enacted. A rule
--- reads up to its number in `last_messages`, or no messages if `last_messages` isn't given.
--- find_message finds the messages (see Sandbox:message). So each rule does the same as it
--- did when it was enacted.
-function Sandbox.new(rules, time, event_log, last_messages, find_message)
+-- A sandbox for the game. The sandbox records events in `event_log` (see events.lua). The
+-- sandbox runs the rules that the log's database keeps, in order (see rule_log.lua). A
+-- checkpoint brings the game back this way (see checkpoint.lua), and Sandbox.start starts
+-- a new game this way. Rules that run while `time` is given read `time` as (now). A rule
+-- that fails doesn't stop the other rules, and self.problems lists the failed rule's
+-- problem. While the rules run in Sandbox.new, the sandbox doesn't record events,
+-- and the rules see no events. Each rule reads the messages that it could read when it was
+-- enacted. find_message finds the messages (see Sandbox:message). So each rule does the
+-- same as it did when it was enacted.
+function Sandbox.new(event_log, find_message, time)
     -- rule_numbers: each rule's number, by the text of the rule's code
     -- player_actions: the actions that players can use, by stub. Each action is the
     --                 function that (when $player says ...) defined.
@@ -370,15 +368,13 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     --           has each message's row from the chat, by the message (see
     --           Sandbox:message). Both tables are weak, like the tables in `people`.
     -- last_message: the number of the last message that the rules can read now
-    -- last_messages: each rule's last_message when it was enacted, by its number. The
-    --                starting rules have 0. A rule reads messages up to this number when it
-    --                runs again.
     -- viewers: the sorted IDs of everyone who has come to the game, according to this
     --          sandbox's history. It doesn't say who's online.
     -- events: the events that ($event is an event) declared, by stub. Each event has a list
     --         of the listeners that run after the event, in the order they were first
     --         added. Each listener is {name, fn}.
-    -- event_log: the record of every event that happened (see events.lua)
+    -- event_log: the record of every event that happened (see events.lua). The database of
+    --            the record also keeps the proposals, the rules and the threads.
     -- event_count: how many events of every kind have happened. This count is the number
     --              of the last event, and the rules can see events up to this number.
     -- timers: the scheduled timers in the order they were scheduled (see timers.lua)
@@ -390,10 +386,10 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     local people = new_people()
     local clickables = {}
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
-    local self = setmetatable({rules={}, authors={}, rule_numbers={}, player_actions={},
+    local self = setmetatable({rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
         viewers={},
-        events={}, event_log=event_log or events.in_memory(), event_count=0, people=people, enacting=0,
+        events={}, event_log=event_log, event_count=0, people=people, enacting=0,
         timers={}, timer_count=0, building={}, find_message=find_message}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
@@ -587,13 +583,15 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 if type(title) ~= "string" or #title > MAX_FIELD then
                     error("A thread's title has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
                 end
-                local threads = self.threads
+                if not self.entry_number then
+                    error("Threads can only be started while the game handles an entry.", 0)
+                end
                 -- The thread starts after the messages that the entry can read. The page
                 -- sorts threads by their latest messages. Until someone posts in the
-                -- thread, `started` takes the place of the thread's latest message (see
-                -- Game:threads).
-                threads[#threads + 1] = {topic=topic, started=self.last_message or 0, title=title}
-                return references.call("Thread $", {#threads})
+                -- thread, the thread's start takes the place of the thread's latest message
+                -- (see Game:threads).
+                local n = self.event_log.threads:add(self.entry_number, self.last_message or 0, topic, title)
+                return references.call("Thread $", {n})
             end,
             SUMMARY=function(code)
                 if type(code) ~= "string" then error("Only code, as text, can be summarized.", 0) end
@@ -673,8 +671,8 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 end
             end,
             AUTHORIZE=function(text, stubs, fn)
-                -- When the rules run again, each rule keeps the mandates that
-                -- checkpoint.lua saved for it.
+                -- When the rules run again, each rule keeps the mandates that the database
+                -- kept for it (see rule_log.lua).
                 if self.setting_up then return end
                 local enactment = self.enactment
                 if not enactment or self:calling_rule() ~= enactment.number then
@@ -1041,20 +1039,15 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- $event isn't the game's data either. $event exists only while the sandbox handles an
     -- entry. $event can hold messages, and messages can't be saved.
     self.kernel_globals.event = true
-    -- The threads (see (new thread $title) in kernel.nom) are the game's data, and
-    -- checkpoints keep them. The thread format is {topic, started, title}. Only the
-    -- kernel's functions can change threads. The proposals are in the database of the
-    -- record of events (see proposals.lua).
-    self.threads = {}
     -- The rules' decisions about authority (see "Authority" in KERNEL.md). `mandates` has
     -- the test of each mandate. The kernel calls a test with a proposal's yes voters and the
     -- proposal. `requirements` has the requirement for calling each action. `changing` has
     -- the requirement for changing each action. The requirement format is {fn, text}.
-    -- `constitution` is the set of actions that the constitution lists. `held` has the
-    -- mandates that each rule holds, by the rule's number. `includes` has the mandates that
-    -- each mandate includes.
+    -- `constitution` is the set of actions that the constitution lists. `includes` has the
+    -- mandates that each mandate includes. The mandates that each rule holds are in the
+    -- database (see rule_log.lua).
     self.mandates, self.requirements, self.changing, self.constitution = {}, {}, {}, {}
-    self.held, self.includes = {}, {}
+    self.includes = {}
     -- `rule_stack` lists the rules whose code is running, with the innermost last (see
     -- Sandbox:calling_rule). `wrapped` has the original function of each of the kernel's
     -- wrappers (see Sandbox:attributed). `calls` has the calls in each chunk of code, by
@@ -1067,22 +1060,14 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- request's handler, or false (see Sandbox:attributed). `only_in` has the set of
     -- actions that each event can happen in (see ONLY_IN).
     self.definition_stack, self.only_in = {}, {}
-    -- `rules` has the text of each rule as people see it. `code` has each rule's code as
-    -- the code ran. `starting` is the number of rules that the game started with (see
-    -- checkpoint.restore for a game that restarts). `authors` has the ID of the person who
-    -- proposed each later rule, by the rule's number.
-    self.rules, self.problems, self.now = {table.unpack(rules or initial_rules)}, {}, time
-    self.starting = #self.rules
-    self.code, self.setting_up, self.last_messages = {table.unpack(self.rules)}, true, {}
-    for number, rule in ipairs(self.rules) do
-        self.rule_numbers[rule] = number
-        self.last_messages[number] = last_messages and last_messages[number] or 0
-        self.last_message = self.last_messages[number]
-        local ok, err = self:run(rule, SILENT)
-        if not ok then
-            if not rules then error(err, 0) end
-            self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err)
-        end
+    local rules = self.event_log.rules:all()
+    if #rules == 0 then error("The game's database has no rules.", 0) end
+    self.problems, self.now, self.setting_up = {}, time, true
+    for number, rule in ipairs(rules) do
+        self.rule_numbers[rule.code] = number
+        self.last_message = rule.last_message
+        local ok, err = self:run(rule.code, SILENT)
+        if not ok then self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err) end
     end
     -- The rules' actions are wrapped like the actions of a rule that's enacted later (see
     -- Sandbox:enact). So the kernel knows which definition's code is running (see ONLY_IN).
@@ -1090,6 +1075,17 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     self.enacting, self.now, self.setting_up, self.last_message = 0, nil, nil, nil
     self.compiling = nil
     return self
+end
+
+-- A sandbox for a new game. The game's database forgets its rules, and keeps the starting
+-- rules in rules/*.nom instead (see Sandbox.new). A starting rule that fails is the
+-- kernel's error.
+function Sandbox.start(event_log, find_message)
+    event_log.rules:forget_all()
+    for number, code in ipairs(initial_rules) do event_log.rules:add(number, nil, code, nil, 0) end
+    local sandbox = Sandbox.new(event_log, find_message)
+    if #sandbox.problems > 0 then error("A starting rule failed: " .. sandbox.problems[1], 0) end
+    return sandbox
 end
 
 -- Report that a listener for an event failed. The report is printed for the server's log,
@@ -1158,10 +1154,12 @@ end
 -- their authors. `earned` is the set of mandates that the code's proposal earned.
 function Sandbox:enact(code, author, earned)
     if self.viewing then error("A panel can't enact anything.", 0) end
+    if self.setting_up then error("A rule can't enact anything while the rules run again.", 0) end
+    if not self.entry_number then error("Rules can only be enacted while the game handles an entry.", 0) end
     local author_id = author ~= nil and self.people.ids[author]
     if author ~= nil and not author_id then error("A rule's author has to be a person.", 0) end
     self:atomically(function()
-        local number = #self.rules + 1
+        local number = self:rule_count() + 1
         self.rule_numbers[code] = number
         self.enacting = self.enacting + 1
         local before = self:actions_now()
@@ -1173,37 +1171,26 @@ function Sandbox:enact(code, author, earned)
         self:check_new_actions(before)
         self:check_variables()
         self:finish_enactment(enactment, code)
-        if not self.setting_up then
-            for _, need in ipairs(enactment.needs) do
-                if not self:satisfies(need.requirement, earned or {}) then
-                    error("Enacting this needs " .. need.requirement.text .. ", " .. need.why .. ".", 0)
-                end
-            end
-            -- The rule holds each mandate that it asked for and the proposal earned. The rule
-            -- also holds the mandates that those mandates include.
-            if enactment.authorized then
-                local held = {}
-                local function hold(stub)
-                    if held[stub] or not earned[stub] then return end
-                    held[stub] = true
-                    for _, included in ipairs(self.includes[stub] or {}) do hold(included) end
-                end
-                for stub in next, enactment.authorized do hold(stub) end
-                self.held[number] = held
+        for _, need in ipairs(enactment.needs) do
+            if not self:satisfies(need.requirement, earned or {}) then
+                error("Enacting this needs " .. need.requirement.text .. ", " .. need.why .. ".", 0)
             end
         end
+        -- The rule holds each mandate that it asked for and the proposal earned. The rule
+        -- also holds the mandates that those mandates include.
+        local held = {}
+        local function hold(stub)
+            if held[stub] or not (earned or {})[stub] then return end
+            held[stub] = true
+            for _, included in ipairs(self.includes[stub] or {}) do hold(included) end
+        end
+        for stub in next, enactment.authorized or {} do hold(stub) end
         self:wrap_actions()
         self.enacting = self.enacting - 1
-        self.rules[number] = "# Rule " .. number .. ": enacted during the game\n" .. code
-        self.code[number] = code
-        self.last_messages[number] = self.last_message or 0
-        self.authors[number] = author_id or nil
-        -- The copy of the game doesn't run this check while it runs the rules again.
-        -- Otherwise each copy would make another copy forever.
-        if not self.setting_up then
-            local restart = self:check_restart()
-            if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
-        end
+        self.event_log.rules:add(number, self.entry_number, code, author_id or nil, self.last_message or 0)
+        self.event_log.rules:hold(number, held)
+        local restart = self:check_restart()
+        if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
     end)
 end
 
@@ -1340,6 +1327,36 @@ function Sandbox:earned(voters, proposal)
     return earned
 end
 
+-- The number of rules in force
+function Sandbox:rule_count()
+    return self.event_log.rules:count()
+end
+
+-- The code of the rule with a number, as the code ran, or nil if there's no such rule
+function Sandbox:rule_code(number)
+    local rule = self.event_log.rules:get(number)
+    return rule and rule.code
+end
+
+-- A rule as people see it. A rule that an entry enacted starts with a line that says so.
+local function rule_as_shown(number, rule)
+    if rule.enacted_in_entry == nil then return rule.code end
+    return "# Rule " .. number .. ": enacted during the game\n" .. rule.code
+end
+
+-- The text of the rule with a number as people see it, or nil if there's no such rule
+function Sandbox:rule_text(number)
+    local rule = self.event_log.rules:get(number)
+    return rule and rule_as_shown(number, rule)
+end
+
+-- The text of every rule as people see it, in order
+function Sandbox:rule_texts()
+    local texts = {}
+    for number, rule in ipairs(self.event_log.rules:all()) do texts[number] = rule_as_shown(number, rule) end
+    return texts
+end
+
 -- Close the proposal with number `n` in the entry that the sandbox is handling
 function Sandbox:close_proposal(n)
     if not self.entry_number then error("Proposals can only be closed while the game handles an entry.", 0) end
@@ -1420,10 +1437,10 @@ end
 -- those mandates. So a rule's code can't do more than the rule's mandates allow (I20).
 function Sandbox:protected()
     local protected = {}
-    for number, held in next, self.held do
+    for number, held in next, self.event_log.rules:all_held() do
         if next(held) then
             local roots = {}
-            for _, calls in next, self:calls_in(self.code[number] or "") do
+            for _, calls in next, self:calls_in(self:rule_code(number) or "") do
                 for called in next, calls do roots[called] = true end
             end
             for key in next, self:reach(roots) do
@@ -1517,7 +1534,7 @@ function Sandbox:check_call(stub)
         table.insert(enactment.needs, {requirement=requirement, why="to do " .. self:label(stub)})
         return
     end
-    local held = rule and self.held[rule] or {}
+    local held = rule and self.event_log.rules:held(rule) or {}
     if not self:satisfies(requirement, held) then
         error((rule and "(Rule " .. rule .. ")" or "This") .. " can't do " .. self:label(stub) .. ": it holds "
             .. held_text(held) .. ", and that needs " .. requirement.text .. ".", 0)
@@ -1562,12 +1579,13 @@ function Sandbox:only_guarded_calls(code, was)
 end
 
 -- A key for the parts of the game that code's needs can depend on (see Sandbox:needs_of).
--- The parts are the events, the rules, the number of proposals, the threads, the people,
--- the time, and the messages that the rules can read.
+-- The parts are the events, the rules, the proposals, the threads, the people, the time,
+-- and the messages that the rules can read.
 function Sandbox:state_key()
     local people = 0
     for _ in next, self.people.profiles do people = people + 1 end
-    return table.concat({self.event_count, #self.rules, self.event_log.proposals:count(), #self.threads, people,
+    return table.concat({self.event_count, self:rule_count(), self.event_log.proposals:count(),
+        self.event_log.threads:count(), people,
         tostring(self.now), self.last_message or 0}, " ")
 end
 
@@ -1593,7 +1611,7 @@ function Sandbox:work_out_needs(code)
     return Limits.run_unlimited(function()
         local ok, err = pcall(self.transaction, self, function()
             self.limits = REPLAYED_LIMITS
-            local number = #self.rules + 1
+            local number = self:rule_count() + 1
             self.rule_numbers[code] = number
             self.enacting = self.enacting + 1
             local enactment = self:start_enactment(number)
@@ -1825,7 +1843,7 @@ end
 -- thread $title) in kernel.nom). The result is nil if the reference isn't a thread.
 function Sandbox:thread_number(thread)
     local n = type(thread) == "string" and math.tointeger(tonumber(string.match(thread, "^%(Thread (%d+)%)$")))
-    return n and n >= 1 and n <= #self.threads and n or nil
+    return n and n >= 1 and n <= self.event_log.threads:count() and n or nil
 end
 
 -- The changes that some code, like a proposal, would make to the rules if it were enacted
@@ -1836,12 +1854,13 @@ end
 -- `rule` is the first rule that contains part of `old`. Code that can't be parsed gives one
 -- change that replaces nothing.
 function Sandbox:changes(code)
-    local statements = analysis.statements(self, code, #self.rules + 1)
+    local statements = analysis.statements(self, code, self:rule_count() + 1)
     if #statements == 0 then return {{kind="change", code=code}} end
-    local rules = {}
+    local rules, texts = {}, {}
     -- The text of each definition in force in a rule that defines any of the keys
     local function replaced(number, keys)
-        rules[number] = rules[number] or analysis.statements(self, self.rules[number], number)
+        texts[number] = texts[number] or self:rule_text(number)
+        rules[number] = rules[number] or analysis.statements(self, texts[number], number)
         local wanted, found = {}, {}
         for _, key in ipairs(keys) do wanted[key] = true end
         for _, statement in ipairs(rules[number]) do
@@ -1849,7 +1868,7 @@ function Sandbox:changes(code)
             for _, key in ipairs(statement.in_force and statement.defines or {}) do
                 matches = matches or wanted[key]
             end
-            if matches then found[#found + 1] = string.sub(self.rules[number], statement[1] + 1, statement[2]) end
+            if matches then found[#found + 1] = string.sub(texts[number], statement[1] + 1, statement[2]) end
         end
         return found
     end

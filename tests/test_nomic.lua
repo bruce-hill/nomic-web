@@ -25,7 +25,7 @@ local function hourly()
     end
 end
 -- The checkpoints that each game makes. `checkpoints` has each game's newest checkpoint,
--- and `all_checkpoints` has all of them. The checkpoint format is {entry, rules, state}.
+-- and `all_checkpoints` has all of them. The checkpoint format is {entry, state}.
 -- Every game checks each checkpoint as the game makes it (see Game:checkpoint). If a game
 -- restored from the checkpoint differs, the game logs a problem, and test() fails the test.
 local checkpoints, all_checkpoints = setmetatable({}, {__mode="k"}), setmetatable({}, {__mode="k"})
@@ -62,8 +62,8 @@ local function new_game(entries, clock, from)
         event_log=other and copy_of_events(other.event_log),
         clock=clock or hourly(),
         checkpoint=from,
-        save_checkpoint=function(entry, _, rules, state)
-            checkpoints[game] = {entry=entry, rules=rules, state=state}
+        save_checkpoint=function(entry, _, state)
+            checkpoints[game] = {entry=entry, state=state}
             all_checkpoints[game] = all_checkpoints[game] or {}
             table.insert(all_checkpoints[game], checkpoints[game])
         end,
@@ -1059,18 +1059,18 @@ test("trials that fail", function()
     -- When a trial fails in the kernel, the game treats the failure as a problem with the
     -- tried code. The game undoes that trial like any other.
     local failing = new_game()
-    local rules = #failing.sandbox.rules
-    expect(failing:trial("do nothing") == nil and #failing.sandbox.rules == rules,
+    local rules = failing.sandbox:rule_count()
+    expect(failing:trial("do nothing") == nil and failing.sandbox:rule_count() == rules,
         "a trial that works leaves the rules as they were")
     local actions_now = failing.sandbox.actions_now
     failing.sandbox.actions_now = function(sandbox)
-        sandbox.rules[#sandbox.rules + 1] = "half done"
+        sandbox.event_log.rules:add(sandbox:rule_count() + 1, 0, "half done", nil, 0)
         error("the kernel broke")
     end
     logged = {}
     expect(failing:trial("do nothing") == "Trying that didn't work." and has(logged, "the kernel broke"),
         "a trial that fails in the kernel is a problem, and it's logged")
-    expect(#failing.sandbox.rules == rules, "a failed trial's changes are undone")
+    expect(failing.sandbox:rule_count() == rules, "a failed trial's changes are undone")
     failing.sandbox.actions_now = actions_now
     expect(failing:trial("do nothing") == nil, "trying works again after a trial failed")
 end)
@@ -1601,7 +1601,7 @@ end)
 test("referring to rules", function()
     -- (this rule) refers to the rule that contains the code. (Rule $n) refers to any rule.
     local referring = game_with({"alice", "bob"})
-    local rules = #referring.sandbox.rules
+    local rules = referring.sandbox:rule_count()
     enact(referring, "alice", '    (where am i) means "in $(this rule)"')
     expect(inspect(referring, "print (where am i)") == "in (Rule " .. rules + 1 .. ")",
         "(this rule) is the rule that it's written in")
@@ -2382,6 +2382,17 @@ test("proposals", function()
     expect(inspect(restarted, "print (" .. second .. " is open)") == "yes"
         and inspect(restarted, "print (the author of " .. first .. ")") == '@"alice"',
         "a checkpoint keeps the proposals")
+    -- A checkpoint doesn't load without the rules in the database, and the game replays the
+    -- whole history instead.
+    local without_rules = copy_of_events(voting.event_log)
+    without_rules.rules:forget_all()
+    logged = {}
+    local replayed = Game.new({entries=voting.history, event_log=without_rules, clock=hourly(),
+        checkpoint=checkpoints[voting], tell=ignore, record=ignore, rules_changed=ignore,
+        log=function(text) logged[#logged + 1] = text end})
+    expect(has(logged, "The game's database has no rules.") and not replayed.started_from
+        and inspect(replayed, "print (greeting)") == "hi",
+        "a checkpoint doesn't load without the rules, and the game replays the history instead")
 end)
 
 -- Rules that define their own mandates for the authority tests. A proposal that a player
@@ -2744,9 +2755,9 @@ test("reverting", function()
 end)
 
 test("reverting proposals", function()
-    -- A revert forgets the proposals that the undone entries made, and opens the proposals
-    -- that they closed again. A later revert that puts the entries back makes and closes
-    -- those proposals again.
+    -- A revert forgets the proposals and threads that the undone entries made, and opens the
+    -- proposals that they closed again. A later revert that puts the entries back makes and
+    -- closes those proposals again.
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
     local proposed = #game.history
@@ -2757,15 +2768,15 @@ test("reverting proposals", function()
     local function state()
         return inspect(game, "print ((Proposal 1) is open)") .. " "
             .. inspect(game, "print ((Proposal 2) is a proposal)") .. " "
-            .. inspect(game, "print (the pending proposal)")
+            .. inspect(game, "print (the pending proposal)") .. " " .. #game:threads("bob")
     end
-    expect(state() == "no yes (Proposal 2)", "the second proposal is pending (got " .. state() .. ")")
+    expect(state() == "no yes (Proposal 2) 2", "the second proposal is pending (got " .. state() .. ")")
     game:revert("alice", proposed, "test")
-    expect(state() == "yes no (Proposal 1)",
-        "a revert forgets the proposals that it undoes, and opens the proposals that it undoes closing (got "
-        .. state() .. ")")
+    expect(state() == "yes no (Proposal 1) 1",
+        "a revert forgets the proposals and threads that it undoes, and opens the proposals that it undoes "
+        .. "closing (got " .. state() .. ")")
     game:revert("alice", last, "undo")
-    expect(state() == "no yes (Proposal 2)", "a later revert puts the proposals back (got " .. state() .. ")")
+    expect(state() == "no yes (Proposal 2) 2", "a later revert puts the proposals back (got " .. state() .. ")")
     expect(inspect(new_game(game.history), "print (the pending proposal)") == "(Proposal 2)",
         "replaying the reverts gives the same proposals")
 end)

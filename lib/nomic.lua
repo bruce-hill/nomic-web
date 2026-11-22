@@ -217,9 +217,10 @@ function Game:everyone_ids()
     return ids
 end
 
--- The threads, as the game's sandbox keeps them (see NEW_THREAD in sandbox.lua)
+-- The threads, as the database keeps them (see thread_log.lua). The format is {started,
+-- topic, title}.
 function Game:threads_data()
-    return self.sandbox.threads
+    return self.event_log.threads:all()
 end
 
 -- The titles of references, by the references' text. The page shows each reference as
@@ -230,8 +231,8 @@ end
 -- as of the last entry, so it doesn't read the clock.
 function Game:titles()
     local titles, topics = {}, {}
-    for i, code in ipairs(self.sandbox.code) do
-        local summary = Sandbox.summary(code)
+    for i, rule in ipairs(self.event_log.rules:all()) do
+        local summary = Sandbox.summary(rule.code)
         titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or nil
     end
     for i, data in ipairs(self:threads_data()) do
@@ -387,16 +388,16 @@ end
 --   clock: fn(), optional, which returns the time as a whole number of milliseconds since
 --          1970. The default is the system's clock. A test can pass a clock of its own to
 --          choose the time.
---   checkpoint: {entry, rules, state}, optional, a checkpoint of the game after one of the
+--   checkpoint: {entry, state}, optional, a checkpoint of the game after one of the
 --               entries (see checkpoint.lua). If the record of events has the events up
 --               to the checkpoint, the game starts from the checkpoint instead of
 --               replaying all of the entries.
---   save_checkpoint: fn(entry, kept, rules, state), optional, which saves a checkpoint
+--   save_checkpoint: fn(entry, kept, state), optional, which saves a checkpoint
 --                    (see Game:checkpoint). Without `save_checkpoint`, the game makes no
 --                    checkpoints.
 --   load_checkpoint: fn(entry), optional, which returns the newest checkpoint after an
 --                    entry no later than `entry`, or nil. The checkpoint format is
---                    {entry, rules, state}. A revert starts from that checkpoint (see
+--                    {entry, state}. A revert starts from that checkpoint (see
 --                    Game:revert).
 --   checkpoint_every: the greatest number of entries between checkpoints (default: 50)
 --   check_checkpoints: if true, the game restores each checkpoint as it's
@@ -464,10 +465,11 @@ end
 -- Make the game's sandbox again by replaying the history (see effective). If a checkpoint
 -- is given, the game starts from the checkpoint and replays only the entries after it.
 -- The game replays the whole history instead if the checkpoint doesn't load, or if a
--- revert after the checkpoint went back to before it. The game forgets the events after
--- the checkpoint, or all of the events if it doesn't start from one. Replaying the
--- entries records the events again. All of this happens in one transaction of the
--- database.
+-- revert after the checkpoint went back to before it. The game forgets the events, the
+-- proposals, the rules and the threads after the checkpoint, or all of them if it doesn't
+-- start from one. A game that doesn't start from a checkpoint runs the starting rules in
+-- rules/*.nom again. Replaying the entries makes the forgotten things again. All of this
+-- happens in one transaction of the database.
 function Game:rebuild(from)
     local _ <close> = self.event_log:savepoint()
     local indices
@@ -476,7 +478,11 @@ function Game:rebuild(from)
     if from and from.entry <= #self.history and trusted_entry(self.history, from.entry) == from.entry then
         local after = effective(self.history, #self.history, from.entry)
         if after then
-            local ok, sandbox = pcall(checkpoint.restore, from.rules, from.state, self.event_log, find_message)
+            -- The checkpoint's sandbox runs the rules that the database keeps
+            self.event_log.rules:forget_after(from.entry)
+            self.event_log.threads:forget_after(from.entry)
+            local time = math.tointeger(self.history[from.entry].time) or 0
+            local ok, sandbox = pcall(checkpoint.restore, from.state, self.event_log, find_message, time)
             if ok and self.event_log:latest() < sandbox.event_count then
                 ok, sandbox = false, "the record of events doesn't have the events before it"
             end
@@ -490,7 +496,8 @@ function Game:rebuild(from)
         end
     end
     if not self.started_from then
-        self.sandbox = Sandbox.new(nil, nil, self.event_log, nil, find_message)
+        self.event_log.threads:forget_after(0)
+        self.sandbox = Sandbox.start(self.event_log, find_message)
         indices = effective(self.history, #self.history)
     end
     self.event_log:forget_after(self.sandbox.event_count)
@@ -508,11 +515,11 @@ function Game:checkpoint(kept)
     if not self.save_checkpoint or #self.history == 0 then return end
     local entry = #self.history
     local time = math.tointeger(self.history[entry].time) or 0
-    local rules, state = checkpoint.capture(self.sandbox, entry, time)
-    self.save_checkpoint(entry, kept, rules, state)
+    local state = checkpoint.capture(self.sandbox, entry, time)
+    self.save_checkpoint(entry, kept, state)
     self.checkpointed = entry
     if self.check_checkpoints then
-        local restored = checkpoint.restore(rules, state, self.event_log, self.sandbox.find_message)
+        local restored = checkpoint.restore(state, self.event_log, self.sandbox.find_message, time)
         local difference = checkpoint.difference(self.sandbox, restored, entry, time)
         if difference then
             error("The checkpoint after entry " .. entry .. " differs from the game: " .. difference, 0)
@@ -582,7 +589,7 @@ function Game:revert(person, to, reason)
     if #changed > 0 then self.marked(changed) end
     self.threads_changed()
     for _, message in ipairs(sent) do self.tell(message.to, message) end
-    self.rules_changed(self.sandbox.rules)
+    self.rules_changed(self:rules())
     self:changed()
 end
 
@@ -599,7 +606,7 @@ function Game:handle_entry(entry, who)
         local printed, posted, posted_size, marks = Buffer.new(), {}, 0, {}
         local recorded = {}
         entry.recorded = recorded
-        local rule_count, thread_count = #self.sandbox.rules, #self.sandbox.threads
+        local rule_count, thread_count = self.sandbox:rule_count(), self.event_log.threads:count()
         local effects = {
             -- If the rules fail, Sandbox:handle undoes everything here along with the
             -- rules' work. The table that `failed` returns survives, because
@@ -657,7 +664,7 @@ function Game:handle_entry(entry, who)
         -- messages. Then the messages that mention threads and titled things show the
         -- titles. A new rule or a revised proposal changes the titles.
         local titles = store.serialize(self:titles())
-        if titles ~= self.titles_sent or #self.sandbox.threads ~= thread_count then
+        if titles ~= self.titles_sent or self.event_log.threads:count() ~= thread_count then
             self.titles_sent = titles
             self.threads_changed()
         end
@@ -670,8 +677,9 @@ function Game:handle_entry(entry, who)
             self.marked(self:marks(ids))
         end
         if output ~= "" then self.log("the game printed, handling " .. who .. ": " .. output) end
-        if #self.sandbox.rules ~= rule_count then self.rules_changed(self.sandbox.rules) end
-        self:after_entry(#self.sandbox.rules ~= rule_count)
+        local enacted = self.sandbox:rule_count() ~= rule_count
+        if enacted then self.rules_changed(self:rules()) end
+        self:after_entry(enacted)
         self:changed()
         if not run_ok then self.log("the game failed to handle " .. who .. ": " .. describe(result)) end
         return true, run_ok, result
@@ -782,26 +790,25 @@ function Game:panels(person)
     return view
 end
 
--- The rules in force, as a list of code, in the order they took effect
+-- The rules in force, as a list of code as people see it, in the order they took effect
 function Game:rules()
-    return self.sandbox.rules
+    return self.sandbox:rule_texts()
 end
 
 -- A list of the IDs of the people who proposed each rule, with false for a rule that
 -- nobody proposed. The second result is the number of rules that the game started with.
 function Game:rule_authors()
-    local sandbox, authors = self.sandbox, {}
-    for i = 1, #sandbox.rules do authors[i] = sandbox.authors[i] or false end
-    return authors, sandbox.starting
+    local rules, authors = self.event_log.rules, {}
+    for i, rule in ipairs(rules:all()) do authors[i] = rule.author or false end
+    return authors, rules:starting()
 end
 
 -- The places where each rule uses actions that rules define. The result has a list for
 -- each rule (see analysis.rule_links).
 function Game:rule_links()
-    local links = {}
-    local definitions = {}
-    for i, rule in ipairs(self.sandbox.rules) do definitions[i] = analysis.definitions(self.sandbox, rule) end
-    for i, rule in ipairs(self.sandbox.rules) do
+    local links, definitions, rules = {}, {}, self:rules()
+    for i, rule in ipairs(rules) do definitions[i] = analysis.definitions(self.sandbox, rule) end
+    for i, rule in ipairs(rules) do
         links[i] = analysis.rule_links(self.sandbox, rule, i, definitions)
     end
     return links
@@ -812,7 +819,7 @@ end
 -- list for each rule (see analysis.chunks).
 function Game:chunks()
     local replaced, editable = {}, {}
-    for i, rule in ipairs(self.sandbox.rules) do
+    for i, rule in ipairs(self:rules()) do
         replaced[i], editable[i] = analysis.chunks(self.sandbox, rule, i)
     end
     return replaced, editable
@@ -823,7 +830,7 @@ end
 -- analysis.statements). People can edit the definition.
 function Game:panel_definitions()
     local sandbox, definitions = self.sandbox, {}
-    for i, rule in ipairs(sandbox.rules) do
+    for i, rule in ipairs(self:rules()) do
         for _, statement in ipairs(analysis.statements(sandbox, rule, i)) do
             for _, key in ipairs(statement.in_force and statement.defines or {}) do
                 local name = string.match(key, "^panel (.*)")
@@ -849,8 +856,8 @@ end
 -- the number of the rule that the statement is from. `edit` is whether the statement is a
 -- definition. People can edit definitions.
 function Game:merged_rules()
-    local sandbox, statements = self.sandbox, {}
-    for i, rule in ipairs(sandbox.rules) do statements[i] = analysis.statements(sandbox, rule, i) end
+    local sandbox, statements, starting = self.sandbox, {}, self.event_log.rules:starting()
+    for i, rule in ipairs(self:rules()) do statements[i] = analysis.statements(sandbox, rule, i) end
     -- The place where each thing was first defined, as {rule, statement}
     local home = {}
     for i, list in ipairs(statements) do
@@ -888,7 +895,7 @@ function Game:merged_rules()
         end
         for j, statement in ipairs(list) do
             local once = not statement.defines and not statement.comment
-            if (once and (i <= sandbox.starting or statement.lasting)) or statement.comment
+            if (once and (i <= starting or statement.lasting)) or statement.comment
                     or (statement.in_force and not statement.moved) then
                 show(i, statement, statement.sep)
             end
@@ -917,10 +924,10 @@ end
 -- put back.
 function Game:rule_info()
     local sandbox, cached = self.sandbox, self.rule_info_cache
-    if not (cached and cached.sandbox == sandbox and cached.count == #sandbox.rules) then
+    if not (cached and cached.sandbox == sandbox and cached.count == sandbox:rule_count()) then
         local replaced, editable = self:chunks()
         local authors, starting = self:rule_authors()
-        cached = {sandbox=sandbox, count=#sandbox.rules, info={rules=self:rules(), authors=authors,
+        cached = {sandbox=sandbox, count=sandbox:rule_count(), info={rules=self:rules(), authors=authors,
             starting=starting, links=self:rule_links(),
             replaced=replaced, editable=editable, merged=self:merged_rules(), panels=self:panel_definitions(),
             actions=self:actions(),

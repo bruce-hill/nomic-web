@@ -154,8 +154,8 @@ propose:
 The proposal has to earn the requirement in `authorize with`. The rule holds the mandates
 in the requirement that the proposal earned, and keeps them for good. A rule that two of
 three players authorized with supermajority approval still holds supermajority approval
-after fifty more players join. Checkpoints keep each rule's mandates, and the kernel
-doesn't recompute the mandates when the rules run again.
+after fifty more players join. The game's database keeps each rule's mandates, and the
+kernel doesn't recompute the mandates when the rules run again.
 
 A rule's code holds only the mandates that the rule asked for. The kernel doesn't keep the
 mandates that the proposal needed in order to be enacted. So a unanimous vote on a

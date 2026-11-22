@@ -51,11 +51,11 @@ clean()
 -- are thinned out.
 storage = Storage.open(path)
 expect(storage:latest_checkpoint("v1") == nil, "there are no checkpoints at first")
-storage:save_checkpoint(1, "v1", true, "rules 1", "state 1")
-for entry = 2, 7 do storage:save_checkpoint(entry, "v1", false, "rules " .. entry, "state " .. entry) end
-storage:save_checkpoint(8, "v2", false, "rules 8", "state 8")
+storage:save_checkpoint(1, "v1", true, "state 1")
+for entry = 2, 7 do storage:save_checkpoint(entry, "v1", false, "state " .. entry) end
+storage:save_checkpoint(8, "v2", false, "state 8")
 local latest = storage:latest_checkpoint("v1")
-expect(latest.entry == 7 and latest.rules == "rules 7" and latest.state == "state 7",
+expect(latest.entry == 7 and latest.state == "state 7",
     "the newest checkpoint of a version is found")
 expect(storage:latest_checkpoint("v2").entry == 8 and storage:latest_checkpoint("v3") == nil,
     "checkpoints of other versions aren't used")
@@ -63,8 +63,8 @@ local kept = {}
 for entry in storage.db:urows("SELECT entry FROM checkpoints ORDER BY entry") do kept[#kept + 1] = entry end
 expect(table.concat(kept, " ") == "1 6 7 8",
     "of the checkpoints that aren't kept for good, only the newest few remain (" .. table.concat(kept, " ") .. ")")
-storage:save_checkpoint(1, "v1", false, "rules 1", "state 1")
-for entry = 9, 12 do storage:save_checkpoint(entry, "v2", false, "rules " .. entry, "state " .. entry) end
+storage:save_checkpoint(1, "v1", false, "state 1")
+for entry = 9, 12 do storage:save_checkpoint(entry, "v2", false, "state " .. entry) end
 local first_kept
 for row in storage.db:urows("SELECT kept FROM checkpoints WHERE entry = 1") do first_kept = row end
 expect(first_kept == 1, "a checkpoint that's kept for good stays kept when it's saved again")
@@ -139,8 +139,8 @@ do
             record=function(entry) long:append(#long:history(), entry) end,
             event_log=long.events,
             chat=long.chat,
-            save_checkpoint=function(entry, keep, rules, state)
-                long:save_checkpoint(entry, checkpoint.VERSION, keep, rules, state)
+            save_checkpoint=function(entry, keep, state)
+                long:save_checkpoint(entry, checkpoint.VERSION, keep, state)
             end}
         for k, v in pairs(extra or {}) do opts[k] = v end
         return opts

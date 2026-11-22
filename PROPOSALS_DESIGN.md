@@ -402,8 +402,8 @@ the vote's proposal.
 
 - The kernel (`lib/kernel.nom`, `lib/sandbox.lua`): proposals replace referendums. Mandates
   become names for tests. `(a new proposal of $code)` sets the author from the request. The
-  rule analysis (`lib/rule_analysis.lua`) learns the new form of a mandate. Checkpoints keep
-  proposals instead of referendums.
+  rule analysis (`lib/rule_analysis.lua`) learns the new form of a mandate. The game's
+  database keeps the proposals (see "Implementation notes").
 - Rule 5 proposes and revises. Rule 6 votes. Rule 7 records electorates and decides
   proposals. Rule 8 rewards proposals with more than one yes voter. Rule 10's panel shows
   "Vote yes" and "Vote no". Rule 11's guide explains voting. Rules 14 and 15 use the new

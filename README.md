@@ -44,8 +44,8 @@ logins to the login helper and all other requests to the server.
 ## The game's history
 
 The server saves everything that happens in the game in a SQLite database,
-`state/game.db`. The database has every entry of the game's history, every event, the
-chat, and checkpoints of the game. Reverting the game keeps the chat messages sent after
+`state/game.db`. The database has every entry of the game's history, every event, every
+proposal, the rules, the threads, the chat, and checkpoints of the game. Reverting the game keeps the chat messages sent after
 the revert point. The page shows those messages as a folded, undone timeline. On startup,
 the server restores the newest checkpoint and replays only the entries after it. The
 server makes a checkpoint after a rule is enacted, at least every 50 entries, after a
@@ -61,8 +61,8 @@ wouldn't give the same game. The tests always run this check.
 Rules are Nomsu code. The game's state is in the game's events. An event says what
 happened, like `$player's points went from 10 to 13 because $why`. Rules query events with
 `(the last time ...)`. For example, a player's points are what they last went to. When the
-server restarts from a checkpoint, it runs every rule again and then restores the game's
-data. Several of the points below keep the game the same after a restart.
+server restarts from a checkpoint, it runs every rule in the database again and then
+restores the rest of the game's data. Several of the points below keep the game the same after a restart.
 `STATE_MACHINES.md` has the invariants behind these points, and `KERNEL.md` lists
 everything that the kernel gives the rules.
 

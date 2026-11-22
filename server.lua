@@ -427,8 +427,8 @@ local checkpoint_module = require("checkpoint")
 game = Game.new({
     history=storage:history(),
     checkpoint=storage:latest_checkpoint(checkpoint_module.VERSION),
-    save_checkpoint=function(entry, kept, rules, state)
-        storage:save_checkpoint(entry, checkpoint_module.VERSION, kept, rules, state)
+    save_checkpoint=function(entry, kept, state)
+        storage:save_checkpoint(entry, checkpoint_module.VERSION, kept, state)
     end,
     check_checkpoints=config.check_checkpoints,
     tell=tell,

@@ -15,7 +15,7 @@ local short, describe = errors.short, errors.describe
 local function problem_with(sandbox, code)
     sandbox.limits = LIVE_LIMITS
     sandbox.enacting = 1  -- (the code is tried as if it was being enacted)
-    sandbox.rule_numbers[code] = #sandbox.rules + 1
+    sandbox.rule_numbers[code] = sandbox:rule_count() + 1
     local calls = {}
     local before = sandbox:actions_now()
     local enactment = sandbox:start_enactment(sandbox.rule_numbers[code])
@@ -34,9 +34,8 @@ local function problem_with(sandbox, code)
     -- The code has to work the same after a restart, like an enacted rule (see
     -- Sandbox:enact). The transaction undoes all of this, so the code can be added to the
     -- rules here.
-    sandbox.code[#sandbox.code + 1] = code
-    sandbox.last_messages[#sandbox.last_messages + 1] = sandbox.last_message or 0
-    sandbox.rules[#sandbox.rules + 1] = code
+    sandbox.event_log.rules:add(sandbox:rule_count() + 1, sandbox.entry_number or 0, code, nil,
+        sandbox.last_message or 0)
     local restart = checkpoint.restart_problem(sandbox, sandbox.now)
     if restart then
         problem = "This wouldn't work the same after the game restarts: " .. restart
