@@ -135,7 +135,7 @@ end
 -- (schedule ...) statement runs, not when the call happens.
 function syntax.schedule(env, call, delay, interval)
     check_action(env, call, "an action to do later, like (schedule (tick) "
-        .. (delay and "in (10 minutes)" or "every (5 minutes)") .. ")")
+        .. (delay and "in (10 minutes)" or "every (1 hour)") .. ")")
     local lua = LuaCode("SCHEDULE(", call:get_stub():as_lua(), ", {n = ", tostring(#call:get_args()))
     for _, arg in ipairs(call:get_args()) do lua:add(", ", env:compile(arg)) end
     lua:add("}, ", delay and env:compile(delay) or "nil", ", ", interval and env:compile(interval) or "nil", ")")

@@ -148,9 +148,9 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
 - **Rules can schedule actions.** Examples are
   `schedule (close the vote $p) in (10 minutes)`, `schedule (tick) every (1 hour)` and
   `cancel scheduled (tick)`. The game keeps a scheduled action's arguments as data. A
-  recurring timer goes off at most once a minute, and it goes off once for the times that
-  it missed. `($n seconds)`, `($n minutes)`,
-  `($n hours)` and `($n days)` are lengths of time in seconds.
+  recurring timer goes off at most once every 10 minutes, and it goes off once for the
+  times that it missed. `($n seconds)`, `($n minutes)`, `($n hours)` and `($n days)` are
+  lengths of time in seconds.
 - **Tables are visited in a fixed order.** A loop over a table visits the positive whole
   number keys first, in order, and then the other keys in the order they were added. `#t`
   counts the keys 1, 2, 3 and so on that have values, up to the first key without a

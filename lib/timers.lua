@@ -9,7 +9,7 @@ local describe = require("errors").describe
 
 local timers = {}
 
-local MIN_INTERVAL = 60        -- the fewest seconds between a timer's runs
+local MIN_INTERVAL = 600       -- the fewest seconds between a timer's runs
 
 -- A length of time in seconds, converted to a whole number of milliseconds. Returns nil
 -- if a timer can't wait that length of time.
@@ -39,7 +39,7 @@ function timers.schedule(sandbox, stub, args, delay, interval)
         error("A timer's delay has to be a number of seconds, at least 0.", 0)
     end
     if interval ~= nil and (not milliseconds(interval) or interval < MIN_INTERVAL) then
-        error("A timer can go off again at most once a minute.", 0)
+        error("A timer can go off again at most once every 10 minutes.", 0)
     end
     -- The database keeps a copy of the arguments, so they have to be data
     local ids = sandbox.people.ids

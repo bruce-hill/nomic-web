@@ -2,8 +2,8 @@
 
 These problems are known, and nothing handles them yet.
 
-- **Old history is never pruned.** A timer that runs every minute adds about 1,440 rows a
-  day to the journal, and a row a day to `timer_dues`. Pruning would limit how far back
+- **Old history is never pruned.** A timer that runs every 10 minutes adds about 144 rows
+  a day to the journal, and as many to `timer_dues`. Pruning would limit how far back
   reverts can reach, and that limit is acceptable. But the game replays the whole history
   when its code changes, so pruning the journal also needs a way to start from the data
   in the database.
