@@ -234,7 +234,7 @@ The constitution is what decides how authority works. The kernel knows it by nam
 ```
 changing (the constitution) needs (a supermajority)
 the constitution has {
-    (the electorate), (fewest approvals), (required approvals)
+    ($person can vote), (the electorate), (fewest approvals), (required approvals)
     ($person is a moderator), (handle $event)
 }
 ```
@@ -454,92 +454,37 @@ without a ballot, as the game is set up.
 
 ## Starting rules
 
-`rules/14-authority.nom`:
+`rules/14-authority.nom` defines *a majority* and *a supermajority*, says that a rule
+that asks for a supermajority holds a majority too, makes `(anything else)` need a
+majority, and makes the constitution need a supermajority. Who can vote is its own
+action, `($person can vote)`, which is everyone. How many people a majority is out of is
+`(the electorate)`, the active players who can vote. They're apart because voting is
+what makes someone active: "could the undecided players still pass this?" asks about
+approvals that haven't happened, which wouldn't count if only the active players'
+approvals did.
 
-```
-# Authority: what a proposal needs to be enacted. A mandate is something a proposal
-# earns, as it's enacted, from who approved it. A rule keeps the mandates it asked for
-# with (authorize with ...) for good, and its code can do what they allow.
+`rules/15-moderators.nom` keeps who's a moderator in events, which need a supermajority to
+make someone one and a majority to stop, and defines *a moderator's approval*, which is
+enough to censor or uncensor a message.
 
-# Who can vote on proposals. Changing this changes what every mandate means.
-(the electorate) means (active players)
+Rules 5 to 8 vote with ballots:
 
-# The approvals that count toward a mandate are those of the electorate
-(the votes that count) means ($p for $p in (the approvers) if ((the electorate) has $p))
-
-(a majority) is earned when:
-    return ((length of (the votes that count)) >= (required approvals))
-
-# A supermajority is two thirds of the electorate
-(a supermajority) is earned when:
-    $needed = (ceiling ((2 / 3) * (length of (the electorate))))
-    if ($needed < (fewest approvals)): $needed = (fewest approvals)
-    return ((length of (the votes that count)) >= $needed)
-
-# A rule that asks for a supermajority holds a majority too
-authorization (a supermajority) includes (a majority)
-
-# Doing anything that nothing else covers needs a majority, and so does changing a rule.
-# These two are part of the constitution.
-(anything else) needs (a majority)
-changing (anything else) needs (a majority)
-
-# The constitution: changing how authority works needs a supermajority. Changing anything
-# it has, or anything those call, counts as changing it, and so does changing what a
-# mandate means.
-changing (the constitution) needs (a supermajority)
-the constitution has {
-    (the electorate), (fewest approvals), (required approvals)
-    ($person is a moderator), (handle $event)
-}
-```
-
-`rules/15-moderators.nom`:
-
-```
-# Moderators can censor messages without a vote. Who's a moderator comes from events,
-# which can't be changed after they happen. It isn't kept in $game, because any rule
-# can change that.
-($person became a moderator) is an event
-($person stopped being a moderator) is an event
-
-($person is a moderator) means:
-    $became = (the last time ($person became a moderator))
-    $stopped = (the last time ($person stopped being a moderator))
-    if ($became == (nil)): return (no)
-    return (($stopped == (nil)) or ($stopped < $became))
-
-(a moderator's approval) is earned when:
-    for $p in (the approvers):
-        if ($p is a moderator): return (yes)
-    return (no)
-
-# Making someone a moderator needs a supermajority, and a majority can remove one
-($person became a moderator) needs (a supermajority)
-($person stopped being a moderator) needs (a majority)
-
-# One moderator's approval is enough to censor a message, and so is a majority
-(censor $message $why) needs ((a moderator's approval) or (a majority))
-(uncensor $message) needs ((a moderator's approval) or (a majority))
-changing {(censor $message $why), (uncensor $message)} needs (a supermajority)
-```
-
-Changes to rules 5 to 8:
-
-- **Rule 5** opens a ballot for each proposal and each draft. It creates a thread only for
-  a proposal that doesn't pass as it's proposed. The announcement shows `(show what
-  $proposal.code needs)`. The one-proposal-at-a-time check skips proposals that pass at
-  once, but the wait between proposals still applies to them.
-- **Rule 6**: the Approve button sends `approve of (Ballot $n)` for the pending proposal's
-  ballot. Rule 6 tallies an approval after `($person approved $ballot)`, and handles
-  rejections as it does now. Closing a proposal, by approving or rejecting it, closes
-  its ballot.
-- **Rule 7**: `(the proposal passes)` is `($game.proposal.ballot would be allowed)`, and
-  `(the proposal can still pass)` asks the same thing with every undecided player
-  approving. `(required approvals)` counts `(the electorate)` in place of `(active
-  players)`.
-- **Rule 8** gives points only for a proposal with more than one approver, so
-  moderators can't farm points by censoring.
+- **Rule 5** opens a ballot for each proposal and each draft. A proposal that its
+  author's approval is enough for passes as it's proposed. It isn't pending, has no
+  thread, and doesn't wait for the pending proposal, though the wait between proposals
+  still applies. Which proposal is pending is an event of its own, `(the pending proposal
+  became $id)`, since the last one submitted isn't always it. The announcement shows what
+  the proposal needs, and warnings about what it asks for. An approved proposal's ballot
+  is enacted, and a rejected one's is closed.
+- **Rule 6**: the Approve button says `approve of (Ballot $n)`. Rule 6 counts an approval
+  of the pending proposal's ballot as a vote for it. Saying `approve`, which can't say
+  which ballot, says how to approve instead. Rejecting is as it was.
+- **Rule 7**: a proposal passes once `($ballot would be allowed)`, and it can still pass if
+  `($ballot would be allowed if $undecided approved)`. Code that fails now needs what
+  `(anything else)` does, so a proposal like that is still voted on, and enacting it says
+  what's wrong. `(required approvals)` counts `(the electorate)`.
+- **Rule 8** gives points only for a proposal with more than one approver, so moderators
+  can't farm points by censoring.
 
 ## Restarts and checkpoints
 
@@ -602,12 +547,11 @@ censors, with an ordinary rule.
 ### 3. Fake accounts
 
 carol makes twenty guest accounts and votes with all of them. Under the starting
-rules, `(the electorate)` is `(active players)`, and voting makes a player active, so
-the fake accounts count.
+rules, everyone can vote, so the fake accounts count.
 
 **Hole, outside this design.** Authority is only as strong as the electorate. The
 live server logs people in with the Recurse Center, where this is hard, but guests
-can pick any name. A community that allows guests should change `(the electorate)`,
+can pick any name. A community that allows guests should change `($person can vote)`,
 which scenario 10 shows how to do. That's a short proposal, and it needs a
 supermajority.
 
@@ -696,22 +640,23 @@ propose:
     ($person became a citizen) is an event
     ($person became a citizen) needs (a supermajority)
     ($person is a citizen) means ((the last time ($person became a citizen)) != (nil))
-    (the electorate) means ($p for $p in (active players) if ($p is a citizen))
+    ($person can vote) means ($person is a citizen)
     (Person "rc:1234") became a citizen
     (Person "rc:5678") became a citizen
     (Person "rc:9012") became a citizen
 ```
 
-It needs a supermajority to change `(the electorate)`, and a supermajority to make the citizens.
-After it's enacted, every mandate counts only citizens. The rules that were enacted before
-keep their mandates, because mandates are fixed when they're earned. Most requirements don't
-mention citizens, but all of them change with this, because they're written with mandates,
-and mandates are written with `(the electorate)`.
+It needs a supermajority to change `($person can vote)`, which is part of the
+constitution, and a supermajority to make the citizens. After it's enacted, every mandate
+counts only citizens' approvals, out of the active citizens. The rules that were enacted
+before keep their mandates, because mandates are fixed when they're earned. Most
+requirements don't mention citizens, but all of them change with this, because they're
+written with mandates, and mandates are written with who can vote.
 
-**Works.** This is why the mandates are written with `(the electorate)` and `(the votes
-that count)` and don't count players themselves. Redefining `(a majority)` directly
-would also work, with a supermajority. But it would be easy to change who's counted and not
-who's in the denominator, or the other way around.
+**Works.** This is why the mandates are written with `($person can vote)`, `(the
+electorate)` and `(the votes that count)`, and don't count players themselves. Redefining
+`(a majority)` directly would also work, with a supermajority. But it would be easy to
+change who's counted and not who's in the denominator, or the other way around.
 
 ### 11. Packing the citizens
 
@@ -732,7 +677,7 @@ the event is what protects it.
 Three ways to stop any more proposals from passing:
 
 - **An empty electorate.** The proposal in scenario 10, without the lines that make
-  citizens, would leave nobody who can earn any mandate.
+  citizens, would leave nobody who can vote.
 - **`(required approvals) means 1000`.**
 - **`(the proposal passes) means (no)`.**
 

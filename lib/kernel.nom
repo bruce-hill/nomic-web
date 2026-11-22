@@ -363,6 +363,12 @@
 when $person says (approve of $ballot):
     $person approved (APPROVE $ballot)
 
+# Whether a ballot's approvals (and maybe some other people's) would earn what enacting its
+# code would need now, and what that is, with warnings about what it asks for
+($ballot would be allowed) means (WOULD BE ALLOWED $ballot (nil))
+($ballot would be allowed if $people approved) means (WOULD BE ALLOWED $ballot $people)
+(what $ballot needs) means (WHAT IT NEEDS $ballot)
+
 menu "Ballot" on (Ballot $id) for $viewer:
     show code (the code of (Ballot $id))
     $approvers = (quantity (length of (the approvers of (Ballot $id))) "person")

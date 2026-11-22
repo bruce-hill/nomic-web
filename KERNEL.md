@@ -83,6 +83,14 @@ People are everyone who has come to the game.
 - `(the code of $ballot)`, `(the approvers of $ballot)`, `($ballot is open)`, `(close
   $ballot)`: A ballot's code, the people who approved of it, in order, whether it's open,
   and closing it, so it can't be enacted or approved of.
+- `($ballot would be allowed)`, `($ballot would be allowed if $people approved)`: Whether
+  a ballot's approvals (and some other people's) would earn what enacting its code needs
+  now (see "Authority" below), which is worked out by running its code, and undoing it.
+  Code that fails now needs what `(anything else)` does.
+- `(what $ballot needs)`: What enacting a ballot's code needs now, as a list of text, like
+  "Needs (a majority), to change (winning points).", and warnings about what it asks for:
+  what its definitions call that they couldn't do, and mandates it asks for but doesn't
+  use.
 - `(try enacting $code)`: Try running some code in the game, which is undone after, and
   return the problem with it (or nil if there isn't one), which can be that it calls an
   action that nothing defines.

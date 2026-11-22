@@ -1,25 +1,29 @@
 # See if a proposal passes or fails
-(check the proposal outcome) means:
-    $proposal = (the pending proposal)
-    if (the proposal passes):
-        $proposal.author's proposal $proposal.id was approved
+(check the outcome of proposal $id) means:
+    if (proposal $id is decided): return
+    $proposal = (the proposal with ID $id)
+    if (proposal $id passes):
+        $proposal.author's proposal $id was approved
         return
 
-    unless (the proposal can still pass):
-        $proposal.author's proposal $proposal.id was rejected
+    unless (proposal $id can still pass):
+        $proposal.author's proposal $id was rejected
 
-# A proposal passes once its approvals meet the requirement
-(the proposal passes) means ((vote counts).approve >= (required approvals))
+# A proposal passes once the approvals of its ballot would earn what enacting it needs (see
+# rule 14)
+(proposal $id passes) means ((the proposal with ID $id).ballot would be allowed)
 
-# A proposal can still pass if the undecided votes could get it to the requirement
-(the proposal can still pass) means:
-    $votes = (vote counts)
-    return (($votes.approve + $votes.undecided) >= (required approvals))
+# A proposal can still pass if the approvals of the players who haven't voted on it could
+# get it there
+(proposal $id can still pass) means:
+    $proposal = (the proposal with ID $id)
+    $undecided = ($p for $p in (everyone) if (($p's vote on $proposal) == (nil)))
+    return ($proposal.ballot would be allowed if $undecided approved)
 
-# More than half of the active players must approve to pass, and never fewer than the
-# fewest approvals, so nobody passes a proposal alone
+# More than half of the electorate (see rule 14), and never fewer than the fewest
+# approvals, so nobody passes a proposal alone, is a majority
 (required approvals) means:
-    $majority = (1 + (floor ((length of (active players)) / 2)))
+    $majority = (1 + (floor ((length of (the electorate)) / 2)))
     return ($majority if ($majority > (fewest approvals)) else (fewest approvals))
 
 (fewest approvals) means 2

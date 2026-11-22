@@ -1,14 +1,13 @@
-# Each proposal starts with the author's approval
+# Each proposal starts with its author's approval (see (ballot for $code)), which is their
+# vote, and the votes on it are shown, unless that was enough
 after ($person submitted proposal $proposal with ID $id) do "voting":
-    tally "approve" from $person
-
-    # If the author's vote wasn't enough to end voting:
+    $person voted "approve" on draft 1 of proposal $id
     if (proposal $id is pending):
         post to (everyone): show the vote on proposal $id for (nil)
 
 # A new draft starts with its author's approval, like a new proposal
 after ($person revised proposal $proposal with ID $id) do "voting":
-    tally "approve" from $person
+    $person voted "approve" on draft $proposal.draft of proposal $id
     if (proposal $id is pending):
         post to (everyone): show the vote on proposal $id for (nil)
 
@@ -24,18 +23,34 @@ after ($person revised proposal $proposal with ID $id) do "voting":
     the last time ($someone voted ?$vote on draft $draft of proposal $id)
     return $vote
 
-# Players can approve proposals
-when $person says (approve): tally "approve" from $person
+# Players approve of the pending proposal by approving of its ballot (see (approve of
+# $ballot)), which only the game can record, so no rule can approve of a proposal for
+# anyone. That's what the Approve button says.
+after ($person approved $ballot) do "voting":
+    $pending = (the pending proposal)
+    if (($pending != (nil)) and ($pending.ballot == $ballot)):
+        $person voted "approve" on draft ($pending.draft or 1) of proposal $pending.id
+
+# Saying (approve) can't say which ballot, so it says how to
+when $person says (approve):
+    $pending = (the pending proposal)
+    if ($pending == (nil)): fail "There is no pending proposal"
+    $ballot = $pending.ballot
+    fail "To approve of (Proposal $pending.id), say: approve of $ballot"
 
 # Players can reject proposals
 when $person says (reject): tally "reject" from $person
 
-# Players can vote on a proposal by its reference, like (vote "approve" on (Proposal 15)),
+# Players can reject a proposal by its reference, like (vote "reject" on (Proposal 15)),
 # which only counts while it's the one that's pending, so a vote can't go to another one
 when $person says (vote $vote on $ref):
     $id = ($ref as a reference to "Proposal")
     unless (proposal $id is pending): fail "(Proposal $id) isn't pending any more."
-    unless ({"approve", "reject"} has $vote): fail "You can vote to approve or reject."
+    if ($vote == "approve"):
+        $ballot = (the proposal with ID $id).ballot
+        fail "To approve of (Proposal $id), say: approve of $ballot"
+
+    unless ($vote == "reject"): fail "You can vote to approve or reject."
     tally $vote from $person
 
 # Whether a proposal, by its ID, is the one that's pending
@@ -53,7 +68,8 @@ when $person says (vote $vote on $ref):
         disabled button "Approve" because "You voted to $vote."
         disabled button "Reject" because "You voted to $vote."
     ..else:
-        button "Approve": vote "approve" on (Proposal $id)
+        $ballot = ((the proposal with ID $id).ballot as a reference to "Ballot")
+        button "Approve": approve of (Ballot $ballot)
         button "Reject": vote "reject" on (Proposal $id)
 
 # Rules can say what to do after someone successfully votes, on which draft of which
@@ -80,4 +96,4 @@ when $person says (vote $vote on $ref):
     return $counts
 
 after ($player voted $vote on draft $draft of proposal $id) do "check the proposal":
-    check the proposal outcome
+    check the outcome of proposal $id

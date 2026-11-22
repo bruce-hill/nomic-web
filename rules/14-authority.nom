@@ -1,0 +1,40 @@
+# Authority: what a proposal needs to be enacted (see AUTHORITY.md). A mandate is something
+# that a proposal's ballot earns, as it's enacted, from who approved of it. A rule keeps
+# the mandates it asked for with (authorize with ...), if it earned them, for good, and its
+# code can do what they allow.
+
+# Who can vote on proposals: everyone, unless a rule says otherwise, like only citizens.
+# Changing this changes what every mandate means.
+($person can vote) means (yes)
+
+# How many people a majority is out of: the active players who can vote (see rule 7)
+(the electorate) means ($p for $p in (active players) if ($p can vote))
+
+# The approvals that count toward a mandate are those of the people who can vote
+(the votes that count) means ($p for $p in (the approvers) if ($p can vote))
+
+(a majority) is earned when:
+    return ((length of (the votes that count)) >= (required approvals))
+
+# A supermajority is two thirds of the electorate
+(a supermajority) is earned when:
+    $needed = (ceiling ((2 / 3) * (length of (the electorate))))
+    if ($needed < (fewest approvals)): $needed = (fewest approvals)
+    return ((length of (the votes that count)) >= $needed)
+
+# A rule that asks for a supermajority holds a majority too
+authorization (a supermajority) includes (a majority)
+
+# Doing anything that nothing else covers needs a majority, and so does changing a rule.
+# These two are part of the constitution.
+(anything else) needs (a majority)
+changing (anything else) needs (a majority)
+
+# The constitution: changing how authority works needs a supermajority. Changing anything
+# it has, or anything those call, counts as changing it, and so does changing what a
+# mandate means.
+changing (the constitution) needs (a supermajority)
+the constitution has {
+    ($person can vote), (the electorate), (fewest approvals), (required approvals)
+    ($person is a moderator), (handle $event)
+}

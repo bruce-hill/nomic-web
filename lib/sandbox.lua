@@ -606,6 +606,8 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                         break
                     end
                 end
+                -- Who opened it, in a request, is its author, for the mandates it earns
+                ballot.author = event and self.people.ids[event.person]
                 return references.call("Ballot $", {#self.ballots})
             end,
             BALLOT_CODE=function(ref) return ballot_of(ref).code end,
@@ -615,6 +617,45 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 return approvers
             end,
             BALLOT_IS_OPEN=function(ref) return ballot_of(ref).open end,
+            -- Whether a ballot's approvals, and maybe some other people's, would earn what
+            -- enacting its code would need now (see Sandbox:needs_of)
+            WOULD_BE_ALLOWED=function(ref, others)
+                local ballot = ballot_of(ref)
+                if not ballot.open then return false end
+                -- Code that fails now, so what it needs can't be worked out, needs what
+                -- (anything else) does, and enacting it will say what's wrong
+                local enactment = self:needs_of(ballot.code)
+                local default = self.requirements["anything else"]
+                if not enactment then
+                    enactment = {needs={default and {requirement=default}}}
+                end
+                local ids, seen = {}, {}
+                for _, id in ipairs(ballot.approvers) do ids[#ids + 1], seen[id] = id, true end
+                for _, person in ipairs(others or {}) do
+                    local id = self.people.ids[person]
+                    if id and not seen[id] then ids[#ids + 1], seen[id] = id, true end
+                end
+                local earned = self:earned(ids, ballot.author and self:person(ballot.author))
+                for _, need in ipairs(enactment.needs) do
+                    if not self:satisfies(need.requirement, earned) then return false end
+                end
+                return true
+            end,
+            -- What enacting a ballot's code would need now, as text, like "(a majority), to
+            -- change (winning points)", and warnings about what it asks for
+            WHAT_IT_NEEDS=function(ref)
+                local ballot = ballot_of(ref)
+                local enactment, problem = self:needs_of(ballot.code)
+                if not enactment then return {"It can't be enacted now: " .. short(problem)} end
+                local list = {}
+                for _, need in ipairs(enactment.needs) do
+                    list[#list + 1] = "Needs " .. need.requirement.text .. ", " .. need.why .. "."
+                end
+                for _, warning in ipairs(self:authority_warnings(ballot.code, enactment.authorized or {})) do
+                    list[#list + 1] = "⚠️ " .. warning
+                end
+                return list
+            end,
             CLOSE_BALLOT=function(ref) ballot_of(ref).open = false end,
             -- Only a request to approve of a ballot, from the person who sent it, can approve
             -- it, so a rule can't approve one for anyone
@@ -887,6 +928,8 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- the functions they wrap, and what each chunk of code calls (see
     -- analysis.calls_by_definition), by its text
     self.rule_stack, self.wrapped, self.calls = {}, setmetatable({}, {__mode="k"}), {}
+    -- The functions in Nomsu's globals that Sandbox:wrap_actions has looked at already
+    self.looked_at = setmetatable({}, {__mode="k"})
     -- The definitions whose code is running, with the rule_stack: each action's stub, what
     -- players say for a request's handler, or false (see Sandbox:attributed), and where
     -- each event can only happen (see ONLY_IN), as sets of stubs, by its stub
@@ -1230,7 +1273,8 @@ end
 function Sandbox:wrap_actions()
     local runtime = self.nomsu.environment.RUNTIME_ENV
     for name, fn in next, runtime do
-        if type(fn) == "function" and not self.wrapped[fn] then
+        if type(fn) == "function" and not self.wrapped[fn] and not self.looked_at[fn] then
+            self.looked_at[fn] = true
             local stub, rule = Text.from_lua_id(name), analysis.rule_of(self, fn)
             if rule and not self.events[stub] and self.player_actions[stub] ~= fn then
                 runtime[name] = self:attributed(fn, rule, stub, true)
@@ -1341,6 +1385,71 @@ function Sandbox:only_guarded_calls(code, was)
         end
     end
     return calls > 0
+end
+
+-- What enacting some code would need now (see Sandbox:start_enactment), as the
+-- enactment, with its needs, and the mandates it asks for, or nil and the problem, if it
+-- fails. It's worked out by running the code in a transaction that's always rolled back,
+-- so nothing it does lasts, with limits that don't depend on time, so replays work it out
+-- the same, and that don't count against the code that asks.
+local NEEDED = {}
+function Sandbox:needs_of(code)
+    return Limits.run_unlimited(function()
+        local ok, err = pcall(self.transaction, self, function()
+            self.limits = REPLAYED_LIMITS
+            local number = #self.rules + 1
+            self.rule_numbers[code] = number
+            self.enacting = self.enacting + 1
+            local enactment = self:start_enactment(number)
+            self:running(number)
+            local ran, problem = self:run(code, SILENT)
+            self:finished()
+            if ran then ran, problem = pcall(self.finish_enactment, self, enactment, code) end
+            error({NEEDED, ran and enactment or nil, not ran and problem or nil}, 0)
+        end)
+        assert(not ok)
+        if type(err) == "table" and err[1] == NEEDED then return err[2], err[3] end
+        error(err, 0)
+    end)
+end
+
+-- Warnings about the mandates that some code asks for (as a set of their names): what its
+-- definitions call that needs something they wouldn't hold, so the call would fail, and
+-- asking for mandates when nothing it calls needs any, which only makes what it calls
+-- harder to change (see I20)
+function Sandbox:authority_warnings(code, authorized)
+    local held, warnings, guarded = {}, {}, false
+    local function hold(stub)
+        if held[stub] then return end
+        held[stub] = true
+        for _, included in ipairs(self.includes[stub] or {}) do hold(included) end
+    end
+    for stub in next, authorized do hold(stub) end
+    local definitions = {}
+    for defined in next, self:calls_in(code) do
+        if defined ~= "" then definitions[#definitions + 1] = defined end
+    end
+    table.sort(definitions)
+    for _, defined in ipairs(definitions) do
+        local calls = {}
+        for called in next, self:calls_in(code)[defined] do calls[#calls + 1] = called end
+        table.sort(calls)
+        for _, called in ipairs(calls) do
+            local requirement = self.requirements[called]
+            if requirement then
+                guarded = true
+                if not self:satisfies(requirement, held) then
+                    warnings[#warnings + 1] = self:label(defined) .. " calls " .. self:label(called) .. ", which needs "
+                        .. requirement.text .. ". This rule wouldn't hold that, so the call would fail. To let it, "
+                        .. "add `authorize with " .. requirement.text .. "`."
+                end
+            end
+        end
+    end
+    if next(authorized) and not guarded then
+        warnings[#warnings + 1] = "It asks for " .. held_text(authorized) .. ", but calls nothing that needs it."
+    end
+    return warnings
 end
 
 -- Start noting what some code, which will be rule number `number`, needs as it's enacted or
