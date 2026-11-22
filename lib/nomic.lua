@@ -466,10 +466,10 @@ end
 -- is given, the game starts from the checkpoint and replays only the entries after it.
 -- The game replays the whole history instead if the checkpoint doesn't load, or if a
 -- revert after the checkpoint went back to before it. The game forgets the events, the
--- proposals, the rules and the threads after the checkpoint, or all of them if it doesn't
--- start from one. A game that doesn't start from a checkpoint runs the starting rules in
--- rules/*.nom again. Replaying the entries makes the forgotten things again. All of this
--- happens in one transaction of the database.
+-- proposals, the rules, the threads and the timers after the checkpoint, or all of them if
+-- it doesn't start from one. A game that doesn't start from a checkpoint runs the starting
+-- rules in rules/*.nom again. Replaying the entries makes the forgotten things again. All
+-- of this happens in one transaction of the database.
 function Game:rebuild(from)
     local _ <close> = self.event_log:savepoint()
     local indices
@@ -481,6 +481,7 @@ function Game:rebuild(from)
             -- The checkpoint's sandbox runs the rules that the database keeps
             self.event_log.rules:forget_after(from.entry)
             self.event_log.threads:forget_after(from.entry)
+            self.event_log.timers:forget_after(from.entry)
             local time = math.tointeger(self.history[from.entry].time) or 0
             local ok, sandbox = pcall(checkpoint.restore, from.state, self.event_log, find_message, time)
             if ok and self.event_log:latest() < sandbox.event_count then
@@ -497,6 +498,7 @@ function Game:rebuild(from)
     end
     if not self.started_from then
         self.event_log.threads:forget_after(0)
+        self.event_log.timers:forget_after(0)
         self.sandbox = Sandbox.start(self.event_log, find_message)
         indices = effective(self.history, #self.history)
     end
@@ -732,9 +734,9 @@ function Game:run_due()
     if due > time then return end
     self:handle_entry({alarm=true, time=time, last_message=self.chat:latest()}, "the timers that were due")
     -- Timers that are still due wait ALARM_RETRY milliseconds before the game tries them
-    -- again, so that they don't keep the server busy. Timers can still be due after
-    -- an alarm because they failed, or because there were too many timers, like a
-    -- timer that schedules itself again right away.
+    -- again, so that they don't keep the server busy. Timers can still be due after an
+    -- alarm because the alarm failed, or because a run scheduled them, like a timer that
+    -- schedules itself again right away.
     local still_due = self.sandbox:next_due()
     self.alarm_retry = still_due and still_due <= time and time + ALARM_RETRY or nil
 end

@@ -1995,11 +1995,10 @@ test("timers", function()
     expect(timed:next_due() == start + MINUTE, "a timer is due its interval after it's scheduled")
     time = time + math.floor(3.5 * MINUTE)
     timed:run_due()
-    expect(data("ticked") == table.concat({seconds(start + MINUTE), seconds(start + 2 * MINUTE),
-        seconds(start + 3 * MINUTE)}, " "),
-        "a timer runs each time it's due, and reads its due time as (now) (" .. data("ticked") .. ")")
+    expect(data("ticked") == seconds(start + MINUTE),
+        "a timer that missed some runs runs once, and reads its due time as (now) (" .. data("ticked") .. ")")
     expect(timed.history[#timed.history].alarm and timed:next_due() == start + 4 * MINUTE,
-        "timers run in an alarm entry, and the next run is due an interval later")
+        "timers run in an alarm entry, and a repeating timer keeps its schedule")
     -- Before a request, the game runs the timers that are due, so the history stays in
     -- order.
     time = start + math.floor(4.5 * MINUTE)
@@ -2015,11 +2014,11 @@ test("timers", function()
         "a timer that fails is logged, and the other timers still run")
     -- After the server has been down, a timer that missed many runs runs only once.
     local ticks = #timed.history
-    time = start + 600 * MINUTE
+    time = start + math.floor(600.5 * MINUTE)
     timed:run_due()
     local count = select(2, string.gsub(data("ticked"), "%d+", ""))
-    expect(count == 10 and timed:next_due() == time + MINUTE, "a timer that's far behind runs once, then continues"
-        .. " from now (" .. count .. " ticks)")
+    expect(count == 4 and timed:next_due() == start + 601 * MINUTE, "a timer that's far behind runs once, then "
+        .. "continues on its schedule (" .. count .. " ticks)")
     expect(#timed.history == ticks + 1, "the missed runs are one alarm entry")
     expect(data("counted"):match("^[1 ]+$"), "a timer that goes off again gets a copy of its arguments each time ("
         .. data("counted") .. ")")
@@ -2037,6 +2036,7 @@ test("timers", function()
     replies = {}
     timed:submit("bob", "nothing", reply)
     expect(has(replies, "Only an action that's defined can be scheduled"), "a timer needs an action")
+    local before_stop = #timed.history
     timed:submit("bob", "stop", reply)
     expect(timed:next_due() == nil or timed:next_due() > time + 24 * 60 * MINUTE,
         "timers can be cancelled, and only the timers that close proposals are left")
@@ -2049,6 +2049,12 @@ test("timers", function()
         "timers that are still due after an alarm wait a minute")
     timed:run_due()
     expect(#timed.history == entries + 1, "the game doesn't try those timers again until then")
+    -- A revert schedules the timers that the undone entries cancelled again, and forgets
+    -- the timers that they scheduled.
+    timed:revert("alice", before_stop, "test")
+    expect(timed.sandbox:next_due() == start + 601 * MINUTE
+        and new_game(timed.history, function() return 0 end).sandbox:next_due() == start + 601 * MINUTE,
+        "a revert puts the timers back as they were")
 end)
 
 test("views in messages, and buttons", function()

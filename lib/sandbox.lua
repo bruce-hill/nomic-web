@@ -374,11 +374,10 @@ function Sandbox.new(event_log, find_message, time)
     --         of the listeners that run after the event, in the order they were first
     --         added. Each listener is {name, fn}.
     -- event_log: the record of every event that happened (see events.lua). The database of
-    --            the record also keeps the proposals, the rules and the threads.
+    --            the record also keeps the proposals, the rules, the threads and the
+    --            timers.
     -- event_count: how many events of every kind have happened. This count is the number
     --              of the last event, and the rules can see events up to this number.
-    -- timers: the scheduled timers in the order they were scheduled (see timers.lua)
-    -- timer_count: how many timers have been scheduled
     -- building: the widgets of each view that the sandbox is computing, innermost last
     --           (see Sandbox:collect)
     -- now: the time of the entry that the sandbox is handling, or nil when it isn't
@@ -390,7 +389,7 @@ function Sandbox.new(event_log, find_message, time)
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
         viewers={},
         events={}, event_log=event_log, event_count=0, people=people, enacting=0,
-        timers={}, timer_count=0, building={}, find_message=find_message}, Sandbox)
+        building={}, find_message=find_message}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
@@ -2090,16 +2089,10 @@ function Sandbox:check_variables()
 end
 
 -- Fail unless the game's data can be saved (see store.serialize_state). No rule may keep
--- data in a variable. Each timer's arguments have to be data. For example, a checkpoint
--- can't keep a function.
+-- data in a variable. (Scheduling a timer checks that the timer's arguments are data, see
+-- timers.schedule.)
 function Sandbox:check_state()
-    local ids = self.people.ids
-    local function id_of(value) return ids[value] end
     self:check_variables()
-    for _, timer in ipairs(self.timers) do
-        store.check_state(timer.args, id_of, "what (" .. analysis.event_pattern(self, timer.action)
-            .. ") was scheduled with")
-    end
 end
 
 -- Have the rules handle an entry from the history. `number` is the entry's number in the

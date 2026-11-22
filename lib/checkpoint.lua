@@ -7,17 +7,16 @@
 --   time: the time of that entry
 --   profiles: each person's profile, by the person's ID
 --   event_count: the number of events that have happened
---   timers: the timers that are scheduled (see timers.lua)
---   timer_count: the number of timers that have been scheduled
 --   random: the state of Nomsu's random number generator
 -- The record of every event that happened (see events.lua), the proposals (see
--- proposals.lua), the rules (see rule_log.lua) and the threads (see thread_log.lua) aren't
--- in a checkpoint. They're kept in the game's database, and the restored sandbox shares
--- them. Before the game restores a checkpoint, it forgets the rules and threads after the
--- checkpoint's entry (see Game:rebuild). Restoring a checkpoint makes a sandbox by running
--- the rules that the database keeps. So editing rules/*.nom doesn't change a game that's
--- going on. Running the rules defines everything again (I11). Then the restore puts back
--- the checkpoint's state over the results of running the rules.
+-- proposals.lua), the rules (see rule_log.lua), the threads (see thread_log.lua) and the
+-- timers (see timer_log.lua) aren't in a checkpoint. They're kept in the game's database,
+-- and the restored sandbox shares them. Before the game restores a checkpoint, it forgets
+-- the rules, threads and timers after the checkpoint's entry (see Game:rebuild).
+-- Restoring a checkpoint makes a sandbox by running the rules that the database keeps. So
+-- editing rules/*.nom doesn't change a game that's going on. Running the rules defines
+-- everything again (I11). Then the restore puts back the checkpoint's state over the
+-- results of running the rules.
 local Sandbox = require("sandbox")
 local store = require("store")
 
@@ -36,11 +35,11 @@ end
 -- itself. A checkpoint depends on the kernel and on the versions of Nomsu and Lua. A
 -- checkpoint also depends on the files with the code that makes and restores checkpoints
 -- and the code of the things in checkpoints: this file, sandbox.lua, kernel_syntax.lua,
--- views.lua, timers.lua, events.lua, proposals.lua, rule_log.lua, thread_log.lua and
--- store.lua. The game doesn't use a checkpoint that
+-- views.lua, timers.lua, events.lua, proposals.lua, rule_log.lua, thread_log.lua,
+-- timer_log.lua and store.lua. The game doesn't use a checkpoint that
 -- was made with another version. The game replays the history instead. Change FORMAT by
 -- hand when a checkpoint's contents change in a way that the code's text doesn't show.
-local FORMAT = 6
+local FORMAT = 7
 local HERE = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
 local function read(name)
     local f = assert(io.open(HERE .. name, "rb"))
@@ -51,7 +50,7 @@ end
 do
     local parts = {"format " .. FORMAT, Sandbox.KERNEL, table.concat(require("nomsu_version"), "."), _VERSION}
     local files = {"checkpoint.lua", "sandbox.lua", "kernel_syntax.lua", "views.lua", "timers.lua", "events.lua",
-        "proposals.lua", "rule_log.lua", "thread_log.lua", "store.lua"}
+        "proposals.lua", "rule_log.lua", "thread_log.lua", "timer_log.lua", "store.lua"}
     for _, name in ipairs(files) do
         parts[#parts + 1] = read(name)
     end
@@ -79,7 +78,7 @@ end
 function checkpoint.capture(sandbox, entry, time)
     local ids = sandbox.people.ids
     local state = {entry=entry, time=time, profiles=sandbox.people.profiles, event_count=sandbox.event_count,
-        timers=sandbox.timers, timer_count=sandbox.timer_count, random=random_state(sandbox)}
+        random=random_state(sandbox)}
     return store.serialize_state(state, function(v) return ids[v] end)
 end
 
@@ -98,7 +97,6 @@ function checkpoint.restore(state_text, event_log, find_message, time)
     for id in next, state.profiles do sandbox.viewers[#sandbox.viewers + 1] = id end
     table.sort(sandbox.viewers)
     sandbox.event_count = state.event_count
-    sandbox.timers, sandbox.timer_count = state.timers, state.timer_count
     set_random_state(sandbox, state.random)
     return sandbox, state.entry
 end

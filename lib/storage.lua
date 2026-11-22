@@ -16,6 +16,8 @@
 --                            rule_log.lua). The game forgets and remakes rules like events.
 --   threads: every thread that the entries in effect started (see thread_log.lua). The
 --            game forgets and remakes threads like events.
+--   timers and timer_dues: the timers and their due times (see timer_log.lua). The game
+--                          forgets and remakes them like events.
 --   messages, recipients, reverts and marks: the chat (see chat.lua). The game writes the
 --                                            chat in the same transactions as the entries.
 --   checkpoints: checkpoints of the game (see checkpoint.lua), each after an entry. A row

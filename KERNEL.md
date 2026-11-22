@@ -113,8 +113,10 @@ People are everyone who has come to the game.
   timer goes off, `(now)` is the timer's own due time.
 - `(schedule $action in $delay)`, `(schedule $action every $interval)`: Do an action
   later, like (schedule (tick) every (5 minutes)). The first form does the action once.
-  The second form does it again and again, at most once a minute. The kernel works out the
-  action's arguments when it's scheduled, and the arguments have to be data.
+  The second form does it again and again, at most once a minute. A repeating action keeps
+  its schedule. If it missed some times, like while the server was down, it's done once.
+  The kernel works out the action's arguments when it's scheduled, and the arguments have
+  to be data.
 - `(cancel scheduled $action)`: Cancel the timers that do an action.
 - `($n seconds)`, `($n minutes)`, `($n hours)`, `($n days)`: A length of time, in seconds.
 - `(Timestamp $seconds)`: A time (like (now)) as text. The text is a reference (see
