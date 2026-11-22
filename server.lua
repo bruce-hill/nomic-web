@@ -150,21 +150,25 @@ local function truncated(text)
     return string.sub(text, 1, config.max_output) .. "\n... (truncated)"
 end
 
+-- A message as it's sent to the page (see send)
+local function message_json(kind, text, message)
+    return {type="message", kind=kind, text=truncated(text), from=message.from, private=message.private,
+        parts=message.parts, thread=message.thread, id=message.id, seq=message.seq, time=message.time,
+        reactions=message.reactions, hidden=message.hidden}
+end
+
 -- Sends some text to one person: a reply to some code, of some kind ("input" or "error",
 -- from the person who ran it), or a message from the game, which is "chat" if
 -- someone said it (see Game.new's tell). Messages from the game have an id (their number
 -- in the chat), so a client that reconnects can skip the ones it already has, and a seq
 -- (the position in the game's history of the entry that posted them), and older ones can
 -- have reactions, or be hidden (see Game:recent). A message from the game that's a view
--- has the widgets that it shows, as parts (see POST_VIEW in sandbox.lua).
+-- has the widgets that it shows, as parts (see POST_VIEW in sandbox.lua), and the thread it's
+-- in, if it isn't in the general chat.
 local function send(id, text, kind, message)
     local conn = by_id[id]
     if not conn then return false end
-    text = truncated(text)
-    message = message or {}
-    queue_json(conn, {type="message", kind=kind, text=text, from=message.from, private=message.private,
-        parts=message.parts, id=message.id, seq=message.seq, time=message.time, reactions=message.reactions,
-        hidden=message.hidden})
+    queue_json(conn, message_json(kind, text, message or {}))
     return true
 end
 
@@ -270,6 +274,8 @@ local function play(server, ws, id, profile)
     if not ok then log("internal error:", tostring(err)) end
     queue_json(conn, {type="welcome", id=id, name=profile.username, last_message=game.chat:latest(),
         admin=config.admins[id]})
+    -- The threads and titles first, so what mentions them shows their titles
+    queue_json(conn, {type="threads", threads=game:threads(id), titles=game:titles()})
     local rules, actions = rule_messages()
     queue_json(conn, rules)
     queue_json(conn, actions)
@@ -280,9 +286,11 @@ local function play(server, ws, id, profile)
     -- After the messages, which the page folds away if they were undone
     queue_json(conn, {type="undone", spans=game.chat:undone()})
 
-    -- Each message is {code}, which only the person who sent it sees, with what it
-    -- printed and its errors, {menu, request}, which asks for the menu of something that
-    -- the person clicked (see Game:open_menu), by its reference, and is answered with the
+    -- Each message is {code, thread}, which only the person who sent it sees, with its
+    -- errors, from a thread (see Game:submit) or the general chat, {history = thread},
+    -- which asks for the messages in a thread, which come as {type="history", thread,
+    -- messages}, {menu, request}, which asks for the menu of something that the person
+    -- clicked (see Game:open_menu), by its reference, and is answered with the
     -- same request number, and again whenever it changes, until {closed_menu = request}
     -- says it was closed, from an admin, {revert, reason}, or {ping=true}, which the
     -- page sends every 25 seconds, so that a connection that has gone quiet (like from a
@@ -305,10 +313,17 @@ local function play(server, ws, id, profile)
         local message = json.decode(text)
         if type(message) == "table" and type(message.code) == "string" then
             local function reply(reply_text, kind) send(id, reply_text, kind) end
-            local submitted, problem = xpcall(game.submit, debug.traceback, game, id, message.code, reply)
+            local thread = type(message.thread) == "string" and message.thread or nil
+            local submitted, problem = xpcall(game.submit, debug.traceback, game, id, message.code, reply, thread)
             if not submitted then log("internal error:", tostring(problem)) end
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
+        elseif type(message) == "table" and type(message.history) == "string" then
+            local list = {}
+            for i, m in ipairs(game:recent(id, message.history)) do
+                list[i] = message_json(m.from and "chat" or "announce", m.text, m)
+            end
+            queue_json(conn, {type="history", thread=message.history, messages=list})
         elseif type(message) == "table" and type(message.menu) == "string" then
             local request = math.tointeger(message.request)
             local worked, sections, problem = xpcall(game.open_menu, debug.traceback, game, id, message.menu, request)
@@ -403,6 +418,12 @@ game = Game.new({
         local rules, actions = rule_messages()
         broadcast(rules)
         broadcast(actions)
+    end,
+    threads_changed=function()
+        local titles = game:titles()
+        for _, id in ipairs(user_order) do
+            queue_json(by_id[id], {type="threads", threads=game:threads(id), titles=titles})
+        end
     end,
     panels_changed=function(id, panels)
         if by_id[id] then queue_json(by_id[id], {type="panels", panels=panels}) end

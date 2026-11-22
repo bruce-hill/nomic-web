@@ -5,4 +5,4 @@
 export const knownMessages = new Map();
 
 // The row of a message in the log, if it's there
-export const messageRowOf = (id) => document.querySelector(`#feed .row[data-id="${Number(id)}"]`);
+export const messageRowOf = (id) => document.querySelector(`.feed .row[data-id="${Number(id)}"]`);

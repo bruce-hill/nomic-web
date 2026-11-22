@@ -30,7 +30,14 @@
 </header>
 <main>
 <div id="panes">
-  <div id="log" role="log" aria-label="Game log" tabindex="0"><div id="feed"></div></div>
+  <div id="log" role="log" aria-label="Game log" tabindex="0">
+    <nav id="thread-list" aria-label="Threads"></nav>
+    <div id="thread-head" class="hidden">
+      <h2 id="thread-title"></h2>
+      <div id="thread-menu"></div>
+    </div>
+    <div id="feed" class="feed"></div>
+  </div>
   <div id="sidebar-resizer" role="separator" aria-controls="sidebar" aria-orientation="vertical" aria-label="Resize side panel"
        aria-valuemin="280" tabindex="0" title="Drag to resize, double-click to reset"></div>
   <section id="sidebar" aria-label="Side panel">

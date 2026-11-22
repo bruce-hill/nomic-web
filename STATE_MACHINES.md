@@ -169,8 +169,9 @@ but never part of one.
 | request | `/ws` from another site's page (its `Origin` isn't this host) | 403 |
 | request | `/ws` upgrade | **accepted** |
 | accepted | no valid session cookie (or, with `--guests`, an invalid name), or it's a guest's ID that someone online has | sends `rejected`, closes with 1008: **closed** |
-| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the number of the chat's last message as `last_message`), `rules`, `actions` and `panels`, then `users` to everyone, then the last messages that were to them (`Game:recent`), then `undone` |
-| playing | a message of at most `max_message` bytes, JSON `{code}` | `Game:submit` (protected). Replies go only to the player. Then queues `done` for them: playing |
+| accepted | otherwise (no yield between the check and the next step) | **playing**: in `by_id` and `user_order` (replacing the person's old connection, if there is one, which keeps their place in `user_order`, and which is sent `replaced` and closed: S2); a writer (S2) starts; `Game:set_profile` (protected like submissions, I5); queues `welcome` (with the number of the chat's last message as `last_message`), `threads` (with the titles), `rules`, `actions` and `panels`, then `users` to everyone, then the last messages that were to them (`Game:recent`), then `undone` |
+| playing | a message of at most `max_message` bytes, JSON `{code, thread}` | `Game:submit` (protected), from the thread (a reference, like "(Thread 3)") whose page it was sent from, if it was. Replies go only to the player. Then queues `done` for them: playing |
+| playing | `{history = thread}` | queues `history` with the thread and the last messages to them in it (`Game:recent`): playing |
 | playing | `{menu, request}` | `Game:open_menu` (protected) for what was clicked, by its reference, and queues `menu` with the same `request` and the sections, or the problem. The game works it out again with the person's panels, and the server queues `menu` again when it changes (`menu_changed`): playing |
 | playing | `{closed_menu}` | `Game:close_menu`, if it's the request that opened the menu that's open; closing the connection closes it too: playing |
 | playing | `{revert, reason}` from an admin | `Game:revert` (protected), or an `error` reply: playing |
@@ -220,6 +221,25 @@ ends it, and only if it had a problem does it show a row that's just for you, wi
 code, its problems and a button that puts the code in the editor again. So the row comes
 after the announcements that the code caused, and code that worked only shows in what it
 caused.
+
+Each thread (a reference, like "(Thread 3)") has a page, which the address names (like
+`#thread-3`), with the menu of what it's about at the top, if it's about something (or its
+title, if it isn't), and a feed of its messages below. The server sends the threads
+(`threads`, from `Game:threads`, with the titles of references, from `Game:titles`) when
+someone connects, and to everyone when one is started or a title changes, before the
+messages that mention it. In running text, a reference shows short, with an emoji of its
+kind, like "📝 Proposal 7", or "💬 Proposal 7 discussion" for the thread about it, and its
+title shows when it's hovered; titles show in full in the list of threads (see
+`displayText` and `fullTitle` in refs.js). The list above the log has the general chat and
+the threads, the ones where something was said last (or that were started last) first, and
+marks the ones with a message after the last one that was seen there (which the page
+remembers). The page asks for a thread's messages (`{history = thread}`) the first time
+it's shown, and again after connecting, and `history`, which has everything in the thread
+that isn't private (and what's private to them), even from before they came to the game,
+replaces what its feed had; until then, a message in it only moves it up the list. What's
+typed is sent from the thread that's showing, and what you run and notes about the
+connection show in its feed. The menu at the top is asked for again when a popup's menu
+closes, since the server keeps one menu open for each person.
 
 
 Each run of messages from entries in an undone span (see G4), with whatever came between

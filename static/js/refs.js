@@ -76,9 +76,33 @@ export function quoted(msg) {
 // the log doesn't have it
 export const quoteWho = (msg) => !msg ? "A message" : msg.from ? fullNameOf(msg.from) : "Game";
 
+// What some references are called in full, by their text, like a proposal or a thread by
+// its title, and what each thread is about (see threads.js)
+const titles = new Map(), topics = new Map();
+export function setTitles(entries, threadTopics = []) {
+  titles.clear();
+  for (const [text, title] of entries) titles.set(text, title);
+  topics.clear();
+  for (const [thread, topic] of threadTopics) topics.set(thread, topic);
+}
+
+// A reference's full title, with the references in it as they're shown, like "Proposal 7:
+// give @alice 10 points", or undefined if it hasn't got one, which shows where there's room
+// for it, like when its pill is hovered (see displayText)
+export function fullTitle(text) {
+  const title = titles.get(text);
+  return title === undefined ? undefined : withDisplayText(title);
+}
+
+// The emoji that each kind of reference that has a page or a menu shows with, so they're
+// told apart in running text
+const EMOJI = {Proposal: "📝", Thread: "💬", Rule: "📜"};
+
 // How a reference is written as plain text, as it's shown: a person as "@" and their name,
-// a message as a quote of it, a time as the date and time, and anything else as itself,
-// without its parentheses, like "Proposal 15"
+// a message as a quote of it, a time as the date and time, a thread as the discussion of
+// what it's about, if it's about something, like "💬 Proposal 15 discussion", and anything
+// else as itself, without its parentheses, with the emoji of its kind, like "📝 Proposal 15". (Its full title shows where there's room, like
+// in the list of threads: see fullTitle.)
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
   if (ref.kind === "Message") {
@@ -89,7 +113,9 @@ export function displayText(ref) {
     const date = new Date(ref.args[0] * 1000);
     if (!Number.isNaN(date.getTime())) return date.toLocaleString();
   }
-  return ref.text.slice(1, -1);
+  const topic = ref.kind === "Thread" && topics.get(ref.text), about = topic && referenceAt(topic, 0);
+  const name = about ? `${about.text.slice(1, -1)} discussion` : ref.text.slice(1, -1);
+  return EMOJI[ref.kind] ? `${EMOJI[ref.kind]} ${name}` : name;
 }
 
 // Some text with each reference written as it's shown (see displayText)

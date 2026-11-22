@@ -2,8 +2,9 @@ import {element} from "./dom.js";
 import {personNode, hueOf} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
-import {referenceAt, referencesIn, quoted, quoteWho, displayText} from "./refs.js";
+import {referenceAt, referencesIn, quoted, quoteWho, displayText, fullTitle} from "./refs.js";
 import {openMenu, menuOnHover} from "./menus.js";
+import {threadAddress} from "./threads.js";
 
 // Light formatting for messages, which include table talk: `code`, fenced code blocks
 // (highlighted if they start with ```nomsu), *bold*, /italic/, _underline_,
@@ -43,15 +44,32 @@ function referenceNode(ref) {
   if (ref.kind === "Person" && typeof arg === "string") node = personNode(arg, ref.text);
   else if (ref.kind === "Message" && Number.isInteger(arg)) node = quoteNode(arg, ref.text);
   else if (ref.kind === "Timestamp" && typeof arg === "number") node = relativeTime(arg, ref.text);
-  else {
-    node = element("button", "ref-pill");
-    node.type = "button";
+  else if (ref.kind === "Thread" && Number.isInteger(arg)) {
+    // A thread is a link to its page, which shows its title
+    node = element("a", "ref-pill thread-link");
+    node.href = threadAddress(ref.text);
+    node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
+  } else {
+    // Like a button, but a span, since a button's text can't be selected, so the reference
+    // in it couldn't be copied
+    node = element("span", "ref-pill");
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
     node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
     node.setAttribute("aria-haspopup", "dialog");
     node.addEventListener("click", () => openMenu(ref.text, node));
+    node.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      openMenu(ref.text, node);
+    });
     menuOnHover(node, ref.text);
   }
   node.dataset.ref = ref.text;
+  node.dataset.kind = ref.kind;
+  // Its full title, if it has one, shows when it's hovered
+  const title = fullTitle(ref.text);
+  if (title !== undefined && !node.title) node.title = title;
   return node;
 }
 

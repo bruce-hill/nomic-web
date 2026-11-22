@@ -86,7 +86,8 @@ export function highlightNomsu(src, {links, ranges} = {}) {
     while (nextRange < ranges.length && ranges[nextRange].start < i) nextRange++;
     const range = ranges[nextRange];
     if (range && range.start === i) {
-      html += `<span class="nt-ref">${escapeHTML(src.slice(range.start, range.end))}</span>`;
+      const kind = referenceAt(range.text, 0)?.kind || "";
+      html += `<span class="nt-ref" data-kind="${escapeHTML(kind)}">${escapeHTML(src.slice(range.start, range.end))}</span>`;
       i = range.end;
       continue;
     }
@@ -116,7 +117,7 @@ export function highlightNomsu(src, {links, ranges} = {}) {
       }
       else if (c === "(" && person(PERSON_CODE)) { /* it took the person */ }
       else if (c === "(" && (n = referenceAt(src, i))) {
-        html += `<span class="nt-ref">${escapeHTML(n.text)}</span>`;
+        html += `<span class="nt-ref" data-kind="${escapeHTML(n.kind)}">${escapeHTML(n.text)}</span>`;
         i += n.length;
       }
       else if (c === "(" && top.cls) take("punct", 1);

@@ -5,7 +5,9 @@
 --             time (in milliseconds since 1970), its sender (a person's ID for chat, or
 --             NULL for a message from the game), whether it's private (see
 --             (psst $people $message)), its text, and its widgets, as JSON, if it's
---             from the game and is a view (see POST_VIEW in sandbox.lua), or NULL
+--             from the game and is a view (see POST_VIEW in sandbox.lua), or NULL, and
+--             the thread it's in, as a reference, like "(Thread 3)", or NULL if it's in
+--             the general chat
 --   recipients: who each message was posted to, one row for each of them.
 --   reverts: each time the game was put back as it was (see Game:revert), with the seq
 --            of the entry that did it, and the seq of the entry it went back to
@@ -40,7 +42,8 @@ CREATE TABLE IF NOT EXISTS messages (
     sender TEXT,
     private INTEGER NOT NULL,
     text TEXT NOT NULL,
-    parts TEXT
+    parts TEXT,
+    thread TEXT
 );
 CREATE TABLE IF NOT EXISTS recipients (
     message INTEGER NOT NULL,
@@ -69,9 +72,17 @@ sql.statements(Chat, "the chat")
 -- The chat in a SQLite database (an lsqlite3 connection), which is made there if it isn't
 function chat.open(db)
     sql.check(db, db:exec(SCHEMA), "Setting up the chat")
+    -- Messages from before there were threads are in the general chat
+    local has_thread = false
+    for name in db:urows("SELECT name FROM pragma_table_info('messages')") do
+        has_thread = has_thread or name == "thread"
+    end
+    if not has_thread then
+        sql.check(db, db:exec("ALTER TABLE messages ADD COLUMN thread TEXT"), "Adding threads to the chat")
+    end
     local self = setmetatable({db=db, statements={}}, Chat)
-    self.insert = self:prepare("INSERT INTO messages (seq, time, sender, private, text, parts) "
-        .. "VALUES (?, ?, ?, ?, ?, ?)")
+    self.insert = self:prepare("INSERT INTO messages (seq, time, sender, private, text, parts, thread) "
+        .. "VALUES (?, ?, ?, ?, ?, ?, ?)")
     self.insert_recipient = self:prepare("INSERT INTO recipients (message, person) VALUES (?, ?)")
     self.insert_revert = self:prepare("INSERT INTO reverts (seq, revert_to) VALUES (?, ?)")
     self.select_reverts = self:prepare("SELECT seq, revert_to FROM reverts ORDER BY seq DESC")
@@ -80,21 +91,29 @@ function chat.open(db)
     self.select_marks = self:prepare("SELECT message, seq, kind, person, value FROM marks "
         .. "WHERE message BETWEEN ? AND ? ORDER BY rowid")
     self.select_marked = self:prepare("SELECT DISTINCT message FROM marks WHERE seq > ? AND seq < ?")
-    self.select_message = self:prepare("SELECT id, seq, time, sender, private, text, parts FROM messages WHERE id = ?")
+    self.select_message = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
+        .. "WHERE id = ?")
     self.select_recipients = self:prepare("SELECT person FROM recipients WHERE message = ? ORDER BY rowid")
-    self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text, parts FROM messages WHERE id IN "
-        .. "(SELECT message FROM recipients WHERE person = ?1 ORDER BY message DESC LIMIT ?2) "
-        .. "ORDER BY id")
+    self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
+        .. "WHERE id IN (SELECT message FROM recipients JOIN messages ON messages.id = message "
+        .. "WHERE person = ?1 AND thread IS NULL ORDER BY message DESC LIMIT ?2) ORDER BY id")
+    -- (Everyone can read what isn't private in a thread, whoever it was posted to)
+    local readable = "(private = 0 OR id IN (SELECT message FROM recipients WHERE person = ?1))"
+    self.select_thread = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
+        .. "WHERE id IN (SELECT id FROM messages WHERE thread = ?3 AND " .. readable
+        .. " ORDER BY id DESC LIMIT ?2) ORDER BY id")
+    self.select_threads = self:prepare("SELECT thread, MAX(id) FROM messages WHERE thread IS NOT NULL AND "
+        .. readable .. " GROUP BY thread")
     return self
 end
 
 -- Keep the messages that entry number `seq` posted, at `time`, as a list of {text, from,
--- private, parts, to}, where `to` is a list of the IDs of the people it was posted to.
--- Each message is given its number, as its id.
+-- private, parts, thread, to}, where `to` is a list of the IDs of the people it was posted
+-- to. Each message is given its number, as its id.
 function Chat:post(seq, time, messages)
     for _, message in ipairs(messages) do
         self:rows(self.insert, seq, time, message.from, message.private and 1 or 0, message.text,
-            message.parts and json.encode(message.parts))
+            message.parts and json.encode(message.parts), message.thread)
         message.id = self.db:last_insert_rowid()
         for _, person in ipairs(message.to) do self:rows(self.insert_recipient, message.id, person) end
     end
@@ -127,16 +146,26 @@ function Chat:latest()
     return self:rows(self.select_latest)[1][1]
 end
 
--- The last `limit` messages that a person was sent, oldest first, as a list of {id, seq,
--- time, text, from, private, parts}, where private is true or nil, and parts is nil unless
--- it's a view
-function Chat:recent(person, limit)
+-- The last `limit` messages that a person was sent in the general chat, or that they can
+-- read in a thread (what isn't private there, and what's private to them), oldest first,
+-- as a list of {id, seq, time, text, from, private, parts, thread}, where private is true
+-- or nil, and parts is nil unless it's a view
+function Chat:recent(person, limit, thread)
     local list = {}
-    for i, row in ipairs(self:rows(self.select_recent, person, limit)) do
+    local rows = thread and self:rows(self.select_thread, person, limit, thread)
+        or self:rows(self.select_recent, person, limit)
+    for i, row in ipairs(rows) do
         list[i] = {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6],
-            parts=row[7] and json.decode(row[7])}
+            parts=row[7] and json.decode(row[7]), thread=row[8]}
     end
     return list
+end
+
+-- The number of the last message that a person can read in each thread, by the thread
+function Chat:threads(person)
+    local last = {}
+    for _, row in ipairs(self:rows(self.select_threads, person)) do last[row[1]] = row[2] end
+    return last
 end
 
 -- A message, by its number, as {id, seq, time, text, from, private, parts, to} (like
@@ -148,11 +177,13 @@ function Chat:message(id)
     local to = {}
     for i, recipient in ipairs(self:rows(self.select_recipients, id)) do to[i] = recipient[1] end
     return {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6],
-        parts=row[7] and json.decode(row[7]), to=to}
+        parts=row[7] and json.decode(row[7]), thread=row[8], to=to}
 end
 
--- Whether a message (as Chat:message gives it) was posted to a person
+-- Whether a message (as Chat:message gives it) was posted to a person, which everyone was,
+-- if it's in a thread and isn't private
 function chat.was_sent(message, person)
+    if message.thread and not message.private then return true end
     for _, id in ipairs(message.to) do
         if id == person then return true end
     end

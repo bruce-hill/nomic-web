@@ -323,7 +323,8 @@ test("voting on proposals", function()
     game:submit("bob", [[
 propose:
     (greeting) means "hi"]], reply)
-    expect(has(announced, "@\"bob\" proposed (Proposal 1):"), "proposals are announced, with their numbers")
+    expect(has(announced, "@\"bob\" proposed (Proposal 1):") and has(announced, "Discuss it in (Thread 1)"),
+        "proposals are announced, with their numbers, and their threads")
     expect(inspect(game, "print (greeting)") ~= "hi", "proposals aren't enacted before the vote")
     replies = {}
     game:submit("bob", "approve", reply)
@@ -436,6 +437,95 @@ after ($author's proposal $id was enacted) do "reward":
     end
     expect(last and last.code == "(target) means 2" and last.old == "(target) means 1",
         "what a proposal replaces in a big rule is shown (got " .. tostring(last and last.old) .. ")")
+end)
+
+test("threads and drafts", function()
+    -- Proposing starts a thread for the proposal, named for its first line, if that's a comment
+    local game = game_with({"alice", "bob", "carol"})
+    game:submit("alice", 'propose:\n    # A greeting\n    (greeting) means "hi"', reply)
+    local threads = game:threads("carol")
+    expect(#threads == 1 and threads[1].thread == "(Thread 1)"
+        and threads[1].title == "Discussion for Proposal 1: A greeting"
+        and threads[1].topic == "(Proposal 1)",
+        "a proposal has a thread (got " .. tostring(threads[1] and threads[1].title) .. ")")
+    expect(inspect(game, "print $game.proposal.thread") == "(Thread 1)", "the rules keep a proposal's thread")
+    expect(game:titles()["(Proposal 1)"] == "Proposal 1: A greeting", "a proposal is titled with its first line")
+    -- What people say from a thread's page is in it, not the general chat
+    local function texts(person, thread)
+        local list = {}
+        for i, message in ipairs(game:recent(person, thread)) do list[i] = message.text end
+        return table.concat(list, "\n")
+    end
+    game:submit("bob", "looks good", reply, "(Thread 1)")
+    game:submit("bob", "but why?", reply, "(Thread 1)")
+    expect(texts("carol", "(Thread 1)") == "looks good\nbut why?", "table talk from a thread is in it")
+    expect(not string.find(texts("carol"), "looks good", 1, true), "table talk from a thread isn't in the general chat")
+    expect(game:threads("carol")[1].last > threads[1].last, "the threads say when something was last said in them")
+    -- A thread is for everyone, even people who come later, except what's private in it
+    game:submit("bob", '(Person "alice"): just between us', reply, "(Thread 1)")
+    join(game, "dave")
+    expect(string.find(texts("dave", "(Thread 1)"), "looks good", 1, true)
+        and not string.find(texts("dave", "(Thread 1)"), "just between us", 1, true)
+        and string.find(texts("alice", "(Thread 1)"), "just between us", 1, true),
+        "someone who comes later can read a thread, but not what's private in it")
+    expect(game:threads("dave")[1].last > 0, "someone who comes later sees when something was said in a thread")
+    local said = game:recent("dave", "(Thread 1)")
+    expect(game:menu("dave", "(Message " .. said[#said].id .. ")") ~= nil,
+        "someone who comes later can react to what's in a thread")
+    replies = {}
+    game:submit("bob", "hi", reply, "(Thread 9)")
+    game:submit("bob", "hi", reply, "(Proposal 1)")
+    expect(#replies == 2 and has(replies, "error: There's no thread (Thread 9)"), "only a thread is a thread")
+    expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "(Thread 2)"'),
+        "can only be posted in a thread", 1, true), "the rules can only post in threads")
+
+    -- The author of a pending proposal can revise it, which starts its voting again
+    game:submit("bob", "reject", reply)
+    expect(inspect(game, 'print ((Person "bob")\'s vote)') == "reject", "bob voted")
+    local menu = function(person)
+        for _, part in ipairs(game:menu(person, "(Proposal 1)")[1].parts) do
+            if part.kind == "button" and (part.label == "Revise" or part.label == "Amend") then return part end
+        end
+    end
+    expect(menu("alice").label == "Revise"
+        and menu("alice").fill == 'revise (Proposal 1):\n    # A greeting\n    (greeting) means "hi"'
+        and menu("bob").label == "Amend", "a pending proposal's author can revise it, and others can amend it")
+    replies = {}
+    game:submit("bob", 'revise (Proposal 1):\n    (greeting) means "yo"', reply)
+    expect(has(replies, "Only "), "only a proposal's author can revise it")
+    game:submit("alice", 'revise (Proposal 1):\n    (greeting) means "hey"', reply)
+    expect(game:titles()["(Proposal 1)"] == 'Proposal 1: (greeting) means "hey"'
+        and game:threads("bob")[1].title == 'Discussion for Proposal 1: (greeting) means "hey"',
+        "a revision retitles the proposal and its thread (got " .. tostring(game:titles()["(Proposal 1)"]) .. ")")
+    expect(inspect(game, 'print ((Person "bob")\'s vote)') == "nil", "revising a proposal starts its voting again")
+    expect(inspect(game, "print (proposal 1).code") == '(greeting) means "hey"', "a proposal is its last draft")
+    expect(string.find(texts("carol", "(Thread 1)"), "revised it to draft 2", 1, true)
+        and string.find(texts("carol"), "revised (Proposal 1), so voting on it starts again", 1, true),
+        "a revision is shown in the proposal's discussion, and noted in the chat")
+    game:submit("carol", "approve", reply)
+    expect(inspect(game, "print (greeting)") == "hey", "the last draft is what's enacted")
+end)
+
+test("titles", function()
+    -- A summary of some code, for a title, is its first line, without a comment's "#", with
+    -- "…" in place of a block that it starts, cut short at a word, outside of parentheses
+    -- and quotes
+    local summary = require("views").summary
+    for code, expected in pairs({
+        ["when $p says (foo): do something"]="when $p says (foo)…",
+        ["(winning points) means 100"]="(winning points) means 100",
+        ['\n  # Points\n$game.points = {}']="Points",
+        ['give (Person "guest:alice") 10 points for (because "no reason")']
+            = 'give (Person "guest:alice") 10 points for…',
+        ['give (Person "guest:alice") 10 points (because "ok")']
+            = 'give (Person "guest:alice") 10 points (because "ok")',
+        ["propose:"]="propose…",
+    }) do
+        expect(summary(code, 40) == expected, "(" .. code .. ") is summed up as (" .. summary(code, 40) .. ")")
+    end
+    -- Rules are titled for what's in them
+    local game = game_with({"alice"})
+    expect(string.match(game:titles()["(Rule 3)"] or "", "^Rule 3: ."), "rules have titles")
 end)
 
 test("rejecting proposals", function()

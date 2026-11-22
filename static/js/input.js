@@ -1,5 +1,6 @@
 import {$, element} from "./dom.js";
 import {send} from "./connection.js";
+import {thread} from "./threads.js";
 import {code, typeText, deleteText, renderCode, fitCode, syncScroll, refRanges, forEditor, addRanges,
   setEditorText, editorText, lineBeforeCursor, showTypedReference, keepSelectionWhole,
   stepOverReference} from "./editor.js";
@@ -91,7 +92,7 @@ export function proposeEdit(text) {
 export function run(text, reply = null) {
   if (!text.trim()) return false;
   const sent = reply === null ? text : `${messageReference(reply)} ${text}`;
-  if (!send(sent)) return false;
+  if (!send(sent, thread)) return false;
   log.scrollTop = log.scrollHeight;
   if (history[history.length - 1] !== sent) history.push(sent);
   historyPos = history.length;

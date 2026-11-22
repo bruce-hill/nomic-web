@@ -118,7 +118,7 @@ local function merged(messages)
     for _, message in ipairs(messages) do
         local last = list[#list]
         if last and last.from == message.from and last.private == message.private
-            and same_list(last.to, message.to) then
+            and last.thread == message.thread and same_list(last.to, message.to) then
             if last.parts or message.parts then
                 local parts = {table.unpack(parts_of(last))}
                 table.move(parts_of(message), 1, #parts_of(message), #parts + 1, parts)
@@ -128,7 +128,7 @@ local function merged(messages)
                 or last.text .. "\n" .. message.text
         else
             list[#list + 1] = {text=message.text, from=message.from, private=message.private, parts=message.parts,
-                to=message.to}
+                thread=message.thread, to=message.to}
         end
     end
     return list
@@ -164,7 +164,7 @@ function Game:note(entry, messages)
     for _, message in ipairs(messages) do
         for _, to in ipairs(message.to) do
             sent[#sent + 1] = {id=message.id, to=to, text=message.text, from=message.from,
-                private=message.private, parts=message.parts, seq=seq, time=entry.time}
+                private=message.private, parts=message.parts, thread=message.thread, seq=seq, time=entry.time}
         end
     end
     return sent
@@ -179,11 +179,53 @@ local function with_marks(message, marks)
     return message
 end
 
--- The last messages that a person was sent, oldest first, which they're shown when they
--- connect, as a list of {id, seq, time, text, from, private, parts, reactions, hidden} (see
--- Chat:recent and with_marks)
-function Game:recent(person)
-    local list, ids = self.chat:recent(person, MAX_RECENT), {}
+-- The IDs of everyone who has come to the game
+function Game:everyone_ids()
+    local ids = {}
+    for id in pairs(self.sandbox.people.profiles) do ids[#ids + 1] = id end
+    table.sort(ids)
+    return ids
+end
+
+-- The threads, as the game's sandbox keeps them (see NEW_THREAD in sandbox.lua)
+function Game:threads_data()
+    return self.sandbox.nomsu.environment.RUNTIME_ENV.THREADS
+end
+
+-- The titles of references (see (title $reference as $title) in kernel.nom), by their text,
+-- which the page shows them as. A rule that hasn't got one is titled for what's in it,
+-- like "Rule 9: (winning points) means 100" (see Sandbox.summary).
+function Game:titles()
+    local titles = {}
+    for i, code in ipairs(self.sandbox.code) do
+        local summary = Sandbox.summary(code)
+        titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or nil
+    end
+    for reference, title in next, self.sandbox.nomsu.environment.RUNTIME_ENV.TITLES do titles[reference] = title end
+    return titles
+end
+
+-- The threads (see (new thread $title) in kernel.nom) that people see, as a list of
+-- {thread, title, topic, last}, where thread is its reference, like "(Thread 3)", topic is
+-- what it's about, if anything, and last is the number of the last message in it that a
+-- person can read, or of the last message before it was started, which the page lists
+-- them by
+function Game:threads(person)
+    local last, list, titles = self.chat:threads(person), {}, self.sandbox.nomsu.environment.RUNTIME_ENV.TITLES
+    for i, data in ipairs(self:threads_data()) do
+        local thread = references.call("Thread $", {i})
+        list[i] = {thread=thread, title=titles[thread] or "Thread " .. i, topic=data.topic,
+            last=math.max(last[thread] or 0, data.started or 0)}
+    end
+    return list
+end
+
+-- The last messages that a person was sent in a thread (or the general chat, if it's nil),
+-- oldest first, which they're shown when they connect, or open the thread, as a list of
+-- {id, seq, time, text, from, private, parts, thread, reactions, hidden} (see Chat:recent
+-- and with_marks)
+function Game:recent(person, thread)
+    local list, ids = self.chat:recent(person, MAX_RECENT, thread), {}
     for i, message in ipairs(list) do ids[i] = message.id end
     local marks = self.chat:marks_of(ids)
     for _, message in ipairs(list) do with_marks(message, marks[message.id]) end
@@ -199,7 +241,9 @@ function Game:marks(ids, spans)
         local message = self.chat:message(id)
         if message then
             with_marks(message, marks[id])
-            list[#list + 1] = {id=id, text=message.text, parts=message.parts, to=message.to,
+            -- Everyone can read a message in a thread that isn't private (see chat.was_sent)
+            local to = message.thread and not message.private and self:everyone_ids() or message.to
+            list[#list + 1] = {id=id, text=message.text, parts=message.parts, to=to,
                 reactions=message.reactions, hidden=message.hidden}
         end
     end
@@ -265,6 +309,9 @@ end
 --   chat: the chat (see chat.lua), in the same database as event_log. Without it, the
 --         game keeps its chat in that database, and doesn't close it.
 --   rules_changed: fn(rules), called with the list of rules when one is enacted
+--   threads_changed: fn(), optional, called when a thread is started or something's title
+--                    changes, or the game is put back as it was, so people's lists of
+--                    threads (see Game:threads) and the titles (see Game:titles) change
 --   undone: fn(spans), optional, called with which entries are on timelines that were
 --           undone (see Chat:undone) when the game is put back as it was
 --   marked: fn(messages), optional, called with what people are shown now of the
@@ -313,7 +360,7 @@ function Game.new(opts)
     self.clock = opts.clock or system_clock
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
-    self.menu_changed = opts.menu_changed or ignore
+    self.menu_changed, self.threads_changed = opts.menu_changed or ignore, opts.threads_changed or ignore
     self.undone, self.marked = opts.undone or ignore, opts.marked or ignore
     self.online = opts.online or function() return self.sandbox.viewers end
     self.panels_due = opts.panels_due or function() self:show_panels() end
@@ -466,6 +513,7 @@ function Game:revert(person, to, reason)
         if before[message.id] ~= store.serialize(message) then changed[#changed + 1] = message end
     end
     if #changed > 0 then self.marked(changed) end
+    self.threads_changed()
     for _, message in ipairs(sent) do self.tell(message.to, message) end
     self.rules_changed(self.sandbox.rules)
     self:changed()
@@ -482,7 +530,7 @@ function Game:handle_entry(entry, who)
         local printed, posted, posted_size, marks = Buffer.new(), {}, 0, {}
         local recorded = {}
         entry.recorded = recorded
-        local rule_count = #self.sandbox.rules
+        local rule_count, title_changes = #self.sandbox.rules, self.sandbox.title_changes
         local effects = {
             -- If the rules fail, everything here is undone with what they did (see
             -- Sandbox:handle), except what this returns, which is made then
@@ -490,11 +538,11 @@ function Game:handle_entry(entry, who)
             print=function(text) printed:write(text) end,
             -- Posting to many people sends them the same message in turn, which is one
             -- message to all of them (see merged for messages in a row)
-            message=function(recipient, text, from, private, parts)
+            message=function(recipient, text, from, private, parts, thread)
                 private = private or nil
                 local last = posted[#posted]
                 if last and last.text == text and last.from == from and last.private == private
-                    and last.parts == parts and not last.has[recipient] then
+                    and last.parts == parts and last.thread == thread and not last.has[recipient] then
                     posted_size = posted_size + #recipient
                     if posted_size > MAX_MESSAGES then return end
                     last.to[#last.to + 1], last.has[recipient] = recipient, true
@@ -502,8 +550,8 @@ function Game:handle_entry(entry, who)
                     posted_size = posted_size + #recipient + #text + #(from or "")
                         + (parts and #store.serialize(parts) or 0)
                     if posted_size > MAX_MESSAGES then return end
-                    posted[#posted + 1] = {text=text, from=from, private=private, parts=parts, to={recipient},
-                        has={[recipient]=true}}
+                    posted[#posted + 1] = {text=text, from=from, private=private, parts=parts, thread=thread,
+                        to={recipient}, has={[recipient]=true}}
                 end
             end,
             mark=function(mark)
@@ -533,6 +581,11 @@ function Game:handle_entry(entry, who)
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
             return false
         end
+        -- New threads and titles (like a new rule's) first, so the messages that mention them
+        -- show their titles
+        if self.sandbox.title_changes ~= title_changes or #self.sandbox.rules ~= rule_count then
+            self.threads_changed()
+        end
         for _, message in ipairs(sent) do self.tell(message.to, message) end
         if run_ok and #marks > 0 then
             local ids, seen = {}, {}
@@ -550,9 +603,9 @@ function Game:handle_entry(entry, who)
     end)
 end
 
--- The game handles a request. Returns whether it did, and its answer or the problem
--- (as text).
-function Game:answer(person, request)
+-- The game handles a request, from a thread (see Game:submit), if it's from one. Returns
+-- whether it did, and its answer or the problem (as text).
+function Game:answer(person, request, thread)
     local ok, request_text = pcall(store.serialize, request)
     if not ok or #request_text > MAX_REQUEST then
         return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
@@ -561,7 +614,7 @@ function Game:answer(person, request)
     self:run_due()
     local kind = type(request) == "table" and tostring(request.type) or type(request)
     -- The rules can read the messages before this (see Sandbox:message)
-    local entry = {person=person, request=request, time=self:now(), last_message=self.chat:latest()}
+    local entry = {person=person, request=request, time=self:now(), last_message=self.chat:latest(), thread=thread}
     local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request")
     if not saved then return false, "The game couldn't save that, so it didn't happen." end
     if not run_ok then return false, "The game had an error: " .. short(result) end
@@ -841,8 +894,8 @@ local function private_talk(text)
 end
 
 -- The game handles table talk, like Game:answer, and replies with the problem
-function Game:talk(person, request, reply)
-    local ok, problem = self:answer(person, request)
+function Game:talk(person, request, reply, thread)
+    local ok, problem = self:answer(person, request, thread)
     if not ok then reply(problem, "error") end
 end
 
@@ -857,7 +910,13 @@ end
 -- like who it's for, and what comes after it is what's code or private: code doesn't reply
 -- to anything, and private table talk's message starts with what it replies to. Code is
 -- shown back to them first, with reply(code, "input"). Other people don't see it.
-function Game:submit(person, code, reply)
+-- It can be sent from a thread, like "(Thread 3)", which what it says goes in (see
+-- Sandbox:handle).
+function Game:submit(person, code, reply, thread)
+    if thread ~= nil and not self.sandbox:thread_number(thread) then
+        reply("There's no thread " .. tostring(thread) .. ", so that wasn't sent.", "error")
+        return
+    end
     local said = string.match(code, "^%s*(.-)%s*$")
     local replying, rest = string.match(said, "^(" .. references.MESSAGE_PATTERN .. ")%s*(.*)$")
     if replying then code = rest end
@@ -872,11 +931,11 @@ function Game:submit(person, code, reply)
             end
             people[i] = mention(id)
         end
-        return self:talk(person, {type=PRIVATE_CHAT, args={n=2, people, private}}, reply)
+        return self:talk(person, {type=PRIVATE_CHAT, args={n=2, people, private}}, reply, thread)
     end
     local sandbox = PlayerSandbox.new(self.sandbox)
     if not sandbox:is_code(code) then
-        return self:talk(person, {type=CHAT, args={n=1, said}}, reply)
+        return self:talk(person, {type=CHAT, args={n=1, said}}, reply, thread)
     end
     reply(code, "input")
     local requests = 0
@@ -886,7 +945,7 @@ function Game:submit(person, code, reply)
                 error("That's too many requests at once (the limit is " .. MAX_REQUESTS .. ").", 0)
             end
             requests = requests + 1
-            local answered, result = self:answer(person, self.sandbox:plain(request))
+            local answered, result = self:answer(person, self.sandbox:plain(request), thread)
             if not answered then error(result, 0) end
             return self.sandbox:from_plain(result)
         end,

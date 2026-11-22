@@ -2,6 +2,9 @@
   --bg: #15171c; --panel: #1d2027; --border: #2c303a; --text: #d8dbe2; --muted: #8a909e;
   --accent: #7aa2f7; --error: #f7768e; --result: #9ece6a; --announce: #e0af68;
   --whisper: #bb9af7;
+  /* Each kind of reference's pill (see nomsu.css), and that of the others the rules make */
+  --pill-person: #7aa2f7; --pill-thread: #73daca; --pill-proposal: #bb9af7; --pill-rule: #9ece6a;
+  --pill-other: #a9b1d6;
   /* What's raised over the page, like popups, which stands out from panels */
   --raised: #282c36; --raised-border: #414756;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -27,7 +30,7 @@ a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 2px; }
 /* Links in running text are underlined, so they don't stand out by color alone, but people's
    names look like tags already */
-:is(p, li, .text) a:not(.nt-mention) { text-decoration: underline; text-underline-offset: 2px; }
+:is(p, li, .text) a:not(.nt-mention, .ref-pill) { text-decoration: underline; text-underline-offset: 2px; }
 [role=button] { cursor: pointer; }
 main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 #panes { flex: 1; display: flex; min-height: 0; }

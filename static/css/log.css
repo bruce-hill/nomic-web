@@ -3,7 +3,26 @@
    for you, with the problem (see finishRun). */
 #log { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 0 16px; }
 #log:focus-visible { outline-offset: -2px; }
-#feed { max-width: 960px; margin: 0 auto; }
+.feed { max-width: 960px; margin: 0 auto; }
+/* The general chat and the threads, the most recently active first, which stays at the top
+   of the log, and scrolls sideways when there are more than fit (see js/threads.js) */
+#thread-list { position: sticky; top: -8px; z-index: 2; display: flex; gap: 4px; max-width: 960px; margin: -8px auto 8px;
+               padding: 8px 16px 6px; overflow-x: auto; scrollbar-width: thin; background: var(--bg);
+               border-bottom: 1px solid var(--border); }
+.thread-tab { flex: none; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+              padding: 3px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); }
+.thread-tab:hover { color: var(--text); background: var(--panel); text-decoration: none; }
+.thread-tab[aria-current=page] { color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
+.thread-tab.unseen { color: var(--text); font-weight: 600; }
+.thread-tab.unseen::after { content: " ●"; content: " ●" / " (new)"; color: var(--accent); font-size: 10px; }
+/* A thread's page starts with what it's about, like a proposal and the vote on it, as a
+   card, or its title, if it isn't about anything, above its feed */
+#thread-head { max-width: 960px; margin: 0 auto 8px; padding: 0 16px; }
+#thread-head h2 { margin: 4px 0; font-size: 15px; }
+#thread-menu { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; font-size: 14px;
+               background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+#thread-menu:empty { display: none; }
+#thread-menu .menu-section h3 { display: none; }
 .row { display: flex; gap: 12px; padding: 2px 16px; }
 .row:hover { background: rgba(255,255,255,.025); }
 .row.first { margin-top: 8px; padding-top: 6px; }
@@ -77,9 +96,10 @@ button.quote:hover { color: var(--text); }
 .ref-name { user-select: none; }
 time.relative > .when { user-select: none; }
 /* Something else that's clickable, like (Proposal 15), which opens its menu, looks like a
-   person (see nomsu.css), and is a button (see referenceNode in js/format.js) */
-button.ref-pill { display: inline; font: inherit; }
-button.ref-pill:hover { background: rgb(from var(--accent) r g b / .28); }
+   person (see nomsu.css), and acts like a button, or is a link to a thread's page (see
+   referenceNode in js/format.js) */
+.ref-pill { cursor: pointer; }
+.ref-pill:hover { background: rgb(from var(--pill) r g b / .28); text-decoration: none; }
 .row.flash { animation: flash 1.5s ease-out; }
 @keyframes flash { from { background: rgb(from var(--accent) r g b / .25); } }
 .hidden-message { color: var(--muted); font-style: italic; }

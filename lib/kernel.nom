@@ -13,6 +13,7 @@
 }
 
 (post $message to $people) means (POST $message $people)
+(post $message to $people in $thread) means (POST $message $people $thread)
 ($value is a person) means (IS PERSON $value)
 
 # Views: what panels, menus and messages from the game show (see views.lua), which their
@@ -30,6 +31,14 @@
         Lua (
             string "POST_VIEW($($people as lua expr), "
             ..(\(func \$body) as lua) ")"
+        )
+    )
+
+(post to $people in $thread $body) compiles to:
+    return (
+        Lua (
+            string "POST_VIEW($($people as lua expr), "
+            ..(\(func \$body) as lua) ", $($thread as lua expr))"
         )
     )
 
@@ -94,6 +103,24 @@
 (Message $id) is clickable
 (Timestamp $seconds) is clickable
 (Rule $number) is clickable
+
+# Threads: discussions apart from the general chat, which messages can be posted in, like
+# (post $message to $people in $thread), and which the page lists by what was said in them
+# last, or when they were started. Each is numbered, from 1, with a title, and what it's
+# about, if anything, like (Proposal 7), whose menu its page shows. A thread is a
+# reference, like "(Thread 3)".
+(Thread $id) is clickable
+(Thread $id) means "(Thread $id)"
+(new thread $title) means (NEW THREAD "$title" (nil))
+(new thread $title about $topic) means (NEW THREAD "$title" $topic)
+
+# A reference can have a title, which the page shows it as, like "Proposal 7: More points"
+# for (Proposal 7). A thread's title is one.
+(title $reference as $title) means: TITLE $reference "$title"
+
+# A short summary of some code, for a title: its first line, like a comment, with "…" in
+# place of a block that it starts, cut short if it's long
+(summary of $code) means (SUMMARY "$code")
 
 # The rule that some code is in, as a reference to it, like "(Rule 8)", which is worked out
 # as the code is compiled, so it's the rule that (this rule) is written in

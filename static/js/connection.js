@@ -26,9 +26,12 @@ function sendJSON(message) {
   return true;
 }
 
-// Send code (or table talk) to run.
+// Send code (or table talk) to run, from a thread (see threads.js), or the general chat.
 // The server shows code as "input" when it runs it, but not table talk, which is announced.
-export const send = (text) => sendJSON({code: text});
+export const send = (text, thread) => sendJSON({code: text, thread: thread || undefined});
+
+// Ask for the messages in a thread, which come as {type: "history", thread, messages}
+export const sendHistory = (thread) => sendJSON({history: thread});
 
 // Put the game back as it was after the entry with seq `after` (see Game:revert), which
 // only admins can do

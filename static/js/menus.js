@@ -12,6 +12,9 @@ import {widgetElements} from "./widgets.js";
 let requests = 0;
 // The menu that's open, as {request, box, empty, shown}, or null
 let current = null;
+// The menu at the top of a thread's page (see threads.js), as {box, reference}, or null,
+// which is asked for again when a popup's menu closes, since the server keeps one open
+let standing = null;
 // How long a menu's buttons can't be clicked after it changes, so a click that was meant
 // for what was there before doesn't land on something else
 const SETTLE_MS = 300;
@@ -36,6 +39,18 @@ function closeMenuIn(container) {
   if (!current || !container.contains(current.box)) return;
   sendClosedMenu(current.request);
   current = null;
+  if (standing && standing.box.isConnected) fillMenu(standing.box, standing.reference);
+}
+
+// Show the menu of what a thread is about at the top of its page, or nothing if it isn't
+// about anything
+export function fillStandingMenu(box, reference) {
+  if (standing && standing.box === box && standing.reference === reference) return;
+  standing = reference ? {box, reference} : null;
+  if (standing) return fillMenu(box, reference);
+  // The server stops working out the menu that was there
+  closeMenuIn(box);
+  box.replaceChildren();
 }
 
 // The server's answer to a request for a menu, or what it shows now that it changed

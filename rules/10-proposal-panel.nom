@@ -7,14 +7,15 @@ panel "Current proposal" for $viewer:
 
     $id = $game.proposal.id
     show proposal $id
+    if $game.proposal.thread: show "Discuss it in $game.proposal.thread"
     $counts = (vote counts)
     show "Votes: $counts.approve for, $counts.reject against, $counts.undecided undecided"
     show the vote on proposal $id for $viewer
-    show amend button for proposal $id
+    show amend button for proposal $id for $viewer
 
 # Clicking a proposal shows what it was, and lets players vote on it while it's pending
 menu "Proposal" on (Proposal $id) for $viewer:
     unless (proposal $id): return
     show proposal $id
     show the vote on proposal $id for $viewer
-    show amend button for proposal $id
+    show amend button for proposal $id for $viewer

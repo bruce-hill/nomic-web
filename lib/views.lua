@@ -10,6 +10,46 @@ local views = {}
 
 local CODE_WIDTH = 80         -- columns that code passed to actions is formatted to fit
 
+-- A short summary of some code, for a title: its first line that isn't blank, without a
+-- comment's "#", or with "…" in place of a block that it starts, like "when $p says (foo)…"
+-- for "when $p says (foo): do something", cut short at a word if it's longer than `limit`
+-- bytes
+function views.summary(code, limit)
+    local line = string.match(string.match(code, "[^\n]*%S[^\n]*") or "", "^%s*(.-)%s*$")
+    local comment, block = string.match(line, "^#+%s*(.*)$"), nil
+    if comment then
+        line = comment
+    else
+        block = string.match(line, "^(.-):%s") or string.match(line, "^(.-):$")
+        line = block or line
+    end
+    -- It's measured as it shows: each character counts once, and a person counts as "@" and
+    -- their name, like "@alice" for (Person "guest:alice"). It's cut at the last space that
+    -- fits and isn't in parentheses or quotes, so a reference, like (because "no reason"),
+    -- isn't cut in two, or else after the last whole character or person that fits.
+    local i, shown, depth, quoted, cut, fits = 1, 0, 0, false, nil, 0
+    while i <= #line do
+        local person_end = not quoted and select(2, string.find(line, '^%(Person "[^"\n]*"%)', i))
+        local c, next_i = string.sub(line, i, i), i + 1
+        if person_end then
+            shown, next_i = shown + 1 + #string.match(string.sub(line, i + 9, person_end - 2), "[^:]*$"), person_end + 1
+        else
+            if c == '"' then quoted = not quoted
+            elseif not quoted and c == "(" then depth = depth + 1
+            elseif not quoted and c == ")" then depth = math.max(0, depth - 1)
+            elseif c == " " and depth == 0 and not quoted and i > 1 then cut = i - 1 end
+            if string.byte(c) < 128 or string.byte(c) >= 192 then shown = shown + 1 end
+        end
+        if shown > limit then break end
+        fits, i = next_i - 1, next_i
+    end
+    if i > #line then return block and line .. "…" or line end
+    local text = string.sub(line, 1, cut or fits)
+    -- (A character that's cut off partway, after its first byte, is left out)
+    text = string.match(text, "^(.-)[\192-\255]?$")
+    return string.match(text, "^(.-)%s*$") .. "…"
+end
+
 -- The text of some code that's passed to an action, like the block in (propose: ...),
 -- which is its statements, one per line
 function views.code_text(tree)

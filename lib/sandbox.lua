@@ -23,6 +23,7 @@ local MAX_TRIES = 2           -- times that one run can use (try enacting)
 local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
 local MAX_COPY = 1e6          -- values in one copy of what leaves a sandbox
 local MAX_FIELD = 1024        -- bytes of a person's ID, or one field of their profile
+local SUMMARY_LENGTH = 48     -- characters that a summary of some code is cut short to, for a title
 local MAX_REACTION = 64       -- bytes of a reaction to a message
 local MESSAGE_COST = 100      -- instructions that reading a message counts as (see Sandbox:message)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
@@ -298,6 +299,7 @@ function Sandbox.new(rules, time, event_log)
             if key == "text" then return row.text end
             if key == "time" then return seconds(row.time) end
             if key == "private" then return row.private == true end
+            if key == "thread" then return row.thread end
         end,
         __newindex=function() error("Messages can't be changed.", 2) end,
         __tostring=function(message) return references.message(messages.rows[message].id) end,
@@ -324,9 +326,34 @@ function Sandbox.new(rules, time, event_log)
         if limits and limits.instructions then limits.instructions = limits.instructions - cost end
         return self.setting_up and 0 or self.event_count
     end
+    -- Whether some value is the text of a reference, like "(Proposal 7)"
+    local function is_reference(value)
+        return type(value) == "string" and #value <= MAX_FIELD and string.match(value, "^%(.+%)$") ~= nil
+    end
+    -- Give a reference a title (see (title $reference as $title) in kernel.nom), which counts
+    -- as a change to the titles (see title_changes)
+    local function set_title(reference, title)
+        if type(title) ~= "string" or #title > MAX_FIELD then
+            error("A title has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
+        end
+        self.nomsu.environment.RUNTIME_ENV.TITLES[reference] = title
+        self.title_changes = self.title_changes + 1
+    end
+    -- Everyone who has come to the game, sorted by ID, as people
+    local function runtime_everyone()
+        local ids = {}
+        for id in pairs(self.people.profiles) do ids[#ids + 1] = id end
+        table.sort(ids)
+        local list = {}
+        for i, id in ipairs(ids) do list[i] = self:person(id) end
+        return list
+    end
     -- Post a message, with the widgets of a view (see Sandbox:collect) if it's from the game
-    -- and is one. Checks everything before posting anything, so a mistake posts nothing.
-    local function post(message, recipients, parts)
+    -- and is one, in a thread, like "(Thread 3)", or nil for the general chat. A person's
+    -- message goes in the thread the request that posts it was sent from, unless it says
+    -- where (see Sandbox:handle). Checks everything before posting anything, so a mistake
+    -- posts nothing.
+    local function post(message, recipients, parts, thread)
         local ids = self.people.ids
         if type(message) ~= "table" or type(message.text) ~= "string" then
             error("Only a message, like (system message $text), can be posted, not "
@@ -341,6 +368,13 @@ function Sandbox.new(rules, time, event_log)
         if message.private and message.from == nil then
             error("Only a message from a person can be private.", 0)
         end
+        if thread == nil and message.from ~= nil then thread = self.thread end
+        if thread ~= nil and not self:thread_number(thread) then
+            error("A message can only be posted in a thread, like (Thread 3), not " .. tostring(thread) .. ".", 0)
+        end
+        -- A thread is for everyone, so a message in one that isn't private goes to everyone
+        -- (and people who come later can read it too: see Chat:recent)
+        if thread ~= nil and not message.private then recipients = runtime_everyone() end
         if ids[recipients] then recipients = {recipients} end
         if type(recipients) ~= "table" then
             error("Messages can only be posted to a person or a list of people, not "
@@ -354,7 +388,7 @@ function Sandbox.new(rules, time, event_log)
             if not seen[person] then to[#to + 1], seen[person] = ids[person], true end
         end
         for _, id in ipairs(to) do
-            self.effects.message(id, message.text, ids[message.from], message.private == true, parts)
+            self.effects.message(id, message.text, ids[message.from], message.private == true, parts, thread)
         end
     end
     -- What to do about each type of request, which (when $player says ...) rules set
@@ -367,14 +401,7 @@ function Sandbox.new(rules, time, event_log)
         environment={
             send=function(request) self.effects.send(request) end,
             PERSON=function(id) return self:person(self:referred(id, "Person")) end,
-            EVERYONE=function()
-                local ids = {}
-                for id in pairs(self.people.profiles) do ids[#ids + 1] = id end
-                table.sort(ids)
-                local list = {}
-                for i, id in ipairs(ids) do list[i] = self:person(id) end
-                return list
-            end,
+            EVERYONE=runtime_everyone,
             IS_PERSON=function(value) return self.people.ids[value] ~= nil end,
             TIMESTAMP=references.timestamp,
             RULE=references.rule,
@@ -404,6 +431,8 @@ function Sandbox.new(rules, time, event_log)
             IS_MESSAGE=function(value) return messages.rows[value] ~= nil end,
             WAS_SENT=function(person, message)
                 local row = message_row(message, "Only a message can be sent to someone")
+                -- Everyone can read a thread (see post)
+                if row.thread and not row.private then return true end
                 local id = people.ids[person]
                 for _, recipient in ipairs(row.to) do
                     if recipient == id then return true end
@@ -430,17 +459,39 @@ function Sandbox.new(rules, time, event_log)
                 if not self.now then error("The time is only known while the game handles something.", 0) end
                 return seconds(self.now)
             end,
-            POST=function(message, recipients) post(message, recipients) end,
+            POST=function(message, recipients, thread) post(message, recipients, nil, thread) end,
+            NEW_THREAD=function(title, topic)
+                if topic ~= nil and not is_reference(topic) then
+                    error("What a thread is about has to be a reference, like (Proposal 7).", 0)
+                end
+                local threads = self.nomsu.environment.RUNTIME_ENV.THREADS
+                -- (It was started after the messages that the entry can read, which it's listed
+                -- as being as recent as, until something's said in it: see Game:threads)
+                threads[#threads + 1] = {topic=topic, started=self.last_message or 0}
+                local thread = references.call("Thread $", {#threads})
+                set_title(thread, title)
+                return thread
+            end,
+            SUMMARY=function(code)
+                if type(code) ~= "string" then error("Only code (as text) can be summed up.", 0) end
+                return Sandbox.summary(code)
+            end,
+            TITLE=function(reference, title)
+                if not is_reference(reference) then
+                    error("Only a reference, like (Proposal 7), can have a title.", 0)
+                end
+                set_title(reference, title)
+            end,
             -- A message from the game that's a view, from fn() (see Sandbox:collect),
             -- which posts nothing if the view adds nothing
-            POST_VIEW=function(recipients, fn)
+            POST_VIEW=function(recipients, fn, thread)
                 local parts = self:collect(fn)
                 if #parts == 0 then return end
                 local ok, serialized = pcall(store.serialize, parts)
                 if not ok or #serialized > MAX_PANEL then
                     error("This message can't be posted: " .. (ok and "it's too big" or serialized), 0)
                 end
-                post({text=views.text_of(parts)}, recipients, parts)
+                post({text=views.text_of(parts)}, recipients, parts, thread)
             end,
             ADD_PART=function(part)
                 local building = self.building[#self.building]
@@ -504,9 +555,17 @@ function Sandbox.new(rules, time, event_log)
                 if now and self.enacting > 0 then clickable(call:get_stub(), table.concat(parts, " ")) end
                 return Text.as_lua(call:get_stub()) .. ", " .. Text.as_lua(table.concat(parts, " "))
             end,
+            -- Unless something defines it, a call of what's clickable is its text, like
+            -- "(Proposal 15)", as it is in people's sandboxes, so the rules can write it, like
+            -- (post $message to $people in (Proposal 15))
             CLICKABLE=function(stub, pattern)
                 self:may_define("What's clickable")
                 clickable(stub, pattern)
+                -- (The kernel's are made clickable before the sandbox is, and define themselves)
+                local runtime, id = self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub)
+                if runtime and rawget(runtime, id) == nil then
+                    runtime[id] = function(...) return references.call(pattern, {...}) end
+                end
             end,
             MENU=function(stub, pattern, name, fn)
                 self:may_define("Menus", fn)
@@ -640,7 +699,11 @@ function Sandbox.new(rules, time, event_log)
     -- Random numbers that rules use have to come out the same in every replay (I1)
     self.enacting = 1
     assert(self.nomsu:run("seed random with 1"))
+    -- The kernel is the game's own code, which the limits aren't for, and loading it is the
+    -- same every time
+    self.nomsu.limits = nil
     assert(self.nomsu:run("use \"kernel\""))
+    self.nomsu.limits = REPLAYED_LIMITS
     self.nomsu:seal()
     -- The rules can't ask for the server's input, which would stop the game while it waits,
     -- or exit
@@ -654,6 +717,13 @@ function Sandbox.new(rules, time, event_log)
     -- ($event, which is only there while an entry is handled, isn't the game's data either,
     -- and it can have messages in it, which can't be saved)
     self.kernel_globals.event = true
+    -- The threads (see (new thread $title) in kernel.nom), as a list of {topic, started}, and the
+    -- titles of references, by their text, which threads have, are the game's data, which
+    -- checkpoints keep, so they're made after the kernel's globals. How many times a title
+    -- was given is counted, to tell when they change (see Game:handle_entry).
+    self.nomsu.environment.RUNTIME_ENV.THREADS = {}
+    self.nomsu.environment.RUNTIME_ENV.TITLES = {}
+    self.title_changes = 0
     -- rules: the text of each rule, as people see it; code: each one's code, as it was run;
     -- starting: how many of them the game started with (see checkpoint.restore for a game
     -- that's started again); authors: who proposed each of the others, by number, as IDs
@@ -814,8 +884,13 @@ function Sandbox:check_new_actions(before)
     end
 end
 
+-- (Functions that the kernel makes here, like a call of what's clickable that gives its
+-- text, are made the same way when the rules run again, so they're fine.)
+local THIS_FILE = debug.getinfo(1, "S").source
 function Sandbox.check_captures(_, what, fn)
-    if type(fn) ~= "function" or debug.getinfo(fn, "S").what ~= "Lua" then return end
+    if type(fn) ~= "function" then return end
+    local info = debug.getinfo(fn, "S")
+    if info.what ~= "Lua" or info.source == THIS_FILE then return end
     local name = captured_data(fn, {})
     if name then
         error(what .. " can't use the local variable $" .. Text.from_lua_id(name) .. " from outside itself, "
@@ -849,6 +924,19 @@ function Sandbox:try_enacting(code)
     local problem = self.effects.try(code, self.tries)
     self.tried[self.tries] = problem or false
     return problem
+end
+
+-- A short summary of some code, for a title (see views.summary), like "(winning points)
+-- means 100"
+function Sandbox.summary(code)
+    return views.summary(code, SUMMARY_LENGTH)
+end
+
+-- The number of a thread (see (new thread $title) in kernel.nom), from its reference, like
+-- 3 for "(Thread 3)", or nil if it isn't one
+function Sandbox:thread_number(thread)
+    local n = type(thread) == "string" and math.tointeger(tonumber(string.match(thread, "^%(Thread (%d+)%)$")))
+    return n and n >= 1 and n <= #self.nomsu.environment.RUNTIME_ENV.THREADS and n or nil
 end
 
 -- What some code, like a proposal, would change in the rules, if it were enacted now, as
@@ -1099,8 +1187,9 @@ function Sandbox:handle(entry, effects)
         runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
     end
     -- The rules read this as (now), for as long as the entry is handled: it's the only
-    -- time they can tell, so replaying the entry gives them the same one
-    self.now = entry.time
+    -- time they can tell, so replaying the entry gives them the same one. What people say
+    -- goes in the thread the entry was sent from (see post).
+    self.now, self.thread = entry.time, entry.thread
     local ok, result = pcall(self.transaction, self, function()
         local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
         if ran then
@@ -1118,7 +1207,7 @@ function Sandbox:handle(entry, effects)
         if type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
     end
     runtime.event = nil
-    self.now, self.last_message = nil, nil
+    self.now, self.last_message, self.thread = nil, nil, nil
     return ok, result, salvaged
 end
 

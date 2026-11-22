@@ -8,23 +8,29 @@ import {messageReference, replyIn} from "./refs.js";
 import {openMenu} from "./menus.js";
 import {widgetElements} from "./widgets.js";
 
-const log = $("log"), feed = $("feed");
+const log = $("log"), general = $("feed");
 
-// The log has three kinds of rows: messages from the game and chat from people (addMessage),
-// problems with code you ran, with the code (startRun, addProblem, finishRun),
-// and notes about the connection (addSystem).
+// The log has a feed for the general chat, and one for each thread whose messages the page
+// has (see threads.js), which have three kinds of rows: messages from the game and chat from
+// people (addMessage), problems with code you ran, with the code (startRun, addProblem,
+// finishRun), and notes about the connection (addSystem).
 const GROUP_SECONDS = 5 * 60;
-// The last message's sender and time, and its row, which the next message from the same
-// sender joins if it comes soon after and nothing else came between them
-let lastGroup = null;
+// Each feed, by its thread (see threads.js), or "" for the general chat, and the one that's
+// showing, which what you run and notes about the connection go in
+const feeds = new Map([["", general]]);
+let shown = general;
+export const feedOf = (thread) => feeds.get(thread || "");
+// The last message's sender and time, and its row, in each feed, which the next message
+// from the same sender joins if it comes soon after and nothing else came between them
+const lastGroups = new WeakMap();
 // The code you're running, from when the server shows it as "input" until it says it's
 // "done", and its problems, as {code, problems}
 let run = null;
 
-// Make a change to the log, keeping it scrolled to the bottom if it was, and its length
-// limited. The messages in rows that go are forgotten, so quotes of them say they aren't
-// in the log.
-function changeLog(change) {
+// Make a change to a feed, keeping the log scrolled to the bottom if it was, and the feed's
+// length limited. The messages in rows that go are forgotten, so quotes of them say they
+// aren't in the log.
+function changeLog(feed, change) {
   keepPinned(log, () => {
     change();
     while (feed.children.length > 2000) {
@@ -157,18 +163,29 @@ function messageRow(msg, grouped) {
   return row;
 }
 
-// Show a message from the server (see messageRow), in the group of the one before it if
-// it's from the same sender, soon after, with nothing else between them
+// Show a message from the server (see messageRow) in its thread's feed, in the group of the
+// one before it if it's from the same sender, soon after, with nothing else between them.
+// If the page doesn't have the thread's messages yet, it gets this one with them.
 export function addMessage(msg) {
   if (msg.id !== undefined) knownMessages.set(msg.id, msg);
-  const time = timeOf(msg), sender = senderOf(msg);
-  changeLog(() => {
-    const grouped = lastGroup && lastGroup.sender === sender && time - lastGroup.time < GROUP_SECONDS
-      && lastGroup.row === feed.lastElementChild;
-    const row = messageRow(msg, grouped);
-    feed.append(row);
-    lastGroup = {sender, time, row};
-  });
+  const feed = feedOf(msg.thread);
+  if (feed) changeLog(feed, () => appendMessage(feed, msg));
+}
+
+function appendMessage(feed, msg) {
+  const time = timeOf(msg), sender = senderOf(msg), last = lastGroups.get(feed);
+  const grouped = last && last.sender === sender && time - last.time < GROUP_SECONDS
+    && last.row === feed.lastElementChild;
+  const row = messageRow(msg, grouped);
+  feed.append(row);
+  lastGroups.set(feed, {sender, time, row});
+}
+
+// Replace a row, and the last group's row, if it's that
+function replaceRow(row, remade) {
+  const last = lastGroups.get(row.closest(".feed"));
+  row.replaceWith(remade);
+  if (last && last.row === row) last.row = remade;
 }
 
 // A message's row, made again with a header if it was grouped under one that it's no
@@ -177,9 +194,35 @@ function withHeader(row) {
   const msg = messageOf.get(row);
   if (!msg || row.classList.contains("first")) return row;
   const headed = messageRow(msg, false);
-  row.replaceWith(headed);
-  if (lastGroup && lastGroup.row === row) lastGroup.row = headed;
+  replaceRow(row, headed);
   return headed;
+}
+
+// The messages in a thread, from the server (see Game:recent), in place of what its feed
+// had, which is made if the page doesn't have it
+export function showHistory(thread, messages) {
+  let feed = feedOf(thread);
+  if (!feed) {
+    feed = element("div", "feed hidden");
+    feed.dataset.thread = thread;
+    log.append(feed);
+    feeds.set(thread, feed);
+  }
+  changeLog(feed, () => {
+    feed.replaceChildren();
+    lastGroups.delete(feed);
+    for (const msg of messages) {
+      if (msg.id !== undefined) knownMessages.set(msg.id, msg);
+      appendMessage(feed, msg);
+    }
+  });
+}
+
+// Show a thread's feed (see threads.js), or the general chat's
+export function showFeed(thread) {
+  shown = feedOf(thread) || general;
+  for (const feed of feeds.values()) feed.classList.toggle("hidden", feed !== shown);
+  log.scrollTop = log.scrollHeight;
 }
 
 // What a message shows now, after someone reacted to it, or it was hidden or shown again,
@@ -192,13 +235,9 @@ export function markMessage(update) {
   const before = {text: msg.text, parts: msg.parts, reactions: msg.reactions || [], hidden: msg.hidden};
   if (JSON.stringify(changed) === JSON.stringify(before)) return;
   Object.assign(msg, changed);
-  changeLog(() => {
-    const row = messageRowOf(update.id);
-    if (row) {
-      const remade = messageRow(msg, !row.classList.contains("first"));
-      row.replaceWith(remade);
-      if (lastGroup && lastGroup.row === row) lastGroup.row = remade;
-    }
+  const row = messageRowOf(update.id);
+  changeLog(row ? row.closest(".feed") : shown, () => {
+    if (row) replaceRow(row, messageRow(msg, !row.classList.contains("first")));
     for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(update.id)}"]`)) {
       quote.replaceWith(quoteNode(update.id, messageReference(update.id)));
     }
@@ -210,7 +249,7 @@ export function markMessage(update) {
 // for them. Their rows stay, but what's in them that would do something with them doesn't.
 export function forgetMessages() {
   knownMessages.clear();
-  for (const row of feed.querySelectorAll(".row[data-id]")) {
+  for (const row of document.querySelectorAll(".feed .row[data-id]")) {
     delete row.dataset.id;
     row.querySelectorAll("button.message-menu").forEach((button) => button.remove());
     row.querySelectorAll("button.quote, button.reaction").forEach((button) => button.disabled = true);
@@ -238,7 +277,7 @@ export function finishRun() {
   const {code, problems} = run;
   run = null;
   if (!problems.length) return;
-  changeLog(() => {
+  changeLog(shown, () => {
     const row = element("div", "row private first run"), gutter = element("div", "gutter");
     const body = element("div", "body"), head = element("div", "head"), text = element("div", "text");
     row.style.setProperty("--hue", hueOf(myId));
@@ -251,7 +290,7 @@ export function finishRun() {
     edit.addEventListener("click", () => editAgain(code));
     body.append(head, text, ...problems.map(problemElement), edit);
     row.append(gutter, body);
-    feed.append(row);
+    shown.append(row);
   });
 }
 
@@ -265,11 +304,11 @@ function problemElement(text) {
 // finishRun), or shows on its own if there isn't any (like a problem with table talk)
 export function addProblem(text) {
   if (run) return run.problems.push(text);
-  changeLog(() => {
+  changeLog(shown, () => {
     const row = element("div", "row first"), body = element("div", "body");
     body.append(problemElement(text));
     row.append(element("div", "gutter"), body);
-    feed.append(row);
+    shown.append(row);
   });
 }
 
@@ -286,7 +325,7 @@ function isUndone(spans, seq) {
 // was folded is unfolded first. Only messages from the game have a seq. The first message
 // in a block, and the first after one, each have a header, so it's clear who said them.
 export function showUndone(spans) {
-  changeLog(() => {
+  for (const feed of feeds.values()) changeLog(feed, () => {
     const wasOpen = new Set();
     for (const block of feed.querySelectorAll(":scope > details.undone")) {
       const rows = [...block.querySelectorAll(":scope > .row")];
@@ -323,5 +362,5 @@ export function showUndone(spans) {
 
 export function addSystem(text) {
   finishRun();
-  changeLog(() => feed.append(element("div", "row system", text)));
+  changeLog(shown, () => shown.append(element("div", "row system", text)));
 }

@@ -9,12 +9,17 @@
 .nt-punct { color: #9aa5ce; }
 .nt-comment { color: #8089ab; font-style: italic; }
 /* A person, or a reference like (Proposal 15), looks like a tag, with a little room around
-   its text, wherever it is (see referenceNode in js/format.js). In the editor, negative
-   margins take that room back, so it takes up no more room than its text, to line up with
-   the textarea (see refRanges in js/editor.js). */
-.nt-mention, .nt-ref, button.ref-pill { padding: 0 3px; color: var(--accent); border-radius: 4px;
-                                        background: rgb(from var(--accent) r g b / .16);
-                                        box-shadow: 0 0 0 1px rgb(from var(--accent) r g b / .35); }
+   its text, wherever it is (see referenceNode in js/format.js), in the color of its kind,
+   which it's marked with as data-kind. In the editor, negative margins take that room back,
+   so it takes up no more room than its text, to line up with the textarea (see refRanges in
+   js/editor.js). */
+.nt-mention, .nt-ref, .ref-pill { --pill: var(--pill-other); padding: 0 3px; color: var(--pill); border-radius: 4px;
+                                  background: rgb(from var(--pill) r g b / .16);
+                                  box-shadow: 0 0 0 1px rgb(from var(--pill) r g b / .35); }
+.nt-mention { --pill: var(--pill-person); }
+:is(.nt-ref, .ref-pill)[data-kind=Thread] { --pill: var(--pill-thread); }
+:is(.nt-ref, .ref-pill)[data-kind=Proposal] { --pill: var(--pill-proposal); }
+:is(.nt-ref, .ref-pill)[data-kind=Rule] { --pill: var(--pill-rule); }
 #code-hl :is(.nt-mention, .nt-ref) { margin: 0 -3px; }
 /* A person shows as "@" and their name (see personHTML), and the reference they stand for
    stays in the page, for copying */

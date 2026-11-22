@@ -6,6 +6,12 @@ after ($person submitted proposal $proposal with ID $id) do "voting":
     if $game.proposal:
         post to (everyone): show the vote on proposal $id for (nil)
 
+# A new draft starts with its author's approval, like a new proposal
+after ($person revised proposal $proposal with ID $id) do "voting":
+    tally "approve" from $person
+    if $game.proposal:
+        post to (everyone): show the vote on proposal $id for (nil)
+
 ($someone's vote) means ($game.proposal and $game.proposal.votes.$someone)
 
 # Players can approve proposals

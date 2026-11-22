@@ -24,15 +24,36 @@ People are everyone who has come to the game.
   data: {.text = $text}, with .from = $person for chat, and .private = (yes) for private
   chat.
 - `(post $message to $people)`: Show a message in the chat of each of some people, or one
-  person.
-- `post to $people: ...`: Show a message from the game that's a view (see below), which is
-  worked out once, as it's posted, so everyone it's posted to sees the same widgets. Its
-  text, which the rules read, is what its widgets say, without its buttons.
+  person. A message from a person goes in the thread that the request being handled was
+  sent from, if it was sent from a thread's page (see Game:submit), and anything else goes
+  in the general chat.
+- `(post $message to $people in $thread)`: The same, in a thread (see below). A thread is
+  for everyone: a message in one that isn't private goes to everyone, whoever it's posted
+  to, and people who come to the game later can read it too.
+- `(new thread $title)`, `(new thread $title about $topic)`: Start a thread, and return it:
+  a discussion apart from the general chat, which has a page of its own, with what's said
+  in it, and which the page lists by when something was last said in it, or when it was
+  started. Threads are numbered from 1, and a thread is a reference, like "(Thread 3)",
+  which the page shows as a link to its page. What it's about, if anything, is a reference,
+  like (Proposal 7), whose menu its page shows at its top. Threads are the game's data, and
+  stay for good.
+- `(title $reference as $title)`: Give a reference a title, like "Proposal 7: More points"
+  for (Proposal 7), which the page shows where there's room, like in the list of threads,
+  and when the reference is hovered. A thread's title is one, which this changes too.
+  Titles are the game's data.
+- `(summary of $code)`: A short summary of some code, for a title: its first line that
+  isn't blank, without a comment's "#", with "…" in place of a block that it starts, cut
+  short at a word if it's long.
+- `post to $people: ...`, `post to $people in $thread: ...`: Show a message from the game
+  that's a view (see below), which is worked out once, as it's posted, so everyone it's
+  posted to sees the same widgets. Its text, which the rules read, is what its widgets say,
+  without its buttons.
 - `(Message $id)`: A message in the chat, by its number, or by the text of one, like
   "(Message 42)", which was posted before what the game is handling, or nil if there isn't
   one (and an error if the text is a reference to something else). Each message is one
   object, like a person, and $message.id, .from (a person, or nil if it's from the game),
-  .text, .time (like (now)) and .private can be read but not changed. As text, a message
+  .text, .time (like (now)), .private and .thread (or nil, in the general chat) can be read
+  but not changed. As text, a message
   is a reference (see references.lua), like "(Message 42)", which the page shows as a
   quote of it. In people's sandboxes, which can't read messages, it's that text, so a
   request has the text, which the rules read with this. The game's data can't keep a
@@ -119,9 +140,10 @@ calls, so views can share them, but not outside a view.
 - `(remove panel $name)`: Stop showing a panel.
 - `($call is clickable)`: Make a call of an action, like (Proposal $n), clickable: the
   page shows a call of it with literal arguments, like (Proposal 15), as a pill wherever
-  text has one, which opens its menu when it's clicked. In people's sandboxes, a call of
-  it is its argument (or a list of them, if it has more than one), so a request has that,
-  which the rules look up. People, messages and timestamps are clickable.
+  text has one, which opens its menu when it's clicked. Unless something defines it, a
+  call of it is its text, like "(Proposal 15)", so a request has that, which the rules
+  look up (see `($text as a reference to $name)`). People, messages and timestamps are
+  clickable.
 - `menu $name on $call for $viewer: ...`: Make a call clickable, and define a section of
   its menu, which is a view for someone, with the call's arguments, like a panel. The
   arguments of a person or a message are the person or the message, and only the people

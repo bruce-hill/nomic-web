@@ -4,8 +4,9 @@ import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
 import {code, renderCode} from "./editor.js";
 import {setClickables} from "./refs.js";
-import {addMessage, startRun, addProblem, addSystem, finishRun, showUndone, markMessage, forgetMessages}
-  from "./log.js";
+import {addMessage, startRun, addProblem, addSystem, finishRun, showUndone, markMessage, forgetMessages,
+  showHistory} from "./log.js";
+import {initThreads, threadsConnected, setThreads, threadMessage} from "./threads.js";
 import {showMenu} from "./menus.js";
 import {showRules, initRules} from "./rules.js";
 import {showPanels, setPanelDefinitions} from "./panels.js";
@@ -26,7 +27,7 @@ function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
   $("status").textContent = text;
   $("send").disabled = !online;
-  document.querySelectorAll("#game button:not(.unavailable), #feed .widgets button:not(.unavailable)")
+  document.querySelectorAll("#game button:not(.unavailable), .feed .widgets button:not(.unavailable), #thread-menu button:not(.unavailable)")
     .forEach((b) => b.disabled = !online);
 }
 
@@ -57,6 +58,7 @@ function join(name) {
       $("login").close();
       setStatus(true, msg.name);
       addSystem(`Connected as ${msg.name}. See "How to play" in the side panel for how this works.`);
+      threadsConnected();
       code.focus();
     } else if (msg.type === "rejected") {
       // Not logged in (which says nothing), or there was a problem
@@ -93,6 +95,11 @@ function join(name) {
       if (msg.kind === "chat" || msg.kind === "announce") addMessage(msg);
       else if (msg.kind === "input") startRun(msg);
       else if (msg.kind === "error") addProblem(msg.text);
+      if (msg.thread) threadMessage(msg);
+    } else if (msg.type === "history") {
+      showHistory(msg.thread, Array.isArray(msg.messages) ? msg.messages : []);
+    } else if (msg.type === "threads") {
+      setThreads(msg.threads, msg.titles);
     } else if (msg.type === "undone") {
       showUndone(msg.spans);
     } else if (msg.type === "marked") {
@@ -120,6 +127,7 @@ function join(name) {
 }
 
 initSidebar();
+initThreads();
 initRules();
 initInput();
 loadEmoji();
