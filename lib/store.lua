@@ -1,8 +1,9 @@
--- Plain data (strings, numbers, booleans and tables of them, with no cycles, shared
--- tables or metatables) as Lua source, and back exactly. It's how the history is
--- saved (see storage.lua), and how what leaves the game's sandbox (requests, answers and
--- panels) is checked and measured. The game's state, which needs more, has functions of
--- its own (see store.serialize_state).
+-- Conversion of plain data to Lua source, and back exactly. Plain data is strings,
+-- numbers, booleans and tables of plain data, with no cycles, shared tables or
+-- metatables. The history is saved this way (see storage.lua). The game also uses this
+-- module to check and measure the values that leave the game's sandbox, like requests,
+-- answers and panels. The game's state needs more than plain data, so it has functions
+-- of its own (see store.serialize_state).
 local store = {}
 
 -- Lua can't parse table literals nested ~200 deep
@@ -42,8 +43,8 @@ local function key_less(a, b)
     return a < b
 end
 
--- Some plain data as Lua source. Raises an error naming where it isn't plain data, like
--- "value.f is a function".
+-- Some plain data as Lua source. If the value isn't plain data, raises an error that
+-- names the place that isn't plain, like "value.f is a function".
 function store.serialize(value)
     local out, seen = {}, {}
     local function write(v, path, depth)
@@ -100,27 +101,30 @@ function store.serialize(value)
     return table.concat(out)
 end
 
--- The game's state, which can share tables and have cycles, and has people in it, as Lua
--- source, and back, with the same shape (see I1, and checkpoint.lua):
+-- Conversion of the game's state to Lua source, and back, with the same shape (see I1
+-- and checkpoint.lua). The state can share tables, have cycles, and have people in it.
 --   store.serialize_state(value, id_of) gives the text. id_of(v) is the ID of the person
---   v, or nil if v isn't a person (people are written as their IDs).
+--   v, or nil if v isn't a person. The text has each person's ID in place of the person.
 --   store.deserialize_state(text, person) gives the value again. person(id) is the person
---   with an ID.
--- The text makes every table first, in the order they're first reached (breadth first),
--- and then sets their keys, each table's in the order that the fork of Lua visits them
--- (see vendor/lua/CHANGES-FROM-LUA.md). So the copy visits its keys in the same order as
--- the original, and the same state always gives the same text. It's like:
+--   with the ID `id`.
+-- The text makes every table first, in the order that the tables are first reached,
+-- breadth first. Then the text sets the tables' keys. It sets each table's keys in the
+-- order that the fork of Lua visits them (see vendor/lua/CHANGES-FROM-LUA.md). So the
+-- copy visits its keys in the same order as the original. The same state also always
+-- gives the same text. The text looks like this:
 --     local T = {} for i = 1, 3 do T[i] = {} end
 --     T[1].players = T[2]
 --     T[2][1] = P("rc:1234")
 --     ...
 --     return T[1]
--- Raises an error naming where the value can't be saved, like "value.f is a function".
--- store.check_state(value, id_of, name) only checks that it can be saved, which is
--- quicker, and names where it can't be with `name` in place of "value".
+-- store.serialize_state raises an error that names the place that can't be saved, like
+-- "value.f is a function". store.check_state(value, id_of, name) only checks that the
+-- value can be saved. store.check_state is quicker, and it names the place that can't be
+-- saved with `name` in place of "value".
 local function walk_state(value, id_of, name, write)
-    -- Where each table was first reached, as the number of the table it's in and its key
-    -- there (the path to it as text is only worked out for an error, since it can be long)
+    -- The place where each table was first reached, as the number of the parent table and
+    -- the table's key in the parent. The function builds the path as text only for an
+    -- error, because the path can be long.
     local numbers, tables, parents, keys = {}, {}, {}, {}
     local function path_of(n)
         local chain = {}
@@ -128,7 +132,7 @@ local function walk_state(value, id_of, name, write)
             chain[#chain + 1] = n
             n = parents[n]
         end
-        -- (a long path only shows its end)
+        -- (A long path shows only its end.)
         local path, from = name, #chain
         if from > 12 then path, from = name .. "...", 10 end
         for j = from, 1, -1 do
@@ -142,8 +146,8 @@ local function walk_state(value, id_of, name, write)
         end
         return path
     end
-    -- 'where' is the number of the table that v is in, and 'key' its key there (v is that
-    -- key itself if 'is_key'), or nil for the value itself
+    -- 'where' is the number of the table that holds v, or nil for the root value. 'key' is
+    -- v's key in that table. If 'is_key' is true, v is the key itself.
     local function expression(v, where, key, is_key)
         local t = type(v)
         if t == "string" or t == "number" or t == "boolean" then
@@ -201,9 +205,9 @@ function store.check_state(value, id_of, name)
     walk_state(value, id_of, name or "value", false)
 end
 
--- (The text is run as Lua code, which only makes tables and sets their keys, so it does a
--- few instructions for each byte. Text that does much more, like a loop that never ends,
--- isn't what serialize_state wrote, so it's stopped with an error.)
+-- (The text runs as Lua code. The code only makes tables and sets their keys, so it runs
+-- a few instructions for each byte. serialize_state never writes text that runs much
+-- more, like a loop that never ends. So this function stops such text with an error.)
 local INSTRUCTIONS_PER_BYTE = 10
 function store.deserialize_state(text, person)
     local fn, err = load(text, "=state", "t", {P=person})

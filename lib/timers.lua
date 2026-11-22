@@ -1,28 +1,30 @@
--- Timers: an action (which rules define) that the game's sandbox does later, once or again
--- and again, with arguments that were given when it was scheduled. Each one is
--- {action=its stub, args, due (the time it's next done), interval (or nil, if it's done
--- once), number (in the order they were scheduled)}. They're part of the game's data, in
--- sandbox.timers. Sandbox has these functions as methods (see sandbox.lua).
+-- Timers. A timer runs an action that rules define, later, in the game's sandbox. A timer
+-- goes off once, or again and again, with the arguments that were given when it was
+-- scheduled. The timer format is {action, args, due, interval, number}. `action` is the
+-- action's stub. `due` is the time that the timer next goes off. `interval` is the time
+-- between its runs, or nil for a timer that goes off once. `number` counts the timers in
+-- the order that they were scheduled. The timers are part of the game's data, in
+-- sandbox.timers. Sandbox has the functions in this file as methods (see sandbox.lua).
 local Text = require("text")
 local analysis = require("rule_analysis")
 local describe = require("errors").describe
 
 local timers = {}
 
-local MIN_INTERVAL = 60        -- seconds between the times a timer is done, at least
-local MAX_TIMER_RUNS = 1000   -- times timers can be done in one alarm entry
-local MISSED_AFTER = 600000   -- milliseconds after which a timer that's behind skips ahead
+local MIN_INTERVAL = 60        -- the fewest seconds between a timer's runs
+local MAX_TIMER_RUNS = 1000   -- timer runs in one alarm entry
+local MISSED_AFTER = 600000   -- milliseconds that a timer can fall behind before it skips ahead
 
--- A length of time in seconds, as a whole number of milliseconds, or nil if it isn't a
--- length of time that a timer can wait
+-- A length of time in seconds, converted to a whole number of milliseconds. Returns nil
+-- if a timer can't wait that length of time.
 local function milliseconds(length)
     if type(length) ~= "number" or length ~= length or length < 0 then return nil end
     return math.tointeger(math.floor(length * 1000 + 0.5))
 end
 
--- Schedule an action to be done in `delay` seconds (or, if it's nil, in `interval`
--- seconds), and then every `interval` seconds if that's given. Timers keep their times in
--- milliseconds, like the history.
+-- Schedule an action to run in `delay` seconds, and then every `interval` seconds if
+-- `interval` is given. If `delay` is nil, the first run is in `interval` seconds. Timers
+-- keep their times in milliseconds, like the history.
 function timers.schedule(sandbox, stub, args, delay, interval)
     if delay == nil then delay = interval end
     if not sandbox.now then error("Timers can only be scheduled while the game handles something.", 0) end
@@ -43,7 +45,7 @@ function timers.schedule(sandbox, stub, args, delay, interval)
         interval=interval and milliseconds(interval), number=sandbox.timer_count}
 end
 
--- Cancel every timer that does an action
+-- Cancel every timer that runs an action
 function timers.cancel(sandbox, stub)
     for i = #sandbox.timers, 1, -1 do
         if sandbox.timers[i].action == stub then table.remove(sandbox.timers, i) end
@@ -59,16 +61,19 @@ function timers.next_due(sandbox)
     return due
 end
 
--- Do every timer that's due by now, in order of when they're due (and then of when they
--- were scheduled), as if each was done at its own time, which it reads as (now). A timer
--- that goes off again is due its interval later, so one that's a little behind catches
--- up. One that's more than MISSED_AFTER (ten minutes) behind, like after the server was
--- down, is done once, and then it's due its interval after now. Each one does all it does or, if it
--- fails, nothing, like what's done after an event, and the others are still done.
+-- Run every timer that's due by now, in the order of their due times. Timers that are
+-- due at the same time run in the order that they were scheduled. Each timer runs as if
+-- at its own due time, and the action reads that time as (now). A repeating timer is next
+-- due one interval after its last due time, so a timer that's a little behind catches up.
+-- A timer can fall more than MISSED_AFTER (ten minutes) behind, like when the server was
+-- down. Such a timer runs once, and then it's due one interval after now. Each timer's run
+-- is atomic, like the actions after an event. If a timer's action fails, the action's
+-- work is undone, and the other timers still run.
 function timers.run(sandbox)
     local now = sandbox.now
     local ids = sandbox.people.ids
-    -- A copy of some data, with people as they are, which shares tables like it
+    -- A copy of some data. The copy keeps people as they are, and it shares tables in the
+    -- same way as the original.
     local function copy(value, copies)
         if type(value) ~= "table" or ids[value] then return value end
         if copies[value] then return copies[value] end
@@ -97,7 +102,7 @@ function timers.run(sandbox)
         local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(next_timer.action))
         local ok, err = pcall(sandbox.atomically, sandbox, function()
             if type(fn) ~= "function" then error("The action isn't defined anymore.", 0) end
-            -- A copy, so what the action does to its arguments isn't done to the next time's
+            -- A copy, so that the action's changes to its arguments don't affect the next run
             local args = copy(next_timer.args, {})
             fn(table.unpack(args, 1, args.n))
         end)

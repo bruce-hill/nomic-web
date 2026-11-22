@@ -1,22 +1,25 @@
--- The database where the game is saved, so it can be replayed on startup. It's one
--- SQLite file (with the -wal and -shm files that SQLite keeps beside it), which has:
---   journal: the game's history, one row for each entry, in order, with its sequence
---            number (its position in the history), its time (see Game:now), and the
---            entry as plain data (see store.lua)
---   events: every event that happened in the entries that are in effect (see events.lua),
---           which is the only record of them. The game adds an entry's events as they
---           happen, in the transaction that saves the entry (see Game:commit). When it
---           replays entries, like after a revert, it forgets their events first, and
---           replaying them records them again.
---   messages and recipients: the chat (see chat.lua), which is written in the same
---                            transactions.
---   checkpoints: checkpoints of the game (see checkpoint.lua), each after an entry, with
---                the version of the code that made it, and whether it's kept for good
---                (those made after a rule is enacted are; others are thinned out)
+-- The database where the game is saved, so that the server can replay the game on
+-- startup. The database is one SQLite file, plus the -wal and -shm files that SQLite
+-- keeps beside it. The database has these tables:
+--   journal: the game's history, with one row for each entry, in order. A row has the
+--            entry's sequence number and time (see Game:now). The sequence number is the
+--            entry's position in the history. A row also has the entry as plain data (see
+--            store.lua).
+--   events: every event that happened in the entries that are in effect (see events.lua).
+--           This table is the only record of those events. The game adds an entry's
+--           events as they happen, in the transaction that saves the entry (see
+--           Game:commit). When the game replays entries, like after a revert, it first
+--           forgets their events. Replaying the entries records the events again.
+--   messages, recipients, reverts and marks: the chat (see chat.lua). The game writes the
+--                                            chat in the same transactions as the entries.
+--   checkpoints: checkpoints of the game (see checkpoint.lua), each after an entry. A row
+--                has the version of the code that made the checkpoint, and whether the
+--                checkpoint is kept for good. Checkpoints made after a rule is enacted are
+--                kept for good, and the game thins out the others.
 --
--- The database is in write-ahead-log mode, and a commit doesn't wait for the disk, so a
--- crash of the machine can lose the last few entries, but never leaves part of one, or
--- the file in a state that SQLite can't read.
+-- The database is in write-ahead-log mode, and a commit doesn't wait for the disk. So a
+-- crash of the machine can lose the last few entries. A crash never leaves part of an
+-- entry, and it never leaves the file in a state that SQLite can't read.
 local sqlite3 = require("lsqlite3")
 local sql = require("sql")
 local store = require("store")
@@ -44,14 +47,15 @@ CREATE TABLE IF NOT EXISTS checkpoints (
 );
 ]]
 
--- How many checkpoints that aren't kept for good are kept, the newest ones
+-- The number of checkpoints that the database keeps among the checkpoints that aren't
+-- kept for good. The database keeps the newest of those checkpoints.
 local THINNED_TO = 3
 
 local check = sql.check
 
--- Returns the database at a path (made if there isn't one). Its entries are read only
--- when they're needed (see Storage:history), its record of events is self.events, and
--- its chat is self.chat.
+-- Returns the database at a path, and makes it if there isn't one. The
+-- database reads entries only when they're needed (see Storage:history). The database's
+-- record of events is self.events, and the database's chat is self.chat.
 function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
@@ -83,9 +87,10 @@ function Storage:entry(seq)
     return store.deserialize(row[1])
 end
 
--- The history, like a list of its entries, which reads each one from the database when
--- it's needed (and doesn't keep it), with # for how many there are. An entry added to the
--- end (by Game:note, before Storage:append saves it) is kept until it's saved.
+-- The history as an object that acts like a list of its entries. # gives the number of
+-- entries. The object reads each entry from the database only when it's needed, and it
+-- doesn't keep the entry. Game:note adds entries to the end before Storage:append saves
+-- them. The object keeps an added entry until Storage:append saves it.
 function Storage:history()
     local storage = self
     return setmetatable({}, {
@@ -102,22 +107,24 @@ function Storage:history()
     })
 end
 
--- Save an entry of the history as entry number `seq`. Raises an error if it couldn't be
--- saved. Its events are saved in the same transaction, which the game opens (see
--- Game:commit), so if it's not saved, they aren't either.
+-- Save an entry of the history as entry number `seq`. Raises an error if saving the entry
+-- fails. The entry's events are saved in the same transaction. The game opens that
+-- transaction (see Game:commit), so if the entry isn't saved, its events aren't either.
 function Storage:append(seq, entry)
     local text = store.serialize(entry)
     self:rows(self.insert, seq, math.tointeger(entry.time) or 0, text)
-    -- (an entry that the history had added is saved now, so it's read from here)
+    -- (The history's added entry is saved now, so the history reads the entry from the
+    -- database from now on.)
     if seq == self.count + 1 then
         self.count = seq
         if self.added[1] ~= nil then table.remove(self.added, 1) end
     end
 end
 
--- Save a checkpoint of the game after entry number `entry` (see checkpoint.lua), made by
--- code of some version. If `kept`, it's kept for good, and otherwise only the newest few
--- that aren't are kept. Raises an error if it couldn't be saved.
+-- Save a checkpoint of the game after entry number `entry` (see checkpoint.lua).
+-- `version` is the version of the code that made the checkpoint. If `kept` is true, the
+-- database keeps the checkpoint for good. The database keeps only the newest few
+-- checkpoints that aren't kept for good. Raises an error if saving the checkpoint fails.
 function Storage:save_checkpoint(entry, version, kept, rules, state)
     local db, what = self.db, "Saving a checkpoint after entry " .. entry
     check(db, db:exec("BEGIN"), what)
@@ -132,8 +139,9 @@ function Storage:save_checkpoint(entry, version, kept, rules, state)
     end
 end
 
--- The newest checkpoint made by code of some version, as {entry, rules, state}, or nil.
--- With `before`, the newest one after an entry no later than that.
+-- The newest checkpoint that code of `version` made, or nil. The checkpoint format is
+-- {entry, rules, state}. With `before`, the result is the newest checkpoint after an
+-- entry no later than `before`.
 function Storage:latest_checkpoint(version, before)
     local row = self:rows(self.select_checkpoint, version, before and math.tointeger(before) or math.maxinteger)[1]
     return row and {entry=row[1], rules=row[2], state=row[3]}

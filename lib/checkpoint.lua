@@ -1,24 +1,28 @@
--- Checkpoints of the game's sandbox, so the server can start from one instead of replaying
--- the whole history (see I1 in STATE_MACHINES.md).
+-- Checkpoints of the game's sandbox. The server can start from a checkpoint instead of
+-- replaying the whole history (see I1 in STATE_MACHINES.md).
 --
--- A checkpoint is two texts. Its rules are the code of every rule, in order, including the
--- starting rules, so editing rules/*.nom doesn't change a game that's going on. Each rule
--- is kept as it was run and as people see it. Each rule also keeps the last message it
--- could read when it was enacted, which it reads up to when it runs again. Each rule keeps
--- the mandates it holds too (see Sandbox:enact), which aren't worked out again. Its state
--- is everything else that the rules can't make again, saved with store.serialize_state:
---   entry: the number of the last entry of the history that it includes
---   time: that entry's time
---   threads, ballots: the threads, and the ballots (see Sandbox.new)
---   profiles: what the game knows about each person, by ID
---   event_count: how many events have happened
---   timers: the timers that are scheduled, and timer_count, how many have been (see
---           timers.lua)
+-- A checkpoint is two texts: the checkpoint's rules and the checkpoint's state. The rules
+-- text has the code of every rule in order, including the starting rules. So editing
+-- rules/*.nom doesn't change a game that's going on. The rules text has each rule's code
+-- as it was run, and as people see it. The rules text also has the last
+-- message that each rule could read when it was enacted. When a rule runs again,
+-- it reads messages up to that one. The rules text also has the mandates that
+-- each rule holds (see Sandbox:enact). Restoring a checkpoint doesn't work out the
+-- mandates again. The state text has everything else that the rules can't make again,
+-- saved with store.serialize_state:
+--   entry: the number of the last entry of the history that the checkpoint includes
+--   time: the time of that entry
+--   threads, ballots: the threads and the ballots (see Sandbox.new)
+--   profiles: each person's profile, by the person's ID
+--   event_count: the number of events that have happened
+--   timers: the timers that are scheduled (see timers.lua)
+--   timer_count: the number of timers that have been scheduled
 --   random: the state of Nomsu's random number generator
--- The record of every event that happened (see events.lua) isn't in a checkpoint. It's
--- kept in the game's database, and the restored sandbox shares it.
--- Restoring one makes a sandbox by running its rules, which defines everything again
--- (I11), and then puts back its state, over whatever running the rules did.
+-- The record of every event that happened (see events.lua) isn't in a checkpoint. The
+-- record is kept in the game's database, and the restored sandbox shares it.
+-- Restoring a checkpoint makes a sandbox by running the checkpoint's rules. Running the
+-- rules defines everything again (I11). Then the restore puts back the checkpoint's state
+-- over the results of running the rules.
 local Sandbox = require("sandbox")
 local store = require("store")
 
@@ -33,12 +37,13 @@ local function hash(text)
     return string.format("%016x", h)
 end
 
--- What a checkpoint depends on, other than itself: the kernel, the code that makes
--- and restores checkpoints and what's in them (this file, sandbox.lua, kernel_syntax.lua,
--- views.lua, timers.lua, events.lua and store.lua), and the versions of Nomsu and Lua. A
--- checkpoint made with another version isn't used, and the game replays its history
--- instead. FORMAT is changed by hand when what a checkpoint holds changes in a way the
--- code's text doesn't show.
+-- The version of the things that a checkpoint depends on, other than the checkpoint
+-- itself. A checkpoint depends on the kernel and on the versions of Nomsu and Lua. A
+-- checkpoint also depends on the files with the code that makes and restores checkpoints
+-- and the code of the things in checkpoints: this file, sandbox.lua, kernel_syntax.lua,
+-- views.lua, timers.lua, events.lua and store.lua. The game doesn't use a checkpoint that
+-- was made with another version. The game replays the history instead. Change FORMAT by
+-- hand when a checkpoint's contents change in a way that the code's text doesn't show.
 local FORMAT = 5
 local HERE = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
 local function read(name)
@@ -57,8 +62,8 @@ do
     checkpoint.VERSION = hash(table.concat(parts, "\0"))
 end
 
--- The state of Nomsu's random number generator, as the six numbers it keeps, which are
--- the upvalues of its 'state' function (see nomsu_random.lua)
+-- The state of Nomsu's random number generator as six numbers. The numbers are the
+-- upvalues of the generator's 'state' function (see nomsu_random.lua).
 local function random_state(sandbox)
     return {sandbox.nomsu.environment.RANDOM.state()}
 end
@@ -73,8 +78,8 @@ local function set_random_state(sandbox, numbers)
     end
 end
 
--- A checkpoint of a sandbox, after entry number `entry`, which happened at `time`: its
--- rules and its state, as two texts
+-- A checkpoint of a sandbox after entry number `entry`. `time` is the entry's time.
+-- Returns the checkpoint's rules and state as two texts.
 function checkpoint.capture(sandbox, entry, time)
     local ids = sandbox.people.ids
     local state = {entry=entry, time=time, threads=sandbox.threads, ballots=sandbox.ballots,
@@ -85,14 +90,15 @@ function checkpoint.capture(sandbox, entry, time)
         store.serialize_state(state, function(v) return ids[v] end)
 end
 
--- A sandbox made from a checkpoint, and the number of the last entry that it includes,
--- which records events in `event_log` (see events.lua), where the events up to the
--- checkpoint have to be, and finds the messages that rules read with find_message (see
--- Sandbox:message). Rules that fail as they run again are listed in sandbox.problems.
+-- A sandbox made from a checkpoint, and the number of the last entry that the checkpoint
+-- includes. The sandbox records events in `event_log` (see events.lua). `event_log` has
+-- to have the events up to the checkpoint. The sandbox finds the messages that rules read
+-- with find_message (see Sandbox:message). sandbox.problems lists the rules that fail
+-- when they run again.
 function checkpoint.restore(rules_text, state_text, event_log, find_message)
     local rules = store.deserialize(rules_text)
-    -- (the rules run first, at the checkpoint's time, and the state is read after, with
-    -- the sandbox's people)
+    -- (The rules run first, at the checkpoint's time. The state is read afterward, with
+    -- the sandbox's people.)
     local sandbox = Sandbox.new(rules.code, rules.time, event_log, rules.last_messages, find_message)
     sandbox.rules, sandbox.authors, sandbox.starting = rules.shown, rules.authors, rules.starting
     sandbox.held = rules.held or {}
@@ -108,10 +114,11 @@ function checkpoint.restore(rules_text, state_text, event_log, find_message)
     return sandbox, state.entry
 end
 
--- Nil if running a sandbox's rules again defines the same things that it has now, or else
--- what differs, as text (see I8 in STATE_MACHINES.md). A rule that chooses what to define from
--- the game's data, or that fails without it, could define something else when the
--- server starts again from a checkpoint, which runs the rules from the start.
+-- Nil if running a sandbox's rules again defines the same things that the sandbox has
+-- now. Otherwise, the difference as text (see I8 in STATE_MACHINES.md). A rule might
+-- choose the rule's definitions based on the game's data, or a rule might fail without
+-- the game's data. Such a rule could define something else when the server starts again
+-- from a checkpoint, because restoring a checkpoint runs the rules from the start.
 function checkpoint.restart_problem(sandbox, time)
     local rules, state = checkpoint.capture(sandbox, 0, time)
     local restored = checkpoint.restore(rules, state, sandbox.event_log, sandbox.find_message)
@@ -126,9 +133,11 @@ function checkpoint.restart_problem(sandbox, time)
     return nil
 end
 
--- Nil if a sandbox restored from a checkpoint is like the sandbox it was made from, or
--- else the first difference that's found, as text: its rules failing as they run again,
--- its state (which is compared as the text of a checkpoint of each), or what it defines
+-- Nil if a sandbox restored from a checkpoint is like the sandbox that the checkpoint was
+-- made from. Otherwise, the first difference as text. A difference can be a rule that
+-- fails when the rule runs again, or a difference in the rules, the state or the
+-- definitions. This function compares the states by comparing the text of a checkpoint
+-- of each sandbox.
 function checkpoint.difference(live, restored, entry, time)
     if #restored.problems > 0 then return "a rule failed as it ran again: " .. restored.problems[1] end
     local live_rules, live_state = checkpoint.capture(live, entry, time)

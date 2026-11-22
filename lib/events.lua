@@ -1,27 +1,35 @@
--- The record of every time an event happened (see FIRE in sandbox.lua), which is kept
--- only in a SQLite table, and queried there (see the event queries in sandbox.lua):
+-- The record of every time an event happened (see FIRE in sandbox.lua). The record is
+-- kept only in SQLite tables, and queries of the record run in SQLite (see the event
+-- queries in sandbox.lua):
 --   stubs: each stub that an event has had, like "1 won the game", with a number
---   events: one row for each time an event happened. A row has its sequence number,
---           which counts every event in the game, and its time, in milliseconds since
---           1970, like an entry's. It has its stub's number from stubs, and its
---           arguments, one to a column (a1 to a8). Each argument position has an index,
---           with the stub, so a query that matches any argument can use one. Every row
---           and every index has the stub, so the stub is kept as a number.
--- An argument is kept as it was when the event happened, which later changes to it don't
--- touch, and rules only ever get copies of it, so they can't change the past. Numbers are
--- kept as SQLite numbers (so 1 is equal to 1.0, as in Lua), and the rest as text that
--- starts with what it is: "s" and the text, "p" and a person's ID, "y" or "n" for yes or
--- no, "x" and a number that SQLite can't keep (like 1/0), or "t" and a table, saved with
--- store.serialize_state.
+--   events: one row for each time an event happened. A row has the event's sequence
+--           number. The sequence numbers count every event in the game. A row also has
+--           the event's time in milliseconds since 1970, like an entry's time. A row also
+--           has the number of the event's stub from `stubs`, and the event's arguments,
+--           one to a column (a1 to a8). Each argument position has an index with the
+--           stub, so a query that matches any argument can use an index. Every row and
+--           every index has the stub, so the table keeps the stub as a number.
+-- Each argument is kept as it was when the event happened. Later changes to the value
+-- don't affect the record. The rules only ever get copies of arguments, so they can't
+-- change the past. Numbers are kept as SQLite numbers, so
+-- 1 is equal to 1.0, as in Lua. Other values are kept as text that starts with a letter
+-- for the value's type:
+--   s: text, followed by the text
+--   p: a person, followed by the person's ID
+--   y or n: yes or no
+--   x: a number that SQLite can't keep, like 1/0, followed by the number
+--   t: a table, followed by the table as store.serialize_state saves it
 --
--- What's written joins the transactions of the game's sandbox (see EventLog:transaction),
--- so when one is rolled back, the events that happened in it are too.
+-- Writes to the record join the transactions of the game's sandbox (see
+-- EventLog:transaction). So when a transaction is rolled back, the events that happened
+-- in that transaction are rolled back too.
 --
--- lsqlite3 keeps Lua tables of its own for each database and statement, which it changes
--- as they're prepared and finalized, and which a transaction that's rolled back puts back
--- as they were. So every statement is prepared when the record is opened, outside any
--- transaction, and they're finalized when it's closed. (The fork of Lua doesn't run
--- finalizers in a transaction, so a record that's never closed is safe to collect.)
+-- lsqlite3 keeps Lua tables of its own for each database and statement, and it changes
+-- those tables when statements are prepared and finalized. A transaction that's rolled
+-- back puts those tables back as they were. So events.open prepares every statement
+-- outside any transaction, and EventLog:close finalizes them. (The fork of Lua
+-- doesn't run finalizers in a transaction, so the garbage collector can safely collect a
+-- record that's never closed.)
 local sqlite3 = require("lsqlite3")
 local sql = require("sql")
 local store = require("store")
@@ -29,7 +37,7 @@ local store = require("store")
 local events = {}
 
 local MAX_ARGUMENTS = 8         -- arguments that an event can have
-local MAX_TEXT = 1024           -- bytes of text that an argument can be (a table can be more)
+local MAX_TEXT = 1024           -- bytes of text in an argument (a table can be longer)
 local PAGE = 64                 -- rows that (for each time ...) reads at once
 events.MAX_ARGUMENTS = MAX_ARGUMENTS
 
@@ -45,7 +53,7 @@ for i = 1, MAX_ARGUMENTS do
     SCHEMA[#SCHEMA + 1] = "CREATE INDEX IF NOT EXISTS events_by_a" .. i .. " ON events (stub, a" .. i .. ", sequence)"
 end
 
--- The kinds of queries, as SQL that's completed by where()
+-- The kinds of queries, as SQL that where() completes
 local SELECTED = "SELECT sequence, time, " .. ARGUMENTS .. " FROM events WHERE "
 local QUERIES = {
     last=SELECTED .. "%s ORDER BY sequence DESC LIMIT 1",
@@ -54,10 +62,11 @@ local QUERIES = {
     newest=SELECTED .. "%s ORDER BY sequence DESC LIMIT " .. PAGE,
 }
 
--- A query of some kind, which is given the stub, the numbers that the events are after and
--- up to, and then, for each argument, 1 if it has to be equal to a value, and that value
--- (see query). It uses the index of the argument numbered `indexed`, or of the stub alone
--- if that's 0.
+-- A query of some kind. The query's first parameters are the stub, the event number that
+-- the events come after, and the event number that the events go up to. Then each
+-- argument has two parameters (see query). The first is 1 if the argument has to equal a
+-- value, or 0 if it doesn't. The second is that value. The query uses the index of
+-- argument number `indexed`, or the index of the stub alone if `indexed` is 0.
 local function where(text, indexed)
     local conditions = {"stub = (SELECT id FROM stubs WHERE stub = ?1) AND sequence > ?2 AND sequence <= ?3"}
     if indexed > 0 then conditions[2] = "a" .. indexed .. " IS ?" .. (3 + 2 * indexed) end
@@ -72,12 +81,13 @@ EventLog.__index = EventLog
 sql.statements(EventLog, "the record of events")
 local check = sql.check
 
--- The record of events in a SQLite database (an lsqlite3 connection), which is made there
--- if it isn't
+-- The record of events in a SQLite database, given as an lsqlite3 connection. This
+-- function makes the record's table and indexes if the database doesn't have them yet.
 function events.open(db)
-    -- An events table that keeps stubs as text is dropped and made again. Replaying the
-    -- history records the events again (see Game:rebuild). The checkpoints made with that
-    -- table aren't used, since this file is part of their version.
+    -- If the events table keeps stubs as text, drop the table and make it again.
+    -- Replaying the history records the events again (see Game:rebuild). The game doesn't
+    -- use the checkpoints that were made with the old table, because this file is part of
+    -- the checkpoints' version.
     local old = false
     for column in db:nrows("PRAGMA table_info(events)") do
         if column.name == "stub" and column.type ~= "INTEGER" then old = true end
@@ -90,7 +100,8 @@ function events.open(db)
         .. ") VALUES (?, ?, (SELECT id FROM stubs WHERE stub = ?)" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.delete_after = self:prepare("DELETE FROM events WHERE sequence > ?")
-    -- The queries (see where), by kind, and by the argument whose index they use (or 0)
+    -- The prepared queries (see where), by kind and by the number of the argument whose
+    -- index the query uses, or 0
     self.queries = {}
     for kind, text in pairs(QUERIES) do
         self.queries[kind] = {}
@@ -99,16 +110,16 @@ function events.open(db)
     return self
 end
 
--- A record of events of its own, for a game that isn't saved (like a test's), which is
--- lost when it's closed
+-- A record of events in a database of its own, for a game that isn't saved, like a test's
+-- game. The record is lost when it's closed.
 function events.in_memory()
     local log = events.open(sqlite3.open_memory())
     log.owns_db = true
     return log
 end
 
--- A savepoint, which is released when it's closed, or rolled back if that's because of an
--- error (see EventLog:transaction)
+-- A savepoint. Closing the savepoint releases it. If an error closes the savepoint,
+-- it's rolled back first (see EventLog:transaction).
 local Savepoint = {__close=function(savepoint, err)
     local db = savepoint.db
     if err ~= nil then db:exec("ROLLBACK TO events") end
@@ -119,9 +130,9 @@ function EventLog:savepoint()
     return setmetatable({db=self.db}, Savepoint)
 end
 
--- Call fn(...) in a transaction (see vendor/lua/CHANGES-FROM-LUA.md), which the record of
--- events joins: if fn fails, the events that happened in it are rolled back with
--- everything else that it did. Transactions that are opened in fn are nested in it.
+-- Call fn(...) in a transaction (see vendor/lua/CHANGES-FROM-LUA.md) that the record of
+-- events joins. If fn fails, the events that happened during fn are rolled back with all
+-- of fn's other work. Transactions that fn opens are nested in this transaction.
 local function joined(log, fn, ...)
     local _ <close> = log:savepoint()
     return fn(...)
@@ -130,7 +141,8 @@ function EventLog:transaction(fn, ...)
     return transaction(joined, self, fn, ...)
 end
 
--- An argument as it's kept. id_of(v) is the ID of a person, or nil if v isn't one.
+-- An argument as the record keeps it. id_of(v) is the ID of the person v, or nil if v
+-- isn't a person.
 local NOT_KEPT = {[1/0]="x1/0", [-1/0]="x-1/0"}
 local function encode(value, id_of)
     local t = type(value)
@@ -154,7 +166,8 @@ local function encode(value, id_of)
     return "t" .. text
 end
 
--- An argument as it was, from how it's kept, with person(id) for each person
+-- An argument as it was, decoded from the form that the record keeps. person(id) gives
+-- the person with each ID.
 local SPECIAL = {y=true, n=false, ["x0/0"]=0/0, ["x1/0"]=1/0, ["x-1/0"]=-1/0}
 local function decode(kept, person)
     if type(kept) ~= "string" then return kept end
@@ -165,8 +178,8 @@ local function decode(kept, person)
     return SPECIAL[kept]
 end
 
--- Keep a record of an event happening: its sequence number, its time, its stub, and its n
--- arguments (...)
+-- Record that an event happened. The record keeps the event's sequence number, time,
+-- stub, and n arguments (...).
 function EventLog:add(sequence, time, stub, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
     local values = {sequence, time, stub}
@@ -175,12 +188,13 @@ function EventLog:add(sequence, time, stub, id_of, n, ...)
     self:rows(self.insert, table.unpack(values, 1, 3 + MAX_ARGUMENTS))
 end
 
--- Which events a query is about: the ones with some stub, and arguments that match a
--- pattern. `mask` has a character for each argument: "=" for one that has to be equal to
--- its value in `values`, "?" for one that's captured, and "_" for any. Returns the
--- statement for a kind of query (see QUERIES) that picks them, and the values it's given,
--- with the events numbered after `after` and up to `upto`. It uses the index of the first
--- argument that has to be equal (if one does), and checks the others too.
+-- The statement and parameters for a query of some kind (see QUERIES). The query picks
+-- the events with a stub, with arguments that match a pattern, and with numbers after
+-- `after` and up to `upto`. `mask` has a character for each argument. "=" means that the
+-- argument has to equal its value in `values`. "?" means that the query
+-- captures the argument. "_" means that the argument can be anything. The query uses the
+-- index of the first argument that has to be equal, if there is one. The query also
+-- checks the other arguments that have to be equal.
 local function query(self, kind, stub, mask, values, id_of, after, upto)
     local given, indexed = {stub, after, upto}, 0
     for i = 1, MAX_ARGUMENTS do
@@ -199,8 +213,8 @@ local function query(self, kind, stub, mask, values, id_of, after, upto)
     return self.queries[kind][indexed], table.unpack(given, 1, 3 + 2 * MAX_ARGUMENTS)
 end
 
--- The arguments of a row (from its third column on) that a mask captures, decoded, and
--- nil for the rest
+-- The decoded arguments of a row that a mask captures, with nil for the other arguments.
+-- A row's arguments start at its third column.
 local function captured(row, mask, person)
     local args = {}
     for i = 1, #mask do
@@ -209,8 +223,8 @@ local function captured(row, mask, person)
     return table.unpack(args, 1, #mask)
 end
 
--- The last of the query's events up to number `upto`, as its sequence number, its time,
--- and its captured arguments, or nothing if there isn't one
+-- The last of the query's events up to number `upto`. Returns the event's sequence
+-- number, time and captured arguments, or nothing if there's no such event.
 function EventLog:last(stub, mask, values, id_of, person, upto)
     local row = self:rows(query(self, "last", stub, mask, values, id_of, 0, upto))[1]
     if not row then return end
@@ -222,10 +236,10 @@ function EventLog:count(stub, mask, values, id_of, after, upto)
     return self:rows(query(self, "count", stub, mask, values, id_of, after, upto))[1][1]
 end
 
--- An iterator over the query's events up to number `upto`, in order, or the newest first,
--- which gives each one's sequence number and its captured arguments. It reads them a page
--- at a time, so the code it's used for can query the events too, or add more (which it
--- doesn't visit).
+-- An iterator over the query's events up to number `upto`, in chronological order or
+-- newest first. The iterator gives each event's sequence number and captured arguments.
+-- The iterator reads the events a page at a time. So the loop's body can query the events
+-- too, or add more events. The iterator doesn't visit the added events.
 function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
     local given = table.pack(query(self, newest_first and "newest" or "oldest", stub, mask, values, id_of, 0, upto))
     local page, i = {}, 0
@@ -234,7 +248,7 @@ function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
         if i > #page then
             if #page > 0 and #page < PAGE then return nil end
             local last = page[#page]
-            -- (the next page starts after the last one: given[1] is the statement)
+            -- (The next page starts after this page's last row. given[1] is the statement.)
             if last and newest_first then given[4] = last[1] - 1 elseif last then given[3] = last[1] end
             page, i = self:rows(table.unpack(given, 1, given.n)), 1
             if #page == 0 then return nil end
@@ -249,13 +263,14 @@ function EventLog:latest()
     return self:rows(self.select_latest)[1][1]
 end
 
--- Forget the events after number `sequence`, which replaying the history keeps again
+-- Forget the events after number `sequence`. Replaying the history records those events
+-- again.
 function EventLog:forget_after(sequence)
     self:rows(self.delete_after, sequence)
 end
 
--- Finalize the record's statements, and close its database if it's its own (see
--- events.in_memory)
+-- Finalize the record's statements. If the record owns its database, close the database
+-- too (see events.in_memory).
 function EventLog:close()
     self:finalize()
     if self.owns_db then self.db:close() end

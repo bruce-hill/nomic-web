@@ -1,4 +1,4 @@
--- Trying some code in the game, to find the problem with it, like a proposal's.
+-- Trying some code in the game, like a proposal's code, to find the problem with it.
 local Sandbox = require("sandbox")
 local checkpoint = require("checkpoint")
 local analysis = require("rule_analysis")
@@ -8,8 +8,10 @@ local SILENT, LIVE_LIMITS = Sandbox.SILENT, Sandbox.LIVE_LIMITS
 local errors = require("errors")
 local short, describe = errors.short, errors.describe
 
--- The problem with some code, as {problem, description}, or {} if there isn't
--- one, found by running it in the sandbox, which is left as the code left it
+-- The problem with some code, as {problem, description}. This function finds the problem
+-- by running the code in the sandbox, and it leaves the sandbox as the code left it. If
+-- the code has no problem, the result is {enactment}, with the enactment that running the
+-- code started (see Sandbox:start_enactment).
 local function problem_with(sandbox, code)
     sandbox.limits = LIVE_LIMITS
     sandbox.enacting = 1  -- (the code is tried as if it was being enacted)
@@ -29,8 +31,9 @@ local function problem_with(sandbox, code)
     -- Calling an action that isn't defined is a mistake, like code that doesn't compile
     local problem = analysis.problem_with_calls(sandbox, calls, code)
     if problem then return {problem, problem} end
-    -- It has to work the same after a restart, like an enactment (see Sandbox:enact).
-    -- All of this is undone, so it can be one of the rules here.
+    -- The code has to work the same after a restart, like an enacted rule (see
+    -- Sandbox:enact). The transaction undoes all of this, so the code can be added to the
+    -- rules here.
     sandbox.code[#sandbox.code + 1] = code
     sandbox.last_messages[#sandbox.last_messages + 1] = sandbox.last_message or 0
     sandbox.rules[#sandbox.rules + 1] = code
@@ -42,15 +45,15 @@ local function problem_with(sandbox, code)
     return {enactment=enactment}
 end
 
--- Try running some code in the game, and return the problem with it (or nil if there
--- isn't one).
--- It's tried in the game's sandbox as it is then, which can be partway through an entry,
--- in a transaction that's always rolled back (see Sandbox:transaction), so nothing it
--- does lasts, including the events that happen. What it finds is made in the
--- transaction, so it survives. Trying it is the kernel's work, so it doesn't count
--- against the limits of the running code, and the code that's tried has limits of its
--- own. The whole of the problem goes to log(text). If the code works, what the code needs
--- is kept for Sandbox:needs_of.
+-- Try running some code in the game, and return the problem with it, or nil if there
+-- isn't one. The code runs in the game's sandbox as the sandbox is at the time, which can
+-- be partway through an entry. The code runs in a transaction that's always rolled back
+-- (see Sandbox:transaction). So nothing that the code does lasts, including the events
+-- that happen. This function carries the problem out of the transaction in an error, so
+-- the problem survives. Trying code is the kernel's work, so it doesn't count against the
+-- limits of the running code. The code that's tried has limits of its own. The whole text
+-- of the problem goes to log(text). If the code works, this function keeps the code's
+-- needs for Sandbox:needs_of.
 local TRIED = {}
 return function(sandbox, code, log)
     local key = sandbox:state_key()

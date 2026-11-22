@@ -1,33 +1,37 @@
--- The chat: every message that the game has posted (see POST in sandbox.lua), which is
--- kept only in SQLite tables, in the same database as the record of events:
---   messages: one row for each message, numbered in the order they were posted, with the
---             seq of the entry that posted it (its position in the history), that entry's
---             time (in milliseconds since 1970), its sender (a person's ID for chat, or
---             NULL for a message from the game), whether it's private (see
---             (psst $people $message)), its text, and its widgets, as JSON, if it's
---             from the game and is a view (see POST_VIEW in sandbox.lua), or NULL, and
---             the thread it's in, as a reference, like "(Thread 3)", or NULL if it's in
---             the general chat
---   recipients: who each message was posted to, one row for each of them.
---   reverts: each time the game was put back as it was (see Game:revert), with the seq
---            of the entry that did it, and the seq of the entry it went back to
---   marks: what was done to messages after they were posted, in order: a message that
---          was censored ("censor"), with why, or uncensored ("uncensor"). Each has the seq
---          of the entry that did it.
--- A message that's posted to many people is kept once, with a recipient row for each.
--- Messages stay when the game is put back as it was, but the ones from entries that it
--- undid are on a timeline that was undone (see Chat:undone), which a later revert that
--- puts those entries back puts them back on, too. Like the events, they're written in
--- the transaction that saves their entry (see Game:commit), so an entry that isn't saved
--- posted nothing. Marks are kept the same way, and a mark from an entry that was undone
--- is undone too.
+-- The chat. The chat holds every message that the game has posted (see POST in
+-- sandbox.lua). The messages are kept only in SQLite tables, in the same database as the
+-- record of events:
+--   messages: one row for each message, numbered in the order that they were posted. A
+--             row has the seq of the entry that posted the message. The seq is
+--             the entry's position in the history. A row also has the entry's time in
+--             milliseconds since 1970. `sender` is a person's ID for chat, or NULL for a
+--             message from the game. `private` says whether the message is private (see
+--             (psst $people $message)). `text` is the message's text. `parts` is the
+--             message's widgets as JSON. `parts` is non-NULL only for a view from the game
+--             (see POST_VIEW in sandbox.lua). `thread` is the message's thread as a
+--             reference, like "(Thread 3)", or NULL for a message in the general chat.
+--   recipients: the people that each message was posted to, with one row for each person
+--   reverts: each time the game was put back as it was (see Game:revert). A row has the
+--            seq of the revert entry and the seq of the entry that the revert went back
+--            to.
+--   marks: the changes to messages after they were posted, in order. A mark
+--          censors a message ("censor") with a reason, or uncensors it
+--          ("uncensor"). Each mark has the seq of the entry that made the mark.
+-- A message that's posted to many people is kept once, with a recipient row for each
+-- person. Messages stay when the game is put back as it was. The messages from entries
+-- that a revert undid are on a timeline that was undone (see Chat:undone). A later revert
+-- that puts those entries back also puts their messages back. Messages are written
+-- in the transaction that saves their entry, like the events (see Game:commit). So an
+-- entry that isn't saved posted nothing. Marks are kept the same way, and a mark from an
+-- entry that was undone is undone too.
 --
--- The rules can read messages (see Chat:message), but not marks, which only the page
--- shows: what the rules read has to be the same when the history is replayed, and marks
--- on timelines that were undone, or from later entries, would change it.
+-- The rules can read messages (see Chat:message), but the rules can't read marks. Only
+-- the page shows marks. The values that the rules read have to be the same when the
+-- history is replayed. Marks on timelines that were undone, or marks from later entries,
+-- would change those values.
 --
--- Every statement is prepared when the chat is opened, outside any transaction, for the
--- reasons in events.lua.
+-- chat.open prepares every statement outside any transaction, for the reasons in
+-- events.lua.
 local sql = require("sql")
 local json = require("json")
 
@@ -67,7 +71,8 @@ local Chat = {}
 Chat.__index = Chat
 sql.statements(Chat, "the chat")
 
--- The chat in a SQLite database (an lsqlite3 connection), which is made there if it isn't
+-- The chat in a SQLite database, given as an lsqlite3 connection. This function makes the
+-- chat's tables if the database doesn't have them yet.
 function chat.open(db)
     sql.check(db, db:exec(SCHEMA), "Setting up the chat")
     -- Messages from before there were threads are in the general chat
@@ -95,7 +100,8 @@ function chat.open(db)
     self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
         .. "WHERE id IN (SELECT message FROM recipients JOIN messages ON messages.id = message "
         .. "WHERE person = ?1 AND thread IS NULL ORDER BY message DESC LIMIT ?2) ORDER BY id")
-    -- (Everyone can read what isn't private in a thread, whoever it was posted to)
+    -- (Everyone can read a non-private message in a thread, whoever the message was
+    -- posted to.)
     local readable = "(private = 0 OR id IN (SELECT message FROM recipients WHERE person = ?1))"
     self.select_thread = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
         .. "WHERE id IN (SELECT id FROM messages WHERE thread = ?3 AND " .. readable
@@ -105,9 +111,9 @@ function chat.open(db)
     return self
 end
 
--- Keep the messages that entry number `seq` posted, at `time`, as a list of {text, from,
--- private, parts, thread, to}, where `to` is a list of the IDs of the people it was posted
--- to. Each message is given its number, as its id.
+-- Keep the messages that entry number `seq` posted at `time`. The message format is
+-- {text, from, private, parts, thread, to}. `to` is a list of the IDs of the people that
+-- the message was posted to. This function sets each message's `id` to its number.
 function Chat:post(seq, time, messages)
     for _, message in ipairs(messages) do
         self:rows(self.insert, seq, time, message.from, message.private and 1 or 0, message.text,
@@ -117,16 +123,17 @@ function Chat:post(seq, time, messages)
     end
 end
 
--- Keep that entry number `seq` put the game back as it was after entry number `to`
+-- Record that entry number `seq` put the game back as it was after entry number `to`
 function Chat:revert(seq, to)
     self:rows(self.insert_revert, seq, to)
 end
 
--- Which entries are on timelines that were undone, so their messages are too, as a list
--- of {after, before}, newest first, for the entries after `after` and before `before`
--- (the revert that undid them). Going back from the last entry, a revert skips back to
--- the entry it went back to, and the entries it skipped are undone, along with any
--- reverts among them.
+-- The spans of entries that are on timelines that were undone. The messages of the
+-- entries in the spans are undone too. The span format is {after, before}, and the spans
+-- are newest first. A span holds the entries after `after` and before `before`. `before`
+-- is the revert that undid the entries. This function goes back from the last entry. Each
+-- revert skips back to the entry that it went back to. The entries that the
+-- revert skipped are undone, along with any reverts among the skipped entries.
 function Chat:undone()
     local spans, upto = {}, math.huge
     for _, row in ipairs(self:rows(self.select_reverts)) do
@@ -144,10 +151,12 @@ function Chat:latest()
     return self:rows(self.select_latest)[1][1]
 end
 
--- The last `limit` messages that a person was sent in the general chat, or that they can
--- read in a thread (what isn't private there, and what's private to them), oldest first,
--- as a list of {id, seq, time, text, from, private, parts, thread}, where private is true
--- or nil, and parts is nil unless it's a view
+-- The most recent messages that a person can read in chronological order (max: `limit`).
+-- People can read general chat messages sent to the person, non-private messages in
+-- threads, and private messages sent to the person. The messages come from `thread`, or
+-- from the general chat if `thread` is nil. The message format is {id, seq, time, text,
+-- from, private, parts, thread}. `private` is true or nil. `parts` is non-nil only for
+-- messages with views.
 function Chat:recent(person, limit, thread)
     local list = {}
     local rows = thread and self:rows(self.select_thread, person, limit, thread)
@@ -159,16 +168,17 @@ function Chat:recent(person, limit, thread)
     return list
 end
 
--- The number of the last message that a person can read in each thread, by the thread
+-- The number of the last message that a person can read in each thread, keyed by the
+-- thread's reference
 function Chat:threads(person)
     local last = {}
     for _, row in ipairs(self:rows(self.select_threads, person)) do last[row[1]] = row[2] end
     return last
 end
 
--- A message, by its number, as {id, seq, time, text, from, private, parts, to} (like
--- Chat:recent, with the IDs of the people it was posted to as `to`), or nil if there's
--- no message with that number
+-- The message with the number `id`, or nil if there's no such message. The message format
+-- is {id, seq, time, text, from, private, parts, thread, to}, like Chat:recent's. `to` is
+-- a list of the IDs of the people that the message was posted to.
 function Chat:message(id)
     local row = self:rows(self.select_message, id)[1]
     if not row then return nil end
@@ -178,8 +188,8 @@ function Chat:message(id)
         parts=row[7] and json.decode(row[7]), thread=row[8], to=to}
 end
 
--- Whether a message (as Chat:message gives it) was posted to a person, which everyone was,
--- if it's in a thread and isn't private
+-- Whether a message (as Chat:message gives it) was posted to a person. A non-private
+-- message in a thread counts as posted to everyone.
 function chat.was_sent(message, person)
     if message.thread and not message.private then return true end
     for _, id in ipairs(message.to) do
@@ -188,16 +198,16 @@ function chat.was_sent(message, person)
     return false
 end
 
--- Keep what entry number `seq` did to messages, as a list of {message, kind, value} (see
--- the marks table)
+-- Keep the marks that entry number `seq` made on messages. The mark format is
+-- {message, kind, value} (see the marks table).
 function Chat:mark(seq, marks)
     for _, mark in ipairs(marks) do
         self:rows(self.insert_mark, mark.message, seq, mark.kind, mark.value)
     end
 end
 
--- Whether entry number `seq` is on a timeline that was undone, which `spans` (from
--- Chat:undone) says
+-- Whether entry number `seq` is on a timeline that was undone, according to `spans` (from
+-- Chat:undone)
 local function is_undone(spans, seq)
     for _, span in ipairs(spans) do
         if seq > span[1] and seq < span[2] then return true end
@@ -205,10 +215,11 @@ local function is_undone(spans, seq)
     return false
 end
 
--- What the marks on some messages (by their numbers) that weren't undone add up to, by
--- the message's number, as {id, censored}, where censored is why the message is
--- censored, or nil if it isn't. `spans` is from Chat:undone, which this reads if it's nil.
--- The marks of all of them are read at once, from the first message's to the last's.
+-- The totals of the marks that weren't undone on some messages, keyed by the messages'
+-- numbers. The total format is {id, censored}. `censored` is the reason that the message
+-- is censored, or nil. `spans` is from Chat:undone. If `spans` is nil, this function
+-- calls Chat:undone. This function reads the marks of all of the messages in one query,
+-- from the first message's marks to the last's.
 function Chat:marks_of(ids, spans)
     spans = spans or self:undone()
     local marks, first, last = {}, math.huge, 0
@@ -230,8 +241,8 @@ function Chat:marks_of(ids, spans)
     return marks
 end
 
--- The numbers of the messages that have marks from the entries in some spans (like
--- Chat:undone's), in order
+-- The numbers of the messages that have marks from the entries in some spans, in
+-- increasing order. The spans are like Chat:undone's.
 function Chat:marked_in(spans)
     local ids, found = {}, {}
     for _, span in ipairs(spans) do
