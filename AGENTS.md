@@ -61,7 +61,9 @@ Comments, docs, commit messages and messages that people see all follow these ru
 - Don't chain clauses with "which", "where", ", as {…}" or ", or …". Give a data format
   its own sentence: "The message format is {id, text, from}."
 - Use "it", "its" and "it's" only when exactly one noun could be meant. Otherwise, name
-  the noun: "the proposal's author", not "its author".
+  the noun: "the proposal's author", not "its author". When only one noun could be meant,
+  keep the pronoun. Don't repeat a noun in one sentence: "The check is slow, but it finds
+  bad checkpoints", not "The check is slow, but the check finds bad checkpoints".
 - Don't start a sentence with a pronoun that points back at the last sentence, like
   "those are" or "they're". Name the thing, or combine the sentences.
 - Prefer a plain noun to a "what" clause: "a thread's topic", not "what a thread is about".
