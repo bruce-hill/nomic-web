@@ -1096,7 +1096,7 @@ test("panels", function()
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
-    expect(string.find(part("alice", "How to play", "text").text, "you wait 10 seconds before", 1, true),
+    expect(string.find(part("alice", "How to play", "text").text, "must wait 10 seconds before", 1, true),
         "the guide says how long players wait between proposals")
     expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob),
         "a player who connects gets what they see")

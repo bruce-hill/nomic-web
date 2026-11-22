@@ -10,6 +10,7 @@ local Sandbox = require("sandbox")
 local analysis = require("rule_analysis")
 local references = require("references")
 local views = require("views")
+local Limits = require("nomsu_limits")
 
 local PlayerSandbox = setmetatable({}, {__index=Sandbox})
 PlayerSandbox.__index = PlayerSandbox
@@ -47,13 +48,15 @@ function PlayerSandbox.new(game)
             return self.effects.send({type=stub, args={n=n, ...}})
         end
         -- Where it's used, an argument that's code is passed as its text, like
-        -- propose("do nothing")
+        -- propose("do nothing"). Writing it out is the kernel's work, which doesn't count
+        -- against the person's limits, so they can propose a big rule (as big as a message).
         local id, quoted = Text.as_lua_id(stub), game.quoted[stub]
         local compile_rule = function(compiler, tree, ...)
             local call = LuaCode:from(tree.source, id, "(")
             for i, arg in ipairs({...}) do
                 if i > 1 then call:add(", ") end
-                call:add(quoted[i] and Text.as_lua(views.code_text(arg)) or compiler:compile(arg))
+                local code = quoted[i] and Limits.run_unlimited(views.code_text, arg)
+                call:add(code and Text.as_lua(code) or compiler:compile(arg))
             end
             call:add(")")
             return call
