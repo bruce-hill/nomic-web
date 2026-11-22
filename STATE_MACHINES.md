@@ -30,7 +30,7 @@ These are what the machines below exist to keep true.
 | I12 | After each request, the game's data ($game, and the other variables that rules made at their top level) can be saved: it holds only strings, numbers, booleans, plain tables (which can be shared and have cycles) and people. A request that leaves anything else, like a function or a table with a default value (which has a function in its metatable), is undone. Panels can't break this, since they can't change the game (I7). | `Sandbox:check_state`, `store.check_state` |
 | I13 | The record of each time an event happened is a row of the database's `events` table, and nowhere else: its arguments as they were then, one to a column, with its sequence number and its time. Later changes to the arguments don't change it, and rules only get copies of it, so they can't change the past. The row is added as the event happens, in a savepoint that joins the sandbox's transaction (`EventLog:transaction`), so if what made it fails, it's rolled back with it, and an entry is saved with its events (H1). Rules only see the events up to the sandbox's `event_count`, and none while its rules run as it's made, so a checkpoint's rules run the same way when it's restored. Replaying entries (after a checkpoint, or a revert) forgets the events after the checkpoint first, and records them again. | `FIRE` (lib/sandbox.lua), lib/events.lua, `Game:commit`, `Game:rebuild` |
 | I14 | Timers go off in the history: an alarm entry, at the time it's added, does every timer that's due by then, in order of when each was due, with (now) as each one's own due time. A request first lets the timers that are due go off, so the history is in order of time. A timer is part of the game's data (it's checked, and kept in checkpoints), and goes off again at most once a minute. | `Sandbox:run_timers`, `Game:run_due`, `run_timers_when_due` (server.lua) |
-| I15 | The rules read the same messages every time the history is replayed (they read a message by its number, or by its reference's text, like "(Message 42)", which is all that a request can have of one): an entry keeps the number of the chat's last message when it was handled (`last_message`), and the rules can only read messages up to it, which never change. Reading one counts as the same number of instructions whether or not it was read before (`MESSAGE_COST`). They can't read what was done to messages (whether one is hidden), which only the page shows (G4). | `Sandbox:message`, `Sandbox:handle`, `Game:answer`, `Game:run_due` |
+| I15 | The rules read the same messages every time the history is replayed (they read a message by its number, or by its reference's text, like "(Message 42)", which is all that a request can have of one): an entry keeps the number of the chat's last message when it was handled (`last_message`), and the rules can only read messages up to it, which never change. A rule keeps the `last_message` of when it was enacted (`last_messages`), which it reads up to when the rules run again, as when a checkpoint is restored. Reading one counts as the same number of instructions whether or not it was read before (`MESSAGE_COST`). They can't read what was done to messages (whether one is censored), which only the page shows (G4). | `Sandbox:message`, `Sandbox:handle`, `Sandbox.new`, `Game:answer`, `Game:run_due` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
 
@@ -122,10 +122,10 @@ is the last `MAX_RECENT` messages that a person was sent, oldest first, which th
 sent when they connect.
 
 The `marks` table has what was done to messages after they were posted: messages that
-were hidden or shown again, each with the seq of the entry that did it. They're written in the transaction that saves their entry, like
+were censored or uncensored, each with the seq of the entry that did it. They're written in the transaction that saves their entry, like
 messages, and a mark from an entry on a timeline that was undone is undone too.
 `Chat:marks_of` adds up messages' marks, and `Game:recent` and `Game:marks` put that with
-the messages for the page, which leaves out a hidden message's text. People are sent `marked` with
+the messages for the page, which leaves out a censored message's text. People are sent `marked` with
 what a message shows now when an entry or a revert changes it (`Game.marked`).
 
 ## G5: What each player sees (`Game:panels`, `Game.shown`)
@@ -248,7 +248,7 @@ were open, since a revert can put messages back.
 
 `lastMessage` is the id of the last announcement shown (its number in the chat, G4). An
 announcement with an id at or below it is already in the log, so it only updates what it
-shows there, like whether it's hidden (as `marked` does). A `welcome` whose `last_message` is
+shows there, like whether it's censored (as `marked` does). A `welcome` whose `last_message` is
 less than `lastMessage` means the server started a new game, so it resets to 0, and the
 log forgets the old game's messages (`forgetMessages`), whose rows stay, but can't be
 clicked.

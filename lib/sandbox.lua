@@ -247,7 +247,10 @@ end
 -- stop the others, and its problem is listed in self.problems. Events are recorded in
 -- `event_log` (see events.lua), or a record of its own if it's not given. While the rules
 -- run, events aren't recorded, and the rules see none, as when a checkpoint is restored.
-function Sandbox.new(rules, time, event_log)
+-- Each rule reads the messages that it could when it was enacted, up to its number in
+-- `last_messages` (none, if it's not given), which find_message finds (see
+-- Sandbox:message), so it does the same as it did then.
+function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- rule_numbers: which rule some code that was run is, by its text
     -- player_actions: the actions that players can use, by stub, as the functions that
     --                 (when $player says ...) defined here
@@ -262,6 +265,8 @@ function Sandbox.new(rules, time, event_log)
     --           what the chat has of each one, by the message (rows; see
     --           Sandbox:message), which are both weak, like people
     -- last_message: the number of the last message that the rules can read now
+    -- last_messages: the last_message of each rule when it was enacted, by its number (0
+    --                for the starting rules), which it reads up to when it runs again
     -- viewers: the IDs of everyone who has come to the game, sorted, which this sandbox's
     --          history says (not who's online)
     -- events: what ($event is an event) declared, by stub, as the list of what to do after
@@ -283,7 +288,7 @@ function Sandbox.new(rules, time, event_log)
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
         viewers={},
         events={}, event_log=event_log or events.in_memory(), event_count=0, people=people, enacting=0,
-        timers={}, timer_count=0, building={}}, Sandbox)
+        timers={}, timer_count=0, building={}, find_message=find_message}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
@@ -438,12 +443,18 @@ function Sandbox.new(rules, time, event_log)
                 end
                 return false
             end,
-            HIDE=function(message, hidden, reason)
-                local row = message_row(message, "Only a message can be hidden")
-                if hidden and (type(reason) ~= "string" or #reason > MAX_FIELD) then
-                    error("Why a message is hidden has to be some text.", 0)
+            -- A message is censored with why, as text, or from (because $reason), which it
+            -- shows with the rule that censored it, like "spam (Rule 14)"
+            CENSOR=function(message, censored, why)
+                local row = message_row(message, "Only a message can be censored")
+                if type(why) == "table" and type(why.text) == "string" and type(why.rule) == "string" then
+                    why = why.text .. " " .. why.rule
                 end
-                self.effects.mark({message=row.id, kind=hidden and "hide" or "unhide", value=hidden and reason or nil})
+                if censored and (type(why) ~= "string" or #why > MAX_FIELD) then
+                    error("Why a message is censored has to be some text, at most " .. MAX_FIELD .. " bytes.", 0)
+                end
+                if not censored then why = nil end
+                self.effects.mark({message=row.id, kind=censored and "censor" or "uncensor", value=why})
             end,
             NOW=function()
                 if not self.now then error("The time is only known while the game handles something.", 0) end
@@ -719,16 +730,18 @@ function Sandbox.new(rules, time, event_log)
     -- that's started again); authors: who proposed each of the others, by number, as IDs
     self.rules, self.problems, self.now = {table.unpack(rules or initial_rules)}, {}, time
     self.starting = #self.rules
-    self.code, self.setting_up = {table.unpack(self.rules)}, true
+    self.code, self.setting_up, self.last_messages = {table.unpack(self.rules)}, true, {}
     for number, rule in ipairs(self.rules) do
         self.rule_numbers[rule] = number
+        self.last_messages[number] = last_messages and last_messages[number] or 0
+        self.last_message = self.last_messages[number]
         local ok, err = self:run(rule, SILENT)
         if not ok then
             if not rules then error(err, 0) end
             self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err)
         end
     end
-    self.enacting, self.now, self.setting_up = 0, nil, nil
+    self.enacting, self.now, self.setting_up, self.last_message = 0, nil, nil, nil
     return self
 end
 
@@ -807,6 +820,7 @@ function Sandbox:enact(code, author)
         self.enacting = self.enacting - 1
         self.rules[number] = "# Rule " .. number .. ": enacted during the game\n" .. code
         self.code[number] = code
+        self.last_messages[number] = self.last_message or 0
         self.authors[number] = author_id or nil
         -- (not while the rules run again, in a copy, which this would do again forever)
         if not self.setting_up then

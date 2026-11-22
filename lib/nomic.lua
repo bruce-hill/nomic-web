@@ -171,11 +171,11 @@ function Game:note(entry, messages)
 end
 
 -- What people are shown of a message (like one from Chat:recent), with what its marks
--- add up to (from Chat:marks_of): why it's hidden, if it is, in which case its text is
+-- add up to (from Chat:marks_of): why it's censored, if it is, in which case its text is
 -- left out, as "", and so are its widgets
 local function with_marks(message, marks)
-    message.hidden = marks.hidden
-    if marks.hidden then message.text, message.parts = "", nil end
+    message.censored = marks.censored
+    if marks.censored then message.text, message.parts = "", nil end
     return message
 end
 
@@ -222,7 +222,7 @@ end
 
 -- The last messages that a person was sent in a thread (or the general chat, if it's nil),
 -- oldest first, which they're shown when they connect, or open the thread, as a list of
--- {id, seq, time, text, from, private, parts, thread, hidden} (see Chat:recent
+-- {id, seq, time, text, from, private, parts, thread, censored} (see Chat:recent
 -- and with_marks)
 function Game:recent(person, thread)
     local list, ids = self.chat:recent(person, MAX_RECENT, thread), {}
@@ -233,7 +233,7 @@ function Game:recent(person, thread)
 end
 
 -- What people are shown of some messages, by their numbers, as a list of {id, text, parts,
--- to, hidden} (see with_marks), where `to` is who it was posted to, as a list of
+-- to, censored} (see with_marks), where `to` is who it was posted to, as a list of
 -- IDs. `spans` is from Chat:undone, which this reads if it's nil.
 function Game:marks(ids, spans)
     local list, marks = {}, self.chat:marks_of(ids, spans)
@@ -243,7 +243,7 @@ function Game:marks(ids, spans)
             with_marks(message, marks[id])
             -- Everyone can read a message in a thread that isn't private (see chat.was_sent)
             local to = message.thread and not message.private and self:everyone_ids() or message.to
-            list[#list + 1] = {id=id, text=message.text, parts=message.parts, to=to, hidden=message.hidden}
+            list[#list + 1] = {id=id, text=message.text, parts=message.parts, to=to, censored=message.censored}
         end
     end
     return list
@@ -314,7 +314,7 @@ end
 --   undone: fn(spans), optional, called with which entries are on timelines that were
 --           undone (see Chat:undone) when the game is put back as it was
 --   marked: fn(messages), optional, called with what people are shown now of the
---           messages whose marks changed (see Game:marks), like when one was hidden,
+--           messages whose marks changed (see Game:marks), like when one was censored,
 --           or the game was put back as it was
 --   panels_changed: fn(person, panels), optional, called with what a person sees (see
 --                   Game:panels) when it changes
@@ -407,11 +407,12 @@ end
 function Game:rebuild(from)
     local _ <close> = self.event_log:savepoint()
     local indices
+    local function find_message(id) return self.chat:message(id) end
     self.started_from = nil
     if from and from.entry <= #self.history then
         local after = effective(self.history, #self.history, from.entry)
         if after then
-            local ok, sandbox = pcall(checkpoint.restore, from.rules, from.state, self.event_log)
+            local ok, sandbox = pcall(checkpoint.restore, from.rules, from.state, self.event_log, find_message)
             if ok and self.event_log:latest() < sandbox.event_count then
                 ok, sandbox = false, "the record of events doesn't have the events before it"
             end
@@ -425,10 +426,9 @@ function Game:rebuild(from)
         end
     end
     if not self.started_from then
-        self.sandbox = Sandbox.new(nil, nil, self.event_log)
+        self.sandbox = Sandbox.new(nil, nil, self.event_log, nil, find_message)
         indices = effective(self.history, #self.history)
     end
-    self.sandbox.find_message = function(id) return self.chat:message(id) end
     self.event_log:forget_after(self.sandbox.event_count)
     local failures = self.sandbox:replay(self.history, indices)
     self.log("Replaying finished with " .. #failures .. " failures"
@@ -446,7 +446,7 @@ function Game:checkpoint(kept)
     self.save_checkpoint(entry, kept, rules, state)
     self.checkpointed = entry
     if self.check_checkpoints then
-        local restored = checkpoint.restore(rules, state, self.event_log)
+        local restored = checkpoint.restore(rules, state, self.event_log, self.sandbox.find_message)
         local difference = checkpoint.difference(self.sandbox, restored, entry, time)
         if difference then
             error("The checkpoint after entry " .. entry .. " differs from the game: " .. difference, 0)

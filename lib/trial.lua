@@ -27,6 +27,7 @@ local function problem_with(sandbox, code)
     -- It has to work the same after a restart, like an enactment (see Sandbox:enact).
     -- All of this is undone, so it can be one of the rules here.
     sandbox.code[#sandbox.code + 1] = code
+    sandbox.last_messages[#sandbox.last_messages + 1] = sandbox.last_message or 0
     sandbox.rules[#sandbox.rules + 1] = code
     local restart = checkpoint.restart_problem(sandbox, sandbox.now)
     if restart then

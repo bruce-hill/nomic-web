@@ -94,12 +94,12 @@ function timeOf(msg) {
 }
 
 // A row for a message from the server, {text, from, private, time, id, seq, parts,
-// hidden}: chat that the person `from` said (just to some people, if it's
+// censored}: chat that the person `from` said (just to some people, if it's
 // private, which its text starts with), or a message from the game if there's no `from`,
 // which shows its widgets (see widgets.js) in place of its text if it has them. Only the
 // game's messages show widgets, so nobody's chat has buttons that do something that it
 // doesn't say. People are their IDs. A message that starts with another one is a reply
-// to it, which shows a quote of it first. A hidden one shows why in place of its text. A row that's `grouped` with the
+// to it, which shows a quote of it first. A censored one shows why in place of its text. A row that's `grouped` with the
 // one before it has no header, only its time.
 function messageRow(msg, grouped) {
   const time = timeOf(msg);
@@ -125,9 +125,9 @@ function messageRow(msg, grouped) {
     body.append(head);
   }
   const text = element("div", "text");
-  if (typeof msg.hidden === "string") {
-    text.classList.add("hidden-message");
-    text.append("Hidden: ", ...withReferences(msg.hidden));
+  if (typeof msg.censored === "string") {
+    text.classList.add("censored-message");
+    text.append("Censored: ", ...withReferences(msg.censored));
   } else if (!msg.from && Array.isArray(msg.parts)) {
     text.className = "widgets";
     text.append(...widgetElements(msg.parts));
@@ -208,14 +208,14 @@ export function showFeed(thread) {
   log.scrollTop = log.scrollHeight;
 }
 
-// What a message shows now, after it was hidden or shown again, as {id, text, parts,
-// hidden} (see Game:marks), which its row, and quotes of
+// What a message shows now, after it was censored or uncensored, as {id, text, parts,
+// censored} (see Game:marks), which its row, and quotes of
 // it, are made again with, if it changed
 export function markMessage(update) {
   const msg = knownMessages.get(update.id);
   if (!msg) return;
-  const changed = {text: update.text, parts: update.parts, hidden: update.hidden};
-  const before = {text: msg.text, parts: msg.parts, hidden: msg.hidden};
+  const changed = {text: update.text, parts: update.parts, censored: update.censored};
+  const before = {text: msg.text, parts: msg.parts, censored: msg.censored};
   if (JSON.stringify(changed) === JSON.stringify(before)) return;
   Object.assign(msg, changed);
   const row = messageRowOf(update.id);

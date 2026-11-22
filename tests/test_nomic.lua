@@ -2222,7 +2222,7 @@ test("messages' menus and hiding", function()
             if message.id == id then return message end
         end
     end
-    expect(sections("bob", hello) == "Reply", "players can reply to messages")
+    expect(sections("bob", hello) == "Reply, Censor", "players can reply to messages, and propose censoring them")
     game:submit("alice", 'psst (Person "bob"): a secret', reply)
     local secret = "(Message " .. game.chat:latest() .. ")"
     expect(sections("carol", secret) == "That isn't a message you were sent."
@@ -2251,18 +2251,43 @@ test("messages' menus and hiding", function()
     game:submit("bob", hello .. ' say "code"', reply)
     expect(last_said(game, "carol") == "code", "code after what it replies to runs, and doesn't reply to anything")
 
-    -- Rules can hide a message, and its text isn't sent while it's hidden
+    -- Rules can censor a message, and its text isn't sent while it's censored
     enact(game, "alice", [[
-    when $person says (hide $ref): hide (Message $ref) because "$person hid it."
-    when $person says (show $ref again): unhide (Message $ref)]])
-    game:submit("alice", "hide " .. hello, reply)
-    local hidden = shown("bob")
-    expect(hidden.text == "" and hidden.hidden == '(Person "alice") hid it.', "a hidden message says why")
-    expect(marked[#marked].text == "" and marked[#marked].hidden, "people are told that a message was hidden")
+    when $person says (take down $ref): censor (Message $ref) (because "$person censored it.")
+    when $person says (take down $ref plainly): censor (Message $ref) "spam"
+    when $person says (show $ref again): uncensor (Message $ref)]])
+    game:submit("alice", "take down " .. hello, reply)
+    local censored = shown("bob")
+    expect(censored.text == "" and censored.censored == '(Person "alice") censored it. (Rule ' .. #game:rules() .. ")",
+        "a censored message says why, and which rule censored it")
+    expect(marked[#marked].text == "" and marked[#marked].censored, "people are told that a message was censored")
     game:submit("alice", "show " .. hello .. " again", reply)
     local again = shown("bob")
-    expect(again.text == "hello there" and again.hidden == nil and marked[#marked].text == "hello there",
-        "a message can be shown again")
+    expect(again.text == "hello there" and again.censored == nil and marked[#marked].text == "hello there",
+        "a message can be uncensored")
+    game:submit("alice", "take down " .. hello .. " plainly", reply)
+    expect(shown("bob").censored == "spam", "why a message is censored can be plain text")
+    game:submit("alice", "show " .. hello .. " again", reply)
+
+    -- A proposal can censor a message, and does the same when the game starts again from a
+    -- checkpoint, which runs it again, reading the messages that it read when it was enacted
+    local fill = button("carol", hello, "Censor", "Propose censoring it").fill
+    expect(fill == "propose:\n    censor " .. hello .. ' (because "")',
+        "a message's menu fills in a proposal to censor it")
+    enact(game, "carol", (fill:gsub('^propose:\n', ""):gsub('""', '"violates the no cussing rule"')))
+    local why = "violates the no cussing rule (Rule " .. #game:rules() .. ")"
+    expect(shown("bob").censored == why, "a proposal can censor a message, which says that it did")
+    local cp = checkpoints[game]
+    logged = {}
+    local restarted = new_game(game.history, nil, cp)
+    local still_censored
+    for _, message in ipairs(restarted:recent("bob")) do
+        if message.id == id then still_censored = message.censored end
+    end
+    expect(restarted.started_from == cp.entry and not has(logged, "restoring a checkpoint")
+        and still_censored == why,
+        "a rule that reads a message reads it again when the game starts from a checkpoint")
+    game:submit("alice", "show " .. hello .. " again", reply)
 
     -- The rules read messages, which come to them in requests, and only ones from before
     enact(game, "alice", [[
@@ -2275,8 +2300,8 @@ test("messages' menus and hiding", function()
         $msg = (Message $ref)
         enact "(pinned) means $msg.id"
     when $person says (proposal number $ref): return ($ref as a reference to "Proposal")
-    when $person says (hide everything):
-        repeat 300 times: hide (Message 1) because "spam"]])
+    when $person says (censor everything):
+        repeat 300 times: censor (Message 1) (because "spam")]])
     local function answer(person, request)
         local ok, result = game:answer(person, request)
         return ok and rendered(result) or "error: " .. result
@@ -2299,7 +2324,7 @@ test("messages' menus and hiding", function()
     expect(game:answer("bob", {type="pin", args={n=1, hello}}) and inspect(game, "print (pinned)") == tostring(id),
         "a rule can be enacted while a request with a message in it is handled")
     local marks = #marked
-    expect(answer("bob", {type="hide everything", args={n=0}}):match("too many changes to messages")
+    expect(answer("bob", {type="censor everything", args={n=0}}):match("too many changes to messages")
         and #marked == marks, "a request that changes too many messages fails, and changes none of them")
     expect(not pcall(game.sandbox.menu, game.sandbox, "Message", {999}, "bob", 0, game.chat:latest()),
         "there's no menu for a message that isn't there")
@@ -2319,7 +2344,7 @@ test("messages' menus and hiding", function()
         "clicking a person shows their menu")
     expect(sections("bob", '(Person "nobody")') == "That isn't anyone who has come to the game.",
         "only people who have come to the game have menus")
-    expect(sections("bob", hello) == "Quote", "rules can add a section to a menu and take one away")
+    expect(sections("bob", hello) == "Censor, Quote", "rules can add a section to a menu and take one away")
 
     local proposal = game:menu("bob", "(Proposal 1)")
     expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
@@ -2340,17 +2365,17 @@ test("messages' menus and hiding", function()
     game:submit("bob", "Wave", reply)
     expect(#told == 0 and has(inputs, "Wave"), "what players can say is code, even if it's clickable")
 
-    -- Putting the game back as it was undoes hiding since then
+    -- Putting the game back as it was undoes censoring since then
     local before = #game.history
-    game:submit("alice", "hide " .. hello, reply)
-    expect(shown("alice").hidden, "the message is hidden")
+    game:submit("alice", "take down " .. hello, reply)
+    expect(shown("alice").censored, "the message is censored")
     marked = {}
     game:revert("alice", before, "undo")
-    expect(shown("alice").hidden == nil and #marked == 1 and marked[1].hidden == nil,
-        "reverting shows a hidden message again, and tells people")
+    expect(shown("alice").censored == nil and #marked == 1 and marked[1].censored == nil,
+        "reverting uncensors a message, and tells people")
     marked = {}
     game:revert("alice", before + 1, "redo")
-    expect(shown("alice").hidden and #marked == 1 and marked[1].hidden,
+    expect(shown("alice").censored and #marked == 1 and marked[1].censored,
         "a later revert can undo that, and tells people")
 end)
 

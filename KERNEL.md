@@ -65,9 +65,10 @@ People are everyone who has come to the game.
   an action named (message $id).
 - `($value is a message)`: Whether some value is a message.
 - `($person was sent $message)`: Whether a message was posted to someone.
-- `(hide $message because $reason)`, `(unhide $message)`: Show why a message is hidden in
-  place of its text, or show its text again. Its text is kept, and the rules can still
-  read it.
+- `(censor $message $why)`, `(uncensor $message)`: Show why a message is censored in place
+  of its text, or show its text again. `$why` is some text, or is from `(because
+  $reason)`, like (censor (Message 42) (because "spam")), to show the rule that censored
+  it too. Its text is kept, and the rules can still read it.
 - `(send $request)`: Send a request (plain data) to the game, and return its answer. (The
   game's sandbox ignores what it sends.)
 - `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the

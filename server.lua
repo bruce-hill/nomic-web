@@ -154,7 +154,7 @@ end
 local function message_json(kind, text, message)
     return {type="message", kind=kind, text=truncated(text), from=message.from, private=message.private,
         parts=message.parts, thread=message.thread, id=message.id, seq=message.seq, time=message.time,
-        hidden=message.hidden}
+        censored=message.censored}
 end
 
 -- Sends some text to one person: a reply to some code, of some kind ("input" or "error",
@@ -162,7 +162,7 @@ end
 -- someone said it (see Game.new's tell). Messages from the game have an id (their number
 -- in the chat), so a client that reconnects can skip the ones it already has, and a seq
 -- (the position in the game's history of the entry that posted them), and older ones can
--- be hidden (see Game:recent). A message from the game that's a view
+-- be censored (see Game:recent). A message from the game that's a view
 -- has the widgets that it shows, as parts (see POST_VIEW in sandbox.lua), and the thread it's
 -- in, if it isn't in the general chat.
 local function send(id, text, kind, message)
@@ -183,7 +183,7 @@ local game = nil
 local function marked(messages)
     for _, message in ipairs(messages) do
         local update = json.encode({type="marked", id=message.id, text=truncated(message.text),
-            parts=message.parts, hidden=message.hidden})
+            parts=message.parts, censored=message.censored})
         for _, id in ipairs(message.to) do
             if by_id[id] then queue_text(by_id[id], update) end
         end

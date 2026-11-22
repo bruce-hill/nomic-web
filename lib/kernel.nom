@@ -66,8 +66,8 @@
 ($value is a message) means (IS MESSAGE $value)
 ($text as a reference to $name) means (REFERENCE ARGUMENTS $text $name)
 ($person was sent $message) means (WAS SENT $person $message)
-(hide $message because $reason) means: HIDE $message (yes) $reason
-(unhide $message) means: HIDE $message (no) (nil)
+(censor $message $why) means: CENSOR $message (yes) $why
+(uncensor $message) means: CENSOR $message (no) (nil)
 (enact $code by $author) means: enact $code $author
 
 ($call is clickable) compiles to:

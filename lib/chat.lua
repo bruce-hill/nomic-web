@@ -12,8 +12,8 @@
 --   reverts: each time the game was put back as it was (see Game:revert), with the seq
 --            of the entry that did it, and the seq of the entry it went back to
 --   marks: what was done to messages after they were posted, in order: a message that
---          was hidden ("hide"), with why, or unhidden ("unhide"). Each has the seq of the
---          entry that did it.
+--          was censored ("censor"), with why, or uncensored ("uncensor"). Each has the seq
+--          of the entry that did it.
 -- A message that's posted to many people is kept once, with a recipient row for each.
 -- Messages stay when the game is put back as it was, but the ones from entries that it
 -- undid are on a timeline that was undone (see Chat:undone), which a later revert that
@@ -206,9 +206,9 @@ local function is_undone(spans, seq)
 end
 
 -- What the marks on some messages (by their numbers) that weren't undone add up to, by
--- the message's number, as {id, hidden}, where hidden is why the message is hidden, or nil
--- if it isn't. `spans` is from Chat:undone, which this reads if it's nil. The marks of all
--- of them are read at once, from the first message's to the last's.
+-- the message's number, as {id, censored}, where censored is why the message is
+-- censored, or nil if it isn't. `spans` is from Chat:undone, which this reads if it's nil.
+-- The marks of all of them are read at once, from the first message's to the last's.
 function Chat:marks_of(ids, spans)
     spans = spans or self:undone()
     local marks, first, last = {}, math.huge, 0
@@ -220,10 +220,10 @@ function Chat:marks_of(ids, spans)
         local message, seq, kind, value = row[1], row[2], row[3], row[4]
         local mark = marks[message]
         if mark and not is_undone(spans, seq) then
-            if kind == "hide" then
-                mark.hidden = value or ""
-            elseif kind == "unhide" then
-                mark.hidden = nil
+            if kind == "censor" then
+                mark.censored = value or ""
+            elseif kind == "uncensor" then
+                mark.censored = nil
             end
         end
     end

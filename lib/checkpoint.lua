@@ -3,8 +3,9 @@
 --
 -- A checkpoint is two texts. Its rules are the code of every rule, in order, including the
 -- starting rules (so editing rules/*.nom doesn't change a game that's going on), as it was
--- run, and as people see it. Its state is everything else that the rules can't make
--- again, saved with store.serialize_state:
+-- run, and as people see it, with the last message that each one could read when it was
+-- enacted, which it reads up to when it runs again. Its state is everything else that the
+-- rules can't make again, saved with store.serialize_state:
 --   entry: the number of the last entry of the history that it includes
 --   time: that entry's time
 --   data: the game's data ($game, and the other variables that rules made), by name
@@ -87,19 +88,19 @@ function checkpoint.capture(sandbox, entry, time)
         event_count=sandbox.event_count, timers=sandbox.timers, timer_count=sandbox.timer_count,
         random=random_state(sandbox)}
     return store.serialize({code=sandbox.code, shown=sandbox.rules, starting=sandbox.starting,
-        authors=sandbox.authors, time=time}),
+        authors=sandbox.authors, last_messages=sandbox.last_messages, time=time}),
         store.serialize_state(state, function(v) return ids[v] end)
 end
 
 -- A sandbox made from a checkpoint, and the number of the last entry that it includes,
 -- which records events in `event_log` (see events.lua), where the events up to the
--- checkpoint have to be. Rules that fail as they run again are listed in
--- sandbox.problems.
-function checkpoint.restore(rules_text, state_text, event_log)
+-- checkpoint have to be, and finds the messages that rules read with find_message (see
+-- Sandbox:message). Rules that fail as they run again are listed in sandbox.problems.
+function checkpoint.restore(rules_text, state_text, event_log, find_message)
     local rules = store.deserialize(rules_text)
     -- (the rules run first, at the checkpoint's time, and the state is read after, with
     -- the sandbox's people)
-    local sandbox = Sandbox.new(rules.code, rules.time, event_log)
+    local sandbox = Sandbox.new(rules.code, rules.time, event_log, rules.last_messages, find_message)
     sandbox.rules, sandbox.authors, sandbox.starting = rules.shown, rules.authors, rules.starting
     local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
     local runtime = sandbox.nomsu.environment.RUNTIME_ENV
@@ -158,7 +159,7 @@ end
 -- server starts again from a checkpoint, which runs the rules from the start.
 function checkpoint.restart_problem(sandbox, time)
     local rules, state = checkpoint.capture(sandbox, 0, time)
-    local restored = checkpoint.restore(rules, state, sandbox.event_log)
+    local restored = checkpoint.restore(rules, state, sandbox.event_log, sandbox.find_message)
     if #restored.problems > 0 then return restored.problems[1] end
     local a, b = definitions(sandbox), definitions(restored)
     for what, code in next, a do
