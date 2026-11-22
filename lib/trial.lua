@@ -39,7 +39,7 @@ local function problem_with(sandbox, code)
         problem = "This wouldn't work the same after the game restarts: " .. restart
         return {problem, problem}
     end
-    return {}
+    return {enactment=enactment}
 end
 
 -- Try running some code in the game, and return the problem with it (or nil if there
@@ -51,7 +51,11 @@ end
 -- against the limits of the running code, and the code that's tried has limits of its
 -- own. The whole of the problem goes to log(text).
 local TRIED = {}
+--
+-- What code that works needs is kept, like Sandbox:needs_of would keep it, so asking
+-- what it needs next, while the game is as it is, doesn't run it again.
 return function(sandbox, code, log)
+    local key = sandbox:state_key()
     local result = Limits.run_unlimited(function()
         local ok, err = pcall(sandbox.transaction, sandbox, function()
             error({TRIED, problem_with(sandbox, code)}, 0)
@@ -65,4 +69,5 @@ return function(sandbox, code, log)
         if result[2] then log("trying some code failed: " .. tostring(result[2])) end
         return result[1]
     end
+    sandbox.needs_kept = {code=code, key=key, enactment=result.enactment}
 end

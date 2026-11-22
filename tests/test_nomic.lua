@@ -2441,6 +2441,24 @@ test("authority in the starting rules", function()
         .. "(a moderator's approval) or (a majority)`."), "a rule that can't do what it calls is warned about")
 end)
 
+test("what a proposal needs is worked out once for each state of the game", function()
+    -- Trying a proposal's code works out what it needs, which is reused while the game is
+    -- the same, so asking whether it's allowed, and announcing it, don't run it again
+    local Sandbox = require("sandbox")
+    local work_out_needs, runs = Sandbox.work_out_needs, 0
+    Sandbox.work_out_needs = function(...)
+        runs = runs + 1
+        return work_out_needs(...)
+    end
+    local game = game_with({"alice", "bob", "carol", "dave"})
+    game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
+    Sandbox.work_out_needs = work_out_needs
+    expect(runs == 1, "proposing runs the code once more than trying it does (got " .. runs .. ")")
+    approve(game, "bob")
+    approve(game, "carol")
+    expect(inspect(game, "print (greeting)") == "hi", "the proposal still passes")
+end)
+
 test("rules can't keep data in variables", function()
     -- The game's data is in its events, so a rule that leaves data in a variable is refused.
     -- (What a request's code assigns is local to it, so a request can't make one.)

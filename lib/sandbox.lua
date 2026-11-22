@@ -1387,13 +1387,35 @@ function Sandbox:only_guarded_calls(code, was)
     return calls > 0
 end
 
+-- What the game is now, as far as what some code needs could depend on it (see
+-- Sandbox:needs_of): what's happened, the rules, the ballots, the threads, the people,
+-- the time, and the messages that the rules can read
+function Sandbox:state_key()
+    local people = 0
+    for _ in next, self.people.profiles do people = people + 1 end
+    return table.concat({self.event_count, #self.rules, #self.ballots, #self.threads, people,
+        tostring(self.now), self.last_message or 0}, " ")
+end
+
 -- What enacting some code would need now (see Sandbox:start_enactment), as the
 -- enactment, with its needs, and the mandates it asks for, or nil and the problem, if it
 -- fails. It's worked out by running the code in a transaction that's always rolled back,
 -- so nothing it does lasts, with limits that don't depend on time, so replays work it out
--- the same, and that don't count against the code that asks.
+-- the same, and that don't count against the code that asks. What it was worked out to be
+-- last is kept, like by a trial of the code (see trial.lua), while the game is as it was,
+-- so asking again, like whether a proposal passes and whether it can still pass, doesn't
+-- run the code again. (A replay, which doesn't try code again, works it out itself, and
+-- gets the same, since the game is the same.)
 local NEEDED = {}
 function Sandbox:needs_of(code)
+    local key, kept = self:state_key(), self.needs_kept
+    if kept and kept.code == code and kept.key == key then return kept.enactment, kept.problem end
+    local enactment, problem = self:work_out_needs(code)
+    self.needs_kept = {code=code, key=key, enactment=enactment, problem=problem}
+    return enactment, problem
+end
+
+function Sandbox:work_out_needs(code)
     return Limits.run_unlimited(function()
         local ok, err = pcall(self.transaction, self, function()
             self.limits = REPLAYED_LIMITS

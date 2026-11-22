@@ -9,9 +9,12 @@
 # doesn't wait for the pending proposal.
 when $person says (propose: $code):
     check that $person can propose $code
+
+    # The ballot is opened before the code is tried, so the game can reuse what the trial
+    # found when it checks whether the ballot is allowed, without running the code again.
+    $ballot = (ballot for $code)
     $problem = (try enacting $code)
     if $problem: fail "Your proposal has a problem: $problem"
-    $ballot = (ballot for $code)
     $id = (next proposal ID)
     $proposal = {.id = $id, .code = $code, .author = $person, .ballot = $ballot}
     unless ($ballot would be allowed):
