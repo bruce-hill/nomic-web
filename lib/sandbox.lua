@@ -334,6 +334,14 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     local function is_reference(value)
         return type(value) == "string" and #value <= MAX_FIELD and string.match(value, "^%(.+%)$") ~= nil
     end
+    -- The ballot that a reference is to, like "(Ballot 3)" (see (ballot for $code) in
+    -- kernel.nom), or an error if it isn't one, or nil if `maybe` and it isn't
+    local function ballot_of(ref, maybe)
+        local n = type(ref) == "string" and math.tointeger(tonumber(string.match(ref, "^%(Ballot (%d+)%)$")))
+        local ballot = n and self.ballots[n]
+        if not ballot and not maybe then error("That isn't a ballot: " .. tostring(ref), 0) end
+        return ballot
+    end
     -- Everyone who has come to the game, sorted by ID, as people
     local function runtime_everyone()
         local ids = {}
@@ -498,7 +506,58 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             BUTTON_CODE=function(templates, values) return views.button_code(self, templates, values) end,
             -- The Lua code for what a button runs, while it's compiled (see views.button_lua)
             BUTTON_CODE_FOR=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
-            enact=function(code, author) self:enact(code, author) end,
+            -- A ballot's code is enacted, if it's open, which closes it (see (ballot for $code)
+            -- in kernel.nom)
+            enact=function(code, author)
+                local ballot = ballot_of(code, true)
+                if ballot then
+                    if not ballot.open then error(code .. " isn't open.", 0) end
+                    ballot.open, code = false, ballot.code
+                end
+                self:enact(code, author)
+            end,
+            OPEN_BALLOT=function(code)
+                if type(code) ~= "string" then error("A ballot is for some code, as text.", 0) end
+                local ballot = {code=code, approvers={}, open=true}
+                self.ballots[#self.ballots + 1] = ballot
+                -- Whoever sent a request with the code in it, as code, approves it
+                local event = self.nomsu.environment.RUNTIME_ENV.event
+                local request = event and event.request
+                local quoted = type(request) == "table" and self.quoted[request.type]
+                for i, is_code in ipairs(quoted or {}) do
+                    if is_code and type(request.args) == "table" and request.args[i] == code then
+                        ballot.approvers[1] = self.people.ids[event.person]
+                        break
+                    end
+                end
+                return references.call("Ballot $", {#self.ballots})
+            end,
+            BALLOT_CODE=function(ref) return ballot_of(ref).code end,
+            BALLOT_APPROVERS=function(ref)
+                local approvers = {}
+                for i, id in ipairs(ballot_of(ref).approvers) do approvers[i] = self:person(id) end
+                return approvers
+            end,
+            BALLOT_IS_OPEN=function(ref) return ballot_of(ref).open end,
+            CLOSE_BALLOT=function(ref) ballot_of(ref).open = false end,
+            -- Only a request to approve of a ballot, from the person who sent it, can approve
+            -- it, so a rule can't approve one for anyone
+            APPROVE=function(ref)
+                local event = self.nomsu.environment.RUNTIME_ENV.event
+                local request = event and event.request
+                if type(request) ~= "table" or request.type ~= "approve of" or type(request.args) ~= "table"
+                        or request.args[1] ~= ref then
+                    error("Only someone's request to approve of " .. tostring(ref) .. " can approve of it.", 0)
+                end
+                local ballot = ballot_of(ref)
+                if not ballot.open then error(ref .. " isn't open.", 0) end
+                local id = self.people.ids[event.person]
+                for _, approver in ipairs(ballot.approvers) do
+                    if approver == id then error("You've already approved of " .. ref .. ".", 0) end
+                end
+                ballot.approvers[#ballot.approvers + 1] = id
+                return ref
+            end,
             try_enacting=function(code) return self:try_enacting(code) end,
             PLAYER_ACTION=function(stub, fn, quoted)
                 self:may_define("What players can say", fn)
@@ -676,6 +735,11 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 handlers[type] = handler
             end,
             handle=function(event)
+                -- Only the request that's being handled, as from who sent it, so a rule can't
+                -- make one up, like one from someone else
+                if event ~= self.nomsu.environment.RUNTIME_ENV.event then
+                    error("Only the request that's being handled can be handled.", 0)
+                end
                 local request = event.request
                 local handler = type(request) == "table" and handlers[request.type]
                 if not handler then
@@ -714,9 +778,10 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- and it can have messages in it, which can't be saved)
     self.kernel_globals.event = true
     -- The threads (see (new thread $title) in kernel.nom), as a list of {topic, started,
-    -- title}, are the game's data, which checkpoints keep. Only the kernel's functions can
-    -- change them.
-    self.threads = {}
+    -- title}, and the ballots (see (ballot for $code)), as a list of {code, approvers (by
+    -- ID, in order), open}, are the game's data, which checkpoints keep. Only the kernel's
+    -- functions can change them.
+    self.threads, self.ballots = {}, {}
     -- rules: the text of each rule, as people see it; code: each one's code, as it was run;
     -- starting: how many of them the game started with (see checkpoint.restore for a game
     -- that's started again); authors: who proposed each of the others, by number, as IDs

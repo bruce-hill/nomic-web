@@ -278,3 +278,28 @@
             |    table.concat(quoted, ", "), "});")
         )
     )
+
+# Ballots: some code that people approve, which the game keeps, so no rule can forge an
+# approval (see AUTHORITY.md). Ballots are numbered from 1, and a ballot is a reference,
+# like "(Ballot 3)". A ballot that's opened while a request is handled is approved by the
+# person who sent it, if the request has the ballot's code as an argument that's code,
+# like (propose: $code), and anyone can approve one by saying (approve of $ballot), which
+# is the only other way to. Enacting a ballot (with (enact $ballot by $author)) closes it,
+# so its approvals only count once.
+(Ballot $id) is clickable
+(Ballot $id) means "(Ballot $id)"
+(ballot for $code) means (OPEN BALLOT "$code")
+(the code of $ballot) means (BALLOT CODE $ballot)
+(the approvers of $ballot) means (BALLOT APPROVERS $ballot)
+($ballot is open) means (BALLOT IS OPEN $ballot)
+(close $ballot) means: CLOSE BALLOT $ballot
+
+($person approved $ballot) is an event
+when $person says (approve of $ballot):
+    $person approved (APPROVE $ballot)
+
+menu "Ballot" on (Ballot $id) for $viewer:
+    show code (the code of (Ballot $id))
+    $approvers = (quantity (length of (the approvers of (Ballot $id))) "person")
+    $open = ("open" if ((Ballot $id) is open) else "closed")
+    show "Approved by $approvers, and $open."

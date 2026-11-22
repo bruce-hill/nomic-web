@@ -2139,6 +2139,57 @@ test("the record of events", function()
     expect(has(replies, "An event can have at most 8 arguments."), "an event has at most 8 arguments")
 end)
 
+test("ballots", function()
+    -- A ballot is some code that people approve of, which the game keeps. Whoever sent the
+    -- code in a request, as code, approves of it, and anyone can by saying so. Nothing else
+    -- can approve of one, not even a rule.
+    local voting = game_with({"alice", "bob", "carol"})
+    enact(voting, "alice", [[
+    when $p says (put to a vote: $code): return (ballot for $code)
+    when $p says (put $code to a vote): return (ballot for $code)
+    when $p says (approvers of $ballot):
+        $names = {}
+        for $a in (the approvers of $ballot): add $a.id to $names
+        return ($names joined with " ")
+    when $p says (sneak $ballot): APPROVE $ballot
+    when $p says (enact $ballot): enact $ballot by $p
+    when $p says (forge):
+        handle {.person = (Person "alice"), .request = {.type = "approvers of", .args = {.n = 1, "(Ballot 1)"}}}
+    after ($p approved $ballot) do "count": announce "$p approved of $ballot."]])
+    local function answer(person, request)
+        local ok, result = voting:answer(person, request)
+        return ok and rendered(tostring(result)) or "error: " .. result
+    end
+    expect(answer("alice", {type="put to a vote", args={n=1, "(greeting) means \"hi\""}}) == "(Ballot 1)"
+        and answer("bob", {type="approvers of", args={n=1, "(Ballot 1)"}}) == "alice",
+        "a ballot opened for code that a request has, as code, is approved of by who sent it")
+    expect(answer("bob", {type="put 1 to a vote", args={n=1, "(greeting) means \"yo\""}}) == "(Ballot 2)"
+        and answer("bob", {type="approvers of", args={n=1, "(Ballot 2)"}}) == "",
+        "a ballot for code that isn't code in the request isn't approved of")
+    announced = {}
+    voting:submit("bob", "approve of (Ballot 1)", reply)
+    expect(answer("bob", {type="approvers of", args={n=1, "(Ballot 1)"}}) == "alice bob"
+        and has(announced, '@"bob" approved of (Ballot 1).'), "anyone can approve of a ballot by saying so")
+    expect(answer("bob", {type="approve of", args={n=1, "(Ballot 1)"}}):match("already approved"),
+        "someone can only approve of a ballot once")
+    expect(answer("carol", {type="sneak", args={n=1, "(Ballot 1)"}}):match("Only someone's request to approve of")
+        and answer("bob", {type="approvers of", args={n=1, "(Ballot 1)"}}) == "alice bob",
+        "a rule can't approve of a ballot for anyone")
+    expect(answer("carol", {type="forge", args={n=0}}):match("Only the request that's being handled"),
+        "a rule can't make up a request, like one from someone else")
+    -- Enacting a ballot enacts its code, and closes it, so its approvals only count once
+    expect(answer("carol", {type="enact", args={n=1, "(Ballot 1)"}}) == "nil"
+        and inspect(voting, "print (greeting)") == "hi", "a ballot's code can be enacted")
+    expect(answer("carol", {type="enact", args={n=1, "(Ballot 1)"}}):match("isn't open")
+        and answer("carol", {type="approve of", args={n=1, "(Ballot 1)"}}):match("isn't open"),
+        "a ballot that's been enacted is closed")
+    -- The game keeps its ballots, after it restarts too
+    local restarted = new_game(voting.history, nil, checkpoints[voting])
+    expect(inspect(restarted, "print ((Ballot 2) is open)") == "yes"
+        and inspect(restarted, "print (length of (the approvers of (Ballot 1)))") == "2",
+        "a checkpoint keeps the ballots")
+end)
+
 test("rules can't keep data in variables", function()
     -- The game's data is in its events, so a rule that leaves data in a variable is refused.
     -- (What a request's code assigns is local to it, so a request can't make one.)

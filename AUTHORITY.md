@@ -39,10 +39,13 @@ majority could redefine how votes are tallied, so that clicking Approve on one
 proposal also approved a ballot that nobody saw. So approvals come from two places,
 and only the kernel records them:
 
-- **`approve (Ballot 7)`** is a request that the kernel handles itself, and the rules
-  can't redefine it. It records the approval of the person who sent it, on the ballot
-  that it names. Then it makes `($person approved $ballot)` happen, which the rules
-  use to tally votes. The voting rules' Approve buttons send it.
+- **`approve of (Ballot 7)`** is something players say, which the kernel defines. It
+  records the approval of the person who sent it, on the ballot that it names. Then it
+  makes `($person approved $ballot)` happen, which the rules use to tally votes. The
+  voting rules' Approve buttons send it. A rule can redefine it, but the kernel's
+  `APPROVE` only records an approval while a request to approve of that ballot is
+  handled, for whoever sent it. (It isn't `approve (Ballot 7)`, since Nomsu would give
+  `(approve $ballot)` the same Lua name as rule 6's `(approve)`.)
 - **A ballot opened for code that the request carries** is approved by the person who
   sent the request. That's how a proposal starts with its author's approval. The code
   has to be exactly the text of an argument that's code, which is a block, like
@@ -117,7 +120,7 @@ like *a majority* to define `baz`, is checked against what its ballot earns. It 
 kept. Its code holds only the mandates it asked for with `authorize`. So the citizens
 amendment in scenario 10 needs a supermajority, but its code can't do what needs a supermajority
 later. A unanimous vote on a harmless rule doesn't give it powers that nobody
-discussed. Only rules that asked for powers protect what their code calls (see I19),
+discussed. Only rules that asked for powers protect what their code calls (see I20),
 so the helpers that most rules use stay easy to change. A rule can ask for some mandates
 together, like `authorize with ((a moderator's approval) or (a majority))`, and it
 holds those that its ballot earned.
@@ -381,7 +384,7 @@ from definitions (see `title of $call` in KERNEL.md), and isn't kept.
    (baz)." It also warns when a proposal asks for a mandate that its code doesn't use,
    like "Asks for *a supermajority*, but calls nothing that needs it." A rule that
    holds more than it uses gains no power, but everything its code calls becomes
-   harder to change (see I19).
+   harder to change (see I20).
 3. **Voting.** The proposal passes once its ballot's approvals would earn what it
    needs. It's rejected once even the approval of every undecided player couldn't
    earn it. A proposal that its author's approval is enough for passes as it's
@@ -434,7 +437,7 @@ without a ballot, as the game is set up.
 - `authorization $auth includes $included`, which says that a rule that asks for
   one mandate holds another, if its ballot earned it.
 - `(ballot for $code)`, which opens a ballot and returns a reference to it, like
-  "(Ballot 7)". The request `approve (Ballot 7)`, which only the kernel handles,
+  "(Ballot 7)". The request `approve of (Ballot 7)`, which only the kernel records,
   records an approval, and then makes `($person approved $ballot)` happen (see
   Ballots and approvals). `($ballot would be allowed)` and `($ballot would be allowed
   if $people approved)` tell the voting rules whether the approvals would earn what
@@ -527,7 +530,7 @@ Changes to rules 5 to 8:
   a proposal that doesn't pass as it's proposed. The announcement shows `(show what
   $proposal.code needs)`. The one-proposal-at-a-time check skips proposals that pass at
   once, but the wait between proposals still applies to them.
-- **Rule 6**: the Approve button sends `approve (Ballot $n)` for the pending proposal's
+- **Rule 6**: the Approve button sends `approve of (Ballot $n)` for the pending proposal's
   ballot. Rule 6 tallies an approval after `($person approved $ballot)`, and handles
   rejections as it does now. Closing a proposal, by approving or rejecting it, closes
   its ballot.
@@ -556,12 +559,12 @@ the same things.
 
 | # | Invariant |
 |---|---|
-| I16 | Only the kernel records approvals: from an `approve` request for an open ballot, or for a ballot opened for code that the request carries as a block, and only for the person who sent the request. A ballot is enacted at most once. |
-| I17 | A rule's mandates are worked out once, as it's enacted, and never change. They're only the mandates it asked for with `authorize`, and those they include that its ballot earned. |
-| I18 | Every effect that has a requirement is checked in the kernel's primitive for it, against the mandates of the rule whose code called it. |
-| I19 | Replacing a definition is checked against what changing it needs, and against the mandates of every rule whose code calls it. |
-| I20 | An event that can only happen in some actions is only fired by code written in them, and never while a proposal is enacted. |
-| I21 | What a player says is only handled for the request being handled, as from the person who sent it. Rule code can't reach the handlers, or run one for an event that it made up. |
+| I16 | Only the kernel records approvals: from an `approve of` request for an open ballot, or for a ballot opened for code that the request carries as a block, and only for the person who sent the request. A ballot is enacted at most once. |
+| I17 | What a player says is only handled for the request being handled, as from the person who sent it. Rule code can't reach the handlers, or run one for an event that it made up. |
+| I18 | A rule's mandates are worked out once, as it's enacted, and never change. They're only the mandates it asked for with `authorize`, and those they include that its ballot earned. |
+| I19 | Every effect that has a requirement is checked in the kernel's primitive for it, against the mandates of the rule whose code called it. |
+| I20 | Replacing a definition is checked against what changing it needs, and against the mandates of every rule whose code calls it. |
+| I21 | An event that can only happen in some actions is only fired by code written in them, and never while a proposal is enacted. |
 
 ## Scenarios
 

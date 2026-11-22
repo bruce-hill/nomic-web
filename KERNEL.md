@@ -71,7 +71,18 @@ People are everyone who has come to the game.
 - `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
   rules. If it fails, it has done nothing.
 - `(enact $code by $author)`: The same, for a rule that someone proposed, which the rules
-  are shown with.
+  are shown with. `$code` can be a ballot, like (Ballot 3), which enacts its code, if it's
+  open, and closes it.
+- `(ballot for $code)`: Open a ballot for some code (as text), and return it, as a
+  reference, like "(Ballot 3)": code that people approve of, which the game keeps, so no
+  rule can forge an approval. If the request being handled has the code as an argument
+  that's code, like `$code` in (propose: $code), whoever sent it approves of it. Anyone
+  can approve of a ballot by saying `approve of (Ballot 3)`, which makes `($person
+  approved $ballot)` happen, and nothing else can approve of one, not even a rule.
+  Ballots are the game's data, and stay for good.
+- `(the code of $ballot)`, `(the approvers of $ballot)`, `($ballot is open)`, `(close
+  $ballot)`: A ballot's code, the people who approved of it, in order, whether it's open,
+  and closing it, so it can't be enacted or approved of.
 - `(try enacting $code)`: Try running some code in the game, which is undone after, and
   return the problem with it (or nil if there isn't one), which can be that it calls an
   action that nothing defines.
@@ -172,4 +183,6 @@ calls, so views can share them, but not outside a view.
   of what the event happened with, so changing them doesn't change the past.
 - `(handle $event)`: Do what the handler for $event.request says, with $event.person and
   the request's arguments. Rules can redefine this to change how every request is handled.
+  It only handles the request that's being handled, as $event, so a rule can't make one up,
+  like one from someone else.
   (This is syntax, which sandboxed code can't define.)
