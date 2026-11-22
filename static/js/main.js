@@ -1,4 +1,4 @@
-// Joining the game, and showing what the server sends
+// Joining the game, and showing the server's messages
 import {$, element, load, save} from "./dom.js";
 import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
@@ -16,11 +16,12 @@ import {updateHint} from "./completion.js";
 import {loadEmoji} from "./emoji.js";
 import {initInput} from "./input.js";
 
-// Whether the server lets people play as guests, which it says when it turns someone away
+// Whether the server lets people play as guests. The server says so when it turns someone
+// away.
 let guests = false;
 
-// The id of the last announcement shown. On connecting, the server sends its recent
-// announcements again, and the ones already in the log are skipped.
+// The id of the last message shown. On connecting, the server sends its recent messages
+// again. The page only updates the messages that are already in the log.
 let lastMessage = 0;
 
 function setStatus(online, text) {
@@ -42,14 +43,15 @@ function showUsers(users) {
   });
 }
 
-// Connect as whoever the session cookie says, or as a guest named `name`
+// Connect as the person in the session cookie, or as a guest named `name`
 function join(name) {
   let welcomed = false, rejected = false, replaced = false;
   connect(name, (msg) => {
     if (msg.type === "welcome") {
       welcomed = true;
       setMe(msg.id, !!msg.admin);
-      // A shorter chat means the server started a new game, whose messages are numbered again
+      // A shorter chat means that the server started a new game. The new game numbers its
+      // messages again.
       if (msg.last_message < lastMessage) {
         lastMessage = 0;
         forgetMessages();
@@ -61,7 +63,8 @@ function join(name) {
       threadsConnected();
       code.focus();
     } else if (msg.type === "rejected") {
-      // Not logged in (which says nothing), or there was a problem
+      // The person isn't logged in, or there was a problem. A rejection for not being logged
+      // in has no text.
       rejected = true;
       guests = msg.guests;
       $("login-err").textContent = msg.text;
@@ -70,7 +73,8 @@ function join(name) {
       $("connect").classList.toggle("hidden", !guests && !msg.text);
       if (guests) $("name").focus();
     } else if (msg.type === "replaced") {
-      // They connected again somewhere else, like in another tab, and this one is closing
+      // The person connected again somewhere else, like in another tab, and this connection
+      // is closing
       replaced = true;
     } else if (msg.type === "users") {
       setPeople(msg.profiles);
@@ -88,7 +92,7 @@ function join(name) {
       updateHint();
     } else if (msg.type === "message") {
       if (msg.id !== undefined) {
-        // One that's shown already might have been censored or uncensored since
+        // Since the page showed a message, someone might have censored or uncensored it
         if (msg.id <= lastMessage) return markMessage(msg);
         lastMessage = msg.id;
       }

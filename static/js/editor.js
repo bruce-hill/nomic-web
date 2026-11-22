@@ -4,31 +4,33 @@ import {showPrivateHint} from "./private.js";
 import {referencesIn, referenceAt, displayText} from "./refs.js";
 import {fullNameOf, personReference} from "./people.js";
 
-// The editor: a textarea whose text is invisible, over a highlighted copy of it
+// The editor is a textarea with invisible text over a highlighted copy of the text.
 export const code = $("code");
 const log = $("log");
 
 
 // References in the editor that show as something else, like a person as "@Alice
-// Aardvark", or (Proposal 15) as "Proposal 15", as {start, end, text}: where they are in
-// what's typed, and the reference (see refs.js), in order. They move with what's typed
-// around them, and one that's edited inside becomes the plain text it shows as. What's
-// sent has the references in their place (see editorText). Messages and times are typed
-// as themselves, since they show as more than fits in a line.
+// Aardvark" or (Proposal 15) as "Proposal 15". The format is a list of {start, end, text}
+// in order. `start` and `end` are the reference's place in the editor's text, and `text`
+// is the reference (see refs.js). The ranges move with edits around them. Editing inside
+// a range turns the range into the plain text that it showed. The sent text has the
+// references in place of their shown text (see editorText). Messages and times stay as
+// raw references in the editor, since their shown forms don't fit in a line.
 export let refRanges = [];
-// What the editor had when refRanges were last moved to fit it
+// The editor's text when followEdit last moved refRanges to fit the text
 let lastValue = "";
 
-// Move refRanges to fit an edit, which is worked out from what the editor had and has now,
-// and where the cursor is now, which is the end of what was typed or pasted (or where
-// what was deleted was)
+// Move refRanges to fit an edit. followEdit finds the edit by comparing the editor's
+// previous text with its current text. followEdit expects the cursor to be at the end of
+// the typed or pasted text, or at the place of the deleted text.
 function followEdit() {
   const value = code.value;
   if (value === lastValue) return;
   const shift = value.length - lastValue.length;
   let newEnd = code.selectionEnd, oldEnd = newEnd - shift;
   if (oldEnd < 0 || value.slice(newEnd) !== lastValue.slice(oldEnd)) {
-    // Not at the cursor, like an edit by undo, so it's from what they have in common at each end
+    // The edit isn't at the cursor, like an edit by undo. Find the edit from the text that the
+    // old and new values share at each end.
     oldEnd = lastValue.length;
     newEnd = value.length;
     while (oldEnd > 0 && newEnd > 0 && value[newEnd - 1] === lastValue[oldEnd - 1]) { oldEnd--; newEnd--; }
@@ -40,9 +42,10 @@ function followEdit() {
   lastValue = value;
 }
 
-// Some text with references in it (see refs.js), as it shows in the editor, as {text,
-// ranges}: each one, other than a message or a time, shows as it does elsewhere (see
-// displayText), like a person as "@" and their name, which is one of the ranges
+// Some text with references in it (see refs.js), as the text shows in the editor. The
+// format is {text, ranges}. Each reference other than a message or a time shows as it
+// does elsewhere (see displayText), like a person as "@" and their name. Each of those
+// references is one of the ranges.
 export function forEditor(text) {
   let out = "", at = 0;
   const ranges = [];
@@ -57,9 +60,11 @@ export function forEditor(text) {
   return {text: out + text.slice(at), ranges};
 }
 
-// Add some references to refRanges, as {start, end, text}, where `start` is from `offset`,
-// in place of any that they overlap (like ones where text that was the same was put back,
-// which an edit leaves as they were), or in place of all of them if they're `all` there is
+// Add some references to refRanges. Each reference's format is {start, end, text}, and
+// `start` and `end` are relative to `offset`. The added references replace the old
+// references that they overlap. An example is an old reference whose text an edit put
+// back unchanged, since followEdit leaves it in place. If `all` is true, the added
+// references replace all of refRanges.
 export function addRanges(ranges, offset = 0, all = false) {
   followEdit();
   const added = ranges.map((r) => ({...r, start: r.start + offset, end: r.end + offset}));
@@ -68,7 +73,7 @@ export function addRanges(ranges, offset = 0, all = false) {
   renderCode();
 }
 
-// Put some text with references in it in the editor, in place of what's there
+// Put some text with references in it in the editor, in place of the editor's text
 export function setEditorText(text) {
   const shown = forEditor(text);
   code.value = lastValue = shown.text;
@@ -76,7 +81,7 @@ export function setEditorText(text) {
   renderCode();
 }
 
-// What's in the editor, with each reference in it in place of what it shows as
+// The editor's text, with each reference in place of its shown text
 export function editorText() {
   followEdit();
   let text = "", at = 0;
@@ -87,13 +92,14 @@ export function editorText() {
   return text + code.value.slice(at);
 }
 
-// References in the editor are edited whole, like one character: the cursor can't go inside
-// one. The reference around a place in what's typed, with the place inside it (not at
-// either end), or undefined if there isn't one
+// The editor edits references whole, like one character, and the cursor can't go inside a
+// reference. rangeAround returns the reference that contains a place in the editor's
+// text, or undefined. A place at either end of a reference isn't inside it.
 const rangeAround = (pos) => refRanges.find((r) => r.start < pos && pos < r.end);
 
-// Keep the selection out of the middle of references, like after a click: a cursor in one
-// goes to its nearer end, and a selection that ends in one grows to cover it
+// Keep the selection out of the middle of references, like after a click. A cursor inside
+// a reference moves to its nearer end. A selection that ends inside a reference grows to
+// cover it.
 export function keepSelectionWhole() {
   if (code.value !== lastValue) return;
   const {selectionStart: start, selectionEnd: end, selectionDirection: direction} = code;
@@ -106,20 +112,21 @@ export function keepSelectionWhole() {
   }
 }
 
-// Step over references with the arrow keys (with Shift too), and delete them whole with
-// Backspace and Delete, for a key that's pressed in the editor. Returns whether it did.
+// Step over references with the arrow keys, with or without Shift, and delete them whole
+// with Backspace and Delete. `e` is a key event from the editor. Returns whether
+// stepOverReference handled the key.
 export function stepOverReference(e) {
   if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing || code.value !== lastValue) return false;
   const {selectionStart: start, selectionEnd: end, selectionDirection: direction} = code;
   if (e.key === "Backspace" || e.key === "Delete") {
     const back = e.key === "Backspace", range = start === end
       && refRanges.find((r) => (back ? r.end : r.start) === start);
-    // (The key deletes what's selected)
+    // The key then deletes the selection
     if (range) code.setSelectionRange(range.start, range.end);
     return !!range;
   }
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return false;
-  // (Without Shift, an arrow key only collapses a selection)
+  // Without Shift, an arrow key only collapses a selection
   if (!e.shiftKey && start !== end) return false;
   // The end of the selection that moves, and the end that stays, with Shift
   const left = e.key === "ArrowLeft", backward = direction === "backward";
@@ -134,8 +141,8 @@ export function stepOverReference(e) {
   return true;
 }
 
-// A reference that was just typed, like (Proposal 15), whose ")" is just before the cursor,
-// shows as it does elsewhere (see forEditor)
+// Show a reference that was just typed, like (Proposal 15), as it shows elsewhere (see
+// forEditor). The reference's ")" has to be just before the cursor.
 export function showTypedReference() {
   const {start, lineStart, before} = lineBeforeCursor();
   if (start !== code.selectionEnd || !before.endsWith(")")) return;
@@ -150,10 +157,11 @@ export function showTypedReference() {
   }
 }
 
-// A person as a reference, which addRanges takes
+// A person as a reference range for addRanges
 export const personRange = (id, start) => ({start, end: start + 1 + fullNameOf(id).length, text: personReference(id)});
 
-// A trailing newline needs something after it to take up space like it does in the textarea
+// In the highlighted copy, a trailing newline needs a character after it to take up space
+// like it does in the textarea
 export function renderCode() {
   followEdit();
   $("code-hl").innerHTML = highlightNomsu(code.value, {ranges: refRanges})
@@ -162,7 +170,8 @@ export function renderCode() {
   syncScroll();
   showPrivateHint(editorText());
 }
-// Grow the textarea to fit what's typed, up to its max-height, keeping the log pinned if it was at the bottom
+// Grow the textarea to fit the typed text, up to its max-height. Keep the log scrolled to
+// the bottom if it was at the bottom.
 export function fitCode() {
   keepPinned(log, () => {
     code.style.height = "auto";
@@ -174,7 +183,8 @@ export function syncScroll() {
   $("code-hl").scrollLeft = code.scrollLeft;
 }
 
-// Where the cursor is, where its line starts, and the text of the line before it
+// The cursor's index, the index where its line starts, and the line's text before the
+// cursor. The format is {start, lineStart, before}.
 export function lineBeforeCursor() {
   const start = code.selectionStart, lineStart = code.value.lastIndexOf("\n", start - 1) + 1;
   return {start, lineStart, before: code.value.slice(lineStart, start)};

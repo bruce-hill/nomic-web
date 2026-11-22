@@ -6,11 +6,12 @@ import {referenceAt, referencesIn, quoted, quoteWho, displayText, fullTitle} fro
 import {openMenu, menuOnHover} from "./menus.js";
 import {threadAddress} from "./threads.js";
 
-// Light formatting for messages, which include table talk: `code`, fenced code blocks
-// (highlighted if they start with ```nomsu), *bold*, /italic/, _underline_,
-// [links](https://example.com), bare links, and references, like (Person "guest:alice"). The
-// markers of *bold* and the others only count at the edges of words, so 2*3*4, and/or,
-// and snake_case are left as they are, and they don't go past the end of a line.
+// Light formatting for messages, including table talk. The formats are `code`, fenced code
+// blocks, *bold*, /italic/, _underline_, [links](https://example.com), bare links, and
+// references like (Person "guest:alice"). A fenced code block that starts with ```nomsu is
+// highlighted. The markers of *bold*, /italic/, and _underline_ only count at the edges of
+// words, so the formatting leaves 2*3*4, and/or, and snake_case as they are. Emphasis doesn't
+// continue past the end of a line.
 const FENCE = /^\s*```([\w-]*)\s*$/, FENCE_END = /^\s*```\s*$/;
 export function formatMessage(text) {
   const out = document.createDocumentFragment(), lines = text.split("\n");
@@ -19,7 +20,8 @@ export function formatMessage(text) {
   for (let i = 0; i < lines.length; i++) {
     const open = lines[i].match(FENCE);
     if (!open) { plain.push(lines[i]); continue; }
-    // A block that isn't closed goes to the end, like when a long message is cut short
+    // A block that isn't closed continues to the end of the message, like when a long message
+    // is cut short
     let end = i + 1;
     while (end < lines.length && !FENCE_END.test(lines[end])) end++;
     flush();
@@ -33,11 +35,11 @@ export function formatMessage(text) {
   return out;
 }
 
-// A reference (see refs.js) as what it's shown as: a person as their name, a message as a
-// quote of it, a time as how long ago it was, and anything else that's clickable as a pill
-// that opens its menu when it's clicked or hovered over. Each one keeps its reference's text,
-// which is what's selected and copied (see the copy handler in input.js), and is marked
-// with it as data-ref.
+// The node that shows a reference (see refs.js). A person shows as their name, a message
+// as a quote of it, and a time as how long ago it was. Anything else that's clickable
+// shows as a pill. Clicking or hovering over the pill opens the reference's menu. Each
+// node keeps the reference's text for selecting and copying (see the copy handler in
+// input.js). Each node also has the reference's text as data-ref.
 function referenceNode(ref) {
   const [arg] = ref.args;
   let node;
@@ -45,13 +47,13 @@ function referenceNode(ref) {
   else if (ref.kind === "Message" && Number.isInteger(arg)) node = quoteNode(arg, ref.text);
   else if (ref.kind === "Timestamp" && typeof arg === "number") node = relativeTime(arg, ref.text);
   else if (ref.kind === "Thread" && Number.isInteger(arg)) {
-    // A thread is a link to its page, which shows its title
+    // A thread is a link to its page. The link shows the thread's title.
     node = element("a", "ref-pill thread-link");
     node.href = threadAddress(ref.text);
     node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
   } else {
-    // Like a button, but a span, since a button's text can't be selected, so the reference
-    // in it couldn't be copied
+    // A span that acts like a button. A button's text can't be selected, so the reference in
+    // a button couldn't be copied.
     node = element("span", "ref-pill");
     node.tabIndex = 0;
     node.setAttribute("role", "button");
@@ -67,15 +69,15 @@ function referenceNode(ref) {
   }
   node.dataset.ref = ref.text;
   node.dataset.kind = ref.kind;
-  // Its full title, if it has one, shows when it's hovered
+  // Hovering over the node shows the reference's full title, if it has one
   const title = fullTitle(ref.text);
   if (title !== undefined && !node.title) node.title = title;
   return node;
 }
 
-// Show the pills that are in the page, like a proposal's, with their names and titles as
-// they are now, after the titles change (see setTitles in refs.js), like when a proposal is
-// revised
+// Update the pills in the page, like a proposal's pill, to show their current names and
+// titles. renameReferences runs after the titles change (see setTitles in refs.js), like
+// when someone revises a proposal.
 export function renameReferences() {
   for (const node of document.querySelectorAll(".ref-pill[data-ref]")) {
     const ref = referenceAt(node.dataset.ref, 0), name = node.querySelector(":scope > .ref-name");
@@ -87,16 +89,17 @@ export function renameReferences() {
   }
 }
 
-// The text of a reference, which is in the page so that it's what's selected, but isn't shown
+// The hidden text of a reference. The text is in the page so that selections include it.
 function rawText(raw) {
   const span = element("span", "raw", raw);
   span.setAttribute("aria-hidden", "true");
   return span;
 }
 
-// A message, by its number, which shows as a quote of it: who said it, and the start of
-// what they said, which goes to the message when it's clicked, if it's still in the log.
-// A message that the page wasn't sent shows that it isn't here. `raw` is its reference.
+// A quote of a message, by its number. The quote shows the message's author and the start
+// of its text. Clicking the quote scrolls to the message, if it's still in the log. A
+// quote of a message that the server didn't send the page says that the message isn't in
+// the log. `raw` is the quote's reference.
 export function quoteNode(id, raw) {
   const msg = knownMessages.get(id), node = element("button", "quote");
   node.type = "button";
@@ -119,9 +122,9 @@ export function quoteNode(id, raw) {
   return node;
 }
 
-// A time (in seconds since 1970) as how long ago it was, with the time itself when it's
-// hovered over, which keepTimesFresh keeps up to date. (A time too far away to be a date is
-// shown as it is.) `raw` is its reference.
+// A time in seconds since 1970, shown as how long ago it was. Hovering shows the time
+// itself. keepTimesFresh keeps the "how long ago" text up to date. A time too far away to
+// be a date shows as its reference. `raw` is the time's reference.
 function relativeTime(seconds, raw) {
   const date = new Date(seconds * 1000);
   if (Number.isNaN(date.getTime())) return element("span", null, raw);
@@ -143,8 +146,9 @@ const INLINE_CODE = /`([^`\n]+)`/y;
 const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/y;
 const BARE_LINK = /https?:\/\/[^\s<>"`]+/y;
 const EMPHASIS = {"*": "strong", "/": "em", "_": "u"};
-// What can come before a marker that starts *bold* (or the others), and after one that ends
-// it, other than the start or end of the text or another kind of marker
+// The characters that can come before a marker that starts emphasis, like *bold*, and
+// after a marker that ends it. The start or end of the text and other kinds of markers
+// count too.
 const BEFORE_EMPHASIS = /[\s([{"']/, AFTER_EMPHASIS = /[\s.,;:!?)\]}"'-]/;
 const MAX_EMPHASIS = 1000; // characters, so that long lines of markers don't take long
 
@@ -156,8 +160,9 @@ function linkElement(url, label) {
   return a;
 }
 
-// The code, link, or reference at i in some text, as {length, node}, or null if there isn't one.
-// Formatting inside these isn't looked for, and *bold* (and the others) can't end in them.
+// The code, link, or reference at i in some text, or null. The format is {length, node}.
+// formatInline doesn't look for formatting inside code, links, and references, and emphasis
+// can't end inside them.
 function formattedAt(text, i) {
   const match = (re) => { re.lastIndex = i; return re.exec(text); };
   let m;
@@ -167,7 +172,7 @@ function formattedAt(text, i) {
   if (text[i] === "(" && (m = referenceAt(text, i))) return {length: m.length, node: referenceNode(m)};
   if (text[i] === "[" && (m = match(LINK))) return {length: m[0].length, node: linkElement(m[2], m[1])};
   if (text[i] === "h" && (i === 0 || /\W/.test(text[i - 1])) && (m = match(BARE_LINK))) {
-    // Punctuation at the end, like a period or a ")" that wasn't opened, isn't part of a link
+    // A link doesn't include punctuation at its end, like a period or an unopened ")"
     let url = m[0];
     for (;;) {
       if (/[.,;:!?'"*_]$/.test(url)) url = url.slice(0, -1);
@@ -179,8 +184,8 @@ function formattedAt(text, i) {
   return null;
 }
 
-// The *bold*, /italic/, or _underlined_ text at i, as {length, node}, or null. `budget`
-// is from formatInline.
+// The *bold*, /italic/, or _underlined_ text at i, or null. The format is {length, node}.
+// `budget` comes from formatInline.
 function emphasisAt(text, i, budget) {
   const marker = text[i], tag = EMPHASIS[marker];
   if (!tag) return null;
@@ -201,7 +206,7 @@ function emphasisAt(text, i, budget) {
   return null;
 }
 
-// Some plain text, with its references shown, as a list of nodes
+// A list of nodes that show some plain text and the text's references
 export function withReferences(text) {
   const nodes = [];
   let start = 0;
@@ -213,12 +218,12 @@ export function withReferences(text) {
   return nodes;
 }
 
-// Some text without code blocks, formatted, as a list of nodes. budget.lookahead is how
-// many more characters emphasisAt can look through for where *bold* (or the others) ends.
-// Each marker can look up to MAX_EMPHASIS ahead, so text with many markers that aren't
-// closed, like "*a *a *a ...", would take a while (a third of a second for 64KB, in every
-// player's browser). Past this, markers are left as they are. The text inside emphasis
-// is formatted with what's left of the budget of the text it's in.
+// A list of nodes that show some formatted text without code blocks. budget.lookahead is the
+// number of characters that emphasisAt can still look through to find where emphasis ends.
+// Each marker can look up to MAX_EMPHASIS characters ahead. Without the budget, text with many
+// unclosed markers, like "*a *a *a ...", would take a third of a second for 64KB in every
+// player's browser. After the budget runs out, formatInline leaves the remaining markers as
+// they are. The text inside emphasis gets the budget that's left from the outer text.
 export function formatInline(text, budget = {lookahead: 10 * text.length + 10 * MAX_EMPHASIS}) {
   const nodes = [];
   let plain = "", i = 0;
@@ -234,8 +239,9 @@ export function formatInline(text, budget = {lookahead: 10 * text.length + 10 * 
   return nodes;
 }
 
-// How long ago a time (in seconds since 1970) was, or how long until it, in its largest
-// unit, in the browser's language, like "3 hours ago", "in 5 minutes" or "yesterday"
+// How long ago a time in seconds since 1970 was, or how long until it comes. The text
+// uses the largest unit that fits and the browser's language, like "3 hours ago", "in 5
+// minutes" or "yesterday".
 const UNITS = [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600],
   ["minute", 60]];
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, {numeric: "auto"});

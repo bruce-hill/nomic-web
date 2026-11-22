@@ -1,11 +1,12 @@
-/* The log is a chat: messages from players and from the game are grouped under who sent
-   them (see addMessage in js/log.js). Code you run only shows if it had a problem, just
-   for you, with the problem (see finishRun). */
+/* The log is a chat. Messages from players and from the game are grouped under their
+   senders (see addMessage in js/log.js). Code that you run only shows if it had a
+   problem. Then the code shows with the problem, just for you (see finishRun). */
 #log { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 0 16px; }
 #log:focus-visible { outline-offset: -2px; }
 .feed { max-width: 960px; margin: 0 auto; }
-/* The general chat and the threads, the most recently active first, which stays at the top
-   of the log, and scrolls sideways when there are more than fit (see js/threads.js) */
+/* The list of the general chat and the threads, with the most recently active threads
+   first (see js/threads.js). The list stays at the top of the log, and it scrolls
+   sideways when the tabs don't fit. */
 #thread-list { position: sticky; top: -8px; z-index: 2; display: flex; gap: 4px; max-width: 960px; margin: -8px auto 8px;
                padding: 8px 16px 6px; overflow-x: auto; scrollbar-width: thin; background: var(--bg);
                border-bottom: 1px solid var(--border); }
@@ -15,8 +16,9 @@
 .thread-tab[aria-current=page] { color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
 .thread-tab.unseen { color: var(--text); font-weight: 600; }
 .thread-tab.unseen::after { content: " ●"; content: " ●" / " (new)"; color: var(--accent); font-size: 10px; }
-/* A thread's page starts with what it's about, like a proposal and the vote on it, as a
-   card, or its title, if it isn't about anything, above its feed */
+/* A thread's page starts with a card for the thread's topic, like a proposal and the vote
+   on it. A thread without a topic starts with the thread's title. The thread's feed comes
+   below. */
 #thread-head { max-width: 960px; margin: 0 auto 8px; padding: 0 16px; }
 #thread-head h2 { margin: 4px 0; font-size: 15px; }
 #thread-menu { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; font-size: 14px;
@@ -26,7 +28,7 @@
 .row { display: flex; gap: 12px; padding: 2px 16px; }
 .row:hover { background: rgba(255,255,255,.025); }
 .row.first { margin-top: 8px; padding-top: 6px; }
-/* The gutter's picture, and the time that only shows on hover, aren't copied with the messages */
+/* Copying messages leaves out the gutter's picture and hover-only time */
 .gutter { width: 36px; flex: none; display: flex; justify-content: flex-end; user-select: none; }
 .body { flex: 1; min-width: 0; }
 .avatar { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center;
@@ -40,15 +42,16 @@ a.avatar:hover { text-decoration: none; }
 .name { font-weight: 700; color: hsl(var(--hue) 70% 76%); }
 .row.game .name { color: var(--announce); }
 .row time { color: var(--muted); font-size: 11px; white-space: nowrap; }
-/* The rows after the first in a group show their time beside them when hovered. Things
-   that show on hover are transparent, not hidden, so screen readers and the keyboard can
-   still get to them. */
+/* The rows after the first row in a group show their time beside them when hovered.
+   Hover-only elements are transparent rather than hidden, so screen readers and the
+   keyboard can still reach them. */
 .gutter time { opacity: 0; padding-top: 3px; font-size: 10px; }
 .row:hover .gutter time, .row:focus-within .gutter time { opacity: 1; }
 .text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .row.mentioned { background: rgb(from var(--announce) r g b / .08); box-shadow: inset 3px 0 var(--announce); }
 /* Private chat (see (psst $people $message)) is tinted, with a dashed edge and a tag, so
-   it's told apart by more than its color. After .mentioned, since it mentions who it's for. */
+   that more than color sets private chat apart. This rule comes after .mentioned, since
+   private chat mentions the people that it's for. */
 .row.private { background: rgb(from var(--whisper) r g b / .17); box-shadow: none; padding-left: 13px;
                border-left: 3px dashed rgb(from var(--whisper) r g b / .8); }
 .row.private .text { color: color-mix(in srgb, var(--text) 55%, var(--whisper)); }
@@ -60,29 +63,30 @@ a.avatar:hover { text-decoration: none; }
 .text code { padding: 0 4px; }
 .text pre.fenced { margin: 4px 0; padding: 7px 10px; }
 .nt-mention.me { color: var(--announce); background: rgb(from var(--announce) r g b / .16); box-shadow: 0 0 0 1px rgb(from var(--announce) r g b / .4); }
-/* Code you ran that had a problem, with a button that puts it in the editor again */
+/* Code that you ran that had a problem, with a button that puts it in the editor again */
 .row.run .name { color: var(--whisper); }
 button.edit-run { margin-top: 6px; padding: 2px 10px; font-size: 12px; font-weight: 500; color: var(--text);
                   background: var(--panel); border: 1px solid var(--border); }
 button.edit-run:hover { border-color: var(--muted); }
-/* Buttons at the end of a row, which show when it's hovered: ⋯ on each
-   message, which opens its menu, and for admins, Revert on each message, which puts the
-   game back as it was before it */
+/* Buttons at the end of a row. The buttons show when the row is hovered. Each message has
+   a ⋯ button that opens its menu. For admins, each message also has a Revert button that
+   puts the game back in its state before the message. */
 button.revert, button.message-menu { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
                                   background: var(--bg); color: var(--muted); border: 1px solid var(--border); opacity: 0; }
 .row:hover button.revert, .row:hover button.message-menu,
 button.revert:focus-visible, button.message-menu:focus-visible { opacity: 1; }
 button.message-menu:hover { color: var(--text); }
-/* Without hover, a transparent button could be tapped without being seen, so they're hidden */
+/* Without hover, someone could tap a transparent button without seeing it, so the Revert
+   buttons are hidden */
 @media (hover: none) {
   button.revert { visibility: hidden; }
   .row:hover button.revert { visibility: visible; }
-  /* Except a message's menu, which can't be opened any other way, so it's faint */
+  /* The ⋯ button is faint instead, since nothing else opens a message's menu */
   button.message-menu { opacity: .5; }
 }
 button.revert:hover { color: var(--error); border-color: var(--error); }
-/* A quote of a message (see quoteNode in js/format.js), which goes to it when clicked. One
-   that a message starts with is what it replies to, and goes above it. */
+/* A quote of a message (see quoteNode in js/format.js). Clicking the quote goes to the
+   message. A reply shows a quote of the message that it answers, above its own text. */
 button.quote { display: inline-flex; gap: 6px; max-width: 100%; padding: 0 6px; font: inherit; font-size: 12.5px;
                text-align: left; vertical-align: bottom; color: var(--muted); background: rgba(255,255,255,.04);
                border-left: 3px solid hsl(var(--hue, 40) 55% 60%); border-radius: 3px; }
@@ -90,14 +94,15 @@ button.quote:hover { color: var(--text); }
 .body > button.quote { display: flex; margin: 2px 0; }
 .quote-who { flex: none; font-weight: 600; color: hsl(var(--hue, 40) 70% 76%); }
 .quote-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* What's copied is the quote's reference, which is copied as what it shows (see displayText in js/refs.js) */
+/* Copying a quote copies the quote's reference, written as the page shows it (see
+   displayText in js/refs.js) */
 .quote-who, .quote-text { user-select: none; }
 .quote > .raw, time.relative > .raw, .ref-pill > .raw { font-size: 0; }
 .ref-name { user-select: none; }
 time.relative > .when { user-select: none; }
-/* Something else that's clickable, like (Proposal 15), which opens its menu, looks like a
-   person (see nomsu.css), and acts like a button, or is a link to a thread's page (see
-   referenceNode in js/format.js) */
+/* Other clickable references, like (Proposal 15), look like a person (see nomsu.css).
+   Each such reference acts like a button that opens its menu, or links to a thread's page
+   (see referenceNode in js/format.js). */
 .ref-pill { cursor: pointer; }
 .ref-pill:hover { background: rgb(from var(--pill) r g b / .28); text-decoration: none; }
 .row.flash { animation: flash 1.5s ease-out; }
@@ -106,9 +111,9 @@ time.relative > .when { user-select: none; }
 .out { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 6px 11px 0; }
 .out.error { color: var(--error); background: rgb(from var(--error) r g b / .08); border-left: 2px solid var(--error);
              border-radius: 0 4px 4px 0; margin-top: 6px; padding: 5px 10px; }
-/* Messages from a timeline that was undone, when the game was put back as it was (see
-   showUndone in js/log.js), fold away into a block before the revert's announcement, and
-   are dimmed and set in when it's opened */
+/* Messages from an undone timeline fold away into a block before the revert's
+   announcement (see showUndone in js/log.js). A revert puts the game back in an earlier
+   state. When the block is open, the messages are dimmed and indented. */
 details.undone { margin: 8px 16px 0; border-left: 2px dashed var(--border); }
 details.undone summary { display: flex; align-items: baseline; gap: 8px; padding: 2px 8px; cursor: pointer;
                          color: var(--muted); font-size: 12px; list-style: none; user-select: none; }
@@ -118,7 +123,7 @@ details.undone[open] summary::before { content: "▾"; content: "▾" / ""; }
 details.undone summary:hover { background: rgba(255,255,255,.03); }
 details.undone .who { font-weight: 600; }
 details.undone > .row { opacity: .55; padding-left: 8px; }
-/* Things about the connection, rather than the game, like "Connected as alice" */
+/* Notes about the connection rather than the game, like "Connected as alice" */
 .row.system { align-items: center; gap: 12px; margin: 12px 0; color: var(--muted); font-size: 12px; }
 .row.system:hover { background: none; }
 .row.system::before, .row.system::after { content: ""; flex: 1; border-top: 1px solid var(--border); }

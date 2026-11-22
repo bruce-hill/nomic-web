@@ -10,31 +10,33 @@ import {widgetElements} from "./widgets.js";
 
 const log = $("log"), general = $("feed");
 
-// The log has a feed for the general chat, and one for each thread whose messages the page
-// has (see threads.js), which have three kinds of rows: messages from the game and chat from
-// people (addMessage), problems with code you ran, with the code (startRun, addProblem,
-// finishRun), and notes about the connection (addSystem).
+// The log has a feed for the general chat and a feed for each thread whose messages the
+// page has (see threads.js). Each feed has three kinds of rows: messages from the game and
+// chat from people (addMessage), problems with code you ran, with the code (startRun,
+// addProblem, finishRun), and notes about the connection (addSystem).
 const GROUP_SECONDS = 5 * 60;
-// Each feed, by its thread (see threads.js), or "" for the general chat, and the one that's
-// showing, which what you run and notes about the connection go in
+// The feeds by thread (see threads.js), with "" for the general chat. `shown` is the feed
+// that's showing. Your code's problems and notes about the connection go in that feed.
 const feeds = new Map([["", general]]);
 let shown = general;
 export const feedOf = (thread) => feeds.get(thread || "");
-// The last message's sender and time, and its row, in each feed, which the next message
-// from the same sender joins if it comes soon after and nothing else came between them
+// The last message's sender, time, and row in each feed. The next message from the same
+// sender joins the last message's group if it comes soon after and nothing else came
+// between.
 const lastGroups = new WeakMap();
-// The code you're running, from when the server shows it as "input" until it says it's
-// "done", and its problems, as {code, problems}
+// The code that you're running and its problems. `run` is set from when the server shows
+// the code as "input" until it says that the code is "done". The format is {code,
+// problems}.
 let run = null;
 
-// Make a change to a feed, keeping the log scrolled to the bottom if it was, and the feed's
-// length limited. The messages in rows that go are forgotten, so quotes of them say they
-// aren't in the log.
+// Make a change to a feed. Keep the log scrolled to the bottom if it was at the bottom,
+// and limit the feed's length. changeLog forgets the messages in removed rows, so quotes
+// of those messages say that they aren't in the log.
 function changeLog(feed, change) {
   keepPinned(log, () => {
     change();
     while (feed.children.length > 2000) {
-      // (A block of messages that were undone has rows in it)
+      // A block of undone messages has rows inside it
       const first = feed.firstElementChild;
       for (const row of [first, ...first.querySelectorAll(".row")]) {
         if (row.dataset.id) knownMessages.delete(Number(row.dataset.id));
@@ -56,20 +58,21 @@ function timeElement(seconds) {
   return node;
 }
 
-// A button for admins that puts the game back as it was before the entry with this seq
+// A button for admins that puts the game back in its state before the entry with this seq
 function revertButton(seq) {
   const button = element("button", "revert", "Revert");
   button.type = "button";
   button.title = "Put the game back as it was before this";
   button.addEventListener("click", () => {
     const reason = prompt("Put the game back as it was before this, for everyone? Why:");
-    // As it was before this entry is as it was after the one before it
+    // The game state before this entry equals the state after the previous entry
     if (reason !== null) sendRevert(seq - 1, reason.trim() || undefined);
   });
   return button;
 }
 
-// A button that opens a message's menu (see menus.js), which shows when its row is hovered
+// A button that opens a message's menu (see menus.js). The button shows when the message's
+// row is hovered.
 function menuButton(id) {
   const button = element("button", "message-menu", "⋯");
   button.type = "button";
@@ -79,11 +82,10 @@ function menuButton(id) {
   return button;
 }
 
-// The messages that rows show, so that a row can be made again with a header (see
-// withHeader)
+// The message that each row shows, so that withHeader can remake a row with a header
 const messageOf = new WeakMap();
 
-// The sender of a message, which a group of messages shares
+// The sender of a message. All the messages in a group have the same sender.
 function senderOf(msg) {
   return msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
 }
@@ -93,14 +95,16 @@ function timeOf(msg) {
   return (msg.time || Date.now()) / 1000;
 }
 
-// A row for a message from the server, {text, from, private, time, id, seq, parts,
-// censored}: chat that the person `from` said (just to some people, if it's
-// private, which its text starts with), or a message from the game if there's no `from`,
-// which shows its widgets (see widgets.js) in place of its text if it has them. Only the
-// game's messages show widgets, so nobody's chat has buttons that do something that it
-// doesn't say. People are their IDs. A message that starts with another one is a reply
-// to it, which shows a quote of it first. A censored one shows why in place of its text. A row that's `grouped` with the
-// one before it has no header, only its time.
+// A row for a message from the server. The message format is {text, from, private, time,
+// id, seq, parts, censored}. People are their IDs. A message with `from` is chat that the
+// person `from` said. Private chat is just for some people, and its text starts with
+// their names. A message without `from` is from the game. A game message with widgets
+// (see widgets.js) shows them in place of its text. Only the game's messages show
+// widgets, so nobody's chat has buttons that do something that it doesn't say. A message
+// that starts with another message is a reply. A reply first shows a quote of the message
+// that it replies to. A censored message shows the reason for the censoring in place of
+// its text. A row that's `grouped` with the previous row has no header, only the
+// message's time.
 function messageRow(msg, grouped) {
   const time = timeOf(msg);
   const row = element("div", "row " + (msg.from ? "chat" : "game"));
@@ -146,9 +150,10 @@ function messageRow(msg, grouped) {
   return row;
 }
 
-// Show a message from the server (see messageRow) in its thread's feed, in the group of the
-// one before it if it's from the same sender, soon after, with nothing else between them.
-// If the page doesn't have the thread's messages yet, it gets this one with them.
+// Show a message from the server (see messageRow) in the feed of its thread. The message
+// joins the previous message's group if both messages have the same sender, it comes soon
+// after, and nothing else came between them. If the page doesn't have the thread's
+// messages yet, it gets this message later with the others.
 export function addMessage(msg) {
   if (msg.id !== undefined) knownMessages.set(msg.id, msg);
   const feed = feedOf(msg.thread);
@@ -164,15 +169,16 @@ function appendMessage(feed, msg) {
   lastGroups.set(feed, {sender, time, row});
 }
 
-// Replace a row, and the last group's row, if it's that
+// Replace a row with a remade row. If the old row was the last group's row, the remade row
+// takes the old row's place in the group.
 function replaceRow(row, remade) {
   const last = lastGroups.get(row.closest(".feed"));
   row.replaceWith(remade);
   if (last && last.row === row) last.row = remade;
 }
 
-// A message's row, made again with a header if it was grouped under one that it's no
-// longer beside (see showUndone)
+// A message's row with a header. withHeader remakes a grouped row with a header, since
+// showUndone can separate the row from the first row of the row's group.
 function withHeader(row) {
   const msg = messageOf.get(row);
   if (!msg || row.classList.contains("first")) return row;
@@ -181,8 +187,8 @@ function withHeader(row) {
   return headed;
 }
 
-// The messages in a thread, from the server (see Game:recent), in place of what its feed
-// had, which is made if the page doesn't have it
+// Show the messages in a thread from the server (see Game:recent) in place of the thread
+// feed's old rows. showHistory makes the feed if the page doesn't have it.
 export function showHistory(thread, messages) {
   let feed = feedOf(thread);
   if (!feed) {
@@ -208,9 +214,9 @@ export function showFeed(thread) {
   log.scrollTop = log.scrollHeight;
 }
 
-// What a message shows now, after it was censored or uncensored, as {id, text, parts,
-// censored} (see Game:marks), which its row, and quotes of
-// it, are made again with, if it changed
+// Update a message after it was censored or uncensored. The update format is {id, text,
+// parts, censored} (see Game:marks). If the message changed, markMessage remakes its row
+// and quotes of it.
 export function markMessage(update) {
   const msg = knownMessages.get(update.id);
   if (!msg) return;
@@ -227,9 +233,10 @@ export function markMessage(update) {
   });
 }
 
-// Forget the messages that the log has, which are from a game that the server doesn't
-// have any more, so that the new game's messages, which are numbered again, aren't taken
-// for them. Their rows stay, but what's in them that would do something with them doesn't.
+// Forget the log's messages, since they're from a game that the server doesn't have any
+// more. The new game numbers its messages again, so forgetting keeps the old messages
+// from being taken for the new game's messages. The old rows stay, but forgetMessages
+// removes or disables the rows' buttons that would act on the old messages.
 export function forgetMessages() {
   knownMessages.clear();
   for (const row of document.querySelectorAll(".feed .row[data-id]")) {
@@ -238,23 +245,23 @@ export function forgetMessages() {
     row.querySelectorAll("button.quote").forEach((button) => button.disabled = true);
   }
   for (const quote of document.querySelectorAll("button.quote[data-id]")) {
-    // Without its number, so that markMessage doesn't remake it for the new game's message
-    // with that number
+    // Remove the quote's number, so that markMessage doesn't remake it for the new game's
+    // message with that number
     quote.disabled = true;
     delete quote.dataset.id;
   }
 }
 
-// Code that you ran, which the server shows back to you before it runs it. Nothing shows
-// it unless it has a problem (see finishRun).
+// Code that you ran. The server shows the code back to you before it runs the code. The
+// log shows the code only if it has a problem (see finishRun).
 export function startRun(msg) {
   finishRun();
   run = {code: msg.text, problems: []};
 }
 
-// The server is done running some code. If it had a problem, that shows in a row that's
-// just for you, after what the game said while it ran, with the code, and a button that
-// puts it in the editor again.
+// The server is done running some code. If the code had a problem, the problem shows in a
+// row that's just for you. The row comes after the game's messages from the run. The row
+// has the code and a button that puts it in the editor again.
 export function finishRun() {
   if (!run) return;
   const {code, problems} = run;
@@ -283,8 +290,9 @@ function problemElement(text) {
   return problem;
 }
 
-// A problem with what you sent, which waits to show with the code you're running (see
-// finishRun), or shows on its own if there isn't any (like a problem with table talk)
+// A problem with text that you sent. The problem waits to show with the code that you're
+// running (see finishRun). If no code is running, like for a problem with table talk, the
+// problem shows on its own.
 export function addProblem(text) {
   if (run) return run.problems.push(text);
   changeLog(shown, () => {
@@ -295,18 +303,19 @@ export function addProblem(text) {
   });
 }
 
-// Whether a message from entry `seq` is on a timeline that was undone, which `spans` says
-// as [after, before] pairs: the entries after `after` and before the revert `before` (see
-// Chat:undone in lib/chat.lua)
+// Whether a message from entry `seq` is on an undone timeline. `spans` lists the undone
+// timelines as [after, before] pairs. Each pair covers the entries after `after` and before
+// the revert `before` (see Chat:undone in lib/chat.lua).
 function isUndone(spans, seq) {
   return spans.some(([after, before]) => seq > after && seq < before);
 }
 
-// Fold away the messages that were undone: each run of them, and whatever came between
-// them (like what your code printed), goes in a block that's closed until it's opened, just before the
-// announcement of the revert that undid them. A revert can put messages back, so what
-// was folded is unfolded first. Only messages from the game have a seq. The first message
-// in a block, and the first after one, each have a header, so it's clear who said them.
+// Fold away the undone messages. Each run of undone messages goes in a closed block,
+// along with the rows between them, like your code's output. The block comes just before
+// the announcement of the revert that undid the messages. A revert can put messages back,
+// so showUndone unfolds the old blocks first. Only messages from the game have a seq. The
+// first message in a block and the first message after a block each get a header, so that
+// it's clear who said each message.
 export function showUndone(spans) {
   for (const feed of feeds.values()) changeLog(feed, () => {
     const wasOpen = new Set();

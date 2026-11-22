@@ -10,17 +10,20 @@ export function element(tag, cls, text) {
   return node;
 }
 
-// Whether a click ended a drag that selected some text, rather than being a click (or a key)
+// Whether a click event ended a drag that selected text. A plain click or a click from a key
+// returns false.
 export const selectedByDrag = (click) => click.detail > 0 && !document.getSelection().isCollapsed;
 
-// Make a change to a scrolling box, like the log, keeping it scrolled to the bottom if it was
+// Make a change to a scrolling box, like the log. If the box was scrolled to the bottom
+// before the change, keep it scrolled there.
 export function keepPinned(box, change) {
   const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   change();
   if (atBottom) box.scrollTop = box.scrollHeight;
 }
 
-// localStorage, which can be missing or refuse to be used, like in a private window
+// Read and write localStorage. localStorage can be missing or refuse access, like in a
+// private window.
 export function load(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }

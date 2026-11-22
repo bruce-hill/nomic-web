@@ -5,13 +5,13 @@ import {formatMessage, formatInline} from "./format.js";
 import {run, editAgain} from "./input.js";
 import {ruleView} from "./rules.js";
 
-// The widgets of a view: what panels, menus and messages from the game show (see the views
-// in lib/sandbox.lua). A view is a list of widgets, like {kind: "text", text}, which are
-// shown in order. Widgets of a kind that's grouped go in one element while they're in a
-// row, like the rows of a table, or a bar of buttons. Each kind is shown by its entry
-// here: show(widget) makes its element, and group, if it has one, is the kind of element
-// that it goes in (see GROUPS). One with `starts` starts a new group, like a header does a
-// new table.
+// The widgets of a view. Panels, menus, and messages from the game show views (see the
+// views in lib/sandbox.lua). A view is a list of widgets, like {kind: "text", text}, and
+// the page shows them in order. Consecutive widgets of a grouped kind go in one element,
+// like the rows of a table or a bar of buttons. Each kind has an entry in WIDGETS. The
+// entry's show(widget) makes the widget's element. The entry's `group`, if any, names the
+// kind of element that the widget goes in (see GROUPS). A widget whose kind has `starts`
+// starts a new group, like a header starts a new table.
 const isText = (v) => typeof v === "string";
 const cells = (w) => Array.isArray(w.cells) ? w.cells : [];
 
@@ -26,10 +26,11 @@ function tableRow(tag, values) {
   return tr;
 }
 
-// A button runs its code as if you'd typed it, or puts its text in the editor, and it
-// shows what it does when it's hovered. One that's disabled can't be clicked (even when
-// other buttons are enabled again; see setStatus in main.js), and shows why, if it says,
-// when what it's in is hovered (some browsers don't show the titles of disabled buttons).
+// A button runs its code as if you'd typed it, or puts its text in the editor. Hovering
+// over the button shows the code or text. A disabled button can't be clicked, even when
+// other buttons are enabled again (see setStatus in main.js). Hovering over the disabled
+// button's wrapper shows the reason, if the widget gives one. The reason goes on the
+// wrapper because some browsers don't show the titles of disabled buttons.
 function button(w) {
   if (w.disabled === true) {
     const node = element("button", "unavailable", isText(w.label) ? w.label : "");
@@ -50,8 +51,9 @@ function button(w) {
   return node;
 }
 
-// Highlighted code, as the HTML of each of its lines. The highlighting is all spans, and
-// the ones that are open at the end of a line are closed there and opened again on the next.
+// Highlighted code as a list of HTML lines. The highlighting is all spans.
+// highlightedLines closes the spans that are open at the end of a line and opens them
+// again on the next line.
 function highlightedLines(code) {
   const lines = [""], open = [];
   for (const [token] of highlightNomsu(code).matchAll(/<span\b[^>]*>|<\/span>|\n|[^<\n]+/g)) {
@@ -67,9 +69,10 @@ function highlightedLines(code) {
   return lines;
 }
 
-// How one list (like a text's lines) becomes another, by their longest common subsequence: a
-// list of [kind, index], where an item is in both ("same", by its index in b), only in a
-// ("del") or only in b ("ins"). Items that go come before the ones that replace them.
+// How one list, like a text's lines, becomes another list, by their longest common
+// subsequence. The result is a list of [kind, index]. The kind is "same" for an item in
+// both lists, with the item's index in b. The kind is "del" for an item only in a, and
+// "ins" for an item only in b. Removed items come before the ones that replace them.
 function diff(a, b) {
   const longest = Array.from({length: a.length + 1}, () => new Array(b.length + 1).fill(0));
   for (let i = a.length - 1; i >= 0; i--) {
@@ -93,12 +96,14 @@ const codeLine = (html, kind) => {
   return line;
 };
 
-// The words, spaces and other characters of a line, which lines are compared by
+// The tokens that wordChanges compares lines by. A token is a word, a run of spaces, or
+// another character.
 const tokensOf = (line) => line.match(/\s+|[\w$'\u0080-\uFFFF]+|[^]/g) || [];
 
-// What differs between a line and the one that replaces it, as the [start, stop] character
-// ranges of each that the other doesn't have, where changes with only spaces between them
-// are one, or null if they have too little in common for that to help
+// The differences between a line and the line that replaces it, or null if they have too
+// little in common for word changes to help. The result has a list of [start, stop]
+// character ranges for each line. Each range is text that the other line doesn't have.
+// Changes with only spaces between them form one range.
 function wordChanges(a, b) {
   const tokens = [tokensOf(a), tokensOf(b)], ranges = [[], []];
   // Where each token starts in its line
@@ -120,8 +125,8 @@ function wordChanges(a, b) {
   return same * 2 >= Math.max(...words) ? ranges : null;
 }
 
-// Mark some character ranges of a line of code (see wordChanges), which can be split by
-// its highlighting, if what it shows is that text
+// Mark some character ranges of a line of code (see wordChanges). The line's highlighting
+// can split a range. markRanges only marks the line if it shows exactly `text`.
 function markRanges(line, text, ranges) {
   if (line.textContent !== text) return;
   const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), nodes = [];
@@ -140,10 +145,10 @@ function markRanges(line, text, ranges) {
   }
 }
 
-// A part of some code, as what it would change in the rules (see Sandbox:changes): the
-// lines that it replaces and the ones that replace them, with the rule they're in, or
-// just its lines, if it's new. Changes in a row are one block of code, so the blank lines
-// before a part are kept.
+// A part of some code, shown as its change to the rules (see Sandbox:changes). The change
+// shows the lines that the part replaces, the new lines, and the rule that has the
+// replaced lines. A new part shows only its lines. Consecutive changes form one block of
+// code, so change() keeps the blank lines before a part.
 function change(w) {
   if (!isText(w.code)) return null;
   const node = element("div", "change"), sep = w.code.match(/^\s*/)[0], code = w.code.slice(sep.length);
@@ -159,7 +164,8 @@ function change(w) {
   const old = highlightedLines(w.old), oldText = w.old.split("\n"), newText = code.split("\n");
   const rows = diff(oldText, newText).map(([kind, i]) =>
     ({kind, i, node: codeLine(kind === "del" ? old[i] : lines[i], kind === "same" ? null : kind)}));
-  // Lines that go, then as many that come, are taken to be changed, in pairs, word by word
+  // A run of removed lines followed by added lines counts as changed lines. Compare the
+  // removed and added lines in pairs, word by word.
   for (let k = 0; k < rows.length; k++) {
     if (rows[k].kind !== "del" || (k > 0 && rows[k - 1].kind === "del")) continue;
     let ins = k;
@@ -213,8 +219,8 @@ const GROUPS = {
   changes: () => element("pre", "code changes"),
 };
 
-// A view's widgets, as a list of elements. A widget that can't be shown, like one of a kind
-// that this page doesn't know, shows that.
+// A view's widgets as a list of elements. A widget that the page can't show, like a
+// widget of an unknown kind, shows a problem instead.
 export function widgetElements(parts) {
   const out = [];
   let group = null;

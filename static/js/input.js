@@ -13,12 +13,13 @@ import {messageReference, replyIn, referencesIn, withDisplayText, referencesAsHT
 
 const log = $("log");
 let history = [], historyPos = 0, draft = "";
-// On a touchscreen there's no Shift+Enter, so Enter always starts a new line, and the Send button sends
+// A touchscreen has no Shift+Enter. On a touchscreen, Enter always starts a new line, and the
+// Send button sends.
 const touch = window.matchMedia("(pointer: coarse) and (not (any-pointer: fine))").matches;
 
-// The message that what's typed replies to, by its number, or null. It shows as a quote
-// above the editor, and what's sent starts with it, like "(Message 42) hi", which the page
-// shows as a reply to it.
+// The number of the message that the typed text replies to, or null. The message shows as
+// a quote above the editor. The sent text starts with the message's reference, like
+// "(Message 42) hi", and the page shows it as a reply.
 let replyingTo = null;
 export function replyTo(id) {
   replyingTo = id;
@@ -33,17 +34,19 @@ export function replyTo(id) {
   bar.replaceChildren("Replying to", quoteNode(id, messageReference(id)), cancel);
 }
 
-// Some text for the editor, which replies to a message if it starts with one (like what a
-// rule's button fills in, or what was sent before), without that message
+// Some text for the editor, without the reply at the text's start. The text can start with a
+// message to reply to, like the text that a rule's button fills in or previously sent text.
+// withoutReply sets the editor to reply to that message, or to no message.
 function withoutReply(text) {
   const reply = replyIn(text);
   replyTo(reply ? reply.id : null);
   return reply ? text.slice(reply.length) : text;
 }
 
-// Put some text in the editor, in place of what's there (which undo brings back), unless
-// it's only a message to reply to, which keeps what's there. References in it show as they
-// do elsewhere, like people as their names (see forEditor).
+// Put some text in the editor in place of the editor's text. Undo brings the old text
+// back. If the text is only a message to reply to, editAgain keeps the editor's text and
+// only sets the reply. References in the text show as they do elsewhere, like people as
+// their names (see forEditor).
 export function editAgain(text) {
   const reply = replyIn(text);
   if (reply && reply.length === text.length) {
@@ -58,16 +61,16 @@ export function editAgain(text) {
   updateHint();
 }
 
-// Put some code from a rule in the editor as a proposal, to be changed. If a proposal is
-// being written, it's added to that, since a message can only propose one thing, and if
-// it's already there, it's selected. Otherwise it replaces what's there (which undo
-// brings back).
+// Put some code from a rule in the editor as a proposal, so the person can change it. A
+// message can only propose one thing. So if the editor already has a proposal,
+// proposeEdit adds the code to it, or selects the code if the proposal already has it.
+// Otherwise, the new proposal replaces the editor's text. Undo brings the old text back.
 export function proposeEdit(text) {
   const indented = text.split("\n").map(line => line ? "    " + line : "").join("\n");
   const {value} = code;
   code.focus();
   if (/^propose:[ \t]*(\n|$)/.test(value)) {
-    // It's already there if it's on lines of its own
+    // The proposal already has the code if it's on lines of its own
     const found = `${value}\n`.indexOf(`\n${indented}\n`) + 1;
     if (found > 0) {
       code.setSelectionRange(found, found + indented.length);
@@ -80,15 +83,16 @@ export function proposeEdit(text) {
     code.select();
     typeText("propose:\n" + indented);
   }
-  // The cursor goes at the start of what was added, to change it
+  // Put the cursor at the start of the added code, so the person can change it
   const at = code.value.length - indented.length + 4;
   if (code.selectionStart === code.selectionEnd) code.setSelectionRange(at, at);
   updateHint();
 }
 
-// Sends code (or table talk) to run, from the editor or a panel's button, and returns whether it was sent.
-// Only you see code that you run, and what it printed. Table talk can reply to a message,
-// by its number, which goes at the start of what's sent.
+// Send code or table talk to run, from the editor or from a panel's button. Returns
+// whether the text was sent. Only you see code that you run and its output. Table talk
+// can reply to a message by the message's number. The message's reference goes at the
+// start of the sent text.
 export function run(text, reply = null) {
   if (!text.trim()) return false;
   const sent = reply === null ? text : `${messageReference(reply)} ${text}`;
@@ -101,28 +105,31 @@ export function run(text, reply = null) {
 
 function submit() {
   if (!run(editorText().trimEnd(), replyingTo)) return;
-  // What it said is in the log
+  // The log shows the result of the sent text
   showPage("chat");
   setEditorText("");
   replyTo(null);
   updateHint();
 }
 
-// A line's code, with each text (in quotes or backticks, or after "|" to the end of the line)
-// left empty, and without its comment (after "#")
+// A line's code, with each text left empty and without its comment. A text is in quotes
+// or backticks, or goes from "|" to the end of the line. A comment starts with "#".
 const codeOf = (line) => line.replace(/"[^"]*"|`[^`]*`|\|.*/g, '""').replace(/#.*/, "");
 
-// Whether a line opens a block, parens, or a table, so the lines after it are indented further
+// Whether a line opens a block, parens, or a table. The lines after such a line are indented
+// further.
 const opensBlock = (line) => /[:({]$/.test(codeOf(line).trimEnd());
 
-// Whether a line leaves parens, brackets, or braces open, not counting ones in text or comments
+// Whether a line leaves parens, brackets, or braces open, not counting brackets in text or
+// comments
 function leavesOpen(line) {
   let depth = 0;
   for (const c of codeOf(line)) depth += "({[".includes(c) ? 1 : ")}]".includes(c) ? -1 : 0;
   return depth > 0;
 }
 
-// Indent (dir > 0) or dedent (dir < 0) every line touched by the selection by one level, keeping them selected
+// Indent (dir > 0) or dedent (dir < 0) each line that the selection touches by one level.
+// Keep the same text selected.
 function shiftLines(dir) {
   const {selectionStart: start, selectionEnd: end, value} = code;
   const from = value.lastIndexOf("\n", start - 1) + 1;
@@ -140,7 +147,7 @@ function shiftLines(dir) {
   code.setSelectionRange(from, to);
   typeText(shifted);
   if (lines.length === 1) {
-    // Within a single line, keep the cursor or selection in the same place relative to the text of the line
+    // Within a single line, keep the cursor or selection at the same place in the line's text
     const moved = shifted.length - (to - from);
     code.setSelectionRange(Math.max(from, start + moved), Math.max(from, end + moved));
   } else {
@@ -164,11 +171,11 @@ export function initInput() {
 
   $("editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); code.focus(); });
 
-  // What's copied from the page has references (see refs.js) in two ways: as plain text,
-  // they're as they're shown, like "@Alice Aardvark", and as HTML, they're marked with what
-  // they are too, which pasting into the editor reads. What's selected has the references'
-  // text, which is in the page but not shown (see referenceNode in format.js). Code, like
-  // a proposal's, is copied as plain text as it is, since that's what runs.
+  // Text copied from the page has references (see refs.js) in two forms. The plain text
+  // has the references as they're shown, like "@Alice Aardvark". The HTML also marks each
+  // reference with its text, and pasting into the editor reads those marks. A selection
+  // includes the references' hidden text (see referenceNode in format.js). Code, like a
+  // proposal's, is copied as plain text unchanged, since that text is what runs.
   document.addEventListener("copy", (e) => {
     if (e.target.closest && e.target.closest("textarea, input")) return;
     const selection = document.getSelection(), text = String(selection);
@@ -181,7 +188,8 @@ export function initInput() {
     e.clipboardData.setData("text/html", referencesAsHTML(text));
   });
 
-  // Copying from the editor does the same with the references in it (see refRanges)
+  // Copying from the editor puts its references (see refRanges) on the clipboard in the
+  // same two forms
   const copyEditor = (e, cut) => {
     const start = code.selectionStart, end = code.selectionEnd;
     const inside = refRanges.filter((r) => r.start >= start && r.end <= end);
@@ -203,9 +211,9 @@ export function initInput() {
   code.addEventListener("copy", (e) => copyEditor(e, false));
   code.addEventListener("cut", (e) => copyEditor(e, true));
 
-  // Pasting references (marked in HTML from the page, or written as they are, like
-  // (Person "guest:alice")) shows them as they are in the editor (see forEditor), and
-  // multi-line pastes are re-indented to sit at the indentation of the line being pasted into
+  // Pasted references show as they do in the editor (see forEditor). The references can
+  // be marked in HTML from the page, or written out, like (Person "guest:alice").
+  // Multi-line pastes are re-indented to the indentation of the line being pasted into.
   code.addEventListener("paste", (e) => {
     const html = e.clipboardData.getData("text/html");
     const text = (html && referencesFromHTML(html)) || e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
@@ -227,7 +235,8 @@ export function initInput() {
     if (indentOf(lines[0]) > 0) {
       common = Math.min(common, indentOf(lines[0]));
     } else if (opensBlock(lines[0])) {
-      // The first line's indentation was probably left out of the copy, so guess it from the lines after it
+      // The copy probably left out the first line's indentation, so guess it from the
+      // lines after
       common = Math.max(0, common - 4);
     }
     if (!isFinite(common)) common = 0;
@@ -236,7 +245,7 @@ export function initInput() {
   });
 
   // The cursor can't go inside a reference (see keepSelectionWhole), except while the mouse
-  // is dragging a selection, which it fits once the mouse is let go
+  // drags a selection. keepSelectionWhole fits the selection when the mouse button goes up.
   let dragging = false;
   code.addEventListener("pointerdown", () => { dragging = true; });
   document.addEventListener("pointerup", () => {
@@ -264,18 +273,21 @@ export function initInput() {
       setEditorText(withoutReply(historyPos === history.length ? draft : history[historyPos]));
     } else if ((e.key === "Enter" || e.key === " ") && !mod && !e.altKey && !e.isComposing
                && (completed = completeMention(true))) {
-      // A person being typed after "@" is the first one that fits. Enter does nothing else,
-      // unless all of their name was typed, which is sent then, as Enter would send it.
+      // Enter or Space completes a person being typed after "@" with the first person who
+      // fits. Enter does nothing else, unless the person's whole name was typed. Then Enter
+      // sends the text, as Enter would without the completion.
       if (e.key === "Enter") {
         e.preventDefault();
         if (completed.whole && !e.shiftKey && !touch) submit();
       }
     } else if (e.key === "Enter" && !mod && !e.altKey && !e.isComposing) {
-      // Enter sends what's typed, unless it's clearly unfinished: a line that opens a block or
-      // leaves parens open gets a new, further indented line, an indented line gets another
-      // one like it, and a blank indented line is dedented. So pressing Enter on a blank line
-      // sends it. Shift+Enter always starts a new line, and so does Enter in a ``` block of
-      // table talk that hasn't been closed yet. On a touchscreen, Enter is always a new line.
+      // Enter sends the typed text, unless the text is clearly unfinished. After a line
+      // that opens a block or leaves parens open, Enter starts a new line that's indented
+      // further. After an indented line, Enter starts another line with the same
+      // indentation. On a blank indented line, Enter removes its indentation. So pressing
+      // Enter on a blank line sends the text. Shift+Enter always starts a new line. Enter
+      // also starts a new line inside an unclosed ``` block of table talk. On a
+      // touchscreen, Enter always starts a new line.
       e.preventDefault();
       const {start, lineStart, before} = lineBeforeCursor();
       let lineEnd = code.value.indexOf("\n", start);
@@ -294,13 +306,15 @@ export function initInput() {
     } else if (e.key === "." && !mod && !e.shiftKey && !e.altKey && !e.isComposing) {
       const {start, lineStart, before} = lineBeforeCursor();
       if (start === code.selectionEnd && /^ {4,}\.$/.test(before)) {
-        // A line starting with ".." (like "..else:") goes back to the indentation of the line it continues
+        // A line that starts with "..", like "..else:", goes back to the indentation of the
+        // line that it continues
         e.preventDefault();
         code.setSelectionRange(lineStart, start);
         typeText(before.slice(4) + ".");
       }
     } else if (stepOverReference(e)) {
-      // It stepped over a reference, or selected one for Backspace or Delete to delete
+      // stepOverReference stepped over a reference, or selected a reference for Backspace or
+      // Delete to delete
     } else if (e.key === "Backspace" && !mod && !e.altKey && code.selectionStart === code.selectionEnd) {
       // With only indentation before the cursor, delete back to the previous level of indentation
       const {start, before} = lineBeforeCursor();

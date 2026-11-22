@@ -1,13 +1,14 @@
-// The WebSocket to the server, which sends JSON messages with a `type`, and is sent code to run
+// The WebSocket to the server. The server sends JSON messages that have a `type`, and the
+// page sends it code to run.
 let socket = null, heartbeat = null;
-// How often to tell the server that the page is still here, which drops connections that
-// say nothing for 90 seconds (see play in server.lua). Browsers can slow timers in
-// background tabs down to once a minute, which is still often enough.
+// How often the page tells the server that it's still open. The server drops connections
+// that send nothing for 90 seconds (see play in server.lua). Browsers can slow timers in
+// background tabs down to once a minute, and that's still often enough.
 const HEARTBEAT_MS = 25 * 1000;
 
-// Connect as whoever the session cookie says, or as a guest named `name`, dropping any
-// connection there was, and call onMessage with each message from the server, and
-// onClose when the connection closes
+// Connect as the person in the session cookie, or as a guest named `name`. Close the
+// previous connection first, if there is one. Call onMessage with each message from the
+// server, and call onClose when the connection closes.
 export function connect(name, onMessage, onClose) {
   if (socket) socket.onclose = null, socket.close();
   clearInterval(heartbeat);
@@ -26,20 +27,23 @@ function sendJSON(message) {
   return true;
 }
 
-// Send code (or table talk) to run, from a thread (see threads.js), or the general chat.
-// The server shows code as "input" when it runs it, but not table talk, which is announced.
+// Send code or table talk to run, from a thread (see threads.js) or from the general
+// chat. The server shows code as "input" when it runs the code. The server announces
+// table talk instead of showing it as input.
 export const send = (text, thread) => sendJSON({code: text, thread: thread || undefined});
 
-// Ask for the messages in a thread, which come as {type: "history", thread, messages}
+// Ask for the messages in a thread. The server answers with
+// {type: "history", thread, messages}.
 export const sendHistory = (thread) => sendJSON({history: thread});
 
-// Put the game back as it was after the entry with seq `after` (see Game:revert), which
-// only admins can do
+// Put the game back in its state after the entry with seq `after` (see Game:revert). Only
+// admins can revert the game.
 export const sendRevert = (after, reason) => sendJSON({revert: after, reason});
 
-// Ask for the menu of something that was clicked, by its reference (see menus.js), and
-// return whether it was asked
+// Ask the server for the menu of a clicked thing by its reference (see menus.js). Return
+// whether the request was sent.
 export const sendMenu = (reference, request) => sendJSON({menu: reference, request});
 
-// Say that the menu that a request opened was closed, so the server stops working it out
+// Tell the server that the person closed the menu that a request opened. The server then
+// stops sending updates to that menu.
 export const sendClosedMenu = (request) => sendJSON({closed_menu: request});

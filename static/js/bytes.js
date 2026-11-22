@@ -1,6 +1,6 @@
-// Converting between the UTF-8 byte offsets that the server uses and places in the page's text
+// Conversion between the server's UTF-8 byte offsets and indexes in the page's text
 
-// Where each UTF-8 byte offset in some text is, as a Map to its index in the text
+// A Map from each UTF-8 byte offset in some text to the matching index in the text
 export function indexesOfBytes(text) {
   const at = new Map();
   let bytes = 0;

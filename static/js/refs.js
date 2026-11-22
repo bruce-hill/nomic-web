@@ -2,17 +2,18 @@ import {escapeHTML} from "./dom.js";
 import {fullNameOf} from "./people.js";
 import {knownMessages} from "./messages.js";
 
-// References (see lib/references.lua): calls of actions that are clickable, with arguments
-// that are numbers or quoted text, like (Proposal 15), (Message 42) or
-// (Person "guest:alice"). That text is what's kept and sent, and the page shows it as
-// something else, like a person's name, which is an add-on: the text works without it.
-// The server says what's clickable, as patterns with "$" for each argument, like
-// "Proposal $" (see Sandbox:clickable_list). The kernel's are known before it does.
+// References (see lib/references.lua) are calls of clickable actions whose arguments are
+// numbers or quoted text, like (Proposal 15), (Message 42) or (Person "guest:alice"). The
+// page keeps and sends a reference's text. The page shows a reference as something else,
+// like a person's name, but that display is an add-on, and the text works without it. The
+// server says which actions are clickable, as patterns with "$" for each argument, like
+// "Proposal $" (see Sandbox:clickable_list). The page knows the kernel's clickable
+// actions before the server says.
 const LITERAL = String.raw`([0-9]+(?:\.[0-9]+)?|"[^"\n$]*")`;
 const KERNEL = ["Person $", "Message $", "Timestamp $", "Rule $"];
 let patterns = [];
 
-// What's clickable, as a list of {stub, pattern, rule}
+// Set the clickable actions. The list's format is [{stub, pattern, rule}].
 export function setClickables(list) {
   const all = new Set([...KERNEL, ...(Array.isArray(list) ? list : []).map((c) => c && c.pattern)]);
   patterns = [...all].filter((p) => typeof p === "string" && p).map((pattern) => {
@@ -22,9 +23,9 @@ export function setClickables(list) {
 }
 setClickables([]);
 
-// The reference at i in some text, as {text, length, kind, args}, where kind is the first
-// word of its pattern, like "Proposal", and args are its arguments, as numbers and text,
-// or null if there isn't one
+// The reference at i in some text, or null. The format is {text, length, kind, args, index}.
+// `kind` is the first word of the reference's pattern, like "Proposal". `args` are the
+// reference's arguments as numbers and text. `index` is i.
 export function referenceAt(text, i) {
   if (text[i] !== "(") return null;
   for (const {pattern, regex} of patterns) {
@@ -37,7 +38,7 @@ export function referenceAt(text, i) {
   return null;
 }
 
-// Every reference in some text, in order, like referenceAt gives them
+// Every reference in some text in order, in referenceAt's format
 export function referencesIn(text) {
   const found = [];
   for (let i = text.indexOf("("); i >= 0; i = text.indexOf("(", i + 1)) {
@@ -53,16 +54,18 @@ export function referencesIn(text) {
 // A message as a reference, like "(Message 42)"
 export const messageReference = (id) => `(Message ${id})`;
 
-// The message that some text starts with, which it replies to, as its number, and how long
-// that is with the space after it, or null if it doesn't start with one
+// The message that some text replies to, or null if the text doesn't start with a
+// message. The format is {id, length}. `id` is the message's number. `length` is the
+// length of the message's reference with the whitespace after it.
 const REPLY = /^\(Message ([1-9][0-9]*)\)[ \t]*\n?/;
 export function replyIn(text) {
   const m = REPLY.exec(text);
   return m && {id: Number(m[1]), length: m[0].length};
 }
 
-// What a quote of a message shows of what it says: its first line, without what it replies
-// to, and with quotes of other messages left out, as text with references in it
+// The part of a message's text that a quote of the message shows, as text with references
+// in it. The quote shows the message's first line, without the reply at the start. References
+// to other messages become "…".
 const QUOTE_LENGTH = 100;
 export function quoted(msg) {
   if (!msg) return "that isn't in the log";
@@ -72,12 +75,12 @@ export function quoted(msg) {
   return [...text].length > QUOTE_LENGTH ? [...text].slice(0, QUOTE_LENGTH).join("") + "…" : text;
 }
 
-// Who said a message, as a quote of it shows it: their name, or "Game", or "A message" if
-// the log doesn't have it
+// The author of a message, as a quote shows it. The author is the person's name, or
+// "Game", or "A message" if the log doesn't have the message.
 export const quoteWho = (msg) => !msg ? "A message" : msg.from ? fullNameOf(msg.from) : "Game";
 
-// What some references are called in full, by their text, like a proposal or a thread by
-// its title, and what each thread is about (see threads.js)
+// The full names of some references, keyed by the references' text, like a proposal's or a
+// thread's title. `topics` has each thread's topic (see threads.js).
 const titles = new Map(), topics = new Map();
 export function setTitles(entries, threadTopics = []) {
   titles.clear();
@@ -86,23 +89,25 @@ export function setTitles(entries, threadTopics = []) {
   for (const [thread, topic] of threadTopics) topics.set(thread, topic);
 }
 
-// A reference's full title, with the references in it as they're shown, like "Proposal 7:
-// give @alice 10 points", or undefined if it hasn't got one, which shows where there's room
-// for it, like when its pill is hovered (see displayText)
+// A reference's full title, with the title's references as they're shown, like "Proposal
+// 7: give @alice 10 points". Returns undefined if the reference has no title. The full
+// title shows where there's room for it, like when someone hovers over the reference's
+// pill (see displayText).
 export function fullTitle(text) {
   const title = titles.get(text);
   return title === undefined ? undefined : withDisplayText(title);
 }
 
-// The emoji that each kind of reference that has a page or a menu shows with, so they're
-// told apart in running text
+// The emoji for each kind of reference that has a page or a menu. The emoji set the kinds
+// apart in running text.
 const EMOJI = {Proposal: "📝", Thread: "💬", Rule: "📜"};
 
-// How a reference is written as plain text, as it's shown: a person as "@" and their name,
-// a message as a quote of it, a time as the date and time, a thread as the discussion of
-// what it's about, if it's about something, like "💬 Proposal 15 discussion", and anything
-// else as itself, without its parentheses, with the emoji of its kind, like "📝 Proposal 15". (Its full title shows where there's room, like
-// in the list of threads: see fullTitle.)
+// A reference as plain text, the way the page shows it. A person shows as "@" and their
+// name, a message as a quote of it, and a time as the date and time. A thread with a
+// topic shows as the topic's discussion, like "💬 Proposal 15 discussion". Anything else
+// shows as the reference's text without parentheses, with the emoji of its kind, like "📝
+// Proposal 15". The full title shows where there's room, like in the list of threads (see
+// fullTitle).
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
   if (ref.kind === "Message") {
@@ -128,9 +133,9 @@ export function withDisplayText(text) {
   return out + text.slice(at);
 }
 
-// Some text as HTML for the clipboard, with each reference as a span that says what it
-// is, like <span data-ref='(Person "guest:alice")'>@Alice</span>, which pasting into the
-// editor reads (see referencesFromHTML), and anything else reads as what's shown
+// Some text as HTML for the clipboard. Each reference becomes a span that marks it, like
+// <span data-ref='(Person "guest:alice")'>@Alice</span>. Pasting into the editor reads
+// the marks (see referencesFromHTML). Other programs read the shown text.
 export function referencesAsHTML(text, refs = referencesIn(text)) {
   let html = "", at = 0;
   for (const ref of refs) {
@@ -141,9 +146,10 @@ export function referencesAsHTML(text, refs = referencesIn(text)) {
   return (html + escapeHTML(text.slice(at))).replace(/\n/g, "<br>");
 }
 
-// What some HTML from the clipboard says, as text in which each span that it marks as a
-// reference (see referencesAsHTML) is the reference, or null if it marks none. A mark is
-// only read if it's exactly a reference, since the HTML can come from anywhere.
+// The text in some HTML from the clipboard, with each span that marks a reference (see
+// referencesAsHTML) replaced by the reference. Returns null if the HTML marks no
+// references. referencesFromHTML only reads a mark that's exactly a reference, since the
+// HTML can come from anywhere.
 export function referencesFromHTML(html) {
   const doc = new DOMParser().parseFromString(html, "text/html");
   if (!doc.body.querySelector("[data-ref]")) return null;

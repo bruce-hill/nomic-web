@@ -3,14 +3,15 @@ import {highlightNomsu, NOMSU_WORD_CHAR} from "./nomsu.js";
 import {code} from "./editor.js";
 import {showRule} from "./rules.js";
 
-// Completing actions. The server sends the actions that players can use, and the ones that
-// the rules can use (which code in a proposal can), as lists of {pattern, game, rule},
-// where pattern is how the action is typed, like "greet $who nicely", game is whether the
-// game defines it (otherwise it's part of Nomsu), rule is the rule that defines it, if one
-// does. Tab completes the words of an action up to its next argument.
+// Completing actions. The server sends the actions that players can use and the ones that
+// the rules can use. Code in a proposal can use the rules' actions. Each list's format is
+// [{pattern, game, rule}]. `pattern` is how the action is typed, like "greet $who
+// nicely". `game` is whether the game defines the action. Nomsu defines the other
+// actions. `rule` is the rule that defines the action, if a rule does. Tab completes the
+// words of an action up to its next argument.
 let playerActions = [], ruleActions = [], inRule = false;
 export let actions = playerActions;
-// The tokens of an action's pattern: arguments, and words
+// The tokens of an action's pattern. A token is an argument or a word.
 const PATTERN_TOKEN = new RegExp(String.raw`\$\([^)]*\)|\$(?:\.\.\.|${NOMSU_WORD_CHAR}*)|[^\s$]+`, "g");
 
 export function setActions(forPlayers, forRules) {
@@ -25,9 +26,10 @@ export function setActions(forPlayers, forRules) {
   actions = inRule ? ruleActions : playerActions;
 }
 
-// Whether the cursor is in a proposal, whose code is a rule: after "propose:" on its line,
-// inside "propose (...)", or in a block under a line that ends with "propose:". This
-// doesn't parse the code, so "propose:" in text or a comment can fool it.
+// Whether the cursor is in a proposal. A proposal's code is a rule. The cursor is in a
+// proposal after "propose:" on its line, inside "propose (...)", or in a block under a
+// line that ends with "propose:". inProposal doesn't parse the code, so "propose:" in
+// text or a comment can fool it.
 function inProposal() {
   const text = code.value, start = code.selectionStart;
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
@@ -60,8 +62,8 @@ export function useActionsHere() {
   actions = inRule ? ruleActions : playerActions;
 }
 
-// An action's pattern, highlighted, with its word or argument number `at` underlined, and
-// a link to the rule that defines it
+// An action's highlighted pattern, with its word or argument number `at` underlined. If a
+// rule defines the action, the element links to that rule.
 export function patternElement(action, at) {
   const span = element("span");
   let html = "", last = 0, i = 0;

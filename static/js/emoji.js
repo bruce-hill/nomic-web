@@ -1,7 +1,8 @@
 import {code, typeText} from "./editor.js";
 
-// Emoji shortcodes, like :cry:, as [name, emoji], from GitHub's list (gemoji). Typing the
-// closing ":" of one turns it into its emoji, and Tab completes them.
+// Emoji shortcodes, like :cry:, from GitHub's list (gemoji). Each entry in emojiNames is
+// [name, emoji]. Typing the closing ":" of a shortcode turns it into its emoji, and Tab
+// completes shortcodes.
 const emojiNames = [], emojiByName = new Map();
 export function loadEmoji() {
   import("https://cdn.jsdelivr.net/npm/gemoji@8.1.0/index.js").then(({gemoji}) => {
@@ -9,9 +10,10 @@ export function loadEmoji() {
   }).catch(() => {});
 }
 
-// The :shortcode being typed before the cursor, as {start, fits}: start is where its ":" is,
-// and fits are the emoji whose names start with what's typed, like the actions that fit,
-// where text is the emoji. Returns null if none is being typed, or none fits.
+// The :shortcode that's being typed before the cursor. The format is {start, fits}. `start`
+// is the index of the shortcode's ":". `fits` are the emoji whose names start with the typed
+// name, in the same format as the actions that fit, with the emoji as `text`. Returns null if
+// no shortcode is being typed, or if no emoji fits.
 export function emojiBeforeCursor() {
   const start = code.selectionStart;
   if (start !== code.selectionEnd) return null;

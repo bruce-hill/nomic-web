@@ -1,9 +1,9 @@
-/* The rules' page, which shows in place of the log and the sidebar. It scrolls at the
-   window's edge, and what's in it is in a column down the middle. */
+/* The rules page shows in place of the log and the sidebar. The page scrolls at the
+   window's edge, and its contents are in a column down the middle. */
 #rules { flex: 1; min-height: 0; overflow-y: auto; padding: 20px max(16px, calc((100% - 960px) / 2)) 24px; }
 #rules:focus-visible { outline-offset: -2px; }
-/* The title and the In force / History toggle stay at the top as the rules scroll, and
-   what's scrolled to isn't under them */
+/* The title and the In force / History toggle stay at the top as the rules scroll.
+   Scrolling to a target keeps it out from under the title and the toggle. */
 #rules { scroll-padding-top: 48px; }
 #rules-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; position: sticky;
               top: -20px; z-index: 1; background: var(--bg); padding: 8px 0; margin-top: -8px; }
@@ -15,23 +15,24 @@
 #rule-list .rule-origin { color: var(--muted); font-size: 12px; margin: 0 0 4px 2px; }
 #rule-list .rule-author { color: var(--text); font-weight: 500; }
 #rule-list .flash { outline: 2px solid var(--accent); }
-/* In the rules as they are now, each part of a rule is a block, with as many blank lines
-   before it as --blank, and a part that changed it, from a later rule, is marked */
+/* In the merged rules, each part of a rule is a block with --blank blank lines before it.
+   A part from a later rule that changed the rule is marked. */
 #rule-list pre .piece { display: block; margin-top: calc(var(--blank, 0) * 1lh); }
 #rule-list pre .piece.moved { margin-left: -14px; padding-left: 12px; border-left: 2px solid var(--accent); }
 button.rule-link { background: none; color: var(--accent); padding: 0; margin-left: 8px; font: inherit;
                    font-size: 11px; font-weight: normal; }
 button.rule-link:hover { text-decoration: underline; }
-/* Definitions that have been replaced since, collapsed to their first line */
+/* Replaced definitions, collapsed to their first line */
 #rule-list details.replaced { display: block; margin: 0; opacity: .5; }
 #rule-list details.replaced > summary { display: block; font: inherit; color: inherit; margin: 0; cursor: pointer;
                                         user-select: text; }
 #rule-list details.replaced > summary::after { content: "  (replaced)"; color: var(--muted); font: 11px var(--sans); }
 ::highlight(defined) { background-color: rgb(from var(--accent) r g b / .35); }
 ::highlight(action) { background-color: rgb(from var(--accent) r g b / .18); }
-/* A button at the start of each definition that's in force, which proposes it again to be
-   changed. It's at the right of the line it starts on, and shows when the rule is hovered.
-   Its label is in CSS, so it isn't in the rule's text. */
+/* A button at the start of each definition that's in force. The button proposes the
+   definition again so that the person can change it. The button sits at the right of the
+   definition's first line, and it shows when the rule is hovered. The button's label is
+   in CSS, so it isn't in the rule's text. */
 button.rule-edit { position: absolute; right: 8px; padding: 0 8px; font: 500 11px var(--sans); background: var(--bg);
                    color: var(--muted); border: 1px solid var(--border); opacity: 0; }
 button.rule-edit::before { content: "Edit"; }
@@ -41,6 +42,6 @@ button.rule-edit:hover { color: var(--text); }
   button.rule-edit { visibility: hidden; }
   #rule-list pre:hover button.rule-edit { visibility: visible; }
 }
-/* Words of actions in the rules, which go to the rule that defines them */
+/* Words of actions in the rules. Clicking a word goes to the rule that defines the action. */
 #rule-list .def { cursor: pointer; }
 #rule-list .def:hover { text-decoration: underline; text-decoration-color: var(--accent); }

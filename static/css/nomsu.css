@@ -8,11 +8,11 @@
 .nt-key { color: #73daca; }
 .nt-punct { color: #9aa5ce; }
 .nt-comment { color: #8089ab; font-style: italic; }
-/* A person, or a reference like (Proposal 15), looks like a tag, with a little room around
-   its text, wherever it is (see referenceNode in js/format.js), in the color of its kind,
-   which it's marked with as data-kind. In the editor, negative margins take that room back,
-   so it takes up no more room than its text, to line up with the textarea (see refRanges in
-   js/editor.js). */
+/* A person or a reference like (Proposal 15) looks like a tag, with a little room around
+   the tag's text, everywhere (see referenceNode in js/format.js). The tag has the color
+   of the reference's kind, and its data-kind names the kind. In the editor, negative
+   margins take the room back, so the tag takes up no more room than its text. The tags
+   then line up with the textarea (see refRanges in js/editor.js). */
 .nt-mention, .nt-ref, .ref-pill { --pill: var(--pill-other); padding: 0 3px; color: var(--pill); border-radius: 4px;
                                   background: rgb(from var(--pill) r g b / .16);
                                   box-shadow: 0 0 0 1px rgb(from var(--pill) r g b / .35); }
@@ -21,8 +21,8 @@
 :is(.nt-ref, .ref-pill)[data-kind=Proposal] { --pill: var(--pill-proposal); }
 :is(.nt-ref, .ref-pill)[data-kind=Rule] { --pill: var(--pill-rule); }
 #code-hl :is(.nt-mention, .nt-ref) { margin: 0 -3px; }
-/* A person shows as "@" and their name (see personHTML), and the reference they stand for
-   stays in the page, for copying */
+/* A person shows as "@" and their name (see personHTML). The reference that the pill
+   stands for stays in the page for copying. */
 .person-pill > .who::before { content: "@" attr(data-name); }
 .person-pill > .raw { font-size: 0; }
 /* The word or argument of an action's pattern that the cursor is at */

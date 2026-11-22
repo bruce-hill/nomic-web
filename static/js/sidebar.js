@@ -10,8 +10,8 @@ export function showPage(name) {
   showView();
 }
 
-// The header's buttons for the pages. On a narrow screen, the sidebar covers the log, so
-// there's one for the log ("chat") and one for the sidebar ("game") too.
+// The header's buttons for the pages. On a narrow screen, the sidebar covers the log, so the
+// header also has a button for the log ("chat") and a button for the sidebar ("game").
 function showView() {
   const view = page === "chat" && narrow() && !$("sidebar").classList.contains("hidden") ? "game" : page;
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", b.dataset.view === view);
@@ -23,11 +23,13 @@ export function showSidebar(shown) {
   $("sidebar").classList.toggle("hidden", !shown);
   $("toggle-sidebar").setAttribute("aria-expanded", shown);
   showView();
-  // On a narrow screen it covers the log, so whether it's showing there isn't remembered
+  // On a narrow screen, the sidebar covers the log, so the page doesn't remember whether
+  // it shows there
   if (!narrow()) save("nomic-sidebar", shown ? "shown" : "hidden");
 }
 
-// The sidebar's width: what was chosen, and what it is after leaving the log some room
+// The sidebar's width. `chosen` is the chosen width, and `width` is the width after leaving
+// the log some room.
 const DEFAULT_WIDTH = 440, MIN_WIDTH = 280, MIN_LOG = 320;
 let chosen = Number(load("nomic-sidebar-width")) || DEFAULT_WIDTH, width;
 function fitWidth() {

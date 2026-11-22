@@ -2,14 +2,15 @@ import {$, element, load, save} from "./dom.js";
 import {widgetElements} from "./widgets.js";
 import {proposeEdit} from "./input.js";
 
-// Panels that the rules define, which the server sends as a list of {name, parts}, where
-// parts are its widgets (see widgets.js), which is empty when the panel is hidden, or
-// {name, error}. Which panels you've closed is remembered by name.
+// Panels that the rules define. The server sends panels as a list of {name, parts} or
+// {name, error}. `parts` are the panel's widgets (see widgets.js), and it's empty when
+// the panel is hidden. The page remembers the names of the panels that you've closed.
 let closedPanels = new Set();
 try { closedPanels = new Set(JSON.parse(load("nomic-closed-panels") || "[]")); } catch {}
 
 // The code that defines each panel now, by name (see Game:panel_definitions), for its
-// edit button, and the panels that were shown last, to show again when it changes
+// edit button. lastPanels is the last list of panels that the page showed, so that
+// setPanelDefinitions can show them again when the definitions change.
 let definitions = new Map(), lastPanels = null;
 export function setPanelDefinitions(list) {
   definitions = new Map(list || []);
@@ -30,7 +31,7 @@ export function showPanels(panels) {
       edit.type = "button";
       edit.title = "Propose a change to this panel";
       edit.addEventListener("click", (e) => {
-        // Not opening or closing the panel too
+        // Keep the click from opening or closing the panel too
         e.preventDefault();
         proposeEdit(code);
       });
@@ -38,7 +39,7 @@ export function showPanels(panels) {
     }
     details.append(summary, body);
     details.addEventListener("toggle", () => {
-      // Opening a new panel fires this too, which changes nothing
+      // Showing a new open panel fires this event too, and then nothing changes
       if (details.open !== closedPanels.has(name)) return;
       details.open ? closedPanels.delete(name) : closedPanels.add(name);
       save("nomic-closed-panels", JSON.stringify([...closedPanels]));

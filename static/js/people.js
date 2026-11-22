@@ -1,20 +1,23 @@
 import {element, escapeHTML, selectedByDrag} from "./dom.js";
 import {fillMenu, popup, onHover, isShownBeside} from "./menus.js";
 
-// Your ID and username, once the server has welcomed you, and whether you can revert the game
+// Your ID once the server has welcomed you, and whether you can revert the game
 export let myId = null, amAdmin = false;
-// The profile, like {username, name, image, pronouns, batches, location, github}, of everyone who has come to the game, by their ID
+// The profiles of everyone who has come to the game, by ID. The profile format is
+// {username, name, image, pronouns, batches, location, github}.
 let profiles = {};
 
-// A person in text or code is a reference (see refs.js), like (Person "guest:alice"),
-// which this matches, with their ID (which has to fit in quotes: see references.lua)
+// A person in text or code is a reference (see refs.js), like (Person "guest:alice").
+// PERSON matches the reference and captures the person's ID. The ID has to fit in quotes
+// (see references.lua).
 export const PERSON = String.raw`\(Person "([^"\n$]+)"\)`;
 export const PERSON_CODE = new RegExp(PERSON, "y");
 export const personReference = (id) => `(Person "${id}")`;
 
 export function setMe(id, admin) { myId = id; amAdmin = admin; }
 
-// Everyone's profiles, by ID. People already on the page show their names as they are now.
+// Set everyone's profiles, by ID. Names already on the page change to the people's current
+// names.
 export function setPeople(newProfiles) {
   profiles = newProfiles && !Array.isArray(newProfiles) ? newProfiles : {};
   document.querySelectorAll(".person-pill").forEach((el) => {
@@ -25,21 +28,25 @@ export function setPeople(newProfiles) {
 }
 
 export const nameOf = (id) => (profiles[id] && profiles[id].username) || id;
-// The name that shows for a person, which is their full name if they have one
+// The name that shows for a person. The name is the person's full name if they have one,
+// and otherwise their username.
 export const fullNameOf = (id) => (profiles[id] && profiles[id].name) || nameOf(id);
 // Whether someone with some ID has come to the game
 export const isKnown = (id) => Object.hasOwn(profiles, id);
-// The IDs of everyone who has come to the game, which "@" completes (see completion.js)
+// The IDs of everyone who has come to the game. Typing "@" completes these people (see
+// completion.js).
 export const everyone = () => Object.keys(profiles);
 
-// The page about a person, which people who logged in with the Recurse Center have
+// The URL of a person's page, or null. Only people who logged in with the Recurse Center have
+// a page.
 function profileUrl(id) {
   const m = /^rc:(\d+)$/.exec(id);
   return m && `https://www.recurse.com/directory/${m[1]}`;
 }
 
-// Something that shows a person's profile when it's clicked or hovered over: a link to
-// their page if they have one (so it can still be opened in a new tab), or a span
+// An element that shows a person's profile when clicked or hovered over. The element is a
+// link to the person's page if they have one, so that it can still open in a new tab.
+// Otherwise, the element is a span.
 function profileTrigger(id) {
   const url = profileUrl(id);
   let node;
@@ -63,7 +70,7 @@ function profileTrigger(id) {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     if (selectedByDrag(e)) return;
-    // A click with no mouse clicks in it came from the keyboard, like Enter on a link
+    // A click event with a detail of 0 came from the keyboard, like Enter on a link
     showProfile(id, node, e.detail === 0);
   });
   onHover(node, () => showProfile(id, node, false, true));
@@ -72,30 +79,32 @@ function profileTrigger(id) {
 
 export const mentionsMe = (text) => !!myId && text.includes(personReference(myId));
 
-// A person (a reference, like (Person "guest:alice"): see refs.js), who shows as a pill
-// with "@" and their name, like "@Alice Aardvark", in code and in text alike. `raw` is the
-// reference, which is kept in the page (but not shown), so offsets into the text and
-// copying it still work. (The name shows with CSS, on the .who in it, which is empty.)
+// A person as HTML. A person is a reference, like (Person "guest:alice") (see refs.js).
+// The person shows as a pill with "@" and their name, like "@Alice Aardvark", in code and
+// in text alike. `raw` is the reference. The pill keeps `raw` in the page but hidden, so
+// that offsets into the text and copying still work. CSS shows the name on the pill's
+// empty .who span.
 export function personHTML(id, raw) {
   return `<span class="nt-mention person-pill${id === myId ? " me" : ""}" data-id="${escapeHTML(id)}"`
     + ` aria-label="@${escapeHTML(fullNameOf(id))}"><span class="who" data-name="${escapeHTML(fullNameOf(id))}"></span>`
     + `<span class="raw" aria-hidden="true">${escapeHTML(raw)}</span></span>`;
 }
 
-// Like personHTML, but it shows their profile when clicked
+// Like personHTML, but as a node that shows the person's profile when clicked
 export function personNode(id, raw) {
   const node = profileTrigger(id), span = element("span", "raw", raw), who = element("span", "who");
   node.className = id === myId ? "nt-mention person-pill me" : "nt-mention person-pill";
   node.dataset.id = id;
   who.dataset.name = fullNameOf(id);
-  // The name shows with CSS, which not everything reads
+  // CSS shows the name, and not every tool reads CSS
   node.setAttribute("aria-label", "@" + fullNameOf(id));
   span.setAttribute("aria-hidden", "true");
   node.append(who, span);
   return node;
 }
 
-// A person's name, which changes if they change it, and shows their profile
+// A person's name. The name updates when the person changes it, and clicking it shows
+// their profile.
 export function nameNode(id, className) {
   const node = profileTrigger(id);
   node.className = className + " person-name";
@@ -104,9 +113,9 @@ export function nameNode(id, className) {
   return node;
 }
 
-// A person's picture, or the first letter of their name if they don't have one, which
-// shows their profile. It's always beside their name, which does the same, so it's left
-// out for the keyboard and screen readers.
+// A person's picture, or the first letter of their name if they have no picture. The
+// avatar shows the person's profile. The avatar is always beside the person's name, and
+// the name also shows the profile, so the keyboard and screen readers skip the avatar.
 export function avatarNode(id) {
   const node = profileTrigger(id);
   node.className = "avatar";
@@ -128,11 +137,11 @@ function fillAvatar(node, id) {
   }
 }
 
-// The popup with a person's picture, name and what else their profile says, and their
-// menu, which the rules define (see menus.js), beside `anchor`, the name or picture that
-// was clicked or hovered over (see popup in menus.js), which its menu's buttons close. If
-// it was opened from the keyboard (`focus`), focus goes to it, and the popover puts focus
-// back when it closes. Its menu's buttons settle when hovering opens it (`hover`).
+// The popup with a person's picture, name, other profile facts, and menu, beside
+// `anchor`. The rules define the menu (see menus.js). `anchor` is the clicked or hovered
+// name or picture (see popup in menus.js). The menu's buttons close the popup. If the
+// keyboard opened the popup (`focus`), focus goes to it, and the popover puts focus back
+// when it closes. The menu's buttons settle when hovering opens the popup (`hover`).
 let profilePopup = null;
 export function showProfile(id, anchor, focus, hover = false) {
   if (!profilePopup) {
@@ -181,7 +190,7 @@ export function showProfile(id, anchor, focus, hover = false) {
   if (focus) node.focus({preventScroll: true});
 }
 
-// Each person's name and avatar have their own color
+// The hue of a person's name and avatar. Each person has a color of their own.
 export function hueOf(id) {
   let hue = 0;
   for (const c of id) hue = (hue * 31 + c.codePointAt(0)) % 360;

@@ -6,20 +6,21 @@ import {showPage} from "./sidebar.js";
 import {setTitles, fullTitle} from "./refs.js";
 import {renameReferences} from "./format.js";
 
-// Threads: discussions apart from the general chat, which the rules start (see (new thread
-// $title) in KERNEL.md), like one for each proposal. Each has a page, with the menu of what
-// it's about at its top, like the proposal and the vote on it, above what's been said in
-// it, where what's typed is said. The list above the log has the general chat and the
-// threads, the ones where something was said last first, so the ones that have gone quiet
-// fall to the end of it, and it marks the ones with messages that haven't been seen.
-// A thread is a reference, like "(Thread 3)", and its page's address is like "#thread-3".
+// Threads are discussions apart from the general chat. The rules start threads (see (new
+// thread $title) in KERNEL.md), like a thread for each proposal. Each thread has a page.
+// The top of the page shows the menu of the thread's topic, like the proposal and the
+// vote on it. The thread's messages come below the menu, and typed text goes to the
+// thread. The list above the log has the general chat and the threads, with the most
+// recently active ones first. So quiet threads fall to the end of the list. The list
+// marks the threads with unseen messages. A thread is a reference, like "(Thread 3)", and
+// the address of the thread's page is like "#thread-3".
 
-// The threads (see Game:threads), as a list of {thread, title, topic, last, started}, by
-// number
+// The threads (see Game:threads) by number. The format is a list of
+// {thread, title, topic, last, started}.
 let threads = [];
 // The thread that's showing, or null for the general chat
 export let thread = null;
-// The last message that's been seen in each thread, by the thread
+// The last seen message in each thread, keyed by the thread
 const seen = JSON.parse(load("nomic-seen-threads") || "{}");
 
 const threadOf = (reference) => threads[Number((/^\(Thread (\d+)\)$/.exec(reference) || [])[1]) - 1];
@@ -27,9 +28,9 @@ const threadOf = (reference) => threads[Number((/^\(Thread (\d+)\)$/.exec(refere
 // The address of a thread's page
 export const threadAddress = (reference) => "#thread-" + reference.slice("(Thread ".length, -1);
 
-// The threads, and the titles of references (see Game:titles), like threads' and
-// proposals', which they show as everywhere, like in the editor, from the server, which
-// come again when a thread is started or a title changes
+// Set the threads and the titles of references (see Game:titles), like the titles of
+// threads and proposals. References show as their titles everywhere, like in the editor. The
+// server sends the threads and titles again when a thread starts or a title changes.
 export function setThreads(list, titles) {
   threads = Array.isArray(list) ? list : [];
   setTitles(Object.entries(titles && typeof titles === "object" ? titles : {}),
@@ -40,9 +41,10 @@ export function setThreads(list, titles) {
   showThreadList();
 }
 
-// The top of the thread's page: the menu of what it's about, like a proposal and the vote on
-// it, or its title, if it isn't about anything (the list of threads says which it is), which
-// the page might not know yet, until the threads come (see setThreads)
+// Show the top of the thread's page. A thread with a topic shows the topic's menu, like a
+// proposal and the vote on it. A thread without a topic shows its title. The list of
+// threads says whether a thread has a topic. The page might not have the list until the
+// threads come (see setThreads).
 function showThreadHead() {
   const data = thread && threadOf(thread);
   $("thread-head").classList.toggle("hidden", !data);
@@ -51,8 +53,8 @@ function showThreadHead() {
   fillStandingMenu($("thread-menu"), data ? data.topic : null);
 }
 
-// A message in a thread came, so it's the last thing said there, which was seen if the
-// thread is showing
+// Record that a message came in a thread. The message is now the thread's last message. If
+// the thread is showing, the person has seen the message.
 export function threadMessage(msg) {
   const data = threadOf(msg.thread);
   if (!data || !Number.isInteger(msg.id)) return;
@@ -68,10 +70,11 @@ function markSeen() {
   save("nomic-seen-threads", JSON.stringify(seen));
 }
 
-// The list above the log: the general chat, then the threads, the most recently active
-// first, with a mark on the ones where something hasn't been seen. A thread that's about
-// something is named for it, like "Proposal 1: (winning points) means 100", which is
-// shorter than the thread's title, which shows when it's hovered.
+// The list above the log. The list has the general chat and then the threads, with the
+// most recently active ones first. The list marks the threads with unseen messages. A
+// thread with a topic is named for the topic, like "Proposal 1: (winning points) means
+// 100". That name is shorter than the thread's title. The title shows when someone hovers
+// over the name.
 function showThreadList() {
   const tab = (label, title, address, current, unseen) => {
     const link = element("a", "thread-tab" + (unseen ? " unseen" : ""), label);
@@ -81,7 +84,7 @@ function showThreadList() {
     return link;
   };
   const sorted = [...threads].sort((a, b) => b.last - a.last);
-  // (Only what's said in a thread is new, not that it was started)
+  // Only messages in a thread count as new, not the thread's start
   const unseen = (t) => t.last > (seen[t.thread] || 0) && t.last > (t.started || 0);
   $("thread-list").replaceChildren(tab("General", "The general chat", "", !thread, false),
     ...sorted.map((t) => tab((t.topic && fullTitle(t.topic)) || fullTitle(t.thread) || t.thread,
@@ -89,8 +92,9 @@ function showThreadList() {
       t.thread === thread, unseen(t))));
 }
 
-// Show the thread that the address says, or the general chat, and ask for its messages if
-// the page doesn't have them. Going to one shows the chat's page, if the rules' is showing.
+// Show the thread that the address names, or the general chat. Ask for the thread's
+// messages if the page doesn't have them. Going to a thread shows the chat page if the
+// rules page is showing.
 function showThread(going = true) {
   const number = (/^#thread-(\d+)$/.exec(location.hash) || [])[1];
   thread = number ? `(Thread ${number})` : null;
@@ -106,11 +110,11 @@ function showThread(going = true) {
   if (going) showPage("chat");
 }
 
-// After connecting, ask again for the messages of each thread the page has, which it
-// could have missed, and show the thread the address says
+// After connecting, ask again for the messages of each thread that the page has, since it
+// could have missed some. Then show the thread that the address names.
 export function threadsConnected() {
   for (const feed of document.querySelectorAll(".feed[data-thread]")) sendHistory(feed.dataset.thread);
-  // The server has no menus open for a new connection, so the one at the top is asked for again
+  // The server has no open menus for a new connection, so ask for the menu at the top again
   fillStandingMenu($("thread-menu"), null);
   showThread(false);
 }

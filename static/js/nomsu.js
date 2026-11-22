@@ -2,9 +2,9 @@ import {escapeHTML} from "./dom.js";
 import {PERSON_CODE, personHTML} from "./people.js";
 import {referenceAt} from "./refs.js";
 
-// Syntax highlighting for Nomsu 8 (see nomsu.8.peg). This is a lexer rather than a parser:
-// it only tells words, operators, values, text, and comments apart, and tracks nesting well
-// enough to know when text interpolations end.
+// Syntax highlighting for Nomsu 8 (see nomsu.8.peg). The highlighter is a lexer rather than
+// a parser. The lexer only tells words, operators, values, text, and comments apart. The
+// lexer tracks nesting well enough to know when text interpolations end.
 export const NOMSU_WORD_CHAR = "[A-Za-z0-9_\\u0080-\\u21FF\\u2300-\\u29FF\\u2B00-\\uFFFF]";
 // A variable's name, like the "x" in "$x"
 export const NOMSU_WORD = new RegExp(NOMSU_WORD_CHAR + "+", "y");
@@ -13,16 +13,19 @@ const NOMSU_PLAIN_WORD = new RegExp("(?:'|" + NOMSU_WORD_CHAR + ")+", "y");
 const NOMSU_OP = /[#'`~@^&*+=<>?/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
 // There are no negative numbers: "-1" is the operator "-" and the number 1
 export const NOMSU_NUM = /0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?/y;
-// A number like ".5", which can't come right after a value (where the "." would get a key)
+// A number like ".5". This kind of number can't come right after a value, since a "." after
+// a value gets a key.
 const NOMSU_DOT_NUM = /\.[0-9]+(?:_+[0-9]+)*/y;
 const VALUE_END = /[A-Za-z0-9_)}"`'\u0080-\uFFFF]/;
-// If `links` is a Map, the words that start at its keys and end at their {stop} link to
-// {rule}, and to where in it {defined} (as a [start, stop] of byte offsets), if that's
-// known, and {action} is where the action they're in is (likewise). In the editor, which
-// passes `ranges` (see refRanges in editor.js), what's shown has to line up with what's
-// typed, so a range shows as a pill, as it's typed, and so does every other reference,
-// like (Proposal 15). Elsewhere, a person shows as their name (see personHTML), and other
-// references as pills.
+// `links` can be a Map. Each key of `links` is the start of some words, and each value's
+// format is {stop, rule, defined, action}. The words from the key to `stop` link to the
+// rule `rule`. `defined` is the place in the rule that defines the words, as a [start,
+// stop] pair of byte offsets, if it's known. `action` is the place of the action that
+// contains the words, in the same format. The editor passes `ranges` (see refRanges in
+// editor.js). In the editor, the shown text has to line up with the typed text. So a
+// range shows as a pill with the typed text, and so does every other reference, like
+// (Proposal 15). Elsewhere, a person shows as their name (see personHTML), and other
+// references show as pills.
 export function highlightNomsu(src, {links, ranges} = {}) {
   const editing = ranges !== undefined;
   ranges = ranges || [];
@@ -40,8 +43,8 @@ export function highlightNomsu(src, {links, ranges} = {}) {
     i += len;
   };
   const match = (re, pos = i) => { re.lastIndex = pos; const m = re.exec(src); return m ? m[0].length : 0; };
-  // A person in code (see people.js), who shows as their name, except in the editor.
-  // (References in text, like "(Person "guest:alice")" in quotes, are shown as they're written.)
+  // A person in code (see people.js). The person shows as their name, except in the
+  // editor. References in text, like "(Person "guest:alice")" in quotes, show as written.
   const person = (re) => {
     if (editing) return false;
     re.lastIndex = i;
@@ -55,11 +58,11 @@ export function highlightNomsu(src, {links, ranges} = {}) {
   const textRun = (stops) => take("text", Math.max(1, src.slice(i).search(stops)));
   const lineStart = (pos) => src.lastIndexOf("\n", pos - 1) + 1;
   const eol = (pos) => { const e = src.indexOf("\n", pos); return e < 0 ? src.length : e; };
-  // In text, "$$" is a dollar sign, "$(...)" is code, and "$name" is a variable, with any
+  // In text, "$$" is a dollar sign, "$(...)" is code, and "$name" is a variable with any
   // keys after it, like "$t.x.1"
   const interpolation = () => {
     let n;
-    // The length of a key after a ".", which is a name, a number, or a variable
+    // The length of a key after a ".". A key is a name, a number, or a variable.
     const key = (pos) => match(NOMSU_WORD, pos) || (src[pos] === "$" && (n = match(NOMSU_WORD, pos + 1)) ? n + 1 : 0);
     if (src.startsWith("$$", i)) take("esc", 2);
     // The code in "$(...)" ends at the first ")", so it has no parentheses in it
@@ -93,10 +96,10 @@ export function highlightNomsu(src, {links, ranges} = {}) {
     }
     const top = stack[stack.length - 1], c = src[i];
     if (top.mode === "text") {
-      // Text in quotes ends at its closing quote, and text after "|" at the end of the line
+      // Text in quotes ends at the closing quote. Text after "|" ends at the end of the line.
       if (c === '"' && top.quote) { take("text", 1); stack.pop(); }
       else if (c === "\n") stack.pop(); // The end of "|" text, or text that's missing its closing quote
-      else if (c === "$" && interpolation()) { /* it took the interpolation */ }
+      else if (c === "$" && interpolation()) { /* interpolation() took it */ }
       else textRun(top.quote ? /["$\n]|$/ : /[$\n]|$/);
     } else {
       let n;
@@ -115,7 +118,7 @@ export function highlightNomsu(src, {links, ranges} = {}) {
         take("punct", 1);
         if ((n = match(NOMSU_WORD)) && !/[0-9]/.test(src[i])) take("key", n);
       }
-      else if (c === "(" && person(PERSON_CODE)) { /* it took the person */ }
+      else if (c === "(" && person(PERSON_CODE)) { /* person() took it */ }
       else if (c === "(" && (n = referenceAt(src, i))) {
         html += `<span class="nt-ref" data-kind="${escapeHTML(n.kind)}">${escapeHTML(n.text)}</span>`;
         i += n.length;

@@ -5,8 +5,8 @@ import {showPage, page} from "./sidebar.js";
 import {proposeEdit} from "./input.js";
 import {nameNode} from "./people.js";
 
-// Where a rule came from: the game started with it, or someone proposed it, or it was
-// enacted some other way
+// The origin of a rule. The game started with the rule, someone proposed it, or it was
+// enacted some other way.
 function ruleOrigin(number, author, starting) {
   const origin = element("div", "rule-origin", `Rule ${number} · `);
   if (number <= starting) origin.append("Starting rule");
@@ -15,9 +15,9 @@ function ruleOrigin(number, author, starting) {
   return origin;
 }
 
-// The words in a rule that link to where actions are defined, for highlightNomsu, from its
-// `links` (see showRules), where `at` is from indexesOfBytes, for the part of it from byte
-// `start` to `stop`
+// The words in a rule that link to the places that define actions, for highlightNomsu. The
+// words come from the rule's `links` (see showRules). linksIn only uses the part of the rule
+// from byte `start` to `stop`. `at` comes from indexesOfBytes.
 function linksIn(links, at, start, stop) {
   const linked = new Map(), from = at.get(start);
   for (const [s, e, number, actionStart, actionStop, ...defined] of links || []) {
@@ -28,40 +28,41 @@ function linksIn(links, at, start, stop) {
   return linked;
 }
 
-// Which way the rules show: "merged", as they are now (see Game:merged_rules), or
-// "history", each rule as it was enacted
+// How the rules page shows the rules. "merged" shows the rules as they are now (see
+// Game:merged_rules). "history" shows each rule as it was enacted.
 let mode = load("nomic-rules-mode") === "history" ? "history" : "merged", info = null;
 const NOTES = {
   merged: "What's in force now, where it was first defined. A changed part is marked.",
   history: "Rules run in order, so later rules replace anything they redefine.",
 };
 
-// The rules, where `authors` has the ID of who proposed each one (or false), the first
-// `starting` of them are the ones the game started with, `links` has a list of [start,
-// stop, rule, action_start, action_stop, defined_start, defined_stop] for each, which are
-// the actions' words that link to where a rule defines them, and the actions they're in,
-// as byte offsets, `replaced` has a list of [start, stop] for each, its definitions
-// that have been replaced since, `editable` has a list of [start, stop] for each, its
-// definitions that are still in force, and `merged` is what to show for each, as they are
-// now (see Game:merged_rules)
+// Show the rules. `authors` has the ID of each rule's proposer, or false. The first
+// `starting` rules are the rules that the game started with. `links` has a list for each
+// rule. The format of each entry in the list is [start, stop, rule, action_start,
+// action_stop, defined_start, defined_stop], as byte offsets. Each entry links an
+// action's words to the rule that defines the action, and gives the action that contains
+// the words. `replaced` has a list of [start, stop] pairs for each rule. The pairs are
+// the rule's definitions that later rules have replaced. `editable` has the same format
+// for the rule's definitions that are still in force. `merged` has the parts to show for
+// each rule as it is now (see Game:merged_rules).
 export function showRules(rules, authors, starting, links, replaced, editable, merged) {
   const grew = info && rules.length > info.rules.length;
   info = {rules, authors, starting, links, replaced, editable, merged};
   const place = page === "rules" && readingPlace();
   renderRules();
   if (place) keepPlace(place);
-  // A new rule is pointed out, without moving away from what's being read
+  // Point out a new rule without scrolling away from the reading place
   if (grew) for (const part of partsOf(rules.length)) flash(part);
-  // Rules shown in menus show what they are now
+  // Update the rules that menus show to their current text
   for (const view of document.querySelectorAll("[data-rule-view]")) view.replaceWith(ruleView(Number(view.dataset.ruleView)));
 }
 
 // The parts of the rules (see mergedRule and ruleHistory) that are from a rule
 const partsOf = (number) => [...document.querySelectorAll(`#rule-list .piece[data-rule="${number}"]`)];
 
-// Where someone is reading on the rules page: the first part of the rules that shows at
-// the top, as its rule and where in it the part starts, and how far down the page it is,
-// or null
+// The reading place on the rules page, or null. The reading place is the first part of the
+// rules that shows at the top. The format is {rule, start, y}. `rule` and `start` are the
+// part's rule and the part's start in the rule. `y` is how far down the page the part is.
 function readingPlace() {
   const top = $("rules").getBoundingClientRect().top;
   for (const part of document.querySelectorAll("#rule-list .piece")) {
@@ -71,7 +72,8 @@ function readingPlace() {
   return null;
 }
 
-// Scroll so that the part of the rules at a reading place is where it was, if it still shows
+// Scroll the part of the rules at a reading place back to its old position, if it still
+// shows
 function keepPlace(place) {
   const part = document.querySelector(`#rule-list .piece[data-rule="${place.rule}"][data-start="${place.start}"]`);
   if (!part) return;
@@ -102,13 +104,13 @@ function renderRules() {
   $("rule-list").replaceChildren(...items);
 }
 
-// A rule as a view shows it (see the rule widget in widgets.js): where it came from, its
-// code, and a button that goes to it on the rules page
+// A rule as a view shows it (see the rule widget in widgets.js). The view has the rule's
+// origin, the rule's code, and a button that goes to the rule on the rules page.
 export function ruleView(number) {
   const rule = info && info.rules[number - 1];
   const view = rule === undefined || rule === null ? element("div", "menu-note", `There's no rule ${number}.`)
     : element("div", "rule-view");
-  // So it can show what the rule is now when the rules change (see showRules)
+  // showRules uses this to update the view when the rules change
   view.dataset.ruleView = number;
   if (!rule) return view;
   const pre = element("pre", "code");
@@ -121,7 +123,7 @@ export function ruleView(number) {
   return view;
 }
 
-// A rule as it was enacted, with its definitions that have been replaced collapsed
+// A rule as it was enacted, with its replaced definitions collapsed
 function ruleHistory(number) {
   const rule = info.rules[number - 1], pre = element("pre", "piece"), at = indexesOfBytes(rule);
   pre.dataset.rule = number;
@@ -132,8 +134,8 @@ function ruleHistory(number) {
   return pre;
 }
 
-// A rule as it is now, from its parts, each of which is from it or a later rule that
-// changed it, or null if nothing in it is in force
+// A rule as it is now, or null if nothing in it is in force. The rule is made of parts,
+// and each part comes from the rule or from a later rule that changed it.
 function mergedRule(number) {
   const parts = (info.merged || [])[number - 1] || [];
   if (!parts.length) return null;
@@ -153,10 +155,11 @@ function mergedRule(number) {
   return pre;
 }
 
-// Collapse the text from `from` to `to` (indexes in `text`, which `pre` shows) to its first
-// line, which shows the rest when clicked. The text stays in order, so byte offsets still
-// work, but the line breaks after the first line and the last are hidden, since the
-// details element is a block and they'd leave blank lines.
+// Collapse the text from `from` to `to` to the text's first line. `from` and `to` are indexes
+// in `text`, and `pre` shows `text`. Clicking the first line shows the rest. The text stays
+// in order, so byte offsets still work. The details element is a block, so the line breaks
+// after the first line and after the last line would leave blank lines. collapse keeps
+// those line breaks from showing.
 function collapse(pre, text, from, to) {
   if (from === undefined || to === undefined) return;
   if (text[to] === "\n") to++;
@@ -176,13 +179,15 @@ function collapse(pre, text, from, to) {
   whole.insertNode(details);
 }
 
-// A button at the start of a definition (from `from` to `to`, indexes in `text`, which
-// `pre` shows) that proposes it again, to be changed. Its label comes from CSS, so it
-// adds no text and byte offsets still work.
+// Add a button at the start of a definition that proposes the definition again, so that
+// the person can change it. The definition goes from `from` to `to`. `from` and `to` are
+// indexes in `text`, and `pre` shows `text`. CSS gives the button its label, so it adds
+// no text and byte offsets still work.
 function addEdit(pre, text, from, to) {
   if (from === undefined || to === undefined || from >= to) return;
-  // Where its first character starts, rather than where the text before it ends, which
-  // could be in a collapsed definition before it
+  // Put the button where the definition's first character starts, rather than where the text
+  // before the definition ends. The text before the definition could be in a collapsed
+  // definition.
   const at = rangeOfIndexes(pre, from, from + 1);
   if (!at) return;
   at.collapse(true);
@@ -191,16 +196,17 @@ function addEdit(pre, text, from, to) {
   edit.title = "Propose a change to this";
   edit.setAttribute("aria-label", "Edit");
   edit.addEventListener("click", (e) => {
-    // It can be in an action's word, which shouldn't go to its definition too
+    // The button can be inside an action's word, and clicking it shouldn't also go to the
+    // action's definition
     e.stopPropagation();
     proposeEdit(text.slice(from, to));
   });
   at.insertNode(edit);
 }
 
-// Show a rule, or if `defined` is the [start, stop] of something in it (as byte offsets),
-// show that. In the rules as they are now, it can be in another rule's place, and if
-// nothing in it is in force, the rules show as they were enacted.
+// Show a rule. If `defined` is the [start, stop] of something in the rule, as byte offsets,
+// show that thing. In the merged rules, the thing can be in another rule's place. If nothing
+// in the rule is in force, showRule switches to the rules as they were enacted.
 let flashed = null;
 export function showRule(number, defined) {
   let parts = partsOf(number);
@@ -215,7 +221,7 @@ export function showRule(number, defined) {
   showPage("rules");
   const offset = Number(part.dataset.start);
   const range = defined && rangeOfBytes(part, defined[0] - offset, defined[1] - offset);
-  // What it goes to might be collapsed
+  // The target might be in a collapsed definition
   for (let d = range && range.startContainer.parentElement.closest("details"); d; d = d.parentElement.closest("details"))
     d.open = true;
   clearTimeout(flashed);
@@ -231,7 +237,7 @@ export function showRule(number, defined) {
   }
 }
 
-// Words of actions in the rules go to where they're defined
+// Clicking an action's word in the rules goes to the action's definition
 export function initRules() {
   for (const b of document.querySelectorAll("#rules-mode button")) {
     b.addEventListener("click", () => {

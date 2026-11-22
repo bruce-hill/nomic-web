@@ -1,12 +1,15 @@
 import {$, element} from "./dom.js";
 import {fullNameOf, isKnown, PERSON} from "./people.js";
 
-// Who some table talk is just for, if it starts with them and a colon, like
-// '(Person "guest:alice"), (Person "guest:bob"): hi' or 'psst {(Person "guest:alice")}: hi'
-// (which the editor shows as "@Alice Aardvark: hi"), as a list of the names that they're
-// shown as, like "@Alice Aardvark", and the first one that isn't anyone, if one isn't, or
-// null. This is how the server tells (see private_talk in lib/nomic.lua), so keep them the same.
-// (made when it's first used, since this module is loaded while people.js still is)
+// The people that some table talk is just for, if the talk starts with people and a colon.
+// Examples are '(Person "guest:alice"), (Person "guest:bob"): hi' and
+// 'psst {(Person "guest:alice")}: hi'. The editor shows the second example as
+// "@Alice Aardvark: hi". The result format is {names, unknown}, or null for talk that isn't
+// private. `names` lists the names that the people are shown as, like "@Alice Aardvark".
+// `unknown` is the first name that doesn't belong to anyone, or null. The server finds
+// private talk the same way (see private_talk in lib/nomic.lua), so keep the two the same.
+// privateNames makes WHO on first use, since this module loads while people.js is still
+// loading.
 let WHO = null;
 function privateNames(text) {
   WHO = WHO || new RegExp(String.raw`^[\s,]*` + PERSON);
@@ -25,8 +28,8 @@ function privateNames(text) {
   return {names, unknown};
 }
 
-// Show who what's typed is just for, while it's private table talk, or that it won't be
-// sent if one of them isn't anyone
+// While the typed text is private table talk, show the people that the text is just for. If
+// one of the names doesn't belong to anyone, show that the text won't be sent instead.
 let shown = null;
 export function showPrivateHint(text) {
   const found = privateNames(text), names = found && found.names, unknown = found && found.unknown;

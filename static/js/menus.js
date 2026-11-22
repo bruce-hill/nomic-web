@@ -2,27 +2,30 @@ import {$, element} from "./dom.js";
 import {sendMenu, sendClosedMenu} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 
-// Menus that the rules define for what people click, like a message or a person (see
-// Game:open_menu). The server is asked for a menu when it's opened, by the reference of
-// what was clicked, and answers with a list of sections, each like a panel, {name, parts}
-// or {name, error}, or with the problem, and answers again whenever that changes, until
-// it's told that the menu was closed. The server keeps one menu open for each person, so
-// opening another replaces it. Each request has a number, which the answers say, so
-// answers for a menu that isn't open any more are left out.
+// Menus that the rules define for clicked things, like a message or a person (see
+// Game:open_menu). When a menu opens, the page asks the server for the menu by the
+// clicked thing's reference. The server answers with a list of sections or with a
+// problem. Each section is like a panel, and the section format is {name, parts} or
+// {name, error}. The server answers again whenever the menu changes, until the page says
+// that it was closed. The server keeps one open menu for each person, so opening another
+// menu replaces the open one. Each request has a number, and the answers include it. So
+// the page ignores answers for a menu that isn't open any more.
 let requests = 0;
-// The menu that's open, as {request, box, empty, shown}, or null
+// The open menu, or null. The format is {request, box, empty, shown}.
 let current = null;
-// The menu at the top of a thread's page (see threads.js), as {box, reference}, or null,
-// which is asked for again when a popup's menu closes, since the server keeps one open
+// The menu at the top of a thread's page (see threads.js), or null. The format is
+// {box, reference}. The server keeps one open menu for each person, so closeMenuIn asks for
+// this menu again when a popup's menu closes.
 let standing = null;
-// How long a menu's buttons can't be clicked after it changes, so a click that was meant
-// for what was there before doesn't land on something else
+// How long a menu's buttons stay disabled after it changes. The delay keeps a click that
+// was meant for the old buttons from landing on a new button.
 const SETTLE_MS = 300;
 
-// Ask for the menu of something, by its reference, and fill `box` with its sections when
-// the answers come, or with `empty` if it has none. Without `empty`, like for the menu in
-// a profile, it's left empty if there's nothing to show, or a problem. With `settleFirst`,
-// its buttons settle (see settle) when it's first shown, not only when it changes.
+// Ask for the menu of something by the thing's reference. Fill `box` with the menu's
+// sections when the answers come, or with `empty` if it has none. Without `empty`, like
+// for the menu in a profile, the box stays empty if the menu has nothing to show or has a
+// problem. With `settleFirst`, the menu's buttons settle (see settle) when it first
+// shows, not only when it changes.
 export function fillMenu(box, reference, empty, settleFirst = false) {
   const request = ++requests;
   current = null;
@@ -34,7 +37,8 @@ export function fillMenu(box, reference, empty, settleFirst = false) {
   current = {request, box, empty, shown: settleFirst};
 }
 
-// Close the menu if it's in some element, like a popup that was closed, and tell the server
+// If the open menu is inside `container`, like a popup that was closed, close it and tell
+// the server
 function closeMenuIn(container) {
   if (!current || !container.contains(current.box)) return;
   sendClosedMenu(current.request);
@@ -42,18 +46,18 @@ function closeMenuIn(container) {
   if (standing && standing.box.isConnected) fillMenu(standing.box, standing.reference);
 }
 
-// Show the menu of what a thread is about at the top of its page, or nothing if it isn't
-// about anything
+// Show the menu of a thread's topic at the top of the thread's page. Show nothing if the
+// thread has no topic.
 export function fillStandingMenu(box, reference) {
   if (standing && standing.box === box && standing.reference === reference) return;
   standing = reference ? {box, reference} : null;
   if (standing) return fillMenu(box, reference);
-  // The server stops working out the menu that was there
+  // Tell the server to stop sending updates to the old menu
   closeMenuIn(box);
   box.replaceChildren();
 }
 
-// The server's answer to a request for a menu, or what it shows now that it changed
+// Show the server's answer to a request for a menu, or the menu's new contents after a change
 export function showMenu(msg) {
   const menu = current;
   if (!menu || menu.request !== msg.request) return;
@@ -75,24 +79,26 @@ export function showMenu(msg) {
   menu.shown = true;
 }
 
-// Keep the buttons in a menu that changed from being clicked for a moment
+// Disable the buttons in a changed menu for a moment
 function settle(box) {
   const buttons = [...box.querySelectorAll(".buttons button:not(:disabled)")];
   buttons.forEach((b) => b.disabled = true);
   setTimeout(() => buttons.forEach((b) => b.disabled = $("send").disabled), SETTLE_MS);
 }
 
-// The popup that's open (popups are popovers, which close each other, so only one is), as
-// {node, anchor, byHover}: what it's beside, and whether hovering opened it (see onHover),
-// or null; and the timer that opens or closes one for hovering
+// The open popup, or null. Popups are popovers, and popovers close each other, so only one
+// popup is open at a time. The format is {node, anchor, byHover}. `anchor` is the element
+// that the popup is beside. `byHover` is whether hovering opened the popup (see onHover).
+// hoverTimer is the timer that opens or closes a popup for hovering.
 let shown = null, hoverTimer = 0;
 
-// A popup with the id `id` (see #menu and #profile in base.css), which show(anchor, hover)
-// puts beside what was clicked or hovered over, by the anchor name `anchorName`. It's a
-// popover, so clicking outside it or pressing Escape closes it, and so does clicking a
-// button in it that `closers` selects (but not a reference in it, which can open another
-// menu). Closing it closes the menu in it. One that hovering opened closes when the pointer
-// leaves it and what it's beside, unless it's clicked open.
+// A popup with the id `id` (see #menu and #profile in base.css). show(anchor, hover) puts
+// the popup beside the clicked or hovered element by the anchor name `anchorName`. The
+// popup is a popover, so clicking outside it or pressing Escape closes it. Clicking a
+// button inside the popup that `closers` selects also closes it. Clicking a reference
+// inside the popup doesn't close it, since a reference can open another menu. Closing the
+// popup closes the menu inside it. A popup that hovering opened closes when the pointer
+// leaves both the popup and the anchor, unless a click opened it again.
 export function popup(id, anchorName, closers) {
   const node = element("div");
   node.id = id;
@@ -100,7 +106,7 @@ export function popup(id, anchorName, closers) {
   node.setAttribute("role", "dialog");
   node.tabIndex = -1;
   node.addEventListener("click", (e) => { if (e.target.closest(closers)) node.hidePopover(); });
-  // (Toggle events come later, when it might have been opened again)
+  // Toggle events come later, when the popup might have opened again
   node.addEventListener("toggle", () => {
     if (node.matches(":popover-open")) return;
     closeMenuIn(node);
@@ -125,8 +131,9 @@ export function popup(id, anchorName, closers) {
 // Whether a popup is open beside something
 export const isShownBeside = (anchor) => !!shown && shown.anchor === anchor && shown.node.matches(":popover-open");
 
-// How long the pointer has to stay over something before its popup opens, and how long
-// after it leaves that and the popup that the popup closes
+// HOVER_MS is how long the pointer has to stay over an element before its popup opens.
+// LEAVE_MS is how long the popup stays open after the pointer leaves both the element and
+// the popup.
 const HOVER_MS = 400, LEAVE_MS = 300;
 
 // Close the popup soon, if hovering opened it
@@ -137,9 +144,9 @@ function closeSoon() {
   hoverTimer = setTimeout(() => node.hidePopover(), LEAVE_MS);
 }
 
-// Call open() to open a popup beside `node` when a mouse hovers over it, which still opens
-// it when it's clicked, like on a touch screen. One in a popup, like a menu, only opens
-// when it's clicked, so that a popup doesn't move while the pointer crosses it.
+// Call open() to open a popup beside `node` when a mouse hovers over it. Clicking `node`
+// still opens the popup, like on a touch screen. A node inside a popup, like a menu, only
+// opens a popup when clicked, so that a popup doesn't move while the pointer crosses it.
 export function onHover(node, open) {
   node.addEventListener("pointerenter", (e) => {
     if (e.pointerType !== "mouse" || node.closest("[popover]")) return;
@@ -153,9 +160,9 @@ export function onHover(node, open) {
   });
 }
 
-// The popup with a menu, beside `anchor`, what was clicked or hovered over, which its
-// sections' buttons close. Its buttons settle when hovering opens it, since it can open
-// under a pointer that's passing by.
+// The popup with a menu, beside `anchor`. `anchor` is the clicked or hovered element. The
+// buttons in the menu's sections close the popup. The buttons settle when hovering opens
+// the popup, since it can open under a pointer that's passing by.
 let menuPopup = null;
 export function openMenu(reference, anchor, hover = false) {
   if (!menuPopup) {
@@ -167,5 +174,5 @@ export function openMenu(reference, anchor, hover = false) {
   if (!hover) menuPopup.node.focus({preventScroll: true});
 }
 
-// Open the menu of something (by its reference) when a mouse hovers over `node`
+// Open the menu of something (by its reference) when a mouse hovers over it
 export const menuOnHover = (node, reference) => onHover(node, () => openMenu(reference, node, true));
