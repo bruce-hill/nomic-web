@@ -16,7 +16,8 @@ panel "How to play" for $viewer:
         |```
         |If the other players accept it, the proposal is enacted.
         .. Only one proposal can be pending at a time and you must wait $wait
-        .. before proposing again.
+        .. before proposing again. Each proposal is discussed in a thread of its own,
+        .. where its author can revise it before it's decided.
     )
 
     show $guide

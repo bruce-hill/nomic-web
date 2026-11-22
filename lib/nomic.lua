@@ -206,16 +206,16 @@ function Game:titles()
 end
 
 -- The threads (see (new thread $title) in kernel.nom) that people see, as a list of
--- {thread, title, topic, last}, where thread is its reference, like "(Thread 3)", topic is
--- what it's about, if anything, and last is the number of the last message in it that a
--- person can read, or of the last message before it was started, which the page lists
--- them by
+-- {thread, title, topic, last, started}, where thread is its reference, like "(Thread 3)",
+-- topic is what it's about, if anything, started is the number of the last message before
+-- it was started, and last is the number of the last message in it that a person can
+-- read, or started, which the page lists them by
 function Game:threads(person)
     local last, list, titles = self.chat:threads(person), {}, self.sandbox.nomsu.environment.RUNTIME_ENV.TITLES
     for i, data in ipairs(self:threads_data()) do
         local thread = references.call("Thread $", {i})
         list[i] = {thread=thread, title=titles[thread] or "Thread " .. i, topic=data.topic,
-            last=math.max(last[thread] or 0, data.started or 0)}
+            last=math.max(last[thread] or 0, data.started or 0), started=data.started or 0}
     end
     return list
 end

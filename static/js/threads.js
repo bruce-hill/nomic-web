@@ -4,6 +4,7 @@ import {sendHistory} from "./connection.js";
 import {fillStandingMenu} from "./menus.js";
 import {showPage} from "./sidebar.js";
 import {setTitles, fullTitle} from "./refs.js";
+import {renameReferences} from "./format.js";
 
 // Threads: discussions apart from the general chat, which the rules start (see (new thread
 // $title) in KERNEL.md), like one for each proposal. Each has a page, with the menu of what
@@ -13,7 +14,8 @@ import {setTitles, fullTitle} from "./refs.js";
 // fall to the end of it, and it marks the ones with messages that haven't been seen.
 // A thread is a reference, like "(Thread 3)", and its page's address is like "#thread-3".
 
-// The threads (see Game:threads), as a list of {thread, title, topic, last}, by number
+// The threads (see Game:threads), as a list of {thread, title, topic, last, started}, by
+// number
 let threads = [];
 // The thread that's showing, or null for the general chat
 export let thread = null;
@@ -32,6 +34,7 @@ export function setThreads(list, titles) {
   threads = Array.isArray(list) ? list : [];
   setTitles(Object.entries(titles && typeof titles === "object" ? titles : {}),
     threads.filter((t) => t.topic).map((t) => [t.thread, t.topic]));
+  renameReferences();
   if (thread && !threadOf(thread)) location.hash = "";
   showThreadHead();
   showThreadList();
@@ -78,10 +81,12 @@ function showThreadList() {
     return link;
   };
   const sorted = [...threads].sort((a, b) => b.last - a.last);
+  // (Only what's said in a thread is new, not that it was started)
+  const unseen = (t) => t.last > (seen[t.thread] || 0) && t.last > (t.started || 0);
   $("thread-list").replaceChildren(tab("General", "The general chat", "", !thread, false),
     ...sorted.map((t) => tab((t.topic && fullTitle(t.topic)) || fullTitle(t.thread) || t.thread,
       fullTitle(t.thread) || t.thread, threadAddress(t.thread),
-      t.thread === thread, t.last > (seen[t.thread] || 0))));
+      t.thread === thread, unseen(t))));
 }
 
 // Show the thread that the address says, or the general chat, and ask for its messages if

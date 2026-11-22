@@ -73,6 +73,20 @@ function referenceNode(ref) {
   return node;
 }
 
+// Show the pills that are in the page, like a proposal's, with their names and titles as
+// they are now, after the titles change (see setTitles in refs.js), like when a proposal is
+// revised
+export function renameReferences() {
+  for (const node of document.querySelectorAll(".ref-pill[data-ref]")) {
+    const ref = referenceAt(node.dataset.ref, 0), name = node.querySelector(":scope > .ref-name");
+    if (!ref || !name) continue;
+    name.textContent = displayText(ref);
+    const title = fullTitle(ref.text);
+    if (title === undefined) node.removeAttribute("title");
+    else node.title = title;
+  }
+}
+
 // The text of a reference, which is in the page so that it's what's selected, but isn't shown
 function rawText(raw) {
   const span = element("span", "raw", raw);
