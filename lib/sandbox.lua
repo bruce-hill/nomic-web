@@ -334,6 +334,11 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     local function is_reference(value)
         return type(value) == "string" and #value <= MAX_FIELD and string.match(value, "^%(.+%)$") ~= nil
     end
+    -- A requirement as it's written, like "(a majority)" for (a majority), which comes
+    -- without its parentheses, or "(a) or (b)"
+    local function requirement_text(text)
+        return string.sub(text, 1, 1) == "(" and text or "(" .. text .. ")"
+    end
     -- The ballot that a reference is to, like "(Ballot 3)" (see (ballot for $code) in
     -- kernel.nom), or an error if it isn't one, or nil if `maybe` and it isn't
     local function ballot_of(ref, maybe)
@@ -445,6 +450,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             -- A message is censored with why, as text, or from (because $reason), which it
             -- shows with the rule that censored it, like "spam (Rule 14)"
             CENSOR=function(message, censored, why)
+                self:check_call(censored and "censor" or "uncensor")
                 local row = message_row(message, "Only a message can be censored")
                 if type(why) == "table" and type(why.text) == "string" and type(why.rule) == "string" then
                     why = why.text .. " " .. why.rule
@@ -507,14 +513,52 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             -- The Lua code for what a button runs, while it's compiled (see views.button_lua)
             BUTTON_CODE_FOR=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
             -- A ballot's code is enacted, if it's open, which closes it (see (ballot for $code)
-            -- in kernel.nom)
+            -- in kernel.nom), with what its approvals earn. Other code earns nothing.
             enact=function(code, author)
-                local ballot = ballot_of(code, true)
+                local ballot, earned = ballot_of(code, true), nil
                 if ballot then
                     if not ballot.open then error(code .. " isn't open.", 0) end
+                    earned = self:earned(ballot.approvers, author)
                     ballot.open, code = false, ballot.code
                 end
-                self:enact(code, author)
+                self:enact(code, author, earned)
+            end,
+            -- Authority (see "Authority" in KERNEL.md)
+            MANDATE=function(stub, fn)
+                self:may_define("Mandates", fn)
+                self.mandates[stub] = fn
+                -- Anywhere but its definition, it's whether what's being checked holds it
+                self.nomsu.environment.RUNTIME_ENV[Text.as_lua_id(stub)] = function()
+                    if not self.checking then
+                        error("(" .. stub .. ") is a mandate, which only a requirement can ask about.", 0)
+                    end
+                    return self.checking[stub] == true
+                end
+            end,
+            THE_APPROVERS=function()
+                if not self.earning then error("Who approved is only known while a mandate is worked out.", 0) end
+                return {table.unpack(self.earning.approvers)}
+            end,
+            THE_AUTHOR=function()
+                if not self.earning then error("The author is only known while a mandate is worked out.", 0) end
+                return self.earning.author
+            end,
+            NEEDS=function(stub, text, fn)
+                self:may_define("What something needs", fn)
+                self.requirements[stub] = {fn=fn, text=requirement_text(text)}
+                self:declared(stub)
+            end,
+            CHANGING_NEEDS=function(stubs, text, fn)
+                self:may_define("What changing something needs", fn)
+                for _, stub in ipairs(stubs) do
+                    self.changing[stub] = {fn=fn, text=requirement_text(text)}
+                    self:declared(stub)
+                end
+            end,
+            CONSTITUTION=function(stubs)
+                self:may_define("The constitution")
+                for _, stub in ipairs(stubs) do self.constitution[stub] = true end
+                self:declared("the constitution")
             end,
             OPEN_BALLOT=function(code)
                 if type(code) ~= "string" then error("A ballot is for some code, as text.", 0) end
@@ -643,6 +687,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             -- does nothing if it fails). While the rules run as the sandbox is made, it
             -- isn't kept, like a checkpoint that's restored, which has its record already.
             FIRE=function(stub, ...)
+                self:check_call(stub)
                 if not self.setting_up then
                     self.event_log:add(self.event_count + 1, self.now, stub, id_of, select("#", ...), ...)
                     self.event_count = self.event_count + 1
@@ -702,6 +747,13 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             end,
             -- The Lua code for the kernel's syntax of events and timers (see kernel_syntax.lua)
             EVENTS_IN=syntax.events_in,
+            STUB_OF=function(tree)
+                return syntax.stub_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
+            end,
+            STUBS_OF=function(tree)
+                return syntax.stubs_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
+            end,
+            SOURCE_OF=function(tree) return syntax.source_of(self.nomsu.environment, tree) end,
             MATCH_QUERY=syntax.match_query,
             EACH_TIME_LOOP=syntax.each_time_loop,
             SCHEDULE_LUA=syntax.schedule,
@@ -782,6 +834,12 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- ID, in order), open}, are the game's data, which checkpoints keep. Only the kernel's
     -- functions can change them.
     self.threads, self.ballots = {}, {}
+    -- Authority (see "Authority" in KERNEL.md), which rules define: the mandates, by name,
+    -- as what works out whether a ballot earns each one, what calling each action needs,
+    -- and what changing it does, by stub, as {fn, text}, and what's part of the
+    -- constitution. held is the mandates that each rule holds, by number.
+    self.mandates, self.requirements, self.changing, self.constitution = {}, {}, {}, {}
+    self.held = {}
     -- rules: the text of each rule, as people see it; code: each one's code, as it was run;
     -- starting: how many of them the game started with (see checkpoint.restore for a game
     -- that's started again); authors: who proposed each of the others, by number, as IDs
@@ -862,7 +920,7 @@ end
 -- limits of the running code, so it costs as much as starting the game.
 --
 -- `author` is who proposed it, if anyone did, which the rules are shown with.
-function Sandbox:enact(code, author)
+function Sandbox:enact(code, author, earned)
     if self.viewing then error("A panel can't enact anything.", 0) end
     local author_id = author ~= nil and self.people.ids[author]
     if author ~= nil and not author_id then error("A rule's author has to be a person.", 0) end
@@ -871,10 +929,19 @@ function Sandbox:enact(code, author)
         self.rule_numbers[code] = number
         self.enacting = self.enacting + 1
         local before = self:actions_now()
+        local enactment = self:start_enactment(number)
         local ran, problem = self.nomsu:run(code)
         if not ran then error(problem, 0) end
         self:check_new_actions(before)
         self:check_variables()
+        self:finish_enactment(enactment, code)
+        if not self.setting_up then
+            for _, need in ipairs(enactment.needs) do
+                if not self:satisfies(need.requirement, earned or {}) then
+                    error("Enacting this needs " .. need.requirement.text .. ", " .. need.why .. ".", 0)
+                end
+            end
+        end
         self.enacting = self.enacting - 1
         self.rules[number] = "# Rule " .. number .. ": enacted during the game\n" .. code
         self.code[number] = code
@@ -886,6 +953,235 @@ function Sandbox:enact(code, author)
             if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
         end
     end)
+end
+
+-- Where the code of everything that a sandbox defines came from, by what it is, like
+-- "action wave", "panel 1 Scoreboard" or "menu message 1 Reply", so that two sandboxes
+-- that define the same things with the same code agree (see checkpoint.restart_problem),
+-- and enacting a rule can tell what it changed (see Sandbox:enact). Nomsu names each function's source like
+-- "@<anonymous file #12>[280:349]": the place in the code that it ran (a rule), with a
+-- number that counts in each process, which is left out. (Compiled code can't be compared
+-- instead: Nomsu sometimes compiles the same rule to different bytecode.)
+function Sandbox:definitions()
+    local defined = {}
+    local function add(what, fn)
+        if type(fn) ~= "function" then return end
+        local info = debug.getinfo(fn, "Su")
+        defined[what] = string.gsub(info.source, "<anonymous file #%d+>", "<anonymous file>")
+            .. " " .. info.linedefined .. "-" .. info.lastlinedefined .. " " .. info.nparams .. " " .. info.nups
+    end
+    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
+        add("action " .. Text.from_lua_id(name), value)
+    end
+    for i, panel in ipairs(self.panels) do add("panel " .. i .. " " .. panel.name, panel.fn) end
+    for stub, clickable in next, self.clickables or {} do
+        defined["clickable " .. stub] = clickable.pattern
+        add("title " .. stub, clickable.title)
+        for i, section in ipairs(clickable.sections) do
+            add("menu " .. stub .. " " .. i .. " " .. section.name, section.fn)
+        end
+    end
+    for stub, listeners in next, self.events do
+        defined["event " .. stub] = "declared"
+        for i, listener in ipairs(listeners) do
+            add("after " .. stub .. " " .. i .. " " .. listener.name, listener.fn)
+        end
+    end
+    for kind, handler in next, self.handlers do add("handler " .. kind, handler) end
+    for stub, fn in next, self.player_actions do add("player action " .. stub, fn) end
+    for stub, fn in next, self.mandates do add("mandate " .. stub, fn) end
+    for stub, requirement in next, self.requirements do add("needs " .. stub, requirement.fn) end
+    for stub, requirement in next, self.changing do add("changing " .. stub, requirement.fn) end
+    for stub in next, self.constitution do defined["constitution " .. stub] = "listed" end
+    return defined
+end
+
+-- Authority (see "Authority" in KERNEL.md, and AUTHORITY.md)
+
+local function copy(t)
+    local c = {}
+    for k, v in next, t do c[k] = v end
+    return c
+end
+
+-- The action that a definition (see Sandbox:definitions) is of, like "censor" for "action
+-- censor", "the constitution" for what's part of it, or "anything else" for the rest
+local function defined_stub(what)
+    local player_action = string.match(what, "^player action (.*)$")
+    if player_action then return player_action end
+    local kind, stub = string.match(what, "^(%a+) (.*)$")
+    if kind == "action" or kind == "handler" or kind == "event" or kind == "mandate" or kind == "needs"
+            or kind == "changing" then
+        return stub
+    end
+    if kind == "constitution" then return "the constitution" end
+    return "anything else"
+end
+
+-- What changing an action needs, as it was (see Sandbox:start_enactment): what changing
+-- the constitution needs, for what's part of it (what it has, each mandate, and what
+-- (anything else) needs), or what changing it needs, or else what changing anything
+-- else does
+local function changing_requirement(was, stub)
+    if stub == "the constitution" or stub == "anything else" or was.constitution[stub] or was.mandates[stub] then
+        return was.changing["the constitution"]
+    end
+    return was.changing[stub] or was.changing["anything else"]
+end
+
+-- Some mandates, as text, like "(a majority) and (a moderator's approval)", or "nothing"
+local function held_text(held)
+    local names = {}
+    for stub, holds in next, held do
+        if holds then names[#names + 1] = "(" .. stub .. ")" end
+    end
+    table.sort(names)
+    return #names > 0 and table.concat(names, " and ") or "nothing"
+end
+
+-- An action, as it's written, like "(censor $message $why)", from its stub, like "censor"
+function Sandbox:label(stub)
+    return "(" .. analysis.event_pattern(self, stub) .. ")"
+end
+
+-- Whether some mandates, like a rule's, or what a ballot earned, by name, satisfy a
+-- requirement (see NEEDS), which is worked out with each mandate as whether it's one of them
+function Sandbox:satisfies(requirement, held)
+    local outer = self.checking
+    self.checking = held
+    local ok, result = pcall(requirement.fn)
+    self.checking = outer
+    return ok and result == true
+end
+
+-- The mandates that approvals (by ID) of some code that `author` proposed earn, by name
+function Sandbox:earned(approver_ids, author)
+    local approvers = {}
+    for i, id in ipairs(approver_ids) do approvers[i] = self:person(id) end
+    local outer = self.earning
+    self.earning = {approvers=approvers, author=author}
+    local earned = {}
+    for stub, fn in next, self.mandates do
+        local ok, result = pcall(fn)
+        earned[stub] = ok and result == true or nil
+    end
+    self.earning = outer
+    return earned
+end
+
+-- What the enactment that's running needs, as it changes what something needs, or what's
+-- part of the constitution, which counts as changing it
+function Sandbox:declared(stub)
+    if self.enactment then table.insert(self.enactment.declared, stub) end
+end
+
+-- The number of the rule that the code that's running is written in, if it's in one: the
+-- innermost of the functions that are running that a rule defines (see analysis.rule_of)
+function Sandbox:calling_rule()
+    for level = 3, math.huge do
+        local info = debug.getinfo(level, "f")
+        if not info then return nil end
+        local rule = analysis.rule_of(self, info.func)
+        if rule then return rule end
+    end
+end
+
+-- What a guarded action needs (see NEEDS) is checked as it's called, against what the
+-- rule that's calling it holds. If that's code that's being enacted (or tried), as it
+-- runs, what it needs is noted instead, and checked once it's run (see Sandbox:enact).
+function Sandbox:check_call(stub)
+    local requirement = self.requirements[stub]
+    if not requirement or self.setting_up then return end
+    local rule, enactment = self:calling_rule(), self.enactment
+    if enactment and rule == enactment.number then
+        table.insert(enactment.needs, {requirement=requirement, why="to do " .. self:label(stub)})
+        return
+    end
+    local held = rule and self.held[rule] or {}
+    if not self:satisfies(requirement, held) then
+        error((rule and "(Rule " .. rule .. ")" or "This") .. " can't do " .. self:label(stub) .. ": it holds "
+            .. held_text(held) .. ", and that needs " .. requirement.text .. ".", 0)
+    end
+end
+
+-- Whether some code is only calls of actions that need something, with arguments that are
+-- written out, like censor (Message 123) (because "spam"), as `was` has them (see
+-- Sandbox:start_enactment). Nothing can be slipped into such arguments, so the code only
+-- needs what those actions need.
+function Sandbox:only_guarded_calls(code, was)
+    local ok, tree = pcall(self.nomsu.environment._1_parsed, code)
+    if not ok or type(tree) ~= "table" then return false end
+    local function written_out(t)
+        if type(t) ~= "table" then return false end
+        if t.type == "Number" then return true end
+        if t.type == "Text" then
+            for _, part in ipairs(t) do
+                if type(part) ~= "string" then return false end
+            end
+            return true
+        end
+        if t.type ~= "Action" or not (self.clickables[t:get_stub()] or t:get_stub() == "because") then return false end
+        for _, arg in ipairs(t:get_args()) do
+            if not written_out(arg) then return false end
+        end
+        return true
+    end
+    local calls = 0
+    for _, statement in ipairs(tree) do
+        if type(statement) ~= "table" or statement.type ~= "Comment" then
+            local guarded = type(statement) == "table" and statement.type == "Action"
+                and was.requirements[statement:get_stub()]
+            if not guarded then return false end
+            for _, arg in ipairs(statement:get_args()) do
+                if not written_out(arg) then return false end
+            end
+            calls = calls + 1
+        end
+    end
+    return calls > 0
+end
+
+-- Start noting what some code, which will be rule number `number`, needs as it's enacted or
+-- tried (see Sandbox:check_call), with what was in force before, so a rule can't lower
+-- what something needs and then do it, in one go
+function Sandbox:start_enactment(number)
+    local enactment = {number=number, needs={}, declared={}, outer=self.enactment}
+    if not self.setting_up then
+        enactment.defined = self:definitions()
+        enactment.was = {requirements=copy(self.requirements), changing=copy(self.changing),
+            constitution=copy(self.constitution), mandates=copy(self.mandates)}
+    end
+    self.enactment = enactment
+    return enactment
+end
+
+-- Finish noting what some code needs, now that it's run (see Sandbox:start_enactment): what
+-- changing each thing that it changed needs, and what (anything else) needs, unless it's
+-- only calls of actions that need something
+function Sandbox:finish_enactment(enactment, code)
+    self.enactment = enactment.outer
+    if self.setting_up then return end
+    local was, changed, after = enactment.was, {}, self:definitions()
+    for what, source in next, after do
+        if enactment.defined[what] ~= source then changed[defined_stub(what)] = true end
+    end
+    for what in next, enactment.defined do
+        if after[what] == nil then changed[defined_stub(what)] = true end
+    end
+    for _, stub in ipairs(enactment.declared) do changed[stub] = true end
+    local stubs = {}
+    for stub in next, changed do stubs[#stubs + 1] = stub end
+    table.sort(stubs)
+    for _, stub in ipairs(stubs) do
+        local requirement = changing_requirement(was, stub)
+        if requirement then
+            table.insert(enactment.needs, {requirement=requirement, why="to change " .. self:label(stub)})
+        end
+    end
+    local default = was.requirements["anything else"]
+    if default and not self:only_guarded_calls(code, was) then
+        table.insert(enactment.needs, {requirement=default, why="for what it does that nothing else covers"})
+    end
 end
 
 -- Everything in the game that's defined (actions, what's done after events, panels, and

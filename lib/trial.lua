@@ -16,11 +16,13 @@ local function problem_with(sandbox, code)
     sandbox.rule_numbers[code] = #sandbox.rules + 1
     local calls = {}
     local before = sandbox:actions_now()
+    local enactment = sandbox:start_enactment(sandbox.rule_numbers[code])
     local ok, err = analysis.with_calls_gathered(sandbox, calls, function()
         return sandbox:run(code, SILENT)
     end)
     if ok then ok, err = pcall(sandbox.check_new_actions, sandbox, before) end
     if ok then ok, err = pcall(sandbox.check_variables, sandbox) end
+    if ok then ok, err = pcall(sandbox.finish_enactment, sandbox, enactment, code) end
     if not ok then return {short(err), describe(err)} end
     -- Calling an action that isn't defined is a mistake, like code that doesn't compile
     local problem = analysis.problem_with_calls(sandbox, calls, code)

@@ -20,7 +20,6 @@
 -- (I11), and then puts back its state, over whatever running the rules did.
 local Sandbox = require("sandbox")
 local store = require("store")
-local Text = require("text")
 
 local checkpoint = {}
 
@@ -105,42 +104,6 @@ function checkpoint.restore(rules_text, state_text, event_log, find_message)
     return sandbox, state.entry
 end
 
--- Where the code of everything that a sandbox defines came from, by what it is, like
--- "action wave", "panel 1 Scoreboard" or "menu message 1 Reply", so that two sandboxes that define the same things
--- with the same code agree. Nomsu names each function's source like
--- "@<anonymous file #12>[280:349]": the place in the code that it ran (a rule), with a
--- number that counts in each process, which is left out. (Compiled code can't be compared
--- instead: Nomsu sometimes compiles the same rule to different bytecode.)
-local function definitions(sandbox)
-    local defined = {}
-    local function add(what, fn)
-        if type(fn) ~= "function" then return end
-        local info = debug.getinfo(fn, "Su")
-        defined[what] = string.gsub(info.source, "<anonymous file #%d+>", "<anonymous file>")
-            .. " " .. info.linedefined .. "-" .. info.lastlinedefined .. " " .. info.nparams .. " " .. info.nups
-    end
-    for name, value in next, sandbox.nomsu.environment.RUNTIME_ENV do
-        add("action " .. Text.from_lua_id(name), value)
-    end
-    for i, panel in ipairs(sandbox.panels) do add("panel " .. i .. " " .. panel.name, panel.fn) end
-    for stub, clickable in next, sandbox.clickables or {} do
-        defined["clickable " .. stub] = clickable.pattern
-        add("title " .. stub, clickable.title)
-        for i, section in ipairs(clickable.sections) do
-            add("menu " .. stub .. " " .. i .. " " .. section.name, section.fn)
-        end
-    end
-    for stub, listeners in next, sandbox.events do
-        defined["event " .. stub] = "declared"
-        for i, listener in ipairs(listeners) do
-            add("after " .. stub .. " " .. i .. " " .. listener.name, listener.fn)
-        end
-    end
-    for kind, handler in next, sandbox.handlers do add("handler " .. kind, handler) end
-    for stub, fn in next, sandbox.player_actions do add("player action " .. stub, fn) end
-    return defined
-end
-
 -- Nil if running a sandbox's rules again defines the same things that it has now, or else
 -- what differs, as text (see I8 in STATE_MACHINES.md). A rule that chooses what to define from
 -- the game's data, or that fails without it, could define something else when the
@@ -149,7 +112,7 @@ function checkpoint.restart_problem(sandbox, time)
     local rules, state = checkpoint.capture(sandbox, 0, time)
     local restored = checkpoint.restore(rules, state, sandbox.event_log, sandbox.find_message)
     if #restored.problems > 0 then return restored.problems[1] end
-    local a, b = definitions(sandbox), definitions(restored)
+    local a, b = sandbox:definitions(), restored:definitions()
     for what, code in next, a do
         if b[what] ~= code then return what .. " wouldn't be defined the same way" end
     end
@@ -178,7 +141,7 @@ function checkpoint.difference(live, restored, entry, time)
         return "the state differs, at: " .. string.match(string.sub(a, line_start), "^[^\n]*")
             .. " (restored: " .. string.match(string.sub(b, line_start), "^[^\n]*") .. ")"
     end
-    local a, b = definitions(live), definitions(restored)
+    local a, b = live:definitions(), restored:definitions()
     for what, code in next, a do
         if b[what] ~= code then return what .. " is defined differently" end
     end

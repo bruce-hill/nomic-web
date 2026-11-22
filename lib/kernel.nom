@@ -279,6 +279,48 @@
         )
     )
 
+# Authority: what doing something, or changing it, needs (see AUTHORITY.md). A mandate,
+# like (a majority), is something that the approvals of a ballot earn, which is worked out
+# as its code is enacted, with (the approvers) and (the author). Everywhere else, a
+# mandate is whether what's being checked holds it, which is what requirements are
+# written with, like (censor $message $why) needs ((a moderator's approval) or (a majority)).
+($mandate is earned when $body) compiles to:
+    return (
+        Lua (
+            string "MANDATE($(STUB OF $mandate), "
+            ..(\(func \$body) as lua) ")"
+        )
+    )
+
+(the approvers) means (THE APPROVERS)
+(the author) means (THE AUTHOR)
+
+# What calling an action needs, which is checked as it's called. (anything else) is what
+# a proposal needs unless it's just calls of actions that need something.
+($action needs $requirement) compiles to:
+    return (
+        Lua (
+            string "NEEDS($(STUB OF $action), $(SOURCE OF $requirement), "
+            ..(\(func \$requirement) as lua) ")"
+        )
+    )
+
+# What changing some actions needs, like changing {(a), (b)} needs (a majority), which is
+# checked as they're defined again. (anything else) is what changing anything else needs,
+# and (the constitution) is what changing the constitution needs.
+(changing $actions needs $requirement) compiles to:
+    return (
+        Lua (
+            string "CHANGING_NEEDS($(STUBS OF $actions), $(SOURCE OF $requirement), "
+            ..(\(func \$requirement) as lua) ")"
+        )
+    )
+
+# What's part of the constitution, so changing it needs what changing the constitution
+# does. Every mandate, and what (anything else) needs, is part of it too.
+(the constitution has $actions) compiles to:
+    return (Lua "CONSTITUTION($(STUBS OF $actions))")
+
 # Ballots: some code that people approve, which the game keeps, so no rule can forge an
 # approval (see AUTHORITY.md). Ballots are numbered from 1, and a ballot is a reference,
 # like "(Ballot 3)". A ballot that's opened while a request is handled is approved by the

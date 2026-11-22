@@ -133,6 +133,35 @@ function syntax.schedule(env, call, delay, interval)
     return lua
 end
 
+-- The stub of an action that a declaration names, like (censor $message $why), as Lua
+-- code for its text, like "censor". (anything else) and (the constitution) are names of
+-- their own (see "Authority" in KERNEL.md).
+function syntax.stub_of(env, tree, example)
+    check_action(env, tree, example)
+    return Text.as_lua(tree:get_stub())
+end
+
+-- The stubs of the actions that a declaration names, one, like (censor $message $why), or a
+-- list of them, like {(a), (b)}, as Lua code for a table of their text
+function syntax.stubs_of(env, tree, example)
+    local list = {tree}
+    if type(tree) == "table" and tree.type == "Action" and tree:get_stub() == "table" then list = tree[2] or {} end
+    if #list == 0 then env.at_1_fail(tree, "Compile error: This needs at least one action.") end
+    local stubs = {}
+    for i, action in ipairs(list) do
+        check_action(env, action, example .. ", or a list of them")
+        stubs[i] = Text.as_lua(action:get_stub())
+    end
+    return "{" .. table.concat(stubs, ", ") .. "}"
+end
+
+-- Some code as it's written, like "(a majority)", as Lua code for its text
+function syntax.source_of(env, tree)
+    local source = tree.source and env.SOURCES[tree.source.filename]
+    if not source then return Text.as_lua(tostring(tree)) end
+    return Text.as_lua(string.sub(source, tree.source.start, tree.source.stop - 1))
+end
+
 -- The Lua code for (cancel scheduled $call)
 function syntax.cancel(env, call)
     check_action(env, call, "an action that was scheduled, like (cancel scheduled (tick))")

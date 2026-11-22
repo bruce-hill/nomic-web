@@ -2190,6 +2190,76 @@ test("ballots", function()
         "a checkpoint keeps the ballots")
 end)
 
+test("authority", function()
+    -- Rules say what doing something, or changing it, needs, and what the approvals of a
+    -- ballot earn. Enacting a ballot's code needs what it does, what it changes, and what
+    -- (anything else) needs, unless it only calls what needs something.
+    local game = game_with({"alice", "bob", "carol"})
+    enact(game, "alice", [[
+    (a majority) is earned when: return ((length of (the approvers)) >= 2)
+    (everyone's approval) is earned when: return ((length of (the approvers)) >= 3)
+    (alice's approval) is earned when:
+        for $p in (the approvers):
+            if ($p.id == "alice"): return (yes)
+        return (no)
+    (anything else) needs (a majority)
+    changing (anything else) needs (a majority)
+    changing (the constitution) needs (everyone's approval)
+    (censor $message $why) needs ((alice's approval) or (a majority))
+    ($person became trusted) is an event
+    ($person became trusted) needs (everyone's approval)
+    when $p says (put to a vote: $code): return (ballot for $code)
+    when $p says (enact ballot $ballot): enact $ballot by $p
+    when $p says (zap $m): censor (Message $m) (because "zapped")
+    when $p says (zap $m directly): CENSOR (Message $m) (yes) "gone"
+    when $p says (sneak): enact "(winning points) means 1"
+    when $p says (trust $q): $q became trusted]])
+    local function answer(person, request_type, ...)
+        local ok, result = game:answer(person, {type=request_type, args=table.pack(...)})
+        return ok and tostring(result) or result
+    end
+    local function propose(person, code) return answer(person, "put to a vote", code) end
+    local function enacted(ballot) return answer("carol", "enact ballot", ballot) end
+    -- Censoring needs alice's approval, or a majority
+    game:submit("bob", 'say "spam spam spam"', reply)
+    local spam = game.chat:latest()
+    local ballot = propose("bob", "censor (Message " .. spam .. ") (because \"spam\")")
+    expect(enacted(ballot) == "The game had an error: Enacting this needs (alice's approval) or (a majority), "
+        .. "to do (censor $message $why).", "enacting a ballot needs what its code does")
+    game:submit("alice", "approve of " .. ballot, reply)
+    marked = {}
+    expect(enacted(ballot) == "nil" and #marked > 0, "a ballot that earns what its code needs is enacted")
+    -- Changing something needs what changing it needs
+    ballot = propose("bob", "(winning points) means 200")
+    expect(enacted(ballot):match("needs %(a majority%), to change %(winning points%)"),
+        "changing something needs what changing it does")
+    ballot = propose("bob", "(winning points) means 200")
+    game:submit("carol", "approve of " .. ballot, reply)
+    expect(enacted(ballot) == "nil" and inspect(game, "print (winning points)") == "200",
+        "a ballot that earns what changing something needs changes it")
+    -- Changing a mandate, or what (anything else) needs, is changing the constitution
+    for _, code in ipairs({"(a majority) is earned when: return (yes)", "(anything else) needs (yes)"}) do
+        ballot = propose("bob", code)
+        game:submit("carol", "approve of " .. ballot, reply)
+        expect(enacted(ballot):match("needs %(everyone's approval%), to change"),
+            "changing the constitution needs what it needs: " .. code)
+    end
+    -- Code that does more than call what needs something needs (anything else) too
+    ballot = propose("alice", "censor (Message " .. spam .. ") (because \"spam\")\ndo nothing")
+    expect(enacted(ballot):match("needs %(a majority%), for what it does that nothing else covers"),
+        "code that does more than call what needs something needs (anything else)")
+    -- A rule's code can't do what needs something, since it holds nothing, nor can code that
+    -- a rule enacts without a ballot, which earns nothing
+    expect(answer("bob", "zap", spam):match("can't do %(censor %$message %$why%): it holds nothing"),
+        "a rule's code can't do what needs a mandate it doesn't hold")
+    expect(answer("bob", "zap 1 directly", spam):match("can't do %(censor"),
+        "a rule's code can't skip what something needs by calling the kernel's function for it")
+    expect(answer("bob", "sneak"):match("Enacting this needs %(a majority%)"),
+        "code that's enacted without a ballot earns nothing")
+    expect(answer("bob", "trust", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
+        "an event that needs something can't happen without it")
+end)
+
 test("rules can't keep data in variables", function()
     -- The game's data is in its events, so a rule that leaves data in a variable is refused.
     -- (What a request's code assigns is local to it, so a request can't make one.)

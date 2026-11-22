@@ -186,3 +186,39 @@ calls, so views can share them, but not outside a view.
   It only handles the request that's being handled, as $event, so a rule can't make one up,
   like one from someone else.
   (This is syntax, which sandboxed code can't define.)
+
+## Authority
+
+What doing something, or changing it, needs, which AUTHORITY.md has the design of. The
+rules define all of it, and the kernel enforces it.
+
+- `$mandate is earned when: ...`: Define a mandate, like `(a majority)`, which a ballot's
+  approvals earn if its body returns yes. In its body (and what that calls),
+  `(the approvers)` is the people who approved of the ballot, and `(the author)` is who
+  enacted it. Everywhere else, `(a majority)` is whether what's being checked holds it,
+  which is what requirements are written with.
+- `$action needs $requirement`: What calling an action needs, like `(censor $message $why)
+  needs ((a moderator's approval) or (a majority))`. The kernel's own functions check it
+  as they're called (`CENSOR`, and `FIRE` for an event), so calling them directly doesn't
+  skip it.
+- `changing $actions needs $requirement`: What defining some actions again needs, for one,
+  or a list of them, like `changing {(censor $message $why), (uncensor $message)} needs
+  (a supermajority)`.
+- `(anything else)`: What `$action needs` and `changing $actions needs` say for everything
+  that nothing else covers: what a proposal needs unless it's only calls of actions that
+  need something, with their arguments written out, like `censor (Message 7) (because
+  "spam")`, and what changing anything else needs.
+- `the constitution has $actions`, `changing (the constitution) needs $requirement`: What's
+  part of the constitution, and what changing it needs. Every mandate, and what `(anything
+  else)` needs, are part of it too, and so are these declarations.
+
+Enacting a ballot (see `(ballot for $code)`) needs what its code does as it runs, what
+changing each thing it changes needs, and what `(anything else)` needs, unless it's only
+calls of actions that need something. Declaring what something needs counts as changing
+it. What's needed is what was in force before the code ran, and it's checked against
+what the ballot's approvals earned, as the code is enacted. If it isn't met, the
+enactment fails, and does nothing. Code that's enacted without a ballot earns nothing.
+
+Outside an enactment, an action that needs something is checked against the mandates of
+the rule that the code calling it is written in, which is nothing, for now. The starting
+rules hold nothing either.
