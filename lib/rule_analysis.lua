@@ -173,7 +173,8 @@ end
 -- What each definition in some code calls, as a set of stubs. Each set is keyed by the stub
 -- of the action that the definition defines. A mandate's definition is keyed by "mandate "
 -- and the mandate's name (see ($mandate is earned when $body) in kernel.nom). What the code
--- calls outside its definitions is keyed by "". It's empty if the code can't be parsed.
+-- calls outside its definitions is keyed by "". The table is empty if the code can't be
+-- parsed.
 function analysis.calls_by_definition(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     local found = {[""] = {}}

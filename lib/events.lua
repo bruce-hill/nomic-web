@@ -75,9 +75,9 @@ local check = sql.check
 -- The record of events in a SQLite database (an lsqlite3 connection), which is made there
 -- if it isn't
 function events.open(db)
-    -- An events table that keeps its stubs as text is dropped and made again. Replaying
-    -- the history records its events again (see Game:rebuild). The checkpoints that go
-    -- with it aren't used, since this file is part of their version.
+    -- An events table that keeps stubs as text is dropped and made again. Replaying the
+    -- history records the events again (see Game:rebuild). The checkpoints made with that
+    -- table aren't used, since this file is part of their version.
     local old = false
     for column in db:nrows("PRAGMA table_info(events)") do
         if column.name == "stub" and column.type ~= "INTEGER" then old = true end

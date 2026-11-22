@@ -78,10 +78,11 @@ everything that the kernel gives the rules.
   verb, like `(announce $message)`. What's clickable is capitalized for the same reason,
   like `(Proposal $id)`.
 - **Changes need a mandate.** A proposal's code goes on a ballot, which players approve of.
-  It's enacted once the approvals earn what it needs. For example, changing a rule needs a
-  majority, and changing the constitution needs a supermajority (see rules 14 and 15). A
-  rule's code can only do what needs a mandate if the rule asked for it, with `authorize
-  with (a majority)`. `KERNEL.md` says how, and `AUTHORITY.md` says why.
+  The proposal is enacted once the ballot's approvals earn what the code needs. For
+  example, changing a rule needs a majority, and changing the constitution needs a
+  supermajority (see rules 14 and 15). A rule's code can only do what needs a mandate if
+  the rule asked for that mandate, with `authorize with (a majority)`. `KERNEL.md` says
+  how, and `AUTHORITY.md` says why.
 - **Only rules define things.** Actions, what players can say, what's done after
   an event, and panels are defined by a rule as it's enacted. Code that handles a
   request can't define them, and an action it defines with `means` is local to it.

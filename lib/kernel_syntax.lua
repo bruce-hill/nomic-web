@@ -133,9 +133,9 @@ function syntax.schedule(env, call, delay, interval)
     return lua
 end
 
--- The stub of the action that a declaration names, as Lua code for its text. For example,
--- the stub of (censor $message $why) is "censor". (anything else) and (the constitution)
--- are names of their own (see "Authority" in KERNEL.md).
+-- The stub of the action that a declaration names, as Lua code for the stub's text. For
+-- example, the stub of (censor $message $why) is "censor". (anything else) and (the
+-- constitution) are names of their own (see "Authority" in KERNEL.md).
 function syntax.stub_of(env, tree, example)
     check_action(env, tree, example)
     return Text.as_lua(tree:get_stub())

@@ -1,5 +1,5 @@
-# Players get points when their proposals are enacted, if other players approved of them. So
-# a moderator can't get points by censoring.
+# Players get points when their proposals are enacted, if other players approved of the
+# proposals. So a moderator can't get points by censoring.
 after ($author's proposal $id was enacted) do "reward":
     if ((length of (the approvers of (the proposal with ID $id).ballot)) > 1):
         give $author 3 points (because "a successful proposal")

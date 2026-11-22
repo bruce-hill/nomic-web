@@ -1,7 +1,7 @@
 # Authority: what a proposal needs to be enacted (see AUTHORITY.md). A mandate is something
-# that a proposal's ballot earns from the people who approved of it. A rule asks for
-# mandates with (authorize with ...). It keeps the ones it earned for good, and its code can
-# do what they allow.
+# that a proposal's ballot earns from the people who approved of the ballot. A rule asks for
+# mandates with (authorize with ...). The rule keeps the mandates that its ballot earned, for
+# good, and the rule's code can do what those mandates allow.
 #
 # Who can vote on proposals. Everyone can, unless a rule says otherwise, like only
 # citizens. Changing this changes what every mandate means.
@@ -22,7 +22,8 @@
 
 (fewest approvals) means 2
 
-# A majority is more than half of the electorate. A supermajority is two thirds of it.
+# A majority is more than half of the electorate. A supermajority is two thirds of the
+# electorate.
 (a majority) is earned when:
     $half = (floor ((length of (the electorate)) / 2))
     return (at least ($half + 1) of the votes)
@@ -39,9 +40,9 @@ authorization (a supermajority) includes (a majority)
 (anything else) needs (a majority)
 changing (anything else) needs (a majority)
 
-# The constitution says how authority works, and changing it needs a supermajority. Changing
-# anything it lists counts as changing it. So does changing anything those call, or what a
-# mandate means.
+# The constitution says how authority works, and changing the constitution needs a
+# supermajority. Changing anything that the constitution lists counts as changing the
+# constitution. So does changing anything that those call, or what a mandate means.
 changing (the constitution) needs (a supermajority)
 
 the constitution has {

@@ -1,5 +1,6 @@
-# Each proposal, and each draft of one, starts with its author's approval (see (ballot for
-# $code)). That might be enough. If it isn't, the vote on it is shown.
+# Each proposal, and each draft of a proposal, starts with the author's approval (see
+# (ballot for $code)). The author's approval might be enough. If not, the vote on the
+# proposal is shown.
 after {
     $person submitted proposal $p with ID $id
     $person revised proposal $p with ID $id
@@ -19,15 +20,15 @@ after {
     if (the last time ($someone rejected $proposal.ballot)): return "reject"
     return (nil)
 
-# Players approve of the pending proposal by approving of its ballot (see (approve of
-# $ballot)). That's what the Approve button says. Only the game can record an approval, so
-# no rule can approve of a proposal for anyone.
+# Players approve of the pending proposal by approving of the proposal's ballot (see
+# (approve of $ballot)). The Approve button says that. Only the game can record an approval,
+# so no rule can approve of a proposal for anyone.
 after ($person approved $ballot) do "voting":
     $pending = (the pending proposal)
     if (($pending != (nil)) and ($pending.ballot == $ballot)):
         check the outcome of proposal $pending.id
 
-# Saying (approve) doesn't name a ballot, so it says how to approve instead.
+# Saying (approve) doesn't name a ballot, so (approve) says how to approve instead.
 when $person says (approve):
     $pending = (the pending proposal)
     if ($pending == (nil)): fail "There is no pending proposal"
@@ -37,8 +38,9 @@ when $person says (approve):
 # Players can reject the pending proposal
 when $person says (reject): $person rejects the pending proposal
 
-# Players can reject a proposal by its reference, like (vote "reject" on (Proposal 15)). It
-# only counts while that proposal is pending, so a vote can't go to another one.
+# Players can reject a proposal by the proposal's reference, like (vote "reject" on
+# (Proposal 15)). The vote only counts while that proposal is pending, so a vote can't go to
+# another proposal.
 when $person says (vote $vote on $ref):
     $id = ($ref as a reference to "Proposal")
     unless (proposal $id is pending):
@@ -73,7 +75,8 @@ when $person says (vote $vote on $ref):
 # Rules can say what to do after someone rejects a ballot:
 ($player rejected $ballot) is an event
 
-# Check that a player can reject the pending proposal, and record it if they can
+# Check that a player can reject the pending proposal, and record the rejection if the
+# player can
 ($player rejects the pending proposal) means:
     $pending = (the pending proposal)
     if ($pending == (nil)): fail "There is no pending proposal"

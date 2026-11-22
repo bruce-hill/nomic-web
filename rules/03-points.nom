@@ -2,8 +2,8 @@
 # which is from (because $reason), like {.text = "a successful proposal", .rule = "(Rule 8)"}:
 ($player's points went from $old to $new because $why) is an event
 
-# Each player has some number of points. It's what their points last went to, or the
-# starting points.
+# Each player has some number of points. A player's points are what the player's points last
+# went to, or the starting points.
 ($someone's points) means:
     the last time ($someone's points went from (?) to ?$points because (?))
     return ($points or (starting points))

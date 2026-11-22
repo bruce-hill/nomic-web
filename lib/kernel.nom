@@ -113,7 +113,8 @@
 (new thread $title about $topic) means (NEW THREAD "$title" $topic)
 
 # Rules can define the title of something clickable, like "Proposal 7: More points" for
-# (Proposal 7). It's worked out from its arguments, like a menu, and the page shows it.
+# (Proposal 7). The title is worked out from the clickable's arguments, like a menu, and the
+# page shows the title.
 (title of $call $body) compiles to:
     lua> (
         string (
@@ -280,10 +281,11 @@
     )
 
 # Authority: what doing something needs, and what changing it needs (see AUTHORITY.md). A
-# mandate, like (a majority), is something that a ballot's approvals earn. It's worked out
-# as the ballot's code is enacted, with (the approvers) and (the author). Everywhere else, a
-# mandate says whether the rule being checked holds it. Requirements are written with
-# mandates, like (censor $message $why) needs ((a moderator's approval) or (a majority)).
+# mandate, like (a majority), is something that a ballot's approvals earn. Whether a ballot
+# earns a mandate is worked out as the ballot's code is enacted, with (the approvers) and
+# (the author). Everywhere else, a mandate says whether the rule being checked holds the
+# mandate. Requirements are written with mandates, like (censor $message $why) needs ((a
+# moderator's approval) or (a majority)).
 ($mandate is earned when $body) compiles to:
     return (
         Lua (
@@ -295,8 +297,9 @@
 (the approvers) means (THE APPROVERS)
 (the author) means (THE AUTHOR)
 
-# What calling an action needs. It's checked as the action is called. (anything else) is
-# what a proposal needs, unless it only calls actions that need something.
+# What calling an action needs. The requirement is checked as the action is called.
+# (anything else) is what a proposal needs, unless the proposal only calls actions that need
+# something.
 ($action needs $requirement) compiles to:
     return (
         Lua (
@@ -305,9 +308,9 @@
         )
     )
 
-# What changing some actions needs, like changing {(a), (b)} needs (a majority). It's
-# checked as they're defined again. (anything else) is what changing anything else needs.
-# (the constitution) is what changing the constitution needs.
+# What changing some actions needs, like changing {(a), (b)} needs (a majority). The
+# requirement is checked as the actions are defined again. (anything else) is what changing
+# anything else needs. (the constitution) is what changing the constitution needs.
 (changing $actions needs $requirement) compiles to:
     return (
         Lua (
@@ -316,14 +319,16 @@
         )
     )
 
-# What's part of the constitution. Changing any of it needs what changing the constitution
-# needs. Every mandate, and what (anything else) needs, is part of it too.
+# What's part of the constitution. Changing any part of the constitution needs what changing
+# the constitution needs. Every mandate, and what (anything else) needs, is part of the
+# constitution too.
 (the constitution has $actions) compiles to:
     return (Lua "CONSTITUTION($(STUBS OF $actions))")
 
-# A rule asks for the mandates that its code holds, like (authorize with (a majority)). Its
-# ballot has to earn them. The rule holds the ones its ballot earned, for good. It also
-# holds what those include (see (authorization $auth includes $included)).
+# A rule asks for the mandates that the rule's code holds, like (authorize with (a
+# majority)). The rule's ballot has to earn those mandates. The rule holds the mandates that
+# the ballot earned, for good. The rule also holds what those mandates include (see
+# (authorization $auth includes $included)).
 (authorize with $requirement) compiles to:
     return (
         Lua (
@@ -332,16 +337,16 @@
         )
     )
 
-# A rule that asks for one mandate holds another too, if its ballot earned it, like
-# authorization (a supermajority) includes (a majority).
+# A rule that asks for one mandate holds another mandate too, if the rule's ballot earned
+# both. For example, authorization (a supermajority) includes (a majority).
 (authorization $auth includes $included) compiles to:
     return (Lua "INCLUDES($(STUB OF $auth), $(STUB OF $included))")
 
 # An event that can only happen in some actions, like ($player's karma became $karma) can
-# only happen in (roll the dice). It can only happen in their code, or in local actions
-# inside it, whatever anyone votes for. This is how data that only some code may change is
-# kept (see AUTHORITY.md). The event can't happen at the top level of a rule, as it's
-# enacted.
+# only happen in (roll the dice). The event can only happen in those actions' code, or in
+# local actions inside that code, whatever anyone votes for. This is how data that only some
+# code may change is kept (see AUTHORITY.md). The event can't happen at the top level of a
+# rule as the rule is enacted.
 ($event can only happen in $actions) compiles to:
     return (Lua "ONLY_IN($(STUB OF $event), $(STUBS OF $actions))")
 
@@ -350,7 +355,8 @@
 # like "(Ballot 3)". There are two ways to approve of a ballot. The first is to send a
 # request that has the ballot's code as an argument that's code, like (propose: $code),
 # while the ballot is opened. The second is to say (approve of $ballot). Enacting a ballot
-# with (enact $ballot by $author) closes it, so its approvals only count once.
+# with (enact $ballot by $author) closes the ballot, so the ballot's approvals only count
+# once.
 (Ballot $id) is clickable
 (Ballot $id) means "(Ballot $id)"
 (ballot for $code) means (OPEN BALLOT "$code")
@@ -363,9 +369,9 @@
 when $person says (approve of $ballot):
     $person approved (APPROVE $ballot)
 
-# Whether a ballot's approvals would earn what enacting its code needs now. The second form
-# counts some other people's approvals too. (what $ballot needs) says what it needs, with
-# warnings about the mandates it asks for.
+# Whether a ballot's approvals would earn what enacting the ballot's code needs now. The
+# second form counts some other people's approvals too. (what $ballot needs) says what the
+# ballot's code needs, with warnings about the mandates that the code asks for.
 ($ballot would be allowed) means (WOULD BE ALLOWED $ballot (nil))
 ($ballot would be allowed if $people approved) means (WOULD BE ALLOWED $ballot $people)
 (what $ballot needs) means (WHAT IT NEEDS $ballot)
