@@ -2333,6 +2333,42 @@ test("authorize", function()
     expect(restarted.started_from and ok, "a rule holds its mandates after a restart (got " .. tostring(result) .. ")")
 end)
 
+test("events that can only happen in some actions", function()
+    -- Data that only some code may change is kept in an event that can only happen in it,
+    -- whatever anyone votes for, though the rules that change it can be changed
+    local game = game_with({"alice", "bob", "carol"})
+    enact(game, "alice", [[
+    ($player's karma became $karma) is an event
+    ($player's karma became $karma) can only happen in (roll a $n)
+    ($player's karma) means:
+        the last time ($player's karma became ?$karma)
+        return ($karma or 0)
+    when $player says (roll a $n):
+        (bump $p) means: $p's karma became (($p's karma) + 1)
+        if ($n == 6): bump $player
+    (adjust $player's karma by $n) means: $player's karma became (($player's karma) + $n)
+    when $player says (cheat): adjust $player's karma by 100
+    after ($player's karma became $karma) do "echo":
+        if ($karma < 10): $player's karma became 10]])
+    local function karma(person) return inspect(game, 'print ((Person "' .. person .. '")\'s karma)') end
+    told = {}
+    game:submit("bob", "roll a 6", reply)
+    expect(karma("bob") == "1", "an event happens in an action that it can happen in, and its local actions")
+    replies = {}
+    game:submit("bob", "cheat", reply)
+    expect(has(replies, "can only happen in (roll a $n)") and karma("bob") == "1",
+        "an event can't happen in another action")
+    expect(has(told, 'Doing "echo" after') and karma("bob") == "1",
+        "what's done after an event can't make it happen either")
+    replies = {}
+    game:submit("alice", 'propose:\n    (Person "bob")\'s karma became 1000', reply)
+    expect(has(replies, "can only happen in (roll a $n)"), "a proposal can't make it happen, however it's voted on")
+    -- Changing where it can happen, or what can make it happen, changes those things too
+    enact(game, "alice", "    (roll a $n) means 0")
+    game:submit("carol", "roll a 6", reply)
+    expect(karma("carol") == "1", "players still say what they said, whatever (roll a $n) means to the rules")
+end)
+
 test("rules can't keep data in variables", function()
     -- The game's data is in its events, so a rule that leaves data in a variable is refused.
     -- (What a request's code assigns is local to it, so a request can't make one.)

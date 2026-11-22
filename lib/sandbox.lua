@@ -576,6 +576,17 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 end
                 table.insert(self.includes[auth], included)
             end,
+            ONLY_IN=function(stub, stubs)
+                self:may_define("Where an event can happen")
+                -- Changing where an event can happen changes it, and each action before and after
+                for place in next, self.only_in[stub] or {} do self:declared(place) end
+                self.only_in[stub] = {}
+                for _, place in ipairs(stubs) do
+                    self.only_in[stub][place] = true
+                    self:declared(place)
+                end
+                self:declared(stub)
+            end,
             CONSTITUTION=function(stubs)
                 self:may_define("The constitution")
                 for _, stub in ipairs(stubs) do self.constitution[stub] = true end
@@ -709,6 +720,14 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             -- isn't kept, like a checkpoint that's restored, which has its record already.
             FIRE=function(stub, ...)
                 self:check_call(stub)
+                -- An event that can only happen in some actions happens only in their code
+                local places = self.only_in[stub]
+                if places and not self.setting_up and not places[self.definition_stack[#self.definition_stack]] then
+                    local names = {}
+                    for place in next, places do names[#names + 1] = self:label(place) end
+                    table.sort(names)
+                    error(self:label(stub) .. " can only happen in " .. table.concat(names, " or ") .. ".", 0)
+                end
                 if not self.setting_up then
                     self.event_log:add(self.event_count + 1, self.now, stub, id_of, select("#", ...), ...)
                     self.event_count = self.event_count + 1
@@ -807,7 +826,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             end,
             set_the_handler_for_1_to=function(type, handler)
                 self:may_define("What players can say", handler)
-                handlers[type] = self:attributed(handler, analysis.rule_of(self, handler))
+                handlers[type] = self:attributed(handler, analysis.rule_of(self, handler), type)
             end,
             handle=function(event)
                 -- Only the request that's being handled, as from who sent it, so a rule can't
@@ -868,6 +887,10 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- the functions they wrap, and what each chunk of code calls (see
     -- analysis.calls_by_definition), by its text
     self.rule_stack, self.wrapped, self.calls = {}, setmetatable({}, {__mode="k"}), {}
+    -- The definitions whose code is running, with the rule_stack: each action's stub, what
+    -- players say for a request's handler, or false (see Sandbox:attributed), and where
+    -- each event can only happen (see ONLY_IN), as sets of stubs, by its stub
+    self.definition_stack, self.only_in = {}, {}
     -- rules: the text of each rule, as people see it; code: each one's code, as it was run;
     -- starting: how many of them the game started with (see checkpoint.restore for a game
     -- that's started again); authors: who proposed each of the others, by number, as IDs
@@ -958,9 +981,9 @@ function Sandbox:enact(code, author, earned)
         self.enacting = self.enacting + 1
         local before = self:actions_now()
         local enactment = self:start_enactment(number)
-        table.insert(self.rule_stack, number)
+        self:running(number)
         local ran, problem = self.nomsu:run(code)
-        table.remove(self.rule_stack)
+        self:finished()
         if not ran then error(problem, 0) end
         self:check_new_actions(before)
         self:check_variables()
@@ -1037,6 +1060,12 @@ function Sandbox:definitions()
     for stub, requirement in next, self.changing do add("changing " .. stub, requirement.fn) end
     for stub in next, self.constitution do defined["constitution " .. stub] = "listed" end
     for auth, list in next, self.includes do defined["includes " .. auth] = table.concat(list, ", ") end
+    for stub, places in next, self.only_in do
+        local list = {}
+        for place in next, places do list[#list + 1] = place end
+        table.sort(list)
+        defined["happens in " .. stub] = table.concat(list, ", ")
+    end
     return defined
 end
 
@@ -1051,7 +1080,7 @@ end
 -- The action that a definition (see Sandbox:definitions) is of, like "censor" for "action
 -- censor", "the constitution" for what's part of it, or "anything else" for the rest
 local function defined_stub(what)
-    local player_action = string.match(what, "^player action (.*)$")
+    local player_action = string.match(what, "^player action (.*)$") or string.match(what, "^happens in (.*)$")
     if player_action then return player_action end
     local kind, stub = string.match(what, "^(%a+) (.*)$")
     if kind == "action" or kind == "handler" or kind == "event" or kind == "mandate" or kind == "needs"
@@ -1204,7 +1233,7 @@ function Sandbox:wrap_actions()
         if type(fn) == "function" and not self.wrapped[fn] then
             local stub, rule = Text.from_lua_id(name), analysis.rule_of(self, fn)
             if rule and not self.events[stub] and self.player_actions[stub] ~= fn then
-                runtime[name] = self:attributed(fn, rule, stub)
+                runtime[name] = self:attributed(fn, rule, stub, true)
             end
         end
     end
@@ -1225,21 +1254,38 @@ function Sandbox:calling_rule()
 end
 
 -- A function that a rule (by number) defines, wrapped so that its code is known to be
--- that rule's while it runs (see Sandbox:calling_rule), and, for an action, by its stub,
--- so that what it needs is checked as it's called (see Sandbox:check_call), like the
--- kernel's own functions do (see CENSOR)
-local popper = {__close=function(sandbox) table.remove(sandbox.rule_stack) end}
-function Sandbox:attributed(fn, number, stub)
+-- that rule's while it runs (see Sandbox:calling_rule), and the definition's, by
+-- `defines`, the stub of an action, or of what players say, for a request's handler (see
+-- ONLY_IN). For an action, what it needs is checked as it's called (see
+-- Sandbox:check_call), like the kernel's own functions do (see CENSOR), if it's `guarded`.
+local popper = {__close=function(running)
+    table.remove(running.sandbox.rule_stack)
+    table.remove(running.sandbox.definition_stack)
+end}
+function Sandbox:attributed(fn, number, defines, guarded)
     -- (The kernel's own functions aren't any rule's, so they're left as they are)
     if number == nil then return fn end
     local wrapper = function(...)
-        if stub then self:check_call(stub) end
-        table.insert(self.rule_stack, number)
-        local _ <close> = setmetatable({rule_stack=self.rule_stack}, popper)
+        if guarded then self:check_call(defines) end
+        self:running(number, defines)
+        local _ <close> = setmetatable({sandbox=self}, popper)
         return fn(...)
     end
     self.wrapped[wrapper] = fn
     return wrapper
+end
+
+-- Some code of a rule (by number) starts to run: a definition's (see Sandbox:attributed),
+-- by its stub, or false for code that isn't in one, like the rule's own as it's enacted
+function Sandbox:running(number, defines)
+    table.insert(self.rule_stack, number)
+    table.insert(self.definition_stack, defines or false)
+end
+
+-- Some code of a rule finishes running (see Sandbox:running)
+function Sandbox:finished()
+    table.remove(self.rule_stack)
+    table.remove(self.definition_stack)
 end
 
 -- What a guarded action needs (see NEEDS) is checked as it's called, against what the

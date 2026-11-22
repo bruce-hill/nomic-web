@@ -217,6 +217,12 @@ rules define all of it, and the kernel enforces it.
   code holds, like `authorize with (a majority)`. Its ballot has to earn the requirement,
   and the rule holds the mandates in it that its ballot earned, for good, even as people
   come and go.
+- `$event can only happen in $actions`: An event that only some actions' code can make
+  happen, or local actions inside it, like `($player's karma became $karma) can only
+  happen in (roll the dice)`, whatever anyone votes for. It's how data that only some code
+  may change is kept. It can't happen at the top level of a rule, as it's enacted, or in
+  what's done after another event. Changing where it can happen counts as changing it,
+  and each action it names, before and after.
 - `authorization $auth includes $included`: A rule that asks for one mandate holds another
   too, if its ballot earned it, like `authorization (a supermajority) includes (a
   majority)`. Changing this only needs what `(anything else)` does, since it can't give a

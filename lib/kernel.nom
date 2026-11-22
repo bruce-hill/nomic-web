@@ -337,6 +337,13 @@
 (authorization $auth includes $included) compiles to:
     return (Lua "INCLUDES($(STUB OF $auth), $(STUB OF $included))")
 
+# An event that can only happen in some actions, like ($player's karma became $karma) can
+# only happen in (roll the dice), which happens only in their code, or in local actions
+# inside it, whatever anyone votes for. It's how data that only some code may change is
+# kept (see AUTHORITY.md). It can't happen at the top level of a rule, as it's enacted.
+($event can only happen in $actions) compiles to:
+    return (Lua "ONLY_IN($(STUB OF $event), $(STUBS OF $actions))")
+
 # Ballots: some code that people approve, which the game keeps, so no rule can forge an
 # approval (see AUTHORITY.md). Ballots are numbered from 1, and a ballot is a reference,
 # like "(Ballot 3)". A ballot that's opened while a request is handled is approved by the
