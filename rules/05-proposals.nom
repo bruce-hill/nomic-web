@@ -19,7 +19,7 @@ when $person says (propose: $code):
     return ("Proposal $id: $summary" if ($summary != "") else "Proposal $id")
 
 title of (Proposal $id):
-    $latest = (proposal $id)
+    $latest = (the proposal with ID $id)
     if ($latest == (nil)): return (nil)
     return (the title of proposal $id with code $latest.code)
 
@@ -31,7 +31,7 @@ title of (Proposal $id):
 ..((the number of times ((?) submitted proposal (?) with ID (?))) + 1)
 
 # A proposal, as its last draft was, by its ID
-(proposal $id) means:
+(the proposal with ID $id) means:
     the last time ((?) submitted proposal ?$proposal with ID $id)
     the last time ((?) revised proposal ?$revised with ID $id)
     return ($revised or $proposal)
@@ -44,7 +44,7 @@ title of (Proposal $id):
     if ($id == (nil)): return (nil)
     if (the last time ((?)'s proposal $id was approved)): return (nil)
     if (the last time ((?)'s proposal $id was rejected)): return (nil)
-    return (proposal $id)
+    return (the proposal with ID $id)
 
 # Rules can say what to do after someone revises a proposal:
 ($author revised proposal $proposal with ID $id) is an event
@@ -56,7 +56,7 @@ when $person says (revise $ref: $code):
     check that $person can revise proposal $id
     $problem = (try enacting $code)
     if $problem: fail "Your draft has a problem: $problem"
-    $last = (proposal $id)
+    $last = (the proposal with ID $id)
     $draft = {
         .id = $id, .code = $code, .author = $person, .draft = (($last.draft or 1) + 1), .thread = $last.thread
     }
@@ -64,7 +64,7 @@ when $person says (revise $ref: $code):
 
 (check that $person can revise proposal $id) means:
     unless (proposal $id is pending): fail "(Proposal $id) isn't pending."
-    $author = (proposal $id).author
+    $author = (the proposal with ID $id).author
     unless ($person == $author): fail "Only $author can revise (Proposal $id)."
 
 # A revision's changes are shown in the proposal's thread, and noted in the chat
@@ -87,7 +87,7 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 # would change in the rules, and after that, the code it was.
 (show proposal $id) means:
     $when = (the last time ((?) submitted proposal ?$submitted with ID $id))
-    $latest = (proposal $id)
+    $latest = (the proposal with ID $id)
     $draft = ("" if (($latest.draft or 1) == 1) else " (draft $latest.draft)")
     show "$latest.author proposed (Proposal $id) $(Timestamp $when)$draft:"
     if (proposal $id is pending):
@@ -98,8 +98,8 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 # A button that puts a proposal in the editor, to change it: as a new draft, for its
 # author while it's pending, or else as a new proposal
 (show amend button for proposal $id for $viewer) means:
-    $code = (with (proposal $id).code: indented)
-    if ((proposal $id is pending) and ($viewer == (proposal $id).author)):
+    $code = (with (the proposal with ID $id).code: indented)
+    if ((proposal $id is pending) and ($viewer == (the proposal with ID $id).author)):
         button "Revise" fills "revise (Proposal $id):$(newline)$code"
     ..else:
         button "Amend" fills "propose:$(newline)$code"
@@ -128,7 +128,7 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 ($author's proposal $id was enacted) is an event
 
 after ($author's proposal $id was approved) do "enact":
-    enact (proposal $id).code by $author
+    enact (the proposal with ID $id).code by $author
     $author's proposal $id was enacted
 
 after ($author's proposal $id was enacted) do "commentary":

@@ -323,7 +323,7 @@ already record:
 
 - `$game.points` copies `($player's points went from $old to $new because $why)`.
 - `$game.winner` copies `($player won the game)`.
-- `(proposal $id)` already reads a proposal from its events. `$game.proposal` only
+- `(the proposal with ID $id)` already reads a proposal from its events. `$game.proposal` only
   adds which proposal is pending, and its votes.
 
 With one place for data, there's one way to protect it: the same events, with `can

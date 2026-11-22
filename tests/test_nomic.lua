@@ -499,7 +499,8 @@ test("threads and drafts", function()
         and game:threads("bob")[1].title == "Discussion for Proposal 1: A greeting",
         "a revision retitles the proposal, but not its thread (got " .. tostring(game:titles()["(Proposal 1)"]) .. ")")
     expect(inspect(game, 'print ((Person "bob")\'s vote)') == "nil", "revising a proposal starts its voting again")
-    expect(inspect(game, "print (proposal 1).code") == '(greeting) means "hey"', "a proposal is its last draft")
+    expect(inspect(game, "print (the proposal with ID 1).code") == '(greeting) means "hey"',
+        "a proposal is its last draft")
     expect(string.find(texts("carol", "(Thread 1)"), "revised (Proposal 1):", 1, true)
         and string.find(texts("carol"), "revised (Proposal 1). Voting is restarting on the proposal.", 1, true),
         "a revision is shown in the proposal's discussion, and noted in the chat")
