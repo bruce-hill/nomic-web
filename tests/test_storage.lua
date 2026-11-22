@@ -89,7 +89,7 @@ storage = Storage.open(path)
 entries = storage:history()
 local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
-    and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
+    and #replayed:everyone_ids() == 2, "a saved game replays as it was")
 local rows = saved_events(storage)
 expect(#rows == 6 and game.sandbox.event_count == 6 and rows[1].time == entries[3].time
     and rows[2].time == entries[4].time and rows[6].time == entries[4].time and rows[6].stub == "1 voted 2 on",
@@ -190,8 +190,8 @@ expect(#fragile.history == before, "an entry that can't be saved isn't in the hi
 expect(fragile.event_log:latest() == events_before and fragile.sandbox.event_count == events_before,
     "an entry that can't be saved keeps none of its events")
 ok, err = pcall(fragile.set_profile, fragile, "carol", {username="carol"})
-expect(not ok and err == "disk full" and fragile.sandbox.people.profiles.carol == nil
-    and #fragile.sandbox.viewers == 2, "a profile that can't be saved doesn't change the game")
+expect(not ok and err == "disk full" and fragile:profiles().carol == nil
+    and #fragile:everyone_ids() == 2, "a profile that can't be saved doesn't change the game")
 fragile:submit("alice", 'say "lost"', ignore)
 expect(#fragile.history == before, "table talk that can't be saved isn't in the history")
 local lost = fragile:recent("alice")
@@ -199,7 +199,7 @@ expect(#lost == 0 or not string.find(lost[#lost].text, "lost", 1, true),
     "table talk that can't be saved isn't in the chat")
 saving = true
 fragile:set_profile("carol", {username="carol"})
-expect(#fragile.history == before + 1 and fragile.sandbox.people.profiles.carol ~= nil,
+expect(#fragile.history == before + 1 and fragile:profiles().carol ~= nil,
     "the game carries on once it can save again")
 storage:close()
 

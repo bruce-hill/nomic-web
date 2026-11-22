@@ -211,10 +211,7 @@ end
 
 -- The IDs of everyone who has come to the game
 function Game:everyone_ids()
-    local ids = {}
-    for id in pairs(self.sandbox.people.profiles) do ids[#ids + 1] = id end
-    table.sort(ids)
-    return ids
+    return self.sandbox:everyone_ids()
 end
 
 -- The threads, as the database keeps them (see thread_log.lua). The format is {started,
@@ -309,10 +306,10 @@ function Game:menu(person, reference)
     if stub == "Message" then
         local message = math.tointeger(args[1]) and self.chat:message(math.tointeger(args[1]))
         if not message or not chat.was_sent(message, person) then return nil, "That isn't a message you were sent." end
-    elseif stub == "Person" and not self.sandbox.people.profiles[args[1]] then
+    elseif stub == "Person" and not self.sandbox:profile(args[1]) then
         return nil, "That isn't anyone who has come to the game."
     end
-    if not self.sandbox.people.profiles[person] then return nil, "Only people who have come to the game have menus." end
+    if not self.sandbox:profile(person) then return nil, "Only people who have come to the game have menus." end
     return Limits.run_unlimited(function()
         return self.sandbox:menu(stub, args, person, self:now(), self.chat:latest())
     end)
@@ -422,7 +419,7 @@ function Game.new(opts)
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
     self.menu_changed, self.threads_changed = opts.menu_changed or ignore, opts.threads_changed or ignore
     self.undone, self.marked = opts.undone or ignore, opts.marked or ignore
-    self.online = opts.online or function() return self.sandbox.viewers end
+    self.online = opts.online or function() return self:everyone_ids() end
     self.panels_due = opts.panels_due or function() self:show_panels() end
     self.schedule_changed = opts.schedule_changed or ignore
     -- The serialized panels that each person was last shown, so that the game can tell when
@@ -466,10 +463,10 @@ end
 -- is given, the game starts from the checkpoint and replays only the entries after it.
 -- The game replays the whole history instead if the checkpoint doesn't load, or if a
 -- revert after the checkpoint went back to before it. The game forgets the events, the
--- proposals, the rules, the threads and the timers after the checkpoint, or all of them if
--- it doesn't start from one. A game that doesn't start from a checkpoint runs the starting
--- rules in rules/*.nom again. Replaying the entries makes the forgotten things again. All
--- of this happens in one transaction of the database.
+-- proposals, the rules, the threads, the timers and the profiles after the checkpoint, or
+-- all of them if it doesn't start from one. A game that doesn't start from a checkpoint
+-- runs the starting rules in rules/*.nom again. Replaying the entries makes the forgotten
+-- things again. All of this happens in one transaction of the database.
 function Game:rebuild(from)
     local _ <close> = self.event_log:savepoint()
     local indices
@@ -482,6 +479,7 @@ function Game:rebuild(from)
             self.event_log.rules:forget_after(from.entry)
             self.event_log.threads:forget_after(from.entry)
             self.event_log.timers:forget_after(from.entry)
+            self.event_log.profiles:forget_after(from.entry)
             local time = math.tointeger(self.history[from.entry].time) or 0
             local ok, sandbox = pcall(checkpoint.restore, from.state, self.event_log, find_message, time)
             if ok and self.event_log:latest() < sandbox.event_count then
@@ -499,6 +497,7 @@ function Game:rebuild(from)
     if not self.started_from then
         self.event_log.threads:forget_after(0)
         self.event_log.timers:forget_after(0)
+        self.event_log.profiles:forget_after(0)
         self.sandbox = Sandbox.start(self.event_log, find_message)
         indices = effective(self.history, #self.history)
     end
@@ -565,7 +564,7 @@ function Game:revert(person, to, reason)
     local undone_before = self.chat:undone()
     local sent = self:commit(entry, function()
         self.chat:revert(#self.history + 1, to)
-        return {{text=text, to=self.sandbox.viewers}}
+        return {{text=text, to=self:everyone_ids()}}
     end)
     self:rebuild(self.load_checkpoint(trusted_entry(self.history, to)))
     self:after_entry(true)
@@ -747,7 +746,8 @@ end
 -- Game:open_menu). Each panel was serialized when it was worked out, so the whole
 -- view can be serialized too.
 function Game:show_panels()
-    local joined, ids = self.sandbox.people.profiles, {}
+    local joined, ids = {}, {}
+    for _, id in ipairs(self:everyone_ids()) do joined[id] = true end
     for _, id in ipairs(self.online()) do
         if joined[id] and self.shown_at[id] ~= self.changes then ids[#ids + 1] = id end
     end
@@ -782,7 +782,7 @@ end
 -- {text=...}, and it's empty if the panel is hidden. The list of panels is empty for
 -- someone who hasn't come to the game. Panels can't change the game (see Sandbox:view).
 function Game:panels(person)
-    if not self.sandbox.people.profiles[person] then return {} end
+    if not self.sandbox:profile(person) then return {} end
     local views = Limits.run_unlimited(function()
         return self.sandbox:view({person}, self:now(), self.chat:latest())
     end)
@@ -939,9 +939,10 @@ function Game:rule_info()
     return cached.info
 end
 
--- Each person's profile, like the person's username, by the person's ID
+-- Each person's profile, like the person's username, by the person's ID (see
+-- profile_log.lua)
 function Game:profiles()
-    return self.sandbox.people.profiles
+    return self.event_log.profiles:all()
 end
 
 -- Set a person's profile, like the person's username. The rules can read a profile's
@@ -957,7 +958,7 @@ function Game:set_profile(person, profile)
         copy[k] = v
     end
     profile = copy
-    local current = self.sandbox.people.profiles[person]
+    local current = self.sandbox:profile(person)
     if current and store.serialize(current) == store.serialize(profile) then return end
     self:run_due()
     local entry = {person=person, profile=profile, time=self:now()}
@@ -1028,7 +1029,7 @@ function Game:submit(person, code, reply, thread)
     if who then
         local people = {}
         for i, id in ipairs(who) do
-            if not self.sandbox.people.profiles[id] then
+            if not self.sandbox:profile(id) then
                 reply(mention(id) .. " isn't anyone here, so that wasn't sent.", "error")
                 return
             end

@@ -37,6 +37,7 @@ local proposals = require("proposals")
 local rule_log = require("rule_log")
 local thread_log = require("thread_log")
 local timer_log = require("timer_log")
+local profile_log = require("profile_log")
 
 local events = {}
 
@@ -87,9 +88,9 @@ local check = sql.check
 
 -- The record of events in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the record's table and indexes if the database doesn't have them yet.
--- The record's `proposals`, `rules`, `threads` and `timers` are kept in the same database
--- (see proposals.lua, rule_log.lua, thread_log.lua and timer_log.lua). They join the
--- record's transactions.
+-- The record's `proposals`, `rules`, `threads`, `timers` and `profiles` are kept in the
+-- same database (see proposals.lua, rule_log.lua, thread_log.lua, timer_log.lua and
+-- profile_log.lua). They join the record's transactions.
 function events.open(db)
     -- If the events table keeps stubs as text, drop the table and make it again.
     -- Replaying the history records the events again (see Game:rebuild). The game doesn't
@@ -102,7 +103,7 @@ function events.open(db)
     if old then check(db, db:exec("DROP TABLE events"), "Making the record of events again") end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
     local self = setmetatable({db=db, statements={}, proposals=proposals.open(db), rules=rule_log.open(db),
-        threads=thread_log.open(db), timers=timer_log.open(db)}, EventLog)
+        threads=thread_log.open(db), timers=timer_log.open(db), profiles=profile_log.open(db)}, EventLog)
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
     self.insert = self:prepare("INSERT INTO events (sequence, time, stub, " .. ARGUMENTS
         .. ") VALUES (?, ?, (SELECT id FROM stubs WHERE stub = ?)" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
@@ -278,14 +279,15 @@ function EventLog:forget_after(sequence)
 end
 
 -- Finalize the record's statements, and the statements of the proposals, the rules, the
--- threads and the timers. If the record owns its database, close the database too (see
--- events.in_memory).
+-- threads, the timers and the profiles. If the record owns its database, close the
+-- database too (see events.in_memory).
 function EventLog:close()
     self:finalize()
     self.proposals:finalize()
     self.rules:finalize()
     self.threads:finalize()
     self.timers:finalize()
+    self.profiles:finalize()
     if self.owns_db then self.db:close() end
 end
 

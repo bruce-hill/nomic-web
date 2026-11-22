@@ -108,18 +108,18 @@ Sandbox.__index = Sandbox
 -- The people of a game. All of the game's sandboxes share this table. The fields are:
 --   ids: each person's ID, by the person
 --   objects: each person, by the person's ID
---   profiles: each person's profile, like their username, by their ID (see
---             Game:set_profile)
-local function new_people()
+-- A person's fields come from their profile, like their username. profile_of(id) gives
+-- the profile of the person with an ID, or nil (see Game:set_profile).
+local function new_people(profile_of)
     -- `ids` and `objects` are weak tables. So people whom nothing refers to don't pile up,
     -- like people that someone's code makes up. A person who is made again is a new object,
     -- but no code can tell the new object from the old one.
-    local people = {ids=setmetatable({}, {__mode="k"}), objects=setmetatable({}, {__mode="v"}), profiles={}}
+    local people = {ids=setmetatable({}, {__mode="k"}), objects=setmetatable({}, {__mode="v"})}
     people.meta = {
         __index=function(person, key)
             local id = people.ids[person]
             if key == "id" then return id end
-            local profile = people.profiles[id]
+            local profile = profile_of(id)
             return profile and profile[key]
         end,
         __newindex=function() error("People can't be changed.", 2) end,
@@ -368,26 +368,24 @@ function Sandbox.new(event_log, find_message, time)
     --           has each message's row from the chat, by the message (see
     --           Sandbox:message). Both tables are weak, like the tables in `people`.
     -- last_message: the number of the last message that the rules can read now
-    -- viewers: the sorted IDs of everyone who has come to the game, according to this
-    --          sandbox's history. It doesn't say who's online.
     -- events: the events that ($event is an event) declared, by stub. Each event has a list
     --         of the listeners that run after the event, in the order they were first
     --         added. Each listener is {name, fn}.
     -- event_log: the record of every event that happened (see events.lua). The database of
-    --            the record also keeps the proposals, the rules, the threads and the
-    --            timers.
+    --            the record also keeps the proposals, the rules, the threads, the timers
+    --            and people's profiles.
     -- event_count: how many events of every kind have happened. This count is the number
     --              of the last event, and the rules can see events up to this number.
     -- building: the widgets of each view that the sandbox is computing, innermost last
     --           (see Sandbox:collect)
     -- now: the time of the entry that the sandbox is handling, or nil when it isn't
     --      handling an entry. The rules read this time as (now).
-    local people = new_people()
+    local self
+    local people = new_people(function(id) return self:profile(id) end)
     local clickables = {}
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
-    local self = setmetatable({rule_numbers={}, player_actions={},
+    self = setmetatable({rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
-        viewers={},
         events={}, event_log=event_log, event_count=0, people=people, enacting=0,
         building={}, find_message=find_message}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
@@ -456,11 +454,8 @@ function Sandbox.new(event_log, find_message, time)
     end
     -- Everyone who has come to the game, sorted by ID, as people
     local function runtime_everyone()
-        local ids = {}
-        for id in pairs(self.people.profiles) do ids[#ids + 1] = id end
-        table.sort(ids)
         local list = {}
-        for i, id in ipairs(ids) do list[i] = self:person(id) end
+        for i, id in ipairs(self:everyone_ids()) do list[i] = self:person(id) end
         return list
     end
     -- Post a message. `parts` is the widgets of a view (see Sandbox:collect), and it's
@@ -1326,6 +1321,27 @@ function Sandbox:earned(voters, proposal)
     return earned
 end
 
+-- A person's profile, or nil if the person hasn't come to the game (see profile_log.lua).
+-- While the rules run again (see Sandbox.new), nobody has a profile. So a rule that runs
+-- again defines the same things whoever has come to the game since.
+function Sandbox:profile(id)
+    if self.setting_up then return nil end
+    return self.event_log.profiles:get(id)
+end
+
+-- The sorted IDs of everyone who has come to the game. It doesn't say who's online. While
+-- the rules run again, the list is empty, like Sandbox:profile.
+function Sandbox:everyone_ids()
+    if self.setting_up then return {} end
+    return self.event_log.profiles:ids()
+end
+
+-- The number of people who have come to the game
+function Sandbox:everyone_count()
+    if self.setting_up then return 0 end
+    return self.event_log.profiles:count()
+end
+
 -- The number of rules in force
 function Sandbox:rule_count()
     return self.event_log.rules:count()
@@ -1581,10 +1597,8 @@ end
 -- The parts are the events, the rules, the proposals, the threads, the people, the time,
 -- and the messages that the rules can read.
 function Sandbox:state_key()
-    local people = 0
-    for _ in next, self.people.profiles do people = people + 1 end
     return table.concat({self.event_count, self:rule_count(), self.event_log.proposals:count(),
-        self.event_log.threads:count(), people,
+        self.event_log.threads:count(), self:everyone_count(),
         tostring(self.now), self.last_message or 0}, " ")
 end
 
@@ -2115,11 +2129,7 @@ end
 local FAILED = {}
 function Sandbox:handle(entry, effects, number)
     if entry.profile then
-        if not self.people.profiles[entry.person] then
-            self.viewers[#self.viewers + 1] = entry.person
-            table.sort(self.viewers)
-        end
-        self.people.profiles[entry.person] = entry.profile
+        self.event_log.profiles:set(entry.person, number, entry.profile)
         return true
     end
     local runtime = self.nomsu.environment.RUNTIME_ENV

@@ -181,7 +181,7 @@ end
 -- the next proposal (see rule 7). The test doesn't see the hellos.
 local function make_active(g)
     local shown, sent = #announced, #told
-    for _, name in ipairs(g.sandbox.viewers) do
+    for _, name in ipairs(g:everyone_ids()) do
         local _, active = g.sandbox:run('return ((Person "' .. name .. '") is active)', QUIET)
         if not active then g:submit(name, 'say "hello"', ignore) end
     end
@@ -202,7 +202,7 @@ end
 local function enact(g, author, code)
     make_active(g)
     g:submit(author, "propose:\n" .. code, reply)
-    for _, name in ipairs(g.sandbox.viewers) do
+    for _, name in ipairs(g:everyone_ids()) do
         local _, pending = g.sandbox:run("return ((the pending proposal) != (nil))", QUIET)
         if not pending then return end
         if name ~= author then approve(g, name) end
@@ -213,7 +213,7 @@ end
 -- tests check how the kernel handles code that a request enacts without a proposal. Code
 -- like that earns no mandates, so those tests need the lower requirements.
 local function without_authority(g)
-    enact(g, g.sandbox.viewers[1], [[
+    enact(g, g:everyone_ids()[1], [[
     (anything else) needs (yes)
     changing (anything else) needs (yes)
     changing (the constitution) needs (yes)]])
