@@ -496,8 +496,8 @@ test("threads and drafts", function()
     expect(has(replies, "Only "), "only a proposal's author can revise it")
     game:submit("alice", 'revise (Proposal 1):\n    (greeting) means "hey"', reply)
     expect(game:titles()["(Proposal 1)"] == 'Proposal 1: (greeting) means "hey"'
-        and game:threads("bob")[1].title == 'Discussion for Proposal 1: (greeting) means "hey"',
-        "a revision retitles the proposal and its thread (got " .. tostring(game:titles()["(Proposal 1)"]) .. ")")
+        and game:threads("bob")[1].title == "Discussion for Proposal 1: A greeting",
+        "a revision retitles the proposal, but not its thread (got " .. tostring(game:titles()["(Proposal 1)"]) .. ")")
     expect(inspect(game, 'print ((Person "bob")\'s vote)') == "nil", "revising a proposal starts its voting again")
     expect(inspect(game, "print (proposal 1).code") == '(greeting) means "hey"', "a proposal is its last draft")
     expect(string.find(texts("carol", "(Thread 1)"), "revised (Proposal 1):", 1, true)

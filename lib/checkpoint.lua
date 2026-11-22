@@ -8,7 +8,7 @@
 -- rules can't make again, saved with store.serialize_state:
 --   entry: the number of the last entry of the history that it includes
 --   time: that entry's time
---   threads, titles: the threads, and the titles of references (see Sandbox.new)
+--   threads: the threads (see Sandbox.new)
 --   profiles: what the game knows about each person, by ID
 --   event_count: how many events have happened
 --   timers: the timers that are scheduled, and timer_count, how many have been (see
@@ -75,9 +75,9 @@ end
 -- rules and its state, as two texts
 function checkpoint.capture(sandbox, entry, time)
     local ids = sandbox.people.ids
-    local state = {entry=entry, time=time, threads=sandbox.threads, titles=sandbox.titles,
-        profiles=sandbox.people.profiles, event_count=sandbox.event_count, timers=sandbox.timers,
-        timer_count=sandbox.timer_count, random=random_state(sandbox)}
+    local state = {entry=entry, time=time, threads=sandbox.threads, profiles=sandbox.people.profiles,
+        event_count=sandbox.event_count, timers=sandbox.timers, timer_count=sandbox.timer_count,
+        random=random_state(sandbox)}
     return store.serialize({code=sandbox.code, shown=sandbox.rules, starting=sandbox.starting,
         authors=sandbox.authors, last_messages=sandbox.last_messages, time=time}),
         store.serialize_state(state, function(v) return ids[v] end)
@@ -94,7 +94,7 @@ function checkpoint.restore(rules_text, state_text, event_log, find_message)
     local sandbox = Sandbox.new(rules.code, rules.time, event_log, rules.last_messages, find_message)
     sandbox.rules, sandbox.authors, sandbox.starting = rules.shown, rules.authors, rules.starting
     local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
-    sandbox.threads, sandbox.titles = state.threads, state.titles
+    sandbox.threads = state.threads
     sandbox.people.profiles = state.profiles
     sandbox.viewers = {}
     for id in next, state.profiles do sandbox.viewers[#sandbox.viewers + 1] = id end
@@ -125,6 +125,7 @@ local function definitions(sandbox)
     for i, panel in ipairs(sandbox.panels) do add("panel " .. i .. " " .. panel.name, panel.fn) end
     for stub, clickable in next, sandbox.clickables or {} do
         defined["clickable " .. stub] = clickable.pattern
+        add("title " .. stub, clickable.title)
         for i, section in ipairs(clickable.sections) do
             add("menu " .. stub .. " " .. i .. " " .. section.name, section.fn)
         end

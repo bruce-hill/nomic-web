@@ -192,16 +192,25 @@ function Game:threads_data()
     return self.sandbox.threads
 end
 
--- The titles of references (see (title $reference as $title) in kernel.nom), by their text,
--- which the page shows them as. A rule that hasn't got one is titled for what's in it,
--- like "Rule 9: (winning points) means 100" (see Sandbox.summary).
+-- The titles of references, by their text, which the page shows them as: each rule's,
+-- for what's in it, like "Rule 9: (winning points) means 100" (see Sandbox.summary), each
+-- thread's, and what the rules title what each thread is about, like a proposal (see
+-- (title of $call $body) in kernel.nom), which are worked out as of the last entry, so
+-- working them out doesn't read the clock
 function Game:titles()
-    local titles = {}
+    local titles, topics = {}, {}
     for i, code in ipairs(self.sandbox.code) do
         local summary = Sandbox.summary(code)
         titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or nil
     end
-    for reference, title in next, self.sandbox.titles do titles[reference] = title end
+    for i, data in ipairs(self:threads_data()) do
+        if data.title ~= "" then titles[references.call("Thread $", {i})] = data.title end
+        if data.topic then topics[#topics + 1] = data.topic end
+    end
+    local defined = Limits.run_unlimited(function()
+        return self.sandbox:titles(topics, self.last_time or 0, self.chat:latest())
+    end)
+    for reference, title in next, defined do titles[reference] = title end
     return titles
 end
 
@@ -211,10 +220,10 @@ end
 -- it was started, and last is the number of the last message in it that a person can
 -- read, or started, which the page lists them by
 function Game:threads(person)
-    local last, list, titles = self.chat:threads(person), {}, self.sandbox.titles
+    local last, list = self.chat:threads(person), {}
     for i, data in ipairs(self:threads_data()) do
         local thread = references.call("Thread $", {i})
-        list[i] = {thread=thread, title=titles[thread] or "Thread " .. i, topic=data.topic,
+        list[i] = {thread=thread, title=data.title ~= "" and data.title or "Thread " .. i, topic=data.topic,
             last=math.max(last[thread] or 0, data.started or 0), started=data.started or 0}
     end
     return list
@@ -529,7 +538,7 @@ function Game:handle_entry(entry, who)
         local printed, posted, posted_size, marks = Buffer.new(), {}, 0, {}
         local recorded = {}
         entry.recorded = recorded
-        local rule_count, title_changes = #self.sandbox.rules, self.sandbox.title_changes
+        local rule_count, thread_count = #self.sandbox.rules, #self.sandbox.threads
         local effects = {
             -- If the rules fail, everything here is undone with what they did (see
             -- Sandbox:handle), except what this returns, which is made then
@@ -580,9 +589,11 @@ function Game:handle_entry(entry, who)
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
             return false
         end
-        -- New threads and titles (like a new rule's) first, so the messages that mention them
-        -- show their titles
-        if self.sandbox.title_changes ~= title_changes or #self.sandbox.rules ~= rule_count then
+        -- New threads and titles (like a new rule's, or a revised proposal's) first, so the
+        -- messages that mention them show their titles
+        local titles = store.serialize(self:titles())
+        if titles ~= self.titles_sent or #self.sandbox.threads ~= thread_count then
+            self.titles_sent = titles
             self.threads_changed()
         end
         for _, message in ipairs(sent) do self.tell(message.to, message) end

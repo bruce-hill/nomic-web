@@ -35,12 +35,9 @@ People are everyone who has come to the game.
   in it, and which the page lists by when something was last said in it, or when it was
   started. Threads are numbered from 1, and a thread is a reference, like "(Thread 3)",
   which the page shows as a link to its page. What it's about, if anything, is a reference,
-  like (Proposal 7), whose menu its page shows at its top. Threads are the game's data, and
-  stay for good.
-- `(title $reference as $title)`: Give a reference a title, like "Proposal 7: More points"
-  for (Proposal 7), which the page shows where there's room, like in the list of threads,
-  and when the reference is hovered. A thread's title is one, which this changes too.
-  Titles are the game's data.
+  like (Proposal 7), whose menu its page shows at its top. Its title is what it's called
+  in the list of threads, and doesn't change. Threads are the game's data, and stay for
+  good.
 - `(summary of $code)`: A short summary of some code, for a title: its first line that
   isn't blank, without a comment's "#", with "…" in place of a block that it starts, cut
   short at a word if it's long.
@@ -145,6 +142,11 @@ calls, so views can share them, but not outside a view.
   arguments of a person or a message are the person or the message, and only the people
   who were sent a message have its menu. Each section has a name, and defining one with
   the name of another for the same action replaces it, in its place.
+- `title of $call: ...`: Define what something clickable is titled, like (Proposal $n),
+  from its arguments, which the page shows where there's room, like in the list of
+  threads, and when its pill is hovered, like "Proposal 7: More points". It's worked out
+  like a panel, so nothing it does lasts, and it returns some text, or nil for no title.
+  Defining it again replaces it. (The game works out the titles of what threads are about.)
 - `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
   showing "Vote" on (Proposal $n)).
 - `($event is an event)`: Define ($event), like ($player voted $vote), which does what

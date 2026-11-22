@@ -372,8 +372,9 @@ What has to change:
   like a board or an inventory would.
 
 This is done: the starting rules keep their data in events, and a rule that leaves data
-in a variable isn't enacted. Threads and titles are kept by the kernel, out of the
-rules' reach, and checkpoints save them.
+in a variable isn't enacted. Threads are kept by the kernel, out of the rules' reach,
+and checkpoints save them. What references are titled, like proposals, is worked out
+from definitions (see `title of $call` in KERNEL.md), and isn't kept.
 
 ## How a proposal goes
 

@@ -334,15 +334,6 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     local function is_reference(value)
         return type(value) == "string" and #value <= MAX_FIELD and string.match(value, "^%(.+%)$") ~= nil
     end
-    -- Give a reference a title (see (title $reference as $title) in kernel.nom), which counts
-    -- as a change to the titles (see title_changes)
-    local function set_title(reference, title)
-        if type(title) ~= "string" or #title > MAX_FIELD then
-            error("A title has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
-        end
-        self.titles[reference] = title
-        self.title_changes = self.title_changes + 1
-    end
     -- Everyone who has come to the game, sorted by ID, as people
     local function runtime_everyone()
         local ids = {}
@@ -465,23 +456,18 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 if topic ~= nil and not is_reference(topic) then
                     error("What a thread is about has to be a reference, like (Proposal 7).", 0)
                 end
+                if type(title) ~= "string" or #title > MAX_FIELD then
+                    error("A thread's title has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
+                end
                 local threads = self.threads
                 -- (It was started after the messages that the entry can read, which it's listed
                 -- as being as recent as, until something's said in it: see Game:threads)
-                threads[#threads + 1] = {topic=topic, started=self.last_message or 0}
-                local thread = references.call("Thread $", {#threads})
-                set_title(thread, title)
-                return thread
+                threads[#threads + 1] = {topic=topic, started=self.last_message or 0, title=title}
+                return references.call("Thread $", {#threads})
             end,
             SUMMARY=function(code)
                 if type(code) ~= "string" then error("Only code (as text) can be summed up.", 0) end
                 return Sandbox.summary(code)
-            end,
-            TITLE=function(reference, title)
-                if not is_reference(reference) then
-                    error("Only a reference, like (Proposal 7), can have a title.", 0)
-                end
-                set_title(reference, title)
             end,
             -- A message from the game that's a view, from fn() (see Sandbox:collect),
             -- which posts nothing if the view adds nothing
@@ -574,6 +560,10 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                     error("A section of a menu needs a name and a function.", 0)
                 end
                 define_named(clickable(stub, pattern).sections, name, fn)
+            end,
+            TITLE_OF=function(stub, pattern, fn)
+                self:may_define("Titles", fn)
+                clickable(stub, pattern).title = fn
             end,
             REMOVE_MENU=function(stub, _, name)
                 self:may_define("Menus")
@@ -676,6 +666,11 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 if not viewing then error("Panels can only be worked out by the game.", 0) end
                 return self:collect(viewing.fn, viewing.viewer)
             end,
+            VIEW_TITLE=function()
+                local viewing = self.viewing
+                if not viewing then error("Titles can only be worked out by the game.", 0) end
+                return viewing.fn()
+            end,
             set_the_handler_for_1_to=function(type, handler)
                 self:may_define("What players can say", handler)
                 handlers[type] = handler
@@ -718,12 +713,10 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- ($event, which is only there while an entry is handled, isn't the game's data either,
     -- and it can have messages in it, which can't be saved)
     self.kernel_globals.event = true
-    -- The threads (see (new thread $title) in kernel.nom), as a list of {topic, started}, and the
-    -- titles of references, by their text, which threads have, are the game's data, which
-    -- checkpoints keep. Only the kernel's functions can change them. How many times a title
-    -- was given is counted, to tell when they change (see Game:handle_entry).
-    self.threads, self.titles = {}, {}
-    self.title_changes = 0
+    -- The threads (see (new thread $title) in kernel.nom), as a list of {topic, started,
+    -- title}, are the game's data, which checkpoints keep. Only the kernel's functions can
+    -- change them.
+    self.threads = {}
     -- rules: the text of each rule, as people see it; code: each one's code, as it was run;
     -- starting: how many of them the game started with (see checkpoint.restore for a game
     -- that's started again); authors: who proposed each of the others, by number, as IDs
@@ -1128,6 +1121,26 @@ function Sandbox:menu(stub, args, viewer, time, last_message)
             if shown.error or #shown.parts > 0 then sections[#sections + 1] = shown end
         end
         return sections
+    end)
+end
+
+-- The titles of some references (see (title of $call $body) in kernel.nom), by their text,
+-- as the rules define them, worked out like panels (see Sandbox:view), so nothing they do
+-- lasts. A reference that nothing titles, or whose title fails or isn't text, has none.
+function Sandbox:titles(references_list, time, last_message)
+    return self:worked_out(time, last_message, function()
+        local titles = {}
+        for _, reference in ipairs(references_list) do
+            local stub, args = self:reference(reference)
+            local clickable = stub and self.clickables[stub]
+            if clickable and clickable.title then
+                self.viewing = {fn=function() return clickable.title(table.unpack(args)) end}
+                local ok, title = self:run("return (VIEW TITLE)", VIEWING)
+                self.viewing = nil
+                if ok and type(title) == "string" and #title <= MAX_FIELD then titles[reference] = title end
+            end
+        end
+        return titles
     end)
 end
 

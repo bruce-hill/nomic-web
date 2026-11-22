@@ -7,19 +7,21 @@ when $person says (propose: $code):
     $problem = (try enacting $code)
     if $problem: fail "Your proposal has a problem: $problem"
     $id = (next proposal ID)
-    $thread = (new thread "" about (Proposal $id))
+    $title = (the title of proposal $id with code $code)
+    $thread = (new thread "Discussion for $title" about (Proposal $id))
     $proposal = {.id = $id, .code = $code, .author = $person, .thread = $thread}
-    title proposal $proposal
     $person submitted proposal $proposal with ID $id
 
-# A proposal is titled with its number and a summary of its code, like its first line,
-# and it's discussed in a thread of its own, which is titled for it
-(title proposal $proposal) means:
-    $id = $proposal.id
-    $summary = (summary of $proposal.code)
-    $title = ("Proposal $id: $summary" if ($summary != "") else "Proposal $id")
-    title (Proposal $id) as $title
-    if $proposal.thread: title $proposal.thread as "Discussion for $title"
+# A proposal is titled with its number and a summary of its last draft's code, like its
+# first line, and it's discussed in a thread of its own, which is titled for its first draft
+(the title of proposal $id with code $code) means:
+    $summary = (summary of $code)
+    return ("Proposal $id: $summary" if ($summary != "") else "Proposal $id")
+
+title of (Proposal $id):
+    $latest = (proposal $id)
+    if ($latest == (nil)): return (nil)
+    return (the title of proposal $id with code $latest.code)
 
 # A proposal can be mentioned like (Proposal 15), which shows it, and opens its menu
 (Proposal $id) is clickable
@@ -58,7 +60,6 @@ when $person says (revise $ref: $code):
     $draft = {
         .id = $id, .code = $code, .author = $person, .draft = (($last.draft or 1) + 1), .thread = $last.thread
     }
-    title proposal $draft
     $person revised proposal $draft with ID $id
 
 (check that $person can revise proposal $id) means:
