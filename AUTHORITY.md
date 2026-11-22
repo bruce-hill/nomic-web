@@ -8,17 +8,17 @@ it, and nothing about it is built into the kernel except how it's enforced.
 
 ## Summary
 
-- A proposal earns **titles**, like *a majority* or *a supermajority*, from the people
-  who approved it. The rules define each title.
+- A proposal earns **mandates**, like *a majority* or *a supermajority*, from the people
+  who approved it. The rules define each mandate.
 - The rules say what each action **needs**, like `(censor $message $why) needs
   ((a moderator's approval) or (a majority))`, and what **changing** an action
   needs. Anything that no requirement covers needs `(anything else)`.
 - Before the vote, a dry run of the proposal finds what it needs, and the
   announcement says so. The vote goes on until the approvals earn it.
-- A rule's code holds only the titles that the rule asked for with `authorize
+- A rule's code holds only the mandates that the rule asked for with `authorize
   with`, and it holds them for good. A rule that two of three players authorized
   with *a supermajority* still holds *a supermajority* after fifty more join.
-- Code can only do what the rule it's written in holds titles for. That applies to
+- Code can only do what the rule it's written in holds mandates for. That applies to
   the rule's own code later, like what a player says, not just while it's enacted.
 - Data that only some code may change is kept in events, like `($player's karma
   became $karma)`, which the rules say can only happen in certain actions. No
@@ -49,9 +49,9 @@ and only the kernel records them:
   `$code` in `(propose: $code)` (see `when $person says`). Writing code in a block is
   what proposing is, so it can't be done by accident in other requests.
 
-### Titles
+### Mandates
 
-A title is defined with the approvals it takes:
+A mandate is defined with the approvals it takes:
 
 ```
 # A supermajority is two thirds of the electorate
@@ -61,17 +61,17 @@ A title is defined with the approvals it takes:
     return ((length of (the votes that count)) >= $needed)
 ```
 
-Inside a title's definition, `(the approvers)` and `(the author)` are the ballot's
+Inside a mandate's definition, `(the approvers)` and `(the author)` are the ballot's
 approvers and the proposal's author. `(the approvers)` works in anything that a
-title's definition calls, like `(the votes that count)`, for as long as the title is
-being worked out. A title is worked out as a proposal is voted on and enacted, with
+mandate's definition calls, like `(the votes that count)`, for as long as the mandate is
+being worked out. A mandate is worked out as a proposal is voted on and enacted, with
 the game as it is then. If the rule asked for it with `authorize`, the rule keeps it,
 and it's never worked out again, not even when the game restarts from a checkpoint.
 Everywhere else, `(a supermajority)` means "the rule being checked holds *a supermajority*",
 which is what requirements are written with.
 
-Changing what a title means always needs what changing the constitution needs (see
-below). Defining a new title only needs `(anything else)`, because a new title
+Changing what a mandate means always needs what changing the constitution needs (see
+below). Defining a new mandate only needs `(anything else)`, because a new mandate
 doesn't satisfy any requirement until a requirement is changed to accept it.
 
 ### Requirements
@@ -100,7 +100,7 @@ trusted. A proposal like that needs only what those actions need.
 
 ### Authorize
 
-A proposal asks for a title that it wants its code to hold later:
+A proposal asks for a mandate that it wants its code to hold later:
 
 ```
 propose:
@@ -114,31 +114,31 @@ that, the rule holds *a supermajority*, and `baz` can call `foo`.
 
 **A rule's code holds only what it asked for.** What a proposal needs to be enacted,
 like *a majority* to define `baz`, is checked against what its ballot earns. It isn't
-kept. Its code holds only the titles it asked for with `authorize`. So the citizens
+kept. Its code holds only the mandates it asked for with `authorize`. So the citizens
 amendment in scenario 10 needs a supermajority, but its code can't do what needs a supermajority
 later. A unanimous vote on a harmless rule doesn't give it powers that nobody
 discussed. Only rules that asked for powers protect what their code calls (see I19),
-so the helpers that most rules use stay easy to change. A rule can ask for some titles
+so the helpers that most rules use stay easy to change. A rule can ask for some mandates
 together, like `authorize with ((a moderator's approval) or (a majority))`, and it
 holds those that its ballot earned.
 
 The game finds calls to actions with requirements in a proposal's code (see
-`analysis.with_calls_gathered`). When it finds one that the proposal's titles won't
+`analysis.with_calls_gathered`). When it finds one that the proposal's mandates won't
 cover, the announcement suggests the `authorize` line to add. It's only a
 suggestion: if the game misses a call, the runtime check still stops it.
 
-**Including titles.** A rule that asks for *a supermajority* might call something that
+**Including mandates.** A rule that asks for *a supermajority* might call something that
 needs *a majority*. Approvals that earn a supermajority earn a majority too, but the rule would
-only hold what it asked for. So rule 14 says which titles include which:
+only hold what it asked for. So rule 14 says which mandates include which:
 
 ```
 authorization (a supermajority) includes (a majority)
 ```
 
 A rule that asks for *a supermajority* holds *a majority* too, if its ballot earned it.
-Each title it holds this way is worked out and kept with the rest, so a change to
-what includes what later doesn't change the titles of rules already enacted. Including
-a title can't give a rule anything that its ballot didn't earn, so changing an
+Each mandate it holds this way is worked out and kept with the rest, so a change to
+what includes what later doesn't change the mandates of rules already enacted. Including
+a mandate can't give a rule anything that its ballot didn't earn, so changing an
 `authorization ... includes ...` declaration only needs `(anything else)`.
 
 A requirement on an ordinary action is only a gate. If `(foo) needs (a supermajority)`, but
@@ -240,7 +240,7 @@ the constitution has {
 constitution is:
 
 - what `the constitution has` lists, and everything those call;
-- the definition of every title, and everything those call;
+- the definition of every mandate, and everything those call;
 - the two declarations for `(anything else)`;
 - the two declarations above.
 
@@ -275,7 +275,7 @@ when $player says (roll the dice):
 ```
 
 `FIRE` checks that the code firing the event is written in one of the actions the
-declaration names, or in a local action inside one. This isn't a title, so no number
+declaration names, or in a local action inside one. This isn't a mandate, so no number
 of approvals can make the event happen anywhere else. A proposal that says `(Person
 "guest:alice")'s karma became 1000` is refused, even if everyone approves it. What
 happens after the event can't fire it either, unless it's written in one of those
@@ -330,7 +330,7 @@ With one place for data, there's one way to protect it: the same events, with `c
 only happen in`. Checkpoints get simpler, because a checkpoint would be the rules and
 the events, and the game's data wouldn't have to be restored after the rules run
 again. The checks on what data can be saved (I12) would mostly go away, and everything
-would have a history. It doesn't stop titled code from reading data that a majority
+would have a history. It doesn't stop code with mandates from reading data that a majority
 can change, though. A majority can make an event that nothing protects happen, just
 as it can change `$game` now (see scenario 9).
 
@@ -385,7 +385,7 @@ from definitions (see `title of $call` in KERNEL.md), and isn't kept.
    reach (see Authorize).
 2. **Announcement.** The announcement says what the proposal needs and why, like
    "Needs *a supermajority*, to change (the electorate). Needs *a majority*, to define
-   (baz)." It also warns when a proposal asks for a title that its code doesn't use,
+   (baz)." It also warns when a proposal asks for a mandate that its code doesn't use,
    like "Asks for *a supermajority*, but calls nothing that needs it." A rule that
    holds more than it uses gains no power, but everything its code calls becomes
    harder to change (see I19).
@@ -393,10 +393,10 @@ from definitions (see `title of $call` in KERNEL.md), and isn't kept.
    needs. It's rejected once even the approval of every undecided player couldn't
    earn it. A proposal that its author's approval is enough for passes as it's
    proposed, doesn't wait for the pending proposal, and has no thread.
-4. **Enactment.** The game works out the titles again from the ballot and checks
+4. **Enactment.** The game works out the mandates again from the ballot and checks
    every requirement again, because the game may have changed since the dry run. If
    a requirement isn't met, the enactment is undone, and that's announced.
-5. **For good.** The rule keeps the titles it asked for with `authorize`, and those
+5. **For good.** The rule keeps the mandates it asked for with `authorize`, and those
    they include that its ballot earned. Its code is checked against them whenever it
    calls a guarded action.
 
@@ -404,20 +404,20 @@ from definitions (see `title of $call` in KERNEL.md), and isn't kept.
 
 | What | Checked against | Where |
 |---|---|---|
-| A call of a guarded action | The titles of the rule that the calling code is written in | In the kernel primitive (`CENSOR`, `FIRE`), or a wrapper the kernel puts on a guarded action that a rule defines |
-| Replacing a definition | The enacting proposal's titles, against `changing` | `Sandbox:enact`, from the diff in `check_new_actions` |
-| Replacing a definition that titled code calls | The titles of every rule whose code calls it, directly or through other definitions | `Sandbox:enact`, from the gathered calls |
+| A call of a guarded action | The mandates of the rule that the calling code is written in | In the kernel primitive (`CENSOR`, `FIRE`), or a wrapper the kernel puts on a guarded action that a rule defines |
+| Replacing a definition | The enacting proposal's mandates, against `changing` | `Sandbox:enact`, from the diff in `check_new_actions` |
+| Replacing a definition that code with mandates calls | The mandates of every rule whose code calls it, directly or through other definitions | `Sandbox:enact`, from the gathered calls |
 | Declaring a requirement | What changing the action needs | `Sandbox:enact` |
 | Firing an event that can only happen in some actions | Whether the firing code is written in one of them | `FIRE` |
 | Declaring where an event can happen | What changing each action named, before and after, needs | `Sandbox:enact` |
-| Enacting a ballot | Its titles, against all of the above | `Sandbox:enact` |
+| Enacting a ballot | Its mandates, against all of the above | `Sandbox:enact` |
 | Approving a ballot | Whether the request is `approve` for that ballot, or carries the ballot's code as a block | The kernel's handling of requests |
 
 The rule that calling code is written in is found by walking the stack with
 `debug.getinfo` and matching each frame's source to a rule, the way `RULE_OF` does
 as code is compiled. The kernel's own frames are skipped. **The starting rules hold no
-titles.** They declare the requirements, and the code that uses guarded actions comes
-from proposals. If the starting rules held every title, everything they call would have
+mandates.** They declare the requirements, and the code that uses guarded actions comes
+from proposals. If the starting rules held every mandate, everything they call would have
 to be protected as strongly as the constitution.
 
 **The checks have to be in the primitives.** Rules can call the kernel's functions
@@ -425,21 +425,21 @@ in capitals, like `CENSOR` and `FIRE`, and `enact` is the same function in rules
 and the kernel. A check only on `(censor $message $why)` would be skipped by
 calling `CENSOR` directly. So `CENSOR` checks the requirement for censoring,
 `FIRE` checks the requirement for the event that it fires, and `enact` works out
-titles from a ballot and never from the code that calls it.
+mandates from a ballot and never from the code that calls it.
 
-Rules can still call `enact $code` without a ballot, but the code earns no titles.
+Rules can still call `enact $code` without a ballot, but the code earns no mandates.
 Everything it changes or calls that has a requirement fails, and so does anything
 that needs `(anything else)`. In practice, only the starting rules are enacted
 without a ballot, as the game is set up.
 
 ## Kernel additions
 
-- `$title is earned when: ...`, with `(the approvers)` and `(the author)` inside it.
+- `$mandate is earned when: ...`, with `(the approvers)` and `(the author)` inside it.
 - `$action needs $requirement`, `changing $definitions needs $requirement`, and
   `(anything else)`.
 - `authorize with $requirement`, as a top-level declaration in a proposal.
 - `authorization $auth includes $included`, which says that a rule that asks for
-  one title holds another, if its ballot earned it.
+  one mandate holds another, if its ballot earned it.
 - `(ballot for $code)`, which opens a ballot and returns a reference to it, like
   "(Ballot 7)". The request `approve (Ballot 7)`, which only the kernel handles,
   records an approval, and then makes `($person approved $ballot)` happen (see
@@ -450,7 +450,7 @@ without a ballot, as the game is set up.
 - `changing (the constitution) needs $requirement` and `the constitution has
   $definitions` (see The constitution).
 - `(show what $code needs)`, a widget for announcements.
-- `(the titles of (Rule $n))` and `(what $action needs)`, for panels and menus.
+- `(the mandates of (Rule $n))` and `(what $action needs)`, for panels and menus.
 - `$event can only happen in $actions`, which `FIRE` checks by finding the function
   that called it, and its place in the code (see Protected data). Declaring an event
   again counts as changing it, so it can't be used to drop this, or to drop what's done
@@ -461,14 +461,14 @@ without a ballot, as the game is set up.
 `rules/14-authority.nom`:
 
 ```
-# Authority: what a proposal needs to be enacted. A title is something a proposal
-# earns, as it's enacted, from who approved it. A rule keeps the titles it asked for
+# Authority: what a proposal needs to be enacted. A mandate is something a proposal
+# earns, as it's enacted, from who approved it. A rule keeps the mandates it asked for
 # with (authorize with ...) for good, and its code can do what they allow.
 
-# Who can vote on proposals. Changing this changes what every title means.
+# Who can vote on proposals. Changing this changes what every mandate means.
 (the electorate) means (active players)
 
-# The approvals that count toward a title are those of the electorate
+# The approvals that count toward a mandate are those of the electorate
 (the votes that count) means ($p for $p in (the approvers) if ((the electorate) has $p))
 
 (a majority) is earned when:
@@ -490,7 +490,7 @@ changing (anything else) needs (a majority)
 
 # The constitution: changing how authority works needs a supermajority. Changing anything
 # it has, or anything those call, counts as changing it, and so does changing what a
-# title means.
+# mandate means.
 changing (the constitution) needs (a supermajority)
 the constitution has {
     (the electorate), (fewest approvals), (required approvals)
@@ -547,10 +547,10 @@ Changes to rules 5 to 8:
 
 ## Restarts and checkpoints
 
-Each rule's titles, the ones it asked for with `authorize`, are kept with it, like
+Each rule's mandates, the ones it asked for with `authorize`, are kept with it, like
 `authors` and `last_messages`, and saved in checkpoints. When the rules run again, the
-titles aren't worked out again: they'd read data that hasn't been restored yet. The
-code of each rule is checked against its kept titles whenever it runs later.
+mandates aren't worked out again: they'd read data that hasn't been restored yet. The
+code of each rule is checked against its kept mandates whenever it runs later.
 
 What a rule's own code does as it's enacted isn't checked when the rules run again.
 That was checked against what its ballot earned, which isn't kept. For example,
@@ -564,9 +564,9 @@ the same things.
 | # | Invariant |
 |---|---|
 | I16 | Only the kernel records approvals: from an `approve` request for an open ballot, or for a ballot opened for code that the request carries as a block, and only for the person who sent the request. A ballot is enacted at most once. |
-| I17 | A rule's titles are worked out once, as it's enacted, and never change. They're only the titles it asked for with `authorize`, and those they include that its ballot earned. |
-| I18 | Every effect that has a requirement is checked in the kernel's primitive for it, against the titles of the rule whose code called it. |
-| I19 | Replacing a definition is checked against what changing it needs, and against the titles of every rule whose code calls it. |
+| I17 | A rule's mandates are worked out once, as it's enacted, and never change. They're only the mandates it asked for with `authorize`, and those they include that its ballot earned. |
+| I18 | Every effect that has a requirement is checked in the kernel's primitive for it, against the mandates of the rule whose code called it. |
+| I19 | Replacing a definition is checked against what changing it needs, and against the mandates of every rule whose code calls it. |
 | I20 | An event that can only happen in some actions is only fired by code written in them, and never while a proposal is enacted. |
 | I21 | What a player says is only handled for the request being handled, as from the person who sent it. Rule code can't reach the handlers, or run one for an event that it made up. |
 
@@ -623,7 +623,7 @@ approvals are now a supermajority of the electorate.
 
 **Hole, fixed.** Approvals belong to a ballot, which closes when its proposal is
 rejected, revised or enacted. A closed ballot can't be enacted, and enacting the code
-without a ballot earns no titles at all.
+without a ballot earns no mandates at all.
 
 ### 5. Calling the primitive directly
 
@@ -631,7 +631,7 @@ dave proposes `when $p says (zap $m): CENSOR (Message $m) (yes) "gone"`. It need
 majority to define `zap`, and it never calls `(censor $message $why)`.
 
 **Hole, fixed.** Rules can call the kernel's functions in capitals. The check is in
-`CENSOR` itself, against the titles of the rule its caller is written in, so `zap`
+`CENSOR` itself, against the mandates of the rule its caller is written in, so `zap`
 fails. Firing an event is checked the same way, in `FIRE`.
 
 ### 6. Passing a power along through a new rule
@@ -652,41 +652,41 @@ needs it. Deep inside it is `when $p says (tidy $m): censor (Message $m) (becaus
 "tidy")`, which lets anyone censor anything.
 
 **Allowed by design, with disclosure.** A supermajority approved code that does this. The
-defense is that the announcement lists each guarded call that titled code makes,
+defense is that the announcement lists each guarded call that code with mandates makes,
 and who can trigger it: "Holds *a supermajority*. (tidy $m), which anyone can say, can do
-(censor $message $why)." A rule's titles also show on the rules page, so the rules
+(censor $message $why)." A rule's mandates also show on the rules page, so the rules
 that hold powers can be found and read closely.
 
-### 8. Changing what titled code calls
+### 8. Changing what code with mandates calls
 
 Rule 20 asked for *a supermajority*, and it says `when $p says (baz): if ($p is
 trusted): foo`. `($p is trusted)` is defined in Rule 21, which a majority enacted. A
 majority then redefines `($p is trusted) means (yes)`, and now everyone can `baz`.
 
-**Hole, fixed.** Replacing a definition that titled code calls, directly or
-through other definitions, needs the titles that code's rule holds. Redefining `($p
+**Hole, fixed.** Replacing a definition that code with mandates calls, directly or
+through other definitions, needs the mandates that code's rule holds. Redefining `($p
 is trusted)` needs *a supermajority*. Replacing Rule 20's `baz` itself is fine with a
 majority, because the new `baz` is in the new rule, which holds only what it asked
 for. Removing power is cheap, and adding it isn't.
 
 The calls are found statically, which works because Nomsu actions are globals called
 by name. Events and request handlers are called indirectly, but what's done after an
-event is checked against its own rule, and returns nothing to the titled code.
+event is checked against its own rule, and returns nothing to the code with mandates.
 
-### 9. Changing data that titled code reads
+### 9. Changing data that code with mandates reads
 
 Rule 20 says `if ($game.trusted has $p): foo`. Any proposal that a majority passes
 can do `$game.trusted = (everyone)`.
 
 **Hole, partly fixed.** Data in `$game` has no owner, so its changes can't be
-checked like definitions. Titled code should keep what its authority depends on in
+checked like definitions. Code with mandates should keep what its authority depends on in
 events, which can only happen where the rules say (see Protected data). Rule 20 could
 say `($person became trusted) can only happen in (vouch for $person)`, and read
 trust from that event.
 
 Removing `$game` doesn't close this hole, because a majority can make an event that
 nothing protects happen, just as it can change `$game`. So the announcement warns when
-titled code, or a title's definition, reads `$game` or an event that nothing protects:
+code with mandates, or a mandate's definition, reads `$game` or an event that nothing protects:
 "Rule 20 reads $game.trusted, which a majority can change." Reading data that the game
 is meant to change is still fine. "Players with 50 points can censor" is a reasonable
 rule.
@@ -707,12 +707,12 @@ propose:
 ```
 
 It needs a supermajority to change `(the electorate)`, and a supermajority to make the citizens.
-After it's enacted, every title counts only citizens. The rules that were enacted before
-keep their titles, because titles are fixed when they're earned. Most requirements don't
-mention citizens, but all of them change with this, because they're written with titles,
-and titles are written with `(the electorate)`.
+After it's enacted, every mandate counts only citizens. The rules that were enacted before
+keep their mandates, because mandates are fixed when they're earned. Most requirements don't
+mention citizens, but all of them change with this, because they're written with mandates,
+and mandates are written with `(the electorate)`.
 
-**Works.** This is why the titles are written with `(the electorate)` and `(the votes
+**Works.** This is why the mandates are written with `(the electorate)` and `(the votes
 that count)` and don't count players themselves. Redefining `(a majority)` directly
 would also work, with a supermajority. But it would be easy to change who's counted and not
 who's in the denominator, or the other way around.
@@ -736,7 +736,7 @@ the event is what protects it.
 Three ways to stop any more proposals from passing:
 
 - **An empty electorate.** The proposal in scenario 10, without the lines that make
-  citizens, would leave nobody who can earn any title.
+  citizens, would leave nobody who can earn any mandate.
 - **`(required approvals) means 1000`.**
 - **`(the proposal passes) means (no)`.**
 
@@ -754,20 +754,20 @@ On day one, two of the three players enact a rule with `authorize with (a
 supermajority)`, which lets the two of them appoint moderators. Fifty players join, and the
 rule still holds *a supermajority*.
 
-**Allowed by design.** A rule keeps its titles, which is what was asked for. Taking the
+**Allowed by design.** A rule keeps its mandates, which is what was asked for. Taking the
 power away is cheap, because replacing the rule needs only what changing it needs.
 That's usually *a majority*, unless the founders also made it part of the constitution,
 which they could do only with a supermajority at the time. If that's a worry, the
-starting rules can give the higher titles a minimum of their own, like `(fewest
+starting rules can give the higher mandates a minimum of their own, like `(fewest
 approvals for a supermajority) means 5`, apart from `(fewest approvals)`.
 
-### 14. A new title that nobody protected
+### 14. A new mandate that nobody protected
 
 A majority defines `(a quorum)`. A supermajority then changes `(close a thread)` to need
 `(a quorum)`. Later, a majority redefines `(a quorum) is earned when: return (yes)`.
 
-**Hole, fixed.** Changing what a title means always needs the constitution's bar,
-whether or not the constitution lists it. Defining a new title stays cheap, because it
+**Hole, fixed.** Changing what a mandate means always needs the constitution's bar,
+whether or not the constitution lists it. Defining a new mandate stays cheap, because it
 gives nothing until a requirement accepts it.
 
 ### 15. Moderators skip the wait between proposals
@@ -789,9 +789,9 @@ supermajority.
 
 **Works.** Three things help players reason about powers:
 
-- **Rule menus** show each rule's titles, and what its code can do with them.
+- **Rule menus** show each rule's mandates, and what its code can do with them.
 - **Action menus** show what each action needs, and what changing it needs.
-- **Errors at runtime** name the rule, its titles, and the requirement it missed.
+- **Errors at runtime** name the rule, its mandates, and the requirement it missed.
 
 ### 17. A no-op proposal
 
@@ -817,7 +817,7 @@ the data itself.
 - **Nothing is permanent.** A supermajority can change anything, including the bar for
   changing the constitution. Should some things need everyone, like changing the
   constitution's own bar?
-- **Should replacing a rule need its titles?** Now, replacing a rule that holds *a
+- **Should replacing a rule need its mandates?** Now, replacing a rule that holds *a
   supermajority* needs only what changing its definitions needs, which is usually a majority.
   That's safe, because the replacement holds only what it asks for, but it lets a
   majority undo what a supermajority did.
@@ -826,8 +826,8 @@ the data itself.
   real powers, like `after ($author's proposal $id was approved) do "enact"`.
   `checkpoint.lua`'s `definitions()` names them, but `changing (...) needs (...)`
   needs a way to write them.
-- **How fine should `authorize` be?** It gives every definition in the rule the title.
-  `authorize (baz) with (a supermajority)` would give only `baz` the title, so that
+- **How fine should `authorize` be?** It gives every definition in the rule the mandate.
+  `authorize (baz) with (a supermajority)` would give only `baz` the mandate, so that
   helpers in the same rule don't get it. That needs definitions to be found by
   source position, not just by rule.
 - **Rules that only act.** A proposal that only censors becomes a rule forever. The
