@@ -336,8 +336,9 @@ as it can change `$game` now (see scenario 9).
 
 What has to change:
 
-- **Votes have to name their proposal.** `($player voted $vote)` doesn't, so it
-  becomes `($player voted $vote on proposal $id)`. The pending proposal is the one
+- **Votes have to name their proposal.** `($player voted $vote)` didn't, so it's now
+  `($player voted $vote on draft $draft of proposal $id)`. A vote on an earlier draft
+  doesn't count for a later one. The pending proposal is the one
   that's been submitted and hasn't been approved or rejected yet. It isn't always the
   last one submitted, because a proposal that passes at once can be submitted while
   another is pending.

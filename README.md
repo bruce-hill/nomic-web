@@ -58,16 +58,19 @@ The tests always do this.
 
 ## Writing rules
 
-Rules are Nomsu code, and the game's state is ordinary Nomsu values, which rules
-change with ordinary assignments, like `$game.president = $bob`. A few things
-keep the game the same when the server restarts from a checkpoint, which runs
-every rule again and then puts the game's data back. `STATE_MACHINES.md` has the
-invariants that these come from, and `KERNEL.md` lists everything that the kernel gives
-the rules.
+Rules are Nomsu code. The game's state is in its events: what happened, like
+`$player's points went from 10 to 13 because $why`, which rules ask about with
+`(the last time ...)`. Someone's points are what they last went to, and the pending
+proposal is the last one submitted that hasn't been approved or rejected. Rules can
+also keep data in variables that they make at their top level, but nothing in the
+starting rules does. A few things keep the game the same when the server restarts
+from a checkpoint, which runs every rule again and then puts the game's data back.
+`STATE_MACHINES.md` has the invariants that these come from, and `KERNEL.md` lists
+everything that the kernel gives the rules.
 
-- **The game's data has to be data.** `$game`, and the other variables that rules
-  make at their top level, can hold text, numbers, booleans, people, and tables of
-  those, which can share tables and have cycles. A request that leaves anything
+- **The game's data has to be data.** The variables that rules make at their top
+  level can hold text, numbers, booleans, people, and tables of those, which can
+  share tables and have cycles. A request that leaves anything
   else in them, like a function, is undone. A table made with `with default` has
   a function in its metatable, so it can't be kept: write `($t.$k or 0)` instead.
 - **Only rules define things.** Actions, what players can say, what's done after
@@ -78,7 +81,7 @@ the rules.
   game's data, is refused when it's proposed, with what would differ.
 - **A definition can't capture a local variable that holds data,** like the
   variable of a loop that it's defined in, since it would have another value after
-  a restart. Keep the value in a variable of the game instead.
+  a restart. Keep the value in an event instead.
 - **What fails does nothing.** A request that fails is undone, and so is a rule
   that fails as it's enacted, or something that's done after an event and fails.
   The rest of what happened still did.

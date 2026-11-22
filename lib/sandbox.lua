@@ -40,8 +40,8 @@ end
 local player_kernel = read(HERE .. "player_kernel.nom")
 local kernel = player_kernel .. read(HERE .. "kernel.nom")
 
--- The rules the game starts with, one per file named like rules/00-game.nom in the
--- directory above this file's, in the order of their numbers. Rules run in order, so
+-- The rules the game starts with, one per file named like rules/01-announcements.nom in
+-- the directory above this file's, in the order of their numbers. Rules run in order, so
 -- later rules (like ones that proposals add) can redefine anything that earlier rules
 -- defined.
 local initial_rules = {}
@@ -840,7 +840,7 @@ end
 -- request runs, it's a local. So only the kernel's own functions for what's defined
 -- (like panels) have to check, with this.
 local DEFINE_ADVICE = " can only be defined by a rule, as it's enacted. To remember something "
-    .. "from one request to the next, keep it in a table, like $game."
+    .. "from one request to the next, make an event happen, and ask about it with (the last time ...)."
 function Sandbox:may_define(what, fn)
     if self.enacting == 0 then error(what .. DEFINE_ADVICE, 0) end
     if fn ~= nil then self:check_captures(what, fn) end
@@ -898,8 +898,8 @@ function Sandbox.check_captures(_, what, fn)
     local name = captured_data(fn, {})
     if name then
         error(what .. " can't use the local variable $" .. Text.from_lua_id(name) .. " from outside itself, "
-            .. "since it would have another value after the game restarts. Keep it in a variable of the game, "
-            .. "like $game, instead.", 0)
+            .. "since it would have another value after the game restarts. Keep it in an event instead, "
+            .. "and ask about it with (the last time ...).", 0)
     end
 end
 
@@ -1143,9 +1143,9 @@ function Sandbox:clickable_list()
     return list
 end
 
--- Fails unless the game's data can be saved (see store.serialize_state): $game, and the
--- other variables that rules made at their top level. Something that can't, like a
--- function, couldn't be kept in a checkpoint of the game.
+-- Fails unless the game's data can be saved (see store.serialize_state): the variables
+-- that rules made at their top level. Something that can't, like a function, couldn't be
+-- kept in a checkpoint of the game.
 function Sandbox:check_state()
     local ids = self.people.ids
     local function id_of(value) return ids[value] end

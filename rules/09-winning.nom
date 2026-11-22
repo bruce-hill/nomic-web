@@ -2,23 +2,21 @@
 ($player has won) means (($player's points) > (winning points))
 (winning points) means 100
 
-# The game is over when someone is the winner:
-(the game is over) means ($game.winner != (nil))
-
 # Rules can say what to do after someone wins:
 ($player won the game) is an event
 
+# The winner is whoever won the game last, or nil if nobody has
+(the winner) means:
+    the last time (?$winner won the game)
+    return $winner
+
+# The game is over when someone is the winner:
+(the game is over) means ((the winner) != (nil))
+
 (check for winner) means:
-    # A rule might have made someone the winner without them winning the game
-    if (the game is over):
-        if ((the last time ((?) won the game)) == (nil)):
-            $game.winner won the game
-
-        return
-
+    if (the game is over): return
     for $p in (everyone):
         if ($p has won):
-            $game.winner = $p
             $p won the game
             return
 
@@ -39,5 +37,5 @@ panel "Game Over" for $viewer:
     |
     |🪦 *GAME OVER!* 🪦
     |
-    |The winner is: $game.winner 🏆
+    |The winner is: $(the winner) 🏆
 )

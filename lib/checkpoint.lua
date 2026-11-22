@@ -8,7 +8,7 @@
 -- rules can't make again, saved with store.serialize_state:
 --   entry: the number of the last entry of the history that it includes
 --   time: that entry's time
---   data: the game's data ($game, and the other variables that rules made), by name
+--   data: the game's data (the variables that rules made at their top level), by name
 --   profiles: what the game knows about each person, by ID
 --   event_count: how many events have happened
 --   timers: the timers that are scheduled, and timer_count, how many have been (see

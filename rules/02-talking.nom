@@ -1,6 +1,3 @@
-# The server can announce things to everyone:
-(announce $message) means: post (system message $message) to (everyone)
-
 # Rules can say what to do after someone who isn't active talks:
 ($person stopped lurking) is an event
 

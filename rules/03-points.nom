@@ -1,11 +1,13 @@
-# Each player has some number of points
-$game.points = {}
-($someone's points) means ($game.points.$someone or (starting points))
-(starting points) means 10
-
 # Rules can say what to do after someone's points change, and why they changed (or nil),
 # which is from (because $reason), like {.text = "a successful proposal", .rule = "(Rule 8)"}:
 ($player's points went from $old to $new because $why) is an event
+
+# Each player has some number of points: what they last went to, or the starting points
+($someone's points) means:
+    the last time ($someone's points went from (?) to ?$points because (?))
+    return ($points or (starting points))
+
+(starting points) means 10
 
 # Give points, and say why, if you like, like
 # (give $author 3 points (because "a successful proposal"))
@@ -14,9 +16,7 @@ $game.points = {}
 
 # Set points exactly, and say why, if you like
 (set $player's points to $n $why) means:
-    $old = ($player's points)
-    $game.points.$player = $n
-    $player's points went from $old to ($player's points) because $why
+    $player's points went from ($player's points) to $n because $why
 
 # How the reason for a change in points reads, like " for a successful proposal"
 (points reason $why) means:

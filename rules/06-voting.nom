@@ -3,16 +3,26 @@ after ($person submitted proposal $proposal with ID $id) do "voting":
     tally "approve" from $person
 
     # If the author's vote wasn't enough to end voting:
-    if $game.proposal:
+    if (proposal $id is pending):
         post to (everyone): show the vote on proposal $id for (nil)
 
 # A new draft starts with its author's approval, like a new proposal
 after ($person revised proposal $proposal with ID $id) do "voting":
     tally "approve" from $person
-    if $game.proposal:
+    if (proposal $id is pending):
         post to (everyone): show the vote on proposal $id for (nil)
 
-($someone's vote) means ($game.proposal and $game.proposal.votes.$someone)
+# What someone voted on the pending proposal, or nil
+($someone's vote) means ($someone's vote on (the pending proposal))
+
+# What someone voted on a proposal's last draft, or nil. Votes on an earlier draft weren't
+# for this one (see (revise $ref: $code)).
+($someone's vote on $proposal) means:
+    if ($proposal == (nil)): return (nil)
+    $id = $proposal.id
+    $draft = ($proposal.draft or 1)
+    the last time ($someone voted ?$vote on draft $draft of proposal $id)
+    return $vote
 
 # Players can approve proposals
 when $person says (approve): tally "approve" from $person
@@ -29,7 +39,9 @@ when $person says (vote $vote on $ref):
     tally $vote from $person
 
 # Whether a proposal, by its ID, is the one that's pending
-(proposal $id is pending) means (($game.proposal != (nil)) and ($game.proposal.id == $id))
+(proposal $id is pending) means:
+    $pending = (the pending proposal)
+    return (($pending != (nil)) and ($pending.id == $id))
 
 # Players who haven't voted on a pending proposal can vote with buttons, which say what
 # they voted once they have, and can't be clicked again
@@ -44,25 +56,28 @@ when $person says (vote $vote on $ref):
         button "Approve": vote "approve" on (Proposal $id)
         button "Reject": vote "reject" on (Proposal $id)
 
-# Rules can say what to do after someone successfully votes:
-($player voted $vote) is an event
+# Rules can say what to do after someone successfully votes, on which draft of which
+# proposal:
+($player voted $vote on draft $draft of proposal $id) is an event
 
 # Check that a player's vote is valid and record if it is:
 (tally $vote from $player) means:
-    if ($game.proposal == (nil)): fail "There is no pending proposal"
-    if ($player's vote): fail "You have already voted!"
-    $game.proposal.votes.$player = $vote
-    $player voted $vote
+    $pending = (the pending proposal)
+    if ($pending == (nil)): fail "There is no pending proposal"
+    if ($player's vote on $pending): fail "You have already voted!"
+    $player voted $vote on draft ($pending.draft or 1) of proposal $pending.id
 
-# Count the votes
+# Count the votes on the pending proposal
 (vote counts) means:
+    $pending = (the pending proposal)
     $counts = ({} with default 0)
     for $p in (everyone):
-        when ($p's vote) is:
+        when ($p's vote on $pending) is:
             "approve": $counts.approve += 1
             "reject": $counts.reject += 1
             else: $counts.undecided += 1
 
     return $counts
 
-after ($player voted $vote) do "check the proposal": check the proposal outcome
+after ($player voted $vote on draft $draft of proposal $id) do "check the proposal":
+    check the proposal outcome

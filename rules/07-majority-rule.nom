@@ -1,6 +1,6 @@
 # See if a proposal passes or fails
 (check the proposal outcome) means:
-    $proposal = $game.proposal
+    $proposal = (the pending proposal)
     if (the proposal passes):
         $proposal.author's proposal $proposal.id was approved
         return
@@ -28,7 +28,7 @@
 (active players) means ($p for $p in (everyone) if ($p is active))
 
 ($person is active) means:
-    if ((the last time ($person voted (?))) is recent): return (yes)
+    if ((the last time ($person voted (?) on draft (?) of proposal (?))) is recent): return (yes)
     if ((the last time ($person stopped lurking)) is recent): return (yes)
     return ((the last time ($person submitted proposal (?) with ID (?))) is recent)
 

@@ -8,17 +8,18 @@ when $person says (propose: $code):
     if $problem: fail "Your proposal has a problem: $problem"
     $id = (next proposal ID)
     $thread = (new thread "" about (Proposal $id))
-    $game.proposal = {.id = $id, .code = $code, .author = $person, .votes = {}, .thread = $thread}
-    title proposal $id with code $code
-    $person submitted proposal $game.proposal with ID $id
+    $proposal = {.id = $id, .code = $code, .author = $person, .thread = $thread}
+    title proposal $proposal
+    $person submitted proposal $proposal with ID $id
 
 # A proposal is titled with its number and a summary of its code, like its first line,
 # and it's discussed in a thread of its own, which is titled for it
-(title proposal $id with code $code) means:
-    $summary = (summary of $code)
+(title proposal $proposal) means:
+    $id = $proposal.id
+    $summary = (summary of $proposal.code)
     $title = ("Proposal $id: $summary" if ($summary != "") else "Proposal $id")
     title (Proposal $id) as $title
-    if $game.proposal.thread: title $game.proposal.thread as "Discussion for $title"
+    if $proposal.thread: title $proposal.thread as "Discussion for $title"
 
 # A proposal can be mentioned like (Proposal 15), which shows it, and opens its menu
 (Proposal $id) is clickable
@@ -33,6 +34,16 @@ when $person says (propose: $code):
     the last time ((?) revised proposal ?$revised with ID $id)
     return ($revised or $proposal)
 
+# The pending proposal, as its last draft is, or nil if there isn't one. Proposals are
+# made one at a time, so it's the last one that was submitted, until it's approved or
+# rejected.
+(the pending proposal) means:
+    the last time ((?) submitted proposal (?) with ID ?$id)
+    if ($id == (nil)): return (nil)
+    if (the last time ((?)'s proposal $id was approved)): return (nil)
+    if (the last time ((?)'s proposal $id was rejected)): return (nil)
+    return (proposal $id)
+
 # Rules can say what to do after someone revises a proposal:
 ($author revised proposal $proposal with ID $id) is an event
 
@@ -43,18 +54,17 @@ when $person says (revise $ref: $code):
     check that $person can revise proposal $id
     $problem = (try enacting $code)
     if $problem: fail "Your draft has a problem: $problem"
-    $pending = $game.proposal
-    $pending.code = $code
-    $pending.draft = (($pending.draft or 1) + 1)
-    $pending.votes = {}
-    title proposal $id with code $code
-    $person revised proposal {
-        .id = $id, .code = $code, .author = $person, .draft = $pending.draft, .thread = $pending.thread
-    } with ID $id
+    $last = (proposal $id)
+    $draft = {
+        .id = $id, .code = $code, .author = $person, .draft = (($last.draft or 1) + 1), .thread = $last.thread
+    }
+    title proposal $draft
+    $person revised proposal $draft with ID $id
 
 (check that $person can revise proposal $id) means:
     unless (proposal $id is pending): fail "(Proposal $id) isn't pending."
-    unless ($person == $game.proposal.author): fail "Only $game.proposal.author can revise (Proposal $id)."
+    $author = (proposal $id).author
+    unless ($person == $author): fail "Only $author can revise (Proposal $id)."
 
 # A revision's changes are shown in the proposal's thread, and noted in the chat
 after ($author revised proposal $proposal with ID $id) do "commentary":
@@ -97,7 +107,7 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 # after proposing before they propose again
 (check that $person can propose $code) means:
     if (the game is over): fail "The game is over"
-    if ($game.proposal != (nil)): fail "There's already a pending proposal!"
+    if (the pending proposal): fail "There's already a pending proposal!"
     check that $person has waited to propose
 
 (time between proposals) means (10 seconds)
@@ -113,10 +123,8 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 ($author's proposal $id was rejected) is an event
 
 # An approved proposal becomes one of the rules, unless enacting it fails. Either way, it
-# isn't pending any more. (What's done after an event does all it does, or nothing, so
-# that's done on its own.)
+# isn't pending any more, since it was approved.
 ($author's proposal $id was enacted) is an event
-after ($author's proposal $id was approved) do "close": $game.proposal = (nil)
 
 after ($author's proposal $id was approved) do "enact":
     enact (proposal $id).code by $author
@@ -129,6 +137,3 @@ after ($author's proposal $id was rejected) do "commentary":
     post to (everyone):
         show "🪊 Sorry $author, your proposal was rejected."
         show amend button for proposal $id for (nil)
-
-after ($author's proposal $id was rejected) do "remove proposal":
-    $game.proposal = (nil)

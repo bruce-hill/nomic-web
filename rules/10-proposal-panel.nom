@@ -1,13 +1,14 @@
 # Everyone can see the current proposal, and vote on it
 panel "Current proposal" for $viewer:
-    unless $game.proposal:
+    $proposal = (the pending proposal)
+    unless $proposal:
         show "There's no proposal right now."
         button "Propose something" fills "propose:$(newline)    "
         return
 
-    $id = $game.proposal.id
+    $id = $proposal.id
     show proposal $id
-    if $game.proposal.thread: show "Discuss it in $game.proposal.thread"
+    if $proposal.thread: show "Discuss it in $proposal.thread"
     $counts = (vote counts)
     show "Votes: $counts.approve for, $counts.reject against, $counts.undecided undecided"
     show the vote on proposal $id for $viewer
