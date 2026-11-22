@@ -17,9 +17,11 @@ local function problem_with(sandbox, code)
     local calls = {}
     local before = sandbox:actions_now()
     local enactment = sandbox:start_enactment(sandbox.rule_numbers[code])
+    table.insert(sandbox.rule_stack, sandbox.rule_numbers[code])
     local ok, err = analysis.with_calls_gathered(sandbox, calls, function()
         return sandbox:run(code, SILENT)
     end)
+    table.remove(sandbox.rule_stack)
     if ok then ok, err = pcall(sandbox.check_new_actions, sandbox, before) end
     if ok then ok, err = pcall(sandbox.check_variables, sandbox) end
     if ok then ok, err = pcall(sandbox.finish_enactment, sandbox, enactment, code) end

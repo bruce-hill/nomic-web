@@ -210,7 +210,17 @@ rules define all of it, and the kernel enforces it.
   "spam")`, and what changing anything else needs.
 - `the constitution has $actions`, `changing (the constitution) needs $requirement`: What's
   part of the constitution, and what changing it needs. Every mandate, and what `(anything
-  else)` needs, are part of it too, and so are these declarations.
+  else)` needs, are part of it too, and so are these declarations, and everything that any
+  of them call, and what that calls, and so on, so changing what they use is changing
+  them.
+- `authorize with $requirement`: At the top level of a rule, ask for the mandates that its
+  code holds, like `authorize with (a majority)`. Its ballot has to earn the requirement,
+  and the rule holds the mandates in it that its ballot earned, for good, even as people
+  come and go.
+- `authorization $auth includes $included`: A rule that asks for one mandate holds another
+  too, if its ballot earned it, like `authorization (a supermajority) includes (a
+  majority)`. Changing this only needs what `(anything else)` does, since it can't give a
+  rule what its ballot didn't earn.
 
 Enacting a ballot (see `(ballot for $code)`) needs what its code does as it runs, what
 changing each thing it changes needs, and what `(anything else)` needs, unless it's only
@@ -219,6 +229,13 @@ it. What's needed is what was in force before the code ran, and it's checked aga
 what the ballot's approvals earned, as the code is enacted. If it isn't met, the
 enactment fails, and does nothing. Code that's enacted without a ballot earns nothing.
 
-Outside an enactment, an action that needs something is checked against the mandates of
-the rule that the code calling it is written in, which is nothing, for now. The starting
-rules hold nothing either.
+Outside an enactment, an action that needs something is checked against the mandates that
+the rule that the code calling it is written in holds. The starting rules hold nothing.
+An action that a rule defines, and that needs something, is checked as it's called, like
+the kernel's own functions. The kernel wraps each function that a rule defines to keep
+track of which rule's code is running, since Lua's stack can't tell: a tail call, like
+`(return (censor ...))`, leaves out the function that made it.
+
+Changing what the code of a rule with mandates calls, and what that calls, and so on,
+needs every mandate that the rule holds, so its code can't be made to do more by changing
+what it uses.

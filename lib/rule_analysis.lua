@@ -9,6 +9,12 @@ local find_suggestions = require("error_handling").find_suggestions
 
 local analysis = {}
 
+-- The function that a rule defined, if the kernel wrapped it (see Sandbox:attributed), or
+-- else the function itself
+local function unwrapped(sandbox, fn)
+    return sandbox.wrapped and sandbox.wrapped[fn] or fn
+end
+
 -- How an action that's defined by some function is used, like "greet $who nicely", from
 -- its stub ("greet 1 nicely") and the names of the function's parameters. Compile rules
 -- get two other arguments before the action's. quoted is which arguments are code, which
@@ -35,7 +41,7 @@ end
 
 -- How an event is used, like "$player voted $vote"
 function analysis.event_pattern(sandbox, stub)
-    local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
+    local fn = unwrapped(sandbox, rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub)))
     if type(fn) == "function" then return action_pattern(stub, fn, 0) end
     return (string.gsub(stub, "%f[%w]%d+%f[%W]", "$"))
 end
@@ -51,7 +57,7 @@ end
 -- it calls, or nil if nothing defines it
 local function definition_of(sandbox, stub)
     local env = sandbox.nomsu.environment
-    local fn = rawget(env.COMPILE_RULES, stub) or rawget(env.RUNTIME_ENV, Text.as_lua_id(stub))
+    local fn = rawget(env.COMPILE_RULES, stub) or unwrapped(sandbox, rawget(env.RUNTIME_ENV, Text.as_lua_id(stub)))
     return type(fn) == "function" and fn or nil
 end
 
@@ -66,6 +72,7 @@ end
 -- it ran from each chunk, which is named like "<anonymous file #3>", and functions know
 -- which chunk they're from.
 function analysis.rule_of(sandbox, fn)
+    fn = unwrapped(sandbox, fn)
     local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
     return chunk and sandbox.rule_numbers[sandbox.nomsu.environment.SOURCES[chunk]]
 end
@@ -94,7 +101,7 @@ function analysis.each_action(sandbox, visit)
         visit(stub, fn, action_pattern(stub, origin or fn, skip, is_player_action and sandbox.quoted[stub]), origin)
     end
     for name, fn in pairs(env.RUNTIME_ENV) do
-        if type(name) == "string" then add(Text.from_lua_id(name), fn, 0) end
+        if type(name) == "string" then add(Text.from_lua_id(name), unwrapped(sandbox, fn), 0) end
     end
     for stub, rule in pairs(env.COMPILE_RULES) do add(stub, rule, 2) end
 end
@@ -134,7 +141,11 @@ local MENU_STUB = "menu 1 on 2 for"
 -- the choices in it, like {a, b} in ({a, b} means ...) or (give $n {point, points})
 local function defined_by(definer)
     for _, arg in ipairs(definer) do
-        if type(arg) == "table" and arg.type == "Action" then return arg:definition_variants() or {} end
+        if type(arg) == "table" and arg.type == "Action" then
+            local variants = arg:definition_variants() or {}
+            variants.tree = arg
+            return variants
+        end
     end
     return {}
 end
@@ -156,6 +167,49 @@ function analysis.definitions(sandbox, code)
         for _, child in ipairs(t) do walk(child) end
     end
     walk(tree)
+    return found
+end
+
+-- What each definition in some code calls, as a set of the stubs of the actions that it
+-- calls, by the stub of what it defines, or by "mandate " and a mandate's stub, for what
+-- works out whether a ballot earns it (see ($mandate is earned when $body) in kernel.nom).
+-- What the code calls outside its definitions is by "". Empty if the code can't be parsed.
+function analysis.calls_by_definition(sandbox, code)
+    local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
+    local found = {[""] = {}}
+    if not ok or type(tree) ~= "table" then return found end
+    local function collect(t, into)
+        if type(t) ~= "table" then return end
+        if t.type == "Action" then into[t:get_stub()] = true end
+        for _, child in ipairs(t) do collect(child, into) end
+    end
+    local function walk(t, into)
+        if type(t) ~= "table" then return end
+        local stub = t.type == "Action" and t:get_stub()
+        if stub and DEFINERS[stub] then
+            local defined, calls = defined_by(t), {}
+            for _, arg in ipairs(t) do
+                if type(arg) == "table" and arg ~= defined.tree then collect(arg, calls) end
+            end
+            for _, action in ipairs(defined) do
+                local key = action:get_stub()
+                found[key] = found[key] or {}
+                for called in next, calls do found[key][called] = true end
+            end
+            return
+        elseif stub == "1 is earned when" then
+            local mandate, body = t:get_args()[1], t:get_args()[2]
+            if type(mandate) == "table" and mandate.type == "Action" then
+                local key = "mandate " .. mandate:get_stub()
+                found[key] = found[key] or {}
+                collect(body, found[key])
+            end
+            return
+        end
+        if stub then into[stub] = true end
+        for _, child in ipairs(t) do walk(child, into) end
+    end
+    walk(tree, found[""])
     return found
 end
 

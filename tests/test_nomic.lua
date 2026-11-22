@@ -2260,6 +2260,79 @@ test("authority", function()
         "an event that needs something can't happen without it")
 end)
 
+test("authorize", function()
+    -- A rule asks for the mandates its code holds, which its ballot has to earn, and holds
+    -- what it earned of them, and what those include, for good. Changing what a rule with
+    -- mandates uses, or what the constitution uses, needs what they need.
+    local game = game_with({"alice", "bob", "carol"})
+    enact(game, "alice", [[
+    (a majority) is earned when: return ((length of (the approvers)) >= 2)
+    (everyone's approval) is earned when: return ((length of (the approvers)) >= 3)
+    authorization (everyone's approval) includes (a majority)
+    (anything else) needs (a majority)
+    changing (anything else) needs (a majority)
+    changing (the constitution) needs (everyone's approval)
+    (censor $message $why) needs (a majority)
+    when $p says (put to a vote: $code): return (ballot for $code)
+    when $p says (enact ballot $ballot): enact $ballot by $p
+    when $p says (grab): authorize with (yes)]])
+    local function answer(person, request_type, ...)
+        local ok, result = game:answer(person, {type=request_type, args=table.pack(...)})
+        return ok and tostring(result) or result
+    end
+    -- A ballot, approved by some people, and what enacting it said, or "ok"
+    local function passed(code, ...)
+        local ballot = answer("alice", "put to a vote", code)
+        for _, person in ipairs({...}) do game:submit(person, "approve of " .. ballot, reply) end
+        local result = answer("alice", "enact ballot", ballot)
+        return result == "nil" and "ok" or result
+    end
+    game:submit("bob", 'say "spam"', reply)
+    local spam = game.chat:latest()
+    expect(passed("authorize with (a majority)\nwhen $p says (zap $m): censor (Message $m) (because \"zap\")",
+        "bob") == "ok" and answer("carol", "zap", spam) == "nil",
+        "a rule that's authorized with a mandate that its ballot earned holds it")
+    expect(passed("authorize with (everyone's approval)\n(x) means 1", "bob"):match("needs %(everyone's approval%), "
+        .. "to hold it"), "a rule can't hold a mandate that its ballot didn't earn")
+    expect(passed("authorize with (everyone's approval)\n"
+        .. "when $p says (zap $m again): censor (Message $m) (because \"zap\")", "bob", "carol") == "ok"
+        and answer("carol", "zap 1 again", spam) == "nil", "a rule holds the mandates that its mandates include")
+    expect(answer("bob", "grab"):match("can only be at the top level of a rule"),
+        "a rule can only ask for mandates as it's enacted")
+    -- What the code of a rule with mandates uses can't be changed with less than it holds
+    expect(passed("($p is trusted) means ($p.id == \"bob\")", "bob") == "ok", "a rule without mandates is enacted")
+    expect(passed("authorize with (everyone's approval)\n"
+        .. "when $p says (trusted zap $m): if ($p is trusted): censor (Message $m) (because \"zap\")",
+        "bob", "carol") == "ok", "a rule with mandates can use what another rule defines")
+    local trusted = #game:rules()
+    expect(passed("($p is trusted) means (yes)", "bob"):match("needs %(a majority%) and %(everyone's approval%), to "
+        .. "change %(%$p is trusted%), which the code of %(Rule " .. trusted .. "%) uses"),
+        "changing what a rule with mandates uses needs what it holds")
+    expect(passed("($p is trusted) means (yes)", "bob", "carol") == "ok", "with what it holds, it can be changed")
+    -- What a mandate uses is part of the constitution
+    expect(passed("(the approvers) means (everyone)", "bob"):match("needs %(everyone's approval%), to change "
+        .. "%(the approvers%)"), "changing what a mandate uses is changing the constitution")
+    -- An action that a rule defines, which needs something, is guarded like the kernel's
+    expect(passed("(the secret) means \"shh\"\n(the secret) needs (everyone's approval)", "bob", "carol") == "ok"
+        and passed("when $p says (tell me the secret): return (the secret)", "bob") == "ok",
+        "a rule can say what its own action needs")
+    expect(answer("carol", "tell me the secret"):match("%(Rule " .. #game:rules() .. "%) can't do %(the secret%): "
+        .. "it holds nothing"),
+        "a rule's action that needs something is checked as it's called")
+    -- What a rule's code calls is checked against that rule, even if it's called by a rule
+    -- that holds more, and calls it with a tail call, which Lua's stack doesn't show
+    expect(passed("(zap $m for me) means (censor (Message $m) (because \"zap\"))", "bob") == "ok",
+        "a rule without mandates can define an action that needs one")
+    local helper = #game:rules()
+    expect(passed("authorize with (a majority)\nwhen $p says (zap $m with help): zap $m for me", "bob") == "ok"
+        and answer("carol", "zap 1 with help", spam):match("%(Rule " .. helper .. "%) can't do %(censor"),
+        "what a rule's code calls is checked against that rule, whoever calls it")
+    -- A rule holds its mandates when the game restarts from a checkpoint
+    local restarted = new_game(game.history, nil, checkpoints[game])
+    local ok, result = restarted:answer("carol", {type="zap", args={n=1, spam}})
+    expect(restarted.started_from and ok, "a rule holds its mandates after a restart (got " .. tostring(result) .. ")")
+end)
+
 test("rules can't keep data in variables", function()
     -- The game's data is in its events, so a rule that leaves data in a variable is refused.
     -- (What a request's code assigns is local to it, so a request can't make one.)

@@ -321,6 +321,22 @@
 (the constitution has $actions) compiles to:
     return (Lua "CONSTITUTION($(STUBS OF $actions))")
 
+# A rule asks for the mandates that its code holds, like (authorize with (a majority)),
+# which its ballot has to earn, and it holds those of them that it did, for good, and
+# those they include (see (authorization $auth includes $included))
+(authorize with $requirement) compiles to:
+    return (
+        Lua (
+            string "AUTHORIZE($(SOURCE OF $requirement), $(CALLS IN $requirement), "
+            ..(\(func \$requirement) as lua) ")"
+        )
+    )
+
+# A rule that asks for one mandate holds another too, if its ballot earned it, like
+# authorization (a supermajority) includes (a majority)
+(authorization $auth includes $included) compiles to:
+    return (Lua "INCLUDES($(STUB OF $auth), $(STUB OF $included))")
+
 # Ballots: some code that people approve, which the game keeps, so no rule can forge an
 # approval (see AUTHORITY.md). Ballots are numbered from 1, and a ballot is a reference,
 # like "(Ballot 3)". A ballot that's opened while a request is handled is approved by the

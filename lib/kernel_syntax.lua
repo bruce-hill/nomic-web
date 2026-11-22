@@ -155,6 +155,21 @@ function syntax.stubs_of(env, tree, example)
     return "{" .. table.concat(stubs, ", ") .. "}"
 end
 
+-- The stubs of the actions that some code calls, as Lua code for a table of their text
+function syntax.calls_in(tree)
+    local stubs, seen = {}, {}
+    local function walk(t)
+        if type(t) ~= "table" then return end
+        if t.type == "Action" and not seen[t:get_stub()] then
+            seen[t:get_stub()] = true
+            stubs[#stubs + 1] = Text.as_lua(t:get_stub())
+        end
+        for _, child in ipairs(t) do walk(child) end
+    end
+    walk(tree)
+    return "{" .. table.concat(stubs, ", ") .. "}"
+end
+
 -- Some code as it's written, like "(a majority)", as Lua code for its text
 function syntax.source_of(env, tree)
     local source = tree.source and env.SOURCES[tree.source.filename]

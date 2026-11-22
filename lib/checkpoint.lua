@@ -4,7 +4,8 @@
 -- A checkpoint is two texts. Its rules are the code of every rule, in order, including the
 -- starting rules (so editing rules/*.nom doesn't change a game that's going on), as it was
 -- run, and as people see it, with the last message that each one could read when it was
--- enacted, which it reads up to when it runs again. Its state is everything else that the
+-- enacted, which it reads up to when it runs again, and the mandates that each one holds
+-- (see Sandbox:enact), which aren't worked out again. Its state is everything else that the
 -- rules can't make again, saved with store.serialize_state:
 --   entry: the number of the last entry of the history that it includes
 --   time: that entry's time
@@ -38,7 +39,7 @@ end
 -- checkpoint made with another version isn't used, and the game replays its history
 -- instead. FORMAT is changed by hand when what a checkpoint holds changes in a way the
 -- code's text doesn't show.
-local FORMAT = 4
+local FORMAT = 5
 local HERE = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
 local function read(name)
     local f = assert(io.open(HERE .. name, "rb"))
@@ -78,7 +79,7 @@ function checkpoint.capture(sandbox, entry, time)
         profiles=sandbox.people.profiles, event_count=sandbox.event_count, timers=sandbox.timers,
         timer_count=sandbox.timer_count, random=random_state(sandbox)}
     return store.serialize({code=sandbox.code, shown=sandbox.rules, starting=sandbox.starting,
-        authors=sandbox.authors, last_messages=sandbox.last_messages, time=time}),
+        authors=sandbox.authors, last_messages=sandbox.last_messages, held=sandbox.held, time=time}),
         store.serialize_state(state, function(v) return ids[v] end)
 end
 
@@ -92,6 +93,7 @@ function checkpoint.restore(rules_text, state_text, event_log, find_message)
     -- the sandbox's people)
     local sandbox = Sandbox.new(rules.code, rules.time, event_log, rules.last_messages, find_message)
     sandbox.rules, sandbox.authors, sandbox.starting = rules.shown, rules.authors, rules.starting
+    sandbox.held = rules.held or {}
     local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
     sandbox.threads, sandbox.ballots = state.threads, state.ballots
     sandbox.people.profiles = state.profiles
