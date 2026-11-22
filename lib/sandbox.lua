@@ -12,6 +12,7 @@ local Text = require("text")
 local store = require("store")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
+local code_obj = require("code_obj")
 local events = require("events")
 local references = require("references")
 local errors = require("errors")
@@ -19,6 +20,7 @@ local syntax = require("kernel_syntax")
 local views = require("views")
 local timers = require("timers")
 local short, describe = errors.short, errors.describe
+local NomsuCode, LuaCode, Source = code_obj.NomsuCode, code_obj.LuaCode, code_obj.Source
 
 local MAX_TRIES = 2           -- the most uses of (try enacting) in one run
 local MAX_PANEL = 16 * 1024   -- the most bytes in one panel's contents for one person
@@ -255,6 +257,90 @@ end
 local function remove_named(list, name)
     local _, i = named(list, name)
     if i then table.remove(list, i) end
+end
+
+-- The Lua code that Sandbox.new compiled, shared by every sandbox in this process. Each
+-- node is the code that Sandbox.new ran after the code of the node's parent. The node
+-- format is {children, lua, filename, start, stop, clickables, map}. `children` has the
+-- next nodes, by the stubs of the clickable calls and then the text of the Nomsu code.
+-- Buttons compile differently for clickable calls (see views.button_lua). `lua` is the
+-- compiled code without the line that names the file. The compiled code names `filename`
+-- in its errors' locations, so the sandbox puts the new code's file name in its place.
+-- `start` and `stop` are the compiled code's source positions. `clickables` has the
+-- {stub, pattern} of each call that compiling the code made clickable. `map` is the
+-- code's source map, or nil until a sandbox uses the node again. The tree is emptied when
+-- it has MAX_COMPILED nodes.
+local MAX_COMPILED = 1000
+local compiled, compiled_count = {children={}}, 0
+
+-- Wrap Nomsu's run(env, code) so that Nomsu code compiles with a budget of its own, a copy
+-- of the run's limits. So the run's instruction count is the same when the compiled code
+-- comes from the cache (I1). While `self.compiling` is set, the compiled code comes from
+-- the cache when the cache has it. `self.compiling` is the node of the code that ran last.
+-- The cache relies on Sandbox.new running the same code in the same order every time. Then
+-- the code that ran before and the clickable calls decide how the next code compiles. CLICKABLE_CALL adds the
+-- calls that compiling makes clickable to `self.recording`. `clickable` makes a call
+-- clickable again when the compiled code comes from the cache.
+local function compiling_run(self, run, clickable, clickables)
+    local function compile(env, code)
+        local tree = env._1_parsed(code)
+        if tree == nil then return true, nil end
+        local lua = env:compile_file(tree)
+        lua:declare_locals()
+        return true, lua
+    end
+    return function(env, code)
+        if not NomsuCode:is_instance(code) then return run(env, code) end
+        local filename, text = code.source.filename, code:text()
+        local header = "-- File: " .. filename:gsub("\n.*", "...") .. "\n"
+        local parent, key = self.compiling, nil
+        if parent then
+            local stubs = {}
+            for stub in pairs(clickables) do stubs[#stubs + 1] = stub end
+            table.sort(stubs)
+            key = table.concat(stubs, "\0") .. "\0\0" .. text
+        end
+        local node = parent and parent.children[key]
+        if node and node.lua then
+            self.compiling = node
+            for _, call in ipairs(node.clickables) do clickable(call[1], call[2]) end
+            local lua_text = node.lua
+            if filename ~= node.filename then
+                lua_text = lua_text:gsub(node.filename:gsub("%p", "%%%0"), (filename:gsub("%%", "%%%%")))
+            end
+            local lua = LuaCode:from(Source(filename, node.start, node.stop), header .. lua_text)
+            if node.maps then node.map, node.maps = node.maps[node.chunk], nil end
+            env.SOURCE_MAP[tostring(lua.source)] = node.map
+            return run(env, lua)
+        end
+        -- Code that compiling runs, like a module that (use ...) loads, goes after this
+        -- code in the cache.
+        if parent then
+            if compiled_count >= MAX_COMPILED then compiled, compiled_count = {children={}}, 0 end
+            node, compiled_count = {children={}, clickables={}}, compiled_count + 1
+            parent.children[key] = node
+        end
+        local limits
+        if self.nomsu.limits then
+            limits = {}
+            for k, v in pairs(self.nomsu.limits) do limits[k] = v end
+        end
+        local recording = self.recording
+        self.compiling, self.recording = node, node and node.clickables
+        local ok, finished, lua = pcall(Limits.run_unlimited, Limits.run_limited, limits, compile, env, code)
+        self.recording = recording
+        if not (ok and finished) then
+            if parent then parent.children[key], self.compiling = nil, nil end
+            error(finished or lua, 0)
+        end
+        if lua == nil then return nil end
+        if node then
+            node.lua, node.filename, node.start, node.stop = lua:text(), filename, lua.source.start, lua.source.stop
+        end
+        lua:prepend(header)
+        if node then node.maps, node.chunk = env.SOURCE_MAP, tostring(lua.source) end
+        return run(env, lua)
+    end
 end
 
 -- A new sandbox for the game. The sandbox runs the starting rules, or `rules` if `rules` is
@@ -755,7 +841,10 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                         fail(part, "Compile error: What's clickable has variables, like (Proposal $n).")
                     end
                 end
-                if now and self.enacting > 0 then clickable(call:get_stub(), table.concat(parts, " ")) end
+                if now and self.enacting > 0 then
+                    clickable(call:get_stub(), table.concat(parts, " "))
+                    if self.recording then table.insert(self.recording, {call:get_stub(), table.concat(parts, " ")}) end
+                end
                 return Text.as_lua(call:get_stub()) .. ", " .. Text.as_lua(table.concat(parts, " "))
             end,
             -- A call of a clickable action gives the call's text, like "(Proposal 15)",
@@ -939,6 +1028,10 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
         limits=REPLAYED_LIMITS,
     }
     self.limits = REPLAYED_LIMITS
+    local root = self.nomsu.root
+    root.run = compiling_run(self, root.run, clickable, clickables)
+    self.nomsu.environment.run = root.run
+    self.compiling = compiled
     -- Random numbers that rules use have to come out the same in every replay (I1)
     self.enacting = 1
     assert(self.nomsu:run("seed random with 1"))
@@ -1004,6 +1097,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
         end
     end
     self.enacting, self.now, self.setting_up, self.last_message = 0, nil, nil, nil
+    self.compiling = nil
     return self
 end
 

@@ -11,10 +11,6 @@ or were found during that work.
 - **A revert reads the whole history** to find the entries that are in effect.
 - **Tables with default values can't be kept in the game's data,** because Nomsu's
   `with default` puts a function in the table's metatable.
-- **The check that a rule works the same after a restart costs about as much as starting
-  the game.** The check takes about 25 ms with 53 rules, and it runs on every enactment
-  and every trial. Caching compiled rules by a hash of the rules' source would make the
-  check cheaper if games grow to hundreds of rules.
 - **Nomsu sometimes compiles the same rule to different bytecode** in two fresh sandboxes.
   So checkpoints compare the origins of definitions rather than their code. The cause
   isn't known.
