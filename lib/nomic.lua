@@ -94,6 +94,25 @@ local function effective(history, last, from)
     return indices
 end
 
+-- The newest entry no later than `entry` whose checkpoint agrees with the record of
+-- events. A revert forgets the events after its checkpoint (see Game:rebuild). Then later
+-- entries record other events with the same numbers. So once a revert goes back to before
+-- an entry, the entry's checkpoint no longer agrees with the record, even if a later revert
+-- undoes that revert.
+local function trusted_entry(history, entry)
+    local i = entry + 1
+    while i <= #history do
+        local to = history[i].revert_to
+        to = to and math.max(0, math.min(math.tointeger(to) or 0, i - 1))
+        if to and to < entry then
+            entry, i = to, to + 1
+        else
+            i = i + 1
+        end
+    end
+    return entry
+end
+
 local Game = {}
 Game.__index = Game
 
@@ -454,7 +473,7 @@ function Game:rebuild(from)
     local indices
     local function find_message(id) return self.chat:message(id) end
     self.started_from = nil
-    if from and from.entry <= #self.history then
+    if from and from.entry <= #self.history and trusted_entry(self.history, from.entry) == from.entry then
         local after = effective(self.history, #self.history, from.entry)
         if after then
             local ok, sandbox = pcall(checkpoint.restore, from.rules, from.state, self.event_log, find_message)
@@ -538,7 +557,7 @@ function Game:revert(person, to, reason)
         self.chat:revert(#self.history + 1, to)
         return {{text=text, to=self.sandbox.viewers}}
     end)
-    self:rebuild(self.load_checkpoint(to))
+    self:rebuild(self.load_checkpoint(trusted_entry(self.history, to)))
     self:after_entry(true)
     local undone = self.chat:undone()
     self.undone(undone)
