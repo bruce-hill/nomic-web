@@ -1,103 +1,114 @@
-# Each proposal and each draft starts with the author's approval (see (ballot for $code)).
-# The author's approval might be enough to pass the proposal. If not, the game shows the
-# vote on the proposal.
-after {
-    $person submitted proposal $p with ID $id
-    $person revised proposal $p with ID $id
-} do "voting":
-    check the outcome of proposal $id
-    if (proposal $id is pending):
-        post to (everyone): show the vote on proposal $id for (nil)
+# A vote on a proposal. A vote is "yes" or "no". Only the three actions below can record a
+# vote, so no other code can vote for anyone. Those actions are part of the constitution
+# (see rule 14).
+($person voted $vote on $prop) is an event
 
-# A person's vote on the pending proposal, or nil
-($someone's vote) means ($someone's vote on (the pending proposal))
+($person voted $vote on $prop) can only happen in {
+    vote yes on $prop
+    vote no on $prop
+    attach the author's approval to $prop
+}
 
-# A person's vote on a proposal's last draft, or nil. Each draft has its own ballot, so
-# votes on an earlier draft don't count (see (revise $ref: $code)).
-($someone's vote on $proposal) means:
-    if ($proposal == (nil)): return (nil)
-    if ((the approvers of $proposal.ballot) has $someone): return "approve"
-    if (the last time ($someone rejected $proposal.ballot)): return "reject"
-    return (nil)
+# Each proposal starts with a yes vote from the proposal's author. Any code can call this
+# action, but the action only votes for the author, and only once. The kernel sets a
+# proposal's author only from the author's own request (see (a new proposal of $code)).
+(attach the author's approval to $prop) means:
+    unless ($prop is open): fail "$prop isn't open."
+    $author = (the author of $prop)
+    if ($author == (nil)): fail "$prop has no author."
+    if ($author's vote on $prop): fail "$author has already voted on $prop."
+    $author voted "yes" on $prop
 
-# Players approve of the pending proposal by approving of the proposal's ballot (see
-# (approve of $ballot)). The Approve button runs (approve of $ballot). Only the game can
-# record an approval, so no rule can approve of a proposal for anyone.
-after ($person approved $ballot) do "voting":
-    $pending = (the pending proposal)
-    if (($pending != (nil)) and ($pending.ballot == $ballot)):
-        check the outcome of proposal $pending.id
+# Players in a proposal's electorate vote yes or no on the proposal, like (vote yes on
+# (Proposal 15)). Each player votes once.
+when $person says (vote yes on $prop):
+    check that $person can vote on $prop
+    $person voted "yes" on $prop
 
-# Saying (approve) doesn't name a ballot, so (approve) says how to approve instead.
+when $person says (vote no on $prop):
+    check that $person can vote on $prop
+    $person voted "no" on $prop
+
+(check that $person can vote on $prop) means:
+    unless ($prop is a proposal):
+        fail "You can only vote on a proposal, like (Proposal 3)."
+
+    unless ($prop is open): fail "$prop has been decided."
+    unless ((the electorate for $prop) has $person):
+        fail (
+            |You weren't active when $prop was proposed, so you can't vote on
+            .. it. You can vote on the next proposal.
+        )
+
+    if ($person's vote on $prop): fail "You've already voted on $prop."
+
+# A person's vote on a proposal: "yes", "no" or nil
+($person's vote on $prop) means:
+    the last time ($person voted ?$vote on $prop)
+    return $vote
+
+# The people in a proposal's electorate who voted yes. The kernel uses this action to
+# decide whether a proposal passes.
+(the yes voters on $prop) means:
+    $electorate = (the electorate for $prop)
+    return ($p for $p in $electorate if (($p's vote on $prop) == "yes"))
+
+# The people in a proposal's electorate who haven't voted
+(the undecided voters on $prop) means:
+    $electorate = (the electorate for $prop)
+    return ($p for $p in $electorate if (not ($p's vote on $prop)))
+
+# Each vote might decide the vote's proposal (see rule 7)
+after ($person voted $vote on $prop) do "decide": check the outcome of $prop
+
+# The game shows the vote on each pending proposal after rule 5 announces the proposal
+after ($person made proposal $prop) do "voting":
+    if ($prop == (the pending proposal)):
+        post to (everyone): show the vote on $prop for (nil)
+
+# Saying (approve) or (reject) doesn't name a proposal, so these say how to vote instead.
 when $person says (approve):
     $pending = (the pending proposal)
     if ($pending == (nil)): fail "There's no pending proposal."
-    $ballot = $pending.ballot
-    fail "To approve of (Proposal $pending.id), say: approve of $ballot"
+    fail "To vote yes on $pending, say: vote yes on $pending"
 
-# Players can reject the pending proposal
-when $person says (reject): $person rejects the pending proposal
-
-# Players can reject a proposal by the proposal's reference, like (vote "reject" on
-# (Proposal 15)). The vote only counts while that proposal is pending, so a vote can't go to
-# another proposal.
-when $person says (vote $vote on $ref):
-    $id = ($ref as a reference to "Proposal")
-    unless (proposal $id is pending):
-        fail "(Proposal $id) isn't pending any more."
-
-    if ($vote == "approve"):
-        $ballot = (the proposal with ID $id).ballot
-        fail "To approve of (Proposal $id), say: approve of $ballot"
-
-    unless ($vote == "reject"): fail "You can vote to approve or reject."
-    $person rejects the pending proposal
-
-# Whether the proposal with an ID is the pending proposal
-(proposal $id is pending) means:
-    $pending = (the pending proposal)
-    return (($pending != (nil)) and ($pending.id == $id))
-
-# Players who haven't voted on a pending proposal can vote with buttons. After a player
-# votes, the buttons are disabled and say how they voted.
-(show the vote on proposal $id for $viewer) means:
-    unless (proposal $id is pending): return
-    if ($viewer's vote):
-        $vote = ($viewer's vote)
-        show "You voted to *$vote*."
-        disabled button "Approve" because "You voted to $vote."
-        disabled button "Reject" because "You voted to $vote."
-    ..else:
-        $ballot = ((the proposal with ID $id).ballot as a reference to "Ballot")
-        button "Approve": approve of (Ballot $ballot)
-        button "Reject": vote "reject" on (Proposal $id)
-
-# Rules can say what to do after someone rejects a ballot:
-($player rejected $ballot) is an event
-
-# Record a player's rejection of the pending proposal. A player can't reject a proposal
-# that they've already voted on.
-($player rejects the pending proposal) means:
+when $person says (reject):
     $pending = (the pending proposal)
     if ($pending == (nil)): fail "There's no pending proposal."
-    if ($player's vote on $pending):
-        fail "You've already voted on this proposal."
+    fail "To vote no on $pending, say: vote no on $pending"
 
-    $player rejected $pending.ballot
+# Players who haven't voted on an open proposal can vote with buttons. After a player
+# votes, the buttons are disabled and say how they voted. Players who aren't in the
+# proposal's electorate see why they can't vote.
+(show the vote on $prop for $viewer) means:
+    unless ($prop is open): return
+    if ($viewer != (nil)):
+        $vote = ($viewer's vote on $prop)
+        if $vote:
+            show "You voted *$vote*."
+            disabled button "Vote yes" because "You voted $vote."
+            disabled button "Vote no" because "You voted $vote."
+            return
 
-after ($player rejected $ballot) do "check the proposal":
-    $pending = (the pending proposal)
-    if (($pending != (nil)) and ($pending.ballot == $ballot)):
-        check the outcome of proposal $pending.id
+        unless ((the electorate for $prop) has $viewer):
+            show (
+                |You weren't active when $prop was proposed, so you can't vote
+                .. on it.
+            )
 
-# Count the votes on the pending proposal
-(vote counts) means:
-    $pending = (the pending proposal)
+            return
+
+    $id = ($prop as a reference to "Proposal")
+    button "Vote yes": vote yes on (Proposal $id)
+    button "Vote no": vote no on (Proposal $id)
+
+# Count the votes of a proposal's electorate
+(vote counts on $prop) means:
     $counts = ({} with default 0)
-    for $p in (everyone):
-        when ($p's vote on $pending) is:
-            "approve": $counts.approve += 1
-            "reject": $counts.reject += 1
+    for $p in (the electorate for $prop):
+        when ($p's vote on $prop) is:
+            "yes": $counts.yes += 1
+            "no": $counts.no += 1
             else: $counts.undecided += 1
 
     return $counts

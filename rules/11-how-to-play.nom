@@ -6,6 +6,7 @@ panel "How to play" for $viewer:
 
 (how to play) means:
     $wait = (how long (time between proposals) is)
+    $open = (how long (how long proposals stay open) is)
     return (
         |Nomic is a game where /any/ of the rules can be changed. You can see
         .. the rules on the Rules page.
@@ -20,11 +21,12 @@ panel "How to play" for $viewer:
         |    when $$player says (wave at $$someone):
         |        post (system message "$$player waves at you") to $$someone
         |```
-        |Other players vote on your proposal with the Approve and Reject
-        .. buttons. The proposal passes once enough players approve it. Most
-        .. changes need a majority, and changing the constitution needs a
-        .. supermajority. Each proposal's announcement says what the proposal
-        .. needs.
+        |Other players vote on your proposal with the "Vote yes" and "Vote no"
+        .. buttons. The players who were active when you proposed it can vote.
+        .. The proposal passes once enough of them vote yes. Most changes need
+        .. majority approval, and changing the constitution needs supermajority
+        .. approval. Each proposal's announcement says what the proposal needs.
+        .. Voting closes after $open.
         |
         |Only one proposal can be pending at a time, and you must wait $wait
         .. before proposing again. Each proposal is discussed in a thread of its
@@ -36,5 +38,5 @@ panel "How to play" for $viewer:
     .. passes immediately, without a vote. To censor a message, open the
     .. message's menu, click "Propose censoring it", and say why. Another
     .. player's proposal to censor or uncensor a message passes as soon as a
-    .. moderator approves it.
+    .. moderator votes yes on it.
 )

@@ -81,6 +81,7 @@ local game
 game = Game.new({tell=ignore, rules_changed=ignore, event_log=storage.events,
     chat=storage.chat, record=function(entry) storage:append(#game.history, entry) end})
 for _, name in ipairs({"alice", "bob"}) do game:set_profile(name, {username=name}) end
+game:submit("bob", 'say "hi"', ignore)
 game:answer("alice", {type="propose", args={n=1, "do nothing"}})
 game:submit("alice", 'say "hello"', ignore)
 storage:close()
@@ -90,8 +91,8 @@ local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
 local rows = saved_events(storage)
-expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[3].time
-    and rows[2].time == entries[3].time and rows[2].stub == "1 submitted proposal 2 with ID",
+expect(#rows == 6 and game.sandbox.event_count == 6 and rows[1].time == entries[3].time
+    and rows[2].time == entries[4].time and rows[6].time == entries[4].time and rows[6].stub == "1 voted 2 on",
     "the game's events are saved with their entries")
 
 -- A revert forgets the events of the entries that the revert undoes. A later revert that

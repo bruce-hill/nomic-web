@@ -9,7 +9,7 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `README.md`: how to run the game, and the rules for writing rules.
 - `KERNEL.md`: everything that the kernel gives the rules.
 - `STATE_MACHINES.md`: the invariants (I1 to I21) and the state machines that keep them.
-- `AUTHORITY.md`: ballots, mandates, and what each change to the game needs.
+- `AUTHORITY.md`: proposals, votes, mandates, and what each change to the game needs.
 - `rules/*.nom`: the starting rules. A file's number is the rule's number.
 - `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game.
 - `tests/test_*.lua`: the tests. Most game tests are in `tests/test_nomic.lua`.
@@ -48,7 +48,7 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - Nomsu gives `(foo $x)` and `(foo)` the same Lua name, and a variable `$foo` too. Don't
   name an action with one word that could be a noun. Clickable actions are capitalized,
   like `(Proposal $id)`.
-- A stub leaves out arguments at the end: `(approve of $ballot)` has the stub "approve of".
+- A stub leaves out arguments at the end: `(vote yes on $prop)` has the stub "vote yes on".
 - `"$(...)"` in text can't contain parentheses. Use a local variable instead.
 - The formatter reflows text that's continued with `..`. To keep a line break in a
   message, split the message into variables.

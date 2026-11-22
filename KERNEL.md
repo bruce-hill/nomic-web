@@ -80,27 +80,28 @@ People are everyone who has come to the game.
   answer. In the game's own sandbox, `(send $request)` does nothing.
 - `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
   rules. If the code fails, the enactment does nothing.
-- `(enact $code by $author)`: Enact the code of a rule that someone proposed. The page
-  shows the author with the rule. `$code` can also be a ballot, like (Ballot 3). Then the
-  kernel enacts the ballot's code and closes the ballot. The ballot has to be open.
-- `(ballot for $code)`: Open a ballot for some code, and return it as a reference, like
-  "(Ballot 3)". A ballot is code that people approve of. The kernel keeps the ballots, so
-  no rule can forge an approval. The request being handled might have the same code as a
-  code argument, like `$code` in (propose: $code). Then the person who sent the request
-  implicitly approves of the ballot. Anyone can approve of a ballot by saying `approve of
-  (Ballot 3)`. The approval makes `($person approved $ballot)` happen. Nothing else can
-  approve of a ballot, not even a rule. Ballots are part of the game's data, and they stay
-  for good.
-- `(the code of $ballot)`, `(the approvers of $ballot)`, `($ballot is open)`, `(close
-  $ballot)`: A ballot's code, the people who approved of it in order, whether it's open,
-  and closing it. Nobody can enact or approve of a closed ballot.
-- `($ballot would be allowed)`, `($ballot would be allowed if $people approved)`: Whether
-  a ballot's approvals would earn the requirements for enacting its code now (see
-  "Authority" below). The second form also counts the approvals of the given people. The
-  kernel finds the code's requirements by running it and undoing its changes. If the code
-  fails now, it needs what `(anything else)` needs.
-- `(what $ballot needs)`: The requirements for enacting a ballot's code now, as a list of
-  text. Each line is one requirement, like "Needs (a majority), to change (winning
+- `(enact $prop)`: Enact a proposal, like (Proposal 3). The kernel checks the proposal's
+  requirements again, enacts the proposal's code and closes the proposal. The page shows
+  the proposal's author with the rule. The proposal has to be open. If enacting fails, the
+  proposal stays open, and the caller gets the error.
+- `(a new proposal of $code)`: Make a proposal of some code, and return it as a reference,
+  like "(Proposal 3)". A proposal is code that people vote on. The kernel seals the code,
+  so the code that's enacted is the code that people voted on. The request being handled
+  might have the same code as a code argument, like `$code` in (propose: $code). Then the
+  person who sent the request is the proposal's author. Otherwise, the proposal has no
+  author. Proposals are part of the game's data, and they stay for good.
+- `(the code of $prop)`, `(the author of $prop)`, `(the time $prop was made)`, `($prop is
+  open)`, `(close $prop)`, `($value is a proposal)`: A proposal's code, author (or nil),
+  and time, whether it's open, closing it, and whether a value is a proposal. Nobody can
+  enact a closed proposal.
+- `($prop would pass)`, `($prop would pass if $people voted yes)`: Whether a proposal's yes
+  voters would earn the requirements for enacting its code now (see "Authority" below).
+  The kernel learns who voted yes from the rules' action `(the yes voters on $prop)`. The
+  second form also counts the given people as yes voters. The kernel finds the code's
+  requirements by running it and undoing its changes. If the code fails now, it needs
+  what `(anything else)` needs.
+- `(what $prop needs)`: The requirements for enacting a proposal's code now, as a list of
+  text. Each line is one requirement, like "Needs (majority approval), to change (winning
   points)." Warnings come after the requirements. One warning is for a definition that
   calls an action that the rule wouldn't hold the mandate for. Another warning is for
   mandates that the code asks for but doesn't use.
@@ -150,8 +151,8 @@ order. These are the widgets:
   with cells (as text). Consecutive rows form one table, and a header starts a new table.
 - `button $label: ...`: A button that runs its body as if the person who clicks it typed
   the body. The body is calls of actions that players can say. The kernel works out each
-  argument as the view is shown, and writes it as a literal. For example, (vote "approve"
-  on (Proposal $id)) becomes (vote "approve" on (Proposal 15)). A call of a clickable
+  argument as the view is shown, and writes it as a literal. For example, (vote yes on
+  (Proposal $id)) becomes (vote yes on (Proposal 15)). A call of a clickable
   action stays a call. Consecutive buttons form one bar.
 - `(button $label fills $text)`: A button that puts some text in the person's editor.
 - `(disabled button $label)`, `(disabled button $label because $reason)`: A button that
@@ -208,7 +209,7 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
   and `newest first` goes in reverse chronological order. Both include the event that's
   happening now, if there is one. `(the number of times $event since $other)` only counts
   the times since the last time $other happened, if $other has happened. The event is a
-  pattern, like ($person submitted proposal (?) with ID ?$id). In a pattern, (?) matches
+  pattern, like ($person made proposal ?$prop). In a pattern, (?) matches
   any argument, and ?$var captures an argument in $var. $var is nil if nothing matches.
   Every other argument, like $person or 0, has to equal the event's argument. Captured
   arguments are copies of the event's arguments, so changing a captured argument doesn't
@@ -223,20 +224,19 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
 Authority covers the requirements for calling actions and for changing actions.
 AUTHORITY.md has the design. The rules define authority, and the kernel enforces it.
 
-- `$mandate is earned when: ...`: Define a mandate, like `(a majority)`. A ballot's
-  approvals earn the mandate if the body returns yes. In the body, and in the actions that
-  the body calls, `(the approvers)` are the people who approved of the ballot.
-  `(the author)` is the author of the ballot's proposal. Everywhere else, `(a majority)`
-  says whether the rule being checked holds the mandate. Requirements use mandates in
-  that second sense.
+- `$mandate is when $test`: Define a mandate, like `(majority approval) is when ($voters
+  are a majority on $prop)`. The test is an action with two variables. The kernel calls
+  the test with a proposal's yes voters and the proposal. The yes voters earn the mandate
+  if the test returns yes. Everywhere else, `(majority approval)` says whether the rule
+  being checked holds the mandate. Requirements use mandates in that second sense.
 - `$action needs $requirement`: The requirement for calling an action, like `(censor
-  $message $why) needs ((a moderator's approval) or (a majority))`. The kernel checks the
-  requirement as the action is called. The kernel's own functions, `CENSOR` and `FIRE`
+  $message $why) needs ((moderator approval) or (majority approval))`. The kernel checks
+  the requirement as the action is called. The kernel's own functions, `CENSOR` and `FIRE`
   (for events), check their requirements too, so calling them directly doesn't skip the
   check.
 - `changing $actions needs $requirement`: The requirement for defining some actions
   again. The declaration names one action or a list of actions, like `changing {(censor
-  $message $why), (uncensor $message)} needs (a supermajority)`.
+  $message $why), (uncensor $message)} needs (supermajority approval)`.
 - `(anything else)`: The requirements for `(anything else)` cover everything that no
   other requirement covers. Rules declare what `(anything else)` needs, and what changing
   `(anything else)` needs. A proposal needs what `(anything else)` needs, unless the
@@ -245,14 +245,14 @@ AUTHORITY.md has the design. The rules define authority, and the kernel enforces
   requirement of its own needs what changing `(anything else)` needs.
 - `the constitution has $actions`, `changing (the constitution) needs $requirement`: The
   actions that are part of the constitution, and the requirement for changing it. Every
-  mandate is part of the constitution too. So are the two declarations for `(anything
-  else)`, and these two declarations. Every action that any part of the constitution calls
-  is part of the constitution as well. So changing an action that the constitution uses
-  counts as changing the constitution.
+  mandate and its test are part of the constitution too. So are the two declarations for
+  `(anything else)`, and these two declarations. Every action that any part of the
+  constitution calls is part of the constitution as well. So changing an action that the
+  constitution uses counts as changing the constitution.
 - `authorize with $requirement`: Ask for mandates for a rule's code, like
-  `authorize with (a majority)`. This declaration goes at the top level of a rule. The
-  rule's ballot has to earn the requirement. The rule holds the mandates in the
-  requirement that the ballot earned. The rule keeps those mandates for good, even as
+  `authorize with (majority approval)`. This declaration goes at the top level of a rule.
+  The rule's proposal has to earn the requirement. The rule holds the mandates in the
+  requirement that the proposal earned. The rule keeps those mandates for good, even as
   people come and go.
 - `$event can only happen in $actions`: Restrict an event to the code of some actions,
   like `($player's karma became $karma) can only happen in (roll the dice)`. Local actions
@@ -263,20 +263,20 @@ AUTHORITY.md has the design. The rules define authority, and the kernel enforces
   counts as changing the event. The change also counts as changing each named action,
   both the old actions and the new ones.
 - `authorization $auth includes $included`: Declare that a rule that asks for one mandate
-  also holds another mandate, if its ballot earned both mandates. An example is
-  `authorization (a supermajority) includes (a majority)`. Changing this declaration only
-  needs what `(anything else)` needs. The declaration can't give a rule a mandate that the
-  rule's ballot didn't earn.
+  also holds another mandate, if its proposal earned both mandates. An example is
+  `authorization (supermajority approval) includes (majority approval)`. Changing this
+  declaration only needs what `(anything else)` needs. The declaration can't give a rule a
+  mandate that the rule's proposal didn't earn.
 
-Enacting a ballot (see `(ballot for $code)`) has three requirements. First, the enactment
-needs the requirements of the guarded actions and events in the ballot's code, as the code
-runs. Second, the enactment needs the requirement for changing each thing that the code
-changes. Declaring an action's requirement counts as changing that action. Third, the
-enactment needs what `(anything else)` needs, unless the code only calls actions that need
-something. The kernel uses the requirements from before the code ran, and checks them
-against the mandates that the ballot's approvals earned. If the ballot didn't earn the
-mandates, the enactment fails and does nothing. Code that's enacted without a ballot earns
-no mandates.
+Enacting a proposal (see `(a new proposal of $code)`) has three requirements. First, the
+enactment needs the requirements of the guarded actions and events in the proposal's code,
+as the code runs. Second, the enactment needs the requirement for changing each thing that
+the code changes. Declaring an action's requirement counts as changing that action. Third,
+the enactment needs what `(anything else)` needs, unless the code only calls actions that
+need something. The kernel uses the requirements from before the code ran, and checks them
+against the mandates that the proposal's yes voters earned. If the proposal didn't earn
+the mandates, the enactment fails and does nothing. Code that's enacted without a proposal
+earns no mandates.
 
 Outside an enactment, the kernel checks a guarded action against the mandates of the rule
 whose code calls it. The starting rules hold no mandates. The kernel checks a guarded

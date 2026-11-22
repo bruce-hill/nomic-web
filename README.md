@@ -74,14 +74,15 @@ everything that the kernel gives the rules.
   function in its metatable, so the game can't keep it. Write `($t.$k or 0)` instead.
 - **Don't name an action with one word that could be a noun.** Nomsu gives an action like
   `(proposal $id)` the same Lua name as the variable `$proposal`. Where the variable is
-  defined, it hides the action. Use a phrase, like `(the proposal with ID $id)`, or a
-  verb, like `(announce $message)`. For the same reason, clickable actions are
+  defined, it hides the action. Use a phrase, like `(the title of $prop)`, or a verb,
+  like `(announce $message)`. For the same reason, clickable actions are
   capitalized, like `(Proposal $id)`.
-- **Changes need a mandate.** A proposal's code goes on a ballot, and players approve of
-  the ballot. The game enacts the proposal once the ballot's approvals earn the mandates
-  that the code needs. For example, changing a rule needs a majority, and changing the
-  constitution needs a supermajority (see rules 14 and 15). A rule's code holds only the
-  mandates that the rule asked for, like with `authorize with (a majority)`. `KERNEL.md`
+- **Changes need a mandate.** A proposal is some sealed code that the players in its
+  electorate vote on. The electorate is fixed when the proposal is made. The game enacts
+  the proposal once the yes voters earn the mandates that the code needs. For example,
+  changing a rule needs majority approval, and changing the constitution needs
+  supermajority approval (see rules 14 and 15). A rule's code holds only the mandates that
+  the rule asked for, like with `authorize with (majority approval)`. `KERNEL.md`
   says how to ask for mandates, and `AUTHORITY.md` explains the design.
 - **Only rules define things.** A rule defines actions, the actions that players can say,
   the code that runs after events, and panels, as the game enacts it. Code that handles a
@@ -101,8 +102,8 @@ everything that the kernel gives the rules.
   and `for each time $event newest first: ...` look back at the times an event happened.
   In a pattern, `(?)` matches any argument, and `?$x` captures an argument in `$x`. Every
   other argument has to be equal to the event's argument. For example,
-  `(the last time ($person submitted proposal (?) with ID ?$id))` is the last time that
-  `$person` submitted a proposal, and the query puts the proposal's ID in `$id`. Captured
+  `(the last time ($person made proposal ?$prop))` is the last time that `$person` made a
+  proposal, and the query puts the proposal in `$prop`. Captured
   arguments are copies of the event's arguments at the time of the event. So a table in
   the arguments is never the same table as a live table. Patterns can only match text,
   numbers, booleans, people and nil, so give each value that rules will query an argument
@@ -111,14 +112,14 @@ everything that the kernel gives the rules.
 - **Panels, menus and the game's messages are views.** A view is code that shows widgets
   in order. The widgets are `show "text"`, `show heading "..."`, `show code $code`,
   `show header "Player" "Points"`, `show row $p ($p's points)`,
-  `button "Approve": vote "approve" on (Proposal $id)`, `button "Reply" fills "$message "`,
-  and `disabled button "Approve" because "You voted."`. Consecutive rows form a table. An
+  `button "Vote yes": vote yes on (Proposal $id)`, `button "Reply" fills "$message "`,
+  and `disabled button "Vote yes" because "You voted."`. Consecutive rows form a table. An
   action that a view calls can show widgets too, so views can share widgets. Rules define
   views with `panel "Scoreboard" for $viewer: ...`,
   `menu "Vote" on (Proposal $n) for $viewer: ...` and `post to (everyone): ...`.
 - **Buttons only run actions that players can say.** A button's code is calls of actions
   that players can say, with the arguments written out as the page shows them, like `vote
-  "approve" on (Proposal 15)`. The page shows this code when someone hovers over the
+  yes on (Proposal 15)`. The page shows this code when someone hovers over the
   button. Clicking the button runs the code as if the player typed it. Only the game's
   messages can have widgets, so people's chat can't have buttons.
 - **Panels and menus can't change the game.** The game works out a panel or a menu, and

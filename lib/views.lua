@@ -167,7 +167,7 @@ function views.button_lua(env, body, clickables)
     for i, statement in ipairs(body.type == "Block" and body or {body}) do
         if statement.type ~= "Action" then
             fail(statement, "Compile error: A button runs calls of what players can say, like"
-                .. " (vote \"approve\" on (Proposal $id)).")
+                .. " (vote yes on (Proposal $id)).")
         end
         templates[i] = template(statement)
     end

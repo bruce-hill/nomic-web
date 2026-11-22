@@ -1,34 +1,98 @@
-# Check whether a proposal passes or fails
-(check the outcome of proposal $id) means:
-    if (proposal $id is decided): return
-    $proposal = (the proposal with ID $id)
-    if (proposal $id passes):
-        $proposal.author's proposal $id was approved
+# The people who can vote on a proposal. The electorate is recorded once, when the proposal
+# is made. So players who come and go during a vote don't change the vote.
+($prop has electorate $people) is an event
+
+($prop has electorate $people) can only happen in
+..(record the electorate for $prop)
+
+# Any code can call this action, but no caller can choose the electorate or when it's
+# recorded. The action records the electorate only once, while the proposal is being made.
+(record the electorate for $prop) means:
+    if (the last time ($prop has electorate (?))):
+        fail "The electorate for $prop is already recorded."
+
+    unless ((now) == (the time $prop was made)):
+        fail (
+            |The electorate for a proposal is recorded when the proposal is
+            .. made.
+        )
+
+    $prop has electorate
+    ..(the electorate for a new proposal by (the author of $prop))
+
+# The electorate for a new proposal is the active players and the proposal's author, if
+# they can vote (see rule 14)
+(the electorate for a new proposal by $author) means:
+    $people = (active players)
+    if (($author != (nil)) and (not ($people has $author))):
+        add $author to $people
+
+    return ($p for $p in $people if ($p can vote))
+
+# A proposal without a recorded electorate has an empty electorate
+(the electorate for $prop) means:
+    the last time ($prop has electorate ?$people)
+    return ($people or {})
+
+# Check whether a proposal passes or fails. A proposal passes once its yes votes would
+# earn the proposal's requirements (see rule 14). A proposal fails once the undecided
+# voters couldn't pass it by voting yes.
+(check the outcome of $prop) means:
+    unless ($prop is open): return
+    if ($prop would pass):
+        proposal $prop was approved
         return
 
-    unless (proposal $id can still pass):
-        $proposal.author's proposal $id was rejected
+    unless ($prop would pass if (the undecided voters on $prop) voted yes):
+        proposal $prop was rejected
 
-# A proposal passes once the approvals on the proposal's ballot would earn the proposal's
-# requirements (see rule 14).
-(proposal $id passes) means ((the proposal with ID $id).ballot would be allowed)
+# The game enacts an approved proposal. The kernel checks the proposal again, so another
+# enactment might have changed the outcome. If enacting fails, the proposal is rejected.
+after (proposal $prop was approved) do "enact":
+    try: enact $prop
+    ..if it fails with $problem:
+        announce (
+            |⚠️ $prop was approved, but it couldn't be enacted: $problem
+        )
 
-# A proposal can still pass if the players who haven't voted on the proposal could pass the
-# proposal by approving of it.
-(proposal $id can still pass) means:
-    $proposal = (the proposal with ID $id)
-    $undecided = ($p for $p in (everyone) if (not ($p's vote on $proposal)))
-    return ($proposal.ballot would be allowed if $undecided approved)
+        proposal $prop was rejected
+        return
+
+    proposal $prop was enacted
+
+# Enacting a proposal closes it. Rejecting or replacing a proposal closes it too.
+after (proposal $prop was rejected) do "close":
+    if ($prop is open): close $prop
+
+after (proposal $prop was replaced by proposal $new) do "close":
+    if ($prop is open): close $prop
+
+# An enactment changes the rules, so it can change the outcome of each open proposal
+after (proposal $prop was enacted) do "check the open proposals":
+    for $other in (the open proposals): check the outcome of $other
+
+(the open proposals) means:
+    $open = {}
+    for each time ((?) made proposal ?$p):
+        if ($p is open): add $p to $open
+
+    return $open
+
+# Each proposal closes after a while. A timer does nothing for a proposal that's closed.
+(how long proposals stay open) means (7 days)
+
+(time out $prop) means:
+    if ($prop is open):
+        announce "⌛ Voting on $prop ran out of time."
+        proposal $prop was rejected
 
 # Players are active if they've recently proposed, voted or stopped lurking
 (active players) means ($p for $p in (everyone) if ($p is active))
 
 ($person is active) means:
-    if ((the last time ($person approved (?))) is recent): return (yes)
-    if ((the last time ($person rejected (?))) is recent): return (yes)
+    if ((the last time ($person voted (?) on (?))) is recent): return (yes)
     if ((the last time ($person stopped lurking)) is recent): return (yes)
-    $proposed = (the last time ($person submitted proposal (?) with ID (?)))
-    return ($proposed is recent)
+    return ((the last time ($person made proposal (?))) is recent)
 
 ($time is recent) means:
     if ($time == (nil)): return (no)

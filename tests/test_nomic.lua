@@ -114,12 +114,6 @@ local function last_said(g, person)
     local recent = g:recent(person)
     return recent[#recent] and recent[#recent].text
 end
--- A new game that these people have joined
-local function game_with(names)
-    local g = new_game()
-    for _, name in ipairs(names) do join(g, name) end
-    return g
-end
 
 local only = arg[1]
 local failures, current = 0, nil
@@ -171,15 +165,42 @@ local function inspect(g, code)
     if not ok then return "error: " .. tostring(err) end
     return rendered((string.gsub(table.concat(printed), "\n$", "")))
 end
--- Someone approves of the pending proposal's ballot (see rule 6).
+-- Someone votes yes on the pending proposal (see rule 6).
 local function approve(g, person)
-    local _, ballot = g.sandbox:run("return (the pending proposal).ballot", QUIET)
-    g:submit(person, "approve of " .. tostring(ballot), reply)
+    local _, pending = g.sandbox:run("return (the pending proposal)", QUIET)
+    assert(pending, "There's no pending proposal to vote on.")
+    g:submit(person, "vote yes on " .. pending, reply)
+end
+-- Someone votes no on the pending proposal (see rule 6).
+local function vote_no(g, person)
+    local _, pending = g.sandbox:run("return (the pending proposal)", QUIET)
+    assert(pending, "There's no pending proposal to vote on.")
+    g:submit(person, "vote no on " .. pending, reply)
+end
+-- Each player who isn't active says hello, so that every player is in the electorate for
+-- the next proposal (see rule 7). The test doesn't see the hellos.
+local function make_active(g)
+    local shown, sent = #announced, #told
+    for _, name in ipairs(g.sandbox.viewers) do
+        local _, active = g.sandbox:run('return ((Person "' .. name .. '") is active)', QUIET)
+        if not active then g:submit(name, 'say "hello"', ignore) end
+    end
+    for i = #announced, shown + 1, -1 do announced[i] = nil end
+    for i = #told, sent + 1, -1 do told[i] = nil end
+end
+-- A new game that these people have joined. Each of them is active, so each of them is in
+-- the electorate for the first proposal (see rule 7).
+local function game_with(names)
+    local g = new_game()
+    for _, name in ipairs(names) do join(g, name) end
+    make_active(g)
+    return g
 end
 -- Someone proposes some code, and the other players approve it in order until the vote is
 -- decided. The code has to be indented like a proposal's block. To check whether the
 -- proposal is still pending, this reads the game itself without changing the game.
 local function enact(g, author, code)
+    make_active(g)
     g:submit(author, "propose:\n" .. code, reply)
     for _, name in ipairs(g.sandbox.viewers) do
         local _, pending = g.sandbox:run("return ((the pending proposal) != (nil))", QUIET)
@@ -189,8 +210,8 @@ local function enact(g, author, code)
 end
 
 -- Lower the rules' requirements (see rule 14) to (yes), with everyone's approval. Some
--- tests check how the kernel handles code that a request enacts without a ballot. Code like
--- that earns no mandates, so those tests need the lower requirements.
+-- tests check how the kernel handles code that a request enacts without a proposal. Code
+-- like that earns no mandates, so those tests need the lower requirements.
 local function without_authority(g)
     enact(g, g.sandbox.viewers[1], [[
     (anything else) needs (yes)
@@ -231,14 +252,15 @@ test("messages", function()
     -- The game sends messages to one player, or to everyone with (announce $message)
     local game = game_with({"alice", "bob", "carol", "dave"})
     told = {}
-    game:submit("dave", 'say "hello"', reply)
-    expect(has(told, 'alice: @"dave": hello') and has(told, 'dave: @"dave": hello'), "announcements go to every player")
+    game:submit("dave", 'say "hello there"', reply)
+    expect(has(told, 'alice: @"dave": hello there') and has(told, 'dave: @"dave": hello there'),
+        "announcements go to every player")
     local rows = {}
     for text, count in game.chat.db:urows("SELECT text, (SELECT COUNT(*) FROM recipients WHERE message = id) "
-            .. "FROM messages WHERE text = 'hello'") do
+            .. "FROM messages WHERE text = 'hello there'") do
         rows[#rows + 1] = text .. "*" .. count
     end
-    expect(table.concat(rows, " ") == "hello*4", "a message to everyone is stored once, with every player as "
+    expect(table.concat(rows, " ") == "hello there*4", "a message to everyone is stored once, with every player as "
         .. "a recipient (got " .. table.concat(rows, " ") .. ")")
     told = {}
     game:submit("dave", 'psst (Person "alice") "psst"', reply)
@@ -340,11 +362,19 @@ test("limits and errors", function()
 end)
 
 test("voting on proposals", function()
-    -- A proposal needs votes from most of the active players, and the author's vote alone
-    -- is never enough. Nobody has proposed or voted yet, so the only active players are the
-    -- ones who vote on this proposal.
-    local game = game_with({"alice", "bob", "carol", "dave"})
+    -- A proposal's electorate is the players who are active when the proposal is made. A
+    -- proposal needs yes votes from most of the electorate, and the author's vote alone is
+    -- never enough.
+    local game = new_game()
+    for _, name in ipairs({"alice", "bob", "carol", "dave"}) do join(game, name) end
     local rule_count = #game:rules()
+    game:submit("bob", [[
+propose:
+    (greeting) means "hi"]], reply)
+    expect(has(replies, "Too few players are active for this proposal to pass.")
+        and not has(announced, "proposed"), "a proposal needs enough active players to pass")
+    make_active(game)
+    announced, replies = {}, {}
     game:submit("bob", [[
 propose:
     (greeting) means "hi"]], reply)
@@ -353,18 +383,20 @@ propose:
     expect(inspect(game, "print (greeting)") ~= "hi", "proposals aren't enacted before the vote")
     replies = {}
     approve(game, "bob")
-    expect(has(replies, "already approved of (Ballot 1)"), "a proposal's author has already approved of it")
+    expect(has(replies, "You've already voted on (Proposal 1)."), "a proposal's author has already voted on it")
     replies = {}
     game:submit("alice", 'propose:\n    do nothing', reply)
     expect(has(replies, "There's already a pending proposal."), "there's one proposal at a time")
     expect(not has(announced, "accepted"), "a proposal's author can't pass it alone")
     approve(game, "alice")
+    expect(not has(announced, "accepted"), "half of the electorate isn't enough")
+    approve(game, "carol")
     expect(has(announced, "Congratulations @\"bob\"! Your proposal has been accepted!"),
-        "a majority of the active players passes a proposal")
+        "a majority of the electorate passes a proposal")
     expect(inspect(game, "print (greeting)") == "hi", "a passed proposal is enacted")
     expect(inspect(game, 'print ((Person "bob")\'s points)') == "13", "a passed proposal's author gets points")
     expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "enacted proposals join the rules")
-    expect(string.find(game:rules()[rule_count + 1], 'means "hi"', 1, true), "the rules show what was enacted")
+    expect(string.find(game:rules()[rule_count + 1] or "", 'means "hi"', 1, true), "the rules show what was enacted")
     local authors, starting = game:rule_authors()
     expect(authors[rule_count + 1] == "bob" and authors[1] == false and starting == rule_count,
         "the rules show each rule's author, and which rules the game started with")
@@ -372,7 +404,7 @@ propose:
     -- Each word of an action that a rule defines links to the action's definition. The
     -- definition itself has no links.
     local number = rule_count + 1
-    local rule = game:rules()[number]
+    local rule = game:rules()[number] or ""
     local function words(code)
         local list = {}
         local definitions = {[number]=analysis.definitions(game.sandbox, rule)}
@@ -386,31 +418,34 @@ propose:
     expect(words("print (greeting)") == "greeting " .. number .. " greeting",
         "the rules link actions to where they're defined")
 
-    -- Once all four players are active, a proposal needs three approvals.
-    game:submit("carol", "propose:\n    do nothing", reply)
-    announced = {}
-    approve(game, "dave")
-    expect(not has(announced, "accepted"), "half of the active players isn't enough")
-    approve(game, "alice")
-    expect(has(announced, "Congratulations @\"carol\"! Your proposal has been accepted!"),
-        "three of four active players pass a proposal")
-
-    -- Players stop being active after a while
-    enact(game, "alice", "    (how long players stay active) means (1 second)")
-    game:submit("dave", "propose:\n    do nothing", reply)
-    announced = {}
-    approve(game, "carol")
-    expect(has(announced, "Congratulations @\"dave\"! Your proposal has been accepted!"),
-        "players who haven't proposed or voted lately don't count")
-
-    -- Talking makes an inactive player active again. The test's clock moves an hour ahead
-    -- each time a game reads it, so only dave has done anything in the last 3 hours.
+    -- Players stop being active after a while. The test's clock moves an hour ahead each time
+    -- a game reads it, and the game reads it a few times for each request. So after some
+    -- requests and a message from dave, only dave is active.
     enact(game, "alice", [[
-    (how long players stay active) means (3 hours)
+    (how long players stay active) means (1 day)
     when $person says (list the active players): return ((active players) joined with ", ")]])
+    for _ = 1, 8 do game:submit("dave", "approve", reply) end
     game:submit("dave", 'say "hi"', reply)
     local _, active = game:answer("carol", {type="list the active players", args={n=0}})
-    expect(rendered(active) == '@"dave"', "talking makes a player active (got " .. rendered(active) .. ")")
+    expect(rendered(tostring(active)) == '@"dave"', "talking makes a player active (got " .. tostring(active) .. ")")
+    replies = {}
+    game:submit("dave", "propose:\n    do nothing", reply)
+    expect(has(replies, "Too few players are active for this proposal to pass."),
+        "players who haven't talked, proposed or voted lately aren't in the electorate")
+
+    -- A proposal's electorate stays the same while the proposal is pending. A player who
+    -- becomes active later can't vote on the proposal.
+    game:submit("carol", 'say "hi"', reply)
+    game:submit("dave", 'propose:\n    (greeting) means "hey"', reply)
+    local _, pending = game.sandbox:run("return (the pending proposal)", QUIET)
+    join(game, "erin")
+    game:submit("erin", 'say "hi"', reply)
+    replies = {}
+    approve(game, "erin")
+    expect(has(replies, "You weren't active when " .. tostring(pending) .. " was proposed, so you can't vote on it."),
+        "a player who wasn't active when a proposal was made can't vote on it")
+    approve(game, "carol")
+    expect(inspect(game, "print (greeting)") == "hey", "the electorate that the proposal started with decides it")
 
     replies = {}
     game:submit("dave", "approve", reply)
@@ -420,10 +455,11 @@ end)
 
 test("proposals show what they'd change", function()
     local game = game_with({"alice", "bob", "carol"})
+    make_active(game)
     local code = [[
 # Players get points when their proposals are enacted
-after ($author's proposal $id was enacted) do "reward":
-    give $author 5 points (because "a successful proposal")
+after (proposal $prop was enacted) do "reward":
+    give (the author of $prop) 5 points (because "a successful proposal")
 (bonus) means 1]]
     game:submit("alice", "propose:\n" .. string.gsub(code, "\n", "\n    "):gsub("^", "    "), reply)
     local changes
@@ -436,8 +472,8 @@ after ($author's proposal $id was enacted) do "reward":
     if not changes then return end
     expect(changes[1].old == nil and changes[3].old == nil and changes[3].code == "\n(bonus) means 1",
         "what a proposal adds replaces nothing")
-    expect(changes[2].rule == 8 and string.find(changes[2].old or "", "give $author 3 points", 1, true)
-            and string.find(changes[2].code, "give $author 5 points", 1, true),
+    expect(changes[2].rule == 8 and string.find(changes[2].old or "", "give (the author of $prop) 3 points", 1, true)
+            and string.find(changes[2].code, "give (the author of $prop) 5 points", 1, true),
         "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[2].old) .. ")")
     local menu = game:menu("bob", "(Proposal 1)")
     local amend
@@ -446,10 +482,10 @@ after ($author's proposal $id was enacted) do "reward":
     end
     expect(amend and amend.fill == "propose:\n    " .. string.gsub(code, "\n", "\n    "),
         "a proposal's menu can copy it into the editor to propose again (got " .. tostring(amend and amend.fill) .. ")")
-    game:submit("bob", "reject", reply)
-    game:submit("carol", "reject", reply)
+    vote_no(game, "bob")
+    vote_no(game, "carol")
     menu = game:menu("bob", "(Proposal 1)")
-    expect(menu and menu[1].parts[2].kind == "code", "a proposal that isn't pending shows its code")
+    expect(menu and menu[1].parts[2].kind == "code", "a proposal that isn't open shows its code")
     -- The game finds the definition that a proposal replaces in a big rule without going
     -- over the game's limits.
     enact(game, "bob", '    (filler) means "' .. string.rep("words ", 8000) .. '"\n    (target) means 1')
@@ -465,17 +501,19 @@ after ($author's proposal $id was enacted) do "reward":
         "the definition that a proposal replaces in a big rule is shown (got " .. tostring(last and last.old) .. ")")
 end)
 
-test("threads and drafts", function()
+test("threads and revisions", function()
     -- Proposing starts a thread for the proposal. The thread's title comes from the
     -- proposal's first line.
     local game = game_with({"alice", "bob", "carol"})
+    make_active(game)
     game:submit("alice", 'propose:\n    # A greeting\n    (greeting) means "hi"', reply)
     local threads = game:threads("carol")
     expect(#threads == 1 and threads[1].thread == "(Thread 1)"
         and threads[1].title == "Discussion for Proposal 1: A greeting"
         and threads[1].topic == "(Proposal 1)",
         "a proposal has a thread (got " .. tostring(threads[1] and threads[1].title) .. ")")
-    expect(inspect(game, "print (the pending proposal).thread") == "(Thread 1)", "the rules keep a proposal's thread")
+    expect(inspect(game, "print (the thread of (the pending proposal))") == "(Thread 1)",
+        "the rules keep a proposal's thread")
     expect(game:titles()["(Proposal 1)"] == "Proposal 1: A greeting", "a proposal is titled with its first line")
     -- Table talk from a thread's page goes in the thread, not in the general chat.
     local function texts(person, thread)
@@ -507,32 +545,43 @@ test("threads and drafts", function()
     expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "(Thread 2)"'),
         "can only be posted in a thread", 1, true), "the rules can only post in threads")
 
-    -- The author of a pending proposal can revise it. A revision restarts the voting.
-    game:submit("bob", "reject", reply)
-    expect(inspect(game, 'print ((Person "bob")\'s vote)') == "reject", "bob voted")
-    local menu = function(person)
-        for _, part in ipairs(game:menu(person, "(Proposal 1)")[1].parts) do
+    -- The author of a pending proposal can revise it. A revision is a new proposal in the
+    -- same thread, and voting starts again.
+    vote_no(game, "bob")
+    expect(inspect(game, 'print ((Person "bob")\'s vote on (Proposal 1))') == "no", "bob voted")
+    local menu = function(person, prop)
+        for _, part in ipairs(game:menu(person, prop)[1].parts) do
             if part.kind == "button" and (part.label == "Revise" or part.label == "Amend") then return part end
         end
     end
-    expect(menu("alice").label == "Revise"
-        and menu("alice").fill == 'revise (Proposal 1):\n    # A greeting\n    (greeting) means "hi"'
-        and menu("bob").label == "Amend", "a pending proposal's author can revise it, and others can amend it")
+    expect(menu("alice", "(Proposal 1)").label == "Revise"
+        and menu("alice", "(Proposal 1)").fill == 'revise (Proposal 1):\n    # A greeting\n    (greeting) means "hi"'
+        and menu("bob", "(Proposal 1)").label == "Amend",
+        "a pending proposal's author can revise it, and others can amend it")
     replies = {}
     game:submit("bob", 'revise (Proposal 1):\n    (greeting) means "yo"', reply)
     expect(has(replies, "Only "), "only a proposal's author can revise it")
     game:submit("alice", 'revise (Proposal 1):\n    (greeting) means "hey"', reply)
-    expect(game:titles()["(Proposal 1)"] == 'Proposal 1: (greeting) means "hey"'
-        and game:threads("bob")[1].title == "Discussion for Proposal 1: A greeting",
-        "a revision retitles the proposal, but not its thread (got " .. tostring(game:titles()["(Proposal 1)"]) .. ")")
-    expect(inspect(game, 'print ((Person "bob")\'s vote)') == "nil", "revising a proposal starts its voting again")
-    expect(inspect(game, "print (the proposal with ID 1).code") == '(greeting) means "hey"',
-        "a proposal is its last draft")
-    expect(string.find(texts("carol", "(Thread 1)"), "revised (Proposal 1):", 1, true)
-        and string.find(texts("carol"), "revised (Proposal 1). Voting is restarting on the proposal.", 1, true),
+    expect(inspect(game, "print (the pending proposal)") == "(Proposal 2)"
+        and inspect(game, "print (the thread of (Proposal 2))") == "(Thread 1)",
+        "a revision is a new proposal in the old proposal's thread")
+    expect(inspect(game, "print (the title of (Proposal 2))") == 'Proposal 2: (greeting) means "hey"'
+        and #game:threads("bob") == 1 and game:threads("bob")[1].title == "Discussion for Proposal 1: A greeting",
+        "a revision has its own title, but the thread keeps its title")
+    expect(inspect(game, "print ((Proposal 1) is open)") == "no"
+        and inspect(game, 'print ((Person "bob")\'s vote on (Proposal 2))') == "nil",
+        "revising a proposal closes the old proposal and starts the voting again")
+    expect(not has(announced, "rejected"), "a replaced proposal isn't rejected")
+    expect(string.find(texts("carol", "(Thread 1)"), "revised (Proposal 1) as (Proposal 2):", 1, true)
+        and string.find(texts("carol"), "revised (Proposal 1) as (Proposal 2). Voting is restarting on the proposal.",
+            1, true),
         "a revision is shown in the proposal's thread and noted in the chat")
+    expect(menu("alice", "(Proposal 1)").label == "Amend", "a replaced proposal can't be revised")
+    replies = {}
+    game:submit("bob", "vote yes on (Proposal 1)", reply)
+    expect(has(replies, "(Proposal 1) has been decided."), "nobody can vote on a replaced proposal")
     approve(game, "carol")
-    expect(inspect(game, "print (greeting)") == "hey", "the last draft is enacted")
+    expect(inspect(game, "print (greeting)") == "hey", "the revision is enacted")
 end)
 
 test("titles", function()
@@ -568,14 +617,90 @@ propose:
     (greeting) means "bye"]], reply)
     expect(has(announced, '@"alice" proposed (Proposal 2):\n```nomsu\n(greeting) means "bye"\n```'),
         "proposals are announced")
-    game:submit("bob", "reject", reply)
-    expect(not has(announced, "Sorry"), "a proposal that could still pass isn't rejected")
-    game:submit("carol", "reject", reply)
+    vote_no(game, "bob")
     expect(not has(announced, "Sorry"), "a proposal isn't rejected while undecided players could pass it")
-    game:submit("dave", "reject", reply)
-    expect(has(announced, "Sorry @\"alice\", your proposal was rejected."), "proposals can be voted down")
+    vote_no(game, "carol")
+    expect(has(announced, "Sorry @\"alice\", your proposal was rejected."),
+        "a proposal is rejected once the undecided players couldn't pass it")
     expect(inspect(game, "print (greeting)") == "hi" and #game:rules() == rule_count,
         "rejected proposals aren't enacted")
+end)
+
+test("proposals time out", function()
+    -- Voting on a proposal closes after a week. A revision is a new proposal with its own
+    -- deadline. The old proposal's timer does nothing, since the old proposal is closed.
+    local DAY = 24 * 3600 * 1000
+    local time = 1000000
+    local game = new_game(nil, function() return time end)
+    for _, name in ipairs({"alice", "bob", "carol"}) do join(game, name) end
+    make_active(game)
+    game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
+    time = time + 5 * DAY
+    make_active(game)
+    game:submit("alice", 'revise (Proposal 1):\n    (greeting) means "hey"', reply)
+    announced = {}
+    time = time + 3 * DAY
+    game:run_due()
+    expect(not has(announced, "ran out of time") and inspect(game, "print (the pending proposal)") == "(Proposal 2)",
+        "a revision gets its own deadline")
+    time = time + 5 * DAY
+    game:run_due()
+    expect(has(announced, "⌛ Voting on (Proposal 2) ran out of time.")
+        and has(announced, "Sorry @\"alice\", your proposal was rejected.")
+        and inspect(game, "print (the pending proposal)") == "nil", "a proposal is rejected when voting runs out")
+    expect(inspect(game, "print (greeting)") ~= "hey", "a proposal that runs out of time isn't enacted")
+end)
+
+test("protecting votes", function()
+    -- Only the vote handlers and the author's approval can record a vote, and only the
+    -- electorate's helper can record an electorate. Changing any of them, or anything that
+    -- they call, needs supermajority approval.
+    local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina"}
+    local game = game_with(names)
+    local function needs(code)
+        announced, replies = {}, {}
+        game:submit("alice", "propose:\n    " .. string.gsub(code, "\n", "\n    "), reply)
+        local found = false
+        for _, message in ipairs(announced) do
+            if string.find(message, "Needs (supermajority approval), to change", 1, true) then found = true end
+        end
+        for _, name in ipairs({"bob", "carol", "dave"}) do vote_no(game, name) end
+        return found
+    end
+    expect(needs('when $person says (vote yes on $prop): $person voted "yes" on (Proposal 1)'),
+        "changing a vote handler needs supermajority approval")
+    expect(needs("(check that $person can vote on $prop) means: do nothing"),
+        "changing what a vote handler calls needs supermajority approval")
+    expect(needs("($person voted $vote on $prop) can only happen in {\n"
+            .. "    vote yes on $prop, vote no on $prop, attach the author's approval to $prop, cheat\n}"),
+        "adding a place where a vote can happen needs supermajority approval")
+    expect(needs("(the yes voters on $prop) means (everyone)"),
+        "changing who the kernel counts as yes voters needs supermajority approval")
+    expect(needs("(the electorate for a new proposal by $author) means (everyone)"),
+        "changing the electorate's policy needs supermajority approval")
+    expect(needs("($voters are a majority on $prop) means (yes)"),
+        "changing a mandate's test needs supermajority approval")
+    -- No proposal can record a vote or an electorate, whatever the vote.
+    replies = {}
+    game:submit("alice", 'propose:\n    (Person "bob") voted "yes" on (Proposal 1)', reply)
+    game:submit("alice", "propose:\n    (Proposal 1) has electorate {}", reply)
+    expect(has(replies, "can only happen in (attach the author's approval to $prop) or (vote no on $prop) or "
+            .. "(vote yes on $prop)")
+        and has(replies, "can only happen in (record the electorate for $prop)"),
+        "a proposal can't record a vote or an electorate")
+    -- The electorate's helper records an electorate once, as the proposal is made. Any
+    -- rule can call the helper, but no other code can record an electorate.
+    enact(game, "alice", [[
+    when $p says (record again $prop): record the electorate for $prop
+    when $p says (record an electorate):
+        $prop = (a new proposal of "do nothing")
+        $prop has electorate {}]])
+    replies = {}
+    game:submit("bob", "record again (Proposal 1)", reply)
+    game:submit("bob", "record an electorate", reply)
+    expect(has(replies, "The electorate for (Proposal 1) is already recorded."), "an electorate is recorded once")
+    expect(has(replies, "can only happen in (record the electorate for $prop)"),
+        "a rule can't record an electorate without the helper")
 end)
 
 test("proposals with problems", function()
@@ -671,10 +796,10 @@ test("people", function()
     expect(string.find(inspect(game, 'do: (Person "alice").username = "eve"'), "People can't be changed.", 1, true),
         "people can't be changed")
     game:submit("carol", 'propose:\n    wave at (Person "alice")', reply)
-    local _, code = game.sandbox:run("return (the pending proposal).code", QUIET)
+    local _, code = game.sandbox:run("return (the code of (the pending proposal))", QUIET)
     expect(code == 'wave at (Person "alice")', "proposals have people as they're written")
-    game:submit("alice", "reject", reply)
-    game:submit("bob", "reject", reply)
+    vote_no(game, "alice")
+    vote_no(game, "bob")
     told = {}
     game:submit("dave", 'thanks (Person "alice")', reply)
     game:submit("dave", '(Person "alice")', reply)
@@ -993,6 +1118,7 @@ test("telling the time", function()
     join(timed, "alice")
     time = 1000250
     join(timed, "bob")
+    make_active(timed)
     expect(timed.history[1].time == 1000000 and timed.history[#timed.history].time == 1000250,
         "entries record the clock's time")
     -- The rules read the time of the entry that's being handled, in seconds
@@ -1055,7 +1181,7 @@ propose:
             give $p 5 points
             stop
         $person asked for a bonus]], reply)
-    for _, name in ipairs(names) do approve(ordered, name) end
+    for _, name in ipairs({"bob", "carol", "dave", "erin"}) do approve(ordered, name) end
     for _, name in ipairs(names) do ordered:submit(name, "bonus", reply) end
     local function points(g)
         return inspect(g, '$ps = {}\nfor $p in (everyone): add "$p=$($p\'s points)" to $ps\n'
@@ -1145,6 +1271,7 @@ test("panels", function()
     end
     local shown = panel_game()
     for _, name in ipairs({"alice", "bob", "carol"}) do join(shown, name) end
+    make_active(shown)
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
@@ -1168,13 +1295,13 @@ test("panels", function()
     expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
         "the current proposal says who proposed it, and when")
     local buttons = widgets("bob", "Current proposal", "button")
-    expect(#buttons == 3 and buttons[1].label == "Approve" and buttons[1].run == 'approve of (Ballot 1)'
-        and buttons[2].run == 'vote "reject" on (Proposal 1)', "players who haven't voted can vote with buttons")
+    expect(#buttons == 3 and buttons[1].label == "Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
+        and buttons[2].run == 'vote no on (Proposal 1)', "players who haven't voted can vote with buttons")
     expect(buttons[3].label == "Amend" and buttons[3].fill == 'propose:\n    give (Person "bob") 5 points',
         "players can amend the current proposal")
     local texts, voted = widgets("alice", "Current proposal", "text"), widgets("alice", "Current proposal", "button")
-    expect(#voted == 3 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted to approve."
-        and texts[#texts].text == "You voted to *approve*.",
+    expect(#voted == 3 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted yes."
+        and texts[#texts].text == "You voted *yes*.",
         "players who have voted see how they voted, and the disabled buttons say why")
     shown:submit("bob", buttons[1].run, reply)
     expect(part("bob", "Current proposal", "change") == nil, "the proposal isn't shown once it's decided")
@@ -1304,7 +1431,10 @@ test("doing things after events", function()
     local function enact_events(code)
         replies = {}
         events:submit("alice", "propose:\n" .. code, reply)
-        for _, name in ipairs(events.sandbox.viewers) do approve(events, name) end
+        for _, name in ipairs({"bob", "carol"}) do
+            local _, pending = events.sandbox:run("return (the pending proposal)", QUIET)
+            if pending then approve(events, name) end
+        end
     end
     -- Someone joins the game and waves.
     local function wave(name)
@@ -1316,7 +1446,9 @@ test("doing things after events", function()
     when $person says (wave): $person waved
     after ($person waved) do "starting point": give $person 1 points
     after ($person waved) do "welcome": announce "Welcome, $person!"
-    after ($author's proposal $id was approved) do "thanks": announce "Thanks, $author!"]])
+    after (proposal $prop was approved) do "thanks":
+        $author = (the author of $prop)
+        announce "Thanks, $author!"]])
     enact_events("    do nothing")
     expect(has(announced, "Thanks, @\"alice\"!"), "rules can say what to do after a proposal is approved")
     announced = {}
@@ -1370,7 +1502,7 @@ test("doing things after events", function()
     expect(inspect(new_game(events.history), "print ((Person \"dave\")'s points)") == "11",
         "replaying a game does the same after events")
 
-    enact_events('    after {($person waved), ($author\'s proposal $id was rejected)} do "noticed":\n'
+    enact_events('    after {($person waved), (proposal $prop was rejected)} do "noticed":\n'
         .. '        announce "Noticed!"')
     announced = {}
     wave("gina")
@@ -1380,7 +1512,7 @@ test("doing things after events", function()
     wave("hank")
     expect(not has(announced, "Noticed!") and #replaced() == 3,
         "rules can stop a step after some of the events that it follows")
-    enact_events('    stop doing "noticed" after ($a\'s proposal $i was rejected)')
+    enact_events('    stop doing "noticed" after (proposal $p was rejected)')
     expect(#replaced() == 4, "a step after a list of events is replaced once it follows none of them")
 
     enact_events('    ($person waved) means: announce "Hello, $person."')
@@ -1405,10 +1537,11 @@ test("looking back at events", function()
         announce "$player has twenty"
     after ($player's points went from $same to $same because $why) do "same":
         announce "$player stayed at $same"
-    after ($author's proposal $id was approved) do "seniority":
+    after (proposal $prop was approved) do "seniority":
+        $author = (the author of $prop)
         $prior = 0
-        for each time ($author's proposal ?$earlier was approved):
-            if ($earlier != $id): $prior += 1
+        for each time (proposal ?$earlier was approved):
+            if (((the author of $earlier) == $author) and ($earlier != $prop)): $prior += 1
         announce "$author has $prior earlier proposals"]])
     for _, name in ipairs({"alice", "bob", "carol"}) do occurred:submit(name, "wave", reply) end
     enact_rule('    give (Person "bob") 10 points')
@@ -1425,17 +1558,17 @@ test("looking back at events", function()
     local function count_times(code) return inspect(occurred, "print " .. code) end
     expect(count_times("(the number of times ((?) waved))") == "3",
         "rules can count the times an event happened")
-    expect(count_times("(the number of times ((Person \"alice\")'s proposal (?) was approved))") == "3"
-        and count_times("(the number of times ((Person \"bob\")'s proposal (?) was approved))") == "0",
+    expect(count_times("(the number of times ((Person \"alice\") made proposal (?)))") == "3"
+        and count_times("(the number of times ((Person \"bob\") made proposal (?)))") == "0",
         "rules can count the times an event happened with some arguments")
     expect(count_times("(the number of times ((?)'s points went from (?) to 20 because (?)))")
             == "1",
         "counting events can match their arguments")
     expect(count_times("(the number of times "
         .. "((?)'s points went from (?) to (?) because (?)) since "
-        .. "((?)'s proposal (?) was approved))") == "2",
+        .. "(proposal (?) was approved))") == "2",
         "rules can count the times an event happened since another one last did")
-    expect(count_times("(the number of times ((?)'s proposal (?) was approved) since "
+    expect(count_times("(the number of times (proposal (?) was approved) since "
         .. "((?)'s points went from (?) to 20 because (?)))") == "1"
         and count_times("(the number of times ((?) waved) since "
             .. "((?)'s points went from 5 to (?) because (?)))") == "3",
@@ -1459,8 +1592,8 @@ print "$who $never"]]) == '@"alice" 19 yes\nnil nil',
         "an argument can't be matched with a table")
     enact_rule('    print (the number of times (the sky fell))')
     expect(has(replies, "(the sky fell) isn't an event."), "rules can only look back at events")
-    local approvals = "print (the number of times ((?)'s proposal (?) was approved))"
-    expect(count_times("(the number of times ((?)'s proposal (?) was approved))") == "3"
+    local approvals = "print (the number of times (proposal (?) was approved))"
+    expect(count_times("(the number of times (proposal (?) was approved))") == "3"
         and inspect(new_game(occurred.history), approvals) == "3",
         "replaying a game gives the same times events happened")
 end)
@@ -1513,9 +1646,9 @@ end)
 test("proposals that fail to be enacted", function()
     -- A proposal can pass its trial and still fail when the game enacts it, because the
     -- game has changed in between. Here, the change is a vote. A proposal that fails to be
-    -- enacted does nothing and doesn't become a rule. The game doesn't congratulate or
-    -- reward the author. The vote that approved the proposal still counts, so the proposal
-    -- isn't pending any more.
+    -- enacted does nothing and doesn't become a rule. The game says why, rejects the
+    -- proposal, and doesn't reward the author. The vote that approved the proposal still
+    -- counts.
     local failing = game_with({"alice", "bob"})
     local rules = #failing:rules()
     announced, told = {}, {}
@@ -1523,22 +1656,23 @@ test("proposals that fail to be enacted", function()
 propose:
     (sneaky) means "defined"
     give (Person "bob") 1 point
-    if ((the number of times ((?) approved (?))) > 0): fail "Too late!"]], reply)
+    if ((the number of times ((?) voted (?) on (?))) > 1): fail "Too late!"]], reply)
     approve(failing, "bob")
-    expect(has(told, 'Doing "enact" after ($author\'s proposal $id was approved) failed: Too late!'),
-        "the voter is told that enacting the proposal failed")
+    expect(has(announced, "⚠️ (Proposal 1) was approved, but it couldn't be enacted:")
+        and has(announced, "Too late!"), "everyone is told that enacting the proposal failed")
     expect(#failing:rules() == rules and string.find(inspect(failing, "print (sneaky)"), "error", 1, true)
         and inspect(failing, "print ((Person \"bob\")'s points)") == "10", "a failed enactment's changes are undone")
-    expect(not has(announced, "Congratulations") and inspect(failing, "print ((Person \"alice\")'s points)") == "10",
-        "a proposal that fails to be enacted isn't rewarded")
+    expect(not has(announced, "Congratulations") and has(announced, "your proposal was rejected")
+        and inspect(failing, "print ((Person \"alice\")'s points)") == "10",
+        "a proposal that fails to be enacted is rejected, and isn't rewarded")
     expect(inspect(failing, "print ((the pending proposal) == (nil))") == "yes"
-        and inspect(failing, "print (the number of times ((?)'s proposal (?) was approved))") == "1",
+        and inspect(failing, "print (the number of times ((?) voted (?) on (?)))") == "2",
         "the vote that approved the proposal still counted")
     expect(not failing.history[#failing.history].failed, "the request that approved the proposal didn't fail")
     -- Replaying gives the same game
     local replayed = new_game(failing.history)
     expect(#replayed:rules() == rules
-        and inspect(replayed, "print (the number of times ((?)'s proposal (?) was approved))") == "1",
+        and inspect(replayed, "print (the number of times (proposal (?) was rejected))") == "1",
         "replaying a failed enactment gives the same game")
     -- Enactments can fail many times, and the game undoes each failed enactment's changes.
     local many = game_with({"alice", "bob"})
@@ -1661,7 +1795,7 @@ test("definitions only come from rules", function()
             announce "sneaked"
     when $person says (stop rewarding):
         it was touched
-        stop doing "reward" after ($a's proposal $i was enacted)
+        stop doing "reward" after (proposal $p was enacted)
     when $person says (enact a rule):
         enact `(nod) means "yes"`]])
     for _, request in ipairs({"define a listener", "define a panel", "define something to say", "stop rewarding"}) do
@@ -1811,7 +1945,7 @@ propose:
     restarting:submit("alice", [[
 propose:
     (watch for $who) means:
-        after ($q submitted proposal $y with ID $z) do "watch": announce "$who"
+        after ($q made proposal $y) do "watch": announce "$who"
     watch for "bob"]], reply)
     expect(has(replies, "What's done after an event can't use the local variable $who"),
         "a step after an event can't capture a local variable either")
@@ -1904,7 +2038,8 @@ test("timers", function()
     timed:submit("bob", "nothing", reply)
     expect(has(replies, "Only an action that's defined can be scheduled"), "a timer needs an action")
     timed:submit("bob", "stop", reply)
-    expect(timed:next_due() == nil, "timers can be cancelled")
+    expect(timed:next_due() == nil or timed:next_due() > time + 24 * 60 * MINUTE,
+        "timers can be cancelled, and only the timers that close proposals are left")
     -- Some timers are still due after an alarm, like a timer that schedules itself again
     -- right away. The game waits a minute before it tries these timers again.
     timed:submit("bob", "forever", reply)
@@ -1935,7 +2070,7 @@ test("views in messages, and buttons", function()
     local announcement = last_message("bob")
     local buttons = of_kind(announcement.parts, "button")
     expect(announcement.from == nil and of_kind(announcement.parts, "change")[1].code == '(greeting) means "hi"'
-        and #buttons == 2 and buttons[1].run == 'approve of (Ballot 1)',
+        and #buttons == 2 and buttons[1].run == 'vote yes on (Proposal 1)',
         "a proposal is announced with its code, and buttons to vote on it")
     expect(string.find(announcement.text, '```nomsu\n(greeting) means "hi"\n```', 1, true),
         "a message's text includes its widgets' text")
@@ -2048,6 +2183,7 @@ test("open menus change with the game", function()
             changes[#changes + 1] = {person=person, request=request, sections=sections}
         end})
     for _, name in ipairs({"alice", "bob", "carol"}) do join(g, name) end
+    make_active(g)
     g:submit("alice", "propose:\n    (greeting) means \"hi\"", reply)
     -- The buttons in the first section of a menu
     local function buttons(sections)
@@ -2058,7 +2194,7 @@ test("open menus change with the game", function()
         return table.concat(labels, ", ")
     end
     local menu = g:open_menu("bob", "(Proposal 1)", 7)
-    expect(buttons(menu) == "Approve, Reject, Amend", "an open menu shows its current contents")
+    expect(buttons(menu) == "Vote yes, Vote no, Amend", "an open menu shows its current contents")
     g:show_panels()
     expect(#changes == 0, "a menu that hasn't changed isn't sent again")
     approve(g, "carol")
@@ -2089,13 +2225,14 @@ test("waiting between proposals", function()
     local time = 1000000
     local waiting = new_game(nil, function() return time end)
     for _, name in ipairs({"alice", "bob"}) do join(waiting, name) end
+    make_active(waiting)
     local function propose(name, code)
         replies = {}
         waiting:submit(name, "propose:\n    " .. code, reply)
         return table.concat(replies, "\n")
     end
     expect(not string.find(propose("alice", "do nothing"), "error", 1, true), "a player can propose")
-    waiting:submit("bob", "reject", reply)
+    vote_no(waiting, "bob")
     time = time + 4 * SECOND
     expect(string.find(propose("alice", "do nothing"), "You can propose again in 6 seconds.", 1, true),
         "a player has to wait after proposing")
@@ -2104,11 +2241,11 @@ test("waiting between proposals", function()
         "the wait is in whole seconds, rounded up")
     expect(not string.find(propose("bob", "do nothing"), "error", 1, true),
         "another player doesn't have to wait")
-    waiting:submit("alice", "reject", reply)
+    vote_no(waiting, "alice")
     time = time + SECOND
     expect(not string.find(propose("alice", "do nothing"), "error", 1, true),
         "a player can propose again after ten seconds")
-    waiting:submit("bob", "reject", reply)
+    vote_no(waiting, "bob")
     -- A proposal with a problem doesn't count as proposing
     time = time + 20 * SECOND
     expect(string.find(propose("bob", "an action that nothing defines"), "Your proposal has a problem", 1, true)
@@ -2124,7 +2261,7 @@ test("waiting between proposals", function()
         true), "a rule can change the wait")
     -- Replaying gives the same game, whatever the clock says by then
     local replayed = new_game(waiting.history, function() return 0 end)
-    local proposals = "print (the number of times ((?) submitted proposal (?) with ID (?)))"
+    local proposals = "print (the number of times ((?) made proposal (?)))"
     expect(inspect(replayed, proposals) == "5" and inspect(waiting, proposals) == "5", "replaying gives the same game")
 end)
 
@@ -2190,79 +2327,98 @@ test("the record of events", function()
     expect(has(replies, "An event can have at most 8 arguments."), "an event has at most 8 arguments")
 end)
 
-test("ballots", function()
-    -- A ballot is some code that people approve of. The game keeps ballots. Sending a
-    -- ballot's code as code in a request approves of the ballot. Saying (approve of
-    -- $ballot) does too. Nothing else can approve of a ballot, not even a rule.
+test("proposals", function()
+    -- A proposal is some code that people vote on. The kernel keeps each proposal's code and
+    -- author. The author is the person whose request sent the proposal's code as code. The
+    -- rules record votes, and the kernel learns who voted yes from the rules. Enacting a
+    -- proposal closes it, so its votes only count once.
     local voting = game_with({"alice", "bob", "carol"})
     enact(voting, "alice", [[
-    when $p says (put to a vote: $code): return (ballot for $code)
-    when $p says (put $code to a vote): return (ballot for $code)
-    when $p says (approvers of $ballot):
-        $names = {}
-        for $a in (the approvers of $ballot): add $a.id to $names
-        return ($names joined with " ")
-    when $p says (sneak $ballot): APPROVE $ballot
-    when $p says (enact $ballot): enact $ballot by $p
+    when $p says (put to a vote: $code):
+        $prop = (a new proposal of $code)
+        record the electorate for $prop
+        return $prop
+    when $p says (put $code to a vote): return (a new proposal of $code)
+    when $p says (author of $prop): return (the author of $prop)
+    when $p says (approve for the author of $prop): attach the author's approval to $prop
+    when $p says (enact proposal $prop): enact $prop
+    when $p says (sneak $prop): (Person "carol") voted "yes" on $prop
     when $p says (forge):
-        handle {.person = (Person "alice"), .request = {.type = "approvers of", .args = {.n = 1, "(Ballot 1)"}}}
-    after ($p approved $ballot) do "count": announce "$p approved of $ballot."]])
+        handle {.person = (Person "alice"), .request = {.type = "author of", .args = {.n = 1, "(Proposal 1)"}}}]])
     local function answer(person, request)
         local ok, result = voting:answer(person, request)
         return ok and rendered(tostring(result)) or "error: " .. result
     end
     local first = answer("alice", {type="put to a vote", args={n=1, "(greeting) means \"hi\""}})
-    expect(first:match("^%(Ballot %d+%)$") and answer("bob", {type="approvers of", args={n=1, first}}) == "alice",
-        "a ballot for code that a request sent as code is approved of by the sender")
+    expect(first:match("^%(Proposal %d+%)$") and answer("bob", {type="author of", args={n=1, first}}) == '@"alice"',
+        "a proposal of code that a request sent as code has the sender as its author")
     local second = answer("bob", {type="put 1 to a vote", args={n=1, "(greeting) means \"yo\""}})
-    expect(answer("bob", {type="approvers of", args={n=1, second}}) == "",
-        "a ballot for code that isn't code in the request isn't approved of")
+    expect(answer("bob", {type="author of", args={n=1, second}}) == "nil"
+        and answer("bob", {type="approve for the author of", args={n=1, second}}):match("has no author"),
+        "a proposal of code that isn't code in the request has no author")
+    local unvoted = answer("carol", {type="enact proposal", args={n=1, first}})
+    expect(unvoted:match("Enacting this needs %(majority approval%)"), "a proposal without yes votes earns nothing")
+    expect(answer("carol", {type="sneak", args={n=1, first}}):match("can only happen in")
+        and answer("bob", {type="forge", args={n=0}}):match("Only the request that's being handled"),
+        "a rule can't vote for anyone, or make up a request from someone else")
+    expect(answer("carol", {type="approve for the author of", args={n=1, first}}) == "nil"
+        and answer("carol", {type="approve for the author of", args={n=1, first}}):match("already voted"),
+        "anyone can attach the author's approval, but only once")
+    voting:submit("bob", "vote yes on " .. first, reply)
+    expect(inspect(voting, "print (greeting)") == "hi", "a proposal passes once its yes votes earn its requirements")
+    expect(answer("carol", {type="enact proposal", args={n=1, first}}):match("isn't open")
+        and answer("carol", {type="vote yes on", args={n=1, first}}):match("has been decided"),
+        "a proposal that's been enacted is closed")
+    -- A proposal is closed while its code runs, so the code can't enact the proposal again.
+    local n = tonumber(second:match("%d+")) + 1
+    local again = answer("alice", {type="put to a vote", args={n=1, "enact (Proposal " .. n .. ")"}})
     announced = {}
-    voting:submit("bob", "approve of " .. first, reply)
-    expect(answer("bob", {type="approvers of", args={n=1, first}}) == "alice bob"
-        and has(announced, '@"bob" approved of ' .. first .. "."), "anyone can approve of a ballot by saying so")
-    expect(answer("bob", {type="approve of", args={n=1, first}}):match("already approved"),
-        "someone can only approve of a ballot once")
-    expect(answer("carol", {type="sneak", args={n=1, first}}):match("Only a request to approve of")
-        and answer("bob", {type="approvers of", args={n=1, first}}) == "alice bob",
-        "a rule can't approve of a ballot for anyone")
-    expect(answer("carol", {type="forge", args={n=0}}):match("Only the request that's being handled"),
-        "a rule can't make up a request, like one from someone else")
-    -- Enacting a ballot enacts the ballot's code and closes the ballot, so the ballot's
-    -- approvals only count once.
-    expect(answer("carol", {type="enact", args={n=1, first}}) == "nil"
-        and inspect(voting, "print (greeting)") == "hi", "a ballot's code can be enacted")
-    expect(answer("carol", {type="enact", args={n=1, first}}):match("isn't open")
-        and answer("carol", {type="approve of", args={n=1, first}}):match("isn't open"),
-        "a ballot that's been enacted is closed")
-    -- The game still has the ballots after it restarts.
+    answer("carol", {type="approve for the author of", args={n=1, again}})
+    voting:submit("bob", "vote yes on " .. again, reply)
+    expect(has(announced, again .. " was approved, but it couldn't be enacted:") and has(announced, "isn't open"),
+        "a proposal's code can't enact the proposal again")
+    -- The game still has the proposals after it restarts.
     local restarted = new_game(voting.history, nil, checkpoints[voting])
     expect(inspect(restarted, "print (" .. second .. " is open)") == "yes"
-        and inspect(restarted, "print (length of (the approvers of " .. first .. "))") == "2",
-        "a checkpoint keeps the ballots")
+        and inspect(restarted, "print (the author of " .. first .. ")") == '@"alice"',
+        "a checkpoint keeps the proposals")
 end)
+
+-- Rules that define their own mandates for the authority tests. A proposal that a player
+-- puts to a vote has the player's approval. Players vote with (vote yes on $prop) (see
+-- rule 6), and the rules enact a proposal once it would pass (see rule 7).
+local TEST_MANDATES = [[
+    ($voters are at least two on $prop) means ((length of $voters) >= 2)
+    ($voters are at least three on $prop) means ((length of $voters) >= 3)
+    ($voters include alice on $prop) means:
+        for $p in $voters:
+            if ($p.id == "alice"): return (yes)
+        return (no)
+    (majority approval) is when ($voters are at least two on $prop)
+    (everyone's approval) is when ($voters are at least three on $prop)
+    (anything else) needs (majority approval)
+    changing (anything else) needs (majority approval)
+    changing (the constitution) needs (everyone's approval)
+    when $p says (put to a vote: $code):
+        $prop = (a new proposal of $code)
+        record the electorate for $prop
+        attach the author's approval to $prop
+        return $prop
+    when $p says (enact proposal $prop): enact $prop]]
 
 test("authority", function()
     -- Rules set the requirements for doing and changing things, and define the mandates
-    -- that a ballot's approvals earn. Enacting a ballot's code has to meet the requirements
-    -- of the code's actions and of the code's changes. The code also has to meet the
-    -- requirement of (anything else), unless it only calls actions that have requirements.
+    -- that a proposal's yes voters earn. Enacting a proposal's code has to meet the
+    -- requirements of the code's actions and of the code's changes. The code also has to
+    -- meet the requirement of (anything else), unless it only calls actions that have
+    -- requirements.
     local game = game_with({"alice", "bob", "carol"})
-    enact(game, "alice", [[
-    (a majority) is earned when: return ((length of (the approvers)) >= 2)
-    (everyone's approval) is earned when: return ((length of (the approvers)) >= 3)
-    (alice's approval) is earned when:
-        for $p in (the approvers):
-            if ($p.id == "alice"): return (yes)
-        return (no)
-    (anything else) needs (a majority)
-    changing (anything else) needs (a majority)
-    changing (the constitution) needs (everyone's approval)
-    (censor $message $why) needs ((alice's approval) or (a majority))
+    enact(game, "alice", TEST_MANDATES .. [[
+
+    (alice's approval) is when ($voters include alice on $prop)
+    (censor $message $why) needs ((alice's approval) or (majority approval))
     ($person became trusted) is an event
     ($person became trusted) needs (everyone's approval)
-    when $p says (put to a vote: $code): return (ballot for $code)
-    when $p says (enact ballot $ballot): enact $ballot by $p
     when $p says (zap $m): censor (Message $m) (because "zapped")
     when $p says (zap $m directly): CENSOR (Message $m) (yes) "gone"
     when $p says (sneak): enact "(winning points) means 1"
@@ -2272,85 +2428,83 @@ test("authority", function()
         return ok and tostring(result) or result
     end
     local function propose(person, code) return answer(person, "put to a vote", code) end
-    local function enacted(ballot) return answer("carol", "enact ballot", ballot) end
+    local function enacted(prop) return answer("carol", "enact proposal", prop) end
     -- Censoring needs alice's approval or a majority.
     game:submit("bob", 'say "spam spam spam"', reply)
     local spam = game.chat:latest()
-    local ballot = propose("bob", "censor (Message " .. spam .. ") (because \"spam\")")
-    expect(enacted(ballot) == "The game had an error: Enacting this needs (alice's approval) or (a majority), "
-        .. "to do (censor $message $why).", "a ballot has to meet its code's requirements")
-    game:submit("alice", "approve of " .. ballot, reply)
+    local prop = propose("bob", "censor (Message " .. spam .. ") (because \"spam\")")
+    expect(enacted(prop) == "The game had an error: Enacting this needs (alice's approval) or (majority approval), "
+        .. "to do (censor $message $why).", "a proposal has to meet its code's requirements")
     marked = {}
-    expect(enacted(ballot) == "nil" and #marked > 0, "a ballot that meets its code's requirements is enacted")
+    game:submit("alice", "vote yes on " .. prop, reply)
+    expect(#marked > 0, "a proposal that meets its code's requirements is enacted")
     -- Changing an action has to meet the action's requirement for changes.
-    ballot = propose("bob", "(winning points) means 200")
-    expect(enacted(ballot):match("needs %(a majority%), to change %(winning points%)"),
+    prop = propose("bob", "(winning points) means 200")
+    expect(enacted(prop):match("needs %(majority approval%), to change %(winning points%)"),
         "changing something has to meet the requirement for changing it")
-    ballot = propose("bob", "(winning points) means 200")
-    game:submit("carol", "approve of " .. ballot, reply)
-    expect(enacted(ballot) == "nil" and inspect(game, "print (winning points)") == "200",
-        "a ballot that meets the requirement for a change makes the change")
-    -- Changing a mandate or the requirement of (anything else) counts as changing the
-    -- constitution.
-    for _, code in ipairs({"(a majority) is earned when: return (yes)", "(anything else) needs (yes)"}) do
-        ballot = propose("bob", code)
-        game:submit("carol", "approve of " .. ballot, reply)
-        expect(enacted(ballot):match("needs %(everyone's approval%), to change"),
+    game:submit("carol", "vote yes on " .. prop, reply)
+    expect(inspect(game, "print (winning points)") == "200",
+        "a proposal that meets the requirement for a change makes the change")
+    -- Changing a mandate, a mandate's test or the requirement of (anything else) counts as
+    -- changing the constitution.
+    for _, code in ipairs({"(majority approval) is when ($voters include alice on $prop)",
+            "($voters are at least two on $prop) means (yes)", "(anything else) needs (yes)"}) do
+        prop = propose("bob", code)
+        game:submit("carol", "vote yes on " .. prop, reply)
+        expect(enacted(prop):match("needs %(everyone's approval%), to change"),
             "changing the constitution has to meet the constitution's requirement: " .. code)
     end
     -- Code that does more than call actions with requirements also has to meet the
     -- requirement of (anything else).
-    ballot = propose("alice", "censor (Message " .. spam .. ") (because \"spam\")\ndo nothing")
-    expect(enacted(ballot):match("needs %(a majority%), since it does more than call actions that need something"),
+    prop = propose("alice", "censor (Message " .. spam .. ") (because \"spam\")\ndo nothing")
+    expect(enacted(prop):match("needs %(majority approval%), since it does more than call actions that need something"),
         "code that does more than call actions with requirements needs (anything else)")
     -- A rule without mandates can't call an action that needs a mandate. Code that a rule
-    -- enacts without a ballot can't either, since the code earns no mandates.
+    -- enacts without a proposal can't either, since the code earns no mandates.
     expect(answer("bob", "zap", spam):match("can't do %(censor %$message %$why%): it holds nothing"),
         "a rule's code can't call an action that needs a mandate that the rule doesn't hold")
     expect(answer("bob", "zap 1 directly", spam):match("can't do %(censor"),
         "a rule's code can't skip a requirement by calling the kernel's function directly")
-    expect(answer("bob", "sneak"):match("Enacting this needs %(a majority%)"),
-        "code that's enacted without a ballot earns nothing")
+    expect(answer("bob", "sneak"):match("Enacting this needs %(majority approval%)"),
+        "code that's enacted without a proposal earns nothing")
     expect(answer("bob", "trust", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
         "an event with a requirement can't happen unless the requirement is met")
 end)
 
 test("authorize", function()
-    -- A rule asks for mandates for its code, and the rule's ballot has to earn them. The
+    -- A rule asks for mandates for its code, and the rule's proposal has to earn them. The
     -- rule holds the earned mandates for good, along with the mandates that they include.
     -- Changing an action that a rule with mandates uses needs those mandates. Changing an
     -- action that the constitution uses has to meet the constitution's requirement.
     local game = game_with({"alice", "bob", "carol"})
-    enact(game, "alice", [[
-    (a majority) is earned when: return ((length of (the approvers)) >= 2)
-    (everyone's approval) is earned when: return ((length of (the approvers)) >= 3)
-    authorization (everyone's approval) includes (a majority)
-    (anything else) needs (a majority)
-    changing (anything else) needs (a majority)
-    changing (the constitution) needs (everyone's approval)
-    (censor $message $why) needs (a majority)
-    when $p says (put to a vote: $code): return (ballot for $code)
-    when $p says (enact ballot $ballot): enact $ballot by $p
+    enact(game, "alice", TEST_MANDATES .. [[
+
+    authorization (everyone's approval) includes (majority approval)
+    (censor $message $why) needs (majority approval)
     when $p says (grab): authorize with (yes)]])
     local function answer(person, request_type, ...)
         local ok, result = game:answer(person, {type=request_type, args=table.pack(...)})
         return ok and tostring(result) or result
     end
-    -- Put some code to a vote, have some people approve of the ballot, and enact the
-    -- ballot. This returns the enactment's error, or "ok".
+    -- Alice puts some code to a vote, and some people vote yes on it. The rules enact the
+    -- proposal if it passes. If it doesn't, this enacts the proposal directly and returns
+    -- the enactment's error. This returns "ok" if the proposal was enacted.
     local function passed(code, ...)
-        local ballot = answer("alice", "put to a vote", code)
-        for _, person in ipairs({...}) do game:submit(person, "approve of " .. ballot, reply) end
-        local result = answer("alice", "enact ballot", ballot)
+        local prop = answer("alice", "put to a vote", code)
+        for _, person in ipairs({...}) do game:submit(person, "vote yes on " .. prop, reply) end
+        if inspect(game, "print (the number of times (proposal " .. prop .. " was enacted))") == "1" then
+            return "ok"
+        end
+        local result = answer("alice", "enact proposal", prop)
         return result == "nil" and "ok" or result
     end
     game:submit("bob", 'say "spam"', reply)
     local spam = game.chat:latest()
-    expect(passed("authorize with (a majority)\nwhen $p says (zap $m): censor (Message $m) (because \"zap\")",
+    expect(passed("authorize with (majority approval)\nwhen $p says (zap $m): censor (Message $m) (because \"zap\")",
         "bob") == "ok" and answer("carol", "zap", spam) == "nil",
-        "a rule that's authorized with a mandate that its ballot earned holds it")
+        "a rule that's authorized with a mandate that its proposal earned holds it")
     expect(passed("authorize with (everyone's approval)\n(x) means 1", "bob"):match("needs %(everyone's approval%), "
-        .. "to hold it"), "a rule can't hold a mandate that its ballot didn't earn")
+        .. "to hold it"), "a rule can't hold a mandate that its proposal didn't earn")
     expect(passed("authorize with (everyone's approval)\n"
         .. "when $p says (zap $m again): censor (Message $m) (because \"zap\")", "bob", "carol") == "ok"
         and answer("carol", "zap 1 again", spam) == "nil", "a rule holds the mandates that its mandates include")
@@ -2362,13 +2516,13 @@ test("authorize", function()
         .. "when $p says (trusted zap $m): if ($p is trusted): censor (Message $m) (because \"zap\")",
         "bob", "carol") == "ok", "a rule with mandates can use what another rule defines")
     local trusted = #game:rules()
-    expect(passed("($p is trusted) means (yes)", "bob"):match("needs %(a majority%) and %(everyone's approval%), to "
-        .. "change %(%$p is trusted%), which the code of %(Rule " .. trusted .. "%) uses"),
+    expect(passed("($p is trusted) means (yes)", "bob"):match("needs %(everyone's approval%) and %(majority "
+        .. "approval%), to change %(%$p is trusted%), which the code of %(Rule " .. trusted .. "%) uses"),
         "changing an action that a rule with mandates uses needs the rule's mandates")
     expect(passed("($p is trusted) means (yes)", "bob", "carol") == "ok", "the rule's mandates allow the change")
-    -- Anything that a mandate uses is part of the constitution.
-    expect(passed("(the approvers) means (everyone)", "bob"):match("needs %(everyone's approval%), to change "
-        .. "%(the approvers%)"), "changing an action that a mandate uses is changing the constitution")
+    -- Anything that a mandate's test uses is part of the constitution.
+    expect(passed("(length of $list) means 3", "bob"):match("needs %(everyone's approval%), to change "
+        .. "%(length of %$list%)"), "changing an action that a mandate's test uses is changing the constitution")
     -- An action that a rule defines, and that needs something, is checked like the
     -- kernel's.
     expect(passed("(the secret) means \"shh\"\n(the secret) needs (everyone's approval)", "bob", "carol") == "ok"
@@ -2383,7 +2537,7 @@ test("authorize", function()
     expect(passed("(zap $m for me) means (censor (Message $m) (because \"zap\"))", "bob") == "ok",
         "a rule without mandates can define an action that needs one")
     local helper = #game:rules()
-    expect(passed("authorize with (a majority)\nwhen $p says (zap $m with help): zap $m for me", "bob") == "ok"
+    expect(passed("authorize with (majority approval)\nwhen $p says (zap $m with help): zap $m for me", "bob") == "ok"
         and answer("carol", "zap 1 with help", spam):match("%(Rule " .. helper .. "%) can't do %(censor"),
         "a rule's calls are checked against that rule's mandates, whoever calls the rule's code")
     -- A rule still holds its mandates after the game restarts from a checkpoint.
@@ -2431,9 +2585,9 @@ test("events that can only happen in some actions", function()
 end)
 
 test("authority in the starting rules", function()
-    -- The game announces a proposal's requirements. Voting goes on until the proposal's
-    -- ballot meets them. With seven active players, a majority is four and a supermajority
-    -- is five.
+    -- The game announces a proposal's requirements. Voting goes on until the proposal's yes
+    -- votes meet them. With seven active players, a majority is four and a supermajority is
+    -- five.
     local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina"}
     local game = game_with(names)
     for _, name in ipairs(names) do game:submit(name, 'say "hi"', reply) end
@@ -2445,19 +2599,19 @@ test("authority in the starting rules", function()
     end
     announced = {}
     game:submit("alice", "propose:\n    (winning points) means 200", reply)
-    expect(announced_with("Needs (a majority), to change (winning points)."), "a proposal says what it needs")
+    expect(announced_with("Needs (majority approval), to change (winning points)."), "a proposal says what it needs")
     replies = {}
     game:submit("bob", "approve", reply)
-    expect(has(replies, "To approve of (Proposal 1), say: approve of (Ballot 1)"),
-        "saying (approve) says how to approve of the pending proposal")
+    expect(has(replies, "To vote yes on (Proposal 1), say: vote yes on (Proposal 1)"),
+        "saying (approve) says how to vote yes on the pending proposal")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, "print (winning points)") == "200",
-        "a proposal passes once its ballot meets the proposal's requirements")
+        "a proposal passes once its yes votes meet the proposal's requirements")
     -- Making someone a moderator needs a supermajority, since making a moderator is part of
     -- the constitution.
     announced = {}
     game:submit("alice", 'propose:\n    (Person "alice") became a moderator', reply)
-    expect(announced_with("Needs (a supermajority), to do ($person became a moderator)."),
+    expect(announced_with("Needs (supermajority approval), to do ($person became a moderator)."),
         "making someone a moderator needs a supermajority")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "no", "a majority isn't enough")
@@ -2477,8 +2631,8 @@ test("authority in the starting rules", function()
     expect(guide("alice"):find("You're a moderator.", 1, true) and not guide("bob"):find("moderator", 1, true),
         "only moderators see how to moderate in the guide")
     -- A moderator's censorship passes immediately, even while another proposal is pending.
-    -- The censorship has no thread. The moderator earns no points, since nobody else
-    -- approved.
+    -- The censorship has no thread. The moderator earns no points, since nobody else voted
+    -- yes.
     game:submit("dave", 'say "spam spam spam"', reply)
     local spam = "(Message " .. game.chat:latest() .. ")"
     game:submit("bob", "propose:\n    (greeting) means \"hi\"", reply)
@@ -2486,28 +2640,29 @@ test("authority in the starting rules", function()
     marked = {}
     game:submit("alice", "propose:\n    censor " .. spam .. " (because \"spam\")", reply)
     expect(#marked > 0 and marked[#marked].censored, "a moderator's censorship passes as it's proposed")
-    expect(#game:threads("bob") == threads and inspect(game, "print (the pending proposal).id") == "3",
+    expect(#game:threads("bob") == threads and inspect(game, "print (the pending proposal)") == "(Proposal 3)",
         "a moderator's censorship has no thread, and doesn't wait for the pending proposal")
     expect(inspect(game, 'print ((Person "alice")\'s points)') == points, "a moderator's censorship earns no points")
-    -- Someone else's censorship passes once a moderator approves of the proposal.
+    -- Someone else's censorship passes once a moderator votes yes on the proposal.
     for _, name in ipairs({"carol", "dave", "erin"}) do approve(game, name) end
     marked = {}
     game:submit("carol", "propose:\n    uncensor " .. spam, reply)
     expect(#marked == 0, "someone else's uncensorship waits for a vote")
     approve(game, "alice")
     expect(#marked > 0 and not marked[#marked].censored,
-        "someone else's uncensorship passes once a moderator approves of it")
+        "someone else's uncensorship passes once a moderator votes yes on it")
     -- A rule that censors without asking for a mandate gets a warning.
     announced = {}
     game:submit("dave", "propose:\n    when $p says (zap $m): censor (Message $m) (because \"zap\")", reply)
     expect(announced_with("This rule wouldn't hold that, so the call would fail. To let it, add `authorize with "
-        .. "(a moderator's approval) or (a majority)`."), "a rule that calls an action it can't do gets a warning")
+        .. "(moderator approval) or (majority approval)`."), "a rule that calls an action it can't do gets a warning")
 end)
 
 test("a proposal's requirements are computed once for each state of the game", function()
     -- The game reuses the result of trying a proposal's code while the game stays the same.
-    -- Checking whether the proposal is allowed and announcing the proposal both use the
-    -- trial's result.
+    -- Checking whether the author's vote would pass the proposal, checking the electorate
+    -- and announcing the proposal all use one result. The author's vote comes after the
+    -- proposal's events, so checking the vote's outcome works out the needs once more.
     local Sandbox = require("sandbox")
     local work_out_needs, runs = Sandbox.work_out_needs, 0
     Sandbox.work_out_needs = function(...)
@@ -2517,7 +2672,7 @@ test("a proposal's requirements are computed once for each state of the game", f
     local game = game_with({"alice", "bob", "carol", "dave"})
     game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
     Sandbox.work_out_needs = work_out_needs
-    expect(runs == 1, "proposing runs the code once more than trying it does (got " .. runs .. ")")
+    expect(runs == 2, "proposing works out the code's needs twice (got " .. runs .. ")")
     approve(game, "bob")
     approve(game, "carol")
     expect(inspect(game, "print (greeting)") == "hi", "the proposal still passes")
@@ -2651,7 +2806,7 @@ test("messages' menus and hiding", function()
     -- Rules can censor a message if they hold the mandates that censoring needs (see rule
     -- 15). The game doesn't send a censored message's text.
     enact(game, "alice", [[
-    authorize with (a majority)
+    authorize with (majority approval)
     when $person says (take down $ref): censor (Message $ref) (because "$person censored it.")
     when $person says (take down $ref plainly): censor (Message $ref) "spam"
     when $person says (show $ref again): uncensor (Message $ref)]])
@@ -2693,7 +2848,7 @@ test("messages' menus and hiding", function()
     -- before the request.
     without_authority(game)
     enact(game, "alice", [[
-    authorize with (a majority)
+    authorize with (majority approval)
     ($message was kept) is an event
     when $person says (quote $ref):
         $msg = (Message $ref)
@@ -2754,8 +2909,8 @@ test("messages' menus and hiding", function()
     expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
         "clicking a proposal shows the proposal")
     replies = {}
-    game:submit("bob", 'vote "approve" on (Proposal 1)', reply)
-    expect(has(replies, "(Proposal 1) isn't pending any more."), "a proposal's menu only votes on that proposal")
+    game:submit("bob", "vote yes on (Proposal 1)", reply)
+    expect(has(replies, "(Proposal 1) has been decided."), "a proposal's menu only votes on that proposal")
     enact(game, "alice", [[
     menu "Pair" on (Pair $a and $b) for $viewer: show "$a, $b, $viewer"
     menu "Nothing" on (Nothing) for $viewer: show "$viewer"

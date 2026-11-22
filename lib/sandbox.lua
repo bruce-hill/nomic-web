@@ -449,14 +449,14 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     local function requirement_text(text)
         return string.sub(text, 1, 1) == "(" and text or "(" .. text .. ")"
     end
-    -- The ballot that a reference like "(Ballot 3)" names (see (ballot for $code) in
-    -- kernel.nom). If the reference doesn't name a ballot, this function fails. If `maybe`
-    -- is set, this function returns nil instead.
-    local function ballot_of(ref, maybe)
-        local n = type(ref) == "string" and math.tointeger(tonumber(string.match(ref, "^%(Ballot (%d+)%)$")))
-        local ballot = n and self.ballots[n]
-        if not ballot and not maybe then error("That isn't a ballot: " .. tostring(ref), 0) end
-        return ballot
+    -- The proposal that a reference like "(Proposal 3)" names (see (a new proposal of $code)
+    -- in kernel.nom). If the reference doesn't name a proposal, this function fails. If
+    -- `maybe` is set, this function returns nil instead.
+    local function proposal_of(ref, maybe)
+        local n = type(ref) == "string" and math.tointeger(tonumber(string.match(ref, "^%(Proposal (%d+)%)$")))
+        local proposal = n and self.proposals[n]
+        if not proposal and not maybe then error("That isn't a proposal: " .. tostring(ref), 0) end
+        return proposal
     end
     -- Everyone who has come to the game, sorted by ID, as people
     local function runtime_everyone()
@@ -628,17 +628,23 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             -- The Lua code that a button runs, while the button is compiled (see
             -- views.button_lua)
             BUTTON_CODE_FOR=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
-            -- Enacting a ballot enacts its code with the mandates that its approvals earn.
-            -- Enacting a ballot also closes it. A closed ballot can't be enacted. Code that
-            -- isn't on a ballot earns no mandates.
-            enact=function(code, author)
-                local ballot, earned = ballot_of(code, true), nil
-                if ballot then
-                    if not ballot.open then error(code .. " isn't open.", 0) end
-                    earned = self:earned(ballot.approvers, author)
-                    ballot.open, code = false, ballot.code
+            -- Enacting a proposal enacts its code with the mandates that its yes voters earn.
+            -- Enacting a proposal also closes it. A closed proposal can't be enacted. The
+            -- proposal is closed while its code runs, so the code can't enact the proposal
+            -- again. If enacting fails, the proposal is open again. Code that isn't a
+            -- proposal earns no mandates and has no author.
+            enact=function(code)
+                local proposal = proposal_of(code, true)
+                if not proposal then return self:enact(code, nil, nil) end
+                if not proposal.open then error(code .. " isn't open.", 0) end
+                local earned = self:earned(self:yes_voters(code), code)
+                proposal.open = false
+                local ok, err = pcall(self.enact, self, proposal.code, proposal.author and self:person(proposal.author),
+                    earned)
+                if not ok then
+                    proposal.open = true
+                    error(err, 0)
                 end
-                self:enact(code, author, earned)
             end,
             -- Authority (see "Authority" in KERNEL.md)
             MANDATE=function(stub, fn)
@@ -652,14 +658,6 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                     end
                     return self.checking[stub] == true
                 end
-            end,
-            THE_APPROVERS=function()
-                if not self.earning then error("(the approvers) only works while a mandate is being worked out.", 0) end
-                return {table.unpack(self.earning.approvers)}
-            end,
-            THE_AUTHOR=function()
-                if not self.earning then error("(the author) only works while a mandate is being worked out.", 0) end
-                return self.earning.author
             end,
             NEEDS=function(stub, text, fn)
                 self:may_define("What something needs", fn)
@@ -712,94 +710,78 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 for _, stub in ipairs(stubs) do self.constitution[stub] = true end
                 self:declared("the constitution")
             end,
-            OPEN_BALLOT=function(code)
-                if type(code) ~= "string" then error("A ballot is for some code, as text.", 0) end
-                local ballot = {code=code, approvers={}, open=true}
-                self.ballots[#self.ballots + 1] = ballot
-                -- The request might have this code as an argument that's code. If so, the
-                -- person who sent the request approves of the ballot.
+            NEW_PROPOSAL=function(code)
+                if type(code) ~= "string" then error("A proposal is for some code, as text.", 0) end
+                local proposal = {code=code, time=self.now, open=true}
+                -- The person who sent the request is the proposal's author, but only if the
+                -- request has this code as an argument that's code.
                 local event = self.nomsu.environment.RUNTIME_ENV.event
                 local request = event and event.request
                 local quoted = type(request) == "table" and self.quoted[request.type]
                 for i, is_code in ipairs(quoted or {}) do
                     if is_code and type(request.args) == "table" and request.args[i] == code then
-                        ballot.approvers[1] = self.people.ids[event.person]
+                        proposal.author = self.people.ids[event.person]
                         break
                     end
                 end
-                -- The person whose request opened the ballot is the ballot's author. Some
-                -- mandates look at the author.
-                ballot.author = event and self.people.ids[event.person]
-                return references.call("Ballot $", {#self.ballots})
+                self.proposals[#self.proposals + 1] = proposal
+                return references.call("Proposal $", {#self.proposals})
             end,
-            BALLOT_CODE=function(ref) return ballot_of(ref).code end,
-            BALLOT_APPROVERS=function(ref)
-                local approvers = {}
-                for i, id in ipairs(ballot_of(ref).approvers) do approvers[i] = self:person(id) end
-                return approvers
+            IS_PROPOSAL=function(value) return proposal_of(value, true) ~= nil end,
+            PROPOSAL_CODE=function(ref) return proposal_of(ref).code end,
+            PROPOSAL_AUTHOR=function(ref)
+                local author = proposal_of(ref).author
+                return author and self:person(author)
             end,
-            BALLOT_IS_OPEN=function(ref) return ballot_of(ref).open end,
-            -- Whether the ballot's approvals would earn everything that its code needs now
-            -- (see Sandbox:needs_of). `others` are people whose approval is counted too.
-            WOULD_BE_ALLOWED=function(ref, others)
-                local ballot = ballot_of(ref)
-                if not ballot.open then return false end
-                -- If the ballot's code fails now, the kernel can't compute the code's
+            PROPOSAL_TIME=function(ref)
+                local made = proposal_of(ref).time
+                return made and seconds(made)
+            end,
+            PROPOSAL_IS_OPEN=function(ref) return proposal_of(ref).open end,
+            CLOSE_PROPOSAL=function(ref) proposal_of(ref).open = false end,
+            -- Whether the proposal's yes voters would earn everything that its code needs
+            -- now (see Sandbox:needs_of). `others` are people who are counted as yes voters
+            -- too.
+            WOULD_PASS=function(ref, others)
+                local proposal = proposal_of(ref)
+                if not proposal.open then return false end
+                -- If the proposal's code fails now, the kernel can't compute the code's
                 -- needs. Then the code needs the requirement of (anything else). Enacting
-                -- the ballot will report the failure.
-                local enactment = self:needs_of(ballot.code)
+                -- the proposal will report the failure.
+                local enactment = self:needs_of(proposal.code)
                 local default = self.requirements["anything else"]
                 if not enactment then
                     enactment = {needs={default and {requirement=default}}}
                 end
-                local ids, seen = {}, {}
-                for _, id in ipairs(ballot.approvers) do ids[#ids + 1], seen[id] = id, true end
-                for _, person in ipairs(others or {}) do
-                    local id = self.people.ids[person]
-                    if id and not seen[id] then ids[#ids + 1], seen[id] = id, true end
+                local voters, seen = {}, {}
+                for _, person in ipairs(self:yes_voters(ref)) do voters[#voters + 1], seen[person] = person, true end
+                for _, person in ipairs(type(others) == "table" and others or {}) do
+                    if self.people.ids[person] and not seen[person] then
+                        voters[#voters + 1], seen[person] = person, true
+                    end
                 end
-                local earned = self:earned(ids, ballot.author and self:person(ballot.author))
+                local earned = self:earned(voters, ref)
                 for _, need in ipairs(enactment.needs) do
                     if not self:satisfies(need.requirement, earned) then return false end
                 end
                 return true
             end,
-            -- The current needs for enacting the ballot's code, as lines of text. Each
-            -- need is one line, like "Needs (a majority), to change (winning points)."
-            -- Warnings about the mandates that the code asks for come after the needs.
+            -- The current needs for enacting the proposal's code, as lines of text. Each
+            -- need is one line, like "Needs (majority approval), to change (winning
+            -- points)." Warnings about the mandates that the code asks for come after the
+            -- needs.
             WHAT_IT_NEEDS=function(ref)
-                local ballot = ballot_of(ref)
-                local enactment, problem = self:needs_of(ballot.code)
+                local proposal = proposal_of(ref)
+                local enactment, problem = self:needs_of(proposal.code)
                 if not enactment then return {"It can't be enacted now: " .. short(problem)} end
                 local list = {}
                 for _, need in ipairs(enactment.needs) do
                     list[#list + 1] = "Needs " .. need.requirement.text .. ", " .. need.why .. "."
                 end
-                for _, warning in ipairs(self:authority_warnings(ballot.code, enactment.authorized or {})) do
+                for _, warning in ipairs(self:authority_warnings(proposal.code, enactment.authorized or {})) do
                     list[#list + 1] = "⚠️ " .. warning
                 end
                 return list
-            end,
-            CLOSE_BALLOT=function(ref) ballot_of(ref).open = false end,
-            -- Only someone's request to approve of this ballot can record an approval. The
-            -- approval is always for the person who sent the request. So no rule can
-            -- approve of a ballot for anyone.
-            APPROVE=function(ref)
-                local event = self.nomsu.environment.RUNTIME_ENV.event
-                local request = event and event.request
-                if type(request) ~= "table" or request.type ~= "approve of" or type(request.args) ~= "table"
-                        or request.args[1] ~= ref then
-                    local ballot = tostring(ref)
-                    error("Only a request to approve of " .. ballot .. " can approve of " .. ballot .. ".", 0)
-                end
-                local ballot = ballot_of(ref)
-                if not ballot.open then error(ref .. " isn't open.", 0) end
-                local id = self.people.ids[event.person]
-                for _, approver in ipairs(ballot.approvers) do
-                    if approver == id then error("You've already approved of " .. ref .. ".", 0) end
-                end
-                ballot.approvers[#ballot.approvers + 1] = id
-                return ref
             end,
             try_enacting=function(code) return self:try_enacting(code) end,
             PLAYER_ACTION=function(stub, fn, quoted)
@@ -824,8 +806,8 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             -- The stub and pattern of a call that's made clickable, as Lua code, while
             -- the call is compiled. `call` is a syntax tree. If `now` is set and a rule is
             -- being enacted, the call is clickable at once. Then the rest of the rule can
-            -- use the clickable call. For example, a button can call (vote "approve" on
-            -- (Proposal $id)), and the button is compiled before the rule runs.
+            -- use the clickable call. For example, a button can call (vote yes on (Proposal
+            -- $id)), and the button is compiled before the rule runs.
             CLICKABLE_CALL=function(call, now)
                 local fail = self.nomsu.environment.at_1_fail
                 if type(call) ~= "table" or call.type ~= "Action" then
@@ -977,6 +959,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             EACH_TIME_LOOP=syntax.each_time_loop,
             SCHEDULE_LUA=syntax.schedule,
             CANCEL_LUA=syntax.cancel,
+            MANDATE_LUA=syntax.mandate,
             SCHEDULE=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
             CANCEL=function(stub) self:cancel(stub) end,
             RUN_TIMERS=function() self:run_timers() end,
@@ -1054,17 +1037,19 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- $event isn't the game's data either. $event exists only while the sandbox handles an
     -- entry. $event can hold messages, and messages can't be saved.
     self.kernel_globals.event = true
-    -- The threads (see (new thread $title) in kernel.nom) and the ballots (see (ballot for
-    -- $code)) are the game's data, and checkpoints keep them. The thread format is {topic,
-    -- started, title}. The ballot format is {code, approvers, author, open}. A ballot has
-    -- people as their IDs. Only the kernel's functions can change threads and ballots.
-    self.threads, self.ballots = {}, {}
+    -- The threads (see (new thread $title) in kernel.nom) and the proposals (see (a new
+    -- proposal of $code)) are the game's data, and checkpoints keep them. The thread format
+    -- is {topic, started, title}. The proposal format is {code, author, time, open}.
+    -- `author` is a person's ID, or nil. Only the kernel's functions can change threads and
+    -- proposals.
+    self.threads, self.proposals = {}, {}
     -- The rules' decisions about authority (see "Authority" in KERNEL.md). `mandates` has
-    -- the function that decides whether a ballot earns each mandate. `requirements` has the
-    -- requirement for calling each action. `changing` has the requirement for changing each
-    -- action. The requirement format is {fn, text}. `constitution` is the set of actions
-    -- that the constitution lists. `held` has the mandates that each rule holds, by the
-    -- rule's number. `includes` has the mandates that each mandate includes.
+    -- the test of each mandate. The kernel calls a test with a proposal's yes voters and the
+    -- proposal. `requirements` has the requirement for calling each action. `changing` has
+    -- the requirement for changing each action. The requirement format is {fn, text}.
+    -- `constitution` is the set of actions that the constitution lists. `held` has the
+    -- mandates that each rule holds, by the rule's number. `includes` has the mandates that
+    -- each mandate includes.
     self.mandates, self.requirements, self.changing, self.constitution = {}, {}, {}, {}
     self.held, self.includes = {}, {}
     -- `rule_stack` lists the rules whose code is running, with the innermost last (see
@@ -1096,6 +1081,9 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err)
         end
     end
+    -- The rules' actions are wrapped like the actions of a rule that's enacted later (see
+    -- Sandbox:enact). So the kernel knows which definition's code is running (see ONLY_IN).
+    self:wrap_actions()
     self.enacting, self.now, self.setting_up, self.last_message = 0, nil, nil, nil
     self.compiling = nil
     return self
@@ -1164,7 +1152,7 @@ end
 -- the running code. So the check costs as much as starting the game.
 --
 -- `author` is the person who proposed the code, if anyone did. The rules are shown with
--- their authors. `earned` is the set of mandates that the code's ballot earned.
+-- their authors. `earned` is the set of mandates that the code's proposal earned.
 function Sandbox:enact(code, author, earned)
     if self.viewing then error("A panel can't enact anything.", 0) end
     local author_id = author ~= nil and self.people.ids[author]
@@ -1188,7 +1176,7 @@ function Sandbox:enact(code, author, earned)
                     error("Enacting this needs " .. need.requirement.text .. ", " .. need.why .. ".", 0)
                 end
             end
-            -- The rule holds each mandate that it asked for and the ballot earned. The rule
+            -- The rule holds each mandate that it asked for and the proposal earned. The rule
             -- also holds the mandates that those mandates include.
             if enactment.authorized then
                 local held = {}
@@ -1327,8 +1315,8 @@ function Sandbox:label(stub)
 end
 
 -- Whether some mandates meet a requirement (see NEEDS). The mandates might be a rule's
--- mandates or the mandates that a ballot earned. While the requirement runs, each mandate
--- says whether it's one of the given mandates.
+-- mandates or the mandates that a proposal earned. While the requirement runs, each
+-- mandate says whether it's one of the given mandates.
 function Sandbox:satisfies(requirement, held)
     local outer = self.checking
     self.checking = held
@@ -1337,20 +1325,29 @@ function Sandbox:satisfies(requirement, held)
     return ok and result == true
 end
 
--- The mandates that some approvals earn. The approvers are IDs. `author` is the person who
--- proposed the code.
-function Sandbox:earned(approver_ids, author)
-    local approvers = {}
-    for i, id in ipairs(approver_ids) do approvers[i] = self:person(id) end
-    local outer = self.earning
-    self.earning = {approvers=approvers, author=author}
+-- The mandates that some yes voters earn on a proposal. `voters` is a list of people, and
+-- `proposal` is the proposal's reference. Each mandate's test gets its own copy of the
+-- list.
+function Sandbox:earned(voters, proposal)
     local earned = {}
     for stub, fn in next, self.mandates do
-        local ok, result = pcall(fn)
+        local ok, result = pcall(fn, {table.unpack(voters)}, proposal)
         earned[stub] = ok and result == true or nil
     end
-    self.earning = outer
     return earned
+end
+
+-- The people who voted yes on a proposal, from the rules' action (the yes voters on $prop).
+-- The kernel keeps only the people in the action's result, once each. Without the action,
+-- nobody voted yes.
+function Sandbox:yes_voters(proposal)
+    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id("the yes voters on"))
+    if type(fn) ~= "function" then return {} end
+    local result, voters, seen = fn(proposal), {}, {}
+    for _, person in ipairs(type(result) == "table" and result or {}) do
+        if self.people.ids[person] and not seen[person] then voters[#voters + 1], seen[person] = person, true end
+    end
+    return voters
 end
 
 -- The calls of each definition in some code (see analysis.calls_by_definition). The
@@ -1365,9 +1362,9 @@ function Sandbox:calls_in(code)
 end
 
 -- The current calls of an action's definition, as a set of stubs. The key is the action's
--- stub. For the function that decides whether a ballot earns a mandate, the key is
--- "mandate " and the mandate's name. The calls come from the Nomsu code that defines the
--- action, like a rule or the kernel. A function written in Lua has no calls here.
+-- stub. For the function that calls a mandate's test, the key is "mandate " and the
+-- mandate's name. The calls come from the Nomsu code that defines the action, like a rule
+-- or the kernel. A function written in Lua has no calls here.
 function Sandbox:calls_of(key)
     local mandate = string.match(key, "^mandate (.*)$")
     local fn = mandate and self.mandates[mandate]
@@ -1556,12 +1553,12 @@ function Sandbox:only_guarded_calls(code, was)
 end
 
 -- A key for the parts of the game that code's needs can depend on (see Sandbox:needs_of).
--- The parts are the events, the rules, the ballots, the threads, the people, the time, and
+-- The parts are the events, the rules, the proposals, the threads, the people, the time, and
 -- the messages that the rules can read.
 function Sandbox:state_key()
     local people = 0
     for _ in next, self.people.profiles do people = people + 1 end
-    return table.concat({self.event_count, #self.rules, #self.ballots, #self.threads, people,
+    return table.concat({self.event_count, #self.rules, #self.proposals, #self.threads, people,
         tostring(self.now), self.last_message or 0}, " ")
 end
 

@@ -188,6 +188,20 @@ function syntax.source_of(env, tree)
     return Text.as_lua(string.sub(source, tree.source.start, tree.source.stop - 1))
 end
 
+-- The Lua code for ($mandate is when $test). The test is an action with two variables,
+-- like ($voters are a majority on $prop). The Lua code passes the mandate's stub and a
+-- function of the two variables that calls the test.
+function syntax.mandate(env, mandate, test)
+    local example = "a mandate's name, like (majority approval)"
+    local args = type(test) == "table" and test.type == "Action" and test:get_args() or {}
+    if #args ~= 2 or args[1].type ~= "Var" or args[2].type ~= "Var" then
+        env.at_1_fail(test, "Compile error: A mandate's test is an action with two variables, like "
+            .. "($voters are a majority on $prop).")
+    end
+    return LuaCode("MANDATE(", syntax.stub_of(env, mandate, example), ", function(", env:compile(args[1]), ", ",
+        env:compile(args[2]), ") return ", env:compile(test), " end)")
+end
+
 -- The Lua code for (cancel scheduled $call)
 function syntax.cancel(env, call)
     check_action(env, call, "an action that was scheduled, like (cancel scheduled (tick))")

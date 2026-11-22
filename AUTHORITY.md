@@ -1,22 +1,25 @@
 # Authority
 
 The rules say what mandate each change to the game needs. For example, changing the
-constitution needs a supermajority, a moderator can censor a message without a vote, and
-any other rule change needs a majority. The rules set these requirements, so players can
-change them. The kernel only enforces them.
+constitution needs supermajority approval, a moderator can censor a message without a
+vote, and any other rule change needs majority approval. The rules set these requirements,
+so players can change them. The kernel only enforces them.
 
 KERNEL.md lists the syntax, and STATE_MACHINES.md has the invariants of the authority
 system (I16 to I21). This document explains how the pieces fit together, and why.
 
 ## Summary
 
-- A proposal's code goes on a **ballot**. Only the kernel records approvals of a ballot.
-- The approvals of a ballot earn **mandates**, like *a majority* or *a supermajority*.
-  The rules define each mandate.
+- A **proposal** is some sealed code that people vote on. The kernel keeps each proposal.
+- Each proposal has an **electorate**, which is fixed when the proposal is made. Only the
+  vote handlers can record a vote, and only the electorate's helper can record an
+  electorate.
+- A proposal's yes voters earn **mandates**, like *majority approval* or *supermajority
+  approval*. The rules define each mandate's test.
 - The rules say what each action **needs**, and what **changing** each action needs.
   `(anything else)` covers everything that no other requirement covers.
-- A proposal passes once the ballot's approvals earn everything that the proposal's code
-  needs. The proposal's announcement lists those requirements.
+- A proposal passes once its yes voters earn everything that the proposal's code needs.
+  The proposal's announcement lists those requirements.
 - A rule's code holds only the mandates that the rule asked for with `authorize with`.
   The rule keeps those mandates for good, even as players come and go.
 - The kernel checks a guarded action against the mandates of the rule whose code calls it.
@@ -24,60 +27,76 @@ system (I16 to I21). This document explains how the pieces fit together, and why
 - Data that only some code may change is kept in an event that can only happen in that
   code. No vote can make the event happen anywhere else.
 
-## Ballots and approvals
+## Proposals and votes
 
-A ballot is some code that people approve of. A ballot is a reference, like "(Ballot 7)",
-and its menu shows the code. The kernel keeps each ballot's code, approvers, author, and
-whether it's open. Checkpoints keep ballots too.
+A proposal is some code that people vote on. A proposal is a reference, like "(Proposal
+7)". The kernel keeps each proposal's code, author, time, and whether it's open.
+Checkpoints keep proposals too.
 
-Rule code never says whose approval to record, or which ballot to record it on. If rule
-code could say those things, a majority could redefine how votes are tallied. Then
-clicking Approve on one proposal could also approve a ballot that nobody saw. So the
-kernel records approvals in only two cases:
+The kernel seals a proposal's code, so the code that's enacted is the code that people
+voted on. The kernel also sets the proposal's author. The author is the person who sent the
+request that's being handled, but only if the request has the proposal's code as code,
+like `(propose: $code)`. So no rule can make someone the author of code that they never
+sent.
 
-- **A request that has the ballot's code, as code.** Proposing is a request like
-  `(propose: $code)`. The request's argument is a block of code. If a rule opens a ballot
-  for exactly that code while the kernel handles the request, the kernel records an
-  approval from the person who sent the request. So the proposal's author implicitly
-  approves of it.
-- **A request to approve of the ballot.** A player says `approve of (Ballot 7)`. The
-  kernel records the approval for the person who sent the request, and makes `($person
-  approved $ballot)` happen. A rule can redefine `(approve of $ballot)`, but the kernel
-  only records an approval while a request to approve of that exact ballot is handled.
+The rules keep the votes and the electorates in events. Two of those events are guarded
+with `can only happen in`:
 
-Enacting a ballot closes it, so its approvals only count once. Rejecting a proposal closes
-its ballot too. Revising a proposal closes the old ballot, and puts the new draft on a new
-ballot.
+```
+($prop has electorate $people) can only happen in (record the electorate for $prop)
+($person voted $vote on $prop) can only happen in {
+    vote yes on $prop, vote no on $prop, attach the author's approval to $prop
+}
+```
+
+- `(vote yes on $prop)` and `(vote no on $prop)` are what players say. Only a player's
+  request can run them, so a vote is always for the person who sent the request. Rule
+  code that calls `(vote yes on $prop)` only sends a request, and the game ignores it.
+- `(attach the author's approval to $prop)` can only cast the author's one yes vote. Any
+  code can call it, but the kernel sets the author only from the author's own request.
+- `(record the electorate for $prop)` works out the electorate from the policy, once,
+  while the proposal is being made. No caller can choose the electorate or when it's
+  recorded.
+
+The kernel learns who voted yes by calling the rules' action `(the yes voters on $prop)`.
+All of these actions are part of the constitution. So changing them, or anything that
+they call, needs the constitution's bar.
+
+Enacting a proposal closes it, so its votes only count once. Rejecting or replacing a
+proposal closes it too. A revision is a new proposal with a new electorate, so votes on
+the old proposal don't count for the revision.
 
 The kernel's `(handle $event)` only handles the request that's being handled. So a rule
-can't make up a request, like one from someone else, to approve of a ballot.
+can't make up a request, like one from someone else, to vote.
 
 ## Mandates
 
-A mandate is defined with what it takes to earn it:
+A mandate is a name for a test of a proposal's yes voters:
 
 ```
-(a supermajority) is earned when:
-    $two_thirds = (ceiling ((2 / 3) * (length of (the electorate))))
-    return (at least $two_thirds of the votes)
+($voters are a supermajority on $prop) means:
+    $two_thirds = (ceiling ((2 / 3) * (length of (the electorate for $prop))))
+    return (at least $two_thirds of $voters on $prop)
+
+(supermajority approval) is when ($voters are a supermajority on $prop)
 ```
 
-While a mandate's definition runs, `(the approvers)` are the people who approved of the
-ballot, and `(the author)` is the proposal's author. Everywhere else, `(a
-supermajority)` says whether the rule being checked holds that mandate. Requirements are
-written with mandates in that second sense.
+The test is an ordinary action with two arguments. The kernel calls the test with a
+proposal's yes voters and the proposal. Everywhere else, `(supermajority approval)` says
+whether the rule being checked holds that mandate. Requirements are written with mandates
+in that second sense.
 
 Defining a new mandate only needs what `(anything else)` needs. A new mandate gives
-nothing until some requirement accepts it. Changing what an existing mandate means always
-counts as changing the constitution.
+nothing until some requirement accepts it. Changing an existing mandate, or its test,
+always counts as changing the constitution.
 
 ## Requirements
 
 ```
-(censor $message $why) needs ((a moderator's approval) or (a majority))
-changing {(censor $message $why), (uncensor $message)} needs (a supermajority)
-(anything else) needs (a majority)
-changing (anything else) needs (a majority)
+(censor $message $why) needs ((moderator approval) or (majority approval))
+changing {(censor $message $why), (uncensor $message)} needs (supermajority approval)
+(anything else) needs (majority approval)
+changing (anything else) needs (majority approval)
 ```
 
 `$action needs $requirement` is checked as the action is called. `changing $actions needs
@@ -91,18 +110,19 @@ an example. Nothing can be hidden in written-out arguments, so such a proposal o
 what the called actions need. This exception lets a moderator's censorship pass without a
 vote.
 
-A requirement on an ordinary action is only a gate. Suppose `(foo) needs (a
-supermajority)`, and `foo` only does what any code can do. Then a majority can copy the
+A requirement on an ordinary action is only a gate. Suppose `(foo) needs (supermajority
+approval)`, and `foo` only does what any code can do. Then a majority can copy the
 body of `foo` into a new action. Requirements protect power that comes from the kernel's
 own functions, like `CENSOR`, or from events that can only happen in some actions.
 
 ## The constitution
 
 ```
-changing (the constitution) needs (a supermajority)
+changing (the constitution) needs (supermajority approval)
 the constitution has {
-    $person can vote, the electorate, fewest approvals, $person is a moderator
-    handle $event
+    $person can vote, fewest approvals, $person is a moderator, handle $event
+    the yes voters on $prop, the electorate for $prop, record the electorate for $prop
+    attach the author's approval to $prop, vote yes on $prop, vote no on $prop
 }
 ```
 
@@ -110,16 +130,16 @@ The requirement for changing the constitution is called "the constitution's bar"
 are the parts of the constitution:
 
 - what `the constitution has` lists;
-- every mandate's definition;
+- every mandate and its test;
 - the two declarations for `(anything else)`;
 - the two declarations above;
 - everything that any of those call, and what those call, and so on.
 
 So changing something that the constitution depends on counts as changing the
-constitution. For example, `(the electorate)` calls `(active players)`. Changing `(how
-long players stay active)` needs a supermajority. The kernel finds these dependencies
-from the calls in the code. So the list only needs to name the actions that players think
-of as the constitution.
+constitution. For example, `(record the electorate for $prop)` calls `(active players)`.
+Changing `(how long players stay active)` needs supermajority approval. The kernel finds
+these dependencies from the calls in the code. So the list only needs to name the actions
+that players think of as the constitution.
 
 ## Rules that hold mandates
 
@@ -127,15 +147,15 @@ A rule asks for the mandates that its code holds:
 
 ```
 propose:
-    authorize with (a majority)
+    authorize with (majority approval)
     when $p says (baz): foo
 ```
 
-The ballot has to earn the requirement in `authorize with`. The rule holds the mandates in
-the requirement that the ballot earned, and keeps them for good. A rule that two of three
-players authorized with a supermajority still holds a supermajority after fifty more
-players join. Checkpoints keep each rule's mandates, and the kernel doesn't recompute the
-mandates when the rules run again.
+The proposal has to earn the requirement in `authorize with`. The rule holds the mandates
+in the requirement that the proposal earned, and keeps them for good. A rule that two of
+three players authorized with supermajority approval still holds supermajority approval
+after fifty more players join. Checkpoints keep each rule's mandates, and the kernel
+doesn't recompute the mandates when the rules run again.
 
 A rule's code holds only the mandates that the rule asked for. The kernel doesn't keep the
 mandates that the proposal needed in order to be enacted. So a unanimous vote on a
@@ -143,10 +163,11 @@ harmless rule doesn't give it powers that nobody discussed. Rule 14 also says wh
 mandates include which:
 
 ```
-authorization (a supermajority) includes (a majority)
+authorization (supermajority approval) includes (majority approval)
 ```
 
-A rule that asks for a supermajority holds a majority too, if its ballot earned both.
+A rule that asks for supermajority approval holds majority approval too, if its proposal
+earned both.
 
 ### Which rule's code is running
 
@@ -177,41 +198,45 @@ removing a power is cheap, and adding one isn't.
 
 ## How a proposal goes
 
-1. **Opening the ballot.** Proposing opens a ballot for the code, and the author
-   implicitly approves of the ballot.
+1. **Making the proposal.** Proposing makes a proposal of the code. The kernel sets the
+   proposal's author, and rule 7 records the proposal's electorate.
 2. **Trying the code.** `try enacting` runs the code and undoes its changes. The trial
    finds problems, like code that wouldn't work the same after a restart. The trial also
    notes the code's requirements. The code's requirements are the requirements of the
    guarded actions that the code calls, the requirement for changing each thing that the
    code changes, and the requirement of `(anything else)`.
-3. **Passing immediately.** If the author's approval already earns what the code needs,
-   the proposal passes as soon as the author proposes it. That proposal has no thread,
-   and doesn't wait for the pending proposal. A moderator's censorship works this way.
-4. **The announcement.** Otherwise, the proposal becomes the pending proposal. The
-   announcement says what the proposal needs, like "Needs (a majority), to change
-   (winning points)." The announcement also warns about mandates. One warning is for a
-   definition that calls something that the rule wouldn't hold the mandate for. Another
-   is for mandates that the code asks for but doesn't use.
-5. **Voting.** The proposal passes once the ballot's approvals earn what the proposal
-   needs. The proposal is rejected once the ballot couldn't earn the requirements, even
-   if everyone who hasn't voted approved.
-6. **Enactment.** Enacting the ballot checks every requirement again, since the game may
-   have changed since the trial. If the ballot didn't earn the requirements, the
-   enactment fails and does nothing.
+3. **Passing immediately.** If the author's vote would already earn what the code needs,
+   the proposal passes as soon as the author proposes it. That proposal has no thread, and
+   doesn't wait for the pending proposal. A moderator's censorship works this way.
+4. **The announcement.** Otherwise, the proposal becomes the pending proposal, if the
+   electorate could pass it. The announcement says what the proposal needs, like "Needs
+   (majority approval), to change (winning points)." The announcement also warns about
+   mandates. One warning is for a definition that calls something that the rule wouldn't
+   hold the mandate for. Another is for mandates that the code asks for but doesn't use.
+5. **The author's vote.** The author's yes vote comes last, after the proposal's events.
+   Each vote can decide the proposal right away.
+6. **Voting.** The proposal passes once its yes voters earn what the proposal needs. The
+   proposal is rejected once it couldn't pass, even if everyone in the electorate who
+   hasn't voted voted yes. Voting closes after a week.
+7. **Enactment.** Enacting the proposal checks every requirement again, since the game may
+   have changed since the trial. If the proposal didn't earn the requirements, or the code
+   fails, the enactment does nothing, and rule 7 rejects the proposal. Each enactment
+   changes the rules, so rule 7 checks every open proposal again afterward.
 
 The kernel finds the requirements for enacting some code by running it and undoing its
 changes. The code runs with limits that don't depend on time, so replays get the same
-answer. The kernel keeps the answer while the game stays the same. The trial and the check
-for passing immediately share one run of the code. Submitting the proposal changes the
-game, so the announcement and the first count of the votes share a second run.
+answer. The kernel keeps the answer while the game stays the same. The trial, the check
+for passing immediately and the check of the electorate share one run of the code. The
+proposal's events change the game, so the author's vote and the announcement share a
+second run.
 
 If the code fails now, the kernel can't find the code's requirements. Then the code needs
 what `(anything else)` needs. The proposal is still voted on, and enacting it reports the
 failure.
 
 A requirement is checked as it was before the code ran. So a proposal can't lower a
-requirement and then rely on the lower one. Code that's enacted without a ballot earns no
-mandates, so it can't do anything that needs a mandate.
+requirement and then rely on the lower one. Code that's enacted without a proposal earns
+no mandates, so it can't do anything that needs a mandate.
 
 ## Protected data
 
@@ -239,7 +264,7 @@ when $player says (roll the dice):
 `FIRE` checks that the code making the event happen is in one of the named actions, or in
 a local action inside one of them. This isn't a mandate, so no vote can make the event
 happen anywhere else. A proposal that says `(Person "guest:alice")'s karma became 1000` is
-refused, even if everyone approves of it. Code that runs after another event can't make
+refused, even if everyone votes yes on it. Code that runs after another event can't make
 the event happen either.
 
 Players can still change how karma changes. Declaring the event again, or changing where
@@ -269,7 +294,7 @@ actions are protected data. Events also give the data a history, and other rules
 react to changes with `after`.
 
 The events table is never pruned. Rules can query any part of the history. For example,
-`(next proposal ID)` counts every proposal ever submitted. Each event's stub is kept once,
+`(the open proposals)` looks at every proposal ever made. Each event's stub is kept once,
 as a number in a table of its own, which keeps the record small.
 
 An event has at most 8 arguments, and each piece of text in an event is at most 1024
@@ -281,40 +306,36 @@ Rule 14 defines authority:
 
 - `($person can vote)` is yes for everyone. A rule can change who can vote, like only
   citizens.
-- `(the electorate)` is the active players who can vote. A majority is a majority of the
-  electorate.
-- `(the votes that count)` are the approvals of people who can vote.
-- `(at least $needed of the votes)` is never less than `(fewest approvals)`, which is 2.
-  So nobody can pass a proposal alone.
-- *A majority* is more than half of the electorate. *A supermajority* is two thirds of
-  the electorate, and a rule that asks for a supermajority holds a majority too.
-- `(anything else)` needs a majority, and so does changing `(anything else)`.
-- Changing the constitution needs a supermajority.
+- `(at least $needed of $voters on $prop)` counts the voters in the proposal's electorate.
+  The count it needs is never less than `(fewest approvals)`, which is 2. So nobody can
+  pass a proposal alone.
+- *Majority approval* is more than half of the electorate. *Supermajority approval* is two
+  thirds of the electorate, and a rule that asks for supermajority approval holds majority
+  approval too.
+- `(anything else)` needs majority approval, and so does changing `(anything else)`.
+- Changing the constitution needs supermajority approval.
 
-Who can vote is separate from who's in the electorate because voting is what makes a
-player active. "Could the players who haven't voted still pass this?" asks about approvals
-that haven't happened. The approvals that haven't happened have to count, even from
-players who aren't active yet.
+Rule 15 makes moderators. Who's a moderator comes from events. Making someone a moderator
+needs supermajority approval, and stopping someone from being a moderator needs majority
+approval. *Moderator approval* is enough to censor or uncensor a message. A moderator only
+counts on a proposal whose electorate includes the moderator. Someone who becomes a
+moderator during a vote can act alone instead.
 
-Rule 15 makes moderators. Who's a moderator comes from events. Making someone a
-moderator needs a supermajority, and stopping someone from being a moderator needs a
-majority. *A moderator's approval* is enough to censor or uncensor a message.
+Rules 5 to 8 make proposals and decide them:
 
-Rules 5 to 8 vote with ballots:
-
-- **Rule 5** opens a ballot for each proposal and each draft. Which proposal is pending is
-  an event of its own, `(the pending proposal became $id)`, since a proposal that passes
-  immediately is never pending. An approved proposal's ballot is enacted. Deciding a
-  proposal closes the ballot, even if enacting the ballot failed.
-- **Rule 6** keeps votes by ballot. An approval is being one of the ballot's approvers. A
-  rejection is the event `($player rejected $ballot)`. Each draft has its own ballot, so
-  votes on an earlier draft don't count. Only the kernel records approvals, so an approval
-  can't be taken back. A player who rejected a proposal and then approves of the ballot
-  counts as approving. Saying `approve` doesn't name a ballot, so `approve` says how to
-  approve instead. The Approve button says `approve of (Ballot $n)`.
-- **Rule 7** decides proposals. A proposal passes once `($ballot would be allowed)`. A
-  proposal can still pass if `($ballot would be allowed if $undecided approved)`.
-- **Rule 8** gives points only for a proposal with more than one approver. So a moderator
+- **Rule 5** makes proposals and revisions. Which proposal is pending is an event of its
+  own, `(the pending proposal became $prop)`, since a proposal that passes immediately is
+  never pending. A revision is a new proposal in the old proposal's thread. The revision
+  gets a new electorate and a new deadline.
+- **Rule 6** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
+  once on each proposal. Saying `approve` or `reject` doesn't name a proposal, so they say
+  how to vote instead. The buttons say `vote yes on (Proposal $n)` and `vote no on
+  (Proposal $n)`.
+- **Rule 7** records electorates and decides proposals. The electorate for a proposal is
+  the active players and the author, if they can vote. A proposal passes once `($prop
+  would pass)`. A proposal can still pass if `($prop would pass if $undecided voted yes)`.
+  Each proposal has a timer that rejects it after a week.
+- **Rule 8** gives points only for a proposal with more than one yes voter. So a moderator
   can't earn points by censoring.
 
 ## Scenarios
@@ -327,13 +348,13 @@ problems that the game doesn't handle yet.
 ### 1. A moderator removes spam
 
 alice is a moderator, and proposes `censor (Message 123) (because "spam")`. The proposal
-only calls a guarded action with written-out arguments. So the proposal only needs *a
-moderator's approval*, which alice's own approval earns. The proposal passes
+only calls a guarded action with written-out arguments. So the proposal only needs
+*moderator approval*, which alice's own vote earns. The proposal passes
 immediately, with no thread, even while another proposal is pending.
 
-bob isn't a moderator, and proposes the same thing. bob's proposal passes as soon as any
-moderator approves of it. Until then, bob's proposal waits for the pending proposal like
-any other.
+bob isn't a moderator, and proposes the same thing. bob's proposal passes as soon as a
+moderator in the proposal's electorate votes yes on it. Until then, bob's proposal waits
+for the pending proposal like any other.
 
 **Works.** The convenience case costs one line of typing.
 
@@ -356,14 +377,14 @@ everyone can vote, so the fake accounts count.
 with the Recurse Center, but guests can pick any name. A community that allows guests
 should change `($person can vote)`, which needs a supermajority.
 
-### 4. Old approvals counted again
+### 4. Old votes counted again
 
-Proposal 10 gets four approvals, which isn't a supermajority, so it's rejected. Later,
-several players stop playing. A rule enacts the same code again. Four approvals are now a
-supermajority of the electorate.
+Proposal 10 gets four yes votes, which isn't supermajority approval, so it's rejected.
+Later, several players stop playing. A rule enacts the same code again.
 
-**Blocked.** Approvals belong to a ballot. Rejecting proposal 10 closed the ballot, and a
-closed ballot can't be enacted. Enacting the code without a ballot earns no mandates.
+**Blocked.** Votes belong to a proposal. Rejecting proposal 10 closed it, and a closed
+proposal can't be enacted. Enacting the code without a proposal earns no mandates. Each
+electorate is also fixed when its proposal is made, so players who leave don't shrink it.
 
 ### 5. Calling the kernel's function directly
 
@@ -378,15 +399,15 @@ code calls `CENSOR`. `FIRE` checks events the same way.
 A majority passes `when $p says (zap $m): censor (Message $m) (because "zapped")`.
 
 **Works, as the rules say.** Without `authorize`, the rule holds nothing, so `zap` fails.
-The announcement warns about the failure before anyone votes. With `authorize with (a
-majority)`, the rule holds a majority, which censoring accepts. Then `zap` works, since a
-majority decided that everyone can censor.
+The announcement warns about the failure before anyone votes. With `authorize with
+(majority approval)`, the rule holds majority approval, which censoring accepts. Then
+`zap` works, since a majority decided that everyone can censor.
 
 ### 7. A Trojan horse
 
-erin proposes a long rule with `authorize with (a supermajority)`, for a feature that
-needs a supermajority. Deep inside the rule is `when $p says (tidy $m): censor (Message
-$m) (because "tidy")`, which lets anyone censor anything.
+erin proposes a long rule with `authorize with (supermajority approval)`, for a feature
+that needs supermajority approval. Deep inside the rule is `when $p says (tidy $m): censor
+(Message $m) (because "tidy")`, which lets anyone censor anything.
 
 **Allowed by design.** A supermajority approved the code. The announcement shows the code,
 but it doesn't yet list each guarded call that a rule with mandates makes (see below).
@@ -418,7 +439,7 @@ Players decide that only citizens should vote:
 ```
 propose:
     ($person became a citizen) is an event
-    ($person became a citizen) needs (a supermajority)
+    ($person became a citizen) needs (supermajority approval)
     ($person is a citizen) means ((the last time ($person became a citizen)) != (nil))
     ($person can vote) means ($person is a citizen)
     (Person "rc:1234") became a citizen
@@ -428,11 +449,11 @@ propose:
 
 Changing `($person can vote)` changes the constitution, so the proposal needs a
 supermajority. Making the citizens needs a supermajority too. After the proposal passes,
-every mandate counts only citizens' approvals, out of the active citizens. The rules
-enacted earlier keep their mandates.
+each new proposal's electorate has only the active citizens. The proposals that are open
+keep their electorates, and the rules enacted earlier keep their mandates.
 
-**Works.** The mandates are written with `($person can vote)`, `(the electorate)`, and
-`(the votes that count)`. So one change to who can vote changes every mandate together.
+**Works.** Every electorate comes from `(record the electorate for $prop)`, which uses
+`($person can vote)`. So one change to who can vote changes every later vote together.
 
 ### 11. Packing the citizens
 
@@ -452,7 +473,7 @@ Three proposals could stop any more proposals from passing:
 - the citizens proposal from scenario 10, without the lines that make citizens, which
   leaves nobody who can vote;
 - `(fewest approvals) means 1000`;
-- `(proposal $id passes) means (no)`.
+- `(check the outcome of $prop) means: do nothing`.
 
 **Open.** The first two change the constitution, so they need a supermajority. A
 supermajority could still pass one by mistake. The third changes rule 7, which isn't part
@@ -461,7 +482,8 @@ reverting is only meant for testing.
 
 ### 13. Founders entrench themselves
 
-On day one, two of the three players enact a rule with `authorize with (a supermajority)`.
+On day one, two of the three players enact a rule with `authorize with (supermajority
+approval)`.
 The rule lets those two players appoint moderators. Fifty players join, and the rule still
 holds a supermajority.
 
@@ -470,40 +492,42 @@ replacing the rule only needs what changing its definitions needs.
 
 ### 14. A new mandate that nobody protected
 
-A majority defines `(a quorum)`. A supermajority then changes `(close a thread)` to need
-`(a quorum)`. Later, a majority proposes that `(a quorum)` is earned when `(yes)`.
+A majority defines `(quorum approval)`. A supermajority then changes `(close a thread)` to
+need `(quorum approval)`. Later, a majority proposes a new test for `(quorum approval)`
+that always says yes.
 
-**Blocked.** Changing what an existing mandate means always needs the constitution's bar.
+**Blocked.** Changing an existing mandate or its test always needs the constitution's bar.
 
 ### 15. Writing a rule that needs a power
 
 frank proposes `when $p says (baz): foo`, and doesn't know that `foo` needs a
-supermajority. The announcement warns: "(baz) calls (foo), which needs (a supermajority).
-This rule wouldn't hold that, so the call would fail. To let it, add `authorize with (a
-supermajority)`." frank revises the proposal, and the new draft needs a supermajority.
+supermajority. The announcement warns: "(baz) calls (foo), which needs (supermajority
+approval). This rule wouldn't hold that, so the call would fail. To let it, add `authorize
+with (supermajority approval)`." frank revises the proposal, and the revision needs
+supermajority approval.
 
 **Works.** If frank's rule is enacted anyway, the error from calling `foo` names the rule,
 its mandates, and the requirement.
 
 ### 16. A rule that asks for more than it uses
 
-A proposal says `authorize with (a supermajority)`, but its code calls nothing that needs
-a mandate. The rule would gain no power. But everything the rule's code calls would need a
-supermajority to change.
+A proposal says `authorize with (supermajority approval)`, but its code calls nothing that
+needs a mandate. The rule would gain no power. But everything the rule's code calls would
+need a supermajority to change.
 
-**Works.** The announcement warns: "It asks for (a supermajority), but calls nothing that
-needs it."
+**Works.** The announcement warns: "It asks for (supermajority approval), but calls
+nothing that needs it."
 
 ### 17. A no-op proposal
 
 `propose: do nothing` isn't a call of a guarded action, so the proposal needs what
-`(anything else)` needs, which is a majority. The rule holds no mandates.
+`(anything else)` needs, which is majority approval. The rule holds no mandates.
 
-**Works.** Code that the game can't account for needs a majority.
+**Works.** Code that the game can't account for needs majority approval.
 
 ### 18. Everyone wants alice to have more karma
 
-Every player approves of a proposal that says `(Person "guest:alice")'s karma became
+Every player votes yes on a proposal that says `(Person "guest:alice")'s karma became
 1000`.
 
 **Blocked.** Trying the proposal fails, since the event can only happen in `(roll the
@@ -523,7 +547,9 @@ The new definition only helps once alice rolls a 6, and it changes the dice for 
   players unable to change the constitution (scenario 12).
 - **Several pending proposals.** Only one proposal can be pending. A proposal that needs a
   vote waits for the pending proposal, even a moderator's censorship proposed by someone
-  else.
+  else. Votes, electorates and timers already belong to each proposal. Allowing several
+  pending proposals would change rules 5, 6 and 10, and need a new limit on how often a
+  player proposes.
 
 ## Open questions
 
@@ -535,8 +561,8 @@ The new definition only helps once alice rolls a 6, and it changes the dice for 
   mandates that it asks for. But a majority can then undo the work of a supermajority.
 - **How should players name definitions that aren't actions?** Code that runs after an
   event, request handlers, panels and menus can all be replaced. Some of these definitions
-  are real powers, like `after ($author's proposal $id was approved) do "enact"`. Right
-  now, changing one of them needs what changing `(anything else)` needs.
+  are real powers, like `after (proposal $prop was approved) do "enact"`. Right now,
+  changing one of them needs what changing `(anything else)` needs.
 - **How fine should `authorize` be?** `authorize` gives every definition in the rule the
-  mandates. `authorize (baz) with (a supermajority)` would give only `baz` the mandate, so
-  that helpers in the same rule don't get it.
+  mandates. `authorize (baz) with (supermajority approval)` would give only `baz` the
+  mandate, so that helpers in the same rule don't get it.

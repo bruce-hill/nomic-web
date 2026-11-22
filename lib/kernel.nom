@@ -69,7 +69,6 @@
 ($person was sent $message) means (WAS SENT $person $message)
 (censor $message $why) means: CENSOR $message (yes) $why
 (uncensor $message) means: CENSOR $message (no) (nil)
-(enact $code by $author) means: enact $code $author
 
 ($call is clickable) compiles to:
     lua> (
@@ -286,22 +285,14 @@
     )
 
 # Authority is the set of requirements for doing things and for changing things (see
-# AUTHORITY.md). A mandate, like (a majority), is something that a ballot's approvals
-# earn. A mandate's code decides whether a ballot earns the mandate when the ballot's code
-# is enacted. That code can use (the approvers) and (the author). Everywhere else, a
-# mandate says whether the rule that's being checked holds the mandate. Rules write
-# requirements with mandates, like (censor $message $why) needs ((a moderator's approval)
-# or (a majority)).
-($mandate is earned when $body) compiles to:
-    return (
-        Lua (
-            string "MANDATE($(STUB OF $mandate), "
-            ..(\(func \$body) as lua) ")"
-        )
-    )
-
-(the approvers) means (THE APPROVERS)
-(the author) means (THE AUTHOR)
+# AUTHORITY.md). A mandate, like (majority approval), is something that a proposal's yes
+# voters earn. A mandate names a test, like (majority approval) is when ($voters are a
+# majority on $prop). The test is an action with two arguments. The kernel calls the test
+# with the yes voters and the proposal. Everywhere else, a mandate says whether the rule
+# that's being checked holds the mandate. Rules write requirements with mandates, like
+# (censor $message $why) needs ((moderator approval) or (majority approval)).
+($mandate is when $test) compiles to:
+    lua> "return MANDATE_LUA($(nomsu environment), $mandate, $test)"
 
 # The requirement for calling an action. The kernel checks the requirement when code calls
 # the action. The requirement of (anything else) applies to a proposal, unless the
@@ -332,10 +323,10 @@
 (the constitution has $actions) compiles to:
     return (Lua "CONSTITUTION($(STUBS OF $actions))")
 
-# A rule asks for mandates for the rule's code, like (authorize with (a majority)). The
-# rule's ballot has to earn those mandates. The rule holds the mandates that the ballot
-# earned, for good. The rule also holds the mandates that those mandates include (see
-# (authorization $auth includes $included)).
+# A rule asks for mandates for the rule's code, like (authorize with (majority approval)).
+# The rule's proposal has to earn those mandates. The rule holds the mandates that the
+# proposal earned, for good. The rule also holds the mandates that those mandates include
+# (see (authorization $auth includes $included)).
 (authorize with $requirement) compiles to:
     return (
         Lua (
@@ -344,8 +335,8 @@
         )
     )
 
-# A rule that asks for one mandate holds another mandate too, if the rule's ballot earned
-# both. For example, authorization (a supermajority) includes (a majority).
+# A rule that asks for one mandate holds another mandate too, if the rule's proposal earned
+# both. For example, authorization (supermajority approval) includes (majority approval).
 (authorization $auth includes $included) compiles to:
     return (Lua "INCLUDES($(STUB OF $auth), $(STUB OF $included))")
 
@@ -357,34 +348,28 @@
 ($event can only happen in $actions) compiles to:
     return (Lua "ONLY_IN($(STUB OF $event), $(STUBS OF $actions))")
 
-# A ballot is some code that people approve of. The game keeps the ballots, so no rule can
-# forge an approval (see AUTHORITY.md). Ballots are numbered from 1. A ballot is a
-# reference, like "(Ballot 3)". A person can approve of a ballot in two ways. The first way
-# is to send a request with the ballot's code as a code argument, like (propose: $code),
-# while the ballot is open. The second way is to say (approve of $ballot).
-# (enact $ballot by $author) closes the ballot, so its approvals count only once.
-(Ballot $id) is clickable
-(Ballot $id) means "(Ballot $id)"
-(ballot for $code) means (OPEN BALLOT "$code")
-(the code of $ballot) means (BALLOT CODE $ballot)
-(the approvers of $ballot) means (BALLOT APPROVERS $ballot)
-($ballot is open) means (BALLOT IS OPEN $ballot)
-(close $ballot) means: CLOSE BALLOT $ballot
+# A proposal is some code that people vote on. The kernel keeps each proposal's code,
+# author, time and whether it's open. Proposals are numbered from 1. A proposal is a
+# reference, like "(Proposal 3)". The kernel seals a proposal's code, so the code that's
+# enacted is the code that people voted on. The proposal's author is the person who sent
+# the request that's being handled, but only if the request has the proposal's code as a
+# code argument, like (propose: $code). Otherwise, the proposal has no author.
+(Proposal $id) is clickable
+(Proposal $id) means "(Proposal $id)"
+(a new proposal of $code) means (NEW PROPOSAL "$code")
+($value is a proposal) means (IS PROPOSAL $value)
+(the code of $prop) means (PROPOSAL CODE $prop)
+(the author of $prop) means (PROPOSAL AUTHOR $prop)
+(the time $prop was made) means (PROPOSAL TIME $prop)
+($prop is open) means (PROPOSAL IS OPEN $prop)
+(close $prop) means: CLOSE PROPOSAL $prop
 
-($person approved $ballot) is an event
-when $person says (approve of $ballot):
-    $person approved (APPROVE $ballot)
-
-# Whether a ballot's approvals would now meet the requirements for enacting the ballot's
-# code. The second form also counts the approvals of some other people. (what $ballot
-# needs) describes the requirements of the ballot's code, with warnings about the mandates
-# that the code asks for.
-($ballot would be allowed) means (WOULD BE ALLOWED $ballot (nil))
-($ballot would be allowed if $people approved) means (WOULD BE ALLOWED $ballot $people)
-(what $ballot needs) means (WHAT IT NEEDS $ballot)
-
-menu "Ballot" on (Ballot $id) for $viewer:
-    show code (the code of (Ballot $id))
-    $approvers = (quantity (length of (the approvers of (Ballot $id))) "person")
-    $open = ("open" if ((Ballot $id) is open) else "closed")
-    show "Approved by $approvers, and $open."
+# Whether a proposal's yes voters would now earn the requirements for enacting the
+# proposal's code. The kernel learns who voted yes from (the yes voters on $prop), which
+# the rules define. The second form also counts some other people as yes voters. (what
+# $prop needs) describes the requirements of the proposal's code, with warnings about the
+# mandates that the code asks for. (enact $prop) checks the requirements again, enacts the
+# code and closes the proposal. If enacting fails, the proposal stays open.
+($prop would pass) means (WOULD PASS $prop (nil))
+($prop would pass if $people voted yes) means (WOULD PASS $prop $people)
+(what $prop needs) means (WHAT IT NEEDS $prop)
