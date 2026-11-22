@@ -30,8 +30,8 @@ system (I16 to I21). This document explains how the pieces fit together, and why
 ## Proposals and votes
 
 A proposal is some code that people vote on. A proposal is a reference, like "(Proposal
-7)". The kernel keeps each proposal's code, author, time, and whether it's open.
-Checkpoints keep proposals too.
+7)". The kernel keeps each proposal's code, author, time, and whether it's open, in the
+game's database.
 
 The kernel seals a proposal's code, so the code that's enacted is the code that people
 voted on. The kernel also sets the proposal's author. The author is the person who sent the

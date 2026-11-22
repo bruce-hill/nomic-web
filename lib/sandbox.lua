@@ -450,13 +450,14 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
         return string.sub(text, 1, 1) == "(" and text or "(" .. text .. ")"
     end
     -- The proposal that a reference like "(Proposal 3)" names (see (a new proposal of $code)
-    -- in kernel.nom). If the reference doesn't name a proposal, this function fails. If
+    -- in kernel.nom), and the proposal's number. The proposal's format is the format of
+    -- ProposalLog:get. If the reference doesn't name a proposal, this function fails. If
     -- `maybe` is set, this function returns nil instead.
     local function proposal_of(ref, maybe)
         local n = type(ref) == "string" and math.tointeger(tonumber(string.match(ref, "^%(Proposal (%d+)%)$")))
-        local proposal = n and self.proposals[n]
+        local proposal = n and self.event_log.proposals:get(n)
         if not proposal and not maybe then error("That isn't a proposal: " .. tostring(ref), 0) end
-        return proposal
+        return proposal, n
     end
     -- Everyone who has come to the game, sorted by ID, as people
     local function runtime_everyone()
@@ -634,15 +635,15 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             -- again. If enacting fails, the proposal is open again. Code that isn't a
             -- proposal earns no mandates and has no author.
             enact=function(code)
-                local proposal = proposal_of(code, true)
+                local proposal, n = proposal_of(code, true)
                 if not proposal then return self:enact(code, nil, nil) end
-                if not proposal.open then error(code .. " isn't open.", 0) end
+                if proposal.closed_in_entry then error(code .. " isn't open.", 0) end
                 local earned = self:earned(self:yes_voters(code), code)
-                proposal.open = false
+                self:close_proposal(n)
                 local ok, err = pcall(self.enact, self, proposal.code, proposal.author and self:person(proposal.author),
                     earned)
                 if not ok then
-                    proposal.open = true
+                    self.event_log.proposals:set_closed(n, nil)
                     error(err, 0)
                 end
             end,
@@ -712,20 +713,23 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             end,
             NEW_PROPOSAL=function(code)
                 if type(code) ~= "string" then error("A proposal is for some code, as text.", 0) end
-                local proposal = {code=code, time=self.now, open=true}
+                if not self.entry_number then
+                    error("Proposals can only be made while the game handles an entry.", 0)
+                end
                 -- The person who sent the request is the proposal's author, but only if the
                 -- request has this code as an argument that's code.
+                local author
                 local event = self.nomsu.environment.RUNTIME_ENV.event
                 local request = event and event.request
                 local quoted = type(request) == "table" and self.quoted[request.type]
                 for i, is_code in ipairs(quoted or {}) do
                     if is_code and type(request.args) == "table" and request.args[i] == code then
-                        proposal.author = self.people.ids[event.person]
+                        author = self.people.ids[event.person]
                         break
                     end
                 end
-                self.proposals[#self.proposals + 1] = proposal
-                return references.call("Proposal $", {#self.proposals})
+                local n = self.event_log.proposals:add(self.entry_number, self.now, author, code)
+                return references.call("Proposal $", {n})
             end,
             IS_PROPOSAL=function(value) return proposal_of(value, true) ~= nil end,
             PROPOSAL_CODE=function(ref) return proposal_of(ref).code end,
@@ -733,18 +737,18 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 local author = proposal_of(ref).author
                 return author and self:person(author)
             end,
-            PROPOSAL_TIME=function(ref)
-                local made = proposal_of(ref).time
-                return made and seconds(made)
+            PROPOSAL_TIME=function(ref) return seconds(proposal_of(ref).made_at) end,
+            PROPOSAL_IS_OPEN=function(ref) return proposal_of(ref).closed_in_entry == nil end,
+            CLOSE_PROPOSAL=function(ref)
+                local proposal, n = proposal_of(ref)
+                if not proposal.closed_in_entry then self:close_proposal(n) end
             end,
-            PROPOSAL_IS_OPEN=function(ref) return proposal_of(ref).open end,
-            CLOSE_PROPOSAL=function(ref) proposal_of(ref).open = false end,
             -- Whether the proposal's yes voters would earn everything that its code needs
             -- now (see Sandbox:needs_of). `others` are people who are counted as yes voters
             -- too.
             WOULD_PASS=function(ref, others)
                 local proposal = proposal_of(ref)
-                if not proposal.open then return false end
+                if proposal.closed_in_entry then return false end
                 -- If the proposal's code fails now, the kernel can't compute the code's
                 -- needs. Then the code needs the requirement of (anything else). Enacting
                 -- the proposal will report the failure.
@@ -1037,12 +1041,11 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- $event isn't the game's data either. $event exists only while the sandbox handles an
     -- entry. $event can hold messages, and messages can't be saved.
     self.kernel_globals.event = true
-    -- The threads (see (new thread $title) in kernel.nom) and the proposals (see (a new
-    -- proposal of $code)) are the game's data, and checkpoints keep them. The thread format
-    -- is {topic, started, title}. The proposal format is {code, author, time, open}.
-    -- `author` is a person's ID, or nil. Only the kernel's functions can change threads and
-    -- proposals.
-    self.threads, self.proposals = {}, {}
+    -- The threads (see (new thread $title) in kernel.nom) are the game's data, and
+    -- checkpoints keep them. The thread format is {topic, started, title}. Only the
+    -- kernel's functions can change threads. The proposals are in the database of the
+    -- record of events (see proposals.lua).
+    self.threads = {}
     -- The rules' decisions about authority (see "Authority" in KERNEL.md). `mandates` has
     -- the test of each mandate. The kernel calls a test with a proposal's yes voters and the
     -- proposal. `requirements` has the requirement for calling each action. `changing` has
@@ -1337,6 +1340,12 @@ function Sandbox:earned(voters, proposal)
     return earned
 end
 
+-- Close the proposal with number `n` in the entry that the sandbox is handling
+function Sandbox:close_proposal(n)
+    if not self.entry_number then error("Proposals can only be closed while the game handles an entry.", 0) end
+    self.event_log.proposals:set_closed(n, self.entry_number)
+end
+
 -- The people who voted yes on a proposal, from the rules' action (the yes voters on $prop).
 -- The kernel keeps only the people in the action's result, once each. Without the action,
 -- nobody voted yes.
@@ -1553,12 +1562,12 @@ function Sandbox:only_guarded_calls(code, was)
 end
 
 -- A key for the parts of the game that code's needs can depend on (see Sandbox:needs_of).
--- The parts are the events, the rules, the proposals, the threads, the people, the time, and
--- the messages that the rules can read.
+-- The parts are the events, the rules, the number of proposals, the threads, the people,
+-- the time, and the messages that the rules can read.
 function Sandbox:state_key()
     local people = 0
     for _ in next, self.people.profiles do people = people + 1 end
-    return table.concat({self.event_count, #self.rules, #self.proposals, #self.threads, people,
+    return table.concat({self.event_count, #self.rules, self.event_log.proposals:count(), #self.threads, people,
         tostring(self.now), self.last_message or 0}, " ")
 end
 
@@ -2074,10 +2083,12 @@ function Sandbox:check_state()
     end
 end
 
--- Have the rules handle an entry from the history. Return whether the rules handled the
--- entry, and then the answer or the error. The answer is a plain copy of the result of
--- (handle $event). An entry with a profile instead of a request changes the person's
--- profile, and the rules don't handle the entry. A person's first profile is how they come
+-- Have the rules handle an entry from the history. `number` is the entry's number in the
+-- history. The proposals keep the numbers of the entries that made and closed them (see
+-- proposals.lua). Return whether the rules handled the entry, and then the answer or the
+-- error. The answer is a plain copy of the result of (handle $event). An entry with a
+-- profile instead of a request changes the person's profile, and the rules don't handle
+-- the entry. A person's first profile is how they come
 -- to the game. An alarm entry runs the timers that are due.
 --
 -- The rules handle the entry in a transaction (see vendor/lua/CHANGES-FROM-LUA.md). If the
@@ -2090,7 +2101,7 @@ end
 -- self.handled_tries has the results of the tries, and self.handled_checks has the results
 -- of the restart checks (see Sandbox:check_restart).
 local FAILED = {}
-function Sandbox:handle(entry, effects)
+function Sandbox:handle(entry, effects, number)
     if entry.profile then
         if not self.people.profiles[entry.person] then
             self.viewers[#self.viewers + 1] = entry.person
@@ -2109,7 +2120,7 @@ function Sandbox:handle(entry, effects)
     -- While the sandbox handles the entry, the rules read its time as (now). The rules
     -- can't read any other time, so a replay of the entry gives the rules the same time.
     -- People's messages go in the thread that the entry was sent from (see post).
-    self.now, self.thread = entry.time, entry.thread
+    self.now, self.thread, self.entry_number = entry.time, entry.thread, number
     local ok, result = pcall(self.transaction, self, function()
         local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
         if ran then
@@ -2128,7 +2139,7 @@ function Sandbox:handle(entry, effects)
         if type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
     end
     runtime.event = nil
-    self.now, self.last_message, self.thread = nil, nil, nil
+    self.now, self.last_message, self.thread, self.entry_number = nil, nil, nil, nil
     return ok, result, salvaged
 end
 
@@ -2144,7 +2155,7 @@ function Sandbox:replay(history, indices)
             -- If the sandbox can't handle an entry at all, the entry's error goes in the
             -- list and the replay continues. An entry from an older version of the game
             -- might fail this way.
-            local handled, ok, err = pcall(self.handle, self, entry, replaying(entry))
+            local handled, ok, err = pcall(self.handle, self, entry, replaying(entry), i)
             if not handled then ok, err = false, ok end
             if not ok then failures[#failures + 1] = {entry=i, err=err} end
         end

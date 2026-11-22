@@ -12,14 +12,15 @@
 -- saved with store.serialize_state:
 --   entry: the number of the last entry of the history that the checkpoint includes
 --   time: the time of that entry
---   threads, proposals: the threads and the proposals (see Sandbox.new)
+--   threads: the threads (see Sandbox.new)
 --   profiles: each person's profile, by the person's ID
 --   event_count: the number of events that have happened
 --   timers: the timers that are scheduled (see timers.lua)
 --   timer_count: the number of timers that have been scheduled
 --   random: the state of Nomsu's random number generator
--- The record of every event that happened (see events.lua) isn't in a checkpoint. The
--- record is kept in the game's database, and the restored sandbox shares it.
+-- The record of every event that happened (see events.lua) and the proposals (see
+-- proposals.lua) aren't in a checkpoint. They're kept in the game's database, and the
+-- restored sandbox shares them.
 -- Restoring a checkpoint makes a sandbox by running the checkpoint's rules. Running the
 -- rules defines everything again (I11). Then the restore puts back the checkpoint's state
 -- over the results of running the rules.
@@ -82,7 +83,7 @@ end
 -- Returns the checkpoint's rules and state as two texts.
 function checkpoint.capture(sandbox, entry, time)
     local ids = sandbox.people.ids
-    local state = {entry=entry, time=time, threads=sandbox.threads, proposals=sandbox.proposals,
+    local state = {entry=entry, time=time, threads=sandbox.threads,
         profiles=sandbox.people.profiles, event_count=sandbox.event_count, timers=sandbox.timers,
         timer_count=sandbox.timer_count, random=random_state(sandbox)}
     return store.serialize({code=sandbox.code, shown=sandbox.rules, starting=sandbox.starting,
@@ -103,7 +104,7 @@ function checkpoint.restore(rules_text, state_text, event_log, find_message)
     sandbox.rules, sandbox.authors, sandbox.starting = rules.shown, rules.authors, rules.starting
     sandbox.held = rules.held or {}
     local state = store.deserialize_state(state_text, function(id) return sandbox:person(id) end)
-    sandbox.threads, sandbox.proposals = state.threads, state.proposals
+    sandbox.threads = state.threads
     sandbox.people.profiles = state.profiles
     sandbox.viewers = {}
     for id in next, state.profiles do sandbox.viewers[#sandbox.viewers + 1] = id end

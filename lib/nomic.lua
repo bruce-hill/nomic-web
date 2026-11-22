@@ -494,6 +494,7 @@ function Game:rebuild(from)
         indices = effective(self.history, #self.history)
     end
     self.event_log:forget_after(self.sandbox.event_count)
+    self.event_log.proposals:forget_after(self.started_from or 0)
     local failures = self.sandbox:replay(self.history, indices)
     self.log("Replaying finished with " .. #failures .. " failures"
         .. (self.started_from and " (from the checkpoint after entry " .. self.started_from .. ")" or ""))
@@ -634,7 +635,7 @@ function Game:handle_entry(entry, who)
             try=function(code) return self:trial(code) end,
         }
         local saved, sent, run_ok, result, output = pcall(self.commit, self, entry, function()
-            local handled, answer, salvaged = self.sandbox:handle(entry, effects)
+            local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)
             if handled then
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
                 if #self.sandbox.handled_checks > 0 then entry.checked = self.sandbox.handled_checks end
@@ -951,7 +952,7 @@ function Game:set_profile(person, profile)
     if current and store.serialize(current) == store.serialize(profile) then return end
     self:run_due()
     local entry = {person=person, profile=profile, time=self:now()}
-    self:commit(entry, function() self.sandbox:handle(entry) end)
+    self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
     self:after_entry(false)
     self:changed()
 end

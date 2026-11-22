@@ -29,13 +29,13 @@ end
 -- Every game checks each checkpoint as the game makes it (see Game:checkpoint). If a game
 -- restored from the checkpoint differs, the game logs a problem, and test() fails the test.
 local checkpoints, all_checkpoints = setmetatable({}, {__mode="k"}), setmetatable({}, {__mode="k"})
--- Copies a game's events and chat. The copy is like the database that a restarted server
--- opens.
+-- Copies every table of a game's database, like the events, the proposals and the chat.
+-- The copy is like the database that a restarted server opens.
 local chat = require("chat")
 local function copy_of_events(log)
     local copy = event_logs.in_memory()
     chat.open(copy.db):close()
-    for _, name in ipairs({"stubs", "events", "messages", "recipients", "reverts", "marks"}) do
+    for name in log.db:urows("SELECT name FROM sqlite_master WHERE type = 'table'") do
         local select = log.db:prepare("SELECT * FROM " .. name)
         local columns = select:columns()
         local insert = copy.db:prepare("INSERT INTO " .. name .. " VALUES (?" .. string.rep(", ?", columns - 1) .. ")")
@@ -2741,6 +2741,33 @@ test("reverting", function()
     expect(not has(logged, "from the checkpoint after entry " .. fixed_at),
         "a revert doesn't start from a checkpoint that an earlier revert undid")
     expect(not pcall(broken.revert, broken, "alice", #broken.history), "the game can only be put back to before now")
+end)
+
+test("reverting proposals", function()
+    -- A revert forgets the proposals that the undone entries made, and opens the proposals
+    -- that they closed again. A later revert that puts the entries back makes and closes
+    -- those proposals again.
+    local game = game_with({"alice", "bob", "carol"})
+    game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
+    local proposed = #game.history
+    vote_no(game, "bob")
+    vote_no(game, "carol")
+    game:submit("alice", 'propose:\n    (greeting) means "yo"', reply)
+    local last = #game.history
+    local function state()
+        return inspect(game, "print ((Proposal 1) is open)") .. " "
+            .. inspect(game, "print ((Proposal 2) is a proposal)") .. " "
+            .. inspect(game, "print (the pending proposal)")
+    end
+    expect(state() == "no yes (Proposal 2)", "the second proposal is pending (got " .. state() .. ")")
+    game:revert("alice", proposed, "test")
+    expect(state() == "yes no (Proposal 1)",
+        "a revert forgets the proposals that it undoes, and opens the proposals that it undoes closing (got "
+        .. state() .. ")")
+    game:revert("alice", last, "undo")
+    expect(state() == "no yes (Proposal 2)", "a later revert puts the proposals back (got " .. state() .. ")")
+    expect(inspect(new_game(game.history), "print (the pending proposal)") == "(Proposal 2)",
+        "replaying the reverts gives the same proposals")
 end)
 
 test("messages' menus and hiding", function()

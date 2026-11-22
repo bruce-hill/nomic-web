@@ -10,6 +10,8 @@
 --           events as they happen, in the transaction that saves the entry (see
 --           Game:commit). When the game replays entries, like after a revert, it first
 --           forgets their events. Replaying the entries records the events again.
+--   proposals: every proposal that the entries in effect made (see proposals.lua). The
+--              game forgets and remakes proposals like events.
 --   messages, recipients, reverts and marks: the chat (see chat.lua). The game writes the
 --                                            chat in the same transactions as the entries.
 --   checkpoints: checkpoints of the game (see checkpoint.lua), each after an entry. A row

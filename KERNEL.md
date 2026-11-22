@@ -89,7 +89,8 @@ People are everyone who has come to the game.
   so the code that's enacted is the code that people voted on. The request being handled
   might have the same code as a code argument, like `$code` in (propose: $code). Then the
   person who sent the request is the proposal's author. Otherwise, the proposal has no
-  author. Proposals are part of the game's data, and they stay for good.
+  author. Proposals are part of the game's data, and they stay for good. The game's
+  database keeps them (see lib/proposals.lua).
 - `(the code of $prop)`, `(the author of $prop)`, `(the time $prop was made)`, `($prop is
   open)`, `(close $prop)`, `($value is a proposal)`: A proposal's code, author (or nil),
   and time, whether it's open, closing it, and whether a value is a proposal. Nobody can

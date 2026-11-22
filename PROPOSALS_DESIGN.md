@@ -37,8 +37,8 @@ $prop = (a new proposal of $code)       # returns a reference, like (Proposal 3)
 (enact $code)                           # run plain code, which earns no mandates
 ```
 
-- A proposal's record is {code, author, time, open}. Proposals are numbered from 1, and
-  `(Proposal $id)` is clickable. The rules define a proposal's title, menu and panel.
+- A proposal's row is {id, made_in_entry, made_at, author, code, closed_in_entry} (see
+  lib/proposals.lua). Proposals are numbered from 1, and `(Proposal $id)` is clickable. The rules define a proposal's title, menu and panel.
 - The kernel seals a proposal's code. Nothing can change the code after the proposal is
   made. So the code that's enacted is the code that people voted on.
 - The kernel sets a proposal's author. The author is the person who sent the request that's
@@ -435,5 +435,9 @@ the vote's proposal.
   proposal again. If enacting fails, the proposal is open again.
 - Making a proposal works out the code's needs twice. The proposal's events change the
   game between the first check and the author's vote.
+- The game's database keeps the proposals, in a `proposals` table beside the events (see
+  lib/proposals.lua). Each row has the numbers of the entries that made and closed the
+  proposal, so a revert can forget the proposals that it undoes and reopen the proposals
+  that it undoes closing.
 - The unfinished referendum attempt is in `git stash`, as "unfinished referendum
   redesign".
