@@ -73,6 +73,12 @@ everything that the kernel gives the rules.
   Events, and what timers are scheduled with, can hold text, numbers, booleans,
   people, and tables of those, but not functions. A table made with `with default`
   has a function in its metatable, so it can't be kept: write `($t.$k or 0)` instead.
+- **Don't name an action with one word that could be a noun.** Nomsu gives an action
+  that's one word and its arguments, like `(proposal $id)`, the same Lua name as a
+  variable of that word, like `$proposal`, which hides the action wherever the
+  variable is. Use a phrase, like `(the proposal with ID $id)`, or a verb, like
+  `(announce $message)`. What's clickable is capitalized for the same reason, like
+  `(Proposal $id)`.
 - **Only rules define things.** Actions, what players can say, what's done after
   an event, and panels are defined by a rule as it's enacted. Code that handles a
   request can't define them, and an action it defines with `means` is local to it.
