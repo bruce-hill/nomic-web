@@ -59,9 +59,10 @@ when $person says (revise $ref: $code):
 # A revision's changes are shown in the proposal's thread, and noted in the chat
 after ($author revised proposal $proposal with ID $id) do "commentary":
     post to (everyone) in $proposal.thread:
-        show "✏️ $author revised it to draft $proposal.draft:"
+        show "✏️ $author revised (Proposal $id):"
         show changes $proposal.code
-    announce "✏️ $author revised (Proposal $id), so voting on it starts again."
+        show "Voting is restarting on the proposal."
+    announce "✏️ $author revised (Proposal $id). Voting is restarting on the proposal."
 
 # A proposal is announced in the chat, with its thread (whose page shows the proposal at its
 # top), last, so the vote on it (see rule 6) is with the announcement
