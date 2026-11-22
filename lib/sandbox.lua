@@ -1736,12 +1736,12 @@ function Sandbox:thread_number(thread)
 end
 
 -- The changes that some code, like a proposal, would make to the rules if the code were
--- enacted now. The changes are the widgets that (show changes $code) shows. Each statement
--- in the code gives one change (see analysis.statements). The change format is
--- {kind="change", code, old, rule}. `code` is the statement and the text between the
--- statement and the statement before. `old` is the text in the rules that the statement
--- would replace, or nil. `rule` is the first rule that contains part of `old`. Code that
--- can't be parsed gives one change that replaces nothing.
+-- enacted now. The changes are the widgets that (show changes $code) shows. Each
+-- statement in the code gives one change (see analysis.statements). The change format is
+-- {kind="change", code, old, rule}. `code` is the statement and the text between it and
+-- the previous statement. `old` is the text in the rules that the statement would
+-- replace, or nil. `rule` is the first rule that contains part of `old`. Code that can't
+-- be parsed gives one change that replaces nothing.
 function Sandbox:changes(code)
     local statements = analysis.statements(self, code, #self.rules + 1)
     if #statements == 0 then return {{kind="change", code=code}} end
@@ -2030,8 +2030,7 @@ function Sandbox:handle(entry, effects)
     local ok, result = pcall(self.transaction, self, function()
         local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
         if ran then
-            -- If the game's data can't be saved after the request, the rollback undoes the
-            -- request.
+            -- If the game's data can't be saved afterward, the rollback undoes the request.
             local savable, problem = pcall(self.check_state, self)
             if not savable then ran, answer = false, "The game's data can't be saved after this: " .. problem end
         end
