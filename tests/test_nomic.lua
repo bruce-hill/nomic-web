@@ -156,14 +156,18 @@ local function has(list, text)
 end
 local function ignore() end
 local QUIET = {print=ignore, message=ignore, send=ignore, try=ignore}
--- Runs code in a copy of a game and returns the text that the code prints. The copy
--- replays the game's history. Unlike players' code, this code can see the game's state.
+-- Runs code in a game's sandbox and returns the text that the code prints. The code runs
+-- in a transaction that's always rolled back, so the code doesn't change the game. Unlike
+-- players' code, this code can see the game's state. The printed text is kept in a table
+-- that's made in the transaction, so the rollback keeps the table.
 local function inspect(g, code)
-    local printed = {}
-    local copy = Game.new({entries=g.history, event_log=copy_of_events(g.event_log), tell=ignore, record=ignore,
-        rules_changed=ignore})
-    local ok, err = copy.sandbox:run(code, {print=function(text) printed[#printed + 1] = text end,
-        message=ignore, send=ignore, try=ignore})
+    local sandbox = g.sandbox
+    local printed, ok, err = table.unpack(sandbox:worked_out(sandbox.now, sandbox.last_message, function()
+        local printed = {}
+        local ok, err = sandbox:run(code, {print=function(text) printed[#printed + 1] = text end,
+            message=ignore, send=ignore, try=ignore})
+        return {printed, ok, err}
+    end))
     if not ok then return "error: " .. tostring(err) end
     return rendered((string.gsub(table.concat(printed), "\n$", "")))
 end
@@ -1455,12 +1459,9 @@ print "$who $never"]]) == '@"alice" 19 yes\nnil nil',
         "an argument can't be matched with a table")
     enact_rule('    print (the number of times (the sky fell))')
     expect(has(replies, "(the sky fell) isn't an event."), "rules can only look back at events")
-    -- inspect replays the game, so this code counts in the live game instead.
-    local live = {}
-    occurred.sandbox:run("print (the number of times ((?)'s proposal (?) was approved))",
-        {print=function(text) live[#live + 1] = text end, message=reply, send=reply, try=reply})
-    expect(string.match(table.concat(live), "^%d+") == "3"
-        and count_times("(the number of times ((?)'s proposal (?) was approved))") == "3",
+    local approvals = "print (the number of times ((?)'s proposal (?) was approved))"
+    expect(count_times("(the number of times ((?)'s proposal (?) was approved))") == "3"
+        and inspect(new_game(occurred.history), approvals) == "3",
         "replaying a game gives the same times events happened")
 end)
 
@@ -2582,8 +2583,8 @@ test("reverting", function()
     broken:revert("alice", fixed_at, "oops")
     expect(inspect(broken, "print ((Person \"alice\")'s points)") == "13" and #broken:rules() == rules,
         "a later revert can undo an earlier one")
-    expect(has(logged, "from the checkpoint after entry " .. fixed_at),
-        "a revert starts from the checkpoint at the revert's target entry")
+    expect(not has(logged, "from the checkpoint after entry " .. fixed_at),
+        "a revert doesn't start from a checkpoint that an earlier revert undid")
     expect(not pcall(broken.revert, broken, "alice", #broken.history), "the game can only be put back to before now")
 end)
 
