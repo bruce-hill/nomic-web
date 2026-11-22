@@ -95,18 +95,6 @@ local check = sql.check
 -- in the same database (see proposals.lua, rule_log.lua, thread_log.lua, timer_log.lua,
 -- profile_log.lua and game_info.lua). They join the record's transactions.
 function events.open(db)
-    -- If the events table is from an older version, drop the table and make it again.
-    -- Replaying the history records the events again (see Game:rebuild). The game replays
-    -- the history, because this file is part of the code's version (see code_version.lua).
-    local exists, has_entry, text_stub = false, false, false
-    for column in db:nrows("PRAGMA table_info(events)") do
-        exists = true
-        has_entry = has_entry or column.name == "entry"
-        text_stub = text_stub or (column.name == "stub" and column.type ~= "INTEGER")
-    end
-    if exists and (text_stub or not has_entry) then
-        check(db, db:exec("DROP TABLE events"), "Making the record of events again")
-    end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
     local self = setmetatable({db=db, statements={}, proposals=proposals.open(db), rules=rule_log.open(db),
         threads=thread_log.open(db), timers=timer_log.open(db), profiles=profile_log.open(db),

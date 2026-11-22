@@ -57,8 +57,6 @@ function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
     local self = setmetatable({db=db, path=path, added={}, count=0, statements={}}, Storage)
-    -- Older versions kept checkpoints of the game. The game's data is in the database now.
-    check(db, db:exec("DROP TABLE IF EXISTS checkpoints"), "Dropping old checkpoints")
     check(db, db:exec(SCHEMA), "Setting up " .. path)
     self.select_entry = self:prepare("SELECT entry FROM journal WHERE seq = ?")
     self.insert = self:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")

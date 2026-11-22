@@ -47,19 +47,12 @@ storage:close()
 
 clean()
 
--- A database keeps its game's secret (see game_info.lua). The database drops the
--- checkpoints that older versions kept.
+-- A database keeps its game's secret (see game_info.lua)
 storage = Storage.open(path)
 local secret = storage.events.info:get("secret")
-storage.db:exec("CREATE TABLE checkpoints (entry INTEGER)")
 storage:close()
 storage = Storage.open(path)
 expect(secret and #secret == 64 and storage.events.info:get("secret") == secret, "a database keeps its game's secret")
-local old_tables = 0
-for _ in storage.db:urows("SELECT name FROM sqlite_master WHERE name = 'checkpoints'") do
-    old_tables = old_tables + 1
-end
-expect(old_tables == 0, "a database drops the checkpoints of older versions")
 storage:close()
 
 -- A game that's saved replays as it was
@@ -203,23 +196,6 @@ do
         "reverts that were undone don't undo anything (got " .. spans_text(history:undone()) .. ")")
     history:close()
     db:close()
-end
-
--- Opening the database recreates an events table that keeps stubs as text. Replaying the
--- history records the events again.
-clean()
-do
-    local old = require("lsqlite3").open(path)
-    old:exec("CREATE TABLE events (sequence INTEGER PRIMARY KEY, time INTEGER, stub TEXT NOT NULL, "
-        .. "a1, a2, a3, a4, a5, a6, a7, a8); INSERT INTO events (sequence, time, stub) VALUES (1, 0, '1 voted')")
-    old:close()
-    storage = Storage.open(path)
-    local stub_type
-    for column in storage.db:nrows("PRAGMA table_info(events)") do
-        if column.name == "stub" then stub_type = column.type end
-    end
-    expect(stub_type == "INTEGER" and #saved_events(storage) == 0, "an old events table is recreated")
-    storage:close()
 end
 
 clean()

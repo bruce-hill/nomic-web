@@ -75,14 +75,6 @@ sql.statements(Chat, "the chat")
 -- chat's tables if the database doesn't have them yet.
 function chat.open(db)
     sql.check(db, db:exec(SCHEMA), "Setting up the chat")
-    -- Messages from before there were threads are in the general chat
-    local has_thread = false
-    for name in db:urows("SELECT name FROM pragma_table_info('messages')") do
-        has_thread = has_thread or name == "thread"
-    end
-    if not has_thread then
-        sql.check(db, db:exec("ALTER TABLE messages ADD COLUMN thread TEXT"), "Adding threads to the chat")
-    end
     local self = setmetatable({db=db, statements={}}, Chat)
     self.insert = self:prepare("INSERT INTO messages (seq, time, sender, private, text, parts, thread) "
         .. "VALUES (?, ?, ?, ?, ?, ?, ?)")
