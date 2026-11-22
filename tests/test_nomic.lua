@@ -33,7 +33,7 @@ local chat = require("chat")
 local function copy_of_events(log)
     local copy = event_logs.in_memory()
     chat.open(copy.db):close()
-    for _, name in ipairs({"events", "messages", "recipients", "reverts", "marks"}) do
+    for _, name in ipairs({"stubs", "events", "messages", "recipients", "reverts", "marks"}) do
         local select = log.db:prepare("SELECT * FROM " .. name)
         local columns = select:columns()
         local insert = copy.db:prepare("INSERT INTO " .. name .. " VALUES (?" .. string.rep(", ?", columns - 1) .. ")")

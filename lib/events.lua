@@ -1,11 +1,12 @@
 -- The record of every time an event happened (see FIRE in sandbox.lua), which is kept
 -- only in a SQLite table, and queried there (see the event queries in sandbox.lua):
+--   stubs: each stub that an event has had (like "1 voted 2"), once, with a number
 --   events: one row for each time an event happened, with its sequence number (counting
 --           every event in the game), its time (in milliseconds since 1970, like an
---           entry's), its stub (like "1 voted 2"), and its arguments, one to a column (a1
---           to a8). Each argument
---           position has an index, with the stub, so a query that matches any argument
---           can use one.
+--           entry's), its stub's number (in stubs), and its arguments, one to a column (a1
+--           to a8). Each argument position has an index, with the stub, so a query that
+--           matches any argument can use one. (A stub is kept once, as a number, since
+--           each row and each of its indexes has it.)
 -- An argument is kept as it was when the event happened, which later changes to it don't
 -- touch, and rules only ever get copies of it, so they can't change the past. Numbers are
 -- kept as SQLite numbers (so 1 is equal to 1.0, as in Lua), and the rest as text that
@@ -36,8 +37,9 @@ local COLUMNS = {}
 for i = 1, MAX_ARGUMENTS do COLUMNS[i] = "a" .. i end
 local ARGUMENTS = table.concat(COLUMNS, ", ")
 
-local SCHEMA = {"CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, time INTEGER, "
-    .. "stub TEXT NOT NULL, " .. table.concat(COLUMNS, ", ") .. ")",
+local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub TEXT NOT NULL UNIQUE)",
+    "CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, time INTEGER, "
+    .. "stub INTEGER NOT NULL, " .. table.concat(COLUMNS, ", ") .. ")",
     "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)"}
 for i = 1, MAX_ARGUMENTS do
     SCHEMA[#SCHEMA + 1] = "CREATE INDEX IF NOT EXISTS events_by_a" .. i .. " ON events (stub, a" .. i .. ", sequence)"
@@ -57,7 +59,7 @@ local QUERIES = {
 -- (see query). It uses the index of the argument numbered `indexed`, or of the stub alone
 -- if that's 0.
 local function where(text, indexed)
-    local conditions = {"stub = ?1 AND sequence > ?2 AND sequence <= ?3"}
+    local conditions = {"stub = (SELECT id FROM stubs WHERE stub = ?1) AND sequence > ?2 AND sequence <= ?3"}
     if indexed > 0 then conditions[2] = "a" .. indexed .. " IS ?" .. (3 + 2 * indexed) end
     for i = 1, MAX_ARGUMENTS do
         conditions[#conditions + 1] = "(?" .. (2 + 2 * i) .. " = 0 OR a" .. i .. " IS ?" .. (3 + 2 * i) .. ")"
@@ -73,10 +75,19 @@ local check = sql.check
 -- The record of events in a SQLite database (an lsqlite3 connection), which is made there
 -- if it isn't
 function events.open(db)
+    -- A record from before stubs were kept once has them as text in each row. It's made
+    -- again: replaying the history records the events again (see Game:rebuild), and the
+    -- checkpoints from then aren't used, since this file has changed.
+    local old = false
+    for column in db:nrows("PRAGMA table_info(events)") do
+        if column.name == "stub" and column.type ~= "INTEGER" then old = true end
+    end
+    if old then check(db, db:exec("DROP TABLE events"), "Making the record of events again") end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
     local self = setmetatable({db=db, statements={}}, EventLog)
+    self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
     self.insert = self:prepare("INSERT INTO events (sequence, time, stub, " .. ARGUMENTS
-        .. ") VALUES (?, ?, ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
+        .. ") VALUES (?, ?, (SELECT id FROM stubs WHERE stub = ?)" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.delete_after = self:prepare("DELETE FROM events WHERE sequence > ?")
     -- The queries (see where), by kind, and by the argument whose index they use (or 0)
@@ -160,6 +171,7 @@ function EventLog:add(sequence, time, stub, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
     local values = {sequence, time, stub}
     for i = 1, n do values[3 + i] = encode((select(i, ...)), id_of) end
+    self:rows(self.insert_stub, stub)
     self:rows(self.insert, table.unpack(values, 1, 3 + MAX_ARGUMENTS))
 end
 

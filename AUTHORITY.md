@@ -355,18 +355,11 @@ What has to change:
   vote, which becomes one query per player on every vote. That's fine for small games,
   and a kernel cache of the latest value for each event name and its arguments would
   make it cheap.
-- **Each event's stub should be stored once.** Each row of the events table keeps its
-  stub as text, like "1's points went from 2 to 3 because 4", and so does each of the
-  nine indexes on it (see `lib/events.lua`). So every event repeats its stub about ten
-  times, which likely takes more room than its arguments do. With all of the game's
-  data in events, that cost grows with everything the game does. Each stub should get
-  an integer in a table of its own, `stubs (id INTEGER PRIMARY KEY, stub TEXT UNIQUE)`,
-  and `events.stub` should hold that integer. The `stub` column only ever holds a stub,
-  so an integer there can't be mistaken for anything else. A stub gets its integer the
-  first time its event happens, in the same savepoint as the event, so if the event is
-  rolled back, so is the stub's integer. Queries look the integer up once, and the rest
-  of them stays as it is. An event that has never happened has no integer, so a query
-  for it finds nothing, without querying the events table.
+- **Each event's stub is stored once.** Each row of the events table, and each of the
+  nine indexes on it, used to keep its stub as text, like "1's points went from 2 to 3
+  because 4". Now each stub has a number in a table of its own, `stubs`, which the rows
+  keep instead (see `lib/events.lua`), and queries find it with a subquery. An event that
+  has never happened has no number, so a query for it finds nothing.
 - **Structured data is awkward.** An event has at most 8 arguments, and its text is at
   most 1024 bytes each. None of the starting rules need more, but a rule for something
   like a board or an inventory would.

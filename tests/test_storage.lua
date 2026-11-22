@@ -15,7 +15,8 @@ end
 -- The events that are saved, as {sequence, time, stub}, in order
 local function saved_events(storage)
     local list = {}
-    for sequence, time, stub in storage.db:urows("SELECT sequence, time, stub FROM events ORDER BY sequence") do
+    for sequence, time, stub in storage.db:urows("SELECT sequence, time, stubs.stub FROM events "
+            .. "JOIN stubs ON stubs.id = events.stub ORDER BY sequence") do
         list[#list + 1] = {sequence=sequence, time=time, stub=stub}
     end
     return list
@@ -213,6 +214,23 @@ do
         "reverts that were undone don't undo anything (got " .. spans_text(history:undone()) .. ")")
     history:close()
     db:close()
+end
+
+-- A record of events from before stubs were kept once, as text in each row, is made again
+-- (replaying the history records the events again)
+clean()
+do
+    local old = require("lsqlite3").open(path)
+    old:exec("CREATE TABLE events (sequence INTEGER PRIMARY KEY, time INTEGER, stub TEXT NOT NULL, "
+        .. "a1, a2, a3, a4, a5, a6, a7, a8); INSERT INTO events (sequence, time, stub) VALUES (1, 0, '1 voted')")
+    old:close()
+    storage = Storage.open(path)
+    local stub_type
+    for column in storage.db:nrows("PRAGMA table_info(events)") do
+        if column.name == "stub" then stub_type = column.type end
+    end
+    expect(stub_type == "INTEGER" and #saved_events(storage) == 0, "an old record of events is made again")
+    storage:close()
 end
 
 clean()
