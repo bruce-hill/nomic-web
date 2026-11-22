@@ -1,4 +1,4 @@
-# What the rules print goes to the server's log
+# The text that the rules print goes to the server's log
 (print (etc)) means: say (etc)
 
 (everyone) means (EVERYONE)
@@ -16,8 +16,8 @@
 (post $message to $people in $thread) means (POST $message $people $thread)
 ($value is a person) means (IS PERSON $value)
 
-# Views: what panels, menus and messages from the game show (see views.lua), which their
-# code adds widgets to, in order
+# Views are the widgets that panels, menus and messages from the game show (see
+# views.lua). A view's code adds widgets to the view in order.
 (panel $name for $viewer $body) compiles to:
     return (
         Lua (
@@ -54,7 +54,8 @@
 (disabled button $label because $reason) means:
     ADD PART {.kind = "button", .label = "$label", .disabled = (yes), .reason = "$reason"}
 
-# The code that a button runs is written out as it's shown (see views.lua)
+# The game writes out the code that a button runs when it shows the button (see
+# views.lua).
 (button $label $body) compiles to:
     lua> (
         |return LuaCode('ADD_PART({kind = "button", label = tostring(', $(nomsu environment):compile($label),
@@ -102,19 +103,19 @@
 (Timestamp $seconds) is clickable
 (Rule $number) is clickable
 
-# Threads: discussions apart from the general chat, which messages can be posted in, like
-# (post $message to $people in $thread), and which the page lists by what was said in them
-# last, or when they were started. Each is numbered, from 1, with a title, and what it's
-# about, if anything, like (Proposal 7), whose menu its page shows. A thread is a
-# reference, like "(Thread 3)".
+# Threads are discussions apart from the general chat. Code can post messages in a thread,
+# like (post $message to $people in $thread). The page lists threads by the time of each
+# thread's last message or by the time that each thread started. Threads are numbered
+# from 1. Each thread has a title and can have a topic, like (Proposal 7). A thread's page
+# shows the topic's menu. A thread is a reference, like "(Thread 3)".
 (Thread $id) is clickable
 (Thread $id) means "(Thread $id)"
 (new thread $title) means (NEW THREAD "$title" (nil))
 (new thread $title about $topic) means (NEW THREAD "$title" $topic)
 
-# Rules can define the title of something clickable, like "Proposal 7: More points" for
-# (Proposal 7). The title is worked out from the clickable's arguments, like a menu, and the
-# page shows the title.
+# Rules can define the title of a clickable action, like "Proposal 7: More points" for
+# (Proposal 7). Like a menu, the title's code computes the title from the clickable
+# action's arguments. The page shows the title.
 (title of $call $body) compiles to:
     lua> (
         string (
@@ -127,17 +128,20 @@
         )
     )
 
-# A short summary of some code, for a title: its first line, like a comment, with "…" in
-# place of a block that it starts, cut short if it's long
+# A short summary of some code, for a title. The summary is the code's first line, and
+# the line can be a comment. If the line starts a block, the summary has "…" in place of
+# the block. A long summary is cut short.
 (summary of $code) means (SUMMARY "$code")
 
-# The rule that some code is in, as a reference to it, like "(Rule 8)", which is worked out
-# as the code is compiled, so it's the rule that (this rule) is written in
+# The rule that some code is in, as a reference to the rule, like "(Rule 8)". The kernel
+# finds the rule when Nomsu compiles the code. So (this rule) gives the rule that
+# (this rule) is written in.
 (this rule) compiles to:
     lua> "return LuaCode(RULE_OF($(this tree), '(this rule)'):as_lua())"
 
-# Why something was done, with the rule that did it, like {.text = "a successful
-# proposal", .rule = "(Rule 8)"}, for (because "a successful proposal") in rule 8
+# The reason for an action, with the rule that took the action. For example,
+# (because "a successful proposal") in rule 8 gives
+# {.text = "a successful proposal", .rule = "(Rule 8)"}.
 (because $reason) compiles to:
     lua> (
         |return LuaCode("{text=", $(nomsu environment):compile($reason), ", rule=",
@@ -230,7 +234,8 @@
 ($n {hour, hours}) means ($n * 3600)
 ($n {day, days}) means ($n * 86400)
 
-# A length of time as text, like "2 hours, 3 minutes", in whole seconds, rounded up
+# A length of time as text, like "2 hours, 3 minutes". The time is rounded up to whole
+# seconds.
 (how long $seconds is) means:
     $left = (ceiling $seconds)
     $parts = {}
@@ -280,12 +285,13 @@
         )
     )
 
-# Authority: what doing something needs, and what changing it needs (see AUTHORITY.md). A
-# mandate, like (a majority), is something that a ballot's approvals earn. Whether a ballot
-# earns a mandate is worked out as the ballot's code is enacted, with (the approvers) and
-# (the author). Everywhere else, a mandate says whether the rule being checked holds the
-# mandate. Requirements are written with mandates, like (censor $message $why) needs ((a
-# moderator's approval) or (a majority)).
+# Authority is the set of requirements for doing things and for changing things (see
+# AUTHORITY.md). A mandate, like (a majority), is something that a ballot's approvals
+# earn. A mandate's code decides whether a ballot earns the mandate when the ballot's code
+# is enacted. That code can use (the approvers) and (the author). Everywhere else, a
+# mandate says whether the rule that's being checked holds the mandate. Rules write
+# requirements with mandates, like (censor $message $why) needs ((a moderator's approval)
+# or (a majority)).
 ($mandate is earned when $body) compiles to:
     return (
         Lua (
@@ -297,9 +303,9 @@
 (the approvers) means (THE APPROVERS)
 (the author) means (THE AUTHOR)
 
-# What calling an action needs. The requirement is checked as the action is called.
-# (anything else) is what a proposal needs, unless the proposal only calls actions that need
-# something.
+# The requirement for calling an action. The kernel checks the requirement when code calls
+# the action. The requirement of (anything else) applies to a proposal, unless the
+# proposal only calls actions that have requirements.
 ($action needs $requirement) compiles to:
     return (
         Lua (
@@ -308,9 +314,10 @@
         )
     )
 
-# What changing some actions needs, like changing {(a), (b)} needs (a majority). The
-# requirement is checked as the actions are defined again. (anything else) is what changing
-# anything else needs. (the constitution) is what changing the constitution needs.
+# The requirement for changing some actions, like changing {(a), (b)} needs (a majority).
+# The kernel checks the requirement when code defines the actions again. The requirement
+# of (anything else) applies to changing any other action. The requirement of
+# (the constitution) applies to changing the constitution.
 (changing $actions needs $requirement) compiles to:
     return (
         Lua (
@@ -319,15 +326,15 @@
         )
     )
 
-# What's part of the constitution. Changing any part of the constitution needs what changing
-# the constitution needs. Every mandate, and what (anything else) needs, is part of the
-# constitution too.
+# The parts of the constitution. Changing any part of the constitution needs the
+# requirement of (the constitution). Every mandate is part of the constitution too, and so
+# is the requirement of (anything else).
 (the constitution has $actions) compiles to:
     return (Lua "CONSTITUTION($(STUBS OF $actions))")
 
-# A rule asks for the mandates that the rule's code holds, like (authorize with (a
-# majority)). The rule's ballot has to earn those mandates. The rule holds the mandates that
-# the ballot earned, for good. The rule also holds what those mandates include (see
+# A rule asks for mandates for the rule's code, like (authorize with (a majority)). The
+# rule's ballot has to earn those mandates. The rule holds the mandates that the ballot
+# earned, for good. The rule also holds the mandates that those mandates include (see
 # (authorization $auth includes $included)).
 (authorize with $requirement) compiles to:
     return (
@@ -342,21 +349,20 @@
 (authorization $auth includes $included) compiles to:
     return (Lua "INCLUDES($(STUB OF $auth), $(STUB OF $included))")
 
-# An event that can only happen in some actions, like ($player's karma became $karma) can
-# only happen in (roll the dice). The event can only happen in those actions' code, or in
-# local actions inside that code, whatever anyone votes for. This is how data that only some
-# code may change is kept (see AUTHORITY.md). The event can't happen at the top level of a
-# rule as the rule is enacted.
+# Limits an event to some actions. For example, ($player's karma became $karma) can only
+# happen in (roll the dice). The event can then only happen in those actions' code or in
+# local actions inside that code, whatever anyone votes for. Rules use this limit to keep
+# data that only some code may change (see AUTHORITY.md). The event can't happen at the
+# top level of a rule while the rule is enacted.
 ($event can only happen in $actions) compiles to:
     return (Lua "ONLY_IN($(STUB OF $event), $(STUBS OF $actions))")
 
-# Ballots: some code that people approve of. The game keeps ballots, so no rule can forge an
-# approval (see AUTHORITY.md). Ballots are numbered from 1, and a ballot is a reference,
-# like "(Ballot 3)". There are two ways to approve of a ballot. The first is to send a
-# request that has the ballot's code as an argument that's code, like (propose: $code),
-# while the ballot is opened. The second is to say (approve of $ballot). Enacting a ballot
-# with (enact $ballot by $author) closes the ballot, so the ballot's approvals only count
-# once.
+# A ballot is some code that people approve of. The game keeps the ballots, so no rule can
+# forge an approval (see AUTHORITY.md). Ballots are numbered from 1. A ballot is a
+# reference, like "(Ballot 3)". A person can approve of a ballot in two ways. The first way
+# is to send a request with the ballot's code as a code argument, like (propose: $code),
+# while the ballot is open. The second way is to say (approve of $ballot).
+# (enact $ballot by $author) closes the ballot, so its approvals count only once.
 (Ballot $id) is clickable
 (Ballot $id) means "(Ballot $id)"
 (ballot for $code) means (OPEN BALLOT "$code")
@@ -369,9 +375,10 @@
 when $person says (approve of $ballot):
     $person approved (APPROVE $ballot)
 
-# Whether a ballot's approvals would earn what enacting the ballot's code needs now. The
-# second form counts some other people's approvals too. (what $ballot needs) says what the
-# ballot's code needs, with warnings about the mandates that the code asks for.
+# Whether a ballot's approvals would now meet the requirements for enacting the ballot's
+# code. The second form also counts the approvals of some other people. (what $ballot
+# needs) describes the requirements of the ballot's code, with warnings about the mandates
+# that the code asks for.
 ($ballot would be allowed) means (WOULD BE ALLOWED $ballot (nil))
 ($ballot would be allowed if $people approved) means (WOULD BE ALLOWED $ballot $people)
 (what $ballot needs) means (WHAT IT NEEDS $ballot)

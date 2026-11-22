@@ -1,9 +1,10 @@
--- What the game knows about someone who logged in with the Recurse Center (see auth.lua),
--- from the profile that its API gives (/api/v1/profiles/me).
+-- The game's data about someone who logged in with the Recurse Center (see auth.lua). The
+-- data comes from the profile that the Recurse Center's API gives at /api/v1/profiles/me.
 local rc_profile = {}
 
--- The game's username for someone, which is their full name, like "Alice Aardvark",
--- without anything but letters, digits, "_", "-" and spaces, with one space between words
+-- The game's username for someone. The username is the person's full name, like "Alice
+-- Aardvark". The username keeps only letters, digits, "_", "-" and spaces, and it has one
+-- space between words.
 function rc_profile.username(me)
     local full = type(me.name) == "string" and me.name
         or table.concat({tostring(me.first_name or ""), tostring(me.last_name or "")}, " ")
@@ -13,8 +14,8 @@ function rc_profile.username(me)
     return string.sub(name, 1, 40)
 end
 
--- The batches someone was in, like "Fall 2, 2024; Summer 1, 2025", or nil if they
--- weren't in any
+-- The batches someone was in, like "Fall 2, 2024; Summer 1, 2025", or nil if the person
+-- wasn't in any batch
 function rc_profile.batches(me)
     local names = {}
     for _, stint in ipairs(type(me.stints) == "table" and me.stints or {}) do
@@ -24,9 +25,10 @@ function rc_profile.batches(me)
     if #names > 0 then return table.concat(names, "; ") end
 end
 
--- Someone's ID, like "rc:1234", and their profile (see Game:set_profile), from their
--- Recurse Center profile, or nil if it doesn't say who they are. Fields that are missing
--- or the wrong type are left out.
+-- Someone's ID, like "rc:1234", and game profile (see Game:set_profile), from the person's
+-- Recurse Center profile. The result is nil if the Recurse Center profile doesn't say who
+-- the person is. The game profile leaves out fields that are missing or have the wrong
+-- type.
 function rc_profile.from(me)
     -- JSON numbers are floats, like 1234.0
     local id = type(me) == "table" and math.tointeger(me.id)

@@ -1,7 +1,8 @@
--- The Lua code that the kernel's syntax for events and timers (see kernel.nom) compiles
--- to, worked out from the code's syntax trees while it's compiled. `env` is the Nomsu
--- environment that's compiling it. Each fails with a compile error at the code that's wrong,
--- which says how it's used, like `example`.
+-- The Lua code that the kernel's syntax for events and timers compiles to (see
+-- kernel.nom). These functions build the Lua code from the syntax trees of the code that
+-- Nomsu is compiling. `env` is the Nomsu environment that's compiling the code. Each
+-- function fails with a compile error at the wrong code. The error shows a correct use,
+-- like `example`.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 
@@ -14,12 +15,14 @@ local function check_action(env, tree, example)
     end
 end
 
--- How code (like (after ...)) matches an event, like ($player's points went from 0 to $new),
--- as the event's stub, a Lua name for each of its arguments (args), the variables in it
--- (vars, which each get the argument named in bound), and Lua code that's true when the
--- other arguments match (check), or nil if they all do. An argument that isn't a variable,
--- like 0, has to be equal to it, and so does an argument that's a variable used again, to
--- what that variable got the first time.
+-- How code like (after ...) matches an event, like ($player's points went from 0 to
+-- $new). The match format is {stub, args, vars, bound, check, guard}. `stub` is the
+-- event's stub. `args` has a Lua name for each of the event's arguments. `vars` has the
+-- variables in the event, and `bound` has the Lua name of the argument that each variable
+-- gets. `check` is Lua code that's true when the other arguments match. `check` is nil if
+-- there are no other arguments. An argument that isn't a variable, like 0, has to equal
+-- the event's argument. A variable that's used again has to equal the argument that the
+-- variable got the first time.
 local function match_event(env, event, example)
     check_action(env, event, example)
     local match, bound_to, checks = {stub=event:get_stub(), args={}, vars={}, bound={}}, {}, {}
@@ -35,8 +38,9 @@ local function match_event(env, event, example)
         end
     end
     match.check = #checks > 0 and "(" .. table.concat(checks, ") and (") .. ")" or nil
-    -- A function (as Lua code) that's given the event's arguments, and calls `fn` with what
-    -- the vars get, if they match, or else returns `otherwise`
+    -- Lua code for a function that takes the event's arguments. If the arguments match,
+    -- the function calls `fn` with the variables' values. Otherwise, the function returns
+    -- `otherwise`.
     function match.guard(fn, otherwise)
         if not match.check then return fn end
         return LuaCode("(function(_guarded) return function(", table.concat(match.args, ", "),
@@ -46,8 +50,9 @@ local function match_event(env, event, example)
     return match
 end
 
--- The events that (after ...) and (stop doing ...) are given, one, or a list of them, like
--- {(a), (b)}, each as match_event gives it
+-- The matches for the events that code gives to (after ...) or (stop doing ...). The code
+-- can give one event or a list of events, like {(a), (b)}. The result has a match from
+-- match_event for each event.
 function syntax.events_in(env, events, example)
     local list = {events}
     if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
@@ -59,14 +64,16 @@ function syntax.events_in(env, events, example)
     return matches
 end
 
--- How a query of the events (like (the last time ...)) matches them, like
--- ($person submitted proposal (?) with ID ?$id), where (?) matches any argument, ?$var
--- captures one, and anything else has to be equal to it. It's the event's stub, `call`
--- (Lua code for the stub, a mask with a character for each argument, and a table of the
--- values that arguments have to be equal to; see events.lua), `captures` (the Lua names
--- of the variables that captured arguments go in, by position), and `setter` (Lua code for
--- a function that's given the arguments and puts the captured ones in their variables,
--- or nil if none are).
+-- How a query of the events, like (the last time ...), matches them. A query's
+-- event looks like ($person submitted proposal (?) with ID ?$id). (?) matches any
+-- argument, and ?$var captures an argument. Any other argument has to equal the event's
+-- argument. The query format is {stub, call, captures, vars, setter}. `stub` is the
+-- event's stub. `call` is Lua code for three values: the stub, a mask with a character
+-- for each argument, and a table of the values that arguments have to equal (see
+-- events.lua). `captures` has the Lua names of the variables for the captured arguments,
+-- by position. `vars` is the list of those Lua names. `setter` is Lua code for a function
+-- that takes the event's arguments and puts the captured arguments in their variables.
+-- `setter` is nil if the query captures no arguments.
 function syntax.match_query(env, event, example)
     check_action(env, event, example)
     local args = event:get_args()
@@ -102,9 +109,9 @@ function syntax.match_query(env, event, example)
     return query
 end
 
--- The Lua code for (for each time $event $body): a loop over the times that an event
--- happened, in order (or the newest first), with the captured arguments in their
--- variables, which are local to the loop
+-- The Lua code for (for each time $event $body). The code loops over the times that an
+-- event happened, in chronological order or newest first. The loop puts the captured
+-- arguments in variables that are local to the loop.
 function syntax.each_time_loop(env, event, body, newest_first)
     local query = syntax.match_query(env, event, "an event, like (for each time ($player voted $vote)"
         .. (newest_first and " newest first" or "") .. ": ...)")
@@ -122,8 +129,10 @@ function syntax.each_time_loop(env, event, body, newest_first)
     return lua
 end
 
--- The Lua code for (schedule $call in $delay) or, if delay is nil, (schedule $call every
--- $interval): the call's stub and arguments, worked out now, and when (see timers.schedule)
+-- The Lua code for (schedule $call in $delay), or for (schedule $call every $interval) if
+-- `delay` is nil. The code passes the call's stub, the call's arguments and the timing to
+-- SCHEDULE (see timers.schedule). The code evaluates the call's arguments when the
+-- (schedule ...) statement runs, not when the call happens.
 function syntax.schedule(env, call, delay, interval)
     check_action(env, call, "an action to do later, like (schedule (tick) "
         .. (delay and "in (10 minutes)" or "every (5 minutes)") .. ")")
@@ -134,16 +143,16 @@ function syntax.schedule(env, call, delay, interval)
 end
 
 -- The stub of the action that a declaration names, as Lua code for the stub's text. For
--- example, the stub of (censor $message $why) is "censor". (anything else) and (the
--- constitution) are names of their own (see "Authority" in KERNEL.md).
+-- example, the stub of (censor $message $why) is "censor". The stubs of (anything else)
+-- and (the constitution) are special names (see "Authority" in KERNEL.md).
 function syntax.stub_of(env, tree, example)
     check_action(env, tree, example)
     return Text.as_lua(tree:get_stub())
 end
 
--- The stubs of the actions that a declaration names, as Lua code for a table of their text.
--- A declaration names one action, like (censor $message $why), or a list of them, like
--- {(a), (b)}.
+-- The stubs of the actions that a declaration names, as Lua code for a table of the
+-- stubs' text. A declaration names one action, like (censor $message $why), or a list of
+-- actions, like {(a), (b)}.
 function syntax.stubs_of(env, tree, example)
     local list = {tree}
     if type(tree) == "table" and tree.type == "Action" and tree:get_stub() == "table" then list = tree[2] or {} end
@@ -156,7 +165,8 @@ function syntax.stubs_of(env, tree, example)
     return "{" .. table.concat(stubs, ", ") .. "}"
 end
 
--- The stubs of the actions that some code calls, as Lua code for a table of their text
+-- The stubs of the actions that some code calls, as Lua code for a table of the stubs'
+-- text
 function syntax.calls_in(tree)
     local stubs, seen = {}, {}
     local function walk(t)
@@ -171,7 +181,7 @@ function syntax.calls_in(tree)
     return "{" .. table.concat(stubs, ", ") .. "}"
 end
 
--- Some code as it's written, like "(a majority)", as Lua code for its text
+-- Some code as it's written, like "(a majority)", as Lua code for the code's text
 function syntax.source_of(env, tree)
     local source = tree.source and env.SOURCES[tree.source.filename]
     if not source then return Text.as_lua(tostring(tree)) end

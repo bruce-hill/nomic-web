@@ -1,27 +1,31 @@
 #!/usr/bin/env lua
--- A multiplayer game of Nomic: people connect over WebSockets and send Nomsu
--- code, and the rules of the game (which are also Nomsu code) decide what it does.
+-- A multiplayer game of Nomic. People connect over WebSockets and send Nomsu code. The
+-- rules of the game are also Nomsu code, and the rules decide what people's code does.
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
 --                        [--check-checkpoints]
 --                        [--listen-fd N] [--session-key FILE] [--guests] [--admin ID]...
 --
--- With --listen-fd, the server accepts connections on an already-listening socket
--- that it inherited as file descriptor N, instead of opening its own (see sandbox.sh).
+-- With --listen-fd, the server accepts connections on an already-listening socket that
+-- it inherited as file descriptor N (see sandbox.sh). Otherwise, the server opens
+-- its own socket.
 --
--- People log in with the login helper (auth.lua), which gives them a session cookie
--- signed with the SESSION_KEY in the --session-key file (like secrets.env). With
--- --guests, people can also play as guests, with any name, which is for trying it out.
+-- People log in with the login helper (auth.lua). The login helper gives each person a
+-- session cookie signed with the SESSION_KEY in the --session-key file, like secrets.env.
+-- With --guests, people can also play as guests with any name. Guests are for trying the
+-- game out.
 --
--- Each --admin is the ID of a person (like "rc:1234") who can put the game back as it was
--- earlier (see Game:revert), for when a rule breaks it, by sending {revert=SEQ, reason=TEXT}.
+-- Each --admin is the ID of a person, like "rc:1234". An admin can put the game back to
+-- an earlier state by sending {revert=SEQ, reason=TEXT} (see Game:revert). Reverting is
+-- for when a rule breaks the game.
 --
--- Everything that happens in the game is saved in a database (see storage.lua). The
--- server starts from the newest checkpoint of the game in it (see checkpoint.lua), and
--- replays what happened after that. It makes a checkpoint after a rule is enacted, every
--- so often, and when it's stopped (with SIGINT or SIGTERM). With --check-checkpoints,
--- each checkpoint is restored as it's made and compared with the game, which is slow.
--- Delete the database (with make clean) to start a fresh game.
+-- The server saves everything that happens in the game in a database (see storage.lua).
+-- The server starts from the newest checkpoint of the game in the database (see
+-- checkpoint.lua) and replays the entries after that checkpoint. The server makes a
+-- checkpoint after a rule is enacted, every so often, and when the server stops with
+-- SIGINT or SIGTERM. With --check-checkpoints, the server restores each new checkpoint
+-- and compares the restored game with the game. That check is slow. Delete the database
+-- with `make clean` to start a fresh game.
 if not transaction then
     io.stderr:write("The server needs the fork of Lua in vendor/lua (see README.md). "
         .. "Build it with `make lua` and run the server with vendor/lua/lua.\n")
@@ -60,7 +64,7 @@ do
     local i = 1
     while i <= #arg do
         local flag, value = arg[i], arg[i + 1]
-        -- Each flag takes a value, but --guests and --check-checkpoints
+        -- Each flag takes a value, except --guests and --check-checkpoints
         local alone = flag == "--guests" or flag == "--check-checkpoints"
         i = i + (alone and 1 or 2)
         if flag == "--guests" then config.guests = true
@@ -92,18 +96,20 @@ end
 local by_id = {}         -- person's ID -> connection
 local user_order = {}    -- people's IDs in the order they connected
 
--- Panels are worked out again when the game changes, but at most this often, in seconds,
--- so that a burst of changes is worked out once (see show_panels_when_due)
+-- The server computes panels again when the game changes, but at most once in this many
+-- seconds. So the server computes panels once for a burst of changes (see
+-- show_panels_when_due).
 local PANEL_INTERVAL = 0.5
 local panels_due = condition.new()
--- Signalled when the game changes, since when its next timer is due might have too
+-- The game signals this condition when it changes, since the time of the game's
+-- next timer might have changed too
 local schedule_changed = condition.new()
 
--- Messages are queued and written by each connection's own coroutine, so that
--- game code never waits on a slow client. A client that reads too slowly to keep up, even
--- if it's fast enough not to time out, is dropped, rather than its queue growing forever.
--- (Someone who connects is sent at most about 7MB at once: up to 100 recent messages of
--- 64KB each, and the rules.)
+-- Each connection's own coroutine writes the connection's queued messages, so game code
+-- never waits on a slow client. The server drops a client that reads too slowly to keep
+-- up, even if the client is fast enough not to time out. Otherwise, the client's queue
+-- could grow forever. A person who connects gets at most about 7MB at once. The 7MB is up
+-- to 100 recent messages of 64KB each, plus the rules.
 local function queue_text(conn, text)
     if conn.behind then return end
     conn.out[#conn.out + 1] = text
@@ -133,7 +139,8 @@ local function write_messages(conn)
             conn.wake:wait()
         end
     end
-    -- The client isn't reading, or not fast enough. Shutting down the socket ends its read loop.
+    -- The client isn't reading fast enough, or a new connection replaced this connection.
+    -- Shutting down the socket ends the connection's read loop.
     if conn.ws.readyState < 3 then conn.ws.socket:shutdown("rw") end
 end
 
@@ -157,14 +164,16 @@ local function message_json(kind, text, message)
         censored=message.censored}
 end
 
--- Sends some text to one person: a reply to some code, of some kind ("input" or "error",
--- from the person who ran it), or a message from the game, which is "chat" if
--- someone said it (see Game.new's tell). Messages from the game have an id (their number
--- in the chat), so a client that reconnects can skip the ones it already has, and a seq
--- (the position in the game's history of the entry that posted them), and older ones can
--- be censored (see Game:recent). A message from the game that's a view
--- has the widgets that it shows, as parts (see POST_VIEW in sandbox.lua), and the thread it's
--- in, if it isn't in the general chat.
+-- Sends some text to one person. The text is a reply to some code or a message from the
+-- game. A reply's kind is "input" or "error", and only the person who ran the code gets
+-- the reply. A message from the game has the kind "chat" if someone said the message
+-- (see Game.new's tell). A message from the game has an id and a seq. The id is the
+-- message's number in the chat. A client that reconnects uses the ids to skip the
+-- messages that the client already has. The seq is the position in the game's history of
+-- the entry that posted the message. Older messages can be censored (see Game:recent). A
+-- message from the game that's a view has `parts`. The parts are the widgets that the
+-- view shows (see POST_VIEW in sandbox.lua). A message in a thread has the thread's
+-- reference, and a message in the general chat has no thread.
 local function send(id, text, kind, message)
     local conn = by_id[id]
     if not conn then return false end
@@ -178,8 +187,8 @@ end
 
 local game = nil
 
--- What people are shown now of messages whose marks changed (see Game:marks), which is
--- sent to the people who are online that each one was posted to
+-- Sends the current text of the messages whose marks changed (see Game:marks). Each
+-- message's update goes to the online people that the message was posted to.
 local function marked(messages)
     for _, message in ipairs(messages) do
         local update = json.encode({type="marked", id=message.id, text=truncated(message.text),
@@ -190,8 +199,8 @@ local function marked(messages)
     end
 end
 
--- Who's online, and the profiles of everyone who has come to the game (which clients
--- complete names after "@" from), by ID
+-- Sends everyone the list of people who are online and the profiles of everyone who has
+-- come to the game, by ID. Clients use the profiles to complete names after "@".
 local function broadcast_users()
     broadcast({type="users", users=user_order, profiles=game:profiles()})
 end
@@ -208,14 +217,15 @@ local function respond(stream, status, content_type, body)
     local headers = http_headers.new()
     headers:append(":status", status)
     headers:append("content-type", content_type)
-    -- So that Cloudflare and browsers don't keep old versions of the page's files, and
-    -- Cloudflare doesn't add its analytics script to the page
+    -- This header stops Cloudflare and browsers from keeping old versions of the page's
+    -- files. The header also stops Cloudflare from adding Cloudflare's analytics script to
+    -- the page.
     headers:append("cache-control", "no-cache, no-transform")
     stream:write_headers(headers, false)
     stream:write_chunk(body, true)
 end
 
--- The page and the files it loads, which are in static/
+-- The page and the files that the page loads, from static/
 local function serve_static(stream, path)
     local file, content_type = access.static_file(path)
     local f = file and io.open(dir .. "static" .. file, "rb")
@@ -225,18 +235,21 @@ local function serve_static(stream, path)
     return respond(stream, "200", content_type, body)
 end
 
--- lua-http reads the whole of a WebSocket message, however long it is, before returning
--- it, so one client could make the server run out of memory. This wraps a WebSocket's socket
--- so that reading a frame that would make the message longer than `max_message` fails
--- instead, which ends the connection. lua-http keeps the frames of the message so far in
--- databuffer, and fills each frame's payload and its 4-byte mask with one fill(), so the
--- limit allows for the mask. But for frames of 126 to 65535 bytes, which have a 16-bit
--- length, it only fills the mask, so those can take a message up to 64KB past the limit
--- before the next frame is stopped, and play checks the length of what it reads too.
+-- lua-http reads the whole of a WebSocket message before returning the message, however
+-- long the message is. So one client could make the server run out of memory. This
+-- function wraps a WebSocket's socket. With the wrapper, reading a frame fails if the
+-- frame would make the message longer than `max_message`, and the failure ends the
+-- connection. lua-http keeps the frames of the message so far in databuffer. lua-http
+-- fills each frame's payload and the frame's 4-byte mask with one fill(), so the limit
+-- allows for the mask. Frames of 126 to 65535 bytes have a 16-bit length. For those
+-- frames, lua-http's fill() covers only the mask. So those frames can take a message up
+-- to 64KB past the limit before the wrapper stops the next frame. play also checks the
+-- length of each message that play reads.
 local function limit_messages(ws)
     local socket = ws.socket
-    -- lua-http calls the socket's methods on what it thinks is the socket, like
-    -- ws.socket:fill(...), so each one calls the real socket's method on the real socket
+    -- lua-http calls methods on ws.socket, like ws.socket:fill(...), and ws.socket is the
+    -- wrapper. So each of the wrapper's methods calls the real socket's method on the real
+    -- socket.
     local limited = setmetatable({}, {__index=function(_, key)
         local value = socket[key]
         if type(value) ~= "function" then return value end
@@ -255,9 +268,10 @@ end
 
 local function play(server, ws, id, profile)
     local conn = {ws=ws, id=id, out={}, queued=0, wake=condition.new()}
-    -- Someone who connects again, like from another tab, or after their laptop slept,
-    -- replaces their old connection, which is told why, and closed once it has been sent
-    -- what was queued for it. It keeps their place in user_order.
+    -- Someone who connects again, like from another tab or after the person's laptop
+    -- slept, replaces the person's old connection. The server tells the old connection
+    -- why. The server closes the old connection after sending the messages that were
+    -- queued for it. The person keeps the same place in user_order.
     local old = by_id[id]
     if old then
         log(id, "connected again, which replaces their old connection")
@@ -269,33 +283,42 @@ local function play(server, ws, id, profile)
     by_id[id] = conn
     server.cq:wrap(write_messages, conn)
     log(id, "connected")
-    -- Like submitting, this must not skip the cleanup below if it fails
+    -- A failure to set the profile must not skip the cleanup below. The same goes for a
+    -- failed submission.
     local ok, err = xpcall(game.set_profile, debug.traceback, game, id, profile)
     if not ok then log("internal error:", tostring(err)) end
     queue_json(conn, {type="welcome", id=id, name=profile.username, last_message=game.chat:latest(),
         admin=config.admins[id]})
-    -- The threads and titles first, so what mentions them shows their titles
+    -- Send the threads and titles first, so the text that mentions a titled reference
+    -- shows the reference's title
     queue_json(conn, {type="threads", threads=game:threads(id), titles=game:titles()})
     local rules, actions = rule_messages()
     queue_json(conn, rules)
     queue_json(conn, actions)
     queue_json(conn, {type="panels", panels=game:panels(id)})
-    -- Before the messages, so that clients know the names of the people in them
+    -- Send the people before the messages, so clients know the names of the people in the
+    -- messages
     broadcast_users()
     for _, message in ipairs(game:recent(id)) do tell(id, message) end
-    -- After the messages, which the page folds away if they were undone
+    -- Send the undone spans after the messages. The page folds away the messages that
+    -- were undone.
     queue_json(conn, {type="undone", spans=game.chat:undone()})
 
-    -- Each message is {code, thread}, which only the person who sent it sees, with its
-    -- errors, from a thread (see Game:submit) or the general chat, {history = thread},
-    -- which asks for the messages in a thread, which come as {type="history", thread,
-    -- messages}, {menu, request}, which asks for the menu of something that the person
-    -- clicked (see Game:open_menu), by its reference, and is answered with the
-    -- same request number, and again whenever it changes, until {closed_menu = request}
-    -- says it was closed, from an admin, {revert, reason}, or {ping=true}, which the
-    -- page sends every 25 seconds, so that a connection that has gone quiet (like from a
-    -- laptop that went to sleep without closing it) is dropped, and the person can connect
-    -- again. (WebSocket pings wouldn't do: lua-http answers the pongs to them by itself.)
+    -- The client sends five kinds of messages.
+    -- {code, thread} is code to run (see Game:submit). Only the sender sees the code and
+    -- the code's errors. `thread` is the thread that the code came from, or nil for the
+    -- general chat.
+    -- {history = thread} asks for the messages in a thread. The reply's format is
+    -- {type="history", thread, messages}.
+    -- {menu, request} asks for the menu of something that the person clicked, by the
+    -- thing's reference (see Game:open_menu). The server answers with the same request
+    -- number. The server answers again whenever the menu changes, until
+    -- {closed_menu = request} says that the person closed the menu.
+    -- {revert, reason} comes from an admin.
+    -- {ping=true} comes from the page every 25 seconds. The pings let the server drop a
+    -- connection that has gone quiet, like a connection from a laptop that went to sleep.
+    -- Then the person can connect again. WebSocket pings wouldn't work for this, because
+    -- lua-http handles the pongs by itself.
     while true do
         local text, _, errno = ws:receive(config.idle_timeout)
         if not text then
@@ -303,9 +326,11 @@ local function play(server, ws, id, profile)
             elseif errno == cqueues_errno.EMSGSIZE then log(id, "sent too long a message") end
             break
         end
-        -- What was sent before it was replaced, but is read after, isn't done
+        -- Once a new connection replaces this connection, the server ignores the messages
+        -- that the server reads from this connection, even messages that the client sent
+        -- before the replacement
         if conn.replaced then break end
-        -- What limit_messages can let through
+        -- A message that limit_messages lets through can still be too long
         if #text > config.max_message then
             log(id, "sent too long a message")
             break
@@ -383,12 +408,12 @@ local function on_stream(server, stream)
     local id, profile = access.identify(request:get("cookie"), query,
         config.session_key, config.guests)
     local problem = not id and profile
-    -- Anyone can say they're any guest, so a guest can't replace someone's connection (see play)
+    -- Anyone can claim to be any guest, so a guest can't replace a connection (see play)
     if id and by_id[id] and string.match(id, "^guest:") then
         problem = "'" .. profile.username .. "' is already connected"
     end
     if problem then
-        -- What the page can offer instead: logging in, or playing as a guest
+        -- Tell the page which options to offer instead: logging in or playing as a guest
         ws:send(json.encode({type="rejected", text=problem, login=config.session_key ~= nil,
             guests=config.guests == true}), "text", config.send_timeout)
         ws:close(1008, "invalid username")
@@ -407,7 +432,7 @@ game = Game.new({
     end,
     check_checkpoints=config.check_checkpoints,
     tell=tell,
-    -- (the entry is the last one of game.history by now)
+    -- By now, the entry is the last entry of game.history
     record=function(entry) storage:append(#game.history, entry) end,
     event_log=storage.events,
     chat=storage.chat,
@@ -431,7 +456,7 @@ game = Game.new({
     menu_changed=function(id, request, sections, problem)
         if by_id[id] then queue_json(by_id[id], {type="menu", request=request, sections=sections, error=problem}) end
     end,
-    -- Only the people who are connected are shown their panels, when they're due
+    -- The game shows panels only to the people who are connected, when the panels are due
     online=function() return user_order end,
     panels_due=function() panels_due:signal() end,
     schedule_changed=function() schedule_changed:signal() end,
@@ -455,9 +480,9 @@ else
 end
 assert(server:listen())
 
--- Work out panels when the game has changed, at most every PANEL_INTERVAL seconds: a
--- change that comes soon after the last time waits for the rest of the interval, and
--- the changes in the meantime are worked out with it
+-- Compute panels when the game has changed, at most once every PANEL_INTERVAL seconds. A
+-- change that comes soon after the last computation waits for the rest of the interval.
+-- The next computation then covers that change and every change in the meantime.
 local function show_panels_when_due()
     local last = 0
     while true do
@@ -471,8 +496,9 @@ local function show_panels_when_due()
 end
 server.cq:wrap(show_panels_when_due)
 
--- Let the game's timers go off when they're due (see Game:run_due). It waits until the
--- next one is due, or the game changes, which might change when that is.
+-- Let the game's timers go off when the timers are due (see Game:run_due). This loop
+-- waits until the next timer is due or the game changes. A change to the game might
+-- change the time of the next timer.
 local function run_timers_when_due()
     while true do
         local due = game:next_due()
@@ -488,7 +514,7 @@ local function run_timers_when_due()
 end
 server.cq:wrap(run_timers_when_due)
 
--- When the server is stopped, it makes a checkpoint first, so the next start replays
+-- When the server stops, it makes a checkpoint first, so the next start replays
 -- nothing
 local signal = require("cqueues.signal")
 signal.block(signal.SIGINT, signal.SIGTERM)

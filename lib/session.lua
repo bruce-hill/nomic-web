@@ -1,6 +1,7 @@
--- Signed session cookies, which the login helper (auth.lua) gives people who log in,
--- and which the server checks to know who's connecting, without either keeping a list
--- of sessions. A session is its JSON in hex, ".", and the JSON's HMAC-SHA256 in hex.
+-- Signed session cookies. The login helper (auth.lua) gives a session cookie to each
+-- person who logs in. The server checks the cookie to know who's connecting. Neither the
+-- login helper nor the server keeps a list of sessions. A cookie's value is the session's
+-- JSON in hex, then ".", then the JSON's HMAC-SHA256 in hex.
 local hmac = require("openssl.hmac")
 local json = require("json")
 
@@ -19,7 +20,8 @@ local function signature(key, text)
     return session.hex(hmac.new(key, "sha256"):final(text))
 end
 
--- Whether two strings are equal, taking as long to tell no matter where they differ
+-- Whether two strings are equal. The check takes the same time no matter where the
+-- strings differ.
 local function same(a, b)
     if #a ~= #b then return false end
     local diff = 0
@@ -27,14 +29,14 @@ local function same(a, b)
     return diff == 0
 end
 
--- A cookie value for someone with some ID and profile (see Game:set_profile), which is
--- good until some time
+-- A cookie value for someone with some ID and profile (see Game:set_profile). The cookie
+-- is good until the time `expires`.
 function session.sign(key, id, profile, expires)
     local text = json.encode({id=id, profile=profile, expires=expires})
     return session.hex(text) .. "." .. signature(key, text)
 end
 
--- The ID and profile in a cookie value, or nil if it's forged, garbled or expired
+-- The ID and profile in a cookie value, or nil if the value is forged, garbled or expired
 function session.verify(key, value, now)
     local data, sig = string.match(value, "^(%x+)%.(%x+)$")
     if not data or #data % 2 ~= 0 then return nil end

@@ -3,15 +3,17 @@
 #
 # Usage: ./sandbox.sh [HOST [PORT [SERVER OPTIONS...]]]   (default 127.0.0.1 8080)
 #
-# systemd-socket-activate opens the listening socket outside the sandbox and hands
-# it to the server as file descriptor 3, so the sandbox can have no network at all:
-# the server can accept connections but can't open any of its own. Inside, it sees
-# a read-only system, a read-only copy of this project, and Lua libraries, and the
-# only place it can write is the state/ directory. It runs on the fork of Lua in
-# vendor/lua, which `make lua` builds.
+# systemd-socket-activate opens the listening socket outside the sandbox.
+# systemd-socket-activate hands the socket to the server as file descriptor 3, so the
+# sandbox can have no network at all. The server can accept connections, but it can't
+# open connections of its own. Inside the sandbox, the server sees a read-only
+# system, a read-only copy of this project, and Lua libraries. The only place that the
+# server can write is the state/ directory. The server runs on the fork of Lua in
+# vendor/lua. `make lua` builds the fork.
 #
-# It can't see secrets.env, which has the login helper's secrets, but only the
-# SESSION_KEY from it, which it checks people's session cookies with (see auth.lua).
+# The login helper's secrets are in secrets.env, and the server can't see that file. The
+# server sees only the SESSION_KEY from secrets.env. The server checks people's session
+# cookies with SESSION_KEY (see auth.lua).
 set -eu
 
 HOST=${1:-127.0.0.1}
@@ -25,7 +27,7 @@ if [ ! -x "$DIR/vendor/lua/lua" ]; then
     exit 1
 fi
 
-# The session key goes in a file of its own, where only this user can read it
+# The session key goes in a separate file that only this user can read
 KEY_FILE=${XDG_RUNTIME_DIR:-$DIR/state}/nomic-session.env
 HIDE_SECRETS=
 if [ -f "$DIR/secrets.env" ]; then

@@ -11,7 +11,8 @@ export default [
       globals: globals.browser,
     },
     rules: {
-      // Like when localStorage can't be used, which the page does without
+      // The page uses empty catch blocks for errors that the page can ignore. For example,
+      // the page works without localStorage.
       "no-empty": ["error", {allowEmptyCatch: true}],
     },
   },

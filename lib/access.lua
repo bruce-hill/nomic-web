@@ -1,4 +1,5 @@
--- Who can connect to the game, and which files it serves (see server.lua).
+-- The people who can connect to the game, and the files that the server serves (see
+-- server.lua).
 local http_util = require("http.util")
 local session = require("session")
 
@@ -12,9 +13,9 @@ local CONTENT_TYPES = {
     txt="text/plain; charset=utf-8",
 }
 
--- The file for a request's path, relative to static/, like "/index.html", and its content
--- type, or nil if it isn't one of the page's files. Only plain names are allowed, so that
--- ".." can't reach outside of static/.
+-- The file for a request's path and the file's content type. The file's path is relative
+-- to static/, like "/index.html". The result is nil if the path isn't one of the page's
+-- files. A path can only have plain names, so ".." can't reach outside of static/.
 function access.static_file(path)
     if path == "/" then path = "/index.html" end
     if path == "/.well-known/security.txt" then path = "/security.txt" end
@@ -23,17 +24,18 @@ function access.static_file(path)
     return path, CONTENT_TYPES[ext]
 end
 
--- Whether a request comes from this site's own page, from its Origin header and the host
--- it was sent to, so that other sites' pages can't connect with the cookies of someone
--- who visits them
+-- Whether a request comes from this site's own page. This function compares the
+-- request's Origin header with the host that the request was sent to. The check stops
+-- other sites' pages from connecting with the cookies of the people who visit those pages.
 function access.same_origin(origin, host)
     return origin ~= nil and host ~= nil and string.match(origin, "^https?://(.*)$") == host
 end
 
--- Who's connecting, from their session cookie (in the Cookie header), checked with
--- `session_key`, or if `guests` is true, from the name in the query of their WebSocket's
--- URL: their ID and profile (see Game:set_profile), or nil and the problem (which is ""
--- if they haven't tried to log in).
+-- The person who's connecting. This function reads the session cookie in the Cookie
+-- header and checks the cookie with `session_key`. If there's no valid cookie and
+-- `guests` is true, the person can be a guest with the name in the query of the
+-- WebSocket's URL. The result is the person's ID and profile (see Game:set_profile), or
+-- nil and the problem. The problem is "" if the person hasn't tried to log in.
 function access.identify(cookie_header, query, session_key, guests)
     if session_key then
         local value = session.cookie(cookie_header, "session")

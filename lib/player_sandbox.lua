@@ -1,8 +1,9 @@
--- The sandboxes that people's code runs in, which have Nomsu (except for defining
--- actions), the first part of the kernel (player_kernel.nom), and the actions that players
--- can use in the game's sandbox. Those send the same requests as they do there, but
--- nothing else of the game is here (I6). They're like the game's sandbox otherwise (see
--- sandbox.lua).
+-- The sandboxes that people's code runs in. A person's sandbox has Nomsu, except for
+-- defining actions. The sandbox also has the first part of the kernel (player_kernel.nom)
+-- and the actions that players can use in the game's sandbox. Those actions send the same
+-- requests in a person's sandbox as in the game's sandbox, but a person's sandbox has
+-- nothing else of the game (I6). Otherwise, a person's sandbox is like the game's sandbox
+-- (see sandbox.lua).
 local nomsu = require("nomsu")
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
@@ -15,9 +16,9 @@ local Limits = require("nomsu_limits")
 local PlayerSandbox = setmetatable({}, {__index=Sandbox})
 PlayerSandbox.__index = PlayerSandbox
 
--- A sandbox for a person's code, for the game's sandbox `game`. origins maps each of the
--- actions that players can use to the function in the game's sandbox that it stands for,
--- and action_rules are the compile rules for those actions.
+-- A sandbox for a person's code. `game` is the game's sandbox. `origins` maps each action
+-- that players can use to the function in the game's sandbox that the action stands for.
+-- `action_rules` has the compile rules for those actions.
 function PlayerSandbox.new(game)
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={},
         origins={}, game=game, clickables=game.clickables, effects=Sandbox.SILENT, people=game.people,
@@ -31,9 +32,10 @@ function PlayerSandbox.new(game)
     self.limits = Sandbox.LIVE_LIMITS
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
-    -- Players can only use actions, not define them. Their code shows things to people with
-    -- what the rules let it do, like (say $message), which replaces Nomsu's (say) if the
-    -- rules define it, so it can't print, ask for input or exit.
+    -- Players can only use actions, not define actions. Players' code can't print, ask for
+    -- input or exit. Players' code shows things to people with the actions that the rules
+    -- give players, like (say $message). If the rules define (say $message), the rules'
+    -- action replaces Nomsu's (say).
     local rules = self.nomsu.environment.COMPILE_RULES
     rules["1 means"] = nil
     local runtime = self.nomsu.environment.RUNTIME_ENV
@@ -47,9 +49,10 @@ function PlayerSandbox.new(game)
         local action = function(...)
             return self.effects.send({type=stub, args={n=n, ...}})
         end
-        -- Where it's used, an argument that's code is passed as its text, like
-        -- propose("do nothing"). Writing it out is the kernel's work, which doesn't count
-        -- against the person's limits, so they can propose a big rule (as big as a message).
+        -- Where code calls the action, the compile rule passes each code argument as the
+        -- code's text, like propose("do nothing"). Writing out the text is the kernel's
+        -- work and doesn't count against the person's limits. So a person can propose a
+        -- rule as big as a message.
         local id, quoted = Text.as_lua_id(stub), game.quoted[stub]
         local compile_rule = function(compiler, tree, ...)
             local call = LuaCode:from(tree.source, id, "(")
@@ -66,8 +69,9 @@ function PlayerSandbox.new(game)
         runtime[id] = action
         self.origins[action] = fn
     end
-    -- A call of what the rules made clickable is its text, like "(Proposal 15)", which the
-    -- rules read (see ($text as a reference to $name)). The kernel's are in its first part.
+    -- A call of an action that the rules made clickable gives the call's text, like
+    -- "(Proposal 15)". The rules read that text (see ($text as a reference to $name)). The
+    -- kernel's clickable actions are in the kernel's first part.
     for stub, clickable in pairs(game.clickables) do
         local id = Text.as_lua_id(stub)
         if not game.player_actions[stub] and rawget(runtime, id) == nil then
@@ -77,14 +81,15 @@ function PlayerSandbox.new(game)
     return self
 end
 
--- Whether what a player sent is code, rather than table talk. It's code if it has an
--- indented line (like a block's), starts with "do:", or uses a variable (like $x, but not $5) or any of
--- the game's actions (like (approve) or (say $message)), even if some of it doesn't parse,
--- so that mistakes in code are only shown to the player who made them. (Blocks don't make
--- it code, since smileys like ":P" are blocks, and neither do references, like
--- "see (Proposal 15)".)
--- Table talk can show code in a fenced block, which starts with a line of ``` (or
--- ```nomsu), so a line like that means it isn't code.
+-- Whether a player's text is code, rather than table talk. Text is code if it has an
+-- indented line, like a block's, or starts with "do:". Text is also code if it uses a
+-- variable or any of the game's actions. A variable is like $x, but not $5. The game's
+-- actions are like (approve) or (say $message). Text can be code even if some of it
+-- doesn't parse, so only the player who made a mistake in code sees the mistake.
+-- A block doesn't make text code, since smileys like ":P" are blocks. A reference, like
+-- "see (Proposal 15)", doesn't make text code either.
+-- Table talk can show code in a fenced block. A fenced block starts with a line of ``` or
+-- ```nomsu. Text with a line like that isn't code.
 function PlayerSandbox:is_code(text)
     text = string.match(text, "^%s*(.-)%s*$")
     if string.find("\n" .. text, "\n%s*```") then return false end
@@ -93,8 +98,8 @@ function PlayerSandbox:is_code(text)
     if not ok then return false end
     local function is_code(t)
         if type(t) ~= "table" then return false end
-        -- (References don't make it code, like "see (Proposal 15)", unless they're what
-        -- players can say, too)
+        -- A reference, like "see (Proposal 15)", doesn't make text code. The exception is
+        -- a reference that's also an action that players can use.
         if self:literal_args(t) and not self.game.player_actions[t:get_stub()] then return false end
         if t.type == "Var" and (type(t[1]) ~= "string" or string.match(t[1], "^[%a_]")) then return true end
         if t.type == "Action" and analysis.is_the_games(self, t:get_stub()) then return true end

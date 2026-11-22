@@ -1,7 +1,8 @@
--- What the rules define and use, worked out from their code and the sandbox that ran them:
--- the actions that people (and proposals) can use, where each rule uses actions that rules
--- define, which definitions have been replaced since, and calls to actions that nothing
--- defines. These are for showing the rules to people, and catching mistakes in proposals.
+-- Analysis of the rules' definitions and uses. This module reads the rules' code and the
+-- sandbox that ran the code. It finds the actions that people and proposals can use, the
+-- places in each rule that use actions that rules define, the definitions that later code
+-- replaced, and calls to actions that nothing defines. The game uses this analysis to show
+-- the rules to people and to catch mistakes in proposals.
 local NOMSU_DIRECTORY = require("nomsu_install")
 local Text = require("text")
 local tree_to_inline_nomsu = require("nomsu_printer").tree_to_inline_nomsu
@@ -9,16 +10,17 @@ local find_suggestions = require("error_handling").find_suggestions
 
 local analysis = {}
 
--- The function that a rule defined, if the kernel wrapped it (see Sandbox:attributed).
--- Otherwise, it's the function itself.
+-- The function that a rule defined, if the kernel wrapped that function (see
+-- Sandbox:attributed). Otherwise, the result is `fn` itself.
 local function unwrapped(sandbox, fn)
     return sandbox.wrapped and sandbox.wrapped[fn] or fn
 end
 
--- How an action that's defined by some function is used, like "greet $who nicely", from
--- its stub ("greet 1 nicely") and the names of the function's parameters. Compile rules
--- get two other arguments before the action's. quoted is which arguments are code, which
--- go after a colon, like "propose: $code".
+-- The usage pattern of an action that a function defines, like "greet $who nicely". The
+-- pattern comes from the action's stub, like "greet 1 nicely", and the names of the
+-- function's parameters. Compile rules get two extra arguments before the action's
+-- arguments, and `skip` is the number of extra arguments. `quoted` says which arguments
+-- are code. Code arguments go after a colon, like "propose: $code".
 local function action_pattern(stub, fn, skip, quoted)
     local names, info = {}, debug.getinfo(fn, "u")
     for i = skip + 1, info.nparams do
@@ -27,66 +29,70 @@ local function action_pattern(stub, fn, skip, quoted)
         names[#names + 1] = (quoted and quoted[#names + 1] and ": " or "") .. name
     end
     if info.isvararg then names[#names + 1] = "$..." end
-    -- A stub leaves out the arguments at the end, so they go after its last word
+    -- A stub leaves out the arguments at the end, so the pattern puts those arguments
+    -- after the stub's last word.
     local used = 0
     local pattern = string.gsub(stub, "%f[%w]%d+%f[%W]", function(n)
         used = math.max(used, tonumber(n))
         return names[tonumber(n)] or "$"
     end)
     for i = used + 1, #names do pattern = pattern .. " " .. names[i] end
-    -- Stubs have spaces around apostrophes, like "isn ' t" or "1 's", and code has them
-    -- before its colon, which aren't typed
+    -- Stubs have spaces around apostrophes, like "isn ' t" or "1 's". Code arguments have
+    -- a space before their colon. People don't type these spaces, so the pattern drops them.
     return (string.gsub(string.gsub(pattern, " ' ?", "'"), " : ", ": "))
 end
 
--- How an event is used, like "$player voted $vote"
+-- The usage pattern of an event, like "$player voted $vote"
 function analysis.event_pattern(sandbox, stub)
     local fn = unwrapped(sandbox, rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub)))
     if type(fn) == "function" then return action_pattern(stub, fn, 0) end
     return (string.gsub(stub, "%f[%w]%d+%f[%W]", "$"))
 end
 
--- Whether a function is the game's (defined by the kernel or the rules), rather than
--- part of Nomsu, which is written in Nomsu's directory or in C
+-- Whether the kernel or the rules define a function, rather than Nomsu. Nomsu's functions
+-- are written in C or in files in Nomsu's directory.
 local function is_games_function(fn)
     local source = debug.getinfo(fn, "S").source
     return string.sub(source, 1, 1) == "@" and string.sub(source, 2, #NOMSU_DIRECTORY + 1) ~= NOMSU_DIRECTORY
 end
 
--- The function for an action in a sandbox: its compile rule, or else the function that
--- it calls, or nil if nothing defines it
+-- The function that defines an action in a sandbox. The result is the action's compile
+-- rule if it has one, and otherwise the function that the action calls. The
+-- result is nil if nothing defines the action.
 local function definition_of(sandbox, stub)
     local env = sandbox.nomsu.environment
     local fn = rawget(env.COMPILE_RULES, stub) or unwrapped(sandbox, rawget(env.RUNTIME_ENV, Text.as_lua_id(stub)))
     return type(fn) == "function" and fn or nil
 end
 
--- Whether an action is the game's, in this sandbox: one of the game's actions that
--- players can use, or one that the kernel or the rules define, rather than part of Nomsu
+-- Whether an action in this sandbox is the game's, rather than part of Nomsu. The game's
+-- actions are the actions that players can use and the actions that the kernel or the
+-- rules define.
 function analysis.is_the_games(sandbox, stub)
     local fn = definition_of(sandbox, stub)
     return fn ~= nil and (sandbox.origins[fn] ~= nil or is_games_function(fn))
 end
 
--- The number of the rule that defines a function, if one does. Nomsu keeps the code that
--- it ran from each chunk, which is named like "<anonymous file #3>", and functions know
--- which chunk they're from.
+-- The number of the rule that defines a function, or nil if no rule does. Nomsu keeps the
+-- code of each chunk that it ran, by the chunk's name, like "<anonymous file #3>". A
+-- function's debug info names the function's chunk.
 function analysis.rule_of(sandbox, fn)
     fn = unwrapped(sandbox, fn)
     local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
     return chunk and sandbox.rule_numbers[sandbox.nomsu.environment.SOURCES[chunk]]
 end
 
--- Whether an action is an internal one, which isn't for people or rules to use: one named
--- in capitals, like the kernel's PLAYER_ACTION (see Sandbox.new) or Nomsu's COMPILE_RULES
+-- Whether an action is internal. Internal actions aren't for people or rules to use. Their
+-- names are in capitals, like the kernel's PLAYER_ACTION (see Sandbox.new) or Nomsu's
+-- COMPILE_RULES.
 local function is_internal(stub)
     return string.match(stub, "^[%u_ ]+$") ~= nil
 end
 
--- Call visit(stub, fn, pattern, origin) for each action that can be used in this
--- sandbox, where fn is the function or compile rule for it, pattern is how it's used
--- (see action_pattern), and origin is the function in the game that a player's action
--- stands for. Internal actions (see is_internal) are left out.
+-- Call visit(stub, fn, pattern, origin) for each action that code can use in this sandbox.
+-- `fn` is the action's function or compile rule. `pattern` is the action's usage pattern
+-- (see action_pattern). `origin` is the game's function that a player's action stands
+-- for. This function skips internal actions (see is_internal).
 function analysis.each_action(sandbox, visit)
     local env = sandbox.nomsu.environment
     local function add(stub, fn, skip)
@@ -94,8 +100,9 @@ function analysis.each_action(sandbox, visit)
                 or sandbox.action_rules[fn] then
             return
         end
-        -- A player's action is described by the function it stands for in the game, and
-        -- in the game, (when $person says ...) defined it, which says which arguments are code
+        -- A player's action gets its pattern from the game's function that the action
+        -- stands for. In the game, (when $person says ...) defined that function and said
+        -- which arguments are code.
         local origin = sandbox.origins[fn]
         local is_player_action = origin or sandbox.player_actions[stub] == fn
         visit(stub, fn, action_pattern(stub, origin or fn, skip, is_player_action and sandbox.quoted[stub]), origin)
@@ -106,10 +113,11 @@ function analysis.each_action(sandbox, visit)
     for stub, rule in pairs(env.COMPILE_RULES) do add(stub, rule, 2) end
 end
 
--- The actions that can be used in this sandbox, sorted, as {pattern=text, game=boolean,
--- rule=number}, where pattern is how the action is used, like "greet $who nicely", game
--- is whether the kernel or the rules define it (otherwise it's part of Nomsu), and rule
--- is the number of the rule that defines it, if one does.
+-- The actions that code can use in this sandbox, sorted by pattern. The entry format is
+-- {pattern, game, rule}. `pattern` is the action's usage pattern, like "greet $who
+-- nicely". `game` is true if the kernel or the rules define the action, and false if the
+-- action is part of Nomsu. `rule` is the number of the rule that defines the action, or
+-- nil if no rule does.
 function analysis.actions(sandbox)
     local found, seen = {}, {}
     analysis.each_action(sandbox, function(_, fn, pattern, origin)
@@ -123,22 +131,23 @@ function analysis.actions(sandbox)
     return found
 end
 
--- The actions that defining ones define, like (greeting) in ((greeting) means "hi"), by
--- the stubs of those
+-- The stubs of the actions that define other actions. For example, ((greeting) means "hi")
+-- defines (greeting).
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
     ["1 is an event"]=true}
 
--- Statements that keep doing something after their rule is enacted, though they aren't
--- definitions, by their stubs: what's scheduled to happen again and again, and what can be
--- clicked
+-- The stubs of statements that keep acting after their rule is enacted, though the
+-- statements aren't definitions. A statement that schedules a repeating task and a
+-- statement that makes something clickable both keep acting.
 local LASTING = {["schedule 1 every"]=true, ["1 is clickable"]=true}
 
--- What defines a section of a menu, like (menu "Vote" on (Proposal $n) for $viewer: ...),
--- by its stub
+-- The stub of the statement that defines a section of a menu, like
+-- (menu "Vote" on (Proposal $n) for $viewer: ...)
 local MENU_STUB = "menu 1 on 2 for"
 
--- The actions that a defining action defines: its first argument that's an action, with
--- the choices in it, like {a, b} in ({a, b} means ...) or (give $n {point, points})
+-- The actions that a defining action defines. The result is each variant of the defining
+-- action's first argument that is an action. For example, ({a, b} means ...) defines (a)
+-- and (b), and ((give $n {point, points}) means ...) defines both variants of (give $n).
 local function defined_by(definer)
     for _, arg in ipairs(definer) do
         if type(arg) == "table" and arg.type == "Action" then
@@ -150,9 +159,10 @@ local function defined_by(definer)
     return {}
 end
 
--- Where some code defines actions, as a table of {start, stop} by stub, where start and
--- stop are the byte offsets of the action (from 0, with stop just past its end). If code
--- defines an action more than once, this is where it does last.
+-- The locations of the actions that some code defines, by stub. The location format is
+-- {start, stop}. `start` and `stop` are the defined action's byte offsets, counting from
+-- 0, and `stop` is just past the action's end. If the code defines an action more than
+-- once, the location is the last definition's.
 function analysis.definitions(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     if not ok or not tree then return {} end
@@ -170,11 +180,11 @@ function analysis.definitions(sandbox, code)
     return found
 end
 
--- What each definition in some code calls, as a set of stubs. Each set is keyed by the stub
--- of the action that the definition defines. A mandate's definition is keyed by "mandate "
--- and the mandate's name (see ($mandate is earned when $body) in kernel.nom). What the code
--- calls outside its definitions is keyed by "". The table is empty if the code can't be
--- parsed.
+-- The actions that each definition in some code calls, as sets of stubs. The result has a
+-- set for each defined action, keyed by the defined action's stub. A mandate's definition
+-- has the key "mandate " followed by the mandate's stub (see ($mandate is earned when
+-- $body) in kernel.nom). The key "" has the calls outside the code's definitions. If the
+-- code can't be parsed, the result has only the key "", with an empty set.
 function analysis.calls_by_definition(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     local found = {[""] = {}}
@@ -214,25 +224,31 @@ function analysis.calls_by_definition(sandbox, code)
     return found
 end
 
--- The text of some code that's plain text, like "Scoreboard", or nil if it isn't
+-- The text of a syntax tree that is plain text, like "Scoreboard". The result is nil if
+-- the tree isn't plain text.
 local function plain_text(tree)
     if type(tree) == "table" and tree.type == "Text" and #tree == 1 and type(tree[1]) == "string" then
         return tree[1]
     end
 end
 
--- The statements at the top level of some code (rule number `number`), as a list of
--- {start, stop, sep, comment, lasting, defines, in_force, replaces}: start and stop are
--- byte offsets (from 0, with stop just past the end), which include the comment just
--- before a statement (unless it's the first statement, which is the rule's title), sep is
--- the text between it and the one before, comment is whether it's only comments, lasting
--- is whether it keeps doing something though it isn't a definition (see LASTING), defines
--- is a list of what it defines (see below), or nil if it isn't a definition, in_force is
--- whether it's a definition that hasn't been replaced since, by later rules or later in
--- it, or removed, and replaces is a list of the other rules that define what it defines
--- now, in order, which it would replace (if it's new, like a proposal's).
--- A definition is an action's (see DEFINERS), a panel's or what's done after an event,
--- and it's replaced when everything it defines is. Empty if the code can't be parsed.
+-- The statements at the top level of some code. `number` is the code's rule number. The
+-- statement format is {start, stop, sep, comment, lasting, defines, in_force, replaces}.
+-- `start` and `stop` are byte offsets, counting from 0, and `stop` is just past the
+-- statement's end. The offsets include the comment just before the statement, unless that
+-- comment is the rule's first statement. The first statement is the rule's title.
+-- `sep` is the text between this statement and the statement before it. `comment` is
+-- whether the statement is only comments. `lasting` is whether the statement keeps acting
+-- though it isn't a definition (see LASTING). `defines` is the list of keys that the
+-- statement defines (see below), or nil if the statement isn't a definition. `in_force` is
+-- whether the statement is a definition that nothing has replaced or removed. Later rules
+-- and later statements in the same code can replace a definition. `replaces` is the list
+-- of other rules that now define what the statement defines, in increasing order. If the
+-- statement is new, like a proposal's, the statement would replace those rules'
+-- definitions.
+-- A definition defines an action (see DEFINERS), a panel, a section of a menu, or a
+-- listener for events. A definition is replaced when everything that it defines is
+-- replaced. The list is empty if the code can't be parsed.
 function analysis.statements(sandbox, code, number)
     local env = sandbox.nomsu.environment
     local ok, tree = pcall(env._1_parsed, code)
@@ -261,17 +277,18 @@ function analysis.statements(sandbox, code, number)
             if listener.name == name then return analysis.rule_of(sandbox, listener.fn) end
         end
     end
-    -- What each statement defines, as keys like "action greet 1", "player action approve",
-    -- "panel Scoreboard", "menu message Reply" and "listener 1 voted tally",
-    -- with the rule that defines it now, and which statement defines each last
+    -- `defines` has the keys that each statement defines, like "action greet 1", "player
+    -- action approve", "panel Scoreboard", "menu message Reply" and "listener 1 voted
+    -- tally". Each key comes with the rule that defines the key now. `last` has the index
+    -- of the last statement that defines each key.
     local defines, last = {}, {}
     for i, statement in ipairs(tree) do
         local keys = {}
         if type(statement) == "table" and statement.type == "Action" then
             local stub = statement:get_stub()
             if DEFINERS[stub] then
-                -- (when $player says ...) defines what players can do, which a function
-                -- with the same name doesn't replace
+                -- (when $player says ...) defines an action that players can do. A
+                -- function with the same name doesn't replace a player's action.
                 local players = string.match(stub, "^when ")
                 for _, action in ipairs(defined_by(statement)) do
                     local defined = action:get_stub()
@@ -288,7 +305,8 @@ function analysis.statements(sandbox, code, number)
                     keys[1] = {"menu " .. call:get_stub() .. " " .. name, menu_rule(call:get_stub(), name)}
                 end
             elseif stub == "after 1 do" then
-                -- Its events (one, or a list of them, like {(a), (b)}) and name
+                -- The listener's events and name. The events are one event or a list of
+                -- events, like {(a), (b)}.
                 local events, name = statement[2], plain_text(statement[4])
                 if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
                     events = events[2] or {}
@@ -312,8 +330,8 @@ function analysis.statements(sandbox, code, number)
     local statements, first, stop = {}, 1, 0
     for i, keys in ipairs(defines) do
         local comment = type(tree[i]) == "table" and tree[i].type == "Comment"
-        -- The comment just before a statement (each of its lines) goes with it, except the
-        -- rule's first statement, which is its title, so it stays
+        -- Each comment line just before a statement goes with the statement. The rule's
+        -- first statement is the rule's title, so the title stays on its own.
         if not comment or i == 1 or i == #tree then
             local statement = {tree[first].source.start - 1, tree[i].source.stop - 1,
                 sep=string.sub(code, stop + 1, tree[first].source.start - 1), comment=comment,
@@ -338,9 +356,10 @@ function analysis.statements(sandbox, code, number)
     return statements
 end
 
--- Where some code (rule number `number`) has definitions, as two lists of {start, stop}
--- (see analysis.statements): the ones that have been replaced since and the ones that are
--- still in force, which can be edited
+-- The locations of the definitions in some code, as two lists of {start, stop} (see
+-- analysis.statements). `number` is the code's rule number. The first list has the
+-- definitions that later code replaced. The second list has the definitions that are
+-- still in force. People can edit the definitions that are in force.
 function analysis.chunks(sandbox, code, number)
     local replaced, editable = {}, {}
     for _, statement in ipairs(analysis.statements(sandbox, code, number)) do
@@ -352,14 +371,15 @@ function analysis.chunks(sandbox, code, number)
     return replaced, editable
 end
 
--- Where some code (rule number `number`) uses actions that rules define, as a list of
--- {start, stop, rule, action_start, action_stop, defined_start, defined_stop}, one for
--- each of an action's words, where start and stop are the word's byte offsets (from 0,
--- with stop just past its end), rule is the number of the rule that defines the action
--- now, action_start and action_stop are where the action is, with its arguments, and
--- defined_start and defined_stop are where in that rule it does, if that's known (see
--- analysis.definitions), from `definitions`, which has them for each rule. Words in an
--- action's own definition aren't included. Empty if the code can't be parsed.
+-- The words in some code that belong to actions that rules define. `number` is the code's
+-- rule number. The entry format is {start, stop, rule, action_start, action_stop,
+-- defined_start, defined_stop}. `start` and `stop` are the word's byte offsets, counting
+-- from 0, and `stop` is just past the word's end. `rule` is the number of the rule that
+-- defines the action now. `action_start` and `action_stop` are the offsets of the whole
+-- action, with the action's arguments. `defined_start` and `defined_stop` are the offsets
+-- of the action's definition in that rule, if the definition's location is known.
+-- `definitions` has the result of analysis.definitions for each rule. The list leaves out
+-- the words in an action's own definition. The list is empty if the code can't be parsed.
 function analysis.rule_links(sandbox, code, number, definitions)
     local env = sandbox.nomsu.environment
     local ok, tree = pcall(env._1_parsed, code)
@@ -373,8 +393,8 @@ function analysis.rule_links(sandbox, code, number, definitions)
             local rule = fn and analysis.rule_of(sandbox, fn)
             local defined = rule and definitions[rule] and definitions[rule][stub] or {}
             local own = rule == number and defined[1] == t.source.start - 1
-            -- Trees only know where their arguments are, so each word is looked for
-            -- after the argument before it
+            -- A syntax tree only has the locations of the tree's arguments. So the loop
+            -- searches for each word after the argument before the word.
             local pos = t.source.start
             for _, child in ipairs(t) do
                 if type(child) == "table" then
@@ -394,12 +414,13 @@ function analysis.rule_links(sandbox, code, number, definitions)
     return links
 end
 
--- Call fn, and return what it returns. While it runs, each action that this sandbox
--- compiles into a call of a function (rather than with a compile rule) is added to
--- `calls`, as its syntax tree.
--- HACK: this wraps Nomsu's compile function, and relies on its internals: that it
--- compiles nested code with self:compile, and that a call's LuaCode starts with the
--- function's name and "(". If those change, the tests of undefined actions fail.
+-- Call fn and return fn's results. While fn runs, this function adds a syntax tree to
+-- `calls` for each action that the sandbox compiles into a function call. Actions that a
+-- compile rule compiles aren't added.
+-- HACK: This function wraps Nomsu's compile function and relies on two of Nomsu's
+-- internals. Nomsu compiles nested code with self:compile, and a call's LuaCode starts
+-- with the function's name and "(". If Nomsu changes either one, the tests of undefined
+-- actions fail.
 function analysis.with_calls_gathered(sandbox, calls, fn)
     local env = sandbox.nomsu.environment
     local compile = env.compile
@@ -417,11 +438,12 @@ function analysis.with_calls_gathered(sandbox, calls, fn)
     return table.unpack(results, 2, results.n)
 end
 
--- The problem with some code, if it calls an action that nothing defines, like a
--- misspelled one in an action's body, which wouldn't fail until it's used. `calls` is
--- the actions that running the code called (see analysis.with_calls_gathered). An action
--- counts as defined if this sandbox has it after the code ran, or if the code defines it
--- anywhere (like a local action). Nil if there's no problem.
+-- The problem with some code if the code calls an action that nothing defines. For
+-- example, an action's body might call a misspelled action. That call wouldn't fail until
+-- the body runs. `calls` is the list of actions that running the code called (see
+-- analysis.with_calls_gathered). An action counts as defined if this sandbox has the
+-- action after the code ran, or if the code defines it anywhere, like a local
+-- action. The result is nil if there's no problem.
 function analysis.problem_with_calls(sandbox, calls, code)
     local env, defined = sandbox.nomsu.environment, analysis.definitions(sandbox, code)
     local missing
@@ -433,12 +455,12 @@ function analysis.problem_with_calls(sandbox, calls, code)
         end
     end
     if not missing then return nil end
-    -- The action as it was written, if its code is known
+    -- The action as it was written, if the action's source code is known
     local source = env.SOURCES[missing.source.filename]
     local written = source and string.sub(source, missing.source.start, missing.source.stop - 1)
         or tree_to_inline_nomsu(missing):text()
     local problem = "The action (" .. written .. ") isn't defined."
-    -- Suggest actions with similar names, as they're used
+    -- Suggest actions with similar names, written as usage patterns
     local names, patterns = {}, {}
     analysis.each_action(sandbox, function(stub, _, pattern)
         names[#names + 1], patterns[stub] = Text.as_lua_id(stub), "(" .. pattern .. ")"

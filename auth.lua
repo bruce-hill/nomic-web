@@ -1,16 +1,17 @@
 #!/usr/bin/env lua
--- The login helper: people log in with their Recurse Center account (with OAuth 2), and
--- get a signed session cookie (see lib/session.lua), which the game server checks. It
--- runs outside of the server's sandbox, because it needs the network and the app's
--- client secret, which the server can do without.
+-- The login helper. People log in with their Recurse Center accounts through OAuth 2.
+-- The login helper then gives each person a signed session cookie (see lib/session.lua),
+-- and the game server checks the cookie. The login helper runs outside of the server's
+-- sandbox, because it needs the network and the app's client secret. The
+-- server doesn't need either one.
 --
 -- Usage: lua auth.lua --public-url https://example.com [--host 127.0.0.1] [--port 8081]
 --                     [--secrets secrets.env]
 --
--- The secrets file has RC_CLIENT_ID, RC_CLIENT_SECRET and SESSION_KEY. This serves
--- /login, which sends people to the Recurse Center to log in, and /auth/callback, where
--- it sends them back (which the app's redirect URI has to be), and everything else is
--- the game server's (see the Makefile's tunnel).
+-- The secrets file has RC_CLIENT_ID, RC_CLIENT_SECRET and SESSION_KEY. The login helper
+-- serves two paths. /login sends people to the Recurse Center to log in. The Recurse
+-- Center sends people back to /auth/callback, and the app's redirect URI has to be that
+-- path. The game server serves every other path (see the Makefile's tunnel).
 local dir = string.match(arg[0], "^(.*/)") or "./"
 package.path = dir .. "lib/?.lua;" .. package.path
 
@@ -128,8 +129,8 @@ local function callback(stream, request, query)
     local args = {}
     for k, v in http_util.query_args(query) do args[k] = v end
     if args.error then return fail(stream, "the Recurse Center said " .. args.error) end
-    -- The state has to be the one that /login gave this browser, so that no one else can
-    -- log someone in as them
+    -- The state has to be the state that /login gave this browser. Otherwise, an attacker
+    -- could log a person in as the attacker.
     local state = session.cookie(request:get("cookie"), "oauth_state")
     if not (args.code and args.state and state and args.state == state) then
         return fail(stream, "the login expired or didn't come from here")

@@ -1,5 +1,5 @@
--- JSON for messages to and from the browser. Output is forced to valid UTF-8
--- because browsers drop WebSocket connections that receive invalid UTF-8 in
+-- JSON for messages to and from the browser. json.encode replaces invalid UTF-8 in the
+-- output with U+FFFD. Browsers drop WebSocket connections that receive invalid UTF-8 in
 -- text frames, and cjson passes invalid bytes straight through.
 local cjson = require("cjson").new()
 cjson.encode_empty_table_as_object(false)

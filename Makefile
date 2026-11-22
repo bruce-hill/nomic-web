@@ -1,5 +1,5 @@
-# The game runs on a fork of Lua, which is the submodule at vendor/lua (see
-# vendor/lua/CHANGES-FROM-LUA.md). Get it with: git submodule update --init
+# The game runs on a fork of Lua. The fork is the submodule at vendor/lua (see
+# vendor/lua/CHANGES-FROM-LUA.md). Get the fork with: git submodule update --init
 LUA ?= vendor/lua/lua
 LUAC ?= luac
 LUACHECK ?= luacheck
@@ -14,10 +14,11 @@ DOMAIN ?= nomic.party
 ADMINS ?=
 ADMIN_FLAGS := $(foreach id,$(ADMINS),--admin $(id))
 
-# Needs the rocks lua-cjson, luaposix, lsqlite3, and http. Install http's dependencies yourself and
-# then http with --deps-mode=none: it lists bit32, which doesn't exist for 5.5
-# and which it doesn't use there.
-# Find rocks installed with `luarocks --lua-version=5.5 install --local`
+# The game needs the rocks lua-cjson, luaposix, lsqlite3 and http. Install http's
+# dependencies yourself, and then install http with --deps-mode=none. The http rock lists
+# bit32 as a dependency, but bit32 doesn't exist for Lua 5.5, and http doesn't use bit32
+# on Lua 5.5.
+# These settings find rocks installed with `luarocks --lua-version=5.5 install --local`.
 export LUA_PATH := $(shell luarocks --lua-version=5.5 path --lr-path);;
 export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 
@@ -31,12 +32,13 @@ lua:
 	@test -f vendor/lua/makefile || { echo "vendor/lua is empty. Run: git submodule update --init" >&2; exit 1; }
 	@$(MAKE) -s -C vendor/lua lua
 
-# Run the server in a bubblewrap sandbox (see sandbox.sh), where anyone can play as a guest
+# Run the server in a bubblewrap sandbox (see sandbox.sh). Anyone can play as a guest.
 run: lua
 	./sandbox.sh $(HOST) $(PORT) --guests $(ADMIN_FLAGS)
 
-# Run the server, and the login helper (see auth.lua), which needs secrets.env, and serve
-# them at $(DOMAIN) through the Cloudflare Tunnel $(TUNNEL), which sends logins to the helper
+# Run the server and the login helper (see auth.lua). The login helper needs secrets.env.
+# The Cloudflare Tunnel $(TUNNEL) serves the server and the login helper at $(DOMAIN), and
+# the tunnel sends logins to the login helper.
 live: lua
 	@test -n "$(DOMAIN)" || { echo "Set DOMAIN, like: make live DOMAIN=example.com" >&2; exit 1; }
 	@test -f secrets.env || { echo "Logging in needs secrets.env (see auth.lua)" >&2; exit 1; }
@@ -50,11 +52,12 @@ live: lua
 	cloudflared tunnel --config "$$ingress" run $(TUNNEL) & tunnel=$$!; \
 	./sandbox.sh $(HOST) $(PORT) $(ADMIN_FLAGS)
 
-# Compile every file to bytecode (and discard it) to catch syntax errors, then lint them
-# with luacheck (see .luacheckrc), and the page's scripts with ESLint (see eslint.config.js).
-# Install luacheck for Lua 5.4, since it doesn't run on 5.5:
+# Compile every Lua file to bytecode and discard the bytecode, to catch syntax errors.
+# Then lint the Lua files with luacheck (see .luacheckrc), and lint the page's scripts with
+# ESLint (see eslint.config.js). luacheck doesn't run on Lua 5.5, so install luacheck for
+# Lua 5.4 with:
 # luarocks --lua-version=5.4 install --local luacheck
-# and ESLint with: npm install
+# Install ESLint with: npm install
 check:
 	@for f in $(LUA_SOURCES); do $(LUAC) -p "$$f" || exit 1; done
 	@echo "syntax: ok"

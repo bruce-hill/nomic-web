@@ -1,5 +1,6 @@
--- Views: what panels, menus and messages from the game show, which are widgets (see the
--- views in KERNEL.md), and the code that buttons run, which is written out as it's shown.
+-- Views are the widgets that panels, menus and messages from the game show (see the views
+-- in KERNEL.md). This module also makes the code that buttons run. The game writes out a
+-- button's code when it shows the button.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local references = require("references")
@@ -8,12 +9,13 @@ local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
 
 local views = {}
 
-local CODE_WIDTH = 80         -- columns that code passed to actions is formatted to fit
+local CODE_WIDTH = 80         -- width in columns of the code that's passed to actions
 
--- A short summary of some code, for a title: its first line that isn't blank, without a
--- comment's "#", or with "…" in place of a block that it starts, like "when $p says (foo)…"
--- for "when $p says (foo): do something", cut short at a word if it's longer than `limit`
--- bytes
+-- A short summary of some code, for a title. The summary is the code's first line that
+-- isn't blank, without a comment's "#". If the line starts a block, the summary has "…" in
+-- place of the block, like "when $p says (foo)…" for "when $p says (foo): do something".
+-- If the summary shows more than `limit` characters, this function cuts it short at a
+-- word.
 function views.summary(code, limit)
     local line = string.match(string.match(code, "[^\n]*%S[^\n]*") or "", "^%s*(.-)%s*$")
     local comment, block = string.match(line, "^#+%s*(.*)$"), nil
@@ -23,10 +25,12 @@ function views.summary(code, limit)
         block = string.match(line, "^(.-):%s") or string.match(line, "^(.-):$")
         line = block or line
     end
-    -- It's measured as it shows: each character counts once, and a person counts as "@" and
-    -- their name, like "@alice" for (Person "guest:alice"). It's cut at the last space that
-    -- fits and isn't in parentheses or quotes, so a reference, like (because "no reason"),
-    -- isn't cut in two, or else after the last whole character or person that fits.
+    -- The loop measures the line as the page shows it. Each character counts once,
+    -- and a person counts as "@" and the person's name, like "@alice" for
+    -- (Person "guest:alice"). The cut is at the last space that fits and isn't in
+    -- parentheses or quotes, so the cut doesn't split a reference like (because "no
+    -- reason"). If there's no such space, the cut is after the last whole character or
+    -- person that fits.
     local i, shown, depth, quoted, cut, fits = 1, 0, 0, false, nil, 0
     while i <= #line do
         local person_end = not quoted and select(2, string.find(line, '^%(Person "[^"\n]*"%)', i))
@@ -45,13 +49,13 @@ function views.summary(code, limit)
     end
     if i > #line then return block and line .. "…" or line end
     local text = string.sub(line, 1, cut or fits)
-    -- (A character that's cut off partway, after its first byte, is left out)
+    -- If the cut splits a character after the character's first byte, leave out that byte
     text = string.match(text, "^(.-)[\192-\255]?$")
     return string.match(text, "^(.-)%s*$") .. "…"
 end
 
--- The text of some code that's passed to an action, like the block in (propose: ...),
--- which is its statements, one per line
+-- The text of some code that's passed to an action, like the block in (propose: ...).
+-- The text has one statement per line.
 function views.code_text(tree)
     local statements = tree.type == "Block" and tree or {tree}
     local lines = {}
@@ -59,9 +63,10 @@ function views.code_text(tree)
     return table.concat(lines, "\n")
 end
 
--- The widgets that views show (see the views in KERNEL.md), by kind, with their fields,
--- which are text ("text", or "text?" if it can be left out), lists of text ("cells"), yes
--- or no ("yes or no?", which can be left out), or a rule's number ("rule", or "rule?")
+-- The widgets that views show, by kind, with each widget's fields (see the views in
+-- KERNEL.md). Each field has a type. "text" is text, and "text?" is text that can be left
+-- out. "cells" is a list of text. "yes or no?" is yes or no, and it can be left out.
+-- "rule" is a rule's number, and "rule?" is a rule's number that can be left out.
 local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
     header={cells="cells"}, row={cells="cells"}, rule={number="rule"},
@@ -69,7 +74,8 @@ local WIDGETS = {
     button={label="text", run="text?", fill="text?", disabled="yes or no?", reason="text?"},
 }
 
--- A copy of a widget (see WIDGETS) with only its fields, or an error if it isn't one
+-- A copy of a widget with only its fields (see WIDGETS). This function raises an
+-- error if `part` isn't a widget.
 function views.widget(part)
     local fields = type(part) == "table" and WIDGETS[part.kind]
     if not fields then error("Only a widget, like (show $text), can be shown.", 0) end
@@ -107,9 +113,9 @@ function views.widget(part)
     return copy
 end
 
--- The text of a message from the game that's a view: what its text and headings say, its
--- code, in a block of code like chat has (with changes in a row as one, as they'd be), and
--- its rules, as references to them
+-- The text of a message from the game that's a view. The text has the view's text and
+-- headings, the view's code, and references to the view's rules. The code goes in blocks
+-- of code like chat's blocks of code. Consecutive changes share one block of code.
 function views.text_of(parts)
     local lines = {}
     for i, part in ipairs(parts) do
@@ -125,12 +131,13 @@ function views.text_of(parts)
     return table.concat(lines, "\n")
 end
 
--- The Lua code for the code that a button runs (see (button $label $body) in kernel.nom),
--- from its body: calls (one, or a block of them), each of which is kept as a template, a
--- list of its words and arguments, where an argument is {hole = $n}, the nth value that's
--- worked out as the button is shown, or a template itself, for a call of something
--- clickable. BUTTON_CODE (see Sandbox.new) makes the code from the templates and values,
--- with views.button_code.
+-- The Lua code for the code that a button runs (see (button $label $body) in kernel.nom).
+-- The button's body is one call or a block of calls. This function keeps each call as a
+-- template. A template is a list of the call's words and arguments. An argument that's a
+-- call of a clickable action is a template itself. Any other argument is {hole = $n}. A
+-- hole stands for the nth value, and the game computes the values when it shows the
+-- button. BUTTON_CODE makes the code from the templates and values with views.button_code
+-- (see Sandbox.new).
 function views.button_lua(env, body, clickables)
     local fail = env.at_1_fail
     local values = {}
@@ -143,7 +150,7 @@ function views.button_lua(env, body, clickables)
                 parts[i] = template(part)
             elseif part.type == "Action" and type(part[1]) == "string" and string.match(part[1], "^%u")
                 and #part:get_args() > 0 then
-                -- Like (Proposal $id), which would be clickable, but isn't yet
+                -- An action like (Proposal $id) that looks clickable but isn't clickable yet
                 fail(part, "Compile error: A button can only use (" .. part:get_stub() .. ") once it's"
                     .. " clickable, like ((Proposal $n) is clickable), which has to come first.")
             elseif part.type == "Block" then
@@ -170,9 +177,10 @@ function views.button_lua(env, body, clickables)
     return lua
 end
 
--- Some plain data as Nomsu code (a syntax tree) that means it, like (yes), 15, "hi",
--- {1, .x = 2}, or a reference, for a person, a message, or text that's a reference, like
--- (Person "guest:alice") or (Proposal 15), or an error if it isn't plain data
+-- A syntax tree of Nomsu code that means some plain data, like (yes), 15, "hi" or
+-- {1, .x = 2}. A person, a message, or text that's a reference becomes a reference, like
+-- (Person "guest:alice") or (Proposal 15). This function raises an error if the value
+-- isn't plain data.
 function views.literal(sandbox, value, seen)
     local kind = type(value)
     if value == nil or kind == "boolean" then
@@ -208,9 +216,10 @@ function views.literal(sandbox, value, seen)
     return SyntaxTree{type="Action", "table", items}
 end
 
--- The code that a button runs (see views.button_lua), from its templates and the values of
--- their holes, each written as a literal (see views.literal), one call per line. Each
--- call has to be of something that players can say.
+-- The code that a button runs (see views.button_lua). The code comes from the button's
+-- templates and the values of the templates' holes. Each value is written as a literal
+-- (see views.literal). The code has one call per line. Each call has to be an action
+-- that players can say.
 function views.button_code(sandbox, templates, values)
     local function tree(template)
         local call = {type="Action"}
