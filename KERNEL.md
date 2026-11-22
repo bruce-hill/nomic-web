@@ -206,7 +206,7 @@ has the design. The rules define authority, and the kernel enforces it.
 - `$mandate is earned when: ...`: Define a mandate, like `(a majority)`. A ballot's
   approvals earn the mandate if the body returns yes. In the body, and in what the body
   calls, `(the approvers)` are the people who approved of the ballot. `(the author)` is the
-  person who enacted the ballot. Everywhere else, `(a majority)` says whether the rule being
+  author of the ballot's proposal. Everywhere else, `(a majority)` says whether the rule being
   checked holds the mandate. Requirements are written that way.
 - `$action needs $requirement`: What calling an action needs, like `(censor $message $why)
   needs ((a moderator's approval) or (a majority))`. The kernel's own functions check the
