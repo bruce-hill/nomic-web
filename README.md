@@ -6,17 +6,15 @@ development.
 
 ## Requirements
 
-- A fork of Lua 5.5. The fork is the git submodule at `vendor/lua`. Get the fork with
-  `git submodule update --init`. `make` builds the fork when the fork is needed, and
-  `make lua` builds the fork directly. The fork adds transactions and makes results the
-  same on every run (see `vendor/lua/CHANGES-FROM-LUA.md`). The server doesn't start on
-  stock Lua.
+- A fork of Lua 5.5. The fork is the git submodule at `vendor/lua`. Get it with `git
+  submodule update --init`. `make` builds the fork when it's needed, and `make lua` builds
+  it directly. The fork adds transactions and makes results the same on every run (see
+  `vendor/lua/CHANGES-FROM-LUA.md`). The server doesn't start on stock Lua.
 - [Nomsu](https://nomsu.bruce-hill.com) 8.0.0, installed in `/usr/local/share/nomsu`.
-- The rocks `lua-cjson`, `luaposix`, `lsqlite3` and `http`, installed with
-  `luarocks --lua-version=5.5 install --local`. Install the dependencies of `http`
-  yourself, and then install `http` with `--deps-mode=none`. The `http` rock lists `bit32`
-  as a dependency, but `bit32` doesn't exist for Lua 5.5, and `http` doesn't use `bit32`
-  on Lua 5.5.
+- The rocks `lua-cjson`, `luaposix`, `lsqlite3` and `http`, installed with `luarocks
+  --lua-version=5.5 install --local`. Install the dependencies of `http` yourself, and
+  then install it with `--deps-mode=none`. The `http` rock lists `bit32` as a dependency,
+  but `bit32` doesn't exist for Lua 5.5, and `http` doesn't use it on Lua 5.5.
 - To check the code with `make check`: luacheck and ESLint. `make test` runs `make check`
   too. Install luacheck with `luarocks --lua-version=5.4 install --local luacheck`, since
   luacheck doesn't run on Lua 5.5. Install ESLint with `npm install`.
@@ -49,36 +47,35 @@ The server saves everything that happens in the game in a SQLite database,
 `state/game.db`. The database has every entry of the game's history, every event, the
 chat, and checkpoints of the game. Reverting the game keeps the chat messages sent after
 the revert point. The page shows those messages as a folded, undone timeline. On startup,
-the server restores the newest checkpoint and replays only the entries after that
-checkpoint. The server makes a checkpoint after a rule is enacted, at least every 50
-entries, after a revert, and when SIGINT or SIGTERM stops the server. To start a fresh
-game, stop the server and run `make clean`. `make clean` deletes the database.
+the server restores the newest checkpoint and replays only the entries after it. The
+server makes a checkpoint after a rule is enacted, at least every 50 entries, after a
+revert, and when SIGINT or SIGTERM stops it. To start a fresh game, stop the server and
+run `make clean`. `make clean` deletes the database.
 
-`--check-checkpoints` restores each checkpoint as the server makes the checkpoint, and
-compares the restored game with the live game. The check is slow, but the check finds any
-checkpoint that wouldn't give the same game. The tests always run this check.
+`--check-checkpoints` restores each checkpoint as the server makes it, and compares the
+restored game with the live game. The check is slow, but it finds any checkpoint that
+wouldn't give the same game. The tests always run this check.
 
 ## Writing rules
 
 Rules are Nomsu code. The game's state is in the game's events. An event says what
-happened, like `$player's points went from 10 to 13 because $why`. Rules query events
-with `(the last time ...)`. For example, a player's points are the value that the
-player's points last went to. When the server restarts from a checkpoint, the server runs
-every rule again and then restores the game's data. Several of the points below keep the
-game the same after a restart. `STATE_MACHINES.md` has the invariants behind these
-points, and `KERNEL.md` lists everything that the kernel gives the rules.
+happened, like `$player's points went from 10 to 13 because $why`. Rules query events with
+`(the last time ...)`. For example, a player's points are what they last went to. When the
+server restarts from a checkpoint, it runs every rule again and then restores the game's
+data. Several of the points below keep the game the same after a restart.
+`STATE_MACHINES.md` has the invariants behind these points, and `KERNEL.md` lists
+everything that the kernel gives the rules.
 
 - **Rules can't keep data in variables.** The game doesn't enact a rule that leaves data
   in a variable, like `$scores = {}`. To remember a value, make an event happen, like
   `$player's score became 5`, and query the event with `(the last time ...)`. The
   arguments of events and of scheduled actions can hold text, numbers, booleans, people,
   and tables of those values, but not functions. A table made with `with default` has a
-  function in the table's metatable, so the game can't keep that table. Write
-  `($t.$k or 0)` instead.
+  function in its metatable, so the game can't keep it. Write `($t.$k or 0)` instead.
 - **Don't name an action with one word that could be a noun.** Nomsu gives an action like
   `(proposal $id)` the same Lua name as the variable `$proposal`. Where the variable is
-  defined, the variable hides the action. Use a phrase, like `(the proposal with ID $id)`,
-  or a verb, like `(announce $message)`. For the same reason, clickable actions are
+  defined, it hides the action. Use a phrase, like `(the proposal with ID $id)`, or a
+  verb, like `(announce $message)`. For the same reason, clickable actions are
   capitalized, like `(Proposal $id)`.
 - **Changes need a mandate.** A proposal's code goes on a ballot, and players approve of
   the ballot. The game enacts the proposal once the ballot's approvals earn the mandates
@@ -87,19 +84,18 @@ points, and `KERNEL.md` lists everything that the kernel gives the rules.
   mandates that the rule asked for, like with `authorize with (a majority)`. `KERNEL.md`
   says how to ask for mandates, and `AUTHORITY.md` explains the design.
 - **Only rules define things.** A rule defines actions, the actions that players can say,
-  the code that runs after events, and panels, as the game enacts the rule. Code that
-  handles a request can't define any of these. An action that request-handling code
-  defines with `means` is local to that code.
-- **A rule has to define the same things when the rule runs again.** A rule might define
-  an action only while the game has some data, or fail without the game's data. The game
-  refuses such a rule when someone proposes the rule, and the error says what would
-  differ.
+  the code that runs after events, and panels, as the game enacts it. Code that handles a
+  request can't define any of these. An action that request-handling code defines with
+  `means` is local to that code.
+- **A rule has to define the same things when it runs again.** A rule might define an
+  action only while the game has some data, or fail without the game's data. The game
+  refuses such a rule when someone proposes it, and the error says what would differ.
 - **A definition can't capture a local variable that holds data.** For example, a
   definition inside a loop can't use the loop's variable. After a restart, the variable
   would have another value. Keep the value in an event instead.
 - **A failure does nothing.** The game undoes a request that fails. The game also undoes a
-  rule that fails as the game enacts the rule, and code that runs after an event and
-  fails. The rest of the entry still happens.
+  rule that fails as it's enacted, and code that runs after an event and fails. The rest
+  of the entry still happens.
 - **The past is frozen, and rules query the past with patterns.**
   `(the last time $event)`, `(the number of times $event)`, `for each time $event: ...`
   and `for each time $event newest first: ...` look back at the times an event happened.
@@ -121,34 +117,32 @@ points, and `KERNEL.md` lists everything that the kernel gives the rules.
   views with `panel "Scoreboard" for $viewer: ...`,
   `menu "Vote" on (Proposal $n) for $viewer: ...` and `post to (everyone): ...`.
 - **Buttons only run actions that players can say.** A button's code is calls of actions
-  that players can say, with the arguments written out as the page shows them, like
-  `vote "approve" on (Proposal 15)`. The page shows this code when someone hovers over the
-  button. Clicking the button runs the code as if the player typed the code. Only the
-  game's messages can have widgets, so people's chat can't have buttons.
+  that players can say, with the arguments written out as the page shows them, like `vote
+  "approve" on (Proposal 15)`. The page shows this code when someone hovers over the
+  button. Clicking the button runs the code as if the player typed it. Only the game's
+  messages can have widgets, so people's chat can't have buttons.
 - **Panels and menus can't change the game.** The game works out a panel or a menu, and
-  then undoes every change that the panel's or menu's code made. The game only works out
-  panels for people who are online. The game works out a message that's a view once, as
-  the message is posted.
+  then undoes every change that its code made. The game only works out panels for people
+  who are online. The game works out a message that's a view once, as the message is
+  posted.
 - **References are code.** Text mentions a clickable thing, like a person or a message, as
   a call with literal arguments. Examples are `(Person "rc:1234")`, `(Message 42)` and
   `(Proposal 15)`. A reference means the same in table talk as in code. The page shows
-  references as pills. Clicking a pill opens a menu that rules define with
-  `menu "Vote" on (Proposal $n) for $viewer: ...`. In people's code, a clickable call
-  returns the call's text, so a request has the text. Rules read the text with
-  `(Message $ref)`, `(Person $ref)` or `($ref as a reference to "Proposal")`. Clickable
-  actions are capitalized, like types, so they don't clash with variables. For example,
-  Nomsu would give the variable `$message` the same Lua name as an action named
-  `(message $ref)`.
+  references as pills. Clicking a pill opens a menu that rules define with `menu "Vote" on
+  (Proposal $n) for $viewer: ...`. In people's code, a clickable call returns its text, so
+  a request has the text. Rules read the text with `(Message $ref)`, `(Person $ref)` or
+  `($ref as a reference to "Proposal")`. Clickable actions are capitalized, like types, so
+  they don't clash with variables. For example, Nomsu would give the variable `$message`
+  the same Lua name as an action named `(message $ref)`.
 - **Time comes from the history.** `(now)` is the time of the entry that the game is
   handling, in seconds since 1970. So replaying the history gives the same times.
   `(Timestamp $seconds)` is a time as text. The page shows a timestamp like "3 hours ago"
-  anywhere that the page shows text, like in `"Proposed $(Timestamp $when)"`.
-  `(how long $seconds is)` is a length of time as text.
+  anywhere that it shows text, like in `"Proposed $(Timestamp $when)"`. `(how long
+  $seconds is)` is a length of time as text.
 - **Rules can link to rules.** `(Rule 8)` shows as a link to rule 8. `(this rule)` is the
-  rule that contains the code. `(because $reason)` is a reason together with the rule
-  that contains the code. For example,
-  `give $author 3 points (because "a successful proposal")` links the announcement of the
-  points to the rule that gave the points.
+  rule that contains the code. `(because $reason)` is a reason together with the rule that
+  contains the code. For example, `give $author 3 points (because "a successful
+  proposal")` links the announcement of the points to the rule that gave them.
 - **Rules can schedule actions.** Examples are
   `schedule (close the vote $p) in (10 minutes)`, `schedule (tick) every (1 hour)` and
   `cancel scheduled (tick)`. The game keeps a scheduled action's arguments as data. A
@@ -161,9 +155,9 @@ points, and `KERNEL.md` lists everything that the kernel gives the rules.
 
 ## Admins
 
-If someone enacts a rule that breaks the game, the rules may not be able to fix the game.
-An example is a rule that makes every proposal fail. An admin can put the game back as it
-was before the rule. To do that, the admin hovers over a message in the log and clicks
+If someone enacts a rule that breaks the game, the rules may not be able to fix it. An
+example is a rule that makes every proposal fail. An admin can put the game back as it was
+before the rule. To do that, the admin hovers over a message in the log and clicks
 **Revert**. The game goes back to the state just before that message, for everyone. The
 page asks the admin for a reason, and the game tells everyone the reason. The revert
 undoes everything that the rules did after that message, including people joining. The
@@ -175,11 +169,11 @@ The `ADMINS` variable gives the admins' IDs:
 
     make live DOMAIN=example.com ADMINS="rc:1234 rc:5678"
 
-A person who logged in through the Recurse Center has the ID `rc:` followed by the
-person's Recurse Center user ID. The user ID is the number in the URL of the person's
-directory page, like `https://www.recurse.com/directory/1234-their-name`. Clicking a
-person's name in the game opens that directory page. The server's log also shows each
-person's ID when the person connects, like `rc:1234 connected`.
+A person who logged in through the Recurse Center has the ID `rc:` followed by their
+Recurse Center user ID. The user ID is the number in the URL of their directory page, like
+`https://www.recurse.com/directory/1234-their-name`. Clicking a person's name in the game
+opens that directory page. The server's log also shows each person's ID when they connect,
+like `rc:1234 connected`.
 
 Guests have IDs like `guest:alice`. Anyone can play as a guest with any name, so only make
 a guest an admin for testing.

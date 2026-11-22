@@ -89,8 +89,7 @@ local function inert(why)
     return {print=ignore, message=ignore, mark=ignore, send=ignore, try=function() error(why, 0) end}
 end
 local SILENT = inert("Code that's being tried can't try enacting anything.")
--- The effects of a panel while the game computes the panel. A panel can only look at the
--- game.
+-- The effects of a panel while the game computes it. A panel can only look at the game.
 local VIEWING = inert("A panel can't try enacting anything.")
 
 -- The effects for a replay of an entry from the game's history. A replay gives the same
@@ -107,7 +106,7 @@ Sandbox.__index = Sandbox
 -- The people of a game. All of the game's sandboxes share this table. The fields are:
 --   ids: each person's ID, by the person
 --   objects: each person, by the person's ID
---   profiles: each person's profile, like the person's username, by the person's ID (see
+--   profiles: each person's profile, like their username, by their ID (see
 --             Game:set_profile)
 local function new_people()
     -- `ids` and `objects` are weak tables. So people whom nothing refers to don't pile up,
@@ -159,9 +158,9 @@ end
 -- from, private} (see Chat:message).
 --
 -- Reading a message costs MESSAGE_COST instructions against the limits of the code that
--- reads the message. Nothing else in this function counts against the limits. The rest of
--- the work depends on whether Lua still keeps the message from an earlier read, and that
--- depends on when Lua collects garbage. So a replay counts the same instructions.
+-- reads it. Nothing else in this function counts against the limits. The rest of the work
+-- depends on whether Lua still keeps the message from an earlier read, and that depends on
+-- when Lua collects garbage. So a replay counts the same instructions.
 function Sandbox:message(id)
     id = math.tointeger(id)
     if not self.find_message or not id or id < 1 or id > (self.last_message or 0) then return nil end
@@ -180,9 +179,9 @@ function Sandbox:message(id)
     end)
 end
 
--- A copy of a value that's leaving a sandbox. The copy has each person as the person's
--- reference text and each message as the message's reference text. This function fails
--- if the value isn't plain data.
+-- A copy of a value that's leaving a sandbox. The copy has each person as their reference
+-- text and each message as its reference text. This function fails if the value isn't plain
+-- data.
 function Sandbox:plain(value, seen, count)
     if type(value) ~= "table" then return nomsu.plain_copy(value) end
     local id = self.people.ids[value]
@@ -219,8 +218,8 @@ function Sandbox:from_plain(value)
     return copy
 end
 
--- A time from the history in seconds, as the rules see the time. The history's times are
--- in milliseconds since 1970.
+-- A time from the history in seconds, as the rules see it. The history's times are in
+-- milliseconds since 1970.
 local function seconds(ms)
     if math.type(ms) == "integer" and ms % 1000 == 0 then return ms // 1000 end
     return ms / 1000
@@ -233,7 +232,7 @@ end
 local QUERY_COST = 1000
 local VISIT_COST = 100
 
--- The item with a name in a list of {name, fn}, like the panels, and the item's index
+-- The item with a name in a list of {name, fn}, like the panels, and its index
 local function named(list, name)
     for i, item in ipairs(list) do
         if item.name == name then return item, i end
@@ -258,25 +257,25 @@ local function remove_named(list, name)
     if i then table.remove(list, i) end
 end
 
--- A new sandbox for the game. The sandbox runs the starting rules, or `rules` if `rules`
--- is given. `rules` is a list of code that runs in order. A checkpoint brings the rules
--- back this way (see checkpoint.lua). Rules that run while `time` is given read `time` as
--- (now). With `rules`, a rule that fails doesn't stop the other rules, and self.problems
--- lists the failed rule's problem. The sandbox records events in `event_log` (see
--- events.lua), or in a new in-memory log if `event_log` isn't given. While the rules run
--- in Sandbox.new, the sandbox doesn't record events, and the rules see no events. Restoring
--- a checkpoint works the same way. Each rule reads the messages that the rule could read
--- when it was enacted. A rule reads up to the rule's number in `last_messages`, or no
--- messages if `last_messages` isn't given. find_message finds the messages (see
--- Sandbox:message). So each rule does the same as it did when it was enacted.
+-- A new sandbox for the game. The sandbox runs the starting rules, or `rules` if `rules` is
+-- given. `rules` is a list of code that runs in order. A checkpoint brings the rules back
+-- this way (see checkpoint.lua). Rules that run while `time` is given read `time` as (now).
+-- With `rules`, a rule that fails doesn't stop the other rules, and self.problems lists the
+-- failed rule's problem. The sandbox records events in `event_log` (see events.lua), or in
+-- a new in-memory log if `event_log` isn't given. While the rules run in Sandbox.new, the
+-- sandbox doesn't record events, and the rules see no events. Restoring a checkpoint works
+-- the same way. Each rule reads the messages that it could read when it was enacted. A rule
+-- reads up to its number in `last_messages`, or no messages if `last_messages` isn't given.
+-- find_message finds the messages (see Sandbox:message). So each rule does the same as it
+-- did when it was enacted.
 function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- rule_numbers: each rule's number, by the text of the rule's code
     -- player_actions: the actions that players can use, by stub. Each action is the
     --                 function that (when $player says ...) defined.
     -- quoted: which arguments of each player action are code, like (propose: $code), by
     --         stub. Each entry is a list of booleans.
-    -- panels: the panels that (panel $name for $viewer: ...) defined, in the order the
-    --         panels were first defined. Each panel is {name, fn}.
+    -- panels: the panels that (panel $name for $viewer: ...) defined, in the order they
+    --         were first defined. Each panel is {name, fn}.
     -- clickables: the calls that ($call is clickable) made clickable, by the call's stub.
     --             The format is {pattern, sections}. `pattern` is the call with "$" for
     --             each argument, like "Proposal $". `sections` is the call's menu, in the
@@ -285,14 +284,14 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     --           has each message's row from the chat, by the message (see
     --           Sandbox:message). Both tables are weak, like the tables in `people`.
     -- last_message: the number of the last message that the rules can read now
-    -- last_messages: each rule's last_message when the rule was enacted, by the rule's
-    --                number. The starting rules have 0. A rule reads messages up to this
-    --                number when the rule runs again.
+    -- last_messages: each rule's last_message when it was enacted, by its number. The
+    --                starting rules have 0. A rule reads messages up to this number when it
+    --                runs again.
     -- viewers: the sorted IDs of everyone who has come to the game, according to this
     --          sandbox's history. It doesn't say who's online.
-    -- events: the events that ($event is an event) declared, by stub. Each event has a
-    --         list of the listeners that run after the event, in the order the listeners
-    --         were first added. Each listener is {name, fn}.
+    -- events: the events that ($event is an event) declared, by stub. Each event has a list
+    --         of the listeners that run after the event, in the order they were first
+    --         added. Each listener is {name, fn}.
     -- event_log: the record of every event that happened (see events.lua)
     -- event_count: how many events of every kind have happened. This count is the number
     --              of the last event, and the rules can see events up to this number.
@@ -300,8 +299,8 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- timer_count: how many timers have been scheduled
     -- building: the widgets of each view that the sandbox is computing, innermost last
     --           (see Sandbox:collect)
-    -- now: the time of the entry that the sandbox is handling, or nil when the sandbox
-    --      isn't handling an entry. The rules read this time as (now).
+    -- now: the time of the entry that the sandbox is handling, or nil when it isn't
+    --      handling an entry. The rules read this time as (now).
     local people = new_people()
     local clickables = {}
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
@@ -338,13 +337,13 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
         return row
     end
     -- The clickable entry for a stub. If the stub isn't clickable yet, this function makes
-    -- the stub clickable.
+    -- it clickable.
     local function clickable(stub, pattern)
         if type(stub) ~= "string" or type(pattern) ~= "string" then error("Only an action can be clickable.", 0) end
         clickables[stub] = clickables[stub] or {pattern=pattern, sections={}}
         return clickables[stub]
     end
-    -- Charge a query of the events against the limits of the code that runs the query (see
+    -- Charge a query of the events against the limits of the code that runs it (see
     -- Sandbox:atomically). The result is the number of the last event that the query can
     -- see. A query sees only the events that have happened by now. While the rules run in
     -- Sandbox.new, a query sees no events.
@@ -385,7 +384,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- Post a message. `parts` is the widgets of a view (see Sandbox:collect), and it's
     -- non-nil only for a message from the game that's a view. `thread` is a thread, like
     -- "(Thread 3)", or nil for the general chat. If `thread` is nil, a person's message
-    -- goes in the thread that the person sent the request from (see Sandbox:handle). This
+    -- goes in the thread that they sent the request from (see Sandbox:handle). This
     -- function checks everything before posting anything, so a mistake posts nothing.
     local function post(message, recipients, parts, thread)
         local ids = self.people.ids
@@ -543,9 +542,9 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             -- The Lua code that a button runs, while the button is compiled (see
             -- views.button_lua)
             BUTTON_CODE_FOR=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
-            -- Enacting a ballot enacts the ballot's code with the mandates that the
-            -- ballot's approvals earn. Enacting a ballot also closes the ballot. A closed
-            -- ballot can't be enacted. Code that isn't on a ballot earns no mandates.
+            -- Enacting a ballot enacts its code with the mandates that its approvals earn.
+            -- Enacting a ballot also closes it. A closed ballot can't be enacted. Code that
+            -- isn't on a ballot earns no mandates.
             enact=function(code, author)
                 local ballot, earned = ballot_of(code, true), nil
                 if ballot then
@@ -590,7 +589,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             end,
             AUTHORIZE=function(text, stubs, fn)
                 -- When the rules run again, each rule keeps the mandates that
-                -- checkpoint.lua saved for the rule.
+                -- checkpoint.lua saved for it.
                 if self.setting_up then return end
                 local enactment = self.enactment
                 if not enactment or self:calling_rule() ~= enactment.number then
@@ -654,9 +653,8 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 return approvers
             end,
             BALLOT_IS_OPEN=function(ref) return ballot_of(ref).open end,
-            -- Whether the ballot's approvals would earn everything that the ballot's code
-            -- needs now (see Sandbox:needs_of). `others` are people whose approval is
-            -- counted too.
+            -- Whether the ballot's approvals would earn everything that its code needs now
+            -- (see Sandbox:needs_of). `others` are people whose approval is counted too.
             WOULD_BE_ALLOWED=function(ref, others)
                 local ballot = ballot_of(ref)
                 if not ballot.open then return false end
@@ -768,7 +766,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 self:may_define("What's clickable")
                 clickable(stub, pattern)
                 -- The kernel makes its own clickable actions before the sandbox exists, and
-                -- the kernel defines those actions itself.
+                -- defines those actions itself.
                 local runtime, id = self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub)
                 if runtime and rawget(runtime, id) == nil then
                     runtime[id] = function(...) return references.call(pattern, {...}) end
@@ -789,8 +787,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 self:may_define("Menus")
                 if clickables[stub] then remove_named(clickables[stub].sections, name) end
             end,
-            -- Declaring an event again keeps the event's listeners and the times the event
-            -- happened.
+            -- Declaring an event again keeps its listeners and the times it happened.
             EVENT=function(stub, fn)
                 if debug.getinfo(fn, "u").nparams > events.MAX_ARGUMENTS then
                     error("An event can have at most " .. events.MAX_ARGUMENTS .. " arguments.", 0)
@@ -945,14 +942,14 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- Random numbers that rules use have to come out the same in every replay (I1)
     self.enacting = 1
     assert(self.nomsu:run("seed random with 1"))
-    -- The kernel is the game's own code, so the limits don't apply to the kernel. Loading
-    -- the kernel does the same work every time.
+    -- The kernel is the game's own code, so the limits don't apply to it. Loading the
+    -- kernel does the same work every time.
     self.nomsu.limits = nil
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu.limits = REPLAYED_LIMITS
     self.nomsu:seal()
-    -- The rules can't exit, and the rules can't ask for the server's input. Asking for
-    -- input would stop the game while the server waits.
+    -- The rules can't exit, and they can't ask for the server's input. Asking for input
+    -- would stop the game while the server waits.
     local runtime = self.nomsu.environment.RUNTIME_ENV
     runtime.ask = nil
     runtime.exit = nil
@@ -965,10 +962,9 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- entry. $event can hold messages, and messages can't be saved.
     self.kernel_globals.event = true
     -- The threads (see (new thread $title) in kernel.nom) and the ballots (see (ballot for
-    -- $code)) are the game's data, and checkpoints keep the threads and ballots. The thread
-    -- format is {topic, started, title}. The ballot format is {code, approvers, author,
-    -- open}. A ballot has people as their IDs. Only the kernel's functions can change
-    -- threads and ballots.
+    -- $code)) are the game's data, and checkpoints keep them. The thread format is {topic,
+    -- started, title}. The ballot format is {code, approvers, author, open}. A ballot has
+    -- people as their IDs. Only the kernel's functions can change threads and ballots.
     self.threads, self.ballots = {}, {}
     -- The rules' decisions about authority (see "Authority" in KERNEL.md). `mandates` has
     -- the function that decides whether a ballot earns each mandate. `requirements` has the
@@ -990,8 +986,8 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     -- request's handler, or false (see Sandbox:attributed). `only_in` has the set of
     -- actions that each event can happen in (see ONLY_IN).
     self.definition_stack, self.only_in = {}, {}
-    -- `rules` has the text of each rule as people see the rule. `code` has each rule's code
-    -- as the code ran. `starting` is the number of rules that the game started with (see
+    -- `rules` has the text of each rule as people see it. `code` has each rule's code as
+    -- the code ran. `starting` is the number of rules that the game started with (see
     -- checkpoint.restore for a game that restarts). `authors` has the ID of the person who
     -- proposed each later rule, by the rule's number.
     self.rules, self.problems, self.now = {table.unpack(rules or initial_rules)}, {}, time
@@ -1036,15 +1032,14 @@ end
 --   - The results of fn's tries and restart checks stay recorded, because a replay asks
 --     for the results in order.
 -- If fn went over a limit, the limit's error passes through this function. Nomsu's (try)
--- doesn't catch that kind of error. If the lowered limit is below the instructions that
--- the run has used, Nomsu stops the code at Nomsu's next check.
+-- doesn't catch that kind of error. If the lowered limit is below the instructions that the
+-- run has used, Nomsu stops the code at its next check.
 local UNDONE = {}
 function Sandbox:atomically(fn, ...)
     local ok, err = pcall(self.transaction, self, function(...)
         local worked, problem = pcall(fn, ...)
         if not worked then
-            -- This error table is made inside the transaction, so the table survives the
-            -- rollback.
+            -- This error table is made inside the transaction, so it survives the rollback.
             error({UNDONE, problem, Limits.remaining_instructions(),
                 self.tries, {table.unpack(self.tried, 1, self.tries)},
                 self.checks, {table.unpack(self.checked, 1, self.checks)}}, 0)
@@ -1063,16 +1058,16 @@ function Sandbox:atomically(fn, ...)
     error(problem, 0)
 end
 
--- Enact some code. Enacting runs the code and makes the code one of the rules. If the
--- code fails or doesn't compile, the code has done nothing and isn't a rule. So the rules
--- show everything that's in force (I8). The caller gets the error. If the caller catches
--- the error, the caller carries on, and the steps that led to the enactment still count,
--- like the vote that approved the code.
+-- Enact some code. Enacting runs the code and makes it one of the rules. If the code fails
+-- or doesn't compile, it has done nothing and isn't a rule. So the rules show everything
+-- that's in force (I8). The caller gets the error. If the caller catches the error, it
+-- carries on, and the steps that led to the enactment still count, like the vote that
+-- approved the code.
 --
 -- Enacting also fails if running the rules again wouldn't define the same things (see
--- checkpoint.restart_problem). The server runs the rules again when the server starts
--- from a checkpoint. The check runs the rules again in a copy of the game, outside the
--- limits of the running code. So the check costs as much as starting the game.
+-- checkpoint.restart_problem). The server runs the rules again when it starts from a
+-- checkpoint. The check runs the rules again in a copy of the game, outside the limits of
+-- the running code. So the check costs as much as starting the game.
 --
 -- `author` is the person who proposed the code, if anyone did. The rules are shown with
 -- their authors. `earned` is the set of mandates that the code's ballot earned.
@@ -1099,8 +1094,8 @@ function Sandbox:enact(code, author, earned)
                     error("Enacting this needs " .. need.requirement.text .. ", " .. need.why .. ".", 0)
                 end
             end
-            -- The rule holds each mandate that the rule asked for and the ballot earned.
-            -- The rule also holds the mandates that those mandates include.
+            -- The rule holds each mandate that it asked for and the ballot earned. The rule
+            -- also holds the mandates that those mandates include.
             if enactment.authorized then
                 local held = {}
                 local function hold(stub)
@@ -1118,7 +1113,7 @@ function Sandbox:enact(code, author, earned)
         self.code[number] = code
         self.last_messages[number] = self.last_message or 0
         self.authors[number] = author_id or nil
-        -- The copy of the game doesn't run this check while the copy runs the rules again.
+        -- The copy of the game doesn't run this check while it runs the rules again.
         -- Otherwise each copy would make another copy forever.
         if not self.setting_up then
             local restart = self:check_restart()
@@ -1204,8 +1199,8 @@ end
 -- The requirement for changing an action, from the requirements before the enactment (see
 -- Sandbox:start_enactment). Changing an action that's part of the constitution needs the
 -- requirement for changing the constitution (see Sandbox:constitutional). Changing any
--- other action needs the action's own requirement for changing. If the action has none,
--- changing the action needs the requirement for changing anything else.
+-- other action needs its own requirement for changing. If it has none, changing it needs
+-- the requirement for changing anything else.
 local function changing_requirement(was, stub)
     if was.constitutional[stub] then return was.changing["the constitution"] end
     return was.changing[stub] or was.changing["anything else"]
@@ -1239,7 +1234,7 @@ end
 
 -- Whether some mandates meet a requirement (see NEEDS). The mandates might be a rule's
 -- mandates or the mandates that a ballot earned. While the requirement runs, each mandate
--- says whether the mandate is one of the given mandates.
+-- says whether it's one of the given mandates.
 function Sandbox:satisfies(requirement, held)
     local outer = self.checking
     self.checking = held
@@ -1291,7 +1286,7 @@ function Sandbox:calls_of(key)
     return self:calls_in(code)[key] or {}
 end
 
--- Some actions and everything that the actions call, directly or not, as a set of stubs.
+-- Some actions and everything that they call, directly or not, as a set of stubs.
 function Sandbox:reach(roots)
     local reached, queue = {}, {}
     for key in next, roots do queue[#queue + 1] = key end
@@ -1306,11 +1301,10 @@ function Sandbox:reach(roots)
 end
 
 -- The parts of the constitution, as a set of stubs (see (the constitution has $actions) in
--- kernel.nom). The constitution includes the actions that the constitution lists, each
--- mandate, the requirement of (anything else), and the constitution's own declarations.
--- Everything that the listed actions and the mandates call is part of the constitution
--- too. So changing anything that the constitution depends on counts as changing the
--- constitution.
+-- kernel.nom). The constitution includes the actions that it lists, each mandate, the
+-- requirement of (anything else), and the constitution's own declarations. Everything that
+-- the listed actions and the mandates call is part of the constitution too. So changing
+-- anything that the constitution depends on counts as changing the constitution.
 function Sandbox:constitutional()
     local roots = {}
     for stub in next, self.constitution do roots[stub] = true end
@@ -1411,10 +1405,10 @@ function Sandbox:finished()
     table.remove(self.definition_stack)
 end
 
--- Check a guarded action's requirement (see NEEDS) as the action is called. The check is
--- against the mandates of the rule whose code calls the action. This function doesn't
--- check code that's being enacted or tried. Instead, the enactment notes the call, and
--- Sandbox:enact checks the call's requirement after the code has run.
+-- Check a guarded action's requirement (see NEEDS) as it's called. The check is against the
+-- mandates of the rule whose code calls it. This function doesn't check code that's being
+-- enacted or tried. Instead, the enactment notes the call, and Sandbox:enact checks the
+-- call's requirement after the code has run.
 function Sandbox:check_call(stub)
     local requirement = self.requirements[stub]
     if not requirement or self.setting_up then return end
@@ -1433,7 +1427,7 @@ end
 -- Whether some code only calls guarded actions with written-out arguments, like censor
 -- (Message 123) (because "spam"). The requirements come from `was` (see
 -- Sandbox:start_enactment). Arguments like these can't hide anything. So the code needs
--- only the requirements of the actions that the code calls.
+-- only the requirements of the actions that it calls.
 function Sandbox:only_guarded_calls(code, was)
     local ok, tree = pcall(self.nomsu.environment._1_parsed, code)
     if not ok or type(tree) ~= "table" then return false end
@@ -1484,8 +1478,8 @@ end
 -- limits don't depend on time, so a replay computes the same answer. The code's work
 -- doesn't count against the limits of the code that asks, either. The sandbox keeps the
 -- answer while the game stays the same (see Sandbox:state_key). A trial of the same code
--- keeps the trial's answer the same way (see trial.lua). Replays don't try code, so
--- replays compute the answer here.
+-- keeps its answer the same way (see trial.lua). Replays don't try code, so they compute
+-- the answer here.
 local NEEDED = {}
 function Sandbox:needs_of(code)
     local key, kept = self:state_key(), self.needs_kept
@@ -1555,12 +1549,12 @@ function Sandbox:authority_warnings(code, authorized)
     return warnings
 end
 
--- Start noting the needs of some code as the code is enacted or tried (see
--- Sandbox:check_call). `number` is the number that the code's rule will have. The notes
--- use the requirements from before the code runs. So a rule can't lower a requirement and
--- then rely on the lower one. This work is the kernel's, so the work doesn't count against
--- the code's limits. The sandbox keeps the calls of each chunk of code, so this work costs
--- less when the work runs again. Counting the cost would make replays differ.
+-- Start noting the needs of some code as it's enacted or tried (see Sandbox:check_call).
+-- `number` is the number that the code's rule will have. The notes use the requirements
+-- from before the code runs. So a rule can't lower a requirement and then rely on the lower
+-- one. This work is the kernel's, so it doesn't count against the code's limits. The
+-- sandbox keeps the calls of each chunk of code, so this work costs less when it runs
+-- again. Counting the cost would make replays differ.
 function Sandbox:start_enactment(number)
     local enactment = {number=number, needs={}, declared={}, outer=self.enactment}
     if not self.setting_up then
@@ -1574,8 +1568,7 @@ function Sandbox:start_enactment(number)
     return enactment
 end
 
--- Finish noting the needs of some code after the code has run (see
--- Sandbox:start_enactment).
+-- Finish noting the needs of some code after it has run (see Sandbox:start_enactment).
 function Sandbox:finish_enactment(enactment, code)
     self.enactment = enactment.outer
     if self.setting_up then return end
@@ -1619,10 +1612,10 @@ function Sandbox:note_changes(enactment, code)
     end
 end
 
--- Every definition in the game has to come from a rule as the rule is enacted, or from a
--- starting rule. Definitions include actions, listeners, panels and the rest. Then running
--- the rules again defines everything again (I11). A checkpoint of the game is the game's
--- rules and data, and the data can't hold functions.
+-- Every definition in the game has to come from a rule as it's enacted, or from a starting
+-- rule. Definitions include actions, listeners, panels and the rest. Then running the rules
+-- again defines everything again (I11). A checkpoint of the game is the game's rules and
+-- data, and the data can't hold functions.
 --
 -- Nomsu code can only define a global, like an action, at the top level of the code that
 -- Nomsu runs. That code is a rule. A definition inside a function, like a request's
@@ -1735,13 +1728,13 @@ function Sandbox:thread_number(thread)
     return n and n >= 1 and n <= #self.threads and n or nil
 end
 
--- The changes that some code, like a proposal, would make to the rules if the code were
--- enacted now. The changes are the widgets that (show changes $code) shows. Each
--- statement in the code gives one change (see analysis.statements). The change format is
--- {kind="change", code, old, rule}. `code` is the statement and the text between it and
--- the previous statement. `old` is the text in the rules that the statement would
--- replace, or nil. `rule` is the first rule that contains part of `old`. Code that can't
--- be parsed gives one change that replaces nothing.
+-- The changes that some code, like a proposal, would make to the rules if it were enacted
+-- now. The changes are the widgets that (show changes $code) shows. Each statement in the
+-- code gives one change (see analysis.statements). The change format is {kind="change",
+-- code, old, rule}. `code` is the statement and the text between it and the previous
+-- statement. `old` is the text in the rules that the statement would replace, or nil.
+-- `rule` is the first rule that contains part of `old`. Code that can't be parsed gives one
+-- change that replaces nothing.
 function Sandbox:changes(code)
     local statements = analysis.statements(self, code, #self.rules + 1)
     if #statements == 0 then return {{kind="change", code=code}} end
@@ -1774,10 +1767,10 @@ function Sandbox:changes(code)
     return changes
 end
 
--- Run some code. Return whether the code worked, and then the code's result or the error.
--- The result is a plain copy (see Sandbox:plain). A sealed runtime would copy the result
--- with nomsu.plain_copy. nomsu.plain_copy refuses people, because people have a
--- metatable. So this function unseals the runtime and copies the result itself.
+-- Run some code. Return whether the code worked, and then its result or the error. The
+-- result is a plain copy (see Sandbox:plain). A sealed runtime would copy the result with
+-- nomsu.plain_copy. nomsu.plain_copy refuses people, because people have a metatable. So
+-- this function unseals the runtime and copies the result itself.
 -- HACK: this function relies on Nomsu's Runtime:run copying the result only when the
 -- runtime is sealed.
 function Sandbox:run(code, effects)
@@ -1798,8 +1791,8 @@ function Sandbox:run(code, effects)
 end
 
 -- The list of widgets that a view adds as fn(...) runs, in order (see WIDGETS in
--- views.lua). The sandbox can compute a view while the sandbox computes another view. For
--- example, a menu can post a message that's a view.
+-- views.lua). The sandbox can compute a view while it computes another view. For example, a
+-- menu can post a message that's a view.
 function Sandbox:collect(fn, ...)
     local parts = {}
     table.insert(self.building, parts)
@@ -1827,13 +1820,13 @@ function Sandbox:view_panel(panel, viewer)
     return {name=panel.name, parts=result}
 end
 
--- The panels that some people see, by ID. `ids` lists the people's IDs. Each person's
--- view is a list of panels (see Sandbox:view_panel). Panels run in the game's sandbox in a
--- transaction that's always rolled back. So nothing that a panel does lasts (I7). A
--- panel's result does last, because the result is made in the transaction (see
+-- The panels that some people see, by ID. `ids` lists the people's IDs. Each person's view
+-- is a list of panels (see Sandbox:view_panel). Panels run in the game's sandbox in a
+-- transaction that's always rolled back. So nothing that a panel does lasts (I7). A panel's
+-- result does last, because it's made in the transaction (see
 -- vendor/lua/CHANGES-FROM-LUA.md). Panels read `time` as (now). Panels aren't part of any
--- entry, so a replay of the history doesn't compute panels. Panels can read the messages
--- up to number `last_message`.
+-- entry, so a replay of the history doesn't compute panels. Panels can read the messages up
+-- to number `last_message`.
 local VIEWED = {}
 -- The result of fn(). fn runs the same way that panels run, in a transaction that's always
 -- rolled back.
@@ -1901,13 +1894,12 @@ function Sandbox:literal_args(call)
     return args
 end
 
--- The menu that a person sees when the person clicks a reference. `viewer` is the person's
--- ID. `stub` and `args` are the reference's stub and arguments (see Sandbox:reference).
--- The menu is a list of the sections that show something. Each section has the same
--- format as a panel (see Sandbox:view_panel). The sandbox computes the menu the same way
--- as panels, so nothing that the menu does lasts (see Sandbox:view). A person's menu gets
--- the person, and a message's menu gets the message. This function fails if the message
--- doesn't exist.
+-- The menu that a person sees when they click a reference. `viewer` is the person's ID.
+-- `stub` and `args` are the reference's stub and arguments (see Sandbox:reference). The
+-- menu is a list of the sections that show something. Each section has the same format as a
+-- panel (see Sandbox:view_panel). The sandbox computes the menu the same way as panels, so
+-- nothing that the menu does lasts (see Sandbox:view). A person's menu gets the person, and
+-- a message's menu gets the message. This function fails if the message doesn't exist.
 function Sandbox:menu(stub, args, viewer, time, last_message)
     return self:worked_out(time, last_message, function()
         local clickable = self.clickables[stub]
@@ -1935,8 +1927,8 @@ end
 
 -- The titles of some references, by the references' text (see (title of $call $body) in
 -- kernel.nom). The sandbox computes titles the same way as panels, so nothing that the
--- rules do then lasts (see Sandbox:view). A reference has no title if nothing titles the
--- reference. A reference also has no title if the title fails or isn't text.
+-- rules do then lasts (see Sandbox:view). A reference has no title if nothing titles it. A
+-- reference also has no title if the title fails or isn't text.
 function Sandbox:titles(references_list, time, last_message)
     return self:worked_out(time, last_message, function()
         local titles = {}
@@ -1994,18 +1986,18 @@ end
 -- Have the rules handle an entry from the history. Return whether the rules handled the
 -- entry, and then the answer or the error. The answer is a plain copy of the result of
 -- (handle $event). An entry with a profile instead of a request changes the person's
--- profile, and the rules don't handle the entry. A person's first profile is how the
--- person comes to the game. An alarm entry runs the timers that are due.
+-- profile, and the rules don't handle the entry. A person's first profile is how they come
+-- to the game. An alarm entry runs the timers that are due.
 --
 -- The rules handle the entry in a transaction (see vendor/lua/CHANGES-FROM-LUA.md). If the
 -- rules fail, the rollback puts the sandbox back as it was, as if nobody made the request,
 -- and the game doesn't compute the panels again. The rollback also undoes the effects'
--- changes to Lua values outside the sandbox, like the messages that the effects
--- collected. Some data has to get out of a failed entry, like the text that the code
--- printed. So this function calls effects.failed() before the rollback, and returns the
--- result third. The result has to be a new table, or the rollback undoes the result too.
--- If the entry worked, self.handled_tries has the results of the tries, and
--- self.handled_checks has the results of the restart checks (see Sandbox:check_restart).
+-- changes to Lua values outside the sandbox, like the messages that the effects collected.
+-- Some data has to get out of a failed entry, like the text that the code printed. So this
+-- function calls effects.failed() before the rollback, and returns the result third. The
+-- result has to be a new table, or the rollback undoes it too. If the entry worked,
+-- self.handled_tries has the results of the tries, and self.handled_checks has the results
+-- of the restart checks (see Sandbox:check_restart).
 local FAILED = {}
 function Sandbox:handle(entry, effects)
     if entry.profile then
@@ -2023,9 +2015,9 @@ function Sandbox:handle(entry, effects)
     if not entry.alarm then
         runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
     end
-    -- While the sandbox handles the entry, the rules read the entry's time as (now). The
-    -- rules can't read any other time, so a replay of the entry gives the rules the same
-    -- time. People's messages go in the thread that the entry was sent from (see post).
+    -- While the sandbox handles the entry, the rules read its time as (now). The rules
+    -- can't read any other time, so a replay of the entry gives the rules the same time.
+    -- People's messages go in the thread that the entry was sent from (see post).
     self.now, self.thread = entry.time, entry.thread
     local ok, result = pcall(self.transaction, self, function()
         local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)

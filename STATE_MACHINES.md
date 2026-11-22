@@ -2,8 +2,8 @@
 
 This document lists the places where the app keeps state that changes over time. For each
 place, the document gives the possible states and the transitions between them. Each
-machine names the code that the machine describes. Keep this document up to date when you
-change that code.
+machine names the code that it describes. Keep this document up to date when you change
+that code.
 
 The server is one process that runs one cqueues loop. Coroutines switch only where code
 yields, like at socket reads and writes and at `condition:wait`. **Game code never
@@ -18,26 +18,26 @@ The machines below exist to keep these invariants true.
 
 | # | Invariant | Kept by |
 |---|---|---|
-| I1 | The game's sandbox is in the state that you get by restoring the newest checkpoint (see lib/checkpoint.lua) and replaying the effective entries of `game.history` after the checkpoint. Replaying all the entries in a new sandbox gives the same state. A revert entry `{revert_to=N}` stands for the entries up to N, followed by the profile entries after N (see `Game:revert`). The game doesn't use a checkpoint if a later revert went back to before the checkpoint. | G1 adds every request that the sandbox handles to the history. If the rules fail to handle a request, the sandbox rolls back the request's transaction, so the request does nothing. The entry is marked `failed`, and replays skip the entry. Replays use the recorded results of tries (G3), and limits that don't depend on time (G2). The tests and `--check-checkpoints` check each checkpoint against the game as the checkpoint is made (`Game:checkpoint`). |
-| I2 | The database's journal holds `game.history`. The game adds an entry to the history and saves the entry in one transaction. So if saving the entry fails, the entry never happened. | H1, `Game:commit` |
+| I1 | The game's sandbox is in the state that you get by restoring the newest checkpoint (see lib/checkpoint.lua) and replaying the effective entries of `game.history` after the checkpoint. Replaying all the entries in a new sandbox gives the same state. A revert entry `{revert_to=N}` stands for the entries up to N, followed by the profile entries after N (see `Game:revert`). The game doesn't use a checkpoint if a later revert went back to before it. | G1 adds every request that the sandbox handles to the history. If the rules fail to handle a request, the sandbox rolls back the request's transaction, so the request does nothing. The entry is marked `failed`, and replays skip it. Replays use the recorded results of tries (G3), and limits that don't depend on time (G2). The tests and `--check-checkpoints` check each checkpoint against the game as it's made (`Game:checkpoint`). |
+| I2 | The database's journal holds `game.history`. The game adds an entry to the history and saves it in one transaction. So if saving the entry fails, it never happened. | H1, `Game:commit` |
 | I3 | Every person in `by_id` has a connection that is reading, and appears once in `user_order`. | S1 |
 | I4 | A client shows each announcement once. | C2 |
-| I5 | Everyone whose code runs has come to the game first. The history has a profile entry for each person before the person's first request. So the rules know the person's profile, and the person is one of the `viewers`. | `play` (server.lua) calls `Game:set_profile` before `play` reads any messages. |
-| I6 | A player's sandbox never sees or changes the game. The sandbox has none of the game's state or actions, and code in the sandbox can't define actions. The code can only use Nomsu and the request-sending actions that `(when $player says ...)` rules define. | `PlayerSandbox.new` (lib/player_sandbox.lua) |
-| I7 | Panels and menus can't change the game. The sandbox works out panels and menus in a transaction that the sandbox always rolls back, so only the returned values last. Panels and menus aren't part of handling an entry, and replaying the history doesn't work them out. The server works out panels for the connected people when the game has changed, at most every half second. The server works out a menu when someone opens the menu, and again with the person's panels while the menu is open. | `Sandbox:view`, `Sandbox:menu`, `Game:show_panels`, `show_panels_when_due` (server.lua) |
-| I8 | The rules show everything in force. Code is one of the rules if and only if enacting the code worked. Code that fails while the code is enacted has done nothing, because the sandbox rolls back the code's transaction. The entry that led to the enactment still happened. Enacting code also fails if running all the rules again from the start wouldn't define the same things. That check makes a restart from a checkpoint give the same game. Trials make the same check. | `Sandbox:enact`, `checkpoint.restart_problem`, lib/trial.lua |
+| I5 | Everyone whose code runs has come to the game first. The history has a profile entry for each person before their first request. So the rules know the person's profile, and the person is one of the `viewers`. | `play` (server.lua) calls `Game:set_profile` before `play` reads any messages. |
+| I6 | A player's sandbox never sees or changes the game. The sandbox has none of the game's state or actions, and code in it can't define actions. The code can only use Nomsu and the request-sending actions that `(when $player says ...)` rules define. | `PlayerSandbox.new` (lib/player_sandbox.lua) |
+| I7 | Panels and menus can't change the game. The sandbox works out panels and menus in a transaction that it always rolls back, so only the returned values last. Panels and menus aren't part of handling an entry, and replaying the history doesn't work them out. The server works out panels for the connected people when the game has changed, at most every half second. The server works out a menu when someone opens it, and again with that person's panels while it's open. | `Sandbox:view`, `Sandbox:menu`, `Game:show_panels`, `show_panels_when_due` (server.lua) |
+| I8 | The rules show everything in force. Code is one of the rules if and only if enacting it worked. Code that fails while it's enacted has done nothing, because the sandbox rolls back the code's transaction. The entry that led to the enactment still happened. Enacting code also fails if running all the rules again from the start wouldn't define the same things. That check makes a restart from a checkpoint give the same game. Trials make the same check. | `Sandbox:enact`, `checkpoint.restart_problem`, lib/trial.lua |
 | I9 | The rules' behavior doesn't depend on where a table's keys are in memory. A loop over a table visits the positive whole number keys in order, and then the other keys in the order they were added. So the order is the same every time the history is replayed. | The fork of Lua (vendor/lua/CHANGES-FROM-LUA.md) |
 | I10 | The rules can only tell the time from the history. `(now)` is the time of the entry that's being handled, in seconds since 1970. The sandbox computes `(now)` from the entry's whole milliseconds, so a replay gives the rules the same times. An entry is never earlier than the entry before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
-| I11 | Everything that's defined comes from a rule as the rule is enacted, or from a starting rule. Definitions include actions, the actions that players can say, the code that runs after events, panels, and menus. So running the rules again defines everything again. Code that a request or a panel runs can't define anything. An action that such code defines is local to the code, and the kernel's functions for other definitions fail. A definition also can't capture a local variable that holds data, like a loop's variable. After a restart, the variable would have another value. | `Sandbox:may_define`, `Sandbox:check_new_actions`, and Nomsu. Nomsu only defines global actions at the top level of the code that Nomsu runs. |
-| I12 | The rules keep no data in variables. The game's data consists of events (I13), timers, and the data that the kernel keeps for the game, like people and threads. Checkpoints save all of this data. The game doesn't enact a rule that leaves data in a variable, and trying the rule reports the problem (see lib/trial.lua). After each request, the game has to be able to save the timers' arguments. The timers' arguments can hold only strings, numbers, booleans, plain tables, and people. Plain tables can be shared and can have cycles. The game undoes a request that leaves any other value, like a function or a table with a default value. A table with a default value has a function in the table's metatable. Panels can't break this invariant, since panels can't change the game (I7). | `Sandbox:check_variables`, `Sandbox:check_state`, `store.check_state` |
-| I13 | The database's `events` table has a row for each time an event happened. The row is the only record of the event. The row has the event's arguments as they were then, one to a column, with the event's sequence number and time. Later changes to the arguments don't change the row. Rules only get copies of the row, so rules can't change the past. `FIRE` adds the row as the event happens, in a savepoint that joins the sandbox's transaction (`EventLog:transaction`). So if the code that made the event happen fails, the row is rolled back with the code's other changes. The game saves an entry together with the entry's events (H1). Rules only see the events up to the sandbox's `event_count`. While a new sandbox runs the rules, the rules see no events, so a checkpoint's rules run the same way when the checkpoint is restored. Replaying entries after a checkpoint or a revert first forgets the events after the checkpoint, and then records the events again. | `FIRE` (lib/sandbox.lua), lib/events.lua, `Game:commit`, `Game:rebuild` |
+| I11 | Everything that's defined comes from a rule as it's enacted, or from a starting rule. Definitions include actions, the actions that players can say, the code that runs after events, panels, and menus. So running the rules again defines everything again. Code that a request or a panel runs can't define anything. An action that such code defines is local to it, and the kernel's functions for other definitions fail. A definition also can't capture a local variable that holds data, like a loop's variable. After a restart, the variable would have another value. | `Sandbox:may_define`, `Sandbox:check_new_actions`, and Nomsu. Nomsu only defines global actions at the top level of the code that it runs. |
+| I12 | The rules keep no data in variables. The game's data consists of events (I13), timers, and the data that the kernel keeps for the game, like people and threads. Checkpoints save all of this data. The game doesn't enact a rule that leaves data in a variable, and trying it reports the problem (see lib/trial.lua). After each request, the game has to be able to save the timers' arguments. The timers' arguments can hold only strings, numbers, booleans, plain tables, and people. Plain tables can be shared and can have cycles. The game undoes a request that leaves any other value, like a function or a table with a default value. A table with a default value has a function in its metatable. Panels can't break this invariant, since they can't change the game (I7). | `Sandbox:check_variables`, `Sandbox:check_state`, `store.check_state` |
+| I13 | The database's `events` table has a row for each time an event happened. The row is the only record of the event. The row has the event's arguments as they were then, one to a column, with the event's sequence number and time. Later changes to the arguments don't change the row. Rules only get copies of the row, so they can't change the past. `FIRE` adds the row as the event happens, in a savepoint that joins the sandbox's transaction (`EventLog:transaction`). So if the code that made the event happen fails, the row is rolled back with the code's other changes. The game saves an entry together with its events (H1). Rules only see the events up to the sandbox's `event_count`. While a new sandbox runs the rules, the rules see no events, so a checkpoint's rules run the same way when the checkpoint is restored. Replaying entries after a checkpoint or a revert first forgets the events after the checkpoint, and then records the events again. | `FIRE` (lib/sandbox.lua), lib/events.lua, `Game:commit`, `Game:rebuild` |
 | I14 | Timers go off in the history. An alarm entry runs every timer that's due by the entry's time, in order of due time. While a timer runs, `(now)` is the timer's own due time. A request first lets the due timers go off, so the history stays in order of time. A timer is part of the game's data, so the game checks the timer's arguments and checkpoints keep the timer. A recurring timer goes off at most once a minute. | `Sandbox:run_timers`, `Game:run_due`, `run_timers_when_due` (server.lua) |
-| I15 | The rules read the same messages every time the history is replayed. The rules read a message by the message's number, or by the text of the message's reference, like "(Message 42)". A request can only carry a message as that text. Each entry keeps the number of the chat's last message when the entry was handled (`last_message`). The rules can only read messages up to that number, and those messages never change. Each rule keeps the `last_message` from when the rule was enacted (`last_messages`). When the rules run again, like when a checkpoint is restored, each rule reads messages up to the rule's own `last_message`. Reading a message costs the same number of instructions whether or not the message was read before (`MESSAGE_COST`). The rules can't read the changes to a message after the message was posted, like censorship. Only the page shows those changes (G4). | `Sandbox:message`, `Sandbox:handle`, `Sandbox.new`, `Game:answer`, `Game:run_due` |
-| I16 | Only the kernel records approvals of ballots (see `(ballot for $code)` in KERNEL.md). The kernel only records an approval for the person who sent the request being handled. The kernel records an approval in two cases. In the first case, the request is a request to approve of an open ballot. In the second case, a ballot is opened for code that the request has as a code argument. A ballot is enacted at most once, because enacting a ballot closes the ballot. | `APPROVE`, `OPEN_BALLOT` and `enact` (lib/sandbox.lua) |
-| I17 | The game only handles a player's request while that request is the one being handled, and only as from the person who sent the request. The kernel's `handle` refuses any other event, and the rules can't reach the handlers. | `handle` (lib/sandbox.lua) |
-| I18 | The kernel works out a rule's mandates once, as the rule is enacted. The rule's mandates are the mandates that the rule asked for (see `authorize with` in KERNEL.md) and that the rule's ballot earned, plus the mandates that those mandates include. A rule's mandates never change, and checkpoints keep the mandates with the rules. | `Sandbox:enact`, checkpoint.lua |
-| I19 | The kernel checks every guarded action and event as the action or event happens. The check is in the kernel's own function for the action (`CENSOR`, `FIRE`), or in the wrapper of a rule's action. The check compares the requirement with the mandates of the rule whose code is running. While a ballot's code is enacted, the check compares the requirement with the mandates that the ballot earned. The wrappers of rules' definitions keep a stack of the rules whose code is running, since Lua's stack loses the caller of a tail call. | `Sandbox:check_call`, `Sandbox:attributed` |
-| I20 | Enacting code needs the requirement for changing each thing that the code changes, as the requirement was before the code ran. Changing a part of the constitution needs the constitution's requirement. The constitution includes everything that the constitution and the mandates use. Changing anything that a rule's code uses also needs the mandates of that rule. | `Sandbox:start_enactment`, `Sandbox:note_changes` |
+| I15 | The rules read the same messages every time the history is replayed. The rules read a message by its number, or by the text of its reference, like "(Message 42)". A request can only carry a message as that text. Each entry keeps the number of the chat's last message when it was handled (`last_message`). The rules can only read messages up to that number, and those messages never change. Each rule keeps the `last_message` from when it was enacted (`last_messages`). When the rules run again, like when a checkpoint is restored, each rule reads messages up to its own `last_message`. Reading a message costs the same number of instructions whether or not it was read before (`MESSAGE_COST`). The rules can't read the changes to a message after it was posted, like censorship. Only the page shows those changes (G4). | `Sandbox:message`, `Sandbox:handle`, `Sandbox.new`, `Game:answer`, `Game:run_due` |
+| I16 | Only the kernel records approvals of ballots (see `(ballot for $code)` in KERNEL.md). The kernel only records an approval for the person who sent the request being handled. The kernel records an approval in two cases. In the first case, the request is a request to approve of an open ballot. In the second case, a ballot is opened for code that the request has as a code argument. A ballot is enacted at most once, because enacting a ballot closes it. | `APPROVE`, `OPEN_BALLOT` and `enact` (lib/sandbox.lua) |
+| I17 | The game only handles a player's request while that request is the one being handled, and only as from the person who sent it. The kernel's `handle` refuses any other event, and the rules can't reach the handlers. | `handle` (lib/sandbox.lua) |
+| I18 | The kernel works out a rule's mandates once, as the rule is enacted. The rule's mandates are the mandates that it asked for (see `authorize with` in KERNEL.md) and that its ballot earned, plus the mandates that those mandates include. A rule's mandates never change, and checkpoints keep the mandates with the rules. | `Sandbox:enact`, checkpoint.lua |
+| I19 | The kernel checks every guarded action and event as it happens. The check is in the kernel's own function for the action (`CENSOR`, `FIRE`), or in the wrapper of a rule's action. The check compares the requirement with the mandates of the rule whose code is running. While a ballot's code is enacted, the check compares the requirement with the mandates that the ballot earned. The wrappers of rules' definitions keep a stack of the rules whose code is running, since Lua's stack loses the caller of a tail call. | `Sandbox:check_call`, `Sandbox:attributed` |
+| I20 | Enacting code needs the requirement for changing each thing that the code changes, as it was before the code ran. Changing a part of the constitution needs the constitution's requirement. The constitution includes everything that it and the mandates use. Changing anything that a rule's code uses also needs the mandates of that rule. | `Sandbox:start_enactment`, `Sandbox:note_changes` |
 | I21 | An event that can only happen in some actions only happens in the code of those actions. The event never happens at the top level of a rule as the rule is enacted. | `FIRE`, `ONLY_IN` |
 
 ## G1: Handling a request (`Game:answer`, lib/nomic.lua)
@@ -51,15 +51,15 @@ rest of the player's budget can't change the game's behavior (I1).
 
 | From | Event | To |
 |---|---|---|
-| start | the request doesn't serialize, or the request is larger than `MAX_REQUEST` | **refused**: the game replies with an error. Nothing changes. |
+| start | the request doesn't serialize, or it's larger than `MAX_REQUEST` | **refused**: the game replies with an error. Nothing changes. |
 | start | the request is plain data | **running** in the game's sandbox. The effects collect the messages that the request posts. A post to many people makes one message with all the recipients. The effects also collect printed text for the server's log, and call `Game:trial` (lib/trial.lua) for tries. |
 | running | the rules finish | **handled**: the sandbox may have changed. |
-| running | the rules fail, with an error or at a limit | **undone**: the sandbox rolls back the transaction that the rules ran in. So the sandbox is as the sandbox was before the request. Everything that the effects collected is rolled back too, except the printed text (`effects.failed`). The entry is marked `failed`. The machine goes on from **noted**, with nothing to tell anyone. |
-| handled | `Game:note` | **noted**: the entry is in `history`, and the entry's messages are in the chat (G4). |
+| running | the rules fail, with an error or at a limit | **undone**: the sandbox rolls back the transaction that the rules ran in. So the sandbox is as it was before the request. Everything that the effects collected is rolled back too, except the printed text (`effects.failed`). The entry is marked `failed`. The machine goes on from **noted**, with nothing to tell anyone. |
+| handled | `Game:note` | **noted**: the entry is in `history`, and its messages are in the chat (G4). |
 | noted | `record` (H1) runs, as the last step of the transaction that the entry is done in (`Game:commit`) | **recorded** |
-| noted | `record` fails | **lost**: the transaction is rolled back, so the game is as the game was before the request. The game tells the person that the game couldn't save the request. |
-| recorded | | The server sends the threads and titles if they changed. The server tells each recipient about the messages sent to the recipient, and logs the printed text. The server sends the rules if a rule was enacted, and says that panels are due (`Game:changed`, I7). |
-| | the rules failed | **failed**: returns the problem. In a submission, the action that sent the request raises the problem as an error. The error stops the player's code unless the code catches the error. |
+| noted | `record` fails | **lost**: the transaction is rolled back, so the game is as it was before the request. The game tells the person that it couldn't save the request. |
+| recorded | | The server sends the threads and titles if they changed. The server tells each recipient about the messages sent to them, and logs the printed text. The server sends the rules if a rule was enacted, and says that panels are due (`Game:changed`, I7). |
+| | the rules failed | **failed**: returns the problem. In a submission, the action that sent the request raises the problem as an error. The error stops the player's code unless the code catches it. |
 | | the answer is larger than `MAX_ANSWER` | **failed**: returns that problem. The answer is a plain copy of the value that `(handle $event)` returned. |
 | | otherwise | **answered**: returns the answer. The action that sent the request returns the answer to the player's code. |
 
@@ -71,19 +71,18 @@ there would leave the sandbox changed without a history entry that explains the 
 These fields of a sandbox change: `effects`, `tries`, `tried`, `rules`, `nomsu.limits`,
 `RUNTIME_ENV.event`, `now`, `handled_tries`, `panels`, `viewers`, `views`, and `viewing`.
 `tries` and `tried` hold the results of this run's tries. `Sandbox:atomically` keeps
-`tries` and `tried` when `Sandbox:atomically` undoes other changes. `nomsu.limits` is each
-run's own copy of `limits`. `Sandbox:atomically` lowers `nomsu.limits` by the work that
-`Sandbox:atomically` undoes. `RUNTIME_ENV.event` and `now` are set only while the sandbox
-handles an event. `viewing` is set only while the sandbox works out a panel, and `enact`
-fails while `viewing` is set. Enacting code does everything or nothing
-(`Sandbox:atomically`). Each body that runs after an event also does everything or
-nothing.
+`tries` and `tried` when it undoes other changes. `nomsu.limits` is each run's own copy of
+`limits`. `Sandbox:atomically` lowers `nomsu.limits` by the work that it undoes.
+`RUNTIME_ENV.event` and `now` are set only while the sandbox handles an event. `viewing`
+is set only while the sandbox works out a panel, and `enact` fails while `viewing` is set.
+Enacting code does everything or nothing (`Sandbox:atomically`). Each body that runs after
+an event also does everything or nothing.
 
 | Kind | Made by | Limits | Effects |
 |---|---|---|---|
 | game | `Game.new`, once | `REPLAYED_LIMITS`: instructions and memory, with no time limit | live (G1), or `replaying(entry)` at startup |
 | the game, trying | `Game:trial`, for each try. The try uses the game's sandbox in the state partway through the entry that tries. The try runs in a transaction that's always rolled back. | `LIVE_LIMITS`, which adds a limit of 1 second | `SILENT` |
-| player's | `PlayerSandbox.new` (lib/player_sandbox.lua), for each submission, and to list the actions that players can use | `LIVE_LIMITS` | The player's effects send requests. The game handles each request (G1) before the action that sent the request returns. A player's sandbox can't print. |
+| player's | `PlayerSandbox.new` (lib/player_sandbox.lua), for each submission, and to list the actions that players can use | `LIVE_LIMITS` | The player's effects send requests. The game handles each request (G1) before the action that sent it returns. A player's sandbox can't print. |
 
 | From | Event | To |
 |---|---|---|
@@ -92,7 +91,7 @@ nothing.
 | running | `enact` | running, with one more rule (I8). If the code failed, `enact` raises the code's error. |
 | running | `try enacting`, while `tries <= MAX_TRIES` | running: calls `effects.try` |
 | running | `try enacting`, after `MAX_TRIES` | the run fails |
-| running | the run finishes or fails | **ready**. `effects` still points to the last run's effects, and nothing calls the effects between runs. |
+| running | the run finishes or fails | **ready**. `effects` still points to the last run's effects, and nothing calls them between runs. |
 
 A try runs with `SILENT`. `SILENT.try` raises an error, so a try can't start another try.
 While a sandbox works out panels, the effects are `VIEWING`. Any kind of sandbox except a
@@ -103,7 +102,7 @@ and trying or enacting anything fails.
 
 | Where | What `try enacting` gives |
 |---|---|
-| the game, live | `Game:trial(code)` runs the code in the game's sandbox, outside the limits of the running code, in a transaction that's always rolled back. The trial gets the problem out by raising the problem as an error. The error was made inside the transaction, so the error survives the rollback, as in `Sandbox:view`. A failure in the kernel during the trial gives "Trying that didn't work." The trial appends the result, or `false`, to `entry.recorded`. |
+| the game, live | `Game:trial(code)` runs the code in the game's sandbox, outside the limits of the running code, in a transaction that's always rolled back. The trial gets the problem out by raising it as an error. The error was made inside the transaction, so it survives the rollback, as in `Sandbox:view`. A failure in the kernel during the trial gives "Trying that didn't work." The trial appends the result, or `false`, to `entry.recorded`. |
 | the game, replaying | the next result from `entry.recorded`. `false` gives nil. |
 | a try | an error |
 | a player's sandbox | nothing, because a player's sandbox has no `try enacting` |
@@ -111,9 +110,9 @@ and trying or enacting anything fails.
 The live run and the replayed run see the same results in the same order, as long as the
 rules make the same tries. The rules make the same tries if I1 holds before the entry. A
 try sees the entry's changes so far, like a variable that the handler set before the try.
-A replay can't reproduce that state, and doesn't need to, since the replay uses the
-recorded results. No change that a try makes reaches the game, because the try's
-transaction is always rolled back.
+A replay can't reproduce that state, and doesn't need to, since it uses the recorded
+results. No change that a try makes reaches the game, because the try's transaction is
+always rolled back.
 
 ## G4: The chat (`Chat`, lib/chat.lua)
 
@@ -122,57 +121,56 @@ posts. The rows are numbered in order, and the number is the message's `id`. Eac
 the `seq` and `time` of the entry that posted the message. `seq` is the entry's position
 in `game.history`. `time` is in milliseconds since 1970 (see I10). Each row also has the
 message's sender (`from`), whether the message is `private`, and the message's text. The
-sender is a person's ID for chat, or nil for a message from the game. A message is private if
-someone sent the message with `(psst $people $message)`. The `recipients` table has a row
-for each person that a message was posted to, so the database keeps a message to everyone
+sender is a person's ID for chat, or nil for a message from the game. A message is private
+if someone sent it with `(psst $people $message)`. The `recipients` table has a row for
+each person that a message was posted to, so the database keeps a message to everyone
 once.
 
-`Game:note` writes messages in the transaction that saves the messages' entry. So an entry
-that isn't saved posts nothing. Messages aren't part of the entries, and replaying doesn't
-make messages again. Messages stay when the game is put back as it was (`Game:revert`).
-The `reverts` table has each revert's seq and the seq that the revert went back to. Going
-back from the last entry, a revert skips back to the entry that the revert went back to.
-The entries that the revert skipped, including any reverts among them, are on an undone
-timeline. The messages of those entries are on the undone timeline too, until a later
-revert puts the entries back. `Chat:undone` gives the undone timeline as a list of
-`{after, before}` spans. The server sends the spans to a page after the recent messages
-when the page connects, and again after each revert. `Game:recent` gives the last
-`MAX_RECENT` messages that a person was sent, oldest first. The server sends those
-messages to the person when the person connects.
+`Game:note` writes messages in the transaction that saves their entry. So an entry that
+isn't saved posts nothing. Messages aren't part of the entries, and replaying doesn't make
+messages again. Messages stay when the game is put back as it was (`Game:revert`). The
+`reverts` table has each revert's seq and the seq that the revert went back to. Going back
+from the last entry, a revert skips back to the entry that it went back to. The entries
+that the revert skipped, including any reverts among them, are on an undone timeline. The
+messages of those entries are on the undone timeline too, until a later revert puts the
+entries back. `Chat:undone` gives the undone timeline as a list of `{after, before}`
+spans. The server sends the spans to a page after the recent messages when it connects,
+and again after each revert. `Game:recent` gives the last `MAX_RECENT` messages that a
+person was sent, oldest first. The server sends those messages to the person when they
+connect.
 
-The `marks` table records changes to messages after the messages were posted. Each mark
-says that a message was censored or uncensored, and has the seq of the entry that made the
-change. The game writes marks in the transaction that saves the marks' entry, like
-messages. A mark from an entry on an undone timeline is undone too. `Chat:marks_of` adds
-up the marks of messages. `Game:recent` and `Game:marks` combine the marks with the
-messages for the page, and leave out a censored message's text. When an entry or a revert
-changes what a message shows, the server sends people a `marked` update with the message's
-new contents (`Game.marked`).
+The `marks` table records changes to messages after they were posted. Each mark says that
+a message was censored or uncensored, and has the seq of the entry that made the change.
+The game writes marks in the transaction that saves their entry, like messages. A mark
+from an entry on an undone timeline is undone too. `Chat:marks_of` adds up the marks of
+messages. `Game:recent` and `Game:marks` combine the marks with the messages for the page,
+and leave out a censored message's text. When an entry or a revert changes what a message
+shows, the server sends people a `marked` update with the message's new contents
+(`Game.marked`).
 
 ## G5: What each player sees (`Game:panels`, `Game.shown`)
 
-A player's view is a list of panels, and `Sandbox:view` works out the view (I7). Each
-panel is `{name, parts}` or `{name, error}`. Empty parts mean that the panel is hidden.
-The parts are the widgets that the panel showed (`Sandbox:collect`). The kernel checks
-each widget as the panel shows the widget (`widget`). All of a panel's widgets together
-are at most `MAX_PANEL` bytes. `Game.shown` has the serialized view that each player was
-last sent. `Game.shown_at` has the value of `Game.changes` when each player was last
-shown a view. `Game.changes` counts the changes to the game. `Game:show_panels` works out
-views only for players who are online and whose `shown_at` is behind. `Game:show_panels`
-sends a view only if the view differs from the last view that the player was shown.
-`Game.shown` and `Game.shown_at` start empty, so after a restart, a player who connects
-gets `Game:panels` right away.
+A player's view is a list of panels, and `Sandbox:view` works it out (I7). Each panel is
+`{name, parts}` or `{name, error}`. Empty parts mean that the panel is hidden. The parts
+are the widgets that the panel showed (`Sandbox:collect`). The kernel checks each widget
+as the panel shows it (`widget`). All of a panel's widgets together are at most
+`MAX_PANEL` bytes. `Game.shown` has the serialized view that each player was last sent.
+`Game.shown_at` has the value of `Game.changes` when each player was last shown a view.
+`Game.changes` counts the changes to the game. `Game:show_panels` works out views only for
+players who are online and whose `shown_at` is behind. `Game:show_panels` sends a view
+only if it differs from the last view that the player was shown. `Game.shown` and
+`Game.shown_at` start empty, so after a restart, a player who connects gets `Game:panels`
+right away.
 
 ## H1: The database (`Storage`, lib/storage.lua)
 
 The database is one SQLite file in write-ahead-log mode. The `journal` table has a row for
-each entry of `game.history`. Each row has the entry's sequence number, the entry's time,
-and the entry as plain data (`store.serialize`). The sequence number is the entry's
-position in the history. The `events` table is the record of events (I13). The game
-writes events as the events happen, in the same transaction as the events' entry (see
-`Game:commit`). The game writes the chat's `messages` and `recipients` tables (G4) in that
-transaction too. The `checkpoints` table has checkpoints of the game (see
-lib/checkpoint.lua).
+each entry of `game.history`. Each row has the entry's sequence number and time, and the
+entry as plain data (`store.serialize`). The sequence number is the entry's position in
+the history. The `events` table is the record of events (I13). The game writes events as
+they happen, in the same transaction as their entry (see `Game:commit`). The game writes
+the chat's `messages` and `recipients` tables (G4) in that transaction too. The
+`checkpoints` table has checkpoints of the game (see lib/checkpoint.lua).
 
 | From | Event | To |
 |---|---|---|
@@ -195,15 +193,15 @@ disk. A crash never saves part of an entry.
 | request | `/ws` from another site's page, with an `Origin` that isn't this host | 403 |
 | request | `/ws` upgrade | **accepted** |
 | accepted | One of these: no valid session cookie; with `--guests`, an invalid name; a guest ID that someone online already has. | The server sends `rejected` and closes the connection with code 1008: **closed** |
-| accepted | otherwise, with no yield between the check and the next step | **playing**. The person is in `by_id` and `user_order`. If the person had an old connection, the new connection replaces the old connection and keeps the old connection's place in `user_order`. The server sends `replaced` to the old connection and closes the old connection (S2). A writer (S2) starts. `Game:set_profile` runs, protected like submissions (I5). The server queues `welcome`, with the number of the chat's last message as `last_message`. Next, the server queues `threads` with the titles, and then `rules`, `actions` and `panels`. Then the server sends `users` to everyone. Then the server queues the last messages to the person (`Game:recent`), and then `undone`. |
+| accepted | otherwise, with no yield between the check and the next step | **playing**. The person is in `by_id` and `user_order`. If the person had an old connection, the new connection replaces the old one and keeps its place in `user_order`. The server sends `replaced` to the old connection and closes it (S2). A writer (S2) starts. `Game:set_profile` runs, protected like submissions (I5). The server queues `welcome`, with the number of the chat's last message as `last_message`. Next, the server queues `threads` with the titles, and then `rules`, `actions` and `panels`. Then the server sends `users` to everyone. Then the server queues the last messages to the person (`Game:recent`), and then `undone`. |
 | playing | a message of at most `max_message` bytes, in the JSON format `{code, thread}` | `Game:submit` runs (protected). `thread` is the reference of the thread page that the person sent the message from, like "(Thread 3)", or nil for the general chat. Replies go only to the player. Then the server queues `done` for the player: playing |
 | playing | `{history = thread}` | The server queues `history`, with the thread and the last messages to the person in that thread (`Game:recent`): playing |
-| playing | `{menu, request}` | `Game:open_menu` runs (protected) for the reference that the person clicked. The server queues `menu` with the same `request` and the menu's sections, or with the problem. The game works out the menu again with the person's panels. The server queues `menu` again when the menu changes (`menu_changed`): playing |
+| playing | `{menu, request}` | `Game:open_menu` runs (protected) for the reference that the person clicked. The server queues `menu` with the same `request` and the menu's sections, or with the problem. The game works out the menu again with the person's panels. The server queues `menu` again when it changes (`menu_changed`): playing |
 | playing | `{closed_menu}` | `Game:close_menu` runs if `closed_menu` is the request that opened the open menu. Closing the connection also closes the menu: playing |
 | playing | `{revert, reason}` from an admin | `Game:revert` runs (protected), or the server replies with an `error`: playing |
 | playing | `{ping=true}`, or any other message | ignored: playing |
 | playing | nothing for `idle_timeout` seconds. The page sends `{ping=true}` every 25 seconds. | The server logs that the person went quiet: **leaving** |
-| playing | One of these: a message that's too long; the client closes; the socket fails, and S2 shuts the socket down. `limit_messages` stops a long message at the first frame that makes the message too long. If a frame with a 16-bit length makes the message too long, the server stops the message after reading the message. | **leaving**: the server takes the person out of `by_id` and `user_order`, sets `conn.closed`, wakes the writer, and closes the WebSocket. Closing the WebSocket yields. |
+| playing | One of these: a message that's too long; the client closes; the socket fails, and S2 shuts it down. `limit_messages` stops a long message at the first frame that makes the message too long. If a frame with a 16-bit length makes the message too long, the server stops the message after reading it. | **leaving**: the server takes the person out of `by_id` and `user_order`, sets `conn.closed`, wakes the writer, and closes the WebSocket. Closing the WebSocket yields. |
 | leaving | | **closed**: the server sends `users` to everyone |
 
 The person's name is free again once **leaving** starts. So the same player can reconnect
@@ -215,10 +213,10 @@ while the old WebSocket is still closing.
 |---|---|---|
 | waiting | a message is queued | **sending**. Sending yields, and the writer drops the connection after `send_timeout`. |
 | sending | the message is sent | waiting, or sending the next message |
-| sending | sending fails or times out | The writer shuts down the socket if the socket is open. The shutdown ends S1's read: **done** |
+| sending | sending fails or times out | The writer shuts down the socket if it's open. The shutdown ends S1's read: **done** |
 | any | more than `max_queued` bytes are queued. `queue_text` empties the queue and sets `conn.behind`. | The writer shuts down the socket. The shutdown ends S1's read: **done** |
 | waiting | `conn.closed`, and nothing is queued | **done** |
-| waiting | `conn.replaced`, and nothing is queued | The writer shuts down the socket. The shutdown ends S1's read. S1 only takes the person out of `by_id` and `user_order` if the person hasn't connected again: **done** |
+| waiting | `conn.replaced`, and nothing is queued | The writer shuts down the socket. The shutdown ends S1's read. S1 only takes the person out of `by_id` and `user_order` if they haven't connected again: **done** |
 
 ## C1: The browser's connection (static/js/main.js)
 
@@ -239,39 +237,40 @@ The code input's history (Ctrl+Up/Down) is separate state. `historyPos` is betwe
 ## C2: Announcements in the browser
 
 Announcements are messages from the game (`announce`) or chat messages (`chat`, with
-`from`). Consecutive messages from the same sender share one header if the messages are
-within 5 minutes of each other and nothing else is between them. Code that you ran comes
-back as `input`. An `input` starts a run, but shows nothing. The page keeps `error`
-replies with the run. If there's no run, like for a problem with table talk, the page
-shows the error on its own. `done`, a new `input`, or a note about the connection ends
-the run. If the run had a problem, the page then shows a row that's just for you. The row
-has the code, the code's problems, and a button that puts the code in the editor again.
-So the row comes after the announcements that the code caused. Code that worked only
-shows through the announcements that the code caused.
+`from`). Consecutive messages from the same sender share one header if they're within 5
+minutes of each other and nothing else is between them. Code that you ran comes back as
+`input`. An `input` starts a run, but shows nothing. The page keeps `error` replies with
+the run. If there's no run, like for a problem with table talk, the page shows the error
+on its own. `done`, a new `input`, or a note about the connection ends the run. If the run
+had a problem, the page then shows a row that's just for you. The row has the code, its
+problems, and a button that puts the code in the editor again. So the row comes after the
+announcements that the code caused. Code that worked only shows through the announcements
+that it caused.
 
 Each thread has a page, and the address names the page, like `#thread-3`. The thread's
 reference is like "(Thread 3)". The top of a thread's page shows the menu of the thread's
-topic. If the thread has no topic, the top of the page shows the thread's title instead.
-A feed of the thread's messages is below. The server sends the threads (`threads`, from
+topic. If the thread has no topic, the top of the page shows the thread's title instead. A
+feed of the thread's messages is below. The server sends the threads (`threads`, from
 `Game:threads`) and the titles of references (from `Game:titles`) when someone connects.
 When someone starts a thread or a title changes, the server sends the threads and titles
-to everyone again, before the messages that mention the thread or title. In running text, a reference shows in short form, with an emoji for the
-reference's kind, like "📝 Proposal 7". A thread reference shows like "💬 Proposal 7
-discussion". Hovering over a reference shows the reference's title. The list of threads
-shows titles in full (see `displayText` and `fullTitle` in refs.js). The list above the
-log has the general chat and the threads. The most recently active threads come first. A
-thread's latest activity is the thread's last message, or the thread's start if the
-thread has no messages. The list marks each thread that has a message newer than the last
-message that the person saw in the thread. The page remembers the last message that the
-person saw in each thread. The page asks for a thread's messages (`{history = thread}`)
-the first time the page shows the thread, and again after connecting. The `history` reply
-has every non-private message in the thread, and the private messages to the person in the
-thread, even from before the person came to the game. The `history` reply replaces the
-feed's contents. Until the `history` reply comes, a new message in the thread only moves
-the thread up the list. The page sends typed code from the thread that's showing. The
-thread's feed shows the code that the person runs and notes about the connection. When a
-popup's menu closes, the page asks for the menu at the top of the thread's page again. The
-page asks again because the server keeps only one open menu for each person.
+to everyone again, before the messages that mention the thread or title. In running text,
+a reference shows in short form, with an emoji for the reference's kind, like "📝 Proposal
+7". A thread reference shows like "💬 Proposal 7 discussion". Hovering over a reference
+shows its title. The list of threads shows titles in full (see `displayText` and
+`fullTitle` in refs.js). The list above the log has the general chat and the threads. The
+most recently active threads come first. A thread's latest activity is its last message,
+or its start if it has no messages. The list marks each thread that has a message newer
+than the last message that the person saw in the thread. The page remembers the last
+message that the person saw in each thread. The page asks for a thread's messages
+(`{history = thread}`) the first time it shows the thread, and again after connecting. The
+`history` reply has every non-private message in the thread, and the private messages to
+the person in the thread, even from before they came to the game. The `history` reply
+replaces the feed's contents. Until the `history` reply comes, a new message in the thread
+only moves the thread up the list. The page sends typed code from the thread that's
+showing. The thread's feed shows the code that the person runs and notes about the
+connection. When a popup's menu closes, the page asks for the menu at the top of the
+thread's page again. The page asks again because the server keeps only one open menu for
+each person.
 
 The page folds each run of messages from entries in an undone span (see G4) into a closed
 block. The block also has any other messages between those messages. The page puts the
@@ -281,11 +280,11 @@ blocks that were open, since a revert can put messages back.
 
 `lastMessage` is the id of the last announcement that the page showed. The id is the
 announcement's number in the chat (G4). An announcement with an id at or below
-`lastMessage` is already in the log. So the page only updates the announcement's row, like
-whether the announcement is censored, as `marked` does. If a `welcome` has a
-`last_message` lower than `lastMessage`, the server started a new game. The page then
-resets `lastMessage` to 0, and the log forgets the old game's messages
-(`forgetMessages`). The old messages' rows stay in the log, but nobody can click the rows.
+`lastMessage` is already in the log. So the page only updates its row, like whether it's
+censored, as `marked` does. If a `welcome` has a `last_message` lower than `lastMessage`,
+the server started a new game. The page then resets `lastMessage` to 0, and the log
+forgets the old game's messages (`forgetMessages`). The old messages' rows stay in the
+log, but nobody can click them.
 
 ## C3: Panels in the browser (`showPanels`, static/js/panels.js)
 
@@ -294,21 +293,20 @@ too. The header switches between the chat and the Rules page. The chat has the l
 sidebar, and the Rules page has the actions and the rules. The page remembers which one
 was showing. A link to a rule shows the Rules page. On a narrow screen, the sidebar covers
 the log, and the header has a Game button for the sidebar. Each `panels` message replaces
-all the panels. A hidden panel has no parts, and the page doesn't show a hidden panel. The
-person can close each panel, and the page remembers closed panels by name. Panels, menus
-and the game's messages show their widgets with `widgetElements` (static/js/widgets.js).
-A button with `run` sends the button's code like the Send button does. A button with
-`fill` puts the button's text in the editor. Buttons are disabled while the page is
-offline. The log shows widgets only for messages without a sender. Disabled buttons stay
-disabled when the page enables the other buttons again.
+all the panels. A hidden panel has no parts, and the page doesn't show it. The person can
+close each panel, and the page remembers closed panels by name. Panels, menus and the
+game's messages show their widgets with `widgetElements` (static/js/widgets.js). A button
+with `run` sends its code like the Send button does. A button with `fill` puts its text in
+the editor. Buttons are disabled while the page is offline. The log shows widgets only for
+messages without a sender. Disabled buttons stay disabled when the page enables the other
+buttons again.
 
 ---
 
 ## Known risks, not fixed
 
 These risks were found by reading the code above. Each risk was confirmed by running the
-code, unless the risk's entry says otherwise. The git history has the problems that were
-fixed.
+code, unless its entry says otherwise. The git history has the problems that were fixed.
 
 - **The memory limit depends on the garbage collector.** `nomsu_limits` measures memory as
   `collectgarbage("count")` minus the count when the run started. The starting count
@@ -316,31 +314,31 @@ fixed.
   frees that garbage during the run, the run can use that much more memory. So the same
   handler could pass live and fail on replay, which would break I1. This failure doesn't
   happen in practice. `memory = 256 * 1024` is in KB (256 MB), far more than a run can use
-  under the run's instruction limit. A test retained 80,000 entries with leftover garbage,
-  and the live and replayed runs agreed. If the limit is lowered, run a full
+  under its instruction limit. A test retained 80,000 entries with leftover garbage, and
+  the live and replayed runs agreed. If the limit is lowered, run a full
   `collectgarbage()` before each run of the game's sandbox, or measure memory another way.
 - **The game's time to answer counts against the player's time limit.** Handling a request
   doesn't count against the player's instructions or memory (G1). But `nomsu_limits` times
-  a run from the run's start. So a submission that sends many slow requests can run out of
-  the submission's one second partway through. This risk only affects the player's code,
-  not the game's history. The history has each request that the game handled.
-- **A guest whose connection silently died keeps the guest's name for a while.** If a
-  guest's network drops without closing the connection, like when a laptop sleeps, the
-  connection stays **playing**. The connection stays until the connection has sent nothing
-  for `idle_timeout` (90 seconds). Meanwhile, the guest gets "already connected" on
-  reconnecting. People who logged in replace their old connection instead.
+  a run from its start. So a submission that sends many slow requests can run out of its
+  one second partway through. This risk only affects the player's code, not the game's
+  history. The history has each request that the game handled.
+- **A guest whose connection silently died keeps their name for a while.** If a guest's
+  network drops without closing the connection, like when a laptop sleeps, the connection
+  stays **playing**. The connection stays until it has sent nothing for `idle_timeout` (90
+  seconds). Meanwhile, the guest gets "already connected" on reconnecting. People who
+  logged in replace their old connection instead.
 - **Closing and writing at the same time.** When S1 starts **leaving**, `ws:close()` can
   write a close frame while S2 is partway through writing a message on the same socket.
   Nobody has confirmed whether cqueues can interleave the two frames. An interleaving
   would break the close on a connection that is closing anyway.
 - **A client only notices a new game if the new game has fewer messages.** Suppose the
   server starts a new game, and the new game's chat grows past a client's `lastMessage`
-  before the client reconnects. Then the client skips the announcements that the client
-  hasn't seen.
+  before the client reconnects. Then the client skips the announcements that it hasn't
+  seen.
 - **Slow work stops everything.** Game code never yields. So each try holds up every
-  connection while the try's code runs, for up to a second by `LIVE_LIMITS`. The try also
-  holds up every connection while the rules run again to check that the code works the
-  same after a restart. A revert replays the history from the newest checkpoint before the
+  connection while its code runs, for up to a second by `LIVE_LIMITS`. The try also holds
+  up every connection while the rules run again to check that the code works the same
+  after a restart. A revert replays the history from the newest checkpoint before the
   revert point, and the server serves nobody else until the replay finishes.
 - **Usernames aren't unique.** People who log in through the Recurse Center get their full
   name as their username, so two people can have the same username. Code refers to people
