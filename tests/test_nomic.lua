@@ -2462,6 +2462,19 @@ test("authority in the starting rules", function()
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "no", "a majority isn't enough")
     approve(game, "erin")
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "yes", "a supermajority is")
+    -- Only moderators see how to moderate in the guide
+    local function guide(person)
+        for _, panel in ipairs(game:panels(person)) do
+            if panel.name == "How to play" then
+                local texts = {}
+                for _, part in ipairs(panel.parts or {}) do texts[#texts + 1] = part.text or "" end
+                return table.concat(texts, "\n")
+            end
+        end
+        return ""
+    end
+    expect(guide("alice"):find("You're a moderator.", 1, true) and not guide("bob"):find("moderator", 1, true),
+        "only moderators see how to moderate in the guide")
     -- A moderator's censorship passes immediately, even while another proposal is pending.
     -- The censorship has no thread. The moderator earns no points, since nobody else
     -- approved.

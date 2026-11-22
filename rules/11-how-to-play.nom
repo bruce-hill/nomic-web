@@ -1,8 +1,12 @@
 # Everyone can see how to play. A proposal that changes how the game is played can change
-# this guide too.
+# this guide too. Moderators also see how to moderate.
 panel "How to play" for $viewer:
+    show (how to play)
+    if ($viewer is a moderator): show (how to moderate)
+
+(how to play) means:
     $wait = (how long (time between proposals) is)
-    $guide = (
+    return (
         |Nomic is a game where /any/ of the rules can be changed. You can see
         .. the rules on the Rules page.
         |
@@ -16,10 +20,21 @@ panel "How to play" for $viewer:
         |    when $$player says (wave at $$someone):
         |        post (system message "$$player waves at you") to $$someone
         |```
-        |If the other players accept it, the proposal is enacted. Only one
-        .. proposal can be pending at a time and you must wait $wait before
-        .. proposing again. Each proposal is discussed in a thread of its own,
-        .. where its author can revise it before it's decided.
+        |Other players vote on your proposal with the Approve and Reject
+        .. buttons. The proposal passes once enough players approve it. Most
+        .. changes need a majority, and changing the constitution needs a
+        .. supermajority. Each proposal's announcement says what the proposal
+        .. needs.
+        |
+        |Only one proposal can be pending at a time, and you must wait $wait
+        .. before proposing again. Each proposal is discussed in a thread of its
+        .. own, where its author can revise it before it's decided.
     )
 
-    show $guide
+(how to moderate) means (
+    |*You're a moderator.* When you propose censoring a message, your proposal
+    .. passes immediately, without a vote. To censor a message, open the
+    .. message's menu, click "Propose censoring it", and say why. Another
+    .. player's proposal to censor or uncensor a message passes as soon as a
+    .. moderator approves it.
+)
