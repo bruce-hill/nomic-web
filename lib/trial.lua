@@ -20,6 +20,7 @@ local function problem_with(sandbox, code)
         return sandbox:run(code, SILENT)
     end)
     if ok then ok, err = pcall(sandbox.check_new_actions, sandbox, before) end
+    if ok then ok, err = pcall(sandbox.check_variables, sandbox) end
     if not ok then return {short(err), describe(err)} end
     -- Calling an action that isn't defined is a mistake, like code that doesn't compile
     local problem = analysis.problem_with_calls(sandbox, calls, code)

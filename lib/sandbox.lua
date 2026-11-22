@@ -340,7 +340,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
         if type(title) ~= "string" or #title > MAX_FIELD then
             error("A title has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
         end
-        self.nomsu.environment.RUNTIME_ENV.TITLES[reference] = title
+        self.titles[reference] = title
         self.title_changes = self.title_changes + 1
     end
     -- Everyone who has come to the game, sorted by ID, as people
@@ -465,7 +465,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 if topic ~= nil and not is_reference(topic) then
                     error("What a thread is about has to be a reference, like (Proposal 7).", 0)
                 end
-                local threads = self.nomsu.environment.RUNTIME_ENV.THREADS
+                local threads = self.threads
                 -- (It was started after the messages that the entry can read, which it's listed
                 -- as being as recent as, until something's said in it: see Game:threads)
                 threads[#threads + 1] = {topic=topic, started=self.last_message or 0}
@@ -720,10 +720,9 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
     self.kernel_globals.event = true
     -- The threads (see (new thread $title) in kernel.nom), as a list of {topic, started}, and the
     -- titles of references, by their text, which threads have, are the game's data, which
-    -- checkpoints keep, so they're made after the kernel's globals. How many times a title
+    -- checkpoints keep. Only the kernel's functions can change them. How many times a title
     -- was given is counted, to tell when they change (see Game:handle_entry).
-    self.nomsu.environment.RUNTIME_ENV.THREADS = {}
-    self.nomsu.environment.RUNTIME_ENV.TITLES = {}
+    self.threads, self.titles = {}, {}
     self.title_changes = 0
     -- rules: the text of each rule, as people see it; code: each one's code, as it was run;
     -- starting: how many of them the game started with (see checkpoint.restore for a game
@@ -817,6 +816,7 @@ function Sandbox:enact(code, author)
         local ran, problem = self.nomsu:run(code)
         if not ran then error(problem, 0) end
         self:check_new_actions(before)
+        self:check_variables()
         self.enacting = self.enacting - 1
         self.rules[number] = "# Rule " .. number .. ": enacted during the game\n" .. code
         self.code[number] = code
@@ -940,7 +940,7 @@ end
 -- 3 for "(Thread 3)", or nil if it isn't one
 function Sandbox:thread_number(thread)
     local n = type(thread) == "string" and math.tointeger(tonumber(string.match(thread, "^%(Thread (%d+)%)$")))
-    return n and n >= 1 and n <= #self.nomsu.environment.RUNTIME_ENV.THREADS and n or nil
+    return n and n >= 1 and n <= #self.threads and n or nil
 end
 
 -- What some code, like a proposal, would change in the rules, if it were enacted now, as
@@ -1143,17 +1143,24 @@ function Sandbox:clickable_list()
     return list
 end
 
--- Fails unless the game's data can be saved (see store.serialize_state): the variables
--- that rules made at their top level. Something that can't, like a function, couldn't be
--- kept in a checkpoint of the game.
+-- Fails if a rule has made a variable that holds data, like $scores. The game's data is in
+-- its events (see I12), so a rule remembers something by making an event happen.
+function Sandbox:check_variables()
+    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
+        if not self.kernel_globals[name] and type(value) ~= "function" then
+            error("Rules can't keep data in variables, like $" .. Text.from_lua_id(name) .. ". To remember "
+                .. "something, make an event happen, and ask about it with (the last time ...).", 0)
+        end
+    end
+end
+
+-- Fails unless the game's data can be saved (see store.serialize_state): no rule has kept
+-- data in a variable, and what timers were scheduled with is data. Something that can't,
+-- like a function, couldn't be kept in a checkpoint of the game.
 function Sandbox:check_state()
     local ids = self.people.ids
     local function id_of(value) return ids[value] end
-    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
-        if not self.kernel_globals[name] and type(value) ~= "function" then
-            store.check_state(value, id_of, "$" .. Text.from_lua_id(name))
-        end
-    end
+    self:check_variables()
     for _, timer in ipairs(self.timers) do
         store.check_state(timer.args, id_of, "what (" .. analysis.event_pattern(self, timer.action)
             .. ") was scheduled with")

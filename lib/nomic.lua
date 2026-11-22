@@ -189,7 +189,7 @@ end
 
 -- The threads, as the game's sandbox keeps them (see NEW_THREAD in sandbox.lua)
 function Game:threads_data()
-    return self.sandbox.nomsu.environment.RUNTIME_ENV.THREADS
+    return self.sandbox.threads
 end
 
 -- The titles of references (see (title $reference as $title) in kernel.nom), by their text,
@@ -201,7 +201,7 @@ function Game:titles()
         local summary = Sandbox.summary(code)
         titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or nil
     end
-    for reference, title in next, self.sandbox.nomsu.environment.RUNTIME_ENV.TITLES do titles[reference] = title end
+    for reference, title in next, self.sandbox.titles do titles[reference] = title end
     return titles
 end
 
@@ -211,7 +211,7 @@ end
 -- it was started, and last is the number of the last message in it that a person can
 -- read, or started, which the page lists them by
 function Game:threads(person)
-    local last, list, titles = self.chat:threads(person), {}, self.sandbox.nomsu.environment.RUNTIME_ENV.TITLES
+    local last, list, titles = self.chat:threads(person), {}, self.sandbox.titles
     for i, data in ipairs(self:threads_data()) do
         local thread = references.call("Thread $", {i})
         list[i] = {thread=thread, title=titles[thread] or "Thread " .. i, topic=data.topic,

@@ -61,18 +61,18 @@ The tests always do this.
 Rules are Nomsu code. The game's state is in its events: what happened, like
 `$player's points went from 10 to 13 because $why`, which rules ask about with
 `(the last time ...)`. Someone's points are what they last went to, and the pending
-proposal is the last one submitted that hasn't been approved or rejected. Rules can
-also keep data in variables that they make at their top level, but nothing in the
-starting rules does. A few things keep the game the same when the server restarts
-from a checkpoint, which runs every rule again and then puts the game's data back.
+proposal is the last one submitted that hasn't been approved or rejected. A few
+things keep the game the same when the server restarts from a checkpoint, which runs
+every rule again and then puts the game's data back.
 `STATE_MACHINES.md` has the invariants that these come from, and `KERNEL.md` lists
 everything that the kernel gives the rules.
 
-- **The game's data has to be data.** The variables that rules make at their top
-  level can hold text, numbers, booleans, people, and tables of those, which can
-  share tables and have cycles. A request that leaves anything
-  else in them, like a function, is undone. A table made with `with default` has
-  a function in its metatable, so it can't be kept: write `($t.$k or 0)` instead.
+- **Rules can't keep data in variables.** A rule that leaves data in a variable,
+  like `$scores = {}`, isn't enacted. To remember something, make an event happen,
+  like `$player's score became 5`, and ask about it with `(the last time ...)`.
+  Events, and what timers are scheduled with, can hold text, numbers, booleans,
+  people, and tables of those, but not functions. A table made with `with default`
+  has a function in its metatable, so it can't be kept: write `($t.$k or 0)` instead.
 - **Only rules define things.** Actions, what players can say, what's done after
   an event, and panels are defined by a rule as it's enacted. Code that handles a
   request can't define them, and an action it defines with `means` is local to it.

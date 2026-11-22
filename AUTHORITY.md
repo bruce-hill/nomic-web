@@ -371,11 +371,9 @@ What has to change:
   most 1024 bytes each. None of the starting rules need more, but a rule for something
   like a board or an inventory would.
 
-The conversion can go in three steps:
-
-1. Points and the winner, whose events already exist.
-2. Proposals and votes.
-3. Removing `$game`, and the checkpoint code that restores data.
+This is done: the starting rules keep their data in events, and a rule that leaves data
+in a variable isn't enacted. Threads and titles are kept by the kernel, out of the
+rules' reach, and checkpoints save them.
 
 ## How a proposal goes
 
