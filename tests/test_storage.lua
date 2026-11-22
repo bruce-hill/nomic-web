@@ -216,8 +216,8 @@ do
     db:close()
 end
 
--- A record of events from before stubs were kept once, as text in each row, is made again
--- (replaying the history records the events again)
+-- An events table that keeps its stubs as text is made again. Replaying the history records
+-- its events again.
 clean()
 do
     local old = require("lsqlite3").open(path)

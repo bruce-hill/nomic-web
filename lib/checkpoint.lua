@@ -2,11 +2,11 @@
 -- the whole history (see I1 in STATE_MACHINES.md).
 --
 -- A checkpoint is two texts. Its rules are the code of every rule, in order, including the
--- starting rules (so editing rules/*.nom doesn't change a game that's going on), as it was
--- run, and as people see it, with the last message that each one could read when it was
--- enacted, which it reads up to when it runs again, and the mandates that each one holds
--- (see Sandbox:enact), which aren't worked out again. Its state is everything else that the
--- rules can't make again, saved with store.serialize_state:
+-- starting rules, so editing rules/*.nom doesn't change a game that's going on. Each rule
+-- is kept as it was run and as people see it. Each rule also keeps the last message it
+-- could read when it was enacted, which it reads up to when it runs again. Each rule keeps
+-- the mandates it holds too (see Sandbox:enact), which aren't worked out again. Its state
+-- is everything else that the rules can't make again, saved with store.serialize_state:
 --   entry: the number of the last entry of the history that it includes
 --   time: that entry's time
 --   threads, ballots: the threads, and the ballots (see Sandbox.new)

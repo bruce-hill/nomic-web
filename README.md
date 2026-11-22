@@ -58,12 +58,11 @@ The tests always do this.
 
 ## Writing rules
 
-Rules are Nomsu code. The game's state is in its events: what happened, like
-`$player's points went from 10 to 13 because $why`, which rules ask about with
-`(the last time ...)`. Someone's points are what they last went to, and the pending
-proposal is the last one submitted that hasn't been approved or rejected. A few
-things keep the game the same when the server restarts from a checkpoint, which runs
-every rule again and then puts the game's data back.
+Rules are Nomsu code. The game's state is in its events, which say what happened, like
+`$player's points went from 10 to 13 because $why`. Rules ask about them with
+`(the last time ...)`. For example, someone's points are what their points last went to.
+A few things keep the game the same when the server restarts from a checkpoint. A restart
+runs every rule again, and then puts the game's data back.
 `STATE_MACHINES.md` has the invariants that these come from, and `KERNEL.md` lists
 everything that the kernel gives the rules.
 
@@ -73,17 +72,16 @@ everything that the kernel gives the rules.
   Events, and what timers are scheduled with, can hold text, numbers, booleans,
   people, and tables of those, but not functions. A table made with `with default`
   has a function in its metatable, so it can't be kept: write `($t.$k or 0)` instead.
-- **Don't name an action with one word that could be a noun.** Nomsu gives an action
-  that's one word and its arguments, like `(proposal $id)`, the same Lua name as a
-  variable of that word, like `$proposal`, which hides the action wherever the
-  variable is. Use a phrase, like `(the proposal with ID $id)`, or a verb, like
-  `(announce $message)`. What's clickable is capitalized for the same reason, like
-  `(Proposal $id)`.
-- **Changes need a mandate.** A proposal's code is on a ballot, which players approve of,
-  and it's enacted once the approvals earn what it needs, like a majority to change a
-  rule, or a supermajority to change the constitution (see rules 14 and 15). A rule's code
-  can only do what needs a mandate if the rule asked for it, with `authorize with (a
-  majority)`. `KERNEL.md` says how, and `AUTHORITY.md` says why.
+- **Don't name an action with one word that could be a noun.** Nomsu gives an action like
+  `(proposal $id)` the same Lua name as the variable `$proposal`. Where the variable is
+  defined, it hides the action. Use a phrase, like `(the proposal with ID $id)`, or a
+  verb, like `(announce $message)`. What's clickable is capitalized for the same reason,
+  like `(Proposal $id)`.
+- **Changes need a mandate.** A proposal's code goes on a ballot, which players approve of.
+  It's enacted once the approvals earn what it needs. For example, changing a rule needs a
+  majority, and changing the constitution needs a supermajority (see rules 14 and 15). A
+  rule's code can only do what needs a mandate if the rule asked for it, with `authorize
+  with (a majority)`. `KERNEL.md` says how, and `AUTHORITY.md` says why.
 - **Only rules define things.** Actions, what players can say, what's done after
   an event, and panels are defined by a rule as it's enacted. Code that handles a
   request can't define them, and an action it defines with `means` is local to it.

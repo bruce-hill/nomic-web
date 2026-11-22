@@ -35,8 +35,8 @@ People are everyone who has come to the game.
   in it, and which the page lists by when something was last said in it, or when it was
   started. Threads are numbered from 1, and a thread is a reference, like "(Thread 3)",
   which the page shows as a link to its page. What it's about, if anything, is a reference,
-  like (Proposal 7), whose menu its page shows at its top. Its title is what it's called
-  in the list of threads, and doesn't change. Threads are the game's data, and stay for
+  like (Proposal 7), whose menu its page shows at its top. The list of threads shows each
+  thread by its title, which doesn't change. Threads are the game's data, and stay for
   good.
 - `(summary of $code)`: A short summary of some code, for a title: its first line that
   isn't blank, without a comment's "#", with "…" in place of a block that it starts, cut
@@ -71,26 +71,27 @@ People are everyone who has come to the game.
 - `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
   rules. If it fails, it has done nothing.
 - `(enact $code by $author)`: The same, for a rule that someone proposed, which the rules
-  are shown with. `$code` can be a ballot, like (Ballot 3), which enacts its code, if it's
-  open, and closes it.
-- `(ballot for $code)`: Open a ballot for some code (as text), and return it, as a
-  reference, like "(Ballot 3)": code that people approve of, which the game keeps, so no
-  rule can forge an approval. If the request being handled has the code as an argument
-  that's code, like `$code` in (propose: $code), whoever sent it approves of it. Anyone
-  can approve of a ballot by saying `approve of (Ballot 3)`, which makes `($person
-  approved $ballot)` happen, and nothing else can approve of one, not even a rule.
-  Ballots are the game's data, and stay for good.
+  are shown with. `$code` can also be a ballot, like (Ballot 3). Then its code is
+  enacted, and the ballot is closed. A ballot has to be open to be enacted.
+- `(ballot for $code)`: Open a ballot for some code, and return it as a reference, like
+  "(Ballot 3)". A ballot is code that people approve of. The game keeps ballots, so no
+  rule can forge an approval. The request being handled might have the code as an
+  argument that's code, like `$code` in (propose: $code). If it does, the person who sent
+  it approves of the ballot. Anyone can approve of a ballot by saying `approve of (Ballot
+  3)`, which makes `($person approved $ballot)` happen. Nothing else can approve of a
+  ballot, not even a rule. Ballots are the game's data, and stay for good.
 - `(the code of $ballot)`, `(the approvers of $ballot)`, `($ballot is open)`, `(close
-  $ballot)`: A ballot's code, the people who approved of it, in order, whether it's open,
-  and closing it, so it can't be enacted or approved of.
+  $ballot)`: A ballot's code, the people who approved of it in order, and whether it's
+  open. Closing a ballot means it can't be enacted or approved of.
 - `($ballot would be allowed)`, `($ballot would be allowed if $people approved)`: Whether
-  a ballot's approvals (and some other people's) would earn what enacting its code needs
-  now (see "Authority" below), which is worked out by running its code, and undoing it.
-  Code that fails now needs what `(anything else)` does.
-- `(what $ballot needs)`: What enacting a ballot's code needs now, as a list of text, like
-  "Needs (a majority), to change (winning points).", and warnings about what it asks for:
-  what its definitions call that they couldn't do, and mandates it asks for but doesn't
-  use.
+  a ballot's approvals would earn what enacting its code needs now (see "Authority"
+  below). The second form counts some other people's approvals too. The kernel works it
+  out by running the code and undoing it. If the code fails now, it needs what
+  `(anything else)` needs.
+- `(what $ballot needs)`: What enacting a ballot's code needs now, as a list of text. Each
+  line is one need, like "Needs (a majority), to change (winning points)." Warnings come
+  after. One warns about a definition that calls something it couldn't do. Another warns
+  about mandates that the code asks for but doesn't use.
 - `(try enacting $code)`: Try running some code in the game, which is undone after, and
   return the problem with it (or nil if there isn't one), which can be that it calls an
   action that nothing defines.
@@ -161,11 +162,11 @@ calls, so views can share them, but not outside a view.
   arguments of a person or a message are the person or the message, and only the people
   who were sent a message have its menu. Each section has a name, and defining one with
   the name of another for the same action replaces it, in its place.
-- `title of $call: ...`: Define what something clickable is titled, like (Proposal $n),
-  from its arguments, which the page shows where there's room, like in the list of
-  threads, and when its pill is hovered, like "Proposal 7: More points". It's worked out
-  like a panel, so nothing it does lasts, and it returns some text, or nil for no title.
-  Defining it again replaces it. (The game works out the titles of what threads are about.)
+- `title of $call: ...`: Define the title of something clickable, like (Proposal $n), from
+  its arguments. A title is text, like "Proposal 7: More points", or nil for none. The
+  page shows it where there's room, like in the list of threads, and when its pill is
+  hovered. It's worked out like a panel, so nothing it does lasts. Defining it again
+  replaces it. The game works out the titles of what threads are about.
 - `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
   showing "Vote" on (Proposal $n)).
 - `($event is an event)`: Define ($event), like ($player voted $vote), which does what
@@ -191,65 +192,68 @@ calls, so views can share them, but not outside a view.
   of what the event happened with, so changing them doesn't change the past.
 - `(handle $event)`: Do what the handler for $event.request says, with $event.person and
   the request's arguments. Rules can redefine this to change how every request is handled.
-  It only handles the request that's being handled, as $event, so a rule can't make one up,
-  like one from someone else.
+  It only handles the request that's being handled, which is $event. So a rule can't make
+  up a request, like one from someone else.
   (This is syntax, which sandboxed code can't define.)
 
 ## Authority
 
-What doing something, or changing it, needs, which AUTHORITY.md has the design of. The
-rules define all of it, and the kernel enforces it.
+Authority is what doing something needs, and what changing it needs. AUTHORITY.md has the
+design. The rules define all of it, and the kernel enforces it.
 
-- `$mandate is earned when: ...`: Define a mandate, like `(a majority)`, which a ballot's
-  approvals earn if its body returns yes. In its body (and what that calls),
-  `(the approvers)` is the people who approved of the ballot, and `(the author)` is who
-  enacted it. Everywhere else, `(a majority)` is whether what's being checked holds it,
-  which is what requirements are written with.
+- `$mandate is earned when: ...`: Define a mandate, like `(a majority)`. A ballot's
+  approvals earn it if the body returns yes. In the body, and in what it calls, `(the
+  approvers)` are the people who approved of the ballot. `(the author)` is who enacted
+  it. Everywhere else, `(a majority)` says whether the rule being checked holds it.
+  Requirements are written that way.
 - `$action needs $requirement`: What calling an action needs, like `(censor $message $why)
   needs ((a moderator's approval) or (a majority))`. The kernel's own functions check it
-  as they're called (`CENSOR`, and `FIRE` for an event), so calling them directly doesn't
-  skip it.
-- `changing $actions needs $requirement`: What defining some actions again needs, for one,
-  or a list of them, like `changing {(censor $message $why), (uncensor $message)} needs
-  (a supermajority)`.
-- `(anything else)`: What `$action needs` and `changing $actions needs` say for everything
-  that nothing else covers: what a proposal needs unless it's only calls of actions that
-  need something, with their arguments written out, like `censor (Message 7) (because
-  "spam")`, and what changing anything else needs.
+  as they're called. That's `CENSOR`, and `FIRE` for an event, so calling them directly
+  doesn't skip the check.
+- `changing $actions needs $requirement`: What defining some actions again needs. It names
+  one action, or a list of them, like `changing {(censor $message $why), (uncensor
+  $message)} needs (a supermajority)`.
+- `(anything else)`: Declare what it needs, and what changing it needs, to cover
+  everything else. A proposal needs what `(anything else)` needs, unless it only calls
+  actions that need something, with their arguments written out. `censor (Message 7)
+  (because "spam")` is an example. Changing an action with no requirement of its own
+  needs what changing `(anything else)` needs.
 - `the constitution has $actions`, `changing (the constitution) needs $requirement`: What's
-  part of the constitution, and what changing it needs. Every mandate, and what `(anything
-  else)` needs, are part of it too, and so are these declarations, and everything that any
-  of them call, and what that calls, and so on, so changing what they use is changing
-  them.
-- `authorize with $requirement`: At the top level of a rule, ask for the mandates that its
-  code holds, like `authorize with (a majority)`. Its ballot has to earn the requirement,
-  and the rule holds the mandates in it that its ballot earned, for good, even as people
-  come and go.
-- `$event can only happen in $actions`: An event that only some actions' code can make
-  happen, or local actions inside it, like `($player's karma became $karma) can only
-  happen in (roll the dice)`, whatever anyone votes for. It's how data that only some code
-  may change is kept. It can't happen at the top level of a rule, as it's enacted, or in
-  what's done after another event. Changing where it can happen counts as changing it,
-  and each action it names, before and after.
-- `authorization $auth includes $included`: A rule that asks for one mandate holds another
-  too, if its ballot earned it, like `authorization (a supermajority) includes (a
-  majority)`. Changing this only needs what `(anything else)` does, since it can't give a
-  rule what its ballot didn't earn.
+  part of the constitution, and what changing it needs. Every mandate is part of it too.
+  So are the declarations for `(anything else)`, and these two declarations. Everything
+  that any of those call is part of it as well. So changing what they use counts as
+  changing them.
+- `authorize with $requirement`: Ask for the mandates that a rule's code holds, like
+  `authorize with (a majority)`. This goes at the top level of a rule. The rule's ballot has
+  to earn the requirement. The rule holds the mandates in it that the ballot earned, and
+  keeps them for good, even as people come and go.
+- `$event can only happen in $actions`: Make an event that only some actions' code can
+  make happen, like `($player's karma became $karma) can only happen in (roll the dice)`.
+  Local actions inside that code can make it happen too. No vote can make it happen
+  anywhere else. This is how data that only some code may change is kept. The event
+  can't happen at the top level of a rule as it's enacted. It can't happen in what's done
+  after another event either. Changing where it can happen counts as changing the event.
+  It also counts as changing each action that's named, before and after.
+- `authorization $auth includes $included`: Say that a rule that asks for one mandate holds
+  another too, if its ballot earned it, like `authorization (a supermajority) includes (a
+  majority)`. Changing this only needs what `(anything else)` needs, since it can't give a
+  rule a mandate that its ballot didn't earn.
 
-Enacting a ballot (see `(ballot for $code)`) needs what its code does as it runs, what
-changing each thing it changes needs, and what `(anything else)` needs, unless it's only
-calls of actions that need something. Declaring what something needs counts as changing
-it. What's needed is what was in force before the code ran, and it's checked against
-what the ballot's approvals earned, as the code is enacted. If it isn't met, the
-enactment fails, and does nothing. Code that's enacted without a ballot earns nothing.
+Enacting a ballot (see `(ballot for $code)`) needs three things. It needs what its code
+does as it runs. It needs what changing each thing it changes needs. It needs what
+`(anything else)` needs, unless the code only calls actions that need something. Declaring
+what an action needs counts as changing that action. The requirements are the ones from
+before the code ran. They're checked against what the ballot's approvals earned. If they
+aren't met, the enactment fails and does nothing. Code that's enacted without a ballot
+earns nothing.
 
-Outside an enactment, an action that needs something is checked against the mandates that
-the rule that the code calling it is written in holds. The starting rules hold nothing.
-An action that a rule defines, and that needs something, is checked as it's called, like
-the kernel's own functions. The kernel wraps each function that a rule defines to keep
-track of which rule's code is running, since Lua's stack can't tell: a tail call, like
-`(return (censor ...))`, leaves out the function that made it.
+Outside an enactment, an action that needs something is checked against the mandates of
+the rule whose code calls it. The starting rules hold no mandates. An action that a rule
+defines, and that needs something, is checked as it's called, like the kernel's own
+functions. The kernel wraps each function that a rule defines, to keep track of which
+rule's code is running. Lua's stack can't tell, since a tail call like `(return (censor
+...))` leaves out the caller.
 
-Changing what the code of a rule with mandates calls, and what that calls, and so on,
-needs every mandate that the rule holds, so its code can't be made to do more by changing
-what it uses.
+Changing what the code of a rule with mandates calls needs every mandate that the rule
+holds. That includes what those calls call, and so on. So no one can make a rule's code do
+more by changing what it uses.

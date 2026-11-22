@@ -192,11 +192,11 @@ function Game:threads_data()
     return self.sandbox.threads
 end
 
--- The titles of references, by their text, which the page shows them as: each rule's,
--- for what's in it, like "Rule 9: (winning points) means 100" (see Sandbox.summary), each
--- thread's, and what the rules title what each thread is about, like a proposal (see
--- (title of $call $body) in kernel.nom), which are worked out as of the last entry, so
--- working them out doesn't read the clock
+-- The titles of references, by their text, which the page shows. A rule's title comes from
+-- what's in it, like "Rule 9: (winning points) means 100" (see Sandbox.summary). A thread
+-- has its own title. The rules title what each thread is about, like a proposal (see (title
+-- of $call $body) in kernel.nom). Titles are worked out as of the last entry, so working
+-- them out doesn't read the clock.
 function Game:titles()
     local titles, topics = {}, {}
     for i, code in ipairs(self.sandbox.code) do
@@ -589,8 +589,8 @@ function Game:handle_entry(entry, who)
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
             return false
         end
-        -- New threads and titles (like a new rule's, or a revised proposal's) first, so the
-        -- messages that mention them show their titles
+        -- Send the threads and titles first if they changed, so the messages that mention
+        -- them show their titles. A new rule or a revised proposal changes them.
         local titles = store.serialize(self:titles())
         if titles ~= self.titles_sent or #self.sandbox.threads ~= thread_count then
             self.titles_sent = titles

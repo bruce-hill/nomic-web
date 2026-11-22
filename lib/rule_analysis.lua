@@ -9,8 +9,8 @@ local find_suggestions = require("error_handling").find_suggestions
 
 local analysis = {}
 
--- The function that a rule defined, if the kernel wrapped it (see Sandbox:attributed), or
--- else the function itself
+-- The function that a rule defined, if the kernel wrapped it (see Sandbox:attributed).
+-- Otherwise, it's the function itself.
 local function unwrapped(sandbox, fn)
     return sandbox.wrapped and sandbox.wrapped[fn] or fn
 end
@@ -170,10 +170,10 @@ function analysis.definitions(sandbox, code)
     return found
 end
 
--- What each definition in some code calls, as a set of the stubs of the actions that it
--- calls, by the stub of what it defines, or by "mandate " and a mandate's stub, for what
--- works out whether a ballot earns it (see ($mandate is earned when $body) in kernel.nom).
--- What the code calls outside its definitions is by "". Empty if the code can't be parsed.
+-- What each definition in some code calls, as a set of stubs. Each set is keyed by the stub
+-- of the action that the definition defines. A mandate's definition is keyed by "mandate "
+-- and the mandate's name (see ($mandate is earned when $body) in kernel.nom). What the code
+-- calls outside its definitions is keyed by "". It's empty if the code can't be parsed.
 function analysis.calls_by_definition(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     local found = {[""] = {}}

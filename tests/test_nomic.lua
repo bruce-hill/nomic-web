@@ -163,7 +163,7 @@ local function inspect(g, code)
     if not ok then return "error: " .. tostring(err) end
     return rendered((string.gsub(table.concat(printed), "\n$", "")))
 end
--- Someone approves of the pending proposal, by approving of its ballot (see rule 6)
+-- Someone approves of the pending proposal's ballot (see rule 6).
 local function approve(g, person)
     local _, ballot = g.sandbox:run("return (the pending proposal).ballot", QUIET)
     g:submit(person, "approve of " .. tostring(ballot), reply)
@@ -180,8 +180,9 @@ local function enact(g, author, code)
     end
 end
 
--- Lower what the rules need (see rule 14) to (yes), with everyone's approval, for tests of
--- what the kernel does with code that a request enacts without a ballot, which earns nothing
+-- Lower what the rules need (see rule 14) to (yes), with everyone's approval. Some tests
+-- check what the kernel does with code that a request enacts without a ballot. That code
+-- earns no mandates, so it needs the lower requirements.
 local function without_authority(g)
     enact(g, g.sandbox.viewers[1], [[
     (anything else) needs (yes)
@@ -2156,9 +2157,9 @@ test("the record of events", function()
 end)
 
 test("ballots", function()
-    -- A ballot is some code that people approve of, which the game keeps. Whoever sent the
-    -- code in a request, as code, approves of it, and anyone can by saying so. Nothing else
-    -- can approve of one, not even a rule.
+    -- A ballot is some code that people approve of, and the game keeps it. Sending the code
+    -- in a request, as code, approves of the ballot, and so does saying so. Nothing else
+    -- can approve of a ballot, not even a rule.
     local voting = game_with({"alice", "bob", "carol"})
     enact(voting, "alice", [[
     when $p says (put to a vote: $code): return (ballot for $code)
@@ -2193,13 +2194,14 @@ test("ballots", function()
         "a rule can't approve of a ballot for anyone")
     expect(answer("carol", {type="forge", args={n=0}}):match("Only the request that's being handled"),
         "a rule can't make up a request, like one from someone else")
-    -- Enacting a ballot enacts its code, and closes it, so its approvals only count once
+    -- Enacting a ballot enacts its code and closes the ballot, so its approvals only count
+    -- once.
     expect(answer("carol", {type="enact", args={n=1, first}}) == "nil"
         and inspect(voting, "print (greeting)") == "hi", "a ballot's code can be enacted")
     expect(answer("carol", {type="enact", args={n=1, first}}):match("isn't open")
         and answer("carol", {type="approve of", args={n=1, first}}):match("isn't open"),
         "a ballot that's been enacted is closed")
-    -- The game keeps its ballots, after it restarts too
+    -- The game still has its ballots after it restarts.
     local restarted = new_game(voting.history, nil, checkpoints[voting])
     expect(inspect(restarted, "print (" .. second .. " is open)") == "yes"
         and inspect(restarted, "print (length of (the approvers of " .. first .. "))") == "2",
@@ -2207,9 +2209,10 @@ test("ballots", function()
 end)
 
 test("authority", function()
-    -- Rules say what doing something, or changing it, needs, and what the approvals of a
-    -- ballot earn. Enacting a ballot's code needs what it does, what it changes, and what
-    -- (anything else) needs, unless it only calls what needs something.
+    -- Rules say what doing something needs, what changing it needs, and what a ballot's
+    -- approvals earn. Enacting a ballot's code needs what the code does and what it
+    -- changes. It also needs what (anything else) needs, unless it only calls actions that
+    -- need something.
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", [[
     (a majority) is earned when: return ((length of (the approvers)) >= 2)
@@ -2236,7 +2239,7 @@ test("authority", function()
     end
     local function propose(person, code) return answer(person, "put to a vote", code) end
     local function enacted(ballot) return answer("carol", "enact ballot", ballot) end
-    -- Censoring needs alice's approval, or a majority
+    -- Censoring needs alice's approval or a majority.
     game:submit("bob", 'say "spam spam spam"', reply)
     local spam = game.chat:latest()
     local ballot = propose("bob", "censor (Message " .. spam .. ") (because \"spam\")")
@@ -2260,12 +2263,12 @@ test("authority", function()
         expect(enacted(ballot):match("needs %(everyone's approval%), to change"),
             "changing the constitution needs what it needs: " .. code)
     end
-    -- Code that does more than call what needs something needs (anything else) too
+    -- Code that does more than call actions that need something also needs (anything else).
     ballot = propose("alice", "censor (Message " .. spam .. ") (because \"spam\")\ndo nothing")
     expect(enacted(ballot):match("needs %(a majority%), for what it does that nothing else covers"),
         "code that does more than call what needs something needs (anything else)")
-    -- A rule's code can't do what needs something, since it holds nothing, nor can code that
-    -- a rule enacts without a ballot, which earns nothing
+    -- A rule's code holds no mandates, so it can't do what needs one. Neither can code that
+    -- a rule enacts without a ballot, since that earns nothing.
     expect(answer("bob", "zap", spam):match("can't do %(censor %$message %$why%): it holds nothing"),
         "a rule's code can't do what needs a mandate it doesn't hold")
     expect(answer("bob", "zap 1 directly", spam):match("can't do %(censor"),
@@ -2277,9 +2280,10 @@ test("authority", function()
 end)
 
 test("authorize", function()
-    -- A rule asks for the mandates its code holds, which its ballot has to earn, and holds
-    -- what it earned of them, and what those include, for good. Changing what a rule with
-    -- mandates uses, or what the constitution uses, needs what they need.
+    -- A rule asks for the mandates that its code holds, and its ballot has to earn them.
+    -- The rule holds the ones it earned, and what those include, for good. Changing what a
+    -- rule with mandates uses needs those mandates. Changing what the constitution uses
+    -- needs what the constitution needs.
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", [[
     (a majority) is earned when: return ((length of (the approvers)) >= 2)
@@ -2296,7 +2300,8 @@ test("authorize", function()
         local ok, result = game:answer(person, {type=request_type, args=table.pack(...)})
         return ok and tostring(result) or result
     end
-    -- A ballot, approved by some people, and what enacting it said, or "ok"
+    -- Put some code to a vote, have some people approve of it, and enact it. This returns
+    -- what enacting it said, or "ok".
     local function passed(code, ...)
         local ballot = answer("alice", "put to a vote", code)
         for _, person in ipairs({...}) do game:submit(person, "approve of " .. ballot, reply) end
@@ -2315,7 +2320,7 @@ test("authorize", function()
         and answer("carol", "zap 1 again", spam) == "nil", "a rule holds the mandates that its mandates include")
     expect(answer("bob", "grab"):match("can only be at the top level of a rule"),
         "a rule can only ask for mandates as it's enacted")
-    -- What the code of a rule with mandates uses can't be changed with less than it holds
+    -- Changing what the code of a rule with mandates uses needs the mandates it holds.
     expect(passed("($p is trusted) means ($p.id == \"bob\")", "bob") == "ok", "a rule without mandates is enacted")
     expect(passed("authorize with (everyone's approval)\n"
         .. "when $p says (trusted zap $m): if ($p is trusted): censor (Message $m) (because \"zap\")",
@@ -2328,30 +2333,31 @@ test("authorize", function()
     -- What a mandate uses is part of the constitution
     expect(passed("(the approvers) means (everyone)", "bob"):match("needs %(everyone's approval%), to change "
         .. "%(the approvers%)"), "changing what a mandate uses is changing the constitution")
-    -- An action that a rule defines, which needs something, is guarded like the kernel's
+    -- An action that a rule defines, and that needs something, is checked like the
+    -- kernel's.
     expect(passed("(the secret) means \"shh\"\n(the secret) needs (everyone's approval)", "bob", "carol") == "ok"
         and passed("when $p says (tell me the secret): return (the secret)", "bob") == "ok",
         "a rule can say what its own action needs")
     expect(answer("carol", "tell me the secret"):match("%(Rule " .. #game:rules() .. "%) can't do %(the secret%): "
         .. "it holds nothing"),
         "a rule's action that needs something is checked as it's called")
-    -- What a rule's code calls is checked against that rule, even if it's called by a rule
-    -- that holds more, and calls it with a tail call, which Lua's stack doesn't show
+    -- A rule's code is checked against that rule's mandates. That's still true when a rule
+    -- with more mandates calls it with a tail call, which Lua's stack doesn't show.
     expect(passed("(zap $m for me) means (censor (Message $m) (because \"zap\"))", "bob") == "ok",
         "a rule without mandates can define an action that needs one")
     local helper = #game:rules()
     expect(passed("authorize with (a majority)\nwhen $p says (zap $m with help): zap $m for me", "bob") == "ok"
         and answer("carol", "zap 1 with help", spam):match("%(Rule " .. helper .. "%) can't do %(censor"),
         "what a rule's code calls is checked against that rule, whoever calls it")
-    -- A rule holds its mandates when the game restarts from a checkpoint
+    -- A rule still holds its mandates after the game restarts from a checkpoint.
     local restarted = new_game(game.history, nil, checkpoints[game])
     local ok, result = restarted:answer("carol", {type="zap", args={n=1, spam}})
     expect(restarted.started_from and ok, "a rule holds its mandates after a restart (got " .. tostring(result) .. ")")
 end)
 
 test("events that can only happen in some actions", function()
-    -- Data that only some code may change is kept in an event that can only happen in it,
-    -- whatever anyone votes for, though the rules that change it can be changed
+    -- Data that only some code may change is kept in an event that can only happen in that
+    -- code. Votes can't get around that, but the rules that change the data can be changed.
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", [[
     ($player's karma became $karma) is an event
@@ -2379,15 +2385,15 @@ test("events that can only happen in some actions", function()
     replies = {}
     game:submit("alice", 'propose:\n    (Person "bob")\'s karma became 1000', reply)
     expect(has(replies, "can only happen in (roll a $n)"), "a proposal can't make it happen, however it's voted on")
-    -- Changing where it can happen, or what can make it happen, changes those things too
+    -- Defining an action named like what players say doesn't change what they say.
     enact(game, "alice", "    (roll a $n) means 0")
     game:submit("carol", "roll a 6", reply)
     expect(karma("carol") == "1", "players still say what they said, whatever (roll a $n) means to the rules")
 end)
 
 test("authority in the starting rules", function()
-    -- What a proposal needs is announced, and voting goes on until its ballot earns it. With
-    -- seven active players, a majority is four, and a supermajority is five.
+    -- What a proposal needs is announced, and voting goes on until its ballot earns it.
+    -- With seven active players, a majority is four and a supermajority is five.
     local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina"}
     local game = game_with(names)
     for _, name in ipairs(names) do game:submit(name, 'say "hi"', reply) end
@@ -2406,7 +2412,8 @@ test("authority in the starting rules", function()
         "saying (approve) says how to approve of the pending proposal")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, "print (winning points)") == "200", "a proposal passes once its ballot earns what it needs")
-    -- Making someone a moderator needs a supermajority, which is part of the constitution
+    -- Making someone a moderator needs a supermajority, since it's part of the
+    -- constitution.
     announced = {}
     game:submit("alice", 'propose:\n    (Person "alice") became a moderator', reply)
     expect(announced_with("Needs (a supermajority), to do ($person became a moderator)."),
@@ -2416,7 +2423,7 @@ test("authority in the starting rules", function()
     approve(game, "erin")
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "yes", "a supermajority is")
     -- A moderator's censorship passes as it's proposed, even while another proposal is
-    -- pending, without a thread, and without points, since nobody else approved of it
+    -- pending. It has no thread. It earns no points, since nobody else approved of it.
     game:submit("dave", 'say "spam spam spam"', reply)
     local spam = "(Message " .. game.chat:latest() .. ")"
     game:submit("bob", "propose:\n    (greeting) means \"hi\"", reply)
@@ -2442,8 +2449,8 @@ test("authority in the starting rules", function()
 end)
 
 test("what a proposal needs is worked out once for each state of the game", function()
-    -- Trying a proposal's code works out what it needs, which is reused while the game is
-    -- the same, so asking whether it's allowed, and announcing it, don't run it again
+    -- What trying a proposal's code finds is reused while the game stays the same. Asking
+    -- whether the proposal is allowed and announcing it both use it.
     local Sandbox = require("sandbox")
     local work_out_needs, runs = Sandbox.work_out_needs, 0
     Sandbox.work_out_needs = function(...)
@@ -2460,8 +2467,8 @@ test("what a proposal needs is worked out once for each state of the game", func
 end)
 
 test("rules can't keep data in variables", function()
-    -- The game's data is in its events, so a rule that leaves data in a variable is refused.
-    -- (What a request's code assigns is local to it, so a request can't make one.)
+    -- The game keeps its data in events, so a rule that leaves data in a variable is
+    -- refused. A request can't make a variable, since what its code assigns is local.
     local saving = game_with({"alice", "bob"})
     local rules = #saving:rules()
     replies = {}
@@ -2577,8 +2584,8 @@ test("messages' menus and hiding", function()
     game:submit("bob", hello .. ' say "code"', reply)
     expect(last_said(game, "carol") == "code", "code after what it replies to runs, and doesn't reply to anything")
 
-    -- Rules can censor a message, and its text isn't sent while it's censored, if they hold
-    -- what censoring needs (see rule 15)
+    -- Rules can censor a message if they hold what censoring needs (see rule 15). A
+    -- censored message's text isn't sent.
     enact(game, "alice", [[
     authorize with (a majority)
     when $person says (take down $ref): censor (Message $ref) (because "$person censored it.")

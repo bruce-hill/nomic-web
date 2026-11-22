@@ -1,5 +1,5 @@
-# Moderators can censor messages without a vote. Who's a moderator comes from events,
-# which can't be changed after they happen.
+# Moderators can censor messages without a vote. Who's a moderator comes from events, which
+# can't change after they happen.
 ($person became a moderator) is an event
 ($person stopped being a moderator) is an event
 

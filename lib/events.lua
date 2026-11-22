@@ -1,12 +1,12 @@
 -- The record of every time an event happened (see FIRE in sandbox.lua), which is kept
 -- only in a SQLite table, and queried there (see the event queries in sandbox.lua):
---   stubs: each stub that an event has had (like "1 voted 2"), once, with a number
---   events: one row for each time an event happened, with its sequence number (counting
---           every event in the game), its time (in milliseconds since 1970, like an
---           entry's), its stub's number (in stubs), and its arguments, one to a column (a1
---           to a8). Each argument position has an index, with the stub, so a query that
---           matches any argument can use one. (A stub is kept once, as a number, since
---           each row and each of its indexes has it.)
+--   stubs: each stub that an event has had, like "1 won the game", with a number
+--   events: one row for each time an event happened. A row has its sequence number,
+--           which counts every event in the game, and its time, in milliseconds since
+--           1970, like an entry's. It has its stub's number from stubs, and its
+--           arguments, one to a column (a1 to a8). Each argument position has an index,
+--           with the stub, so a query that matches any argument can use one. Every row
+--           and every index has the stub, so the stub is kept as a number.
 -- An argument is kept as it was when the event happened, which later changes to it don't
 -- touch, and rules only ever get copies of it, so they can't change the past. Numbers are
 -- kept as SQLite numbers (so 1 is equal to 1.0, as in Lua), and the rest as text that
@@ -75,9 +75,9 @@ local check = sql.check
 -- The record of events in a SQLite database (an lsqlite3 connection), which is made there
 -- if it isn't
 function events.open(db)
-    -- A record from before stubs were kept once has them as text in each row. It's made
-    -- again: replaying the history records the events again (see Game:rebuild), and the
-    -- checkpoints from then aren't used, since this file has changed.
+    -- An events table that keeps its stubs as text is dropped and made again. Replaying
+    -- the history records its events again (see Game:rebuild). The checkpoints that go
+    -- with it aren't used, since this file is part of their version.
     local old = false
     for column in db:nrows("PRAGMA table_info(events)") do
         if column.name == "stub" and column.type ~= "INTEGER" then old = true end

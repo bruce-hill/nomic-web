@@ -9,12 +9,11 @@
     unless (proposal $id can still pass):
         $proposal.author's proposal $id was rejected
 
-# A proposal passes once the approvals of its ballot would earn what enacting it needs (see
-# rule 14)
+# A proposal passes once its ballot's approvals would earn what it needs (see rule 14).
 (proposal $id passes) means ((the proposal with ID $id).ballot would be allowed)
 
-# A proposal can still pass if the approvals of the players who haven't voted on it could
-# get it there
+# A proposal can still pass if the players who haven't voted on it could pass it by
+# approving of it.
 (proposal $id can still pass) means:
     $proposal = (the proposal with ID $id)
     $undecided = ($p for $p in (everyone) if (not ($p's vote on $proposal)))

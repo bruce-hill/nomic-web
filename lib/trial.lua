@@ -49,11 +49,9 @@ end
 -- does lasts, including the events that happen. What it finds is made in the
 -- transaction, so it survives. Trying it is the kernel's work, so it doesn't count
 -- against the limits of the running code, and the code that's tried has limits of its
--- own. The whole of the problem goes to log(text).
+-- own. The whole of the problem goes to log(text). If the code works, what it needs is
+-- kept for Sandbox:needs_of.
 local TRIED = {}
---
--- What code that works needs is kept, like Sandbox:needs_of would keep it, so asking
--- what it needs next, while the game is as it is, doesn't run it again.
 return function(sandbox, code, log)
     local key = sandbox:state_key()
     local result = Limits.run_unlimited(function()

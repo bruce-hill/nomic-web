@@ -133,16 +133,17 @@ function syntax.schedule(env, call, delay, interval)
     return lua
 end
 
--- The stub of an action that a declaration names, like (censor $message $why), as Lua
--- code for its text, like "censor". (anything else) and (the constitution) are names of
--- their own (see "Authority" in KERNEL.md).
+-- The stub of the action that a declaration names, as Lua code for its text. For example,
+-- the stub of (censor $message $why) is "censor". (anything else) and (the constitution)
+-- are names of their own (see "Authority" in KERNEL.md).
 function syntax.stub_of(env, tree, example)
     check_action(env, tree, example)
     return Text.as_lua(tree:get_stub())
 end
 
--- The stubs of the actions that a declaration names, one, like (censor $message $why), or a
--- list of them, like {(a), (b)}, as Lua code for a table of their text
+-- The stubs of the actions that a declaration names, as Lua code for a table of their text.
+-- A declaration names one action, like (censor $message $why), or a list of them, like
+-- {(a), (b)}.
 function syntax.stubs_of(env, tree, example)
     local list = {tree}
     if type(tree) == "table" and tree.type == "Action" and tree:get_stub() == "table" then list = tree[2] or {} end
