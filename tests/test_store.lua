@@ -57,8 +57,8 @@ do
         return objects[id]
     end
     local function id_of(v) return ids[v] end
-    local function save(v) return store.serialize_state(v, id_of) end
-    local function load_state(saved) return store.deserialize_state(saved, person) end
+    local function save(v) return store.serialize_args(v, id_of) end
+    local function load_args(saved) return store.deserialize_args(saved, person) end
     local alice, bob = person("rc:1"), person("guest:bob")
 
     local shared = {1, 2}
@@ -67,7 +67,7 @@ do
         nan=0/0, inf=math.huge, text="quote \" newline \n nul \0"}
     state.self = state
     state.points.history = {state.points, shared}
-    local restored = load_state(save(state))
+    local restored = load_args(save(state))
     expect(restored.a == restored.b and restored.a ~= shared and restored.a[2] == 2, "shared tables stay shared")
     expect(restored.self == restored and restored.points.history[1] == restored.points
         and restored.points.history[2] == restored.a,
@@ -79,7 +79,7 @@ do
         and restored.nan ~= restored.nan
         and restored.inf == math.huge and restored.text == state.text and #restored.nested[1] == 1,
         "keys and values of every kind survive")
-    expect(load_state(save(42)) == 42 and load_state(save("x")) == "x" and load_state(save({})) ~= nil,
+    expect(load_args(save(42)) == 42 and load_args(save("x")) == "x" and load_args(save({})) ~= nil,
         "values that aren't tables survive")
 
     -- Keys come back in the order the game visits them, and the same state gives the same text
@@ -93,10 +93,10 @@ do
         for k in next, t do keys[#keys + 1] = ids[k] or tostring(k) end
         return table.concat(keys, " ")
     end
-    local back = load_state(save(ordered))
+    local back = load_args(save(ordered))
     expect(order(back) == order(ordered) and order(back) == "2 10 zebra mango rc:1 apple",
         "keys come back in the order the game visits them (" .. order(back) .. ")")
-    expect(save(back) == save(ordered) and save(load_state(save(state))) == save(state),
+    expect(save(back) == save(ordered) and save(load_args(save(state))) == save(state),
         "the same state gives the same text")
 
     -- Errors name the value that can't be saved.
@@ -121,8 +121,8 @@ do
         "a table with a metatable can't be saved")
     expect(string.find(problem({[print]=1}), "value (a key) is a function", 1, true), "a function can't be a key")
 
-    -- Loading stops text that does much more work than a saved state would, like a loop.
-    local function loads(source) return (pcall(store.deserialize_state, source, person)) end
+    -- Loading stops text that does much more work than saved arguments would, like a loop.
+    local function loads(source) return (pcall(store.deserialize_args, source, person)) end
     expect(not loads("while true do end") and not loads("local t = {} for i = 1, 1e9 do t[i] = i end return t"),
         "text that does too much isn't loaded")
     expect(not loads("return os.exit()") and loads("return P('rc:1')"),
@@ -132,14 +132,14 @@ do
     local chain = {}
     inner = chain
     for _ = 1, 100000 do inner.next = {}; inner = inner.next end
-    local depth, t = 0, load_state(save(chain))
+    local depth, t = 0, load_args(save(chain))
     while t.next do depth, t = depth + 1, t.next end
     expect(depth == 100000, "a deeply nested state survives")
     local big = {}
     for i = 1, 20000 do big["player" .. i] = {points=i, person=person("p" .. i % 50), list={i}} end
     local start = os.clock()
     local saved = save(big)
-    local loaded = load_state(saved)
+    local loaded = load_args(saved)
     local took = os.clock() - start
     expect(loaded.player20000.points == 20000 and loaded.player7.person == person("p7"),
         "a big state survives")

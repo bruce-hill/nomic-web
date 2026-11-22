@@ -3,7 +3,7 @@
 -- metatables. The history is saved this way (see storage.lua). The game also uses this
 -- module to check and measure the values that leave the game's sandbox, like requests,
 -- answers and panels. The tables that the rules keep in events and timers need more than
--- plain data, so they have functions of their own (see store.serialize_state).
+-- plain data, so they have functions of their own (see store.serialize_args).
 local store = {}
 
 -- Lua can't parse table literals nested ~200 deep
@@ -104,25 +104,25 @@ end
 -- Conversion of the rules' tables to Lua source, and back, with the same shape (see I1,
 -- and the table arguments in events.lua and timer_log.lua). The tables can share tables,
 -- have cycles, and have people in them.
---   store.serialize_state(value, id_of) gives the text. id_of(v) is the ID of the person
---   v, or nil if v isn't a person. The text has each person's ID in place of the person.
---   store.deserialize_state(text, person) gives the value again. person(id) is the person
+--   store.serialize_args(value, id_of, name) gives the text. id_of(v) is the ID of the
+--   person v, or nil if v isn't a person. The text has each person's ID in place of the
+--   person.
+--   store.deserialize_args(text, person) gives the value again. person(id) is the person
 --   with the ID `id`.
 -- The text makes every table first, in the order that the tables are first reached,
 -- breadth first. Then the text sets the tables' keys. It sets each table's keys in the
 -- order that the fork of Lua visits them (see vendor/lua/CHANGES-FROM-LUA.md). So the
--- copy visits its keys in the same order as the original. The same state also always
+-- copy visits its keys in the same order as the original. The same value also always
 -- gives the same text. The text looks like this:
 --     local T = {} for i = 1, 3 do T[i] = {} end
 --     T[1].players = T[2]
 --     T[2][1] = P("rc:1234")
 --     ...
 --     return T[1]
--- store.serialize_state raises an error that names the place that can't be saved, like
--- "value.f is a function". store.check_state(value, id_of, name) only checks that the
--- value can be saved. store.check_state is quicker, and it names the place that can't be
--- saved with `name` in place of "value".
-local function walk_state(value, id_of, name, write)
+-- store.serialize_args raises an error that names the place that can't be saved, like
+-- "value.f is a function". The error uses `name` in place of "value" if `name` is given.
+function store.serialize_args(value, id_of, name)
+    name = name or "value"
     -- The place where each table was first reached, as the number of the parent table and
     -- the table's key in the parent. The function builds the path as text only for an
     -- error, because the path can be long.
@@ -152,7 +152,6 @@ local function walk_state(value, id_of, name, write)
     local function expression(v, where, key, is_key)
         local t = type(v)
         if t == "string" or t == "number" or t == "boolean" then
-            if not write then return nil end
             if t == "string" then return string.format("%q", v)
             elseif t == "number" then return format_number(v)
             else return tostring(v) end
@@ -166,7 +165,7 @@ local function walk_state(value, id_of, name, write)
         end
         if t == "table" then
             local id = id_of(v)
-            if id ~= nil then return write and "P(" .. string.format("%q", id) .. ")" or nil end
+            if id ~= nil then return "P(" .. string.format("%q", id) .. ")" end
             if debug.getmetatable(v) ~= nil then
                 error(path() .. " has a metatable (only plain tables and people can be saved)", 0)
             end
@@ -175,7 +174,7 @@ local function walk_state(value, id_of, name, write)
                 n = #tables + 1
                 numbers[v], tables[n], parents[n], keys[n] = n, v, where, key
             end
-            return write and "T[" .. n .. "]" or nil
+            return "T[" .. n .. "]"
         end
         error(path() .. " is a " .. t .. " (only strings, numbers, booleans, tables and people can be saved)", 0)
     end
@@ -186,39 +185,28 @@ local function walk_state(value, id_of, name, write)
         for k, v in next, tables[i] do
             local key = expression(k, i, nil, true)
             local val = expression(v, i, k)
-            if write then
-                local target = is_identifier(k) and "T[" .. i .. "]." .. k or "T[" .. i .. "][" .. key .. "]"
-                sets[#sets + 1] = target .. " = " .. val
-            end
+            local target = is_identifier(k) and "T[" .. i .. "]." .. k or "T[" .. i .. "][" .. key .. "]"
+            sets[#sets + 1] = target .. " = " .. val
         end
         i = i + 1
     end
-    if not write then return end
     return "local T = {} for i = 1, " .. #tables .. " do T[i] = {} end\n" .. table.concat(sets, "\n")
         .. (#sets > 0 and "\n" or "") .. "return " .. root .. "\n"
 end
 
-function store.serialize_state(value, id_of)
-    return walk_state(value, id_of, "value", true)
-end
-
-function store.check_state(value, id_of, name)
-    walk_state(value, id_of, name or "value", false)
-end
-
 -- (The text runs as Lua code. The code only makes tables and sets their keys, so it runs
--- a few instructions for each byte. serialize_state never writes text that runs much
+-- a few instructions for each byte. serialize_args never writes text that runs much
 -- more, like a loop that never ends. So this function stops such text with an error.)
 local INSTRUCTIONS_PER_BYTE = 10
-function store.deserialize_state(text, person)
-    local fn, err = load(text, "=state", "t", {P=person})
-    if not fn then error("corrupt state: " .. err, 0) end
+function store.deserialize_args(text, person)
+    local fn, err = load(text, "=args", "t", {P=person})
+    if not fn then error("corrupt arguments: " .. err, 0) end
     local runner = coroutine.create(fn)
-    debug.sethook(runner, function() error("corrupt state: it does too much to be a saved state", 0) end, "",
+    debug.sethook(runner, function() error("corrupt arguments: they do too much to be saved arguments", 0) end, "",
         INSTRUCTIONS_PER_BYTE * #text + 1000)
     local ok, value = coroutine.resume(runner)
     if not ok then error(value, 0) end
-    if coroutine.status(runner) ~= "dead" then error("corrupt state: it yields", 0) end
+    if coroutine.status(runner) ~= "dead" then error("corrupt arguments: they yield", 0) end
     return value
 end
 

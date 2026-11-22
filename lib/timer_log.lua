@@ -2,7 +2,7 @@
 --   timers: one row for each timer. A row has the timer's number, the number of the history
 --           entry that scheduled the timer (`scheduled_in_entry`), the stub of the action
 --           that the timer runs (`action`), and the action's arguments. The arguments
---           are kept as store.serialize_state saves them. `interval` is the milliseconds
+--           are kept as store.serialize_args saves them. `interval` is the milliseconds
 --           between the timer's runs, or NULL for a timer that goes off once.
 --           `ended_in_entry` is the number of the entry that cancelled the timer or ran it
 --           for the last time, or NULL while the timer is scheduled.
@@ -72,9 +72,11 @@ end
 -- Keep a new timer, and return its number. `entry` is the number of the history entry
 -- that schedules it. `args` is a list of data, and id_of(v) is the ID of the person v, or
 -- nil if v isn't a person. `due` and `interval` are in milliseconds, and `interval` is nil
--- for a timer that goes off once. This function fails if the arguments aren't data.
-function TimerLog:add(entry, action, args, id_of, due, interval)
-    local number = self:rows(self.insert, entry, action, store.serialize_state(args, id_of), interval)[1][1]
+-- for a timer that goes off once. This function fails if the arguments aren't data. The
+-- error names the arguments with `name` (see store.serialize_args).
+function TimerLog:add(entry, action, args, id_of, name, due, interval)
+    local text = store.serialize_args(args, id_of, name)
+    local number = self:rows(self.insert, entry, action, text, interval)[1][1]
     self:rows(self.set_due, number, entry, due)
     return number
 end
@@ -86,7 +88,7 @@ end
 function TimerLog:next(entry, now, person)
     local row = self:rows(self.select_next, entry, now)[1]
     if not row then return nil end
-    return {number=row[1], action=row[2], args=store.deserialize_state(row[3], person), interval=row[4], due=row[5]}
+    return {number=row[1], action=row[2], args=store.deserialize_args(row[3], person), interval=row[4], due=row[5]}
 end
 
 -- When the next timer is due, or nil if no timer is scheduled

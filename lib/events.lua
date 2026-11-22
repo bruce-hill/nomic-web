@@ -19,7 +19,7 @@
 --   p: a person, followed by the person's ID
 --   y or n: yes or no
 --   x: a number that SQLite can't keep, like 1/0, followed by the number
---   t: a table, followed by the table as store.serialize_state saves it
+--   t: a table, followed by the table as store.serialize_args saves it
 --
 -- Writes to the record join the transactions of the game's sandbox (see
 -- EventLog:transaction). So when a transaction is rolled back, the events that happened
@@ -165,7 +165,7 @@ local function encode(value, id_of)
     local id = id_of(value)
     if id then return "p" .. id end
     if t ~= "table" then error("An event's arguments can only be data, not a " .. t .. ".", 0) end
-    local ok, text = pcall(store.serialize_state, value, id_of)
+    local ok, text = pcall(store.serialize_args, value, id_of)
     if not ok then error("An event's arguments can only be data: " .. text, 0) end
     return "t" .. text
 end
@@ -178,7 +178,7 @@ local function decode(kept, person)
     local kind, rest = string.sub(kept, 1, 1), string.sub(kept, 2)
     if kind == "s" then return rest end
     if kind == "p" then return person(rest) end
-    if kind == "t" then return store.deserialize_state(rest, person) end
+    if kind == "t" then return store.deserialize_args(rest, person) end
     return SPECIAL[kept]
 end
 

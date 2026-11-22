@@ -3,7 +3,6 @@
 -- scheduled. The game's database keeps the timers (see timer_log.lua). Sandbox has the
 -- functions in this file as methods (see sandbox.lua).
 local Text = require("text")
-local store = require("store")
 local analysis = require("rule_analysis")
 local describe = require("errors").describe
 
@@ -44,8 +43,8 @@ function timers.schedule(sandbox, stub, args, delay, interval)
     -- The database keeps a copy of the arguments, so they have to be data
     local ids = sandbox.people.ids
     local function id_of(value) return ids[value] end
-    store.check_state(args, id_of, "what (" .. analysis.event_pattern(sandbox, stub) .. ") was scheduled with")
-    sandbox.event_log.timers:add(sandbox.entry_number, stub, args, id_of, sandbox.now + wait,
+    local name = "what (" .. analysis.event_pattern(sandbox, stub) .. ") was scheduled with"
+    sandbox.event_log.timers:add(sandbox.entry_number, stub, args, id_of, name, sandbox.now + wait,
         interval and milliseconds(interval))
 end
 
