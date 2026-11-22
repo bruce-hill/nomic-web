@@ -184,7 +184,7 @@ function Sandbox:plain(value, seen, count)
     local copy = {}
     for k, v in pairs(value) do
         count.n = count.n + 1
-        if count.n > MAX_COPY then error("Sandbox value is too big to copy.", 0) end
+        if count.n > MAX_COPY then error("That value is too big to send.", 0) end
         copy[self:plain(k, seen, count)] = self:plain(v, seen, count)
     end
     seen[value] = nil
@@ -458,7 +458,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                     why = why.text .. " " .. why.rule
                 end
                 if censored and (type(why) ~= "string" or #why > MAX_FIELD) then
-                    error("Why a message is censored has to be some text, at most " .. MAX_FIELD .. " bytes.", 0)
+                    error("The reason for censoring a message has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
                 end
                 if not censored then why = nil end
                 self.effects.mark({message=row.id, kind=censored and "censor" or "uncensor", value=why})
@@ -470,7 +470,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
             POST=function(message, recipients, thread) post(message, recipients, nil, thread) end,
             NEW_THREAD=function(title, topic)
                 if topic ~= nil and not is_reference(topic) then
-                    error("What a thread is about has to be a reference, like (Proposal 7).", 0)
+                    error("A thread's topic has to be a reference, like (Proposal 7).", 0)
                 end
                 if type(title) ~= "string" or #title > MAX_FIELD then
                     error("A thread's title has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
@@ -482,7 +482,7 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 return references.call("Thread $", {#threads})
             end,
             SUMMARY=function(code)
-                if type(code) ~= "string" then error("Only code (as text) can be summed up.", 0) end
+                if type(code) ~= "string" then error("Only code, as text, can be summarized.", 0) end
                 return Sandbox.summary(code)
             end,
             -- A message from the game that's a view, from fn() (see Sandbox:collect),
@@ -540,11 +540,11 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 end
             end,
             THE_APPROVERS=function()
-                if not self.earning then error("Who approved is only known while a mandate is worked out.", 0) end
+                if not self.earning then error("(the approvers) only works while a mandate is being worked out.", 0) end
                 return {table.unpack(self.earning.approvers)}
             end,
             THE_AUTHOR=function()
-                if not self.earning then error("The author is only known while a mandate is worked out.", 0) end
+                if not self.earning then error("(the author) only works while a mandate is being worked out.", 0) end
                 return self.earning.author
             end,
             NEEDS=function(stub, text, fn)
@@ -676,7 +676,8 @@ function Sandbox.new(rules, time, event_log, last_messages, find_message)
                 local request = event and event.request
                 if type(request) ~= "table" or request.type ~= "approve of" or type(request.args) ~= "table"
                         or request.args[1] ~= ref then
-                    error("Only someone's request to approve of " .. tostring(ref) .. " can approve of it.", 0)
+                    local ballot = tostring(ref)
+                    error("Only a request to approve of " .. ballot .. " can approve of " .. ballot .. ".", 0)
                 end
                 local ballot = ballot_of(ref)
                 if not ballot.open then error(ref .. " isn't open.", 0) end
@@ -1559,7 +1560,8 @@ function Sandbox:note_changes(enactment, code)
     end
     local default = was.requirements["anything else"]
     if default and not self:only_guarded_calls(code, was) then
-        table.insert(enactment.needs, {requirement=default, why="for what it does that nothing else covers"})
+        local why = "since it does more than call actions that need something"
+        table.insert(enactment.needs, {requirement=default, why=why})
     end
 end
 

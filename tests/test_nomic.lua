@@ -347,7 +347,7 @@ propose:
     expect(has(replies, "already approved of (Ballot 1)"), "a proposal's author has already approved of it")
     replies = {}
     game:submit("alice", 'propose:\n    do nothing', reply)
-    expect(has(replies, "There's already a pending proposal!"), "there's one proposal at a time")
+    expect(has(replies, "There's already a pending proposal."), "there's one proposal at a time")
     expect(not has(announced, "accepted"), "a proposal's author can't pass it alone")
     approve(game, "alice")
     expect(has(announced, "Congratulations @\"bob\"! Your proposal has been accepted!"),
@@ -405,7 +405,7 @@ propose:
 
     replies = {}
     game:submit("dave", "approve", reply)
-    expect(has(replies, "There is no pending proposal"), "voting needs a proposal")
+    expect(has(replies, "There's no pending proposal."), "voting needs a proposal")
     expect(inspect(game, "print (the pending proposal)") == "nil", "there's no current proposal after one is enacted")
 end)
 
@@ -2189,7 +2189,7 @@ test("ballots", function()
         and has(announced, '@"bob" approved of ' .. first .. "."), "anyone can approve of a ballot by saying so")
     expect(answer("bob", {type="approve of", args={n=1, first}}):match("already approved"),
         "someone can only approve of a ballot once")
-    expect(answer("carol", {type="sneak", args={n=1, first}}):match("Only someone's request to approve of")
+    expect(answer("carol", {type="sneak", args={n=1, first}}):match("Only a request to approve of")
         and answer("bob", {type="approvers of", args={n=1, first}}) == "alice bob",
         "a rule can't approve of a ballot for anyone")
     expect(answer("carol", {type="forge", args={n=0}}):match("Only the request that's being handled"),
@@ -2265,7 +2265,7 @@ test("authority", function()
     end
     -- Code that does more than call actions that need something also needs (anything else).
     ballot = propose("alice", "censor (Message " .. spam .. ") (because \"spam\")\ndo nothing")
-    expect(enacted(ballot):match("needs %(a majority%), for what it does that nothing else covers"),
+    expect(enacted(ballot):match("needs %(a majority%), since it does more than call actions that need something"),
         "code that does more than call what needs something needs (anything else)")
     -- A rule without mandates can't do what needs a mandate. Neither can code that a rule
     -- enacts without a ballot, since that code earns nothing.

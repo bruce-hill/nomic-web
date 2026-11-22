@@ -66,7 +66,9 @@ local function set_random_state(sandbox, numbers)
     local state = sandbox.nomsu.environment.RANDOM.state
     for i = 1, 6 do
         local name = debug.getupvalue(state, i)
-        if not name then error("Nomsu's random number generator isn't as a checkpoint expects", 0) end
+        if not name then
+            error("Nomsu's random number generator doesn't have the state that a checkpoint expects.", 0)
+        end
         debug.setupvalue(state, i, numbers[i])
     end
 end

@@ -138,11 +138,15 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 # before proposing again. A proposal that doesn't pass as soon as it's proposed has to wait
 # for the pending proposal, if there is one.
 (check that $person can propose $code) means:
-    if (the game is over): fail "The game is over"
+    if (the game is over): fail "The game is over."
     check that $person has waited to propose
 
 (check that $person can make a pending proposal) means:
-    if (the pending proposal): fail "There's already a pending proposal!"
+    if (the pending proposal):
+        fail (
+            |There's already a pending proposal. You can propose again once that
+            .. proposal is decided.
+        )
 
 (time between proposals) means (10 seconds)
 

@@ -33,7 +33,7 @@ function timers.schedule(sandbox, stub, args, delay, interval)
     end
     local wait = milliseconds(delay)
     if not wait then
-        error("How long to wait before a timer goes off has to be a number of seconds, at least 0.", 0)
+        error("A timer's delay has to be a number of seconds, at least 0.", 0)
     end
     if interval ~= nil and (not milliseconds(interval) or interval < MIN_INTERVAL) then
         error("A timer can go off again at most once a minute.", 0)
@@ -96,7 +96,7 @@ function timers.run(sandbox)
         sandbox.now = due
         local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(next_timer.action))
         local ok, err = pcall(sandbox.atomically, sandbox, function()
-            if type(fn) ~= "function" then error("It isn't defined any more.", 0) end
+            if type(fn) ~= "function" then error("The action isn't defined anymore.", 0) end
             -- A copy, so what the action does to its arguments isn't done to the next time's
             local args = copy(next_timer.args, {})
             fn(table.unpack(args, 1, args.n))

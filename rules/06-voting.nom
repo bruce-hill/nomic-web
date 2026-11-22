@@ -31,7 +31,7 @@ after ($person approved $ballot) do "voting":
 # Saying (approve) doesn't name a ballot, so (approve) says how to approve instead.
 when $person says (approve):
     $pending = (the pending proposal)
-    if ($pending == (nil)): fail "There is no pending proposal"
+    if ($pending == (nil)): fail "There's no pending proposal."
     $ballot = $pending.ballot
     fail "To approve of (Proposal $pending.id), say: approve of $ballot"
 
@@ -79,8 +79,10 @@ when $person says (vote $vote on $ref):
 # player can
 ($player rejects the pending proposal) means:
     $pending = (the pending proposal)
-    if ($pending == (nil)): fail "There is no pending proposal"
-    if ($player's vote on $pending): fail "You have already voted!"
+    if ($pending == (nil)): fail "There's no pending proposal."
+    if ($player's vote on $pending):
+        fail "You've already voted on this proposal."
+
     $player rejected $pending.ballot
 
 after ($player rejected $ballot) do "check the proposal":
