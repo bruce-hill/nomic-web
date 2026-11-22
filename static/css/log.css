@@ -103,11 +103,6 @@ time.relative > .when { user-select: none; }
 .row.flash { animation: flash 1.5s ease-out; }
 @keyframes flash { from { background: rgb(from var(--accent) r g b / .25); } }
 .hidden-message { color: var(--muted); font-style: italic; }
-/* Reactions to a message (see reactionsElement in js/log.js), and yours stand out */
-.reactions { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0 1px; }
-button.reaction { padding: 0 7px; font-size: 12px; line-height: 20px; color: var(--text); background: var(--panel);
-                  border: 1px solid var(--border); border-radius: 10px; }
-button.reaction.mine { background: rgb(from var(--accent) r g b / .18); border-color: rgb(from var(--accent) r g b / .6); }
 .out { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 6px 11px 0; }
 .out.error { color: var(--error); background: rgb(from var(--error) r g b / .08); border-left: 2px solid var(--error);
              border-radius: 0 4px 4px 0; margin-top: 6px; padding: 5px 10px; }

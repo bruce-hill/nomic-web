@@ -66,8 +66,6 @@
 ($value is a message) means (IS MESSAGE $value)
 ($text as a reference to $name) means (REFERENCE ARGUMENTS $text $name)
 ($person was sent $message) means (WAS SENT $person $message)
-(add reaction $emoji from $person to $message) means: REACT $message $person $emoji (yes)
-(undo reaction $emoji from $person on $message) means: REACT $message $person $emoji (no)
 (hide $message because $reason) means: HIDE $message (yes) $reason
 (unhide $message) means: HIDE $message (no) (nil)
 (enact $code by $author) means: enact $code $author

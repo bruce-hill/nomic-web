@@ -1,5 +1,5 @@
 import {$, element, keepPinned} from "./dom.js";
-import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode, fullNameOf} from "./people.js";
+import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {formatMessage, withReferences, quoteNode} from "./format.js";
 import {editAgain} from "./input.js";
 import {sendRevert} from "./connection.js";
@@ -79,22 +79,6 @@ function menuButton(id) {
   return button;
 }
 
-// The reactions to a message (see Chat:marks in lib/chat.lua), as a list of {reaction,
-// people}, each of which shows how many people reacted that way, and who when it's
-// hovered, and opens the message's menu when it's clicked
-function reactionsElement(id, reactions) {
-  const div = element("div", "reactions");
-  for (const {reaction, people} of reactions) {
-    if (typeof reaction !== "string" || !Array.isArray(people) || !people.length) continue;
-    const button = element("button", "reaction" + (people.includes(myId) ? " mine" : ""), `${reaction} ${people.length}`);
-    button.type = "button";
-    button.title = people.map(fullNameOf).join(", ");
-    button.addEventListener("click", () => openMenu(messageReference(id), button));
-    div.append(button);
-  }
-  return div;
-}
-
 // The messages that rows show, so that a row can be made again with a header (see
 // withHeader)
 const messageOf = new WeakMap();
@@ -110,7 +94,7 @@ function timeOf(msg) {
 }
 
 // A row for a message from the server, {text, from, private, time, id, seq, parts,
-// reactions, hidden}: chat that the person `from` said (just to some people, if it's
+// hidden}: chat that the person `from` said (just to some people, if it's
 // private, which its text starts with), or a message from the game if there's no `from`,
 // which shows its widgets (see widgets.js) in place of its text if it has them. Only the
 // game's messages show widgets, so nobody's chat has buttons that do something that it
@@ -153,7 +137,6 @@ function messageRow(msg, grouped) {
     text.append(formatMessage(reply ? msg.text.slice(reply.length) : msg.text));
   }
   body.append(text);
-  if (Array.isArray(msg.reactions) && msg.reactions.length) body.append(reactionsElement(msg.id, msg.reactions));
   row.append(gutter, body);
   if (msg.id !== undefined) row.append(menuButton(msg.id));
   if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
@@ -225,14 +208,14 @@ export function showFeed(thread) {
   log.scrollTop = log.scrollHeight;
 }
 
-// What a message shows now, after someone reacted to it, or it was hidden or shown again,
-// as {id, text, parts, reactions, hidden} (see Game:marks), which its row, and quotes of
+// What a message shows now, after it was hidden or shown again, as {id, text, parts,
+// hidden} (see Game:marks), which its row, and quotes of
 // it, are made again with, if it changed
 export function markMessage(update) {
   const msg = knownMessages.get(update.id);
   if (!msg) return;
-  const changed = {text: update.text, parts: update.parts, reactions: update.reactions || [], hidden: update.hidden};
-  const before = {text: msg.text, parts: msg.parts, reactions: msg.reactions || [], hidden: msg.hidden};
+  const changed = {text: update.text, parts: update.parts, hidden: update.hidden};
+  const before = {text: msg.text, parts: msg.parts, hidden: msg.hidden};
   if (JSON.stringify(changed) === JSON.stringify(before)) return;
   Object.assign(msg, changed);
   const row = messageRowOf(update.id);
@@ -252,7 +235,7 @@ export function forgetMessages() {
   for (const row of document.querySelectorAll(".feed .row[data-id]")) {
     delete row.dataset.id;
     row.querySelectorAll("button.message-menu").forEach((button) => button.remove());
-    row.querySelectorAll("button.quote, button.reaction").forEach((button) => button.disabled = true);
+    row.querySelectorAll("button.quote").forEach((button) => button.disabled = true);
   }
   for (const quote of document.querySelectorAll("button.quote[data-id]")) {
     // Without its number, so that markMessage doesn't remake it for the new game's message

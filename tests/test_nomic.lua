@@ -471,7 +471,7 @@ test("threads and drafts", function()
     expect(game:threads("dave")[1].last > 0, "someone who comes later sees when something was said in a thread")
     local said = game:recent("dave", "(Thread 1)")
     expect(game:menu("dave", "(Message " .. said[#said].id .. ")") ~= nil,
-        "someone who comes later can react to what's in a thread")
+        "someone who comes later has the menus of what's in a thread")
     replies = {}
     game:submit("bob", "hi", reply, "(Thread 9)")
     game:submit("bob", "hi", reply, "(Proposal 1)")
@@ -2194,7 +2194,7 @@ test("reverting", function()
     expect(not pcall(broken.revert, broken, "alice", #broken.history), "the game can only be put back to before now")
 end)
 
-test("messages' menus, reactions and hiding", function()
+test("messages' menus and hiding", function()
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", "hello there", reply)
     local id = game.chat:latest()
@@ -2216,18 +2216,13 @@ test("messages' menus, reactions and hiding", function()
             end
         end
     end
-    local function reactions(person)
+    -- What a person is shown of the message
+    local function shown(person)
         for _, message in ipairs(game:recent(person)) do
-            if message.id == id then
-                local list = {}
-                for _, r in ipairs(message.reactions) do
-                    list[#list + 1] = r.reaction .. " " .. table.concat(r.people, " ")
-                end
-                return table.concat(list, ", "), message
-            end
+            if message.id == id then return message end
         end
     end
-    expect(sections("bob", hello) == "React, Reply", "players can react to messages and reply to them")
+    expect(sections("bob", hello) == "Reply", "players can reply to messages")
     game:submit("alice", 'psst (Person "bob"): a secret', reply)
     local secret = "(Message " .. game.chat:latest() .. ")"
     expect(sections("carol", secret) == "That isn't a message you were sent."
@@ -2237,25 +2232,6 @@ test("messages' menus, reactions and hiding", function()
     expect(sections("bob", "(nope 5)") == "Only something clickable has a menu."
         and sections("bob", "(Message $x)") == "Only something clickable has a menu.",
         "only a clickable call, with literal arguments, has a menu")
-
-    -- Reacting again takes it back, and the people who were sent the message are told
-    local thumbs = button("bob", hello, "React", "👍")
-    expect(thumbs and thumbs.run == 'react "👍" to ' .. hello, "a button reacts to the message")
-    game:submit("bob", thumbs.run, reply)
-    game:submit("carol", thumbs.run, reply)
-    expect(reactions("alice") == "👍 bob carol", "reactions are shown with the message")
-    expect(#marked == 2 and marked[2].id == id and table.concat(marked[2].to, " ") == "alice bob carol"
-        and marked[2].reactions[1].people[2] == "carol", "everyone who was sent a message is told about its reactions")
-    game:submit("bob", thumbs.run, reply)
-    expect(reactions("alice") == "👍 carol", "reacting the same way again takes the reaction back")
-    game:submit("dave", thumbs.run, reply)
-    expect(has(replies, "only react to messages you were sent"), "people can only react to messages they were sent")
-    replies = {}
-    game:submit("carol", 'react "👍" to (Message ' .. game.chat:latest() .. ")", reply)
-    expect(has(replies, "only react to messages you were sent"), "private messages can't be reacted to by others")
-    replies = {}
-    game:submit("bob", 'react "spam" to ' .. hello, reply)
-    expect(has(replies, "You can react with 👍"), "players can only react in the ways the menu offers")
 
     -- Replying starts table talk with the message, and references don't make table talk code
     expect(button("bob", hello, "Reply", "Reply").fill == hello .. " ", "replying puts the message in the editor")
@@ -2280,13 +2256,12 @@ test("messages' menus, reactions and hiding", function()
     when $person says (hide $ref): hide (Message $ref) because "$person hid it."
     when $person says (show $ref again): unhide (Message $ref)]])
     game:submit("alice", "hide " .. hello, reply)
-    local _, hidden = reactions("bob")
-    expect(hidden.text == "" and hidden.hidden == '(Person "alice") hid it.' and reactions("bob") == "👍 carol",
-        "a hidden message says why, and keeps its reactions")
+    local hidden = shown("bob")
+    expect(hidden.text == "" and hidden.hidden == '(Person "alice") hid it.', "a hidden message says why")
     expect(marked[#marked].text == "" and marked[#marked].hidden, "people are told that a message was hidden")
     game:submit("alice", "show " .. hello .. " again", reply)
-    local _, shown = reactions("bob")
-    expect(shown.text == "hello there" and shown.hidden == nil and marked[#marked].text == "hello there",
+    local again = shown("bob")
+    expect(again.text == "hello there" and again.hidden == nil and marked[#marked].text == "hello there",
         "a message can be shown again")
 
     -- The rules read messages, which come to them in requests, and only ones from before
@@ -2300,8 +2275,8 @@ test("messages' menus, reactions and hiding", function()
         $msg = (Message $ref)
         enact "(pinned) means $msg.id"
     when $person says (proposal number $ref): return ($ref as a reference to "Proposal")
-    when $person says (react to everything):
-        repeat 300 times: add reaction "👍" from $person to (Message 1)]])
+    when $person says (hide everything):
+        repeat 300 times: hide (Message 1) because "spam"]])
     local function answer(person, request)
         local ok, result = game:answer(person, request)
         return ok and rendered(result) or "error: " .. result
@@ -2324,20 +2299,19 @@ test("messages' menus, reactions and hiding", function()
     expect(game:answer("bob", {type="pin", args={n=1, hello}}) and inspect(game, "print (pinned)") == tostring(id),
         "a rule can be enacted while a request with a message in it is handled")
     local marks = #marked
-    expect(answer("bob", {type="react to everything", args={n=0}}):match("too many changes to messages")
+    expect(answer("bob", {type="hide everything", args={n=0}}):match("too many changes to messages")
         and #marked == marks, "a request that changes too many messages fails, and changes none of them")
     expect(not pcall(game.sandbox.menu, game.sandbox, "Message", {999}, "bob", 0, game.chat:latest()),
         "there's no menu for a message that isn't there")
     game:submit("bob", "$said = (quote " .. hello .. ")\nsay $said", reply)
     expect(string.find(rendered(last_said(game, "carol")), "@\"alice\" said 'hello there'", 1, true),
         "people's code can name messages")
-    expect(inspect(game, "print $game.reactions." .. id) == '{"👍" = {@"carol" = (yes)}}',
-        "replaying the game reads the same messages")
 
     -- Menus for people, which rules can add to and take away from
     enact(game, "alice", [[
     menu "Points" on (Person $who) for $viewer:
         show "$who has $($who's points) points, says $viewer"
+    menu "Quote" on (Message $m) for $viewer: show "$m"
     stop showing "Reply" on (Message $m)]])
     local points = game:menu("bob", '(Person "alice")')
     expect(points and points[1].name == "Points"
@@ -2345,7 +2319,7 @@ test("messages' menus, reactions and hiding", function()
         "clicking a person shows their menu")
     expect(sections("bob", '(Person "nobody")') == "That isn't anyone who has come to the game.",
         "only people who have come to the game have menus")
-    expect(sections("bob", hello) == "React", "rules can take a section away from a menu")
+    expect(sections("bob", hello) == "Quote", "rules can add a section to a menu and take one away")
 
     local proposal = game:menu("bob", "(Proposal 1)")
     expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
@@ -2366,17 +2340,17 @@ test("messages' menus, reactions and hiding", function()
     game:submit("bob", "Wave", reply)
     expect(#told == 0 and has(inputs, "Wave"), "what players can say is code, even if it's clickable")
 
-    -- Putting the game back as it was undoes reactions since then
+    -- Putting the game back as it was undoes hiding since then
     local before = #game.history
-    game:submit("carol", thumbs.run, reply)
-    expect(reactions("alice") == "", "the last reaction can be taken back")
+    game:submit("alice", "hide " .. hello, reply)
+    expect(shown("alice").hidden, "the message is hidden")
     marked = {}
     game:revert("alice", before, "undo")
-    expect(reactions("alice") == "👍 carol" and #marked == 1 and marked[1].reactions[1].reaction == "👍",
-        "reverting puts reactions back, and tells people")
+    expect(shown("alice").hidden == nil and #marked == 1 and marked[1].hidden == nil,
+        "reverting shows a hidden message again, and tells people")
     marked = {}
     game:revert("alice", before + 1, "redo")
-    expect(reactions("alice") == "" and #marked == 1 and #marked[1].reactions == 0,
+    expect(shown("alice").hidden and #marked == 1 and marked[1].hidden,
         "a later revert can undo that, and tells people")
 end)
 

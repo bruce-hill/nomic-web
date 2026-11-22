@@ -207,7 +207,7 @@ function analysis.statements(sandbox, code, number)
         end
     end
     -- What each statement defines, as keys like "action greet 1", "player action approve",
-    -- "panel Scoreboard", "menu message React" and "listener 1 voted tally",
+    -- "panel Scoreboard", "menu message Reply" and "listener 1 voted tally",
     -- with the rule that defines it now, and which statement defines each last
     local defines, last = {}, {}
     for i, statement in ipairs(tree) do

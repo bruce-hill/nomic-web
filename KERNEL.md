@@ -65,11 +65,6 @@ People are everyone who has come to the game.
   an action named (message $id).
 - `($value is a message)`: Whether some value is a message.
 - `($person was sent $message)`: Whether a message was posted to someone.
-- `(add reaction $emoji from $person to $message)`, `(undo reaction $emoji from $person on
-  $message)`: Show that someone reacted to a message, like with "👍", or stop showing it.
-  (Undoing a reaction isn't putting the game back as it was.) Only the page shows
-  reactions: the rules can't read them, so a rule that needs to know who reacted keeps
-  that itself.
 - `(hide $message because $reason)`, `(unhide $message)`: Show why a message is hidden in
   place of its text, or show its text again. Its text is kept, and the rules can still
   read it.

@@ -11,10 +11,9 @@
 --   recipients: who each message was posted to, one row for each of them.
 --   reverts: each time the game was put back as it was (see Game:revert), with the seq
 --            of the entry that did it, and the seq of the entry it went back to
---   marks: what was done to messages after they were posted, in order: a reaction that
---          someone added ("react") or undid ("unreact"), with who and the reaction, or a
---          message that was hidden ("hide"), with why, or unhidden ("unhide"). Each has
---          the seq of the entry that did it.
+--   marks: what was done to messages after they were posted, in order: a message that
+--          was hidden ("hide"), with why, or unhidden ("unhide"). Each has the seq of the
+--          entry that did it.
 -- A message that's posted to many people is kept once, with a recipient row for each.
 -- Messages stay when the game is put back as it was, but the ones from entries that it
 -- undid are on a timeline that was undone (see Chat:undone), which a later revert that
@@ -58,7 +57,6 @@ CREATE TABLE IF NOT EXISTS marks (
     message INTEGER NOT NULL,
     seq INTEGER NOT NULL,
     kind TEXT NOT NULL,
-    person TEXT,
     value TEXT
 );
 CREATE INDEX IF NOT EXISTS marks_by_message ON marks (message);
@@ -87,8 +85,8 @@ function chat.open(db)
     self.insert_revert = self:prepare("INSERT INTO reverts (seq, revert_to) VALUES (?, ?)")
     self.select_reverts = self:prepare("SELECT seq, revert_to FROM reverts ORDER BY seq DESC")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(id), 0) FROM messages")
-    self.insert_mark = self:prepare("INSERT INTO marks (message, seq, kind, person, value) VALUES (?, ?, ?, ?, ?)")
-    self.select_marks = self:prepare("SELECT message, seq, kind, person, value FROM marks "
+    self.insert_mark = self:prepare("INSERT INTO marks (message, seq, kind, value) VALUES (?, ?, ?, ?)")
+    self.select_marks = self:prepare("SELECT message, seq, kind, value FROM marks "
         .. "WHERE message BETWEEN ? AND ? ORDER BY rowid")
     self.select_marked = self:prepare("SELECT DISTINCT message FROM marks WHERE seq > ? AND seq < ?")
     self.select_message = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
@@ -190,11 +188,11 @@ function chat.was_sent(message, person)
     return false
 end
 
--- Keep what entry number `seq` did to messages, as a list of {message, kind, person,
--- value} (see the marks table)
+-- Keep what entry number `seq` did to messages, as a list of {message, kind, value} (see
+-- the marks table)
 function Chat:mark(seq, marks)
     for _, mark in ipairs(marks) do
-        self:rows(self.insert_mark, mark.message, seq, mark.kind, mark.person, mark.value)
+        self:rows(self.insert_mark, mark.message, seq, mark.kind, mark.value)
     end
 end
 
@@ -208,52 +206,26 @@ local function is_undone(spans, seq)
 end
 
 -- What the marks on some messages (by their numbers) that weren't undone add up to, by
--- the message's number, as {id, reactions, hidden}: reactions is a list of {reaction,
--- people}, in the order that each was first added, where people is a list of the IDs of
--- who added it, in order, and hidden is why the message is hidden, or nil if it isn't.
--- `spans` is from Chat:undone, which this reads if it's nil. The marks of all of them are
--- read at once, from the first message's to the last's.
+-- the message's number, as {id, hidden}, where hidden is why the message is hidden, or nil
+-- if it isn't. `spans` is from Chat:undone, which this reads if it's nil. The marks of all
+-- of them are read at once, from the first message's to the last's.
 function Chat:marks_of(ids, spans)
     spans = spans or self:undone()
     local marks, first, last = {}, math.huge, 0
     for _, id in ipairs(ids) do
-        marks[id] = {id=id, reactions={}}
+        marks[id] = {id=id}
         first, last = math.min(first, id), math.max(last, id)
     end
     for _, row in ipairs(#ids > 0 and self:rows(self.select_marks, first, last) or {}) do
-        local message, seq, kind, person, value = row[1], row[2], row[3], row[4], row[5]
+        local message, seq, kind, value = row[1], row[2], row[3], row[4]
         local mark = marks[message]
         if mark and not is_undone(spans, seq) then
-            local reactions = mark.reactions
-            if kind == "react" or kind == "unreact" then
-                local found
-                for _, reaction in ipairs(reactions) do
-                    if reaction[1] == value then found = reaction end
-                end
-                if not found and kind == "react" then
-                    found = {value, {}}
-                    reactions[#reactions + 1] = found
-                end
-                local people = found and found[2] or {}
-                local at
-                for i, p in ipairs(people) do
-                    if p == person then at = i end
-                end
-                if kind == "react" and not at then people[#people + 1] = person end
-                if kind == "unreact" and at then table.remove(people, at) end
-            elseif kind == "hide" then
+            if kind == "hide" then
                 mark.hidden = value or ""
             elseif kind == "unhide" then
                 mark.hidden = nil
             end
         end
-    end
-    for _, mark in pairs(marks) do
-        local shown = {}
-        for _, reaction in ipairs(mark.reactions) do
-            if #reaction[2] > 0 then shown[#shown + 1] = {reaction=reaction[1], people=reaction[2]} end
-        end
-        mark.reactions = shown
     end
     return marks
 end

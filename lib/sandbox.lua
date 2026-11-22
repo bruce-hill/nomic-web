@@ -24,7 +24,6 @@ local MAX_PANEL = 16 * 1024   -- bytes of what one panel shows to one person
 local MAX_COPY = 1e6          -- values in one copy of what leaves a sandbox
 local MAX_FIELD = 1024        -- bytes of a person's ID, or one field of their profile
 local SUMMARY_LENGTH = 48     -- characters that a summary of some code is cut short to, for a title
-local MAX_REACTION = 64       -- bytes of a reaction to a message
 local MESSAGE_COST = 100      -- instructions that reading a message counts as (see Sandbox:message)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
@@ -67,7 +66,7 @@ end
 --            parts are the widgets of a message from the game that's a view, or nil
 --            (posting one message to many people gives each the same parts)
 --   mark: fn(mark), called with what the code does to messages that were posted, as
---         {message, kind, person, value} (see the marks table in chat.lua)
+--         {message, kind, value} (see the marks table in chat.lua)
 --   send: fn(request), called with the requests that the code sends, returns the answer
 --   try: fn(code, n), returns the problem with some code, or nil, for the run's nth try
 --        (which is recorded with the entry, for replays)
@@ -438,15 +437,6 @@ function Sandbox.new(rules, time, event_log)
                     if recipient == id then return true end
                 end
                 return false
-            end,
-            REACT=function(message, person, reaction, on)
-                local row = message_row(message, "Only a message can be reacted to")
-                local id = people.ids[person]
-                if not id then error("Only a person can react to a message, not " .. type(person) .. ".", 0) end
-                if type(reaction) ~= "string" or reaction == "" or #reaction > MAX_REACTION then
-                    error("A reaction has to be some text, at most " .. MAX_REACTION .. " bytes.", 0)
-                end
-                self.effects.mark({message=row.id, kind=on and "react" or "unreact", person=id, value=reaction})
             end,
             HIDE=function(message, hidden, reason)
                 local row = message_row(message, "Only a message can be hidden")

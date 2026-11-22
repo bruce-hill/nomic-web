@@ -88,7 +88,7 @@ function join(name) {
       updateHint();
     } else if (msg.type === "message") {
       if (msg.id !== undefined) {
-        // One that's shown already might have been reacted to or hidden since
+        // One that's shown already might have been hidden or shown again since
         if (msg.id <= lastMessage) return markMessage(msg);
         lastMessage = msg.id;
       }
