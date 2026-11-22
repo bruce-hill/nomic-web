@@ -17,7 +17,8 @@ when $person says (propose: $code):
     unless ($ballot would be allowed):
         check that $person can make a pending proposal
         $title = (the title of proposal $id with code $code)
-        $proposal.thread = (new thread "Discussion for $title" about (Proposal $id))
+        $discussion = "Discussion for $title"
+        $proposal.thread = (new thread $discussion about (Proposal $id))
         the pending proposal became $id
 
     $person submitted proposal $proposal with ID $id
@@ -69,7 +70,11 @@ when $person says (revise $ref: $code):
     $last = (the proposal with ID $id)
     close $last.ballot
     $draft = {
-        .id = $id, .code = $code, .author = $person, .draft = (($last.draft or 1) + 1), .thread = $last.thread
+        .id = $id
+        .code = $code
+        .author = $person
+        .draft = (($last.draft or 1) + 1)
+        .thread = $last.thread
         .ballot = (ballot for $code)
     }
 
@@ -87,7 +92,9 @@ after ($author revised proposal $proposal with ID $id) do "commentary":
         show changes $proposal.code
         show what $proposal.ballot needs
         show "Voting is restarting on the proposal."
-    announce "✏️ $author revised (Proposal $id). Voting is restarting on the proposal."
+
+    $restarting = "Voting is restarting on the proposal."
+    announce "✏️ $author revised (Proposal $id). $restarting"
 
 # A proposal is announced in the chat, with what it needs, and its thread (whose page shows
 # the proposal at its top), last, so the vote on it (see rule 6) is with the announcement
@@ -109,19 +116,17 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
     $latest = (the proposal with ID $id)
     $draft = ("" if (($latest.draft or 1) == 1) else " (draft $latest.draft)")
     show "$latest.author proposed (Proposal $id) $(Timestamp $when)$draft:"
-    if (proposal $id is pending):
-        show changes $latest.code
-    ..else:
-        show code $latest.code
+    if (proposal $id is pending): show changes $latest.code
+    ..else: show code $latest.code
 
 # A button that puts a proposal in the editor, to change it: as a new draft, for its
 # author while it's pending, or else as a new proposal
 (show amend button for proposal $id for $viewer) means:
-    $code = (with (the proposal with ID $id).code: indented)
-    if ((proposal $id is pending) and ($viewer == (the proposal with ID $id).author)):
+    $proposal = (the proposal with ID $id)
+    $code = (with $proposal.code: indented)
+    if ((proposal $id is pending) and ($viewer == $proposal.author)):
         button "Revise" fills "revise (Proposal $id):$(newline)$code"
-    ..else:
-        button "Amend" fills "propose:$(newline)$code"
+    ..else: button "Amend" fills "propose:$(newline)$code"
 
 # Players can propose until the game is over, and have to wait a while after proposing
 # before they propose again. A proposal that doesn't pass as it's proposed has to wait for
@@ -145,18 +150,15 @@ after ($author submitted proposal $proposal with ID $id) do "commentary":
 ($author's proposal $id was approved) is an event
 ($author's proposal $id was rejected) is an event
 
-# Whether a proposal has been approved or rejected
-(proposal $id is decided) means:
-    if (the last time ((?)'s proposal $id was approved)): return (yes)
-    return ((the last time ((?)'s proposal $id was rejected)) != (nil))
+# Whether a proposal has been approved or rejected, which closes its ballot
+(proposal $id is decided) means
+..(not ((the proposal with ID $id).ballot is open))
 
-# A proposal that's decided isn't pending any more, and its ballot is closed. (What's done
-# after an event does all it does, or nothing, so that's done on its own.)
-after {($author's proposal $id was approved), ($author's proposal $id was rejected)} do "close":
+# A proposal that's decided isn't pending any more. (What's done after an event does all it
+# does, or nothing, so that's done on its own.)
+after {$author's proposal $id was approved, $author's proposal $id was rejected}
+..do "close":
     if (proposal $id is pending): the pending proposal became (nil)
-
-after ($author's proposal $id was rejected) do "close the ballot":
-    close (the proposal with ID $id).ballot
 
 # An approved proposal's ballot is enacted, which closes it, and makes its code one of the
 # rules, unless enacting it fails
@@ -165,6 +167,12 @@ after ($author's proposal $id was rejected) do "close the ballot":
 after ($author's proposal $id was approved) do "enact":
     enact (the proposal with ID $id).ballot by $author
     $author's proposal $id was enacted
+
+# Enacting a ballot closes it, and so does deciding a proposal, even if enacting it failed
+after {$author's proposal $id was approved, $author's proposal $id was rejected}
+..do "close the ballot":
+    $ballot = (the proposal with ID $id).ballot
+    if ($ballot is open): close $ballot
 
 after ($author's proposal $id was enacted) do "commentary":
     announce "🎉 Congratulations $author! Your proposal has been accepted!"

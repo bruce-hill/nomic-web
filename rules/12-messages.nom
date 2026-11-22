@@ -2,10 +2,11 @@
 # A message comes in a request as its text, like "(Message 42)", which (Message $ref) reads.
 # A reply is table talk that starts with the message it replies to, which shows above it.
 # Filling the editor with a message replies to it.
-menu "Reply" on (Message $message) for $viewer:
-    button "Reply" fills "$message "
+menu "Reply" on (Message $message) for $viewer: button "Reply" fills "$message "
 
 # Players can propose censoring a message, which says why in place of its text, and
 # which rule censored it
 menu "Censor" on (Message $message) for $viewer:
-    button "Propose censoring it" fills |propose:$(newline)    censor $message (because "")
+    button "Propose censoring it" fills (
+        |propose:$(newline)    censor $message (because "")
+    )

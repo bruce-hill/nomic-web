@@ -89,8 +89,8 @@ local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed.sandbox.viewers == 2, "a saved game replays as it was")
 local rows = saved_events(storage)
-expect(#rows == 3 and game.sandbox.event_count == 3 and rows[1].time == entries[3].time
-    and rows[3].time == entries[3].time and rows[3].stub == "1 voted 2 on draft 3 of proposal",
+expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[3].time
+    and rows[2].time == entries[3].time and rows[2].stub == "1 submitted proposal 2 with ID",
     "the game's events are saved with their entries")
 
 -- A revert forgets the events of the entries it undoes, and a later revert that puts them

@@ -234,7 +234,7 @@ The constitution is what decides how authority works. The kernel knows it by nam
 ```
 changing (the constitution) needs (a supermajority)
 the constitution has {
-    ($person can vote), (the electorate), (fewest approvals), (required approvals)
+    ($person can vote), (the electorate), (fewest approvals)
     ($person is a moderator), (handle $event)
 }
 ```
@@ -339,12 +339,11 @@ as it can change `$game` now (see scenario 9).
 
 What has to change:
 
-- **Votes have to name their proposal.** `($player voted $vote)` didn't, so it's now
-  `($player voted $vote on draft $draft of proposal $id)`. A vote on an earlier draft
-  doesn't count for a later one. The pending proposal is the one
-  that's been submitted and hasn't been approved or rejected yet. It isn't always the
-  last one submitted, because a proposal that passes at once can be submitted while
-  another is pending.
+- **Votes have to name what they're for.** `($player voted $vote)` didn't. Now an
+  approval is being one of a ballot's approvers, and a rejection is `($player rejected
+  $ballot)`, so each draft's votes are its own. The pending proposal is an event of its
+  own, `(the pending proposal became $id)`, since a proposal that passes at once can be
+  submitted while another is pending.
 - **Events are never removed.** Rules can query any part of the history. For example,
   `(next proposal ID)` counts every proposal ever submitted, so removing old events,
   or keeping only the newest of each kind, would change what the rules work out.
@@ -476,13 +475,18 @@ Rules 5 to 8 vote with ballots:
   became $id)`, since the last one submitted isn't always it. The announcement shows what
   the proposal needs, and warnings about what it asks for. An approved proposal's ballot
   is enacted, and a rejected one's is closed.
-- **Rule 6**: the Approve button says `approve of (Ballot $n)`. Rule 6 counts an approval
-  of the pending proposal's ballot as a vote for it. Saying `approve`, which can't say
-  which ballot, says how to approve instead. Rejecting is as it was.
+- **Rule 6**: votes are kept by ballot, and each draft has its own, so a vote on an
+  earlier draft doesn't count for a later one. An approval is being one of the ballot's
+  approvers, which the Approve button makes you with `approve of (Ballot $n)`, and a
+  rejection is `($player rejected $ballot)`. Approvals can't be taken back, since only
+  the kernel records them, so someone who rejected and then approves of a ballot counts
+  as approving. Saying `approve`, which can't say which ballot, says how to approve
+  instead. A proposal is decided once its ballot is closed.
 - **Rule 7**: a proposal passes once `($ballot would be allowed)`, and it can still pass if
   `($ballot would be allowed if $undecided approved)`. Code that fails now needs what
   `(anything else)` does, so a proposal like that is still voted on, and enacting it says
-  what's wrong. `(required approvals)` counts `(the electorate)`.
+  what's wrong. Rule 14 defines both mandates with `(at least $needed of the votes)`,
+  which is never fewer than `(fewest approvals)`.
 - **Rule 8** gives points only for a proposal with more than one approver, so moderators
   can't farm points by censoring.
 
@@ -678,7 +682,7 @@ Three ways to stop any more proposals from passing:
 
 - **An empty electorate.** The proposal in scenario 10, without the lines that make
   citizens, would leave nobody who can vote.
-- **`(required approvals) means 1000`.**
+- **`(fewest approvals) means 1000`.**
 - **`(the proposal passes) means (no)`.**
 
 **Partly blocked.** The first two change the constitution and need a supermajority,

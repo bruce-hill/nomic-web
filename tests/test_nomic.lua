@@ -1494,7 +1494,7 @@ test("proposals that fail to be enacted", function()
 propose:
     (sneaky) means "defined"
     give (Person "bob") 1 point
-    if ((the number of times ((?) voted (?) on draft (?) of proposal (?))) > 0): fail "Too late!"]], reply)
+    if ((the number of times ((?) approved (?))) > 0): fail "Too late!"]], reply)
     approve(failing, "bob")
     expect(has(told, 'Doing "enact" after ($author\'s proposal $id was approved) failed: Too late!'),
         "the voter is told that enacting the proposal failed")
@@ -1618,7 +1618,7 @@ test("definitions only come from rules", function()
     (it was touched) is an event
     when $person says (define a listener):
         it was touched
-        after ($p voted $v on draft $d of proposal $i) do "greet again":
+        after ($p approved $b) do "greet again":
             announce "Hello again"
     when $person says (define a panel):
         it was touched

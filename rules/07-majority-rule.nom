@@ -17,24 +17,21 @@
 # get it there
 (proposal $id can still pass) means:
     $proposal = (the proposal with ID $id)
-    $undecided = ($p for $p in (everyone) if (($p's vote on $proposal) == (nil)))
+    $undecided = ($p for $p in (everyone) if (not ($p's vote on $proposal)))
     return ($proposal.ballot would be allowed if $undecided approved)
-
-# More than half of the electorate (see rule 14), and never fewer than the fewest
-# approvals, so nobody passes a proposal alone, is a majority
-(required approvals) means:
-    $majority = (1 + (floor ((length of (the electorate)) / 2)))
-    return ($majority if ($majority > (fewest approvals)) else (fewest approvals))
-
-(fewest approvals) means 2
 
 # Players are active if they've proposed, voted or stopped lurking lately
 (active players) means ($p for $p in (everyone) if ($p is active))
 
 ($person is active) means:
-    if ((the last time ($person voted (?) on draft (?) of proposal (?))) is recent): return (yes)
+    if ((the last time ($person approved (?))) is recent): return (yes)
+    if ((the last time ($person rejected (?))) is recent): return (yes)
     if ((the last time ($person stopped lurking)) is recent): return (yes)
-    return ((the last time ($person submitted proposal (?) with ID (?))) is recent)
+    $proposed = (the last time ($person submitted proposal (?) with ID (?)))
+    return ($proposed is recent)
 
-($time is recent) means (($time != (nil)) and ($time > ((now) - (how long players stay active))))
+($time is recent) means:
+    if ($time == (nil)): return (no)
+    return ($time > ((now) - (how long players stay active)))
+
 (how long players stay active) means (7 days)

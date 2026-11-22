@@ -33,10 +33,16 @@ after ($player's points went from $old to $new because $why) do "commentary":
     $delta = ($new - $old)
     $score = "new score: $(quantity $new "point")$(points link $why)"
     if ($delta > 0):
-        announce "🧮 $player gained +$(quantity $delta "point")$(points reason $why), $score"
+        announce (
+            |🧮 $player gained +$(quantity $delta "point")$(points reason $why),
+            .. $score
+        )
 
     if ($delta < 0):
-        announce "🧮 $player lost $(quantity -$delta "point")$(points reason $why), $score"
+        announce (
+            |🧮 $player lost $(quantity -$delta "point")$(points reason $why),
+            .. $score
+        )
 
 # Clicking someone shows their points
 menu "Points" on (Person $player) for $viewer:

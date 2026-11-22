@@ -10,7 +10,8 @@ panel "Current proposal" for $viewer:
     show proposal $id
     if $proposal.thread: show "Discuss it in $proposal.thread"
     $counts = (vote counts)
-    show "Votes: $counts.approve for, $counts.reject against, $counts.undecided undecided"
+    $against = "$counts.reject against"
+    show "Votes: $counts.approve for, $against, $counts.undecided undecided"
     show the vote on proposal $id for $viewer
     show amend button for proposal $id for $viewer
 
