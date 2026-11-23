@@ -2460,6 +2460,9 @@ test("authority", function()
     end
     expect(needs("(winning points) means 300") == "Changing `winning points`: (majority approval)",
         "a definition only needs the requirement for changing what it defines")
+    expect(needs("if (yes):\n    (winning points) means 300")
+        == "Changing `winning points`: (majority approval), `anything else`: (majority approval)",
+        "a definition inside other code still needs what (anything else) needs")
     expect(needs('panel "Hi" for $v: show "hi"') == 'Changing `panel "Hi"`: (majority approval)',
         "changing a panel needs what changing (anything else) needs")
     expect(needs('after ($person became trusted) do "greet": do nothing')
