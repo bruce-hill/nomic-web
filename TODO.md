@@ -27,8 +27,6 @@ These problems are known, and nothing handles them yet.
 
 Improvements that are worth doing on their own:
 
-- Several proposals could be open at once. Votes, electorates and timers already belong to
-  each proposal (see "Concurrent proposals" in PROPOSALS_DESIGN.md).
 - A repeating timer that missed some runs runs once. The kernel could tell the timer's
   action how many times the timer was due, so that a rule can catch up, like by giving a
   point for each hour that the server was down.

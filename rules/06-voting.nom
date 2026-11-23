@@ -34,6 +34,14 @@ when $person says (vote no on $prop):
         fail "You can only vote on a proposal, like (Proposal 3)."
 
     unless ($prop is open): fail "$prop has been decided."
+    $problem = (the problem with $prop)
+    if $problem:
+        $author = (the author of $prop)
+        fail (
+            |You can't vote on $prop until $author revises it. It can't be
+            .. enacted now: $problem
+        )
+
     unless ((the electorate for $prop) has $person):
         fail (
             |You weren't active when $prop was proposed, so you can't vote on
@@ -61,27 +69,43 @@ when $person says (vote no on $prop):
 # Each vote might decide the vote's proposal (see rule 7)
 after ($person voted $vote on $prop) do "decide": check the outcome of $prop
 
-# The game shows the vote on each pending proposal after rule 5 announces the proposal
+# The game shows the vote on each proposal that has a thread after rule 5 announces the
+# proposal. A proposal that passes as soon as it's proposed has no thread.
 after ($person made proposal $prop) do "voting":
-    if ($prop == (the pending proposal)):
+    if (the thread of $prop):
         post to (everyone): show the vote on $prop for (nil)
 
 # Saying (approve) or (reject) doesn't name a proposal, so these say how to vote instead.
-when $person says (approve):
-    $pending = (the pending proposal)
-    if ($pending == (nil)): fail "There's no pending proposal."
-    fail "To vote yes on $pending, say: vote yes on $pending"
+when $person says (approve): fail (how to vote "yes")
+when $person says (reject): fail (how to vote "no")
 
-when $person says (reject):
-    $pending = (the pending proposal)
-    if ($pending == (nil)): fail "There's no pending proposal."
-    fail "To vote no on $pending, say: vote no on $pending"
+(how to vote $vote) means:
+    $open = (the open proposals)
+    if ((length of $open) == 0): return "There are no open proposals."
+    $listed = ($open joined with ", ")
+    $first = $open.1
+    return (
+        |The open proposals are $listed. To vote $vote on $first, say: vote
+        .. $vote on $first
+    )
 
 # Players who haven't voted on an open proposal can vote with buttons. After a player
 # votes, the buttons are disabled and say how they voted. Players who aren't in the
-# proposal's electorate see why they can't vote.
+# proposal's electorate see why they can't vote. Nobody can vote on a proposal that can't
+# be enacted now.
 (show the vote on $prop for $viewer) means:
     unless ($prop is open): return
+    $problem = (the problem with $prop)
+    if $problem:
+        show "$prop can't be enacted now: $problem"
+        disabled button "Vote yes" because
+        .."Voting is paused until the author revises it."
+
+        disabled button "Vote no" because
+        .."Voting is paused until the author revises it."
+
+        return
+
     if ($viewer != (nil)):
         $vote = ($viewer's vote on $prop)
         if $vote:

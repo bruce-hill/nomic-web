@@ -36,9 +36,11 @@
 
 # Check whether a proposal passes or fails. A proposal passes once its yes votes would
 # earn the proposal's requirements (see rule 14). A proposal fails once the undecided
-# voters couldn't pass it by voting yes.
+# voters couldn't pass it by voting yes. A proposal with a problem waits for a revision
+# (see rule 5).
 (check the outcome of $prop) means:
     unless ($prop is open): return
+    if (the problem with $prop): return
     if ($prop would pass):
         proposal $prop was approved
         return
@@ -70,13 +72,6 @@ after (proposal $prop was replaced by proposal $new) do "close":
 # An enactment changes the rules, so it can change the outcome of each open proposal
 after (proposal $prop was enacted) do "check the open proposals":
     for $other in (the open proposals): check the outcome of $other
-
-(the open proposals) means:
-    $open = {}
-    for each time ((?) made proposal ?$p):
-        if ($p is open): add $p to $open
-
-    return $open
 
 # Each proposal closes after a while. A timer does nothing for a proposal that's closed.
 (how long proposals stay open) means (7 days)

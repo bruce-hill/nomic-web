@@ -207,9 +207,9 @@ removing a power is cheap, and adding one isn't.
    code changes, and the requirement of `(anything else)`.
 3. **Passing immediately.** If the author's vote would already earn what the code needs,
    the proposal passes as soon as the author proposes it. That proposal has no thread, and
-   doesn't wait for the pending proposal. A moderator's censorship works this way.
-4. **The announcement.** Otherwise, the proposal becomes the pending proposal, if the
-   electorate could pass it. The announcement says what the proposal needs, like "Needs
+   doesn't count as the author's open proposal. A moderator's censorship works this way.
+4. **The announcement.** Otherwise, the proposal gets a thread, if the electorate could
+   pass it and the author has no other open proposal. The announcement says what the proposal needs, like "Needs
    (majority approval), to change (winning points)." The announcement also warns about
    mandates. One warning is for a definition that calls something that the rule wouldn't
    hold the mandate for. Another is for mandates that the code asks for but doesn't use.
@@ -221,7 +221,9 @@ removing a power is cheap, and adding one isn't.
 7. **Enactment.** Enacting the proposal checks every requirement again, since the game may
    have changed since the trial. If the proposal didn't earn the requirements, or the code
    fails, the enactment does nothing, and rule 7 rejects the proposal. Each enactment
-   changes the rules, so rule 7 checks every open proposal again afterward.
+   changes the rules, so rule 5 tries every open proposal's code again afterward. Rule 5
+   posts each problem in the proposal's thread, and voting on that proposal pauses until
+   the author revises it. Then rule 7 checks the outcome of every open proposal.
 
 The kernel finds the requirements for enacting some code by running it and undoing its
 changes. The code runs with limits that don't depend on time, so replays get the same
@@ -323,10 +325,11 @@ moderator during a vote can act alone instead.
 
 Rules 5 to 8 make proposals and decide them:
 
-- **Rule 5** makes proposals and revisions. Which proposal is pending is an event of its
-  own, `(the pending proposal became $prop)`, since a proposal that passes immediately is
-  never pending. A revision is a new proposal in the old proposal's thread. The revision
-  gets a new electorate and a new deadline.
+- **Rule 5** makes proposals and revisions. Each player can have one open proposal with a
+  thread. A proposal that passes immediately has no thread, so it doesn't count. A
+  revision is a new proposal in the old proposal's thread. The revision gets a new
+  electorate and a new deadline. After each enactment, rule 5 tries each open proposal's
+  code again.
 - **Rule 6** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
   once on each proposal. Saying `approve` or `reject` doesn't name a proposal, so they say
   how to vote instead. The buttons say `vote yes on (Proposal $n)` and `vote no on
@@ -350,11 +353,11 @@ problems that the game doesn't handle yet.
 alice is a moderator, and proposes `censor (Message 123) (because "spam")`. The proposal
 only calls a guarded action with written-out arguments. So the proposal only needs
 *moderator approval*, which alice's own vote earns. The proposal passes
-immediately, with no thread, even while another proposal is pending.
+immediately, with no thread, even while other proposals are open.
 
 bob isn't a moderator, and proposes the same thing. bob's proposal passes as soon as a
-moderator in the proposal's electorate votes yes on it. Until then, bob's proposal waits
-for the pending proposal like any other.
+moderator in the proposal's electorate votes yes on it. Until then, bob's proposal is
+open like any other, and bob can't make another proposal.
 
 **Works.** The convenience case costs one line of typing.
 
@@ -545,11 +548,6 @@ The new definition only helps once alice rolls a 6, and it changes the dice for 
   or a mandate's definition, reads events that nothing protects (scenario 9).
 - **Refusing locks.** The dry run could refuse a proposal that would leave the current
   players unable to change the constitution (scenario 12).
-- **Several pending proposals.** Only one proposal can be pending. A proposal that needs a
-  vote waits for the pending proposal, even a moderator's censorship proposed by someone
-  else. Votes, electorates and timers already belong to each proposal. Allowing several
-  pending proposals would change rules 5, 6 and 10, and need a new limit on how often a
-  player proposes.
 
 ## Open questions
 

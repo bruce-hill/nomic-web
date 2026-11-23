@@ -108,7 +108,9 @@ People are everyone who has come to the game.
   mandates that the code asks for but doesn't use.
 - `(try enacting $code)`: Run some code in the game, and then undo the code's changes.
   Return the problem with the code, or nil if it has no problem. One possible problem is
-  that the code calls an action that nothing defines.
+  that the code calls an action that nothing defines. A run can try code twice. Each
+  enactment of a proposal in the run allows one more try for each proposal that's still
+  open.
 - `(now)`: The time of the entry that the game is handling, in seconds since 1970. While a
   timer goes off, `(now)` is the timer's own due time.
 - `(schedule $action in $delay)`, `(schedule $action every $interval)`: Do an action

@@ -14,7 +14,7 @@
 # proposal's electorate votes too (see rule 6). The proposal is enacted once the yes votes
 # earn the code's requirements (see rule 7). Sometimes the author's vote is enough, like
 # when a moderator censors a message. Then the proposal passes immediately. A proposal that
-# passes immediately has no thread, and doesn't wait for the pending proposal.
+# passes immediately has no thread, and doesn't count as the author's open proposal.
 when $person says (propose: $code):
     check that $person can propose $code
 
@@ -25,14 +25,13 @@ when $person says (propose: $code):
     $problem = (try enacting $code)
     if $problem: fail "Your proposal has a problem: $problem"
     unless ($prop would pass if {$person} voted yes):
-        check that $person can make a pending proposal
+        check that $person can make an open proposal
         check that the electorate could pass $prop
         $title = (the title of $prop)
         $discussion = "Discussion for $title"
         proposal $prop is discussed in thread
         ..(new thread $discussion about $prop)
 
-        the pending proposal became $prop
         schedule (time out $prop) in (how long proposals stay open)
 
     # The steps after an event run right away, and the author's vote might decide the
@@ -51,20 +50,26 @@ title of (Proposal $id):
     unless ((Proposal $id) is a proposal): return (nil)
     return (the title of (Proposal $id))
 
-# The pending proposal, or nil if there isn't an open pending proposal. A proposal that
-# passes as soon as it's proposed is never pending. So the pending proposal isn't always
-# the last proposal that someone made.
-(the pending proposal became $prop) is an event
+# The open proposals, in the order that they were made
+(the open proposals) means:
+    $open = {}
+    for each time ((?) made proposal ?$p):
+        if ($p is open): add $p to $open
 
-(the pending proposal) means:
-    the last time (the pending proposal became ?$prop)
-    if (($prop != (nil)) and ($prop is open)): return $prop
+    return $open
+
+# A person's open proposal that's discussed in a thread, or nil. Each person has at most
+# one. A proposal that passes as soon as it's proposed has no thread.
+(the open proposal by $person) means:
+    for $p in (the open proposals):
+        if (((the author of $p) == $person) and (the thread of $p)): return $p
+
     return (nil)
 
 # Rules can say what to do after someone revises a proposal:
 (proposal $old was replaced by proposal $new) is an event
 
-# The author of the pending proposal can revise the proposal. A revision is a new proposal
+# The author of an open proposal can revise the proposal. A revision is a new proposal
 # in the old proposal's thread. The revision gets a new electorate and a new deadline.
 # Votes on the old proposal don't count for the revision, so voting starts again.
 when $person says (revise $old: $code):
@@ -76,7 +81,6 @@ when $person says (revise $old: $code):
     check that the electorate could pass $new
     proposal $new is discussed in thread (the thread of $old)
     proposal $old was replaced by proposal $new
-    the pending proposal became $new
     schedule (time out $new) in (how long proposals stay open)
     $person made proposal $new
     attach the author's approval to $new
@@ -85,7 +89,7 @@ when $person says (revise $old: $code):
     unless ($old is a proposal):
         fail "Only a proposal can be revised, like (Proposal 3)."
 
-    unless ($old == (the pending proposal)): fail "$old isn't pending."
+    unless ($old is open): fail "$old has been decided."
     $author = (the author of $old)
     unless ($person == $author): fail "Only $author can revise $old."
 
@@ -132,28 +136,26 @@ after ($author made proposal $prop) do "commentary":
     if ($prop is open): show changes (the code of $prop)
     ..else: show code (the code of $prop)
 
-# Show a button that copies a proposal's code into the editor. While the proposal is
-# pending, the proposal's author gets a Revise button, which makes a revision. Otherwise,
-# the button is an Amend button, which starts a new proposal.
+# Show a button that copies a proposal's code into the editor. While the proposal is open,
+# the proposal's author gets a Revise button, which makes a revision. Otherwise, the button
+# is an Amend button, which starts a new proposal.
 (show amend button for $prop for $viewer) means:
     $code = (with (the code of $prop): indented)
-    if (
-        ($prop == (the pending proposal)) and ($viewer == (the author of $prop))
-    ): button "Revise" fills "revise $prop:$(newline)$code"
+    if (($prop is open) and ($viewer == (the author of $prop))):
+        button "Revise" fills "revise $prop:$(newline)$code"
     ..else: button "Amend" fills "propose:$(newline)$code"
 
-# Players can propose until the game is over. After proposing, a player has to wait a while
-# before proposing again. A proposal that doesn't pass as soon as it's proposed has to wait
-# for the pending proposal, if there is one.
+# Players can propose until the game is over. Each player can have one open proposal at a
+# time. A proposal that passes as soon as it's proposed doesn't count.
 (check that $person can propose $code) means:
     if (the game is over): fail "The game is over."
-    check that $person has waited to propose
 
-(check that $person can make a pending proposal) means:
-    if (the pending proposal):
+(check that $person can make an open proposal) means:
+    $open = (the open proposal by $person)
+    if $open:
         fail (
-            |There's already a pending proposal. You can propose again once that
-            .. proposal is decided.
+            |You already have an open proposal, $open. You can revise that
+            .. proposal, or propose again once it's decided.
         )
 
 # A proposal whose electorate couldn't pass it would be rejected right away. So the author
@@ -165,14 +167,6 @@ after ($author made proposal $prop) do "commentary":
             .. become active when they talk, vote or propose.
         )
 
-(time between proposals) means (10 seconds)
-
-(check that $person has waited to propose) means:
-    $last = (the last time ($person made proposal (?)))
-    if ($last == (nil)): return
-    $wait = ((time between proposals) - ((now) - $last))
-    if ($wait > 0): fail "You can propose again in $(how long $wait is)."
-
 # Rules can say what to do after a proposal is decided (see rule 7):
 (proposal $prop was approved) is an event
 (proposal $prop was rejected) is an event
@@ -181,6 +175,42 @@ after ($author made proposal $prop) do "commentary":
 after (proposal $prop was enacted) do "commentary":
     $author = (the author of $prop)
     announce "🎉 Congratulations $author! Your proposal has been accepted!"
+
+# Rules can say what to do after the game tries an open proposal's code again. $problem is
+# the problem with the code, or nil if the code can be enacted again.
+(proposal $prop has problem $problem) is an event
+
+# The problem that kept an open proposal from being enacted after the last enactment, or
+# nil. Players can't vote on a proposal with a problem (see rule 6).
+(the problem with $prop) means:
+    the last time (proposal $prop has problem ?$problem)
+    return $problem
+
+# An enactment changes the rules, so an open proposal's code might not work anymore. The
+# game tries each open proposal's code again. The author can revise a proposal that has a
+# problem. A later enactment can fix the problem too. This step runs before rule 7 checks
+# the outcome of each open proposal.
+after (proposal $prop was enacted) do "try the open proposals":
+    for $other in (the open proposals): try the code of $other again
+
+(try the code of $prop again) means:
+    $had = (the problem with $prop)
+    $problem = (try enacting (the code of $prop))
+    if (($problem != (nil)) or ($had != (nil))):
+        proposal $prop has problem $problem
+
+# The game posts each problem in the proposal's thread, so the author can fix it
+after (proposal $prop has problem $problem) do "commentary":
+    $author = (the author of $prop)
+    if $problem:
+        post to (everyone) in (the thread of $prop):
+            show "⚠️ $prop can't be enacted now: $problem"
+            show "Voting on $prop is paused until $author revises it."
+
+        return
+
+    post to (everyone) in (the thread of $prop):
+        show "✅ $prop can be enacted again, so voting on it has resumed."
 
 after (proposal $prop was rejected) do "commentary":
     $author = (the author of $prop)

@@ -148,16 +148,21 @@ local function inspect(g, code)
     if not ok then return "error: " .. tostring(err) end
     return rendered((string.gsub(table.concat(printed), "\n$", "")))
 end
--- Someone votes yes on the pending proposal (see rule 6).
+-- The open proposal that was made last, or nil (see rule 5)
+local function latest(g)
+    local _, open = g.sandbox:run("return (the open proposals)", QUIET)
+    return open[#open]
+end
+-- Someone votes yes on the latest open proposal (see rule 6).
 local function approve(g, person)
-    local _, pending = g.sandbox:run("return (the pending proposal)", QUIET)
-    assert(pending, "There's no pending proposal to vote on.")
+    local pending = latest(g)
+    assert(pending, "There's no open proposal to vote on.")
     g:submit(person, "vote yes on " .. pending, reply)
 end
--- Someone votes no on the pending proposal (see rule 6).
+-- Someone votes no on the latest open proposal (see rule 6).
 local function vote_no(g, person)
-    local _, pending = g.sandbox:run("return (the pending proposal)", QUIET)
-    assert(pending, "There's no pending proposal to vote on.")
+    local pending = latest(g)
+    assert(pending, "There's no open proposal to vote on.")
     g:submit(person, "vote no on " .. pending, reply)
 end
 -- Each player who isn't active says hello, so that every player is in the electorate for
@@ -181,13 +186,12 @@ local function game_with(names)
 end
 -- Someone proposes some code, and the other players approve it in order until the vote is
 -- decided. The code has to be indented like a proposal's block. To check whether the
--- proposal is still pending, this reads the game itself without changing the game.
+-- proposal is still open, this reads the game itself without changing the game.
 local function enact(g, author, code)
     make_active(g)
     g:submit(author, "propose:\n" .. code, reply)
     for _, name in ipairs(g:everyone_ids()) do
-        local _, pending = g.sandbox:run("return ((the pending proposal) != (nil))", QUIET)
-        if not pending then return end
+        if not latest(g) then return end
         if name ~= author then approve(g, name) end
     end
 end
@@ -368,8 +372,9 @@ propose:
     approve(game, "bob")
     expect(has(replies, "You've already voted on (Proposal 1)."), "a proposal's author has already voted on it")
     replies = {}
-    game:submit("alice", 'propose:\n    do nothing', reply)
-    expect(has(replies, "There's already a pending proposal."), "there's one proposal at a time")
+    game:submit("bob", 'propose:\n    do nothing', reply)
+    expect(has(replies, "You already have an open proposal, (Proposal 1)."),
+        "each player has one open proposal at a time")
     expect(not has(announced, "accepted"), "a proposal's author can't pass it alone")
     approve(game, "alice")
     expect(not has(announced, "accepted"), "half of the electorate isn't enough")
@@ -420,7 +425,7 @@ propose:
     -- becomes active later can't vote on the proposal.
     game:submit("carol", 'say "hi"', reply)
     game:submit("dave", 'propose:\n    (greeting) means "hey"', reply)
-    local _, pending = game.sandbox:run("return (the pending proposal)", QUIET)
+    local pending = latest(game)
     join(game, "erin")
     game:submit("erin", 'say "hi"', reply)
     replies = {}
@@ -432,8 +437,8 @@ propose:
 
     replies = {}
     game:submit("dave", "approve", reply)
-    expect(has(replies, "There's no pending proposal."), "voting needs a proposal")
-    expect(inspect(game, "print (the pending proposal)") == "nil", "there's no current proposal after one is enacted")
+    expect(has(replies, "There are no open proposals."), "voting needs a proposal")
+    expect(latest(game) == nil, "there's no open proposal after one is enacted")
 end)
 
 test("proposals show what they'd change", function()
@@ -495,7 +500,7 @@ test("threads and revisions", function()
         and threads[1].title == "Discussion for Proposal 1: A greeting"
         and threads[1].topic == "(Proposal 1)",
         "a proposal has a thread (got " .. tostring(threads[1] and threads[1].title) .. ")")
-    expect(inspect(game, "print (the thread of (the pending proposal))") == "(Thread 1)",
+    expect(inspect(game, "print (the thread of (Proposal 1))") == "(Thread 1)",
         "the rules keep a proposal's thread")
     expect(game:titles()["(Proposal 1)"] == "Proposal 1: A greeting", "a proposal is titled with its first line")
     -- Table talk from a thread's page goes in the thread, not in the general chat.
@@ -528,7 +533,7 @@ test("threads and revisions", function()
     expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "(Thread 2)"'),
         "can only be posted in a thread", 1, true), "the rules can only post in threads")
 
-    -- The author of a pending proposal can revise it. A revision is a new proposal in the
+    -- The author of an open proposal can revise it. A revision is a new proposal in the
     -- same thread, and voting starts again.
     vote_no(game, "bob")
     expect(inspect(game, 'print ((Person "bob")\'s vote on (Proposal 1))') == "no", "bob voted")
@@ -540,12 +545,12 @@ test("threads and revisions", function()
     expect(menu("alice", "(Proposal 1)").label == "Revise"
         and menu("alice", "(Proposal 1)").fill == 'revise (Proposal 1):\n    # A greeting\n    (greeting) means "hi"'
         and menu("bob", "(Proposal 1)").label == "Amend",
-        "a pending proposal's author can revise it, and others can amend it")
+        "an open proposal's author can revise it, and others can amend it")
     replies = {}
     game:submit("bob", 'revise (Proposal 1):\n    (greeting) means "yo"', reply)
     expect(has(replies, "Only "), "only a proposal's author can revise it")
     game:submit("alice", 'revise (Proposal 1):\n    (greeting) means "hey"', reply)
-    expect(inspect(game, "print (the pending proposal)") == "(Proposal 2)"
+    expect(latest(game) == "(Proposal 2)"
         and inspect(game, "print (the thread of (Proposal 2))") == "(Thread 1)",
         "a revision is a new proposal in the old proposal's thread")
     expect(inspect(game, "print (the title of (Proposal 2))") == 'Proposal 2: (greeting) means "hey"'
@@ -624,13 +629,13 @@ test("proposals time out", function()
     announced = {}
     time = time + 3 * DAY
     game:run_due()
-    expect(not has(announced, "ran out of time") and inspect(game, "print (the pending proposal)") == "(Proposal 2)",
+    expect(not has(announced, "ran out of time") and latest(game) == "(Proposal 2)",
         "a revision gets its own deadline")
     time = time + 5 * DAY
     game:run_due()
     expect(has(announced, "⌛ Voting on (Proposal 2) ran out of time.")
         and has(announced, "Sorry @\"alice\", your proposal was rejected.")
-        and inspect(game, "print (the pending proposal)") == "nil", "a proposal is rejected when voting runs out")
+        and latest(game) == nil, "a proposal is rejected when voting runs out")
     expect(inspect(game, "print (greeting)") ~= "hey", "a proposal that runs out of time isn't enacted")
 end)
 
@@ -779,7 +784,7 @@ test("people", function()
     expect(string.find(inspect(game, 'do: (Person "alice").username = "eve"'), "People can't be changed.", 1, true),
         "people can't be changed")
     game:submit("carol", 'propose:\n    wave at (Person "alice")', reply)
-    local _, code = game.sandbox:run("return (the code of (the pending proposal))", QUIET)
+    local _, code = game.sandbox:run("return (the code of " .. latest(game) .. ")", QUIET)
     expect(code == 'wave at (Person "alice")', "proposals have people as they're written")
     vote_no(game, "alice")
     vote_no(game, "bob")
@@ -1258,12 +1263,12 @@ test("panels", function()
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Game Over, Current proposal, How to play",
+    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
-    expect(string.find(part("alice", "How to play", "text").text, "must wait 10 seconds before", 1, true),
-        "the guide says how long players wait between proposals")
+    expect(string.find(part("alice", "How to play", "text").text, "You can have one open proposal at a time.", 1, true),
+        "the guide says how many proposals a player can have open")
     expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob),
         "a player who connects gets their panels")
 
@@ -1272,22 +1277,37 @@ test("panels", function()
     expect(#changes == 0, "players are only sent their panels when the panels change")
 
     shown:submit("alice", "propose:\n    give (Person \"bob\") 5 points", reply)
-    expect(part("bob", "Current proposal", "change").code == 'give (Person "bob") 5 points',
-        "everyone sees the current proposal")
-    local said = part("bob", "Current proposal", "text").text
+    local row = part("bob", "Open proposals", "row")
+    expect(part("bob", "Open proposals", "header").cells[1] == "Author" and row
+        and table.concat(row.cells, " | ") == '(Person "alice") | (Thread 1) | 1 yes, 0 no, 2 undecided',
+        "everyone sees the open proposals, with their authors, threads and votes")
+    expect(part("bob", "Open proposals", "button").label == "Propose something"
+        and part("alice", "Open proposals", "button") == nil,
+        "only a player without an open proposal is offered to propose something")
+    -- Players vote from a proposal's menu
+    local function menu_parts(player, kind)
+        local list = {}
+        for _, found in ipairs(shown:menu(player, "(Proposal 1)")[1].parts) do
+            if found.kind == kind then list[#list + 1] = found end
+        end
+        return list
+    end
+    local said = menu_parts("bob", "text")[1].text
     expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
-        "the current proposal says who proposed it, and when")
-    local buttons = widgets("bob", "Current proposal", "button")
+        "a proposal's menu says who proposed it, and when")
+    local buttons = menu_parts("bob", "button")
     expect(#buttons == 3 and buttons[1].label == "Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
         and buttons[2].run == 'vote no on (Proposal 1)', "players who haven't voted can vote with buttons")
     expect(buttons[3].label == "Amend" and buttons[3].fill == 'propose:\n    give (Person "bob") 5 points',
-        "players can amend the current proposal")
-    local texts, voted = widgets("alice", "Current proposal", "text"), widgets("alice", "Current proposal", "button")
+        "players can amend an open proposal")
+    local texts, voted = menu_parts("alice", "text"), menu_parts("alice", "button")
     expect(#voted == 3 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted yes."
         and texts[#texts].text == "You voted *yes*.",
         "players who have voted see how they voted, and the disabled buttons say why")
     shown:submit("bob", buttons[1].run, reply)
-    expect(part("bob", "Current proposal", "change") == nil, "the proposal isn't shown once it's decided")
+    expect(part("bob", "Open proposals", "row") == nil
+        and part("bob", "Open proposals", "text").text == "There are no open proposals right now.",
+        "a proposal isn't listed once it's decided")
     expect(part("carol", "Scoreboard", "row").cells[1] == '(Person "bob")', "the scoreboard changes with the game")
 
     -- Rules can replace, add and remove panels. A panel that fails shows its problem.
@@ -1305,7 +1325,7 @@ test("panels", function()
         enact `(snuck) means 1`]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
-        == "Scoreboard, Game Over, Current proposal, How to play, Broken, Clock, Sneaky",
+        == "Scoreboard, Game Over, Open proposals, How to play, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
     expect(string.find(panel("carol", "Sneaky").error or "", "can't enact", 1, true), "panels can't enact anything")
@@ -1323,7 +1343,7 @@ test("panels", function()
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Game Over, Current proposal, How to play, Clock",
+    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Clock",
         "panels can be removed")
 
     -- The game finds the definitions that later rules replaced, with their comments.
@@ -1415,8 +1435,7 @@ test("doing things after events", function()
         replies = {}
         events:submit("alice", "propose:\n" .. code, reply)
         for _, name in ipairs({"bob", "carol"}) do
-            local _, pending = events.sandbox:run("return (the pending proposal)", QUIET)
-            if pending then approve(events, name) end
+            if latest(events) then approve(events, name) end
         end
     end
     -- Someone joins the game and waves.
@@ -1648,7 +1667,7 @@ propose:
     expect(not has(announced, "Congratulations") and has(announced, "your proposal was rejected")
         and inspect(failing, "print ((Person \"alice\")'s points)") == "10",
         "a proposal that fails to be enacted is rejected, and isn't rewarded")
-    expect(inspect(failing, "print ((the pending proposal) == (nil))") == "yes"
+    expect(latest(failing) == nil
         and inspect(failing, "print (the number of times ((?) voted (?) on (?)))") == "2",
         "the vote that approved the proposal still counted")
     expect(not failing.history[#failing.history].failed, "the request that approved the proposal didn't fail")
@@ -2208,50 +2227,81 @@ test("open menus change with the game", function()
         "a rule's buttons can use calls that the rule makes clickable")
 end)
 
-test("waiting between proposals", function()
-    -- A player has to wait ten seconds after proposing before they propose again
-    local SECOND = 1000
-    local time = 1000000
-    local waiting = new_game(nil, function() return time end)
-    for _, name in ipairs({"alice", "bob"}) do join(waiting, name) end
-    make_active(waiting)
+test("several open proposals", function()
+    -- Each player can have one open proposal at a time, and can propose again right away
+    -- once it's decided.
+    local game = game_with({"alice", "bob", "carol"})
+    enact(game, "alice", '    (greeting) means "hello"')
     local function propose(name, code)
         replies = {}
-        waiting:submit(name, "propose:\n    " .. code, reply)
+        game:submit(name, "propose:\n    " .. code, reply)
         return table.concat(replies, "\n")
     end
-    expect(not string.find(propose("alice", "do nothing"), "error", 1, true), "a player can propose")
-    vote_no(waiting, "bob")
-    time = time + 4 * SECOND
-    expect(string.find(propose("alice", "do nothing"), "You can propose again in 6 seconds.", 1, true),
-        "a player has to wait after proposing")
-    time = time + 5 * SECOND + 1
-    expect(string.find(propose("alice", "do nothing"), "You can propose again in 1 second.", 1, true),
-        "the wait is in whole seconds, rounded up")
-    expect(not string.find(propose("bob", "do nothing"), "error", 1, true),
-        "another player doesn't have to wait")
-    vote_no(waiting, "alice")
-    time = time + SECOND
-    expect(not string.find(propose("alice", "do nothing"), "error", 1, true),
-        "a player can propose again after ten seconds")
-    vote_no(waiting, "bob")
-    -- A proposal with a problem doesn't count as proposing
-    time = time + 20 * SECOND
-    expect(string.find(propose("bob", "an action that nothing defines"), "Your proposal has a problem", 1, true)
-        and not string.find(propose("bob", "do nothing"), "error", 1, true),
-        "a proposal with a problem doesn't start a wait")
-    approve(waiting, "alice")
-    -- The wait is its own action, so a rule can change the wait.
-    time = time + 20 * SECOND
-    propose("alice", "(time between proposals) means (2 hours)")
-    approve(waiting, "bob")
-    time = time + SECOND
-    expect(string.find(propose("alice", "do nothing"), "You can propose again in 1 hour, 59 minutes, 59 seconds.", 1,
-        true), "a rule can change the wait")
-    -- Replaying gives the same game, whatever the clock says by then
-    local replayed = new_game(waiting.history, function() return 0 end)
-    local proposals = "print (the number of times ((?) made proposal (?)))"
-    expect(inspect(replayed, proposals) == "5" and inspect(waiting, proposals) == "5", "replaying gives the same game")
+    expect(not string.find(propose("alice", '(greeting) means "hi"'), "error", 1, true), "a player can propose")
+    expect(string.find(propose("alice", "do nothing"), "You already have an open proposal, (Proposal 2).", 1, true),
+        "a player can't have two open proposals")
+    expect(not string.find(propose("bob", 'if ((greeting) == "hi"): fail "Not hi."'), "error", 1, true)
+        and not string.find(propose("carol", '(greeting) means "hey"'), "error", 1, true),
+        "other players can propose while a proposal is open")
+    expect(inspect(game, "print (the open proposals)") == '{"(Proposal 2)", "(Proposal 3)", "(Proposal 4)"}',
+        "several proposals can be open at once (got " .. inspect(game, "print (the open proposals)") .. ")")
+
+    -- After an enactment, the game tries each open proposal's code again. A proposal that
+    -- can't be enacted anymore gets a message in its thread, and voting on it is paused.
+    local function texts(thread)
+        local list = {}
+        for i, message in ipairs(game:recent("carol", thread)) do list[i] = message.text end
+        return table.concat(list, "\n")
+    end
+    game:submit("bob", "vote yes on (Proposal 2)", reply)
+    expect(inspect(game, "print (greeting)") == "hi", "the first proposal is enacted")
+    local bob_thread = inspect(game, "print (the thread of (Proposal 3))")
+    expect(string.find(texts(bob_thread), "(Proposal 3) can't be enacted now: Not hi.", 1, true)
+        and string.find(texts(bob_thread), 'Voting on (Proposal 3) is paused until (Person "bob") revises it.', 1,
+            true),
+        "a proposal that an enactment breaks gets the problem in its thread")
+    expect(not string.find(texts(inspect(game, "print (the thread of (Proposal 4))")), "can't be enacted", 1, true),
+        "a proposal that still works gets no message")
+    replies = {}
+    game:submit("carol", "vote yes on (Proposal 3)", reply)
+    expect(has(replies, 'You can\'t vote on (Proposal 3) until @"bob" revises it.'),
+        "nobody can vote on a proposal that can't be enacted")
+    game:submit("bob", "vote yes on (Proposal 4)", reply)
+    expect(inspect(game, "print (greeting)") == "hey", "another proposal is enacted")
+    expect(string.find(texts(bob_thread), "(Proposal 3) can be enacted again", 1, true),
+        "a later enactment can fix a proposal")
+    game:submit("carol", "vote yes on (Proposal 3)", reply)
+    expect(inspect(game, "print ((Proposal 3) is open)") == "no" and not has(announced, "couldn't be enacted"),
+        "voting resumes on a fixed proposal")
+    expect(inspect(new_game(game.history), "print (the problem with (Proposal 3))")
+        == inspect(game, "print (the problem with (Proposal 3))"), "replaying gives the same game")
+
+    -- The author of a proposal that can't be enacted can revise it
+    propose("alice", '(greeting) means "hi"')
+    propose("bob", 'if ((greeting) == "hi"): fail "Not hi."')
+    game:submit("carol", "vote yes on (Proposal 5)", reply)
+    replies = {}
+    game:submit("bob", "revise (Proposal 6):\n    (greeting) means \"yo\"", reply)
+    expect(latest(game) == "(Proposal 7)" and inspect(game, "print (the problem with (Proposal 7))") == "nil",
+        "a revision can fix a proposal that can't be enacted")
+end)
+
+test("enactments that pass other proposals", function()
+    -- An enactment that lowers the requirements can pass the other open proposals in turn.
+    -- After each enactment, rule 5 tries the code of each proposal that's still open. Each
+    -- enactment allows the run that many more tries.
+    local game = game_with({"alice", "bob", "carol", "dave", "erin"})
+    for _, name in ipairs({"bob", "carol", "dave", "erin"}) do
+        game:submit(name, "propose:\n    (" .. name .. "'s action) means (yes)", reply)
+    end
+    game:submit("alice", "propose:\n    (anything else) needs (yes)\n    changing (anything else) needs (yes)", reply)
+    announced, replies, logged, told = {}, {}, {}, {}
+    for _, name in ipairs({"bob", "carol", "dave"}) do game:submit(name, "vote yes on (Proposal 5)", reply) end
+    expect(not has(logged, "failed") and not has(told, "failed"), "trying the open proposals doesn't fail")
+    expect(not has(replies, "error") and latest(game) == nil,
+        "each open proposal passes once the requirements are lower (got " .. tostring(latest(game)) .. ")")
+    expect(inspect(game, "print (erin's action)") == "yes", "the last proposal is enacted")
+    expect(#new_game(game.history):rules() == #game:rules(), "replaying gives the same game")
 end)
 
 test("the record of events", function()
@@ -2602,8 +2652,9 @@ test("authority in the starting rules", function()
     expect(announced_with("Needs (majority approval), to change (winning points)."), "a proposal says what it needs")
     replies = {}
     game:submit("bob", "approve", reply)
-    expect(has(replies, "To vote yes on (Proposal 1), say: vote yes on (Proposal 1)"),
-        "saying (approve) says how to vote yes on the pending proposal")
+    expect(has(replies, "The open proposals are (Proposal 1). To vote yes on (Proposal 1), say: "
+        .. "vote yes on (Proposal 1)"),
+        "saying (approve) says how to vote yes on an open proposal")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, "print (winning points)") == "200",
         "a proposal passes once its yes votes meet the proposal's requirements")
@@ -2640,8 +2691,8 @@ test("authority in the starting rules", function()
     marked = {}
     game:submit("alice", "propose:\n    censor " .. spam .. " (because \"spam\")", reply)
     expect(#marked > 0 and marked[#marked].censored, "a moderator's censorship passes as it's proposed")
-    expect(#game:threads("bob") == threads and inspect(game, "print (the pending proposal)") == "(Proposal 3)",
-        "a moderator's censorship has no thread, and doesn't wait for the pending proposal")
+    expect(#game:threads("bob") == threads and latest(game) == "(Proposal 3)",
+        "a moderator's censorship has no thread, and doesn't count as an open proposal")
     expect(inspect(game, 'print ((Person "alice")\'s points)') == points, "a moderator's censorship earns no points")
     -- Someone else's censorship passes once a moderator votes yes on the proposal.
     for _, name in ipairs({"carol", "dave", "erin"}) do approve(game, name) end
@@ -2757,7 +2808,7 @@ test("reverting proposals", function()
     local function state()
         return inspect(game, "print ((Proposal 1) is open)") .. " "
             .. inspect(game, "print ((Proposal 2) is a proposal)") .. " "
-            .. inspect(game, "print (the pending proposal)") .. " " .. #game:threads("bob")
+            .. tostring(latest(game)) .. " " .. #game:threads("bob")
     end
     expect(state() == "no yes (Proposal 2) 2", "the second proposal is pending (got " .. state() .. ")")
     game:revert("alice", proposed, "test")
@@ -2766,7 +2817,7 @@ test("reverting proposals", function()
         .. "closing (got " .. state() .. ")")
     game:revert("alice", last, "undo")
     expect(state() == "no yes (Proposal 2) 2", "a later revert puts the proposals back (got " .. state() .. ")")
-    expect(inspect(new_game(game.history), "print (the pending proposal)") == "(Proposal 2)",
+    expect(latest(new_game(game.history)) == "(Proposal 2)",
         "replaying the reverts gives the same proposals")
 end)
 

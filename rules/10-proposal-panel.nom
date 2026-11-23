@@ -1,19 +1,23 @@
-# Everyone can see the current proposal, and vote on it
-panel "Current proposal" for $viewer:
-    $prop = (the pending proposal)
-    unless $prop:
-        show "There's no proposal right now."
-        button "Propose something" fills "propose:$(newline)    "
-        return
+# Everyone can see the open proposals. Each proposal's thread shows the proposal's menu,
+# where players can vote.
+panel "Open proposals" for $viewer:
+    $open = (the open proposals)
+    if ((length of $open) == 0): show "There are no open proposals right now."
+    ..else:
+        show header "Author" "Discussion" "Votes"
+        for $prop in $open:
+            show row (the author of $prop) (the thread of $prop)
+            ..(votes on $prop)
 
-    show proposal $prop
-    $thread = (the thread of $prop)
-    if $thread: show "Discuss it in $thread"
+    unless (the open proposal by $viewer):
+        button "Propose something" fills "propose:$(newline)    "
+
+# The votes on a proposal as text, like "2 yes, 1 no, 3 undecided"
+(votes on $prop) means:
+    if (the problem with $prop): return "Paused until revised"
     $counts = (vote counts on $prop)
     $no = "$counts.no no"
-    show "Votes: $counts.yes yes, $no, $counts.undecided undecided"
-    show the vote on $prop for $viewer
-    show amend button for $prop for $viewer
+    return "$counts.yes yes, $no, $counts.undecided undecided"
 
 # Clicking a proposal shows it. While the proposal is open, players can vote on it from its
 # menu.
@@ -21,5 +25,7 @@ menu "Proposal" on (Proposal $id) for $viewer:
     $prop = (Proposal $id)
     unless ($prop is a proposal): return
     show proposal $prop
+    $thread = (the thread of $prop)
+    if $thread: show "Discuss it in $thread"
     show the vote on $prop for $viewer
     show amend button for $prop for $viewer

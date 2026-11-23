@@ -5,7 +5,6 @@ panel "How to play" for $viewer:
     if ($viewer is a moderator): show (how to moderate)
 
 (how to play) means:
-    $wait = (how long (time between proposals) is)
     $open = (how long (how long proposals stay open) is)
     return (
         |Nomic is a game where /any/ of the rules can be changed. You can see
@@ -28,9 +27,12 @@ panel "How to play" for $viewer:
         .. approval. Each proposal's announcement says what the proposal needs.
         .. Voting closes after $open.
         |
-        |Only one proposal can be pending at a time, and you must wait $wait
-        .. before proposing again. Each proposal is discussed in a thread of its
-        .. own, where its author can revise it before it's decided.
+        |You can have one open proposal at a time. The "Open proposals" panel
+        .. lists every open proposal. Each proposal is discussed in a thread of
+        .. its own, where its author can revise it before it's decided. When
+        .. another proposal is enacted, the game tries your proposal again. If
+        .. your proposal can't be enacted anymore, the game says why in the
+        .. thread, and voting is paused until you revise it.
     )
 
 (how to moderate) means (

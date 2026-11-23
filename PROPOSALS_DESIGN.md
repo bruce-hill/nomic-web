@@ -16,8 +16,8 @@ AUTHORITY.md describe the result.
   enacts code once. The rules own votes, electorates, threads and deadlines.
 - Each electorate is fixed when its proposal is made. Players who come and go during a vote
   don't change the vote.
-- Nothing depends on there being only one pending proposal. The one-pending limit is one
-  rule check, so a later change can remove it.
+- Several proposals can be open at once. Each player can have one open proposal at a
+  time. That limit is one rule check, so a later change can replace it.
 
 ## The kernel
 
@@ -96,9 +96,9 @@ Each event's name says what each argument is.
 |---|---|---|
 | `($prop has electorate $people)` | `(record the electorate for $prop)` | The people who can vote on a proposal |
 | `($person voted $vote on $prop)` | `(vote yes on $prop)`, `(vote no on $prop)`, `(attach the author's approval to $prop)` | A vote. `$vote` is "yes" or "no". |
-| `($person made proposal $prop)` | anywhere | Announcements, and the wait between proposals |
-| `(proposal $prop is discussed in thread $thread)` | anywhere | A proposal's thread |
-| `(the pending proposal became $prop)` | anywhere | The one-pending limit |
+| `($person made proposal $prop)` | anywhere | Announcements, and the list of open proposals |
+| `(proposal $prop is discussed in thread $thread)` | anywhere | A proposal's thread, and the limit of one open proposal for each player |
+| `(proposal $prop has problem $problem)` | anywhere | Whether an open proposal still works after an enactment |
 | `(proposal $prop was approved)` | anywhere | An outcome |
 | `(proposal $prop was rejected)` | anywhere | An outcome |
 | `(proposal $old was replaced by proposal $new)` | anywhere | A revision. It isn't a rejection. |
@@ -148,11 +148,10 @@ when $person says (propose: $code):
     $prop = (a new proposal of $code)
     record the electorate for $prop
     unless ($prop would pass if {$person} voted yes):
-        check that $person can make a pending proposal
+        check that $person can make an open proposal
         check that the electorate could pass $prop
         $title = (the title of $prop)
         proposal $prop is discussed in thread (new thread "Discussion for $title" about $prop)
-        the pending proposal became $prop
         schedule (time out $prop) in (how long proposals stay open)
 
     $person made proposal $prop
@@ -162,7 +161,7 @@ when $person says (propose: $code):
 - The author's approval comes last. The steps after an event run right away, and the vote's
   step decides the proposal. The proposal has to exist by then.
 - A proposal that the author's approval passes has no thread and no deadline. It doesn't
-  wait for the pending proposal.
+  count as the author's open proposal.
 
 ### The author's approval (rule 6)
 
@@ -236,8 +235,7 @@ after (proposal $prop was enacted) do "check the open proposals":
 
 - The undecided voters are the people in the electorate who haven't voted.
 - `(the open proposals)` is the proposals that people made and that the kernel hasn't
-  closed. While only one proposal can be pending, the list holds at most one proposal with
-  a thread.
+  closed. Each player has at most one open proposal with a thread.
 - Enacting, rejecting or replacing a proposal closes the proposal.
 - Each proposal has its own timer. A timer does nothing for a closed proposal, so deciding a
   proposal doesn't cancel the proposal's timer.
@@ -256,7 +254,6 @@ when $person says (revise $old: $code):
     $thread = (the thread of $old)
     proposal $new is discussed in thread $thread
     proposal $old was replaced by proposal $new
-    the pending proposal became $new
     schedule (time out $new) in (how long proposals stay open)
     $person made proposal $new
     attach the author's approval to $new
@@ -267,7 +264,8 @@ when $person says (revise $old: $code):
   change the new vote.
 - A revision gets a fresh deadline, like any new proposal. The old proposal's timer does
   nothing, because the old proposal is closed.
-- The wait between proposals and the one-pending limit don't apply to a revision.
+- The limit of one open proposal for each player doesn't apply to a revision, since the
+  revision closes the old proposal.
 - Votes on the old proposal don't carry over. They belong to the old proposal.
 - The thread keeps the title of the first proposal in the thread.
 
@@ -342,14 +340,14 @@ The design keys everything by proposal, so several proposals can be open at once
 proposal has its own electorate, votes, timer, thread and open state. A vote decides only
 the vote's proposal.
 
-### What a later change has to replace
+### Limits
 
-- `(the pending proposal became $prop)` and the one-pending limit become a query for the
-  open proposals. A proposal is open from `(a new proposal of $code)` until the kernel
-  closes the proposal.
-- Bare `approve` and `reject` list the open proposals and say how to vote on each one.
-- The one-pending limit is the only limit on how often a player proposes. A rule that
-  allows one open proposal per author can replace it.
+- Each player can have one open proposal with a thread. A proposal is open from `(a new
+  proposal of $code)` until the kernel closes the proposal. That limit is the only limit
+  on how often a player proposes.
+- Bare `approve` and `reject` list the open proposals and say how to vote on the first one.
+- The open proposals panel (rule 10) shows a table of the open proposals. Players vote from
+  each proposal's menu.
 
 ### Enacting changes the rules under open proposals
 
@@ -363,6 +361,14 @@ the vote's proposal.
 - `($prop would pass)` always uses the current rules. A proposal that would pass before
   another enactment might not pass after the enactment, and the reverse is also true. So
   rule 7 checks every open proposal after each enactment.
+- Rule 5 tries each open proposal's code again after each enactment, before rule 7 checks
+  the outcomes. The event `(proposal $prop has problem $problem)` records each change in
+  the result. Rule 5 posts each problem in the proposal's thread. Rule 6 refuses votes on a
+  proposal with a problem, and rule 7 doesn't decide it. The author can revise the
+  proposal, or a later enactment can fix the problem.
+- A run can use `try enacting` twice. Each enactment of a proposal in the run allows one
+  more try for each proposal that's still open. So the tries after each enactment fit in
+  the run that enacts, even when one enactment leads to others.
 
 ### Accepted behavior
 
@@ -391,7 +397,8 @@ the vote's proposal.
   loses the old proposal's votes, so stalling costs the author votes.
 - The rules decide when to check, reject and close proposals. Those rules aren't in the
   constitution, so a majority can change them. A majority could block a proposal that
-  needs a supermajority, but no change to those rules can pass a proposal without votes.
+  needs a supermajority, like by recording a problem for the proposal. But no change to
+  those rules can pass a proposal without votes.
 - Any request with a code argument can make the sender a proposal's author. A majority
   could enact a handler for a request like `preview: $code` that proposes the code and
   attaches the sender's approval. The forged vote is one yes vote from the code's writer.
@@ -423,8 +430,6 @@ the vote's proposal.
 - The kernel wraps the starting rules' actions, like the actions of rules that are enacted
   later. Before, only enacted rules' actions were wrapped. So `can only happen in` didn't
   recognize a starting rule's helper, like `(record the electorate for $prop)`.
-- `(the pending proposal)` is nil once the pending proposal is closed. So no rule records
-  that the pending proposal became nil.
 - In a new game, nobody is active yet. So the first proposal's electorate is only its
   author, and `(check that the electorate could pass $prop)` refuses the proposal. Players
   become active by talking first.
