@@ -117,6 +117,21 @@ People are everyone who has come to the game.
   handler for the request. An argument that's a block, like $code in (when $person says (propose:
   $code): ...), is code. People pass a block or other code, and $code is the code's text.
 
+## The stdlib
+
+lib/stdlib.nom has general-purpose actions for text and lists. Nothing in the stdlib is
+about the game. The stdlib gives the rules these actions so the rules don't have to define
+them. The rules' limits apply to the stdlib's actions. Nomsu's core library has more
+actions, like `(set of $list)`, `(keys in $table)` and `($list sorted)`.
+
+- `($text with whitespace trimmed)`: Text without whitespace at the start or the end.
+- `(the first nonblank line of $text)`: The first line that isn't blank, trimmed, or nil.
+- `($text cut short to $most bytes)`: Text cut short after the last word that fits. A
+  text with no word that fits is cut between two UTF-8 characters. Text that fits isn't
+  changed.
+- `($items joined in a phrase with $conjunction)`: Items as a phrase, like "a, b and c"
+  or "a or b".
+
 ## Views
 
 Panels, menus and the game's messages show views. A view is code that adds widgets in

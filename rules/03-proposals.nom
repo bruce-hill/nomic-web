@@ -91,12 +91,7 @@ when $person says (propose: $code):
 # has "…" in place of the block, like "when $p says (foo)…". A long summary is cut short
 # at a space.
 (summary of $code) means:
-    $line = ""
-    for $l in (with "$code": lines):
-        if (with $l: matches "%S"):
-            $line = (with $l: matching "^%s*(.-)%s*$$")
-            stop
-
+    $line = ((the first nonblank line of $code) or "")
     $block = (nil)
     $comment = (with $line: matching "^#+%s*(.*)$$")
     if $comment: $line = $comment
@@ -108,12 +103,9 @@ when $person says (propose: $code):
 
         if $block: $line = $block
 
-    if ((length of $line) > (longest summary)):
-        $cut = (with $line: from 1 to (longest summary))
-        $cut = ((with $cut: matching "^(.*%S)%s") or $cut)
-        return "$($cut)…"
-
-    return ("$($line)…" if $block else $line)
+    $cut = ($line cut short to (longest summary) bytes)
+    if (($cut != $line) or $block): return "$($cut)…"
+    return $line
 
 # The most bytes that a summary shows
 (longest summary) means 48

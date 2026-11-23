@@ -560,6 +560,27 @@ test("titles", function()
     expect(string.match(game:titles()["(Rule 2)"] or "", "^Rule 2: ."), "rules have titles")
 end)
 
+test("stdlib", function()
+    -- The stdlib's actions for text and lists work in the rules
+    local game = game_with({"alice"})
+    for code, expected in pairs({
+        ['print ("  hi there $(newline)" with whitespace trimmed)']="hi there",
+        ['print (the first nonblank line of "$(newline)  $(newline)  # Points  $(newline)more")']="# Points",
+        ['print ((the first nonblank line of " $(newline) ") == (nil))']="yes",
+        ['print ("one two three" cut short to 9 bytes)']="one two",
+        ['print ("one two" cut short to 7 bytes)']="one two",
+        ['print ("ab😀" cut short to 4 bytes)']="ab",
+        ['print ("ab😀c" cut short to 6 bytes)']="ab😀",
+        ['print ({} joined in a phrase with "or")']="",
+        ['print ({"a"} joined in a phrase with "or")']="a",
+        ['print ({"a", "b"} joined in a phrase with "or")']="a or b",
+        ['print ({"a", "b", "c"} joined in a phrase with "and")']="a, b and c",
+    }) do
+        local got = inspect(game, code)
+        expect(got == expected, "(" .. code .. ") prints (" .. tostring(got) .. ")")
+    end
+end)
+
 test("rejecting proposals", function()
     -- A proposal is rejected once it can't get most of the votes
     local game = game_with({"alice", "bob", "carol", "dave"})
@@ -634,7 +655,7 @@ test("protecting votes", function()
     replies = {}
     game:submit("alice", 'propose:\n    (Person "bob") voted "yes" on (Proposal 1)', reply)
     game:submit("alice", "propose:\n    (Proposal 1) has electorate {}", reply)
-    expect(has(replies, "can only happen in (attach the author's approval to $prop) or (vote no on $prop) or "
+    expect(has(replies, "can only happen in (attach the author's approval to $prop), (vote no on $prop) or "
             .. "(vote yes on $prop)")
         and has(replies, "can only happen in (record the electorate for $prop)"),
         "a proposal can't record a vote or an electorate")

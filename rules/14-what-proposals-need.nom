@@ -52,7 +52,7 @@
     $warnings = {}
     $guarded = (no)
     $calls = (the calls in code (the code of $prop))
-    for $defined in (the sorted keys of $calls):
+    for $defined in ((keys in $calls) sorted):
         if ($defined == ""): do next
         for $called in $calls.$defined:
             $required = (the "requirement" declared for $called)
@@ -63,7 +63,7 @@
             ..$warnings
 
     if $guarded: return $warnings
-    $asked = (the sorted keys of $held)
+    $asked = ((keys in $held) sorted)
     if ((length of $asked) == 0): return $warnings
     $asking = (the requirement text for {.mandates = $asked, .all = (yes)})
     add "It asks for $asking, but calls nothing that needs it." to $warnings

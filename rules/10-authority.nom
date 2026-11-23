@@ -112,7 +112,7 @@ guard calls of (action: authorize with $mandates)
     $places = (the "places" declared for $stub)
     if (($places != (nil)) and (not ($places has $place))):
         $names = ("($(the action pattern for $p))" for $p in $places)
-        $allowed = (($names sorted) joined with " or ")
+        $allowed = (($names sorted) joined in a phrase with "or")
         fail "$label can only happen in $allowed."
 
     if $enacting: return
@@ -123,7 +123,7 @@ guard calls of (action: authorize with $mandates)
     $who = ($rule or "This")
     $holding = (
         the requirement text for {
-            .mandates = (the sorted keys of $held)
+            .mandates = ((keys in $held) sorted)
             .all = (yes)
         }
     )
@@ -144,12 +144,6 @@ guard calls of (action: authorize with $mandates)
     for each time ($rule holds mandate ?$mandate): $held.$mandate = (yes)
     return $held
 
-# The keys of a set or table, sorted
-(the sorted keys of $table) means:
-    $keys = {}
-    for ($k = $v) in $table: add $k to $keys
-    return ($keys sorted)
-
 # A need is a requirement for enacting some code. The need format is {.what, .mandates,
 # .all, .note}. `.what` is the code that needs the requirement, like "Changing `winning
 # points`". With `.all`, the need is met by holding all of the mandates instead of one of
@@ -167,13 +161,15 @@ guard calls of (action: authorize with $mandates)
 
     return (no)
 
-# A need's mandates as text, like "(a) or (b)", "(a) and (b)", or "nothing"
+# A need's mandates as text, like "(a) or (b)", "(a), (b) and (c)" or "nothing"
 (the requirement text for $need) means:
     if ((length of $need.mandates) == 0):
         return ("nothing" if $need.all else "(yes)")
 
-    $joiner = (" and " if $need.all else " or ")
-    return (("($m)" for $m in $need.mandates) joined with $joiner)
+    $conjunction = ("and" if $need.all else "or")
+    return (
+        ("($m)" for $m in $need.mandates) joined in a phrase with $conjunction
+    )
 
 (the constitution has $actions) means:
     for $action in ($actions as a list of actions):

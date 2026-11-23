@@ -1,0 +1,42 @@
+# General-purpose actions for text and lists. Nothing here is about the game, so the
+# rules can use these actions without defining them. The rules' limits apply to these
+# actions like the rules' own actions.
+
+# Text without whitespace at the start or the end
+($text with whitespace trimmed) means (with $text: matching "^%s*(.-)%s*$$")
+
+# The first line of some text that isn't blank, without whitespace at the start or the
+# end, or nil if every line is blank
+(the first nonblank line of $text) means:
+    for $line in (with "$text": lines):
+        if (with $line: matches "%S"): return ($line with whitespace trimmed)
+
+    return (nil)
+
+# Text cut short to at most some number of bytes. The text is cut after the last word that
+# fits, if a word fits. Otherwise the text is cut between two UTF-8 characters. Text that
+# fits isn't changed.
+($text cut short to $most bytes) means:
+    if ((length of $text) <= $most): return $text
+    $words = (with $text: from 1 to ($most + 1))
+    $words = (with $words: matching "^(.*%S)%s")
+    if $words: return $words
+
+    # A byte from 128 to 191 continues a UTF-8 character, so the text can't be cut just
+    # before that byte
+    $end = $most
+    while ($end > 0):
+        $next = (with $text: byte ($end + 1))
+        if (($next < 128) or ($next >= 192)): stop
+        $end -= 1
+
+    return (with $text: from 1 to $end)
+
+# Items joined into a phrase with a conjunction, like "a, b and c" or "a or b"
+($items joined in a phrase with $conjunction) means:
+    $count = (length of $items)
+    if ($count == 0): return ""
+    if ($count == 1): return "$items.1"
+    $first = ($items from 1 to ($count - 1))
+    $last = $items.$count
+    return "$($first joined with ", ") $conjunction $last"
