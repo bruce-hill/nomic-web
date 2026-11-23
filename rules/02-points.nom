@@ -32,7 +32,10 @@
     if ($why == (nil)): return ""
     return " $why.rule"
 
-after ($player's points went from $old to $new because $why) do "commentary":
+after ($player's points went from $old to $new because $why) do
+..(announce $player's points going from $old to $new because $why)
+
+(announce $player's points going from $old to $new because $why) means:
     $delta = ($new - $old)
     $score = "new score: $(quantity $new "point")$(points link $why)"
     if ($delta > 0):

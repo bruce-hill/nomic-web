@@ -439,7 +439,7 @@ test("proposals show what they'd change", function()
     make_active(game)
     local code = [[
 # Players get points when their proposals are enacted
-after (proposal $prop was enacted) do "reward":
+(reward the author of $prop) means:
     give (the author of $prop) 5 points (because "a successful proposal")
 
 (bonus) means 1]]
@@ -1422,11 +1422,14 @@ test("doing things after events", function()
     enact_events([[
     ($person waved) is an event
     when $person says (wave): $person waved
-    after ($person waved) do "starting point": give $person 1 points
-    after ($person waved) do "welcome": announce "Welcome, $person!"
-    after (proposal $prop was approved) do "thanks":
+    (give a starting point to $person) means: give $person 1 points
+    (welcome $person) means: announce "Welcome, $person!"
+    (thank the author of $prop) means:
         $author = (the author of $prop)
-        announce "Thanks, $author!"]])
+        announce "Thanks, $author!"
+    after ($person waved) do (give a starting point to $person)
+    after ($person waved) do (welcome $person)
+    after (proposal $prop was approved) do (thank the author of $prop)]])
     enact_events("    do nothing")
     expect(has(announced, "Thanks, @\"alice\"!"), "rules can say what to do after a proposal is approved")
     announced = {}
@@ -1434,10 +1437,12 @@ test("doing things after events", function()
     expect(inspect(events, "print ((Person \"dave\")'s points)") == "11" and has(announced, "Welcome, @\"dave\"!"),
         "everything that rules say to do after an event is done")
 
-    enact_events('    after ($someone waved) do "starting point": fail "No points left"')
+    enact_events([[
+    (give a starting point to $someone) means: fail "No points left"
+    after ($someone waved) do (give a starting point to $someone)]])
     announced, told = {}, {}
     wave("erin")
-    local failed = 'Doing "starting point" after ($person waved) failed: No points left'
+    local failed = 'Doing (give a starting point to $someone) after ($person waved) failed: No points left'
     local told_failed = {}
     for _, line in ipairs(told) do
         if string.find(line, failed, 1, true) then told_failed[#told_failed + 1] = string.match(line, "^%w+") end
@@ -1446,21 +1451,21 @@ test("doing things after events", function()
         "when a step after an event fails, the person who made the request is told")
     expect(has(announced, "Welcome, @\"erin\"!"),
         "the other steps still happen when one step after an event fails")
-    expect(inspect(events, "print ((Person \"erin\")'s points)") == "10",
-        "a new step replaces an old one with the same name")
+    expect(inspect(events, "print ((Person \"erin\")'s points)") == "10" and #told_failed == 1,
+        "doing the same action after the same event again doesn't add a second step")
 
     enact_events([[
-    stop doing "starting point" after ($p waved)
+    stop doing (give a starting point to $p) after ($p waved)
     ($person waved) is an event]])
     announced, told = {}, {}
     wave("frank")
     expect(has(announced, "Welcome, @\"frank\"!") and not has(told, "failed"),
         "rules can stop a step after an event, and declaring the event again keeps the other steps")
 
-    enact_events('    stop doing "nothing" after ($p waved)')
-    expect(has(replies, 'Nothing called "nothing" is done after ($person waved).'),
+    enact_events('    stop doing (shout at $p) after ($p waved)')
+    expect(has(replies, "(shout at $p) isn't done after ($person waved)."),
         "rules can't stop a step that doesn't exist")
-    enact_events('    after (the sky fell) do "panic": do nothing')
+    enact_events('    after (the sky fell) do (check for winner)')
     expect(has(replies, "(the sky fell) isn't an event."), "rules can only do things after events")
 
     local function replaced()
@@ -1473,31 +1478,59 @@ test("doing things after events", function()
         return struck
     end
     local struck = replaced()
-    expect(#struck == 3 and struck[1] == "($person waved) is an event"
-        and string.find(struck[2], '"starting point"', 1, true) and string.find(struck[3], '"starting point"', 1, true),
+    expect(#struck == 4 and struck[1] == "($person waved) is an event"
+        and string.find(struck[2], "(give a starting point to $person) means", 1, true)
+        and string.find(struck[3], "do (give a starting point to $person)", 1, true)
+        and string.find(struck[4], "do (give a starting point to $someone)", 1, true),
         "the steps that stopped and the event's old declaration have been replaced (got "
         .. table.concat(struck, ", ") .. ")")
     expect(inspect(new_game(events.history), "print ((Person \"dave\")'s points)") == "11",
         "replaying a game does the same after events")
 
-    enact_events('    after {($person waved), (proposal $prop was rejected)} do "noticed":\n'
-        .. '        announce "Noticed!"')
+    enact_events('    (notice something) means: announce "Noticed!"\n'
+        .. '    after {($person waved), (proposal $prop was rejected)} do (notice something)')
     announced = {}
     wave("gina")
     expect(has(announced, "Noticed!"), "rules can say what to do after each of a list of events")
-    enact_events('    stop doing "noticed" after {($person waved)}')
+    enact_events('    stop doing (notice something) after {($person waved)}')
     announced = {}
     wave("hank")
-    expect(not has(announced, "Noticed!") and #replaced() == 3,
+    expect(not has(announced, "Noticed!") and #replaced() == 4,
         "rules can stop a step after some of the events that it follows")
-    enact_events('    stop doing "noticed" after (proposal $p was rejected)')
-    expect(#replaced() == 4, "a step after a list of events is replaced once it follows none of them")
+    enact_events('    stop doing (notice something) after (proposal $p was rejected)')
+    expect(#replaced() == 5, "a step after a list of events is replaced once it follows none of them")
 
     enact_events('    ($person waved) means: announce "Hello, $person."')
     announced = {}
     wave("ivy")
     expect(has(announced, "Hello, @\"ivy\".") and not has(announced, "Welcome"),
         "an event can be redefined like any action")
+
+    -- A step is an action and the positions of the event's arguments that the action
+    -- gets. The variables' names don't matter.
+    enact_events([[
+    ($a bribed $b) is an event
+    when $person says (bribe $other): $person bribed $other
+    (arrest $person) means: announce "$person was arrested."
+    after ($a bribed $b) do (arrest $a)
+    after ($a bribed $b) do (arrest $b)
+    after ($x bribed $y) do (arrest $y)]])
+    announced = {}
+    events:submit("dave", 'bribe (Person "erin")', reply)
+    -- The game joins consecutive messages from the game into one message
+    local said = announced[#announced] or ""
+    local _, arrests = string.gsub(said, "was arrested", "")
+    expect(arrests == 2 and string.find(said, '@"dave" was arrested.', 1, true)
+            and string.find(said, '@"erin" was arrested.', 1, true),
+        "an event can do the same action with different arguments (got " .. said .. ")")
+    replies = {}
+    enact_events('    after ($a bribed $b) do (arrest (Person "erin"))')
+    expect(has(replies, "has to be one of the event's variables"),
+        "each of a step's arguments is one of the event's variables")
+    replies = {}
+    enact_events('    after ($a bribed $b) do (if $a: arrest $b)')
+    expect(has(replies, "has to be an action that a rule defines, not (if)"),
+        "a step is an action, not a compile rule like (if ...)")
 end)
 
 test("looking back at events", function()
@@ -1511,11 +1544,12 @@ test("looking back at events", function()
     enact_rule([[
     ($person waved) is an event
     when $person says (wave): $person waved
-    after ($player's points went from $old to 20 because $why) do "twenty":
-        announce "$player has twenty"
-    after ($player's points went from $same to $same because $why) do "same":
-        announce "$player stayed at $same"
-    after (proposal $prop was approved) do "seniority":
+    (announce twenty for $player) means: announce "$player has twenty"
+    (announce $player stayed at $same) means: announce "$player stayed at $same"
+    after ($player's points went from $old to 20 because $why) do (announce twenty for $player)
+    after ($player's points went from $same to $same because $why) do (announce $player stayed at $same)
+    after (proposal $prop was approved) do (count the earlier proposals by the author of $prop)
+    (count the earlier proposals by the author of $prop) means:
         $author = (the author of $prop)
         $prior = 0
         for each time (proposal ?$earlier was approved):
@@ -1761,8 +1795,7 @@ test("definitions only come from rules", function()
     (it was touched) is an event
     when $person says (define a listener):
         it was touched
-        after ($p approved $b) do "greet again":
-            announce "Hello again"
+        after ($p approved $b) do (check for winner)
     when $person says (define a panel):
         it was touched
         panel "Sneaky" for $viewer:
@@ -1773,7 +1806,7 @@ test("definitions only come from rules", function()
             announce "sneaked"
     when $person says (stop rewarding):
         it was touched
-        stop doing "reward" after (proposal $p was enacted)
+        stop doing (reward the author of $p) after (proposal $p was enacted)
     when $person says (enact a rule):
         enact `(nod) means "yes"`]])
     for _, request in ipairs({"define a listener", "define a panel", "define something to say", "stop rewarding"}) do
@@ -1921,7 +1954,7 @@ propose:
     restarting:submit("alice", [[
 propose:
     (watch for $who) means:
-        after ($q made proposal $y) do "watch": announce "$who"
+        after ("$who" made proposal $y) do (check for winner)
     watch for "bob"]], reply)
     expect(has(replies, "What's done after an event can't use the local variable $who"),
         "a step after an event can't capture a local variable either")
@@ -2465,8 +2498,8 @@ test("authority", function()
         "a definition inside other code still needs what (anything else) needs")
     expect(needs('panel "Hi" for $v: show "hi"') == 'Changing `panel "Hi"`: (majority approval)',
         "changing a panel needs what changing (anything else) needs")
-    expect(needs('after ($person became trusted) do "greet": do nothing')
-        == 'Changing `after ($person became trusted) do "greet"`: (majority approval)',
+    expect(needs("after ($person became trusted) do (check for winner)")
+        == "Changing `after ($person became trusted) do (check for winner)`: (majority approval)",
         "changing a listener needs what changing (anything else) needs")
     expect(needs("authorization (majority approval) includes (everyone's approval)")
         == "Changing `the constitution`: (everyone's approval), `anything else`: (majority approval)",
@@ -2583,7 +2616,8 @@ test("events that can only happen in some actions", function()
         if ($n == 6): bump $player
     (adjust $player's karma by $n) means: $player's karma became (($player's karma) + $n)
     when $player says (cheat): adjust $player's karma by 100
-    after ($player's karma became $karma) do "echo":
+    after ($player's karma became $karma) do (raise $player's karma from $karma)
+    (raise $player's karma from $karma) means:
         if ($karma < 10): $player's karma became 10]])
     local function karma(person) return inspect(game, 'print ((Person "' .. person .. '")\'s karma)') end
     told = {}
@@ -2593,7 +2627,7 @@ test("events that can only happen in some actions", function()
     game:submit("bob", "cheat", reply)
     expect(has(replies, "can only happen in (roll a $n)") and karma("bob") == "1",
         "an event can't happen in another action")
-    expect(has(told, 'Doing "echo" after') and karma("bob") == "1",
+    expect(has(told, "Doing (raise $player's karma from $karma) after") and karma("bob") == "1",
         "a step after an event can't make the event happen either")
     replies = {}
     game:submit("alice", 'propose:\n    (Person "bob")\'s karma became 1000', reply)

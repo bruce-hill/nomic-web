@@ -188,16 +188,23 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
   happens, the game runs the code that rules say to run after the event, in order.
   Declaring the event again keeps that code. An event has at most 8 arguments, and each
   text argument is at most 1024 bytes (see events.lua).
-- `after $event do $name: ...`, `after {$event, ...} do $name: ...`: Run the body after an
-  event, or after each event in a list, with the event's arguments. The name lets a rule
-  replace the body, by defining another body with the same name, or stop the body. If the
-  body fails, the game tells the person who sent the request, and the rest of the request
-  still happens. An argument of $event that isn't a variable, like 0 in ($player's points
-  went from 0 to $new), has to equal the event's argument, or the body doesn't run. A
-  variable that's used twice has to get equal values in both places, or the body doesn't
-  run.
-- `(stop doing $name after $event)`, `(stop doing $name after {$event, ...})`: Stop
-  running the named body after an event, or after each event in a list.
+- `(after $event do $action)`, `(after {$event, ...} do $action)`: Do an action after an
+  event, or after each event in a list, like (after ($person voted $vote on $prop) do
+  (check the outcome of $prop)). Each of the action's arguments has to be one of the
+  event's variables. The action can't be a compile rule, like (if ...). To do several
+  things after an event, define an action that does them. Rules define the action like
+  any other action, so a rule can redefine the action to change what happens. The actions
+  run in the order they were first added. If an action fails, the game tells the person
+  who sent the request, and the rest of the request still happens.
+- An event's listener is the action and the positions of the event's arguments that the
+  action gets. So (after ($a bribed $b) do (arrest $a)) and (after ($a bribed $b) do
+  (arrest $b)) are two listeners. Doing the same action with the same arguments after the
+  same event again changes nothing. The variables' names don't matter.
+- An argument of $event that isn't a variable, like 0 in ($player's points went from 0
+  to $new), has to equal the event's argument, or the action doesn't run. A variable
+  that's used twice has to get equal values in both places, or the action doesn't run.
+- `(stop doing $action after $event)`, `(stop doing $action after {$event, ...})`: Stop
+  doing an action after an event, or after each event in a list.
 - `(the last time $event)`: The time when an event last happened, like (now), or nil if
   the event hasn't happened.
 - `for each time $event: ...`, `for each time $event newest first: ...`, `(the number of

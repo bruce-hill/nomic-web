@@ -185,7 +185,7 @@ when $person says (vote no on $prop):
     check that $person can vote on $prop
     $person voted "no" on $prop
 
-after ($person voted $vote on $prop) do "decide": check the outcome of $prop
+after ($person voted $vote on $prop) do (check the outcome of $prop)
 
 (the yes voters on $prop) means ...the people in the electorate who voted "yes"
 ```
@@ -205,7 +205,8 @@ after ($person voted $vote on $prop) do "decide": check the outcome of $prop
         unless ($prop would pass if (the undecided voters on $prop) voted yes):
             proposal $prop was rejected
 
-after (proposal $prop was approved) do "enact":
+after (proposal $prop was approved) do (enact the approved proposal $prop)
+(enact the approved proposal $prop) means:
     try: enact $prop
     ..if it fails with $problem:
         announce "⚠️ $prop was approved, but it couldn't be enacted: $problem"
@@ -214,10 +215,10 @@ after (proposal $prop was approved) do "enact":
 
     proposal $prop was enacted
 
-after (proposal $prop was rejected) do "close":
-    if ($prop is open): close $prop
+after (proposal $prop was rejected) do (close $prop)
 
-after (proposal $prop was enacted) do "check the open proposals":
+after (proposal $prop was enacted) do (check the open proposals)
+(check the open proposals) means:
     for $other in (the open proposals): check the outcome of $other
 
 (time out $prop) means:

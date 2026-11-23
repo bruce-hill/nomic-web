@@ -7,6 +7,7 @@
 -- sandbox.lua). Functions that kernel.nom defines aren't on the root.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
+local tree_to_inline_nomsu = require("nomsu_printer").tree_to_inline_nomsu
 
 local macros = {}
 
@@ -18,16 +19,17 @@ local function check_action(env, tree, example)
 end
 
 -- How code like (after ...) matches an event, like ($player's points went from 0 to
--- $new). The match format is {stub, args, vars, bound, check, guard}. `stub` is the
--- event's stub. `args` has a Lua name for each of the event's arguments. `vars` has the
--- variables in the event, and `bound` has the Lua name of the argument that each variable
--- gets. `check` is Lua code that's true when the other arguments match. `check` is nil if
--- there are no other arguments. An argument that isn't a variable, like 0, has to equal
--- the event's argument. A variable that's used again has to equal the argument that the
--- variable got the first time.
+-- $new). The match format is {event, stub, args, vars, bound, check, guard}. `event` is
+-- the event's syntax tree, and `stub` is the event's stub. `args` has a Lua name for each
+-- of the event's arguments. `vars` has the variables in the event, and `bound` has the Lua
+-- name of the argument that each variable gets. `check` is Lua code that's true when the
+-- other arguments match. `check` is nil if there are no other arguments. An argument that
+-- isn't a variable, like 0, has to equal the event's argument. A variable that's used
+-- again has to equal the argument that the variable got the first time.
 local function match_event(env, event, example)
     check_action(env, event, example)
-    local match, bound_to, checks = {stub=event:get_stub(), args={}, vars={}, bound={}}, {}, {}
+    local match = {event=event, stub=event:get_stub(), args={}, vars={}, bound={}}
+    local bound_to, checks = {}, {}
     for i, arg in ipairs(event:get_args()) do
         local name = "_event_arg_" .. i
         match.args[i] = name
@@ -63,6 +65,43 @@ function macros.events_in(env, events, example)
     local matches = {}
     for i, event in ipairs(list) do matches[i] = match_event(env, event, example .. ", or a list of them") end
     return matches
+end
+
+-- A listener's key and label. A listener does a call of an action after an event, like
+-- (arrest $b) after ($a bribed $b). Each of the call's arguments is one of the event's
+-- variables. The key has the action's stub and the position of the event's argument that
+-- each of the call's arguments gets, like "arrest <- 2". So variables' names don't
+-- matter: (arrest $y) after ($x bribed $y) has the same key. The label is the call as
+-- it's written, like "arrest $b". If one of the call's arguments isn't one of the event's
+-- variables, the result is nil and that argument.
+function macros.listener_key(event, call)
+    local positions = {}
+    for i, arg in ipairs(event:get_args()) do
+        if arg.type == "Var" and not positions[arg:as_var()] then positions[arg:as_var()] = i end
+    end
+    local mapped = {}
+    for i, arg in ipairs(call:get_args()) do
+        mapped[i] = arg.type == "Var" and positions[arg:as_var()]
+        if not mapped[i] then return nil, arg end
+    end
+    return call:get_stub() .. " <- " .. table.concat(mapped, " "), tree_to_inline_nomsu(call):text()
+end
+
+-- The key and label of a listener that does a call after an event (see
+-- macros.listener_key), as Lua code for two values. The call has to be an action that a
+-- rule or the kernel defines, not a compile rule like (if ...).
+function macros.listener_of(env, event, call)
+    local example = "an action to do, like (check the outcome of $prop)"
+    check_action(env, call, example)
+    if env.COMPILE_RULES[call:get_stub()] then
+        env.at_1_fail(call, "Compile error: What's done after an event has to be an action that a rule defines, "
+            .. "not (" .. call:get_stub() .. "). To do several things, define an action that does them.")
+    end
+    local key, label = macros.listener_key(event, call)
+    if not key then
+        env.at_1_fail(label, "Compile error: Each argument of the action has to be one of the event's variables.")
+    end
+    return Text.as_lua(key) .. ", " .. Text.as_lua(label)
 end
 
 -- How a query of the events, like (the last time ...), matches them. A query's

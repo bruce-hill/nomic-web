@@ -7,6 +7,7 @@ local NOMSU_DIRECTORY = require("nomsu_install")
 local Text = require("text")
 local tree_to_inline_nomsu = require("nomsu_printer").tree_to_inline_nomsu
 local find_suggestions = require("error_handling").find_suggestions
+local macros = require("kernel_macros")
 
 local analysis = {}
 
@@ -264,14 +265,14 @@ function analysis.statements(sandbox, code, number)
             if section.name == name then return analysis.rule_of(sandbox, section.fn) end
         end
     end
-    local function listener_rule(stub, name)
+    local function listener_rule(stub, key)
         for _, listener in ipairs(sandbox.events[stub] or {}) do
-            if listener.name == name then return analysis.rule_of(sandbox, listener.fn) end
+            if listener.key == key then return analysis.rule_of(sandbox, listener.fn) end
         end
     end
     -- `defines` has the keys that each statement defines, like "action greet 1", "player
-    -- action approve", "panel Scoreboard", "menu message Reply" and "listener 1 voted
-    -- tally". Each key comes with the rule that defines the key now. `last` has the index
+    -- action approve", "panel Scoreboard", "menu message Reply" and "listener 1 voted tally
+    -- <- 2" (see macros.listener_key). Each key comes with the rule that defines the key now. `last` has the index
     -- of the last statement that defines each key.
     local defines, last = {}, {}
     for i, statement in ipairs(tree) do
@@ -297,20 +298,21 @@ function analysis.statements(sandbox, code, number)
                     keys[1] = {"menu " .. call:get_stub() .. " " .. name, menu_rule(call:get_stub(), name)}
                 end
             elseif stub == "after 1 do" then
-                -- The listener's events and name. The events are one event or a list of
+                -- The listener's events and call. The events are one event or a list of
                 -- events, like {(a), (b)}.
-                local events, name = statement[2], plain_text(statement[4])
+                local events, call = statement[2], statement[4]
                 if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
                     events = events[2] or {}
                 else
                     events = {events}
                 end
-                if name then
+                if type(call) == "table" and call.type == "Action" then
                     for _, event in ipairs(events) do
-                        if type(event) == "table" and event.type == "Action" then
+                        local key = type(event) == "table" and event.type == "Action"
+                            and macros.listener_key(event, call)
+                        if key then
                             local event_stub = event:get_stub()
-                            keys[#keys + 1] = {"listener " .. event_stub .. " " .. name,
-                                listener_rule(event_stub, name)}
+                            keys[#keys + 1] = {"listener " .. event_stub .. " " .. key, listener_rule(event_stub, key)}
                         end
                     end
                 end

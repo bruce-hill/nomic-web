@@ -559,9 +559,10 @@ The new definition only helps once alice rolls a 6, and it changes the dice for 
   mandates that it asks for. But a majority can then undo the work of a supermajority.
 - **How should players name definitions that aren't actions?** Code that runs after an
   event, request handlers, panels and menus can all be replaced. Some of these definitions
-  are real powers, like `after (proposal $prop was approved) do "enact"`. Right now,
-  changing one of them needs what changing `(anything else)` needs. Players can't give
-  one of them a requirement of its own.
+  are real powers, like `after (proposal $prop was approved) do (enact the approved
+  proposal $prop)`. The action that a listener does is an ordinary action, so players can
+  give the action a requirement of its own. But adding or removing a listener, a panel or
+  a menu needs what changing `(anything else)` needs.
 - **How fine should `authorize` be?** `authorize` gives every definition in the rule the
   mandates. `authorize (baz) with (supermajority approval)` would give only `baz` the
   mandate, so that helpers in the same rule don't get it.

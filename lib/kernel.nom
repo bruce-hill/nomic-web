@@ -95,13 +95,20 @@
     $fired = ("$quoted, $params" if ($params != "") else $quoted)
     return (Lua "$id = kernel_event($quoted, function($params) kernel_fire($fired) end);")
 
-(after $events do $name $body) compiles to:
-    $example = "an event, like (after ($$player voted $$vote) do ...)"
+# Do an action after some events, like
+# (after ($person voted $vote on $prop) do (check the outcome of $prop)). Each of the
+# action's arguments is one of the event's variables. Rules define the action like any
+# other action, so a rule can redefine it. Doing the same action with the same arguments
+# after the same event again changes nothing (see macros.listener_key). The actions run
+# in the order they were first added.
+(after $events do $call) compiles to:
+    $example = "an event, like (after ($$player voted $$vote on $$prop) do (check the outcome of $$prop))"
     $statements = {}
     for $match in (events in (nomsu environment) $events $example):
+        $listener = (listener of $match.event $call)
         $params = $match.vars
-        $fn = (with $match: guard (\(func \$params \$body) as lua))
-        add (Lua "kernel_after($(quote $match.stub), $($name as lua), $fn);") to $statements
+        $fn = (with $match: guard (\(func \$params \$call) as lua))
+        add (Lua "kernel_after($(quote $match.stub), $listener, $fn);") to $statements
 
     $lua = (Lua "")
     with $lua: concat add $statements (newline)
@@ -171,11 +178,14 @@
 
     return (Lua "kernel_cancel($(quote $call.stub))")
 
-(stop doing $name after $events) compiles to:
-    $example = "an event, like (stop doing ... after ($$player voted $$vote))"
+# Stop doing an action after some events, like
+# (stop doing (check the outcome of $prop) after ($person voted $vote on $prop))
+(stop doing $call after $events) compiles to:
+    $example = "an event, like (stop doing (check the outcome of $$prop) after ($$player voted $$vote on $$prop))"
     $statements = {}
     for $match in (events in (nomsu environment) $events $example):
-        add (Lua "kernel_stop_doing($(quote $match.stub), $($name as lua));") to $statements
+        $listener = (listener of $match.event $call)
+        add (Lua "kernel_stop_doing($(quote $match.stub), $listener);") to $statements
 
     $lua = (Lua "")
     with $lua: concat add $statements (newline)

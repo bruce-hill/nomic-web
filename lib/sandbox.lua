@@ -384,7 +384,7 @@ function Sandbox.new(event_log, find_message, time)
     -- last_message: the number of the last message that the rules can read now
     -- events: the events that ($event is an event) declared, by stub. Each event has a list
     --         of the listeners that run after the event, in the order they were first
-    --         added. Each listener is {name, fn}.
+    --         added. Each listener is {key, label, fn} (see macros.listener_key).
     -- event_log: the record of every event that happened (see events.lua). The database of
     --            the record also keeps the proposals, the rules, the threads, the timers
     --            and people's profiles.
@@ -950,32 +950,35 @@ function Sandbox.new(event_log, find_message, time)
             return fn
         end,
         fire=fire,
-        after=function(stub, name, fn)
+        -- Do an action after an event (see macros.listener_key). Doing the same action with
+        -- the same arguments after the same event again replaces the listener.
+        after=function(stub, key, label, fn)
             self:may_define("What's done after an event", fn)
             check_is_event(stub)
+            if type(key) ~= "string" or type(label) ~= "string" then
+                error("What's done after an event needs a key and a label.", 0)
+            end
             fn = self:attributed(fn, analysis.rule_of(self, fn))
             local listeners = self.events[stub]
-            if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
-            changed_definition("after ", stub, ' do "' .. name .. '"')
+            changed_definition("after ", stub, " do (" .. label .. ")")
             for _, listener in ipairs(listeners) do
-                if listener.name == name then
-                    listener.fn = fn
+                if listener.key == key then
+                    listener.label, listener.fn = label, fn
                     return
                 end
             end
-            listeners[#listeners + 1] = {name=name, fn=fn}
+            listeners[#listeners + 1] = {key=key, label=label, fn=fn}
         end,
-        stop_doing=function(stub, name)
+        stop_doing=function(stub, key, label)
             self:may_define("What's done after an event")
             for i, listener in ipairs(self.events[stub] or {}) do
-                if listener.name == name then
+                if listener.key == key then
                     table.remove(self.events[stub], i)
-                    changed_definition("after ", stub, ' do "' .. name .. '"')
+                    changed_definition("after ", stub, " do (" .. listener.label .. ")")
                     return
                 end
             end
-            error("Nothing called \"" .. tostring(name) .. "\" is done after ("
-                .. analysis.event_pattern(self, stub) .. ").", 0)
+            error("(" .. tostring(label) .. ") isn't done after (" .. analysis.event_pattern(self, stub) .. ").", 0)
         end,
         -- The queries of the events. Each query gets an event's stub, a mask and values.
         -- The event's arguments have to match the mask and values (see events.lua and
@@ -1071,6 +1074,7 @@ function Sandbox.new(event_log, find_message, time)
         -- The Lua code for the kernel's macros for events and authority (see
         -- kernel_macros.lua)
         events_in=macros.events_in,
+        listener_of=function(event, call) return macros.listener_of(self.nomsu.environment, event, call) end,
         stub_of=function(tree, example)
             return macros.stub_of(self.nomsu.environment, tree, example or "an action, like (censor $message $why)")
         end,
@@ -1168,10 +1172,10 @@ function Sandbox.start(event_log, find_message)
     return sandbox
 end
 
--- The start of the text that reports a listener's failure, like 'Doing "decide" after
--- ($person voted $vote on $prop) failed: '
+-- The start of the text that reports a listener's failure, like 'Doing (check the outcome
+-- of $prop) after ($person voted $vote on $prop) failed: '
 function Sandbox:failed_step(stub, listener)
-    return "Doing \"" .. listener.name .. "\" after (" .. analysis.event_pattern(self, stub) .. ") failed: "
+    return "Doing (" .. listener.label .. ") after (" .. analysis.event_pattern(self, stub) .. ") failed: "
 end
 
 -- Report that a listener for an event failed. The report is printed for the server's log,
@@ -1315,7 +1319,7 @@ function Sandbox:definitions()
     for stub, listeners in next, self.events do
         defined["event " .. stub] = "declared"
         for i, listener in ipairs(listeners) do
-            add("after " .. stub .. " " .. i .. " " .. listener.name, listener.fn)
+            add("after " .. stub .. " " .. i .. " " .. listener.key, listener.fn)
         end
     end
     for kind, handler in next, self.handlers do add("handler " .. kind, handler) end

@@ -48,7 +48,9 @@
 
 # The game enacts an approved proposal. The kernel checks the proposal again, so another
 # enactment might have changed the outcome. If enacting fails, the proposal is rejected.
-after (proposal $prop was approved) do "enact":
+after (proposal $prop was approved) do (enact the approved proposal $prop)
+
+(enact the approved proposal $prop) means:
     try: enact $prop
     ..if it fails with $problem:
         announce (
@@ -60,12 +62,14 @@ after (proposal $prop was approved) do "enact":
 
     proposal $prop was enacted
 
-# Enacting a proposal closes it. Rejecting a proposal closes it too.
-after (proposal $prop was rejected) do "close":
-    if ($prop is open): close $prop
+# Enacting a proposal closes it. Rejecting a proposal closes it too. Closing a proposal
+# that's closed does nothing.
+after (proposal $prop was rejected) do (close $prop)
 
 # An enactment changes the rules, so it can change the outcome of each open proposal
-after (proposal $prop was enacted) do "check the open proposals":
+after (proposal $prop was enacted) do (check the open proposals)
+
+(check the open proposals) means:
     for $other in (the open proposals): check the outcome of $other
 
 # Each proposal closes after a while. A timer does nothing for a proposal that's closed.

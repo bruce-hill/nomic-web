@@ -127,9 +127,11 @@ title of (Proposal $id):
     return $open
 
 # The game announces each proposal in the chat, with the proposal's requirements and the
-# proposal's thread. The thread's page shows the proposal at the top. This step runs before
-# the voting step (see rule 4), so the vote comes right after the announcement.
-after ($author made proposal $prop) do "commentary":
+# proposal's thread. The thread's page shows the proposal at the top. This rule comes
+# before rule 4, so the vote comes right after the announcement.
+after ($author made proposal $prop) do (announce proposal $prop by $author)
+
+(announce proposal $prop by $author) means:
     $thread = (the thread of $prop)
     post to (everyone):
         show "📢 $author proposed $prop:"
@@ -173,12 +175,15 @@ after ($author made proposal $prop) do "commentary":
 (proposal $prop was approved) is an event
 (proposal $prop was rejected) is an event
 (proposal $prop was enacted) is an event
+after (proposal $prop was enacted) do (congratulate the author of $prop)
 
-after (proposal $prop was enacted) do "commentary":
+(congratulate the author of $prop) means:
     $author = (the author of $prop)
     announce "🎉 Congratulations $author! Your proposal has been accepted!"
 
-after (proposal $prop was rejected) do "commentary":
+after (proposal $prop was rejected) do (announce the rejection of $prop)
+
+(announce the rejection of $prop) means:
     $author = (the author of $prop)
     post to (everyone):
         show "🪊 Sorry $author, your proposal was rejected."
