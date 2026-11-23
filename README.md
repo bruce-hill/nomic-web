@@ -83,8 +83,8 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   the proposal once the yes voters earn the mandates that the code needs. For example,
   changing a rule needs majority approval, and changing the constitution needs
   supermajority approval (see rules 10 and 11). A rule's code holds only the mandates that
-  the rule asked for, like with `authorize with (majority approval)`. `KERNEL.md`
-  says how to ask for mandates, and `AUTHORITY.md` explains the design.
+  the rule asked for, like with `authorize with {"majority approval"}`. Rules 10, 13 and
+  14 define all of this, and `AUTHORITY.md` explains the design.
 - **Only rules define things.** A rule defines actions, the actions that players can say,
   the code that runs after events, and panels, as the game enacts it. Code that handles a
   request can't define any of these. An action that request-handling code defines with

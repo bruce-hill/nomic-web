@@ -72,9 +72,10 @@ People are everyone who has come to the game.
   A reason from `(because $reason)` also shows the rule that censored the message. The
   game keeps a censored message's text, and the rules can still read it.
 - `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
-  rules. If the code fails, the enactment does nothing.
-- `(enact $prop)`: Enact a proposal, like (Proposal 3). The kernel checks the proposal's
-  requirements again, enacts the proposal's code and closes the proposal. The page shows
+  rules. The rules' `(check the enactment)` checks the code first (see below). If the
+  check or the code fails, the enactment does nothing.
+- `(enact $prop)`: Enact a proposal, like (Proposal 3). The rules check the proposal's
+  code, and then the kernel enacts the code and closes the proposal. The page shows
   the proposal's author with the rule. The proposal has to be open. If enacting fails, the
   proposal stays open, and the caller gets the error.
 - `(a new proposal of $code)`: Make a proposal of some code, and return it as a reference,
@@ -88,17 +89,10 @@ People are everyone who has come to the game.
   open)`, `(close $prop)`, `($value is a proposal)`: A proposal's code, author (or nil),
   and time, whether it's open, closing it, and whether a value is a proposal. Nobody can
   enact a closed proposal.
-- `($prop would pass)`, `($prop would pass if $people voted yes)`: Whether a proposal's yes
-  voters would earn the requirements for enacting its code now (see "Authority" below).
-  The kernel learns who voted yes from the rules' action `(the yes voters on $prop)`. The
-  second form also counts the given people as yes voters. The kernel finds the code's
-  requirements by running it and undoing its changes. If the code fails now, it needs
-  what `(anything else)` needs.
-- `(what $prop needs)`: The requirements for enacting a proposal's code now, as a list of
-  text. Each line is one requirement, like "Changing `winning points` needs `majority
-  approval`." Warnings come after the requirements. One warning is for a definition that
-  calls an action that the rule wouldn't hold the mandate for. Another warning is for
-  mandates that the code asks for but doesn't use.
+- `(the effects of enacting $code)`: What enacting some code, or a proposal's code, would
+  do now, as a report (see "Enactment reports" below). The kernel runs the code and then
+  undoes the code's changes. If the code fails, the report is {.problem}. The kernel keeps
+  the report while the game stays the same, so asking again costs nothing.
 - `(try enacting $code)`: Run some code in the game, and then undo the code's changes.
   Return the problem with the code, or nil if it has no problem. One possible problem is
   that the code calls an action that nothing defines. A run can try code twice.
@@ -223,73 +217,61 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
   handled. The kernel's `handle` only handles the request that the game is handling, which
   is $event. So a rule can't make up a request, like one from someone else.
 
-## Authority
+## Declarations, guards and enactment reports
 
-Authority covers the requirements for calling actions and for changing actions.
-AUTHORITY.md has the design. The rules define authority, and the kernel enforces it.
+The kernel doesn't decide who can do what. The rules decide, with these primitives.
+AUTHORITY.md describes how the starting rules use them (rules 10, 13 and 14).
 
-- `$mandate is when $test`: Define a mandate, like `(majority approval) is when ($voters
-  are a majority on $prop)`. The test is an action with two variables. The kernel calls
-  the test with a proposal's yes voters and the proposal. The yes voters earn the mandate
-  if the test returns yes. Everywhere else, `(majority approval)` says whether the rule
-  being checked holds the mandate. Requirements use mandates in that second sense.
-- `$action needs $requirement`: The requirement for calling an action, like `(censor
-  $message $why) needs ((moderator approval) or (majority approval))`. The kernel checks
-  the requirement as the action is called. The kernel's own actions check their
-  requirements themselves. `(censor $message $why)` checks what censoring needs, and
-  `(kernel fire $stub $...)` checks what an event needs. So no code can skip the check.
-- `changing $actions needs $requirement`: The requirement for defining some actions
-  again. The declaration names one action or a list of actions, like `changing {(censor
-  $message $why), (uncensor $message)} needs (supermajority approval)`.
-- `(anything else)`: The requirements for `(anything else)` cover everything that no
-  other requirement covers. Rules declare what `(anything else)` needs, and what changing
-  `(anything else)` needs. A proposal needs what `(anything else)` needs, unless each of
-  the proposal's statements is a definition or a call to an action that needs something,
-  with the arguments written out. An example of such a call is `censor (Message 7)
-  (because "spam")`. Changing an action with no requirement of its own needs what changing
-  `(anything else)` needs. So does changing a panel, a menu or what's done after an event.
-- `the constitution has $actions`, `changing (the constitution) needs $requirement`: The
-  actions that are part of the constitution, and the requirement for changing it. Every
-  mandate and its test are part of the constitution too. So are the two declarations for
-  `(anything else)`, and these two declarations. Every action that any part of the
-  constitution calls is part of the constitution as well. So changing an action that the
-  constitution uses counts as changing the constitution.
-- `authorize with $requirement`: Ask for mandates for a rule's code, like
-  `authorize with (majority approval)`. This declaration goes at the top level of a rule.
-  The rule's proposal has to earn the requirement. The rule holds the mandates in the
-  requirement that the proposal earned. The rule keeps those mandates for good, even as
-  people come and go.
-- `$event can only happen in $actions`: Restrict an event to the code of some actions,
-  like `($player's karma became $karma) can only happen in (roll the dice)`. Local actions
-  inside that code can make the event happen too. No vote can make the event happen
-  anywhere else. Rules keep data that only some code may change in events like this. The
-  event can't happen at the top level of a rule as the rule is enacted. The event also
-  can't happen in code that runs after another event. Changing where the event can happen
-  counts as changing the event. The change also counts as changing each named action,
-  both the old actions and the new ones.
-- `authorization $auth includes $included`: Declare that a rule that asks for one mandate
-  also holds another mandate, if its proposal earned both mandates. An example is
-  `authorization (supermajority approval) includes (majority approval)`. Changing this
-  declaration only needs what `(anything else)` needs. The declaration can't give a rule a
-  mandate that the rule's proposal didn't earn.
+- `(action: censor $message $why)`, `(actions: vote yes on $prop, vote no on $prop)`: The
+  stub of an action, like "censor", or a list of stubs. Rules name actions by their stubs
+  in declarations.
+- `(declare $kind for $key as $value)`: Declare something about a key, like
+  `declare "requirement" for "censor" as {"majority approval"}`. The kind and the key are
+  text, and the value is plain data. Declaring is defining, so only a rule can declare,
+  as the rule is enacted. Declaring the same kind and key again replaces the value.
+- `(the $kind declared for $key)`, `(the keys declared as $kind)`: A declaration's value,
+  or nil, and the keys of a kind of declaration, in the order they were first declared.
+- Guards: a declaration of the kind "guard" for an action's stub names the stub of
+  another action, the guard. The kernel calls the guard before each call of the action,
+  including calls of the kernel's own actions and events. The kernel passes the action's
+  stub, the rule whose code calls the action (like "(Rule 6)", or nil), the action whose
+  code calls it (or nil), and whether the caller is the code that's being enacted or
+  tried. A guard stops the call by failing. Guards don't run while the rules run again,
+  and a guard's own calls aren't guarded. The kernel wraps each function that a rule
+  defines, to keep track of which rule's code is running. Lua's stack can't tell, since a
+  tail call like `(return (censor ...))` leaves out the caller.
+- `(check the enactment)`: The kernel calls this action of the rules before it enacts any
+  code. The action gets the report of the enactment from `(the enactment being checked)`.
+  The report is nil outside the check, so no other code can give the check a report. The
+  check sees the game as it is before the code runs. If the check fails, nothing is
+  enacted. Then the kernel enacts the code. If the code does something that its report
+  didn't say, the enactment fails.
+- `(everything that $stubs calls)`, `(the calls in rule $rule)`, `(the calls in code
+  $code)`: The call graph. The first is some actions and everything that they call,
+  directly or not. The second is the actions that a rule's code calls. The third is the
+  calls of each definition in some code, by the definition's stub, with the code's own
+  calls under "".
+- `(the action pattern for $stub)`: An action as people write it, like "censor $message
+  $why".
+- `(call the action $stub with $args)`: Call an action by its stub, with a list of
+  arguments.
 
-Enacting a proposal (see `(a new proposal of $code)`) has three requirements. First, the
-enactment needs the requirements of the guarded actions and events in the proposal's code,
-as the code runs. Second, the enactment needs the requirement for changing each thing that
-the code changes. Declaring an action's requirement counts as changing that action. Third,
-the enactment needs what `(anything else)` needs, unless each of the code's statements has
-a requirement of its own. The kernel uses the requirements from before the code ran, and checks them
-against the mandates that the proposal's yes voters earned. If the proposal didn't earn
-the mandates, the enactment fails and does nothing. Code that's enacted without a proposal
-earns no mandates.
+### Enactment reports
 
-Outside an enactment, the kernel checks a guarded action against the mandates of the rule
-whose code calls it. The starting rules hold no mandates. The kernel checks a guarded
-action that a rule defines as it's called, like the kernel's own functions. The kernel
-wraps each function that a rule defines, to keep track of which rule's code is running.
-Lua's stack can't tell which rule's code is running, since a tail call like `(return
-(censor ...))` leaves out the caller.
+A report says what enacting some code does. The report format is {.rule, .changed,
+.declared, .definitions, .calls, .statements, .patterns, .proposal, .author}.
 
-Changing an action that the code of a rule with mandates calls needs every mandate that
-the rule holds. The requirement also covers the actions that those actions call, and so
-on. So nobody can make a rule's code do more by changing the actions that it uses.
+- `.rule` is the reference of the rule that the code will be, like "(Rule 15)".
+- `.changed` has the stubs of the actions that the code changes, in sorted order.
+- `.declared` has the code's declarations, as {.kind, .key}.
+- `.definitions` has the other definitions that the code changes, like 'panel
+  "Scoreboard"' or "after ($person waved) do (welcome $person)".
+- `.calls` has the guarded calls that the code makes as it runs, as {.stub, .place,
+  .args}. `.place` is the action whose code made the call, or nil for the code's top
+  level.
+- `.statements` has the code's statements, as {.defines, .stub, .written_out}. A
+  statement that's a call has the call's stub. `.written_out` is yes if the call's
+  arguments are all written out, like `censor (Message 7) (because "spam")`.
+- `.patterns` has the pattern of each action that the code changes or declares
+  something for, as the action is after the code runs.
+- `.proposal` and `.author` are non-nil only for a proposal that's being enacted.

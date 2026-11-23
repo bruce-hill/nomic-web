@@ -12,8 +12,8 @@
 --           forgets their events. Replaying the entries records the events again.
 --   proposals: every proposal that the entries in effect made (see proposals.lua). The
 --              game forgets and remakes proposals like events.
---   rules and held_mandates: the rules in force, and the mandates that they hold (see
---                            rule_log.lua). The game forgets and remakes rules like events.
+--   rules: the rules in force (see rule_log.lua). The game forgets and remakes rules like
+--          events.
 --   threads: every thread that the entries in effect started (see thread_log.lua). The
 --            game forgets and remakes threads like events.
 --   timers and timer_dues: the timers and their due times (see timer_log.lua). The game

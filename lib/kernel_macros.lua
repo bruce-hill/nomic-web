@@ -1,10 +1,10 @@
--- The Lua code that the kernel's macros compile to (see
--- kernel.nom). These functions build the Lua code from the syntax trees of the code that
--- Nomsu is compiling. `env` is the Nomsu environment that's compiling the code. Each
--- function fails with a compile error at the wrong code. The error shows a correct use,
--- like `example`. The macros share these functions, so the functions are in Lua. A sealed
--- sandbox compiles code with the values on Nomsu's root (see compile_helpers in
--- sandbox.lua). Functions that kernel.nom defines aren't on the root.
+-- The Lua code that the kernel's macros compile to (see kernel.nom). These functions build
+-- the Lua code from the syntax trees of the code that Nomsu is compiling. `env` is the
+-- Nomsu environment that's compiling the code. Each function fails with a compile error at
+-- the wrong code. The error shows a correct use, like `example`. The macros share these
+-- functions, so the functions are in Lua. A sealed sandbox compiles code with the values
+-- on Nomsu's root (see compile_helpers in sandbox.lua). Functions that kernel.nom defines
+-- aren't on the root.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local tree_to_inline_nomsu = require("nomsu_printer").tree_to_inline_nomsu

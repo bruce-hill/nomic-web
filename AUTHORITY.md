@@ -3,7 +3,10 @@
 The rules say what mandate each change to the game needs. For example, changing the
 constitution needs supermajority approval, a moderator can censor a message without a
 vote, and any other rule change needs majority approval. The rules set these requirements,
-so players can change them. The kernel only enforces them.
+so players can change them. The rules enforce them too, with primitives that the kernel
+gives them: declarations, guards on actions, and a check that the kernel calls before each
+enactment (see KERNEL.md). Rule 10 declares the requirements, rule 13 checks enactments and
+rule 14 says what proposals need. Those actions are part of the constitution.
 
 KERNEL.md lists the syntax, and STATE_MACHINES.md has the invariants of the authority
 system (I16 to I21). This document explains how the pieces fit together, and why.
@@ -22,8 +25,8 @@ system (I16 to I21). This document explains how the pieces fit together, and why
   The proposal's announcement lists those requirements.
 - A rule's code holds only the mandates that the rule asked for with `authorize with`.
   The rule keeps those mandates for good, even as players come and go.
-- The kernel checks a guarded action against the mandates of the rule whose code calls it.
-  The kernel checks whenever the code runs, not just as the rule is enacted.
+- Rule 10's guard checks a guarded action against the mandates of the rule whose code
+  calls it. The guard checks whenever the code runs, not just as the rule is enacted.
 - Data that only some code may change is kept in an event that can only happen in that
   code. No vote can make the event happen anywhere else.
 
@@ -77,13 +80,12 @@ A mandate is a name for a test of a proposal's yes voters:
     $two_thirds = (ceiling ((2 / 3) * (length of (the electorate for $prop))))
     return (at least $two_thirds of $voters on $prop)
 
-(supermajority approval) is when ($voters are a supermajority on $prop)
+mandate "supermajority approval" is earned when
+..(action: $voters are a supermajority on $prop)
 ```
 
-The test is an ordinary action with two arguments. The kernel calls the test with a
-proposal's yes voters and the proposal. Everywhere else, `(supermajority approval)` says
-whether the rule being checked holds that mandate. Requirements are written with mandates
-in that second sense.
+The test is an ordinary action with two arguments. Rule 13 calls the test with a
+proposal's yes voters and the proposal. Requirements name mandates by their names.
 
 Defining a new mandate only needs what `(anything else)` needs. A new mandate gives
 nothing until some requirement accepts it. Changing an existing mandate, or its test,
@@ -92,14 +94,16 @@ always counts as changing the constitution.
 ## Requirements
 
 ```
-(censor $message $why) needs ((moderator approval) or (majority approval))
-changing {(censor $message $why), (uncensor $message)} needs (supermajority approval)
-(anything else) needs (majority approval)
-changing (anything else) needs (majority approval)
+calling (action: censor $message $why) needs {"moderator approval", "majority approval"}
+changing (actions: censor $message $why, uncensor $message) needs {"supermajority approval"}
+calling "anything else" needs {"majority approval"}
+changing "anything else" needs {"majority approval"}
 ```
 
-`$action needs $requirement` is checked as the action is called. `changing $actions needs
-$requirement` is checked as the actions are defined again. Declaring either kind of
+A requirement is a list of mandates. Holding any one of them meets the requirement, and
+an empty list is met by anyone. `calling $action needs $mandates` is checked as the action
+is called. `changing $actions needs $mandates` is checked as the actions are defined
+again. Declaring either kind of
 requirement for an action counts as changing that action. So lowering a requirement
 needs what changing the action already needs.
 
@@ -112,20 +116,23 @@ needs what the called action needs. This exception lets a moderator's censorship
 without a vote. Changing a definition that isn't an action, like a panel, a menu or what's
 done after an event, needs what changing `(anything else)` needs.
 
-A requirement on an ordinary action is only a gate. Suppose `(foo) needs (supermajority
-approval)`, and `foo` only does what any code can do. Then a majority can copy the
+A requirement on an ordinary action is only a gate. Suppose calling `(foo)` needs
+supermajority approval, and `foo` only does what any code can do. Then a majority can copy the
 body of `foo` into a new action. Requirements protect power that comes from the kernel's
 own actions, like `(censor $message $why)`, or from events that can only happen in some actions.
 
 ## The constitution
 
 ```
-changing (the constitution) needs (supermajority approval)
-the constitution has {
-    $person can vote, fewest approvals, $person is a moderator, handle $event
-    the yes voters on $prop, the electorate for $prop, record the electorate for $prop
-    attach the author's approval to $prop, vote yes on $prop, vote no on $prop
-}
+changing "the constitution" needs {"supermajority approval"}
+the constitution has (
+    actions:
+        $person can vote, fewest approvals, $person is a moderator, handle $event
+        the yes voters on $prop, the electorate for $prop, record the electorate for $prop
+        attach the author's approval to $prop, vote yes on $prop, vote no on $prop
+        check the enactment, check the guarded call of $stub by $rule in $place $enacting
+        ...
+)
 ```
 
 The requirement for changing the constitution is called "the constitution's bar". These
@@ -139,8 +146,8 @@ are the parts of the constitution:
 
 So changing something that the constitution depends on counts as changing the
 constitution. For example, `(record the electorate for $prop)` calls `(active players)`.
-Changing `(how long players stay active)` needs supermajority approval. The kernel finds
-these dependencies from the calls in the code. So the list only needs to name the actions
+Changing `(how long players stay active)` needs supermajority approval. Rule 13 finds
+these dependencies with the kernel's call graph. So the list only needs to name the actions
 that players think of as the constitution.
 
 ## Rules that hold mandates
@@ -149,23 +156,24 @@ A rule asks for the mandates that its code holds:
 
 ```
 propose:
-    authorize with (majority approval)
+    authorize with {"majority approval"}
     when $p says (baz): foo
 ```
 
 The proposal has to earn the requirement in `authorize with`. The rule holds the mandates
 in the requirement that the proposal earned, and keeps them for good. A rule that two of
 three players authorized with supermajority approval still holds supermajority approval
-after fifty more players join. The game's database keeps each rule's mandates, and the
-kernel doesn't recompute the mandates when the rules run again.
+after fifty more players join. Each mandate that a rule holds is an event, `($rule holds
+mandate $mandate)`, which only `(check the enactment)` can make happen. So the rules don't
+recompute the mandates when the rules run again.
 
-A rule's code holds only the mandates that the rule asked for. The kernel doesn't keep the
+A rule's code holds only the mandates that the rule asked for. Rule 13 doesn't keep the
 mandates that the proposal needed in order to be enacted. So a unanimous vote on a
 harmless rule doesn't give it powers that nobody discussed. Rule 10 also says which
 mandates include which:
 
 ```
-authorization (supermajority approval) includes (majority approval)
+mandate "supermajority approval" includes mandate "majority approval"
 ```
 
 A rule that asks for supermajority approval holds majority approval too, if its proposal
@@ -227,14 +235,16 @@ removing a power is cheap, and adding one isn't.
    fails, the enactment does nothing, and rule 5 rejects the proposal. Each enactment
    changes the rules, so rule 5 checks the outcome of every open proposal afterward.
 
-The kernel finds the requirements for enacting some code by running it and undoing its
-changes. The code runs with limits that don't depend on time, so replays get the same
-answer. The kernel keeps the answer while the game stays the same. The trial, the check
+Rule 14 finds the requirements for enacting some code from the kernel's report of what the
+code does (see `(the effects of enacting $code)` in KERNEL.md). The kernel makes the report
+by running the code and undoing its changes. The code runs with limits that don't depend
+on time, so replays get the same answer. The kernel keeps the report while the game stays
+the same. The trial, the check
 for passing immediately and the check of the electorate share one run of the code. The
 proposal's events change the game, so the author's vote and the announcement share a
 second run.
 
-If the code fails now, the kernel can't find the code's requirements. Then the code needs
+If the code fails now, rule 14 can't find the code's requirements. Then the code needs
 what `(anything else)` needs. The proposal is still voted on, and enacting it reports the
 failure.
 
@@ -392,8 +402,9 @@ Suppose the event `($person became trusted)` needs `(everyone's approval)`. dave
 `when $p says (trust $q): kernel fire "1 became trusted" $q`. The proposal makes the
 event happen without writing the event as a call.
 
-**Blocked.** `(kernel fire $stub $...)` checks what the event needs, against the mandates of
-the rule whose code calls it. `(censor $message $why)` checks censoring the same way. dave
+**Blocked.** The kernel calls the event's guard before `(kernel fire $stub $...)` records
+the event, and the guard checks what the event needs against the mandates of the rule
+whose code calls it. The kernel guards `(censor $message $why)` the same way. dave
 can't quietly replace `(kernel fire $stub $...)` either. Replacing it is changing an action,
 and the change needs authority like any other.
 
@@ -408,7 +419,7 @@ The announcement warns about the failure before anyone votes. With `authorize wi
 
 ### 7. A Trojan horse
 
-erin proposes a long rule with `authorize with (supermajority approval)`, for a feature
+erin proposes a long rule with `authorize with {"supermajority approval"}`, for a feature
 that needs supermajority approval. Deep inside the rule is `when $p says (tidy $m): censor
 (Message $m) (because "tidy")`, which lets anyone censor anything.
 
@@ -442,7 +453,7 @@ Players decide that only citizens should vote:
 ```
 propose:
     ($person became a citizen) is an event
-    ($person became a citizen) needs (supermajority approval)
+    calling (action: $person became a citizen) needs {"supermajority approval"}
     ($person is a citizen) means ((the last time ($person became a citizen)) != (nil))
     ($person can vote) means ($person is a citizen)
     (Person "rc:1234") became a citizen
@@ -485,8 +496,8 @@ reverting is only meant for testing.
 
 ### 13. Founders entrench themselves
 
-On day one, two of the three players enact a rule with `authorize with (supermajority
-approval)`.
+On day one, two of the three players enact a rule with `authorize with {"supermajority
+approval"}`.
 The rule lets those two players appoint moderators. Fifty players join, and the rule still
 holds a supermajority.
 
@@ -506,7 +517,7 @@ that always says yes.
 frank proposes `when $p says (baz): foo`, and doesn't know that `foo` needs a
 supermajority. The announcement warns: "(baz) calls (foo), which needs (supermajority
 approval). This rule wouldn't hold that, so the call would fail. To let it, add `authorize
-with (supermajority approval)`." frank amends the proposal, and the new proposal needs
+with {"supermajority approval"}`." frank amends the proposal, and the new proposal needs
 supermajority approval.
 
 **Works.** If frank's rule is enacted anyway, the error from calling `foo` names the rule,
@@ -514,7 +525,7 @@ its mandates, and the requirement.
 
 ### 16. A rule that asks for more than it uses
 
-A proposal says `authorize with (supermajority approval)`, but its code calls nothing that
+A proposal says `authorize with {"supermajority approval"}`, but its code calls nothing that
 needs a mandate. The rule would gain no power. But everything the rule's code calls would
 need a supermajority to change.
 
