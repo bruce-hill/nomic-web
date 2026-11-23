@@ -575,6 +575,12 @@ test("stdlib", function()
         ['print ({"a"} joined in a phrase with "or")']="a",
         ['print ({"a", "b"} joined in a phrase with "or")']="a or b",
         ['print ({"a", "b", "c"} joined in a phrase with "and")']="a, b and c",
+        ['print (2 days)']="172800",
+        ['print (1 minute)']="60",
+        ['print (how long 3661 is)']="1 hour, 1 minute, 1 second",
+        ['print (how long (2 days) is)']="2 days",
+        ['print (how long 0.5 is)']="1 second",
+        ['print (how long 0 is)']="0 seconds",
     }) do
         local got = inspect(game, code)
         expect(got == expected, "(" .. code .. ") prints (" .. tostring(got) .. ")")
@@ -2385,7 +2391,7 @@ end)
 test("proposals", function()
     -- A proposal is some code that people vote on. Rule 3 keeps each proposal's code and
     -- author in an event. The author is the person whose request sent the proposal's code
-    -- as code. The rules record votes, and rule 13 learns who voted yes from the rules.
+    -- as code. The rules record votes, and rule 12 learns who voted yes from the rules.
     -- Enacting a proposal closes it, and a proposal becomes a rule at most once.
     local voting = game_with({"alice", "bob", "carol"})
     enact(voting, "alice", [[

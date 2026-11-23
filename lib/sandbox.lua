@@ -1575,7 +1575,7 @@ end
 
 -- Finish noting what some code does after it has run (see Sandbox:start_enactment). The
 -- enactment's report is {rule, changed, declared, definitions, calls, statements,
--- patterns}. `rule` is the reference of the rule that the code will be, like (Rule 13).
+-- patterns}. `rule` is the reference of the rule that the code will be, like (Rule 12).
 -- `changed` has the
 -- stubs of the actions that the code changed. `declared` has the declarations that the
 -- code made, as {kind, key}. `definitions` has the other definitions that the code

@@ -76,7 +76,7 @@ People are everyone who has come to the game.
   check or the code fails, the enactment does nothing.
 - `(enact $code by $author for $prop)`: Enact some code with an author, for a proposal.
   The kernel passes the author and the proposal to the rules' check in the report, and
-  the page shows the author with the rule. Rule 3 keeps proposals in events, and rule 13
+  the page shows the author with the rule. Rule 3 keeps proposals in events, and rule 12
   checks that the code and the author are the proposal's.
 - `(the sender of the code $code)`: The person who sent the request that's being handled,
   if the request has the same code as a code argument, like `$code` in (propose: $code).
@@ -119,7 +119,7 @@ People are everyone who has come to the game.
 
 ## The stdlib
 
-lib/stdlib.lua has general-purpose actions for text and lists. Nothing in the stdlib is
+lib/stdlib.lua has general-purpose actions for text, lists and lengths of time. Nothing in the stdlib is
 about the game. The stdlib gives the rules these actions so the rules don't have to define
 them. The rules' limits count the stdlib's instructions, and the kernel doesn't guard the
 stdlib's actions. Nomsu's core library has more
@@ -132,6 +132,10 @@ actions, like `(set of $list)`, `(keys in $table)` and `($list sorted)`.
   changed.
 - `($items joined in a phrase with $conjunction)`: Items as a phrase, like "a, b and c"
   or "a or b".
+- `($n seconds)`, `($n minutes)`, `($n hours)`, `($n days)`: Lengths of time in seconds,
+  like (now). The singular forms, like `($n day)`, are the same.
+- `(how long $seconds is)`: A length of time as text, like "2 hours, 3 minutes". The time
+  is rounded up to whole seconds.
 
 ## Views
 
@@ -230,7 +234,7 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
 ## Declarations, guards and enactment reports
 
 The kernel doesn't decide who can do what. The rules decide, with these primitives.
-AUTHORITY.md describes how the starting rules use them (rules 10, 13 and 14).
+AUTHORITY.md describes how the starting rules use them (rules 10, 12 and 13).
 
 - `(action: censor $message $why)`, `(actions: vote yes on $prop, vote no on $prop)`: The
   stub of an action, like "censor", or a list of stubs. Rules name actions by their stubs

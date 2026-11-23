@@ -5,8 +5,8 @@ constitution needs supermajority approval, a moderator can censor a message with
 vote, and any other rule change needs majority approval. The rules set these requirements,
 so players can change them. The rules enforce them too, with primitives that the kernel
 gives them: declarations, guards on actions, and a check that the kernel calls before each
-enactment (see KERNEL.md). Rule 10 declares the requirements, rule 13 checks enactments and
-rule 14 says what proposals need. Those actions are part of the constitution.
+enactment (see KERNEL.md). Rule 10 declares the requirements, rule 12 checks enactments and
+rule 13 says what proposals need. Those actions are part of the constitution.
 
 KERNEL.md lists the syntax, and STATE_MACHINES.md has the invariants of the authority
 system (I16 to I21). This document explains how the pieces fit together, and why.
@@ -41,8 +41,8 @@ request that's being handled, but only if the request has the proposal's code as
 like `(propose: $code)` (see `(the sender of the code $code)` in KERNEL.md). So no rule
 can make someone the author of code that they never sent.
 
-Rule 13 checks that enacted code is its proposal's code, with the proposal's author. Each
-proposal becomes a rule at most once: rule 13 records the event `(proposal $prop became
+Rule 12 checks that enacted code is its proposal's code, with the proposal's author. Each
+proposal becomes a rule at most once: rule 12 records the event `(proposal $prop became
 $rule)`, and refuses a proposal that already has it.
 
 The rules keep the votes and the electorates in events. Two of those events are guarded
@@ -87,7 +87,7 @@ mandate "supermajority approval" is earned when
 ..(action: $voters are a supermajority on $prop)
 ```
 
-The test is an ordinary action with two arguments. Rule 13 calls the test with a
+The test is an ordinary action with two arguments. Rule 12 calls the test with a
 proposal's yes voters and the proposal. Requirements name mandates by their names.
 
 Defining a new mandate only needs what `(anything else)` needs. A new mandate gives
@@ -149,7 +149,7 @@ are the parts of the constitution:
 
 So changing something that the constitution depends on counts as changing the
 constitution. For example, `(record the electorate for $prop)` calls `(active players)`.
-Changing `(how long players stay active)` needs supermajority approval. Rule 13 finds
+Changing `(how long players stay active)` needs supermajority approval. Rule 12 finds
 these dependencies with the kernel's call graph. So the list only needs to name the actions
 that players think of as the constitution.
 
@@ -170,7 +170,7 @@ after fifty more players join. Each mandate that a rule holds is an event, `($ru
 mandate $mandate)`, which only `(check the enactment)` can make happen. So the rules don't
 recompute the mandates when the rules run again.
 
-A rule's code holds only the mandates that the rule asked for. Rule 13 doesn't keep the
+A rule's code holds only the mandates that the rule asked for. Rule 12 doesn't keep the
 mandates that the proposal needed in order to be enacted. So a unanimous vote on a
 harmless rule doesn't give it powers that nobody discussed. Rule 10 also says which
 mandates include which:
@@ -238,7 +238,7 @@ removing a power is cheap, and adding one isn't.
    fails, the enactment does nothing, and rule 5 rejects the proposal. Each enactment
    changes the rules, so rule 5 checks the outcome of every open proposal afterward.
 
-Rule 14 finds the requirements for enacting some code from the kernel's report of what the
+Rule 13 finds the requirements for enacting some code from the kernel's report of what the
 code does (see `(the effects of enacting $code)` in KERNEL.md). The kernel makes the report
 by running the code and undoing its changes. The code runs with limits that don't depend
 on time, so replays get the same answer. The kernel keeps the report while the game stays
@@ -247,7 +247,7 @@ for passing immediately and the check of the electorate share one run of the cod
 proposal's events change the game, so the author's vote and the announcement share a
 second run.
 
-If the code fails now, rule 14 can't find the code's requirements. Then the code needs
+If the code fails now, rule 13 can't find the code's requirements. Then the code needs
 what `(anything else)` needs. The proposal is still voted on, and enacting it reports the
 failure.
 

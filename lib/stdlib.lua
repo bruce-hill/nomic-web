@@ -1,7 +1,7 @@
--- General-purpose actions for text and lists, by stub. Nothing here is about the game, so
--- the rules can use these actions without defining them. The rules' limits count these
--- functions' instructions like the rules' own instructions. Each pattern here matches in
--- time linear in the text's length.
+-- General-purpose actions for text, lists and lengths of time, by stub. Nothing here is
+-- about the game, so the rules can use these actions without defining them. The rules'
+-- limits count these functions' instructions like the rules' own instructions. Each
+-- pattern here matches in time linear in the text's length.
 local Text = require("text")
 
 local stdlib = {}
@@ -41,6 +41,33 @@ stdlib["1 joined in a phrase with"] = function(items, conjunction)
     if #texts < 2 then return texts[1] or "" end
     local last = table.remove(texts)
     return table.concat(texts, ", ") .. " " .. Text(conjunction) .. " " .. last
+end
+
+-- Lengths of time, in seconds, like (now). For example, (how long proposals stay open)
+-- can mean (7 days).
+local UNITS = {{"day", 86400}, {"hour", 3600}, {"minute", 60}, {"second", 1}}
+for _, unit in ipairs(UNITS) do
+    local word, seconds = unit[1], unit[2]
+    local function length(n) return n * seconds end
+    stdlib["1 " .. word], stdlib["1 " .. word .. "s"] = length, length
+end
+
+-- A length of time as text, like "2 hours, 3 minutes". The time is rounded up to whole
+-- seconds.
+stdlib["how long 1 is"] = function(seconds)
+    if type(seconds) ~= "number" then error("A length of time has to be a number of seconds, like 60.", 0) end
+    local left = math.ceil(seconds)
+    local parts = {}
+    for _, unit in ipairs(UNITS) do
+        local word, size = unit[1], unit[2]
+        local n = left // size
+        if n > 0 then
+            parts[#parts + 1] = n .. " " .. word .. (n == 1 and "" or "s")
+            left = left - n * size
+        end
+    end
+    if #parts == 0 then return "0 seconds" end
+    return table.concat(parts, ", ")
 end
 
 return stdlib

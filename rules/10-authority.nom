@@ -191,7 +191,7 @@ changing "anything else" needs {"majority approval"}
 
 # Only the mandates' tests can be called by stub. The call graph can't see a call by stub,
 # so a call by stub anywhere else could get around the constitution's reach and the
-# protection of what a rule with mandates uses (see rule 13).
+# protection of what a rule with mandates uses (see rule 12).
 (action: call the action $stub with $args) can only happen in
 ..(action: the mandates $voters earn on $prop)
 

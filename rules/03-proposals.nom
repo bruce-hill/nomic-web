@@ -34,7 +34,7 @@
 (close $prop) means:
     if ($prop is open): proposal $prop was closed
 
-# Enacting a proposal closes it, and then enacts its code with its author (see rule 13).
+# Enacting a proposal closes it, and then enacts its code with its author (see rule 12).
 # So the code can't enact the proposal again.
 (enact the proposal $prop) means:
     unless ($prop is open): fail "$prop isn't open."

@@ -12,7 +12,7 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `AUTHORITY.md`: proposals, votes, mandates, and what each change to the game needs.
 - `rules/*.nom`: the starting rules. A file's number is the rule's number.
 - `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game.
-- `lib/stdlib.lua`: general-purpose actions for text and lists that the rules can use.
+- `lib/stdlib.lua`: general-purpose actions for text, lists and time that the rules can use.
 - `tests/test_*.lua`: the tests. Most game tests are in `tests/test_nomic.lua`.
 
 ## Commands
