@@ -430,16 +430,21 @@ function Sandbox.new(event_log, find_message, time)
         if not row then error(what .. ", not " .. type(message) .. ".", 0) end
         return row
     end
-    -- Note that the running enactment changes a definition that's part of (anything else),
-    -- like a panel (see Sandbox:changed_stubs)
-    local function changed_anything_else() self:declared("anything else") end
+    -- Note that the running enactment changes a definition that isn't an action, like a
+    -- panel. The definition as code is `before`, then the label of the action `stub` if
+    -- `stub` is non-nil, and then `after`. An example is 'panel "Scoreboard"'. Changing the
+    -- definition needs what changing (anything else) needs (see Sandbox:note_changes).
+    local function changed_definition(before, stub, after)
+        if not (self.enactment and self.enactment.was) then return end
+        self.enactment.definitions[before .. (stub and self:label(stub) or "") .. (after or "")] = true
+    end
     -- The clickable entry for a stub. If the stub isn't clickable yet, this function makes
     -- it clickable.
     local function clickable(stub, pattern)
         if type(stub) ~= "string" or type(pattern) ~= "string" then error("Only an action can be clickable.", 0) end
         if not clickables[stub] then
             clickables[stub] = {pattern=pattern, sections={}}
-            changed_anything_else()
+            changed_definition("", stub, " is clickable")
         end
         return clickables[stub]
     end
@@ -739,7 +744,7 @@ function Sandbox.new(event_log, find_message, time)
                     if stub == included then return end
                 end
                 table.insert(self.includes[auth], included)
-                changed_anything_else()
+                self:declared("the constitution")
             end,
             ONLY_IN=function(stub, stubs)
                 self:may_define("Where an event can happen")
@@ -848,11 +853,11 @@ function Sandbox.new(event_log, find_message, time)
                     error("A panel needs a name and a function.", 0)
                 end
                 define_named(self.panels, name, fn)
-                changed_anything_else()
+                changed_definition('panel "' .. name .. '"')
             end,
             REMOVE_PANEL=function(name)
                 self:may_define("Panels")
-                if named(self.panels, name) then changed_anything_else() end
+                if named(self.panels, name) then changed_definition('panel "' .. name .. '"') end
                 remove_named(self.panels, name)
             end,
             -- The stub and pattern of a call that's made clickable, as Lua code, while
@@ -901,17 +906,17 @@ function Sandbox.new(event_log, find_message, time)
                     error("A section of a menu needs a name and a function.", 0)
                 end
                 define_named(clickable(stub, pattern).sections, name, fn)
-                changed_anything_else()
+                changed_definition('menu "' .. name .. '" on ', stub)
             end,
             TITLE_OF=function(stub, pattern, fn)
                 self:may_define("Titles", fn)
                 clickable(stub, pattern).title = fn
-                changed_anything_else()
+                changed_definition("title of ", stub)
             end,
             REMOVE_MENU=function(stub, _, name)
                 self:may_define("Menus")
                 if clickables[stub] and named(clickables[stub].sections, name) then
-                    changed_anything_else()
+                    changed_definition('menu "' .. name .. '" on ', stub)
                     remove_named(clickables[stub].sections, name)
                 end
             end,
@@ -930,7 +935,7 @@ function Sandbox.new(event_log, find_message, time)
                 fn = self:attributed(fn, analysis.rule_of(self, fn))
                 local listeners = self.events[stub]
                 if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
-                changed_anything_else()
+                changed_definition("after ", stub, ' do "' .. name .. '"')
                 for _, listener in ipairs(listeners) do
                     if listener.name == name then
                         listener.fn = fn
@@ -996,7 +1001,7 @@ function Sandbox.new(event_log, find_message, time)
                 for i, listener in ipairs(self.events[stub] or {}) do
                     if listener.name == name then
                         table.remove(self.events[stub], i)
-                        changed_anything_else()
+                        changed_definition("after ", stub, ' do "' .. name .. '"')
                         return
                     end
                 end
@@ -1597,13 +1602,20 @@ function Sandbox:check_call(stub)
     end
 end
 
--- Whether some code only calls guarded actions with written-out arguments, like censor
--- (Message 123) (because "spam"). The requirements come from `was` (see
--- Sandbox:start_enactment). Arguments like these can't hide anything. So the code needs
--- only the requirements of the actions that it calls.
-function Sandbox:only_guarded_calls(code, was)
+-- Whether each statement in some code has a requirement of its own. A definition's
+-- requirement is the requirement for changing what the definition defines (see
+-- Sandbox:note_changes). A call has a requirement of its own if the call is to a guarded
+-- action with written-out arguments, like censor (Message 123) (because "spam"). Arguments
+-- like these can't hide anything. The requirements come from `was` (see
+-- Sandbox:start_enactment).
+function Sandbox:has_own_requirements(code, was)
     local ok, tree = pcall(self.nomsu.environment._1_parsed, code)
     if not ok or type(tree) ~= "table" then return false end
+    -- The definitions, by where they end in the code (see analysis.statements)
+    local definitions = {}
+    for _, statement in ipairs(analysis.statements(self, code, self:rule_count() + 1)) do
+        if statement.defines then definitions[statement[2]] = true end
+    end
     local function written_out(t)
         if type(t) ~= "table" then return false end
         if t.type == "Number" then return true end
@@ -1619,19 +1631,21 @@ function Sandbox:only_guarded_calls(code, was)
         end
         return true
     end
-    local calls = 0
+    local count = 0
     for _, statement in ipairs(tree) do
-        if type(statement) ~= "table" or statement.type ~= "Comment" then
+        if type(statement) == "table" and definitions[statement.source.stop - 1] then
+            count = count + 1
+        elseif type(statement) ~= "table" or statement.type ~= "Comment" then
             local guarded = type(statement) == "table" and statement.type == "Action"
                 and was.requirements[statement:get_stub()]
             if not guarded then return false end
             for _, arg in ipairs(statement:get_args()) do
                 if not written_out(arg) then return false end
             end
-            calls = calls + 1
+            count = count + 1
         end
     end
-    return calls > 0
+    return count > 0
 end
 
 -- A key for the parts of the game that code's needs can depend on (see Sandbox:needs_of).
@@ -1728,7 +1742,7 @@ end
 -- sandbox keeps the calls of each chunk of code, so this work costs less when it runs
 -- again. Counting the cost would make replays differ.
 function Sandbox:start_enactment(number)
-    local enactment = {number=number, needs={}, declared={}, outer=self.enactment}
+    local enactment = {number=number, needs={}, declared={}, definitions={}, outer=self.enactment}
     if not self.setting_up then
         Limits.run_unlimited(function()
             enactment.was = {requirements=copy(self.requirements), changing=copy(self.changing),
@@ -1751,9 +1765,8 @@ end
 -- Sandbox:enact. So the innermost transaction's writes are the code's changes (see
 -- changedkeys in vendor/lua/CHANGES-FROM-LUA.md). An action is changed when its function
 -- in Nomsu's globals changes, or when the kernel's record of the action changes, like the
--- action's handler. The kernel's functions that declare requirements, the constitution,
--- panels, menus, titles, steps after events and what mandates include note their changes
--- themselves (see Sandbox:declared).
+-- action's handler. The kernel's functions that declare requirements, the constitution
+-- and what mandates include note their changes themselves (see Sandbox:declared).
 function Sandbox:changed_stubs(enactment)
     local changed = {}
     -- A variable has the same name in Nomsu's globals as an action with one word, like
@@ -1769,17 +1782,28 @@ function Sandbox:changed_stubs(enactment)
     return changed
 end
 
--- Note the requirement for changing each action that some code changed. For each changed
--- action that a rule with mandates depends on, also note those mandates (see
--- Sandbox:protected). Also note the requirement of (anything else), unless the code only
--- calls guarded actions (see Sandbox:only_guarded_calls).
+-- Note the requirement for changing each action and other definition that some code
+-- changed. For each changed action that a rule with mandates depends on, also note those
+-- mandates (see Sandbox:protected). Also note the requirement of (anything else), unless
+-- each change has a requirement and each statement has a requirement of its own (see
+-- Sandbox:has_own_requirements).
 function Sandbox:note_changes(enactment, code)
     local was, changed = enactment.was, self:changed_stubs(enactment)
-    local stubs = {}
+    local stubs, definitions, uncovered = {}, {}, false
     for stub in next, changed do stubs[#stubs + 1] = stub end
     table.sort(stubs)
+    for what in next, enactment.definitions do definitions[#definitions + 1] = what end
+    table.sort(definitions)
+    for _, what in ipairs(definitions) do
+        local requirement = was.changing["anything else"]
+        uncovered = uncovered or not requirement
+        if requirement then
+            table.insert(enactment.needs, {requirement=requirement, what="Changing `" .. what .. "`"})
+        end
+    end
     for _, stub in ipairs(stubs) do
         local requirement, label = changing_requirement(was, stub), self:code_label(stub)
+        uncovered = uncovered or not requirement
         if requirement then
             table.insert(enactment.needs, {requirement=requirement, what="Changing " .. label})
         end
@@ -1793,7 +1817,7 @@ function Sandbox:note_changes(enactment, code)
         end
     end
     local default = was.requirements["anything else"]
-    if default and not self:only_guarded_calls(code, was) then
+    if default and (uncovered or not self:has_own_requirements(code, was)) then
         table.insert(enactment.needs, {requirement=default, what="`anything else`"})
     end
 end

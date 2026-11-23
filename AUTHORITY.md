@@ -103,11 +103,14 @@ $requirement` is checked as the actions are defined again. Declaring either kind
 requirement for an action counts as changing that action. So lowering a requirement
 needs what changing the action already needs.
 
-A proposal needs what `(anything else)` needs, unless it only calls actions that need
-something, with arguments that are written out. `censor (Message 123) (because "spam")` is
-an example. Nothing can be hidden in written-out arguments, so such a proposal only needs
-what the called actions need. This exception lets a moderator's censorship pass without a
-vote.
+A proposal needs what `(anything else)` needs, unless each statement in the proposal has a
+requirement of its own. A definition's requirement is the requirement for changing what
+the definition defines. A call has a requirement of its own if the call is to an action
+that needs something, with arguments that are written out. `censor (Message 123) (because
+"spam")` is an example. Nothing can be hidden in written-out arguments, so such a call only
+needs what the called action needs. This exception lets a moderator's censorship pass
+without a vote. Changing a definition that isn't an action, like a panel, a menu or what's
+done after an event, needs what changing `(anything else)` needs.
 
 A requirement on an ordinary action is only a gate. Suppose `(foo) needs (supermajority
 approval)`, and `foo` only does what any code can do. Then a majority can copy the
@@ -554,7 +557,8 @@ The new definition only helps once alice rolls a 6, and it changes the dice for 
 - **How should players name definitions that aren't actions?** Code that runs after an
   event, request handlers, panels and menus can all be replaced. Some of these definitions
   are real powers, like `after (proposal $prop was approved) do "enact"`. Right now,
-  changing one of them needs what changing `(anything else)` needs.
+  changing one of them needs what changing `(anything else)` needs. Players can't give
+  one of them a requirement of its own.
 - **How fine should `authorize` be?** `authorize` gives every definition in the rule the
   mandates. `authorize (baz) with (supermajority approval)` would give only `baz` the
   mandate, so that helpers in the same rule don't get it.

@@ -2404,8 +2404,8 @@ test("authority", function()
     -- Rules set the requirements for doing and changing things, and define the mandates
     -- that a proposal's yes voters earn. Enacting a proposal's code has to meet the
     -- requirements of the code's actions and of the code's changes. The code also has to
-    -- meet the requirement of (anything else), unless it only calls actions that have
-    -- requirements.
+    -- meet the requirement of (anything else), unless each statement has a requirement of its
+    -- own.
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", TEST_MANDATES .. [[
 
@@ -2448,6 +2448,26 @@ test("authority", function()
         expect(enacted(prop):match("Changing `.-` needs `everyone's approval`%."),
             "changing the constitution has to meet the constitution's requirement: " .. code)
     end
+    -- Code doesn't need what (anything else) needs if each statement has a requirement of its
+    -- own. Changing a panel, a menu or a listener needs what changing (anything else) needs.
+    -- Changing what a mandate includes is changing the constitution.
+    local function needs(code)
+        local list = {}
+        for _, need in ipairs(game.sandbox:needs_of(code).needs) do
+            list[#list + 1] = need.what .. ": " .. need.requirement.text
+        end
+        return table.concat(list, ", ")
+    end
+    expect(needs("(winning points) means 300") == "Changing `winning points`: (majority approval)",
+        "a definition only needs the requirement for changing what it defines")
+    expect(needs('panel "Hi" for $v: show "hi"') == 'Changing `panel "Hi"`: (majority approval)',
+        "changing a panel needs what changing (anything else) needs")
+    expect(needs('after ($person became trusted) do "greet": do nothing')
+        == 'Changing `after ($person became trusted) do "greet"`: (majority approval)',
+        "changing a listener needs what changing (anything else) needs")
+    expect(needs("authorization (majority approval) includes (everyone's approval)")
+        == "Changing `the constitution`: (everyone's approval), `anything else`: (majority approval)",
+        "changing what a mandate includes is changing the constitution")
     -- Code that does more than call actions with requirements also has to meet the
     -- requirement of (anything else).
     prop = propose("alice", "censor (Message " .. spam .. ") (because \"spam\")\ndo nothing")

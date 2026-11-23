@@ -242,10 +242,11 @@ AUTHORITY.md has the design. The rules define authority, and the kernel enforces
   $message $why), (uncensor $message)} needs (supermajority approval)`.
 - `(anything else)`: The requirements for `(anything else)` cover everything that no
   other requirement covers. Rules declare what `(anything else)` needs, and what changing
-  `(anything else)` needs. A proposal needs what `(anything else)` needs, unless the
-  proposal only calls actions that need something, with the arguments written out. An
-  example is `censor (Message 7) (because "spam")`. Changing an action with no
-  requirement of its own needs what changing `(anything else)` needs.
+  `(anything else)` needs. A proposal needs what `(anything else)` needs, unless each of
+  the proposal's statements is a definition or a call to an action that needs something,
+  with the arguments written out. An example of such a call is `censor (Message 7)
+  (because "spam")`. Changing an action with no requirement of its own needs what changing
+  `(anything else)` needs. So does changing a panel, a menu or what's done after an event.
 - `the constitution has $actions`, `changing (the constitution) needs $requirement`: The
   actions that are part of the constitution, and the requirement for changing it. Every
   mandate and its test are part of the constitution too. So are the two declarations for
@@ -275,8 +276,8 @@ Enacting a proposal (see `(a new proposal of $code)`) has three requirements. Fi
 enactment needs the requirements of the guarded actions and events in the proposal's code,
 as the code runs. Second, the enactment needs the requirement for changing each thing that
 the code changes. Declaring an action's requirement counts as changing that action. Third,
-the enactment needs what `(anything else)` needs, unless the code only calls actions that
-need something. The kernel uses the requirements from before the code ran, and checks them
+the enactment needs what `(anything else)` needs, unless each of the code's statements has
+a requirement of its own. The kernel uses the requirements from before the code ran, and checks them
 against the mandates that the proposal's yes voters earned. If the proposal didn't earn
 the mandates, the enactment fails and does nothing. Code that's enacted without a proposal
 earns no mandates.
