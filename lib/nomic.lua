@@ -335,10 +335,10 @@ function Game:close_menu(person, request)
 end
 
 -- opts:
---   entries: a list of the entries that earlier sessions passed to `record`
---   history: a replacement for `entries` that acts like a list of entries and has a
---            length. The history reads each entry only when the entry is needed (see
---            Storage:history).
+--   history: the entries that earlier sessions passed to `record`, as a list or as an
+--            object that acts like a list (see Storage:history). The game adds new
+--            entries to the end of the history. Without `history`, the game starts with
+--            an empty list.
 --   tell: fn(recipient, message), called with each message that the game sends to a
 --         person. The message format is {id, to, text, from, private, parts, thread, seq,
 --         time}. `id` is the message's number in the chat (see chat.lua). `from` and
@@ -390,14 +390,7 @@ end
 --           has the game's data (see Game:rebuild)
 function Game.new(opts)
     local self = setmetatable({}, Game)
-    -- The history can be a list, or an object that acts like a list and reads entries
-    -- only when they're needed (see Storage:history)
-    if opts.history then
-        self.history = opts.history
-    else
-        self.history = {}
-        for i, entry in ipairs(opts.entries or {}) do self.history[i] = entry end
-    end
+    self.history = opts.history or {}
     -- (The game keeps the last entry's time so that it doesn't read the entry from the
     -- database each time.)
     local last = self.history[#self.history]

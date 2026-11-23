@@ -24,6 +24,11 @@ local function hourly()
         return time
     end
 end
+-- A copy of a game's history, or an empty history. A game adds entries to its history,
+-- so each game gets a copy of the history that it starts with.
+local function history_from(entries)
+    return {table.unpack(entries or {})}
+end
 -- Copies every table of a game's database, like the events, the proposals and the chat.
 -- The copy is like the database that a restarted server opens.
 local chat = require("chat")
@@ -57,7 +62,7 @@ local games = setmetatable({}, {__mode="k"})
 local function new_game(entries, clock, restart)
     local other = entries and games[entries]
     local game = Game.new({
-        entries=entries,
+        history=history_from(entries),
         event_log=other and copy_of_events(other.event_log),
         clock=clock or hourly(),
         replay=not restart,
@@ -1216,7 +1221,7 @@ test("panels", function()
     local seen, changes = {}, {}
     local function panel_game(history)
         return Game.new({
-            entries=history,
+            history=history_from(history),
             clock=hourly(),
             tell=ignore,
             record=ignore,
@@ -1842,8 +1847,8 @@ print ($rolls joined with ",")]])
     local older = copy_of_events(live.event_log)
     older.info:set("version", "older code")
     logged = {}
-    local upgraded = Game.new({entries=live.history, event_log=older, clock=hourly(), tell=ignore, record=ignore,
-        rules_changed=ignore, log=function(text) logged[#logged + 1] = text end})
+    local upgraded = Game.new({history=history_from(live.history), event_log=older, clock=hourly(), tell=ignore,
+        record=ignore, rules_changed=ignore, log=function(text) logged[#logged + 1] = text end})
     expect(upgraded.replayed_from == 0 and state(upgraded) == state(live),
         "a game replays everything after its code changes")
 end)
@@ -2129,8 +2134,8 @@ test("when panels are computed", function()
     -- changes. The game doesn't compute panels while it replays the history.
     local online, shown_to, due = {"alice"}, {}, 0
     local function watched(history, clock)
-        return Game.new({entries=history, clock=clock or hourly(), tell=ignore, record=ignore, rules_changed=ignore,
-            online=function() return online end,
+        return Game.new({history=history_from(history), clock=clock or hourly(), tell=ignore, record=ignore,
+            rules_changed=ignore, online=function() return online end,
             panels_changed=function(person) shown_to[#shown_to + 1] = person end,
             panels_due=function() due = due + 1 end})
     end
@@ -2371,8 +2376,8 @@ test("proposals", function()
     local without_rules = copy_of_events(voting.event_log)
     without_rules.rules:forget_all()
     logged = {}
-    local replayed = Game.new({entries=voting.history, event_log=without_rules, clock=hourly(), tell=ignore,
-        record=ignore, rules_changed=ignore, log=function(text) logged[#logged + 1] = text end})
+    local replayed = Game.new({history=history_from(voting.history), event_log=without_rules, clock=hourly(),
+        tell=ignore, record=ignore, rules_changed=ignore, log=function(text) logged[#logged + 1] = text end})
     expect(has(logged, "The game's database has no rules.") and replayed.replayed_from == 0
         and inspect(replayed, "print (greeting)") == "hi",
         "the game's data doesn't load without the rules, and the game replays the history instead")

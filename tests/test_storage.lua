@@ -58,8 +58,10 @@ storage:close()
 -- A game that's saved replays as it was
 clean()
 local function ignore() end
+-- A game that replays a copy of some entries. The game adds entries to its history, so
+-- the game gets a copy.
 local function new_game(from, record)
-    return Game.new({entries=from, tell=ignore, rules_changed=ignore, record=record})
+    return Game.new({history={table.unpack(from)}, tell=ignore, rules_changed=ignore, record=record})
 end
 storage = Storage.open(path)
 local game
