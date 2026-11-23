@@ -2194,8 +2194,9 @@ function Sandbox:replay(history, indices)
         -- replay. The history also didn't keep the results of the failed entry's tries.
         if not entry.failed then
             -- If the sandbox can't handle an entry at all, the entry's error goes in the
-            -- list and the replay continues. An entry from an older version of the game
-            -- might fail this way.
+            -- list and the replay continues. The game never saves an entry that the
+            -- sandbox can't handle (see Game:handle_entry). So this failure only happens
+            -- when the game replays the history after the code changes (see Game.new).
             local handled, ok, err = pcall(self.handle, self, entry, replaying(entry), i)
             if not handled then ok, err = false, ok end
             if not ok then failures[#failures + 1] = {entry=i, err=err} end
