@@ -979,11 +979,11 @@ function Sandbox.new(event_log, find_message, time)
                     return next_time()
                 end
             end,
-            -- The Lua code for the kernel's macros for events and timers (see
+            -- The Lua code for the kernel's macros for events and authority (see
             -- kernel_macros.lua)
             EVENTS_IN=macros.events_in,
-            STUB_OF=function(tree)
-                return macros.stub_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
+            STUB_OF=function(tree, example)
+                return macros.stub_of(self.nomsu.environment, tree, example or "an action, like (censor $message $why)")
             end,
             STUBS_OF=function(tree)
                 return macros.stubs_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
@@ -992,9 +992,6 @@ function Sandbox.new(event_log, find_message, time)
             CALLS_IN=macros.calls_in,
             MATCH_QUERY=macros.match_query,
             EACH_TIME_LOOP=macros.each_time_loop,
-            SCHEDULE_LUA=macros.schedule,
-            CANCEL_LUA=macros.cancel,
-            MANDATE_LUA=macros.mandate,
             SCHEDULE=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
             CANCEL=function(stub) self:cancel(stub) end,
             RUN_TIMERS=function() self:run_timers() end,

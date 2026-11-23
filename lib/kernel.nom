@@ -212,20 +212,42 @@
         |return EACH_TIME_LOOP($(nomsu environment), $event, $body, true)
     )
 
+# The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
+# timing to SCHEDULE (see timers.schedule). The code evaluates the call's arguments when
+# the (schedule ...) statement runs, not when the call happens.
 (schedule $call in $delay) compiles to:
-    lua> (
-        |return SCHEDULE_LUA($(nomsu environment), $call, $delay, nil)
-    )
+    unless ($call is "Action" syntax tree):
+        at $call fail (
+            |Compile error: This needs an action to do later, like (schedule (tick) in (10 minutes)).
+        )
+
+    $args = (with $call: get args)
+    $count = "$(length of $args)"
+    $lua = (Lua "SCHEDULE($(quote $call.stub), {n = $count")
+    for $arg in $args: with $lua: add ", " ($arg as lua)
+    with $lua: add "}, " ($delay as lua) ", nil)"
+    return $lua
 
 (schedule $call every $interval) compiles to:
-    lua> (
-        |return SCHEDULE_LUA($(nomsu environment), $call, nil, $interval)
-    )
+    unless ($call is "Action" syntax tree):
+        at $call fail (
+            |Compile error: This needs an action to do later, like (schedule (tick) every (1 hour)).
+        )
+
+    $args = (with $call: get args)
+    $count = "$(length of $args)"
+    $lua = (Lua "SCHEDULE($(quote $call.stub), {n = $count")
+    for $arg in $args: with $lua: add ", " ($arg as lua)
+    with $lua: add "}, nil, " ($interval as lua) ")"
+    return $lua
 
 (cancel scheduled $call) compiles to:
-    lua> (
-        |return CANCEL_LUA($(nomsu environment), $call)
-    )
+    unless ($call is "Action" syntax tree):
+        at $call fail (
+            |Compile error: This needs an action that was scheduled, like (cancel scheduled (tick)).
+        )
+
+    return (Lua "CANCEL($(quote $call.stub))")
 
 # Lengths of time, in seconds, like (now)
 ($n {second, seconds}) means $n
@@ -292,7 +314,18 @@
 # that's being checked holds the mandate. Rules write requirements with mandates, like
 # (censor $message $why) needs ((moderator approval) or (majority approval)).
 ($mandate is when $test) compiles to:
-    lua> "return MANDATE_LUA($(nomsu environment), $mandate, $test)"
+    $args = ((with $test: get args) if ($test is "Action" syntax tree) else {})
+    unless (
+        ((length of $args) == 2) and ($args.1.type == "Var") and ($args.2.type == "Var")
+    ):
+        at $test fail (
+            |Compile error: A mandate's test is an action with two variables, like ($$voters are a majority on $$prop).
+        )
+
+    $stub = (STUB OF $mandate "a mandate's name, like (majority approval)")
+    return (
+        Lua "MANDATE($stub, function($($args.1 as lua), $($args.2 as lua)) return $($test as lua) end)"
+    )
 
 # The requirement for calling an action. The kernel checks the requirement when code calls
 # the action. The requirement of (anything else) applies to a proposal, unless the

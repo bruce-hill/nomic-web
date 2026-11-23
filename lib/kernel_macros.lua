@@ -1,8 +1,10 @@
--- The Lua code that the kernel's macros for events and timers compile to (see
+-- The Lua code that the kernel's macros for events and authority compile to (see
 -- kernel.nom). These functions build the Lua code from the syntax trees of the code that
 -- Nomsu is compiling. `env` is the Nomsu environment that's compiling the code. Each
 -- function fails with a compile error at the wrong code. The error shows a correct use,
--- like `example`.
+-- like `example`. The macros share these functions, so the functions are host functions
+-- in Lua. A sealed sandbox compiles code in an environment with only the host functions
+-- and Nomsu's core. Functions that kernel.nom defines aren't in that environment.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 
@@ -129,19 +131,6 @@ function macros.each_time_loop(env, event, body, newest_first)
     return lua
 end
 
--- The Lua code for (schedule $call in $delay), or for (schedule $call every $interval) if
--- `delay` is nil. The code passes the call's stub, the call's arguments and the timing to
--- SCHEDULE (see timers.schedule). The code evaluates the call's arguments when the
--- (schedule ...) statement runs, not when the call happens.
-function macros.schedule(env, call, delay, interval)
-    check_action(env, call, "an action to do later, like (schedule (tick) "
-        .. (delay and "in (10 minutes)" or "every (1 hour)") .. ")")
-    local lua = LuaCode("SCHEDULE(", call:get_stub():as_lua(), ", {n = ", tostring(#call:get_args()))
-    for _, arg in ipairs(call:get_args()) do lua:add(", ", env:compile(arg)) end
-    lua:add("}, ", delay and env:compile(delay) or "nil", ", ", interval and env:compile(interval) or "nil", ")")
-    return lua
-end
-
 -- The stub of the action that a declaration names, as Lua code for the stub's text. For
 -- example, the stub of (censor $message $why) is "censor". The stubs of (anything else)
 -- and (the constitution) are special names (see "Authority" in KERNEL.md).
@@ -186,26 +175,6 @@ function macros.source_of(env, tree)
     local source = tree.source and env.SOURCES[tree.source.filename]
     if not source then return Text.as_lua(tostring(tree)) end
     return Text.as_lua(string.sub(source, tree.source.start, tree.source.stop - 1))
-end
-
--- The Lua code for ($mandate is when $test). The test is an action with two variables,
--- like ($voters are a majority on $prop). The Lua code passes the mandate's stub and a
--- function of the two variables that calls the test.
-function macros.mandate(env, mandate, test)
-    local example = "a mandate's name, like (majority approval)"
-    local args = type(test) == "table" and test.type == "Action" and test:get_args() or {}
-    if #args ~= 2 or args[1].type ~= "Var" or args[2].type ~= "Var" then
-        env.at_1_fail(test, "Compile error: A mandate's test is an action with two variables, like "
-            .. "($voters are a majority on $prop).")
-    end
-    return LuaCode("MANDATE(", macros.stub_of(env, mandate, example), ", function(", env:compile(args[1]), ", ",
-        env:compile(args[2]), ") return ", env:compile(test), " end)")
-end
-
--- The Lua code for (cancel scheduled $call)
-function macros.cancel(env, call)
-    check_action(env, call, "an action that was scheduled, like (cancel scheduled (tick))")
-    return LuaCode("CANCEL(", call:get_stub():as_lua(), ")")
 end
 
 return macros
