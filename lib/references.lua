@@ -40,14 +40,22 @@ function references.timestamp(seconds)
     return "(Timestamp " .. whole .. ")"
 end
 
--- A rule, by its number, as text
-function references.rule(number)
-    local whole = math.tointeger(number)
-    if not whole or whole < 1 then
-        error("A rule's number has to be a whole number, at least 1.", 0)
+-- The function that gives a reference to something that's numbered from 1, by its
+-- number. For example, numbered("Rule", "rule")(6) is "(Rule 6)".
+local function numbered(name, what)
+    return function(number)
+        local whole = math.tointeger(number)
+        if not whole or whole < 1 then
+            error("A " .. what .. "'s number has to be a whole number, at least 1.", 0)
+        end
+        return "(" .. name .. " " .. whole .. ")"
     end
-    return "(Rule " .. whole .. ")"
 end
+
+-- A rule, a thread or a proposal, by its number, as text
+references.rule = numbered("Rule", "rule")
+references.thread = numbered("Thread", "thread")
+references.proposal = numbered("Proposal", "proposal")
 
 -- A call of an action with some arguments, as text, like "(Proposal 15)". `pattern` is the
 -- action's pattern with "$" for each argument, like "Proposal $". Each argument has to be

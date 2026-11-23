@@ -22,17 +22,14 @@ People are everyone who has come to the game.
   shows a person reference as the person's name.
 - `(everyone)`: Everyone who has come to the game, sorted by ID.
 - `($value is a person)`: Whether a value is a person.
-- `(system message $text)`, `(chat message $text from $person)`, `(private message $text
-  from $person)`: A message to post. The first form makes a message from the game. The
-  second form makes a person's chat message (table talk). The third form makes a private
-  chat message, which goes to only some people and shows differently. A message is plain
-  data. The message format is {.text, .from, .private}. `.from` is the person for chat
-  messages, and nil otherwise. `.private` is (yes) for private chat messages, and nil
-  otherwise.
 - `(post $message to $people)`: Show a message in the chat of each of some people, or of
-  one person. A message from a person goes in a thread if the request being handled came
-  from that thread's page (see Game:submit). Every other message goes in the general
-  chat.
+  one person. A message is plain data. The message format is {.text, .from, .private}.
+  `.from` is the person who said a chat message (table talk), and nil for a message from
+  the game. `.private` is (yes) for a private chat message, and nil otherwise. A private
+  chat message shows differently. Rule 1 defines actions that make messages, like
+  (system message $text). A message from a person goes in a thread if the request being
+  handled came from that thread's page (see Game:submit). Every other message goes in the
+  general chat.
 - `(post $message to $people in $thread)`: Post a message in a thread (see below). A
   thread is for everyone. A non-private message in a thread goes to everyone, whatever
   people it's posted to. People who come to the game later can read the message too.
@@ -77,8 +74,6 @@ People are everyone who has come to the game.
   text, or a reason from `(because $reason)`, like (censor (Message 42) (because "spam")).
   A reason from `(because $reason)` also shows the rule that censored the message. The
   game keeps a censored message's text, and the rules can still read it.
-- `(send $request)`: Send a request (plain data) to the game, and return the game's
-  answer. In the game's own sandbox, `(send $request)` does nothing.
 - `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
   rules. If the code fails, the enactment does nothing.
 - `(enact $prop)`: Enact a proposal, like (Proposal 3). The kernel checks the proposal's
@@ -125,6 +120,9 @@ People are everyone who has come to the game.
 - `(how long $seconds is)`: A length of time as text, like "2 hours, 3 minutes".
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like
   "(Rule 6)". The page shows a rule reference as a link to the rule.
+- `(Thread $number)`, `(Proposal $number)`: A thread or a proposal as text, like
+  "(Thread 3)" or "(Proposal 7)". The text is a reference, and the page shows the
+  reference as a link.
 - `(this rule)`: A reference to the rule that contains the code. The kernel works out the
   rule as the code is compiled. `(this rule)` is an error in code that isn't a rule.
 - `(because $reason)`: A reason for an action, with the rule that took the action. The
@@ -132,9 +130,9 @@ People are everyone who has come to the game.
   proposal", .rule = "(Rule 6)"}. Rules pass reasons along, like (give $author 3 points
   (because "a successful proposal")).
 - `when $person says (...action...): ...`: Define (...action...), and let people use it.
-  The action sends a request to the game, and returns the body's result for that request.
-  The kernel passes the body to (set the handler for $type to $handler) as the handler for
-  the request. An argument that's a block, like $code in (when $person says (propose:
+  In a person's code, the action sends a request to the game, and returns the body's
+  result for that request. In the rules' code, the action does nothing. The body is the
+  handler for the request. An argument that's a block, like $code in (when $person says (propose:
   $code): ...), is code. People pass a block or other code, and $code is the code's text.
 
 ## Views

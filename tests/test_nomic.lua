@@ -213,7 +213,7 @@ test("players' code can't see or change the game", function()
     game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
     expect(inspect(game, 'print ((Person "alice")\'s points)') == "10", "players can't change the game's state")
     for _, code in ipairs({'give "alice" 5 points', 'announce "hi"', 'enact "do nothing"',
-            'send {.type = "join the game", .args = {}}', 'post (system message "hi") to "bob"',
+            'kernel send {.type = "join the game", .args = {}}', 'post (system message "hi") to "bob"',
             'try enacting "do nothing"', 'print "hi"'}) do
         replies = {}
         game:submit("alice", "do: " .. code, reply)
@@ -722,7 +722,7 @@ test("defining what players can say", function()
     expect(has(announced, '@"carol" shows bob: say $x'), "inline blocks are passed as their code")
 
     enact(game, "bob", [[
-    set the handler for "shrug" to (func $player $how (announce "$player shrugs $how."))]])
+    kernel set handler "shrug" (func $player $how (announce "$player shrugs $how."))]])
     handle(game, "carol", {type="shrug", args={"sadly"}})
     expect(has(announced, '@"carol" shrugs sadly.'), "handlers can be registered directly")
 end)

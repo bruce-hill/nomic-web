@@ -1,3 +1,14 @@
+# A message to post (see KERNEL.md). A message from the game has no sender. A chat message
+# is from a person. A private chat message is from a person and shows differently.
+(system message $text) means {.text = "$text"}
+(chat message $text from $person) means {.text = "$text", .from = $person}
+
+(private message $text from $person) means {
+    .text = "$text"
+    .from = $person
+    .private = (yes)
+}
+
 # The game can announce things to everyone:
 (announce $message) means: post (system message $message) to (everyone)
 

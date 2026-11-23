@@ -606,7 +606,7 @@ function Sandbox.new(event_log, find_message, time)
         -- threads by their latest messages. Until someone posts in the thread, the
         -- thread's start takes the place of the thread's latest message (see Game:threads).
         local n = self.event_log.threads:add(self.entry_number, self.last_message or 0, topic, title)
-        return references.call("Thread $", {n})
+        return references.thread(n)
     end
     -- Whether the proposal's yes voters would earn everything that its code needs now (see
     -- Sandbox:needs_of). `others` are people who are counted as yes voters too.
@@ -650,11 +650,13 @@ function Sandbox.new(event_log, find_message, time)
         -- A rule, by its number, as text that the page shows as a link to the rule, like
         -- "$(Rule 6)"
         ["Rule"]=references.rule,
+        -- A thread or a proposal, by its number, as text, like "(Thread 3)"
+        ["Thread"]=references.thread,
+        ["Proposal"]=references.proposal,
         ["now"]=function()
             if not self.now then error("The time is only known while the game handles something.", 0) end
             return seconds(self.now)
         end,
-        ["send"]=function(request) self.effects.send(request) end,
         ["Message"]=function(id)
             if messages.rows[id] then return id end
             return self:message(self:referred(id, "Message"))
@@ -728,7 +730,7 @@ function Sandbox.new(event_log, find_message, time)
                 end
             end
             local n = self.event_log.proposals:add(self.entry_number, self.now, author, code)
-            return references.call("Proposal $", {n})
+            return references.proposal(n)
         end,
         ["1 is a proposal"]=function(value) return proposal_of(value, true) ~= nil end,
         ["the code of"]=function(prop) return proposal_of(prop).code end,
@@ -779,10 +781,6 @@ function Sandbox.new(event_log, find_message, time)
             end
         end,
         ["try enacting"]=function(code) return self:try_enacting(code) end,
-        ["set the handler for 1 to"]=function(type, handler)
-            self:may_define("What players can say", handler)
-            handlers[type] = self:attributed(handler, analysis.rule_of(self, handler), type)
-        end,
         ["handle"]=function(event)
             -- The rules can only handle the request that the sandbox is handling, from the
             -- person who sent the request. Otherwise a rule could make up a request, like a
@@ -887,6 +885,15 @@ function Sandbox.new(event_log, find_message, time)
             self:may_define("The constitution")
             for _, stub in ipairs(stubs) do self.constitution[stub] = true end
             self:declared("the constitution")
+        end,
+        -- Send a request (plain data) to the game, and return the game's answer. A player's
+        -- action sends a request (see (when $person says ...)). In the game's own
+        -- sandbox, sending a request does nothing.
+        send=function(request) self.effects.send(request) end,
+        -- The handler for a type of request (see (when $person says ...))
+        set_handler=function(type, handler)
+            self:may_define("What players can say", handler)
+            handlers[type] = self:attributed(handler, analysis.rule_of(self, handler), type)
         end,
         player_action=function(stub, fn, quoted)
             self:may_define("What players can say", fn)

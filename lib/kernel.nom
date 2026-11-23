@@ -1,15 +1,6 @@
 # The text that the rules print goes to the server's log
 (print (etc)) means: say (etc)
 
-(system message $text) means {.text = "$text"}
-(chat message $text from $person) means {.text = "$text", .from = $person}
-
-(private message $text from $person) means {
-    .text = "$text"
-    .from = $person
-    .private = (yes)
-}
-
 # Views are the widgets that panels, menus and messages from the game show (see
 # views.lua). A view's code adds widgets to the view in order.
 (panel $name for $viewer $body) compiles to:
@@ -68,7 +59,6 @@
 # from 1. Each thread has a title and can have a topic, like (Proposal 7). A thread's page
 # shows the topic's menu. A thread is a reference, like "(Thread 3)".
 (Thread $id) is clickable
-(Thread $id) means "(Thread $id)"
 
 # Rules can define the title of a clickable action, like "Proposal 7: More points" for
 # (Proposal 7). Like a menu, the title's code computes the title from the clickable
@@ -233,9 +223,9 @@
     $args = ($names joined with ", ")
     $quoted_text = ($quoted joined with ", ")
     $handler = (\(func \$params \$body) as lua)
-    $lua = (Lua "$id = function($args) send({type=$type, args={n=$count, $args}}) end;")
+    $lua = (Lua "$id = function($args) kernel_send({type=$type, args={n=$count, $args}}) end;")
     with $lua:
-        add (newline) "set_the_handler_for_1_to($type, " $handler ");" (newline)
+        add (newline) "kernel_set_handler($type, " $handler ");" (newline)
         add "kernel_player_action($type, $id, {$quoted_text});"
 
     return $lua
@@ -322,4 +312,3 @@
 # the request that's being handled, but only if the request has the proposal's code as a
 # code argument, like (propose: $code). Otherwise, the proposal has no author.
 (Proposal $id) is clickable
-(Proposal $id) means "(Proposal $id)"

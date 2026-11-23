@@ -234,7 +234,7 @@ function Game:titles()
         titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or nil
     end
     for i, data in ipairs(self:threads_data()) do
-        if data.title ~= "" then titles[references.call("Thread $", {i})] = data.title end
+        if data.title ~= "" then titles[references.thread(i)] = data.title end
         if data.topic then topics[#topics + 1] = data.topic end
     end
     local defined = Limits.run_unlimited(function()
@@ -253,7 +253,7 @@ end
 function Game:threads(person)
     local last, list = self.chat:threads(person), {}
     for i, data in ipairs(self:threads_data()) do
-        local thread = references.call("Thread $", {i})
+        local thread = references.thread(i)
         list[i] = {thread=thread, title=data.title ~= "" and data.title or "Thread " .. i, topic=data.topic,
             last=math.max(last[thread] or 0, data.started or 0), started=data.started or 0}
     end
