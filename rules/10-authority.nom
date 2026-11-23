@@ -11,18 +11,11 @@
 # proposal is made (see rule 5).
 ($person can vote) means (yes)
 
-# A table with yes for each item in a list, like {.$alice = (yes), .$bob = (yes)}. Looking
-# up an item in the table is quicker than searching the list.
-($list as a lookup table) means:
-    $set = {}
-    for $item in $list: $set.$item = (yes)
-    return $set
-
 # Whether at least some number of the voters are in a proposal's electorate. The number is
 # never less than (fewest approvals), so nobody can pass a proposal alone.
 (at least $needed of $voters on $prop) means:
     if ($needed < (fewest approvals)): $needed = (fewest approvals)
-    $in_electorate = ((the electorate for $prop) as a lookup table)
+    $in_electorate = (set of (the electorate for $prop))
     $count = 0
     for $v in $voters:
         if $in_electorate.$v: $count += 1
@@ -144,14 +137,14 @@ guard calls of (action: authorize with $mandates)
 (action: $rule holds mandate $mandate) can only happen in
 ..(action: check the enactment)
 
-# The mandates that a rule holds, as a lookup table. Code that isn't a rule holds nothing.
+# The mandates that a rule holds, as a set. Code that isn't a rule holds nothing.
 (the mandates $rule holds) means:
     $held = {}
     if ($rule == (nil)): return $held
     for each time ($rule holds mandate ?$mandate): $held.$mandate = (yes)
     return $held
 
-# The keys of a lookup table, sorted
+# The keys of a set or table, sorted
 (the sorted keys of $table) means:
     $keys = {}
     for ($k = $v) in $table: add $k to $keys

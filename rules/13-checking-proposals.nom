@@ -3,7 +3,7 @@
 # the declarations of rule 10. This rule also says whether a proposal would pass now and
 # what a proposal needs. These actions are part of the constitution (see rule 10).
 
-# The mandates that some yes voters earn on a proposal, as a lookup table. Each mandate's
+# The mandates that some yes voters earn on a proposal, as a set. Each mandate's
 # test gets its own copy of the list of voters. A test that fails earns nothing.
 (the mandates $voters earn on $prop) means:
     $earned = {}
@@ -34,7 +34,7 @@
 (the action code label for $stub) means:
     return "`$(the action pattern for $stub)`"
 
-# The parts of the constitution, as a lookup table. The constitution includes the actions
+# The parts of the constitution, as a set. The constitution includes the actions
 # that it lists, each mandate and the mandate's test, "anything else" and "the
 # constitution". Everything that the listed actions and the tests call is part of the
 # constitution too. So changing anything that the constitution depends on counts as
@@ -45,7 +45,7 @@
         add $mandate to $roots
         add (the "mandate" declared for $mandate) to $roots
 
-    $parts = ((everything that $roots calls) as a lookup table)
+    $parts = (set of (everything that $roots calls))
     $parts."anything else" = (yes)
     $parts."the constitution" = (yes)
     return $parts
@@ -55,7 +55,7 @@
 # constitution lists changes "the constitution". Changing where an event can happen also
 # changes each action that's named, before or after.
 (the changes in enactment report $report) means:
-    $changed = ($report.changed as a lookup table)
+    $changed = (set of $report.changed)
     for $declaration in $report.declared:
         $key = $declaration.key
         when $declaration.kind is:
@@ -175,7 +175,7 @@
     $reaches = {}
     for ($rule = $held) in (the rules with mandates):
         $reaches.$rule =
-        ..((everything that (the calls in rule $rule) calls) as a lookup table)
+        ..(set of (everything that (the calls in rule $rule) calls))
 
     return $reaches
 
@@ -252,7 +252,7 @@
     if ($prop == (nil)): return {}
     return (the mandates (the yes voters on $prop) earn on $prop)
 
-# Add a mandate and the mandates that it includes to a lookup table, if they were earned
+# Add a mandate and the mandates that it includes to a set, if they were earned
 (add mandate $mandate to $held if $earned has it) means:
     if ($held.$mandate or (not $earned.$mandate)): return
     $held.$mandate = (yes)

@@ -16,8 +16,8 @@
 # becomes a moderator during a vote can act alone instead of voting. This action only looks
 # at the people who became moderators, so it costs little however many people voted.
 ($voters include a moderator on $prop) means:
-    $voting = ($voters as a lookup table)
-    $in_electorate = ((the electorate for $prop) as a lookup table)
+    $voting = (set of $voters)
+    $in_electorate = (set of (the electorate for $prop))
     for each time (?$p became a moderator):
         if ($voting.$p and $in_electorate.$p and ($p is a moderator)):
             return (yes)

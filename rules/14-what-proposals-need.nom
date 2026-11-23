@@ -70,7 +70,7 @@
     return $warnings
 
 # The mandates that a report's code asks for with (authorize with ...), and the mandates
-# that those mandates include, as a lookup table
+# that those mandates include, as a set
 (the mandates asked for in enactment report $report) means:
     $held = {}
     for $call in $report.calls:
@@ -94,11 +94,8 @@
         .. {$quoted}`.
     )
 
-# A lookup table that has every mandate
-(every mandate) means:
-    $all = {}
-    for $mandate in (the keys declared as "mandate"): $all.$mandate = (yes)
-    return $all
+# A set of every mandate
+(every mandate) means (set of (the keys declared as "mandate"))
 
 # Some mandates as quoted text, like `"a", "b"`
 (the mandates $mandates as quoted text) means:
