@@ -110,13 +110,11 @@ guard calls of (action: authorize with $mandates)
 (check the guarded call of $stub by $rule in $place $enacting) means:
     $label = "($(the action pattern for $stub))"
     if ($stub == (action: authorize with $mandates)):
-        unless ($enacting and ($place == (nil))):
-            fail (
-                |(authorize with ...) can only be at the top level of a rule, as
-                .. it's enacted.
-            )
-
-        return
+        if ($enacting and ($place == (nil))): return
+        fail (
+            |(authorize with ...) can only be at the top level of a rule, as
+            .. it's enacted.
+        )
 
     $places = (the "places" declared for $stub)
     if (($places != (nil)) and (not ($places has $place))):
@@ -128,17 +126,17 @@ guard calls of (action: authorize with $mandates)
     $required = (the "requirement" declared for $stub)
     if ($required == (nil)): return
     $held = (the mandates $rule holds)
-    unless ($held meet the need {.mandates = $required}):
-        $who = ($rule or "This")
-        $holding = (
-            the requirement text for {
-                .mandates = (the sorted keys of $held)
-                .all = (yes)
-            }
-        )
+    if ($held meet the need {.mandates = $required}): return
+    $who = ($rule or "This")
+    $holding = (
+        the requirement text for {
+            .mandates = (the sorted keys of $held)
+            .all = (yes)
+        }
+    )
 
-        $needing = (the requirement text for {.mandates = $required})
-        fail "$who can't do $label: it holds $holding, and that needs $needing."
+    $needing = (the requirement text for {.mandates = $required})
+    fail "$who can't do $label: it holds $holding, and that needs $needing."
 
 # A rule's mandates are fixed when the rule is enacted (see (check the enactment))
 ($rule holds mandate $mandate) is an event

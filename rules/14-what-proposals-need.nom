@@ -48,51 +48,51 @@
 # would fail. The code might also ask for mandates that nothing in the code needs.
 # Unneeded mandates only make the code's callees harder to change (see I20).
 (the authority warnings about $prop with report $report) means:
-    $held = {}
-    for $call in $report.calls:
-        if ($call.stub == (action: authorize with $mandates)):
-            for $m in $call.args.1:
-                add mandate $m to $held if (every mandate) has it
-
+    $held = (the mandates asked for in enactment report $report)
     $warnings = {}
     $guarded = (no)
     $calls = (the calls in code (the code of $prop))
     for $defined in (the sorted keys of $calls):
-        if ($defined != ""):
-            for $called in $calls.$defined:
-                $required = (the "requirement" declared for $called)
-                if $required:
-                    $guarded = (yes)
-                    unless ($held meet the need {.mandates = $required}):
-                        $needing =
-                        ..(the requirement text for {.mandates = $required})
+        if ($defined == ""): do next
+        for $called in $calls.$defined:
+            $required = (the "requirement" declared for $called)
+            if ($required == (nil)): do next
+            $guarded = (yes)
+            if ($held meet the need {.mandates = $required}): do next
+            add (the warning for $defined calling $called in report $report) to
+            ..$warnings
 
-                        $quoted = (the mandates $required as quoted text)
-                        $defining = (
-                            $report.patterns.$defined or
-                            ..(the action pattern for $defined)
-                        )
-
-                        $calling = (
-                            |($defining) calls
-                            .. ($(the action pattern for $called))
-                        )
-
-                        $failing = (
-                            |This rule wouldn't hold that, so the call would
-                            .. fail.
-                        )
-
-                        $fix = "To let it, add `authorize with {$quoted}`."
-                        add "$calling, which needs $needing. $failing $fix" to
-                        ..$warnings
-
+    if $guarded: return $warnings
     $asked = (the sorted keys of $held)
-    if (((length of $asked) > 0) and (not $guarded)):
-        $asking = (the requirement text for {.mandates = $asked, .all = (yes)})
-        add "It asks for $asking, but calls nothing that needs it." to $warnings
-
+    if ((length of $asked) == 0): return $warnings
+    $asking = (the requirement text for {.mandates = $asked, .all = (yes)})
+    add "It asks for $asking, but calls nothing that needs it." to $warnings
     return $warnings
+
+# The mandates that a report's code asks for with (authorize with ...), and the mandates
+# that those mandates include, as a lookup table
+(the mandates asked for in enactment report $report) means:
+    $held = {}
+    for $call in $report.calls:
+        if ($call.stub != (action: authorize with $mandates)): do next
+        for $m in $call.args.1:
+            add mandate $m to $held if (every mandate) has it
+
+    return $held
+
+# A warning that a definition calls an action that needs a mandate that the rule wouldn't
+# hold, with the fix
+(the warning for $defined calling $called in report $report) means:
+    $required = (the "requirement" declared for $called)
+    $defining = ($report.patterns.$defined or (the action pattern for $defined))
+    $calling = "($defining) calls ($(the action pattern for $called))"
+    $needing = (the requirement text for {.mandates = $required})
+    $quoted = (the mandates $required as quoted text)
+    $failing = "This rule wouldn't hold that, so the call would fail."
+    return (
+        |$calling, which needs $needing. $failing To let it, add `authorize with
+        .. {$quoted}`.
+    )
 
 # A lookup table that has every mandate
 (every mandate) means:

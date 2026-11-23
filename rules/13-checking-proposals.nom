@@ -87,17 +87,57 @@
 (each statement in enactment report $report has a requirement) means:
     if ((length of $report.statements) == 0): return (no)
     for $statement in $report.statements:
-        unless $statement.defines:
-            unless (
-                $statement.written_out and
-                ..(the "requirement" declared for $statement.stub)
-            ): return (no)
+        if $statement.defines: do next
+        unless $statement.written_out: return (no)
+        unless (the "requirement" declared for $statement.stub): return (no)
 
     return (yes)
 
 # The needs for enacting the code of a report (see the kernel's (the effects of enacting
-# $code)). The needs come from the requirements as they are before the code runs.
+# $code)). The needs come from the requirements as they are before the code runs. The
+# code needs what "anything else" needs, unless each statement has a requirement of its
+# own and each change has a requirement.
 (the needs of enactment report $report) means:
+    $needs = (the needs of the calls in enactment report $report)
+    $default = (the "requirement for changing" declared for "anything else")
+    $uncovered = (no)
+    for $what in $report.definitions:
+        if ($default == (nil)):
+            $uncovered = (yes)
+            do next
+
+        add {.what = "Changing `$what`", .mandates = $default} to $needs
+
+    $constitution = (the parts of the constitution)
+    $reaches = (the reach of each rule with mandates)
+    for $stub in (the changes in enactment report $report):
+        $label = "`$($report.patterns.$stub or $stub)`"
+        $required = (
+            the requirement for changing $stub given the constitution
+            ..$constitution
+        )
+
+        if ($required == (nil)): $uncovered = (yes)
+        ..else: add {.what = "Changing $label", .mandates = $required} to $needs
+
+        $protection =
+        ..(the protection need for changing $stub labeled $label given $reaches)
+
+        if $protection: add $protection to $needs
+
+    $anything_else = (the "requirement" declared for "anything else")
+    if ($anything_else == (nil)): return $needs
+    if (
+        (not $uncovered) and
+        ..(each statement in enactment report $report has a requirement)
+    ): return $needs
+
+    add {.what = "`anything else`", .mandates = $anything_else} to $needs
+    return $needs
+
+# The needs of the guarded calls that a report's code makes. Asking for mandates with
+# (authorize with ...) needs those mandates.
+(the needs of the calls in enactment report $report) means:
     $needs = {}
     for $call in $report.calls:
         if ($call.stub == (action: authorize with $mandates)):
@@ -106,66 +146,58 @@
                 .what = "Holding $(the requirement code for $asked)"
                 .mandates = $call.args.1
             } to $needs
-        ..else:
-            $required = (the "requirement" declared for $call.stub)
-            if $required:
-                add {
-                    .what = (the action code label for $call.stub)
-                    .mandates = $required
-                } to $needs
 
-    $default = (the "requirement for changing" declared for "anything else")
-    $uncovered = (no)
-    for $what in $report.definitions:
-        if ($default == (nil)): $uncovered = (yes)
-        ..else: add {.what = "Changing `$what`", .mandates = $default} to $needs
+            do next
 
-    $constitution = (the parts of the constitution)
-    $protected = {}
-    for ($rule = $held) in (the rules with mandates):
-        $protected.$rule =
-        ..((everything that (the calls in rule $rule) calls) as a lookup table)
-
-    for $stub in (the changes in enactment report $report):
-        $label = "`$($report.patterns.$stub or $stub)`"
-        $what = "Changing $label"
-        $required = (
-            (the "requirement for changing" declared for "the constitution") if
-            ..$constitution.$stub else
-            ..((the "requirement for changing" declared for $stub) or $default)
-        )
-
-        if ($required == (nil)): $uncovered = (yes)
-        ..else: add {.what = $what, .mandates = $required} to $needs
-
-        $users = {}
-        $mandates = {}
-        for ($rule = $held) in (the rules with mandates):
-            if $protected.$rule.$stub:
-                add $rule to $users
-                for ($m = $yes) in $held: $mandates.$m = (yes)
-
-        if ((length of $users) > 0):
-            $by = (($users sorted) joined with " and ")
-            add {
-                .what = $what
-                .mandates = (the sorted keys of $mandates)
-                .all = (yes)
-                .note = "The code of $by uses $label."
-            } to $needs
-
-    $anything_else = (the "requirement" declared for "anything else")
-    if (
-        $anything_else and (
-            $uncovered or (
-                not (
-                    each statement in enactment report $report has a requirement
-                )
-            )
-        )
-    ): add {.what = "`anything else`", .mandates = $anything_else} to $needs
+        $required = (the "requirement" declared for $call.stub)
+        if ($required == (nil)): do next
+        add {
+            .what = (the action code label for $call.stub)
+            .mandates = $required
+        } to $needs
 
     return $needs
+
+# The mandates that changing an action needs, or nil. Changing a part of the constitution
+# needs what changing "the constitution" needs. Changing any other action needs its own
+# requirement for changing, or what changing "anything else" needs.
+(the requirement for changing $stub given the constitution $constitution) means:
+    if $constitution.$stub:
+        return (the "requirement for changing" declared for "the constitution")
+
+    $own = (the "requirement for changing" declared for $stub)
+    if $own: return $own
+    return (the "requirement for changing" declared for "anything else")
+
+# The actions that the code of each rule with mandates uses, directly or not, as a lookup
+# table for each rule
+(the reach of each rule with mandates) means:
+    $reaches = {}
+    for ($rule = $held) in (the rules with mandates):
+        $reaches.$rule =
+        ..((everything that (the calls in rule $rule) calls) as a lookup table)
+
+    return $reaches
+
+# The need for changing an action that the code of a rule with mandates uses, or nil if no
+# such rule uses it. The need is every mandate of the rules that use the action, so a
+# rule's code can't do more than the rule's mandates allow (I20).
+(the protection need for changing $stub labeled $label given $reaches) means:
+    $users = {}
+    $mandates = {}
+    for ($rule = $held) in (the rules with mandates):
+        unless $reaches.$rule.$stub: do next
+        add $rule to $users
+        for ($m = $yes) in $held: $mandates.$m = (yes)
+
+    if ((length of $users) == 0): return (nil)
+    $by = (($users sorted) joined with " and ")
+    return {
+        .what = "Changing $label"
+        .mandates = (the sorted keys of $mandates)
+        .all = (yes)
+        .note = "The code of $by uses $label."
+    }
 
 # The kernel calls this action before it enacts some code. The code's proposal has to meet
 # every need. The new rule then holds each mandate that the code asks for and the
