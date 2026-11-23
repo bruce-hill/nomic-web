@@ -17,13 +17,13 @@ panel "Open proposals" for $viewer:
     $no = "$counts.no no"
     return "$counts.yes yes, $no, $counts.undecided undecided"
 
-# Clicking a proposal shows it. While the proposal is open, players can vote on it from its
-# menu.
+# Clicking a proposal shows it with its requirements. While the proposal is open, players
+# can vote on it from its menu. The proposal's thread shows the menu at the top, so the menu
+# doesn't link to the thread.
 menu "Proposal" on (Proposal $id) for $viewer:
     $prop = (Proposal $id)
     unless ($prop is a proposal): return
     show proposal $prop
-    $thread = (the thread of $prop)
-    if $thread: show "Discuss it in $thread"
+    show what $prop needs
     show the vote on $prop for $viewer
     show amend button for $prop for $viewer

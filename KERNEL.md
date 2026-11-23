@@ -102,8 +102,8 @@ People are everyone who has come to the game.
   requirements by running it and undoing its changes. If the code fails now, it needs
   what `(anything else)` needs.
 - `(what $prop needs)`: The requirements for enacting a proposal's code now, as a list of
-  text. Each line is one requirement, like "Needs (majority approval), to change (winning
-  points)." Warnings come after the requirements. One warning is for a definition that
+  text. Each line is one requirement, like "Needs: `majority approval` to change `winning
+  points`". Warnings come after the requirements. One warning is for a definition that
   calls an action that the rule wouldn't hold the mandate for. Another warning is for
   mandates that the code asks for but doesn't use.
 - `(try enacting $code)`: Run some code in the game, and then undo the code's changes.

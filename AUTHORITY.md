@@ -208,10 +208,11 @@ removing a power is cheap, and adding one isn't.
    the proposal passes as soon as the author proposes it. That proposal has no thread. A
    moderator's censorship works this way.
 4. **The announcement.** Otherwise, the proposal gets a thread, if the electorate could
-   pass it and the author has no other open proposal. The announcement says what the proposal needs, like "Needs
-   (majority approval), to change (winning points)." The announcement also warns about
-   mandates. One warning is for a definition that calls something that the rule wouldn't
-   hold the mandate for. Another is for mandates that the code asks for but doesn't use.
+   pass it and the author has no other open proposal. The announcement says what the
+   proposal needs, like "Needs: `majority approval` to change `winning points`". The
+   announcement also warns about mandates. One warning is for a definition that calls
+   something that the rule wouldn't hold the mandate for. Another is for mandates that the
+   code asks for but doesn't use.
 5. **The author's vote.** The author's yes vote comes last, after the proposal's events.
    Each vote can decide the proposal right away.
 6. **Voting.** The proposal passes once its yes voters earn what the proposal needs. The
