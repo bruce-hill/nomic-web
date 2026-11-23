@@ -433,10 +433,12 @@ function Sandbox.new(event_log, find_message, time)
     -- Note that the running enactment changes a definition that isn't an action, like a
     -- panel. The definition as code is `before`, then the label of the action `stub` if
     -- `stub` is non-nil, and then `after`. An example is 'panel "Scoreboard"'. Changing the
-    -- definition needs what changing (anything else) needs (see Sandbox:note_changes).
+    -- definition needs what changing (anything else) needs (see Sandbox:note_changes). The
+    -- label is the kernel's work, so it doesn't count against the code's limits.
     local function changed_definition(before, stub, after)
         if not (self.enactment and self.enactment.was) then return end
-        self.enactment.definitions[before .. (stub and self:label(stub) or "") .. (after or "")] = true
+        local label = stub and Limits.run_unlimited(self.label, self, stub) or ""
+        self.enactment.definitions[before .. label .. (after or "")] = true
     end
     -- The clickable entry for a stub. If the stub isn't clickable yet, this function makes
     -- it clickable.
