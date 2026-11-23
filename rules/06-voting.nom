@@ -74,20 +74,6 @@ after ($person made proposal $prop) do "voting":
     if (the thread of $prop):
         post to (everyone): show the vote on $prop for (nil)
 
-# Saying (approve) or (reject) doesn't name a proposal, so these say how to vote instead.
-when $person says (approve): fail (how to vote "yes")
-when $person says (reject): fail (how to vote "no")
-
-(how to vote $vote) means:
-    $open = (the open proposals)
-    if ((length of $open) == 0): return "There are no open proposals."
-    $listed = ($open joined with ", ")
-    $first = $open.1
-    return (
-        |The open proposals are $listed. To vote $vote on $first, say: vote
-        .. $vote on $first
-    )
-
 # Players who haven't voted on an open proposal can vote with buttons. After a player
 # votes, the buttons are disabled and say how they voted. Players who aren't in the
 # proposal's electorate see why they can't vote.

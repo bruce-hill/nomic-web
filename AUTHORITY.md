@@ -324,8 +324,7 @@ Rules 5 to 8 make proposals and decide them:
 
 - **Rule 5** makes proposals. A proposal that passes immediately has no thread.
 - **Rule 6** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
-  once on each proposal. Saying `approve` or `reject` doesn't name a proposal, so they say
-  how to vote instead. The buttons say `vote yes on (Proposal $n)` and `vote no on
+  once on each proposal. The buttons say `vote yes on (Proposal $n)` and `vote no on
   (Proposal $n)`.
 - **Rule 7** records electorates and decides proposals. The electorate for a proposal is
   the active players and the author, if they can vote. A proposal passes once `($prop

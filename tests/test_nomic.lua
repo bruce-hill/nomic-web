@@ -408,7 +408,7 @@ propose:
     enact(game, "alice", [[
     (how long players stay active) means (1 day)
     when $person says (list the active players): return ((active players) joined with ", ")]])
-    for _ = 1, 8 do game:submit("dave", "approve", reply) end
+    for _ = 1, 8 do game:submit("dave", "vote yes on (Proposal 99)", reply) end
     game:submit("dave", 'say "hi"', reply)
     local _, active = game:answer("carol", {type="list the active players", args={n=0}})
     expect(rendered(tostring(active)) == '@"dave"', "talking makes a player active (got " .. tostring(active) .. ")")
@@ -431,9 +431,6 @@ propose:
     approve(game, "carol")
     expect(inspect(game, "print (greeting)") == "hey", "the electorate that the proposal started with decides it")
 
-    replies = {}
-    game:submit("dave", "approve", reply)
-    expect(has(replies, "There are no open proposals."), "voting needs a proposal")
     expect(latest(game) == nil, "there's no open proposal after one is enacted")
 end)
 
@@ -793,7 +790,7 @@ test("table talk and code", function()
     -- Text is code if it uses the game's actions, has a block or an indented line, or uses
     -- variables. Such text is code even if it doesn't parse. Only the player sees the
     -- code's problems.
-    for _, code in ipairs({"approve", 'say "hi"', 'say "See $(starting points)"', "say (foo }",
+    for _, code in ipairs({"vote yes on (Proposal 1)", 'say "hi"', 'say "See $(starting points)"', "say (foo }",
             "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork:\n    zork"}) do
         told, replies, inputs = {}, {}, {}
         chatting:submit("alice", code, reply)
@@ -2596,11 +2593,6 @@ test("authority in the starting rules", function()
     announced = {}
     game:submit("alice", "propose:\n    (winning points) means 200", reply)
     expect(announced_with("Needs (majority approval), to change (winning points)."), "a proposal says what it needs")
-    replies = {}
-    game:submit("bob", "approve", reply)
-    expect(has(replies, "The open proposals are (Proposal 1). To vote yes on (Proposal 1), say: "
-        .. "vote yes on (Proposal 1)"),
-        "saying (approve) says how to vote yes on an open proposal")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, "print (winning points)") == "200",
         "a proposal passes once its yes votes meet the proposal's requirements")

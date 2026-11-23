@@ -166,7 +166,7 @@ local fragile = new_game(game.history, function(entry)
 end)
 saving = false
 local events_before = fragile.event_log:latest()
-local answered, problem = fragile:answer("bob", {type="approve", args={n=0}})
+local answered, problem = fragile:answer("bob", {type="say", args={n=1, "hi"}})
 expect(not answered and string.find(problem, "couldn't save that", 1, true), "the person is told it wasn't saved")
 expect(#fragile.history == before, "an entry that can't be saved isn't in the history")
 expect(fragile.event_log:latest() == events_before and fragile.sandbox.event_count == events_before,

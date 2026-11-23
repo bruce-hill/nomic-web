@@ -190,8 +190,6 @@ after ($person voted $vote on $prop) do "decide": check the outcome of $prop
 - A person can vote on a proposal if the proposal is open, the person is in the electorate
   for the proposal, and the person hasn't voted on the proposal yet. Each person votes once.
 - The buttons say "Vote yes" and "Vote no".
-- `approve` and `reject` without an argument aren't places where a vote can happen. They
-  tell the player what to say instead.
 
 ### Deciding (rule 7)
 
@@ -307,7 +305,6 @@ the vote's proposal.
 
 - A proposal is open from `(a new proposal of $code)` until the kernel closes the
   proposal. Nothing limits how often a player proposes.
-- Bare `approve` and `reject` list the open proposals and say how to vote on the first one.
 - The open proposals panel (rule 10) shows a table of the open proposals. Players vote from
   each proposal's menu.
 
