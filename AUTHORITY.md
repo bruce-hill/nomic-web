@@ -205,8 +205,8 @@ removing a power is cheap, and adding one isn't.
    guarded actions that the code calls, the requirement for changing each thing that the
    code changes, and the requirement of `(anything else)`.
 3. **Passing immediately.** If the author's vote would already earn what the code needs,
-   the proposal passes as soon as the author proposes it. That proposal has no thread, and
-   doesn't count as the author's open proposal. A moderator's censorship works this way.
+   the proposal passes as soon as the author proposes it. That proposal has no thread. A
+   moderator's censorship works this way.
 4. **The announcement.** Otherwise, the proposal gets a thread, if the electorate could
    pass it and the author has no other open proposal. The announcement says what the proposal needs, like "Needs
    (majority approval), to change (winning points)." The announcement also warns about
@@ -322,8 +322,7 @@ moderator during a vote can act alone instead.
 
 Rules 5 to 8 make proposals and decide them:
 
-- **Rule 5** makes proposals. Each player can have one open proposal with a thread. A
-  proposal that passes immediately has no thread, so it doesn't count.
+- **Rule 5** makes proposals. A proposal that passes immediately has no thread.
 - **Rule 6** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
   once on each proposal. Saying `approve` or `reject` doesn't name a proposal, so they say
   how to vote instead. The buttons say `vote yes on (Proposal $n)` and `vote no on

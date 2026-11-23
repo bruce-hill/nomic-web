@@ -9,8 +9,7 @@ panel "Open proposals" for $viewer:
             show row (the author of $prop) (the thread of $prop)
             ..(votes on $prop)
 
-    unless (the open proposal by $viewer):
-        button "Propose something" fills "propose:$(newline)    "
+    button "Propose something" fills "propose:$(newline)    "
 
 # The votes on a proposal as text, like "2 yes, 1 no, 3 undecided"
 (votes on $prop) means:

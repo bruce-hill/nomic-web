@@ -27,9 +27,8 @@ panel "How to play" for $viewer:
         .. approval. Each proposal's announcement says what the proposal needs.
         .. Voting closes after $open.
         |
-        |You can have one open proposal at a time. The "Open proposals" panel
-        .. lists every open proposal. Each proposal is discussed in a thread of
-        .. its own.
+        |The "Open proposals" panel lists every open proposal. Each proposal is
+        .. discussed in a thread of its own.
     )
 
 (how to moderate) means (

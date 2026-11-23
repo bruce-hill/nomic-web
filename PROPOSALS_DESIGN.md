@@ -16,8 +16,7 @@ AUTHORITY.md describe the result.
   enacts code once. The rules own votes, electorates, threads and deadlines.
 - Each electorate is fixed when its proposal is made. Players who come and go during a vote
   don't change the vote.
-- Several proposals can be open at once. Each player can have one open proposal at a
-  time. That limit is one rule check, so a later change can replace it.
+- Several proposals can be open at once, and a player can have several open proposals.
 
 ## The kernel
 
@@ -97,7 +96,7 @@ Each event's name says what each argument is.
 | `($prop has electorate $people)` | `(record the electorate for $prop)` | The people who can vote on a proposal |
 | `($person voted $vote on $prop)` | `(vote yes on $prop)`, `(vote no on $prop)`, `(attach the author's approval to $prop)` | A vote. `$vote` is "yes" or "no". |
 | `($person made proposal $prop)` | anywhere | Announcements, and the list of open proposals |
-| `(proposal $prop is discussed in thread $thread)` | anywhere | A proposal's thread, and the limit of one open proposal for each player |
+| `(proposal $prop is discussed in thread $thread)` | anywhere | A proposal's thread |
 | `(proposal $prop was approved)` | anywhere | An outcome |
 | `(proposal $prop was rejected)` | anywhere | An outcome |
 | `(proposal $prop was enacted)` | anywhere | Commentary and rewards |
@@ -146,7 +145,6 @@ when $person says (propose: $code):
     $prop = (a new proposal of $code)
     record the electorate for $prop
     unless ($prop would pass if {$person} voted yes):
-        check that $person can make an open proposal
         check that the electorate could pass $prop
         $title = (the title of $prop)
         proposal $prop is discussed in thread (new thread "Discussion for $title" about $prop)
@@ -158,8 +156,7 @@ when $person says (propose: $code):
 
 - The author's approval comes last. The steps after an event run right away, and the vote's
   step decides the proposal. The proposal has to exist by then.
-- A proposal that the author's approval passes has no thread and no deadline. It doesn't
-  count as the author's open proposal.
+- A proposal that the author's approval passes has no thread and no deadline.
 
 ### The author's approval (rule 6)
 
@@ -230,7 +227,7 @@ after (proposal $prop was enacted) do "check the open proposals":
 
 - The undecided voters are the people in the electorate who haven't voted.
 - `(the open proposals)` is the proposals that people made and that the kernel hasn't
-  closed. Each player has at most one open proposal with a thread.
+  closed.
 - Enacting or rejecting a proposal closes the proposal.
 - Each proposal has its own timer. A timer does nothing for a closed proposal, so deciding a
   proposal doesn't cancel the proposal's timer.
@@ -308,9 +305,8 @@ the vote's proposal.
 
 ### Limits
 
-- Each player can have one open proposal with a thread. A proposal is open from `(a new
-  proposal of $code)` until the kernel closes the proposal. That limit is the only limit
-  on how often a player proposes.
+- A proposal is open from `(a new proposal of $code)` until the kernel closes the
+  proposal. Nothing limits how often a player proposes.
 - Bare `approve` and `reject` list the open proposals and say how to vote on the first one.
 - The open proposals panel (rule 10) shows a table of the open proposals. Players vote from
   each proposal's menu.

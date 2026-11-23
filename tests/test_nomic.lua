@@ -371,10 +371,6 @@ propose:
     replies = {}
     approve(game, "bob")
     expect(has(replies, "You've already voted on (Proposal 1)."), "a proposal's author has already voted on it")
-    replies = {}
-    game:submit("bob", 'propose:\n    do nothing', reply)
-    expect(has(replies, "You already have an open proposal, (Proposal 1)."),
-        "each player has one open proposal at a time")
     expect(not has(announced, "accepted"), "a proposal's author can't pass it alone")
     approve(game, "alice")
     expect(not has(announced, "accepted"), "half of the electorate isn't enough")
@@ -1248,8 +1244,8 @@ test("panels", function()
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
-    expect(string.find(part("alice", "How to play", "text").text, "You can have one open proposal at a time.", 1, true),
-        "the guide says how many proposals a player can have open")
+    expect(string.find(part("alice", "How to play", "text").text, "Open proposals", 1, true),
+        "the guide mentions the open proposals panel")
     expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob),
         "a player who connects gets their panels")
 
@@ -1263,8 +1259,8 @@ test("panels", function()
         and table.concat(row.cells, " | ") == '(Person "alice") | (Thread 1) | 1 yes, 0 no, 2 undecided',
         "everyone sees the open proposals, with their authors, threads and votes")
     expect(part("bob", "Open proposals", "button").label == "Propose something"
-        and part("alice", "Open proposals", "button") == nil,
-        "only a player without an open proposal is offered to propose something")
+        and part("alice", "Open proposals", "button").label == "Propose something",
+        "everyone is offered to propose something")
     -- Players vote from a proposal's menu
     local function menu_parts(player, kind)
         local list = {}
@@ -2209,8 +2205,7 @@ test("open menus change with the game", function()
 end)
 
 test("several open proposals", function()
-    -- Each player can have one open proposal at a time, and can propose again right away
-    -- once it's decided.
+    -- Several proposals can be open at once, and a player can have several open proposals
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", '    (greeting) means "hello"')
     local function propose(name, code)
@@ -2219,11 +2214,10 @@ test("several open proposals", function()
         return table.concat(replies, "\n")
     end
     expect(not string.find(propose("alice", '(greeting) means "hi"'), "error", 1, true), "a player can propose")
-    expect(string.find(propose("alice", "do nothing"), "You already have an open proposal, (Proposal 2).", 1, true),
-        "a player can't have two open proposals")
-    expect(not string.find(propose("bob", 'if ((greeting) == "hi"): fail "Not hi."'), "error", 1, true)
-        and not string.find(propose("carol", '(greeting) means "hey"'), "error", 1, true),
+    expect(not string.find(propose("bob", 'if ((greeting) == "hi"): fail "Not hi."'), "error", 1, true),
         "other players can propose while a proposal is open")
+    expect(not string.find(propose("alice", '(greeting) means "hey"'), "error", 1, true),
+        "a player can have two open proposals")
     expect(inspect(game, "print (the open proposals)") == '{"(Proposal 2)", "(Proposal 3)", "(Proposal 4)"}',
         "several proposals can be open at once (got " .. inspect(game, "print (the open proposals)") .. ")")
 
