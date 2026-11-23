@@ -3,7 +3,7 @@
 --
 -- The rules define almost everything about the game. The rules are Nomsu code that players
 -- can change. The kernel gives the rules a few powers that sandboxed code doesn't have
--- otherwise. KERNEL.md lists those powers. The kernel is kernel.nom and the functions that
+-- otherwise. kernel_md lists those powers. The kernel is kernel.nom and the functions that
 -- Sandbox.new gives it.
 require("nomsu_install")
 local nomsu = require("nomsu")
@@ -470,7 +470,7 @@ function Sandbox.new(event_log, find_message, time)
         return string.sub(text, 1, 1) == "(" and text or "(" .. text .. ")"
     end
     -- The proposal that a reference like "(Proposal 3)" names (see (a new proposal of $code)
-    -- in KERNEL.md), and the proposal's number. The proposal's format is the format of
+    -- in kernel_md), and the proposal's number. The proposal's format is the format of
     -- ProposalLog:get. If the reference doesn't name a proposal, this function fails. If
     -- `maybe` is set, this function returns nil instead.
     local function proposal_of(ref, maybe)
@@ -634,7 +634,7 @@ function Sandbox.new(event_log, find_message, time)
         end
         return true
     end
-    -- The actions that the kernel gives the rules, by stub (see KERNEL.md). Each action's
+    -- The actions that the kernel gives the rules, by stub (see kernel_md). Each action's
     -- pattern comes from the stub and the names of the function's parameters, like
     -- (post $message to $people).
     local actions = {
@@ -802,10 +802,11 @@ function Sandbox.new(event_log, find_message, time)
             return handler(event.person, table.unpack(args, 1, args.n or #args))
         end,
     }
-    -- The functions that the Lua code of the kernel's macros calls, like KERNEL.fire(...)
-    -- (see kernel.nom). The functions are in one table, so the functions aren't actions.
-    -- The rules can read the table but can't change it. Otherwise a rule could replace a
-    -- function like KERNEL.needs, and the kernel wouldn't see the change.
+    -- The functions that the Lua code of the kernel's macros calls, by name. Each function
+    -- is a global with "kernel_" before its name, like kernel_fire. In Nomsu, kernel_fire
+    -- is the action (kernel fire $stub $...). No variable has that Lua name. Replacing one
+    -- of these functions is changing an action, so the change needs authority like any
+    -- other.
     local internals = {
         -- Post a message from the game that's a view. fn() adds the view's widgets (see
         -- Sandbox:collect). If the view has no widgets, this function posts nothing.
@@ -820,7 +821,7 @@ function Sandbox.new(event_log, find_message, time)
         end,
         add_part=add_part,
         button_code=function(templates, values) return views.button_code(self, templates, values) end,
-        -- Authority (see "Authority" in KERNEL.md)
+        -- Authority (see "Authority" in kernel_md)
         mandate=function(stub, fn)
             self:may_define("Mandates", fn)
             self.mandates[stub] = fn
@@ -1078,8 +1079,8 @@ function Sandbox.new(event_log, find_message, time)
         match_query=macros.match_query,
         each_time_loop=macros.each_time_loop,
     }
-    local environment = {KERNEL=setmetatable({}, {__index=internals, __metatable=false,
-        __newindex=function() error("The kernel's functions can't be changed.", 2) end})}
+    local environment = {}
+    for name, fn in pairs(internals) do environment["kernel_" .. name] = fn end
     for stub, fn in pairs(actions) do environment[Text.as_lua_id(stub)] = fn end
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
@@ -1112,7 +1113,7 @@ function Sandbox.new(event_log, find_message, time)
     runtime.ask = nil
     runtime.exit = nil
     runtime.quit = nil
-    -- The rules' decisions about authority (see "Authority" in KERNEL.md). `mandates` has
+    -- The rules' decisions about authority (see "Authority" in kernel_md). `mandates` has
     -- the test of each mandate. The kernel calls a test with a proposal's yes voters and the
     -- proposal. `requirements` has the requirement for calling each action. `changing` has
     -- the requirement for changing each action. The requirement format is {fn, text}.
@@ -1131,7 +1132,7 @@ function Sandbox.new(event_log, find_message, time)
     -- `definition_stack` goes with `rule_stack`. `definition_stack` says which
     -- definition's code is running. Each entry is an action's stub, a request type for a
     -- request's handler, or false (see Sandbox:attributed). `only_in` has the set of
-    -- actions that each event can happen in (see KERNEL.only_in).
+    -- actions that each event can happen in (see kernel_only_in).
     self.definition_stack, self.only_in = {}, {}
     local rules = self.event_log.rules:all()
     if #rules == 0 then error("The game's database has no rules.", 0) end
@@ -1146,7 +1147,7 @@ function Sandbox.new(event_log, find_message, time)
     end
     -- The rules' actions are wrapped like the actions of a rule that's enacted later (see
     -- Sandbox:enact). So the kernel knows which definition's code is running (see
-    -- KERNEL.only_in).
+    -- kernel_only_in).
     self:wrap_actions()
     self.enacting, self.now, self.setting_up, self.last_message = 0, nil, nil, nil
     self.compiling = nil
@@ -1330,7 +1331,7 @@ function Sandbox:definitions()
     return defined
 end
 
--- Authority (see "Authority" in KERNEL.md, and AUTHORITY.md)
+-- Authority (see "Authority" in kernel_md, and AUTHORITY.md)
 
 local function copy(t)
     local c = {}
@@ -1379,7 +1380,7 @@ function Sandbox:code_label(stub)
     return "`" .. analysis.event_pattern(self, stub) .. "`"
 end
 
--- Whether some mandates meet a requirement (see KERNEL.needs). The mandates might be a
+-- Whether some mandates meet a requirement (see kernel_needs). The mandates might be a
 -- rule's mandates or the mandates that a proposal earned. While the requirement runs,
 -- each mandate says whether it's one of the given mandates.
 function Sandbox:satisfies(requirement, held)
@@ -1565,7 +1566,7 @@ function Sandbox:protected()
 end
 
 -- Wrap each action that a rule defines (see Sandbox:attributed). Events aren't wrapped,
--- because the kernel's code runs events (see KERNEL.fire). Player actions aren't wrapped
+-- because the kernel's code runs events (see kernel_fire). Player actions aren't wrapped
 -- either, because a player action only sends a request.
 function Sandbox:wrap_actions()
     local runtime = self.nomsu.environment.RUNTIME_ENV
@@ -1598,7 +1599,7 @@ end
 -- Wrap a function that rule `number` defines. While the function runs, the kernel knows
 -- which rule's code is running (see Sandbox:calling_rule). The kernel also knows which
 -- definition's code is running, from `defines`. `defines` is an action's stub, or a
--- request type for a request's handler (see KERNEL.only_in). If `guarded` is set, the
+-- request type for a request's handler (see kernel_only_in). If `guarded` is set, the
 -- wrapper checks the action's requirement before the function runs (see
 -- Sandbox:check_call). The kernel's own functions do the same check, like (censor $message
 -- $why).
@@ -1633,7 +1634,7 @@ function Sandbox:finished()
     table.remove(self.definition_stack)
 end
 
--- Check a guarded action's requirement (see KERNEL.needs) as it's called. The check is
+-- Check a guarded action's requirement (see kernel_needs) as it's called. The check is
 -- against the mandates of the rule whose code calls it. This function doesn't check code
 -- that's being enacted or tried. Instead, the enactment notes the call, and Sandbox:enact
 -- checks the call's requirement after the code has run.
@@ -1994,7 +1995,7 @@ function Sandbox.summary(code)
 end
 
 -- The number of a thread from the thread's reference, like 3 for "(Thread 3)" (see (new
--- thread $title) in KERNEL.md). The result is nil if the reference isn't a thread.
+-- thread $title) in kernel_md). The result is nil if the reference isn't a thread.
 function Sandbox:thread_number(thread)
     local n = type(thread) == "string" and math.tointeger(tonumber(string.match(thread, "^%(Thread (%d+)%)$")))
     return n and n >= 1 and n <= self.event_log.threads:count() and n or nil
@@ -2080,7 +2081,7 @@ end
 -- panel is hidden.
 function Sandbox:view_panel(panel, viewer)
     self.viewing = {fn=panel.fn, viewer=viewer}
-    local ok, result = self:run("return (call $KERNEL.view_panel)", VIEWING)
+    local ok, result = self:run("return (kernel view panel)", VIEWING)
     self.viewing = nil
     if ok then
         local serialized_ok, serialized = pcall(store.serialize, result)
@@ -2210,7 +2211,7 @@ function Sandbox:titles(references_list, time, last_message)
             local clickable = stub and self.clickables[stub]
             if clickable and clickable.title then
                 self.viewing = {fn=function() return clickable.title(table.unpack(args)) end}
-                local ok, title = self:run("return (call $KERNEL.view_title)", VIEWING)
+                local ok, title = self:run("return (kernel view title)", VIEWING)
                 self.viewing = nil
                 if ok and type(title) == "string" and #title <= MAX_FIELD then titles[reference] = title end
             end
@@ -2290,7 +2291,7 @@ function Sandbox:handle(entry, effects, number)
     local seed = hmac.new(self.event_log.info:get("secret"), "sha256"):final(tostring(number))
     self.nomsu.environment.RANDOM.seed(string.unpack(">I4", seed))
     local ok, result = pcall(self.transaction, self, function()
-        local code = entry.alarm and "call $KERNEL.run_timers" or "return (handle $event)"
+        local code = entry.alarm and "kernel run timers" or "return (handle $event)"
         local ran, answer = self:run(code, effects)
         if ran then
             -- If a rule kept data in a variable, the rollback undoes the request

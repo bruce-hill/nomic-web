@@ -8,7 +8,7 @@
 --             message from the game. `private` says whether the message is private (see
 --             (psst $people $message)). `text` is the message's text. `parts` is the
 --             message's widgets as JSON. `parts` is non-NULL only for a view from the game
---             (see KERNEL.post_view in sandbox.lua). `thread` is the message's thread as a
+--             (see kernel_post_view in sandbox.lua). `thread` is the message's thread as a
 --             reference, like "(Thread 3)", or NULL for a message in the general chat.
 --   recipients: the people that each message was posted to, with one row for each person
 --   reverts: each time the game was put back as it was (see Game:revert). A row has the

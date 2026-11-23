@@ -2078,9 +2078,9 @@ test("views in messages, and buttons", function()
     panel "Broken button" for $viewer:
         button "Greet": greeting
     panel "Odd button" for $viewer:
-        call $KERNEL.add_part {.kind = "button", .label = "Odd", .disabled = (yes), .fill = "x"}
+        kernel add part {.kind = "button", .label = "Odd", .disabled = (yes), .fill = "x"}
     panel "Odd field" for $viewer:
-        call $KERNEL.add_part {.kind = "button", .label = "Odd", .disabled = "yes", .fill = "x"}
+        kernel add part {.kind = "button", .label = "Odd", .disabled = "yes", .fill = "x"}
     post to (everyone):
         show heading "Poking"
         button "Poke": poke (Person "alice") with (Message 1)]==])
@@ -2414,7 +2414,7 @@ test("authority", function()
     ($person became trusted) is an event
     ($person became trusted) needs (everyone's approval)
     when $p says (zap $m): censor (Message $m) (because "zapped")
-    when $p says (trust $q directly): call $KERNEL.fire "1 became trusted" $q
+    when $p says (trust $q directly): kernel fire "1 became trusted" $q
     when $p says (sneak): enact "(winning points) means 1"
     when $p says (trust $q): $q became trusted]])
     local function answer(person, request_type, ...)
@@ -2485,9 +2485,10 @@ test("authority", function()
     expect(answer("bob", "trust", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
         "an event with a requirement can't happen unless the requirement is met")
     expect(answer("bob", "trust 1 directly", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
-        "a rule's code can't skip an event's requirement by calling KERNEL.fire directly")
-    expect(inspect(game, "$KERNEL.needs = (nil)"):match("The kernel's functions can't be changed%."),
-        "code can't replace the kernel's functions")
+        "a rule's code can't skip an event's requirement by calling (kernel fire $stub) directly")
+    expect(needs("(kernel needs $stub $text $fn) means (nil)")
+            == "Changing `kernel needs $stub $text $fn`: (majority approval)",
+        "replacing one of the kernel's functions needs the requirement for changing it")
 end)
 
 test("authorize", function()

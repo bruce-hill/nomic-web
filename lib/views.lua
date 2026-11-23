@@ -1,5 +1,5 @@
 -- Views are the widgets that panels, menus and messages from the game show (see the views
--- in KERNEL.md). This module also makes the code that buttons run. The game writes out a
+-- in kernel_md). This module also makes the code that buttons run. The game writes out a
 -- button's code when it shows the button.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
@@ -61,7 +61,7 @@ function views.code_text(tree)
 end
 
 -- The widgets that views show, by kind, with each widget's fields (see the views in
--- KERNEL.md). Each field has a type. "text" is text, and "text?" is text that can be left
+-- kernel_md). Each field has a type. "text" is text, and "text?" is text that can be left
 -- out. "cells" is a list of text. "yes or no?" is yes or no, and it can be left out.
 -- "rule" is a rule's number, and "rule?" is a rule's number that can be left out.
 local WIDGETS = {
@@ -133,7 +133,7 @@ end
 -- template. A template is a list of the call's words and arguments. An argument that's a
 -- call of a clickable action is a template itself. Any other argument is {hole = $n}. A
 -- hole stands for the nth value, and the game computes the values when it shows the
--- button. KERNEL.button_code makes the code from the templates and values with
+-- button. kernel_button_code makes the code from the templates and values with
 -- views.button_code (see Sandbox.new).
 function views.button_lua(env, body, clickables)
     local fail = env.at_1_fail
@@ -168,7 +168,7 @@ function views.button_lua(env, body, clickables)
         end
         templates[i] = template(statement)
     end
-    local lua = LuaCode("KERNEL.button_code({", table.concat(templates, ", "), "}, {n = ", tostring(#values))
+    local lua = LuaCode("kernel_button_code({", table.concat(templates, ", "), "}, {n = ", tostring(#values))
     for _, value in ipairs(values) do lua:add(", ", value) end
     lua:add("})")
     return lua

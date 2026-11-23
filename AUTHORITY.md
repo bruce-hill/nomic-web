@@ -180,7 +180,7 @@ rule's own code is enacted. Lua's stack can't tell which rule's code is running,
 tail call like `(return (censor ...))` leaves out the caller.
 
 The kernel's own functions check what they need. `(censor $message $why)` checks what
-censoring needs, and `KERNEL.fire` checks what an event needs. So calling `KERNEL.fire`
+censoring needs, and `(kernel fire $stub $...)` checks what an event needs. So calling `(kernel fire $stub $...)`
 directly doesn't skip the checks. An action that a rule defines, and that needs something, is checked by the
 action's wrapper.
 
@@ -265,7 +265,7 @@ when $player says (roll the dice):
     announce "🎲 $player rolled a $roll."
 ```
 
-`KERNEL.fire` checks that the code making the event happen is in one of the named actions, or in
+`(kernel fire $stub $...)` checks that the code making the event happen is in one of the named actions, or in
 a local action inside one of them. This isn't a mandate, so no vote can make the event
 happen anywhere else. A proposal that says `(Person "guest:alice")'s karma became 1000` is
 refused, even if everyone votes yes on it. Code that runs after another event can't make
@@ -389,12 +389,13 @@ electorate is also fixed when its proposal is made, so players who leave don't s
 ### 5. Calling the kernel's function directly
 
 Suppose the event `($person became trusted)` needs `(everyone's approval)`. dave proposes
-`when $p says (trust $q): call $KERNEL.fire "1 became trusted" $q`. The proposal makes the
+`when $p says (trust $q): kernel fire "1 became trusted" $q`. The proposal makes the
 event happen without writing the event as a call.
 
-**Blocked.** `KERNEL.fire` checks what the event needs, against the mandates of the rule
-whose code calls `KERNEL.fire`. `(censor $message $why)` checks censoring the same way. dave
-can't replace `KERNEL.fire` either, since code can't change the table `KERNEL`.
+**Blocked.** `(kernel fire $stub $...)` checks what the event needs, against the mandates of
+the rule whose code calls it. `(censor $message $why)` checks censoring the same way. dave
+can't quietly replace `(kernel fire $stub $...)` either. Replacing it is changing an action,
+and the change needs authority like any other.
 
 ### 6. Passing a power along through a new rule
 
