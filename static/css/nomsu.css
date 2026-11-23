@@ -22,8 +22,9 @@
 :is(.nt-ref, .ref-pill)[data-kind=Rule] { --pill: var(--pill-rule); }
 #code-hl :is(.nt-mention, .nt-ref) { margin: 0 -3px; }
 /* A person shows as "@" and their name (see personHTML). The reference that the pill
-   stands for stays in the page for copying. */
+   stands for stays in the page for copying. The hidden reference has spaces, and the
+   reference doesn't wrap, so a line can't break inside the pill. */
 .person-pill > .who::before { content: "@" attr(data-name); }
-.person-pill > .raw { font-size: 0; }
+.person-pill > .raw { font-size: 0; white-space: nowrap; }
 /* The word or argument of an action's pattern that the cursor is at */
 .here { text-decoration: underline; text-underline-offset: 3px; }

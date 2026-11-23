@@ -97,7 +97,8 @@ button.quote:hover { color: var(--text); }
 /* Copying a quote copies the quote's reference, written as the page shows it (see
    displayText in js/refs.js) */
 .quote-who, .quote-text { user-select: none; }
-.quote > .raw, time.relative > .raw, .ref-pill > .raw { font-size: 0; }
+/* The hidden text has spaces. The text doesn't wrap, so a line can't break inside it. */
+.quote > .raw, time.relative > .raw, .ref-pill > .raw { font-size: 0; white-space: nowrap; }
 .ref-name { user-select: none; }
 time.relative > .when { user-select: none; }
 /* Other clickable references, like (Proposal 15), look like a person (see nomsu.css).
