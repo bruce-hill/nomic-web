@@ -2299,8 +2299,9 @@ test("the record of events", function()
             $t.n = -1
     when $person says (note a function):
         ({.f = (func $x $x)}) was noted
-    when $person says (note $text as text):
-        $text was noted
+    ($text was quoted) is an event
+    when $person says (quote $text): $text was quoted
+    when $person says (quote a huge text): (with "x": rep 70000) was quoted
     when $person says (note and fail):
         {.n = 7} was noted
         fail "No."
@@ -2320,8 +2321,21 @@ test("the record of events", function()
     recording:submit("bob", "note a function", reply)
     expect(has(replies, "An event's arguments can only be data"), "an event's arguments have to be data")
     replies = {}
-    recording:submit("bob", 'note "' .. string.rep("x", 1025) .. '" as text', reply)
-    expect(has(replies, "at most 1024 bytes"), "an event's text arguments can't be too long")
+    -- A long argument is kept apart from the event's row, by its hash. Rules see the text
+    -- and can match it like any other text.
+    local long = string.rep("x", 2000)
+    local ok = recording:answer("bob", {type="quote", args={n=1, long}})
+    expect(ok and inspect(recording, 'print (the number of times ("' .. long .. '" was quoted))') == "1"
+            and inspect(recording, 'print (the number of times ("short" was quoted))') == "0",
+        "an event's argument can be long, and a query can match it")
+    recording:answer("bob", {type="quote", args={n=1, long}})
+    local kept = 0
+    for _ in recording.sandbox.event_log.db:urows("SELECT hash FROM texts WHERE kept = ?", "s" .. long) do
+        kept = kept + 1
+    end
+    expect(kept == 1, "the record keeps a long argument once, apart from the events")
+    local _, err = recording:answer("bob", {type="quote a huge text", args={n=0}})
+    expect(tostring(err):match("at most 65536 bytes"), "an event's argument can't be too long")
     recording:submit("bob", "note and fail", reply)
     time = 8000
     announced = {}

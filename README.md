@@ -108,8 +108,8 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   arguments are copies of the event's arguments at the time of the event. So a table in
   the arguments is never the same table as a live table. Patterns can only match text,
   numbers, booleans, people and nil, so give each value that rules will query an argument
-  of its own. An event has at most 8 arguments, and each text argument is at most 1024
-  bytes.
+  of its own. An event has at most 8 arguments, and each argument is at most 64 KB, as
+  text or as a table.
 - **Panels, menus and the game's messages are views.** A view is code that shows widgets
   in order. The widgets are `show "text"`, `show heading "..."`, `show code $code`,
   `show header "Player" "Points"`, `show row $p ($p's points)`,

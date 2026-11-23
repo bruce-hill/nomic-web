@@ -10,6 +10,10 @@
 --           one to a column (a1 to a8). Each argument position has an index with the
 --           stub, so a query that matches any argument can use an index. Every row and
 --           every index has the stub, so the table keeps the stub as a number.
+--   texts: each long argument, by the SHA-256 hash of the argument as it's kept, in hex.
+--          An argument that's kept as more than INLINE bytes goes in this table, and the
+--          event's row keeps "h" and the hash. So the rows and their indexes stay small,
+--          and the same long text is kept once, however many events have it.
 -- Each argument is kept as it was when the event happened. Later changes to the value
 -- don't affect the record. The rules only ever get copies of arguments, so they can't
 -- change the past. Numbers are kept as SQLite numbers, so
@@ -20,6 +24,9 @@
 --   y or n: yes or no
 --   x: a number that SQLite can't keep, like 1/0, followed by the number
 --   t: a table, followed by the table as store.serialize_args saves it
+--   h: a long argument, followed by its hash in `texts`
+-- An argument that equals another one is kept the same way, so a query can match an
+-- argument by what's kept, even a long argument.
 --
 -- Writes to the record join the transactions of the game's sandbox (see
 -- EventLog:transaction). So when a transaction is rolled back, the events that happened
@@ -32,6 +39,7 @@
 -- doesn't run finalizers in a transaction, so the garbage collector can safely collect a
 -- record that's never closed.)
 local sqlite3 = require("lsqlite3")
+local digest = require("openssl.digest")
 local sql = require("sql")
 local store = require("store")
 local proposals = require("proposals")
@@ -44,7 +52,8 @@ local profile_log = require("profile_log")
 local events = {}
 
 local MAX_ARGUMENTS = 8         -- arguments that an event can have
-local MAX_TEXT = 1024           -- bytes of text in an argument (a table can be longer)
+local MAX_KEPT = 64 * 1024      -- bytes of an argument as it's kept, like text or a table
+local INLINE = 256              -- bytes of an argument that an event's row keeps itself
 local PAGE = 64                 -- rows that (for each time ...) reads at once
 events.MAX_ARGUMENTS = MAX_ARGUMENTS
 
@@ -56,7 +65,8 @@ local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub 
     "CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, "
     .. "stub INTEGER NOT NULL, " .. table.concat(COLUMNS, ", ") .. ")",
     "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)",
-    "CREATE INDEX IF NOT EXISTS events_by_entry ON events (entry)"}
+    "CREATE INDEX IF NOT EXISTS events_by_entry ON events (entry)",
+    "CREATE TABLE IF NOT EXISTS texts (hash TEXT PRIMARY KEY, kept TEXT NOT NULL) WITHOUT ROWID"}
 for i = 1, MAX_ARGUMENTS do
     SCHEMA[#SCHEMA + 1] = "CREATE INDEX IF NOT EXISTS events_by_a" .. i .. " ON events (stub, a" .. i .. ", sequence)"
 end
@@ -103,6 +113,8 @@ function events.open(db)
     self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, " .. ARGUMENTS
         .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?)" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
+    self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
+    self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
     self.delete_after = self:prepare("DELETE FROM events WHERE entry > ?")
     -- The prepared queries (see where), by kind and by the number of the argument whose
     -- index the query uses, or 0
@@ -146,36 +158,44 @@ function EventLog:transaction(fn, ...)
 end
 
 -- An argument as the record keeps it. id_of(v) is the ID of the person v, or nil if v
--- isn't a person.
+-- isn't a person. For a long argument, the result is "h" and the hash, and then the
+-- argument as `texts` keeps it.
 local NOT_KEPT = {[1/0]="x1/0", [-1/0]="x-1/0"}
 local function encode(value, id_of)
-    local t = type(value)
+    local t, kept = type(value), nil
     if t == "nil" then return nil end
     if t == "number" then
         if value ~= value then return "x0/0" end
         return NOT_KEPT[value] or value
     end
-    if t == "string" then
-        if #value > MAX_TEXT then
-            error("An event's arguments can only be text of at most " .. MAX_TEXT .. " bytes (or a table).", 0)
-        end
-        return "s" .. value
-    end
     if t == "boolean" then return value and "y" or "n" end
-    local id = id_of(value)
+    local id = t == "table" and id_of(value)
     if id then return "p" .. id end
-    if t ~= "table" then error("An event's arguments can only be data, not a " .. t .. ".", 0) end
-    local ok, text = pcall(store.serialize_args, value, id_of)
-    if not ok then error("An event's arguments can only be data: " .. text, 0) end
-    return "t" .. text
+    if t == "string" then
+        kept = "s" .. value
+    elseif t == "table" then
+        local ok, text = pcall(store.serialize_args, value, id_of)
+        if not ok then error("An event's arguments can only be data: " .. text, 0) end
+        kept = "t" .. text
+    else
+        error("An event's arguments can only be data, not a " .. t .. ".", 0)
+    end
+    if #kept <= INLINE then return kept end
+    if #kept > MAX_KEPT then
+        error("An event's argument can be at most " .. MAX_KEPT .. " bytes, as text or as a table.", 0)
+    end
+    local hash = string.gsub(digest.new("sha256"):final(kept), ".",
+        function(c) return string.format("%02x", string.byte(c)) end)
+    return "h" .. hash, kept
 end
 
 -- An argument as it was, decoded from the form that the record keeps. person(id) gives
--- the person with each ID.
+-- the person with each ID, and text(hash) gives a long argument as `texts` keeps it.
 local SPECIAL = {y=true, n=false, ["x0/0"]=0/0, ["x1/0"]=1/0, ["x-1/0"]=-1/0}
-local function decode(kept, person)
+local function decode(kept, person, text)
     if type(kept) ~= "string" then return kept end
     local kind, rest = string.sub(kept, 1, 1), string.sub(kept, 2)
+    if kind == "h" then return decode(text(rest), person, text) end
     if kind == "s" then return rest end
     if kind == "p" then return person(rest) end
     if kind == "t" then return store.deserialize_args(rest, person) end
@@ -189,7 +209,11 @@ end
 function EventLog:add(sequence, entry, time, stub, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
     local values = {sequence, entry, time, stub}
-    for i = 1, n do values[4 + i] = encode((select(i, ...)), id_of) end
+    for i = 1, n do
+        local kept, long = encode((select(i, ...)), id_of)
+        if long then self:rows(self.insert_text, string.sub(kept, 2), long) end
+        values[4 + i] = kept
+    end
     self:rows(self.insert_stub, stub)
     self:rows(self.insert, table.unpack(values, 1, 4 + MAX_ARGUMENTS))
 end
@@ -221,10 +245,11 @@ end
 
 -- The decoded arguments of a row that a mask captures, with nil for the other arguments.
 -- A row's arguments start at its third column.
-local function captured(row, mask, person)
+local function captured(self, row, mask, person)
+    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local args = {}
     for i = 1, #mask do
-        if string.sub(mask, i, i) == "?" then args[i] = decode(row[2 + i], person) end
+        if string.sub(mask, i, i) == "?" then args[i] = decode(row[2 + i], person, text) end
     end
     return table.unpack(args, 1, #mask)
 end
@@ -234,7 +259,7 @@ end
 function EventLog:last(stub, mask, values, id_of, person, upto)
     local row = self:rows(query(self, "last", stub, mask, values, id_of, 0, upto))[1]
     if not row then return end
-    return row[1], row[2], captured(row, mask, person)
+    return row[1], row[2], captured(self, row, mask, person)
 end
 
 -- How many of the query's events there are, after number `after` and up to `upto`
@@ -260,7 +285,7 @@ function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
             if #page == 0 then return nil end
         end
         local row = page[i]
-        return row[1], captured(row, mask, person)
+        return row[1], captured(self, row, mask, person)
     end
 end
 

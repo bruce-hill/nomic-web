@@ -181,7 +181,8 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
 - `($event is an event)`: Define ($event), like ($player voted $vote). When the event
   happens, the game runs the code that rules say to run after the event, in order.
   Declaring the event again keeps that code. An event has at most 8 arguments, and each
-  text argument is at most 1024 bytes (see events.lua).
+  argument is at most 64 KB, as text or as a table (see events.lua). The game keeps a long
+  argument once, by its hash, however many events have it.
 - `(after $event do $action)`, `(after {$event, ...} do $action)`: Do an action after an
   event, or after each event in a list, like (after ($person voted $vote on $prop) do
   (check the outcome of $prop)). Each of the action's arguments has to be one of the
