@@ -2448,6 +2448,7 @@ test("authority", function()
     when $p says (zap $m): censor (Message $m) (because "zapped")
     when $p says (trust $q directly): kernel fire "1 became trusted" $q
     when $p says (sneak): enact "(winning points) means 1"
+    when $p says (call by stub): call the action "winning points" with {}
     when $p says (trust $q): $q became trusted]])
     local function answer(person, request_type, ...)
         local ok, result = game:answer(person, {type=request_type, args=table.pack(...)})
@@ -2520,6 +2521,8 @@ test("authority", function()
         "an event with a requirement can't happen unless the requirement is met")
     expect(answer("bob", "trust 1 directly", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
         "a rule's code can't skip an event's requirement by calling (kernel fire $stub) directly")
+    expect(answer("bob", "call by stub"):match("can only happen in %(the mandates %$voters earn on %$prop%)"),
+        "a rule's code can't call an action by its stub, since the call graph can't see the call")
     expect(needs("(kernel after $stub $key $label $fn) means (nil)")
             == "Changing `kernel after $stub $key $label $fn`: (majority approval)",
         "replacing one of the kernel's functions needs the requirement for changing it")

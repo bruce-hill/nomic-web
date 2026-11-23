@@ -254,7 +254,8 @@ AUTHORITY.md describes how the starting rules use them (rules 10, 13 and 14).
 - `(the action pattern for $stub)`: An action as people write it, like "censor $message
   $why".
 - `(call the action $stub with $args)`: Call an action by its stub, with a list of
-  arguments.
+  arguments. The call graph can't see these calls, so rule 10 lets only the mandates'
+  tests use this action.
 
 ### Enactment reports
 
