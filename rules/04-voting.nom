@@ -83,8 +83,8 @@ after ($person made proposal $prop) do "voting":
         $vote = ($viewer's vote on $prop)
         if $vote:
             show "You voted *$vote*."
-            disabled button "Vote yes" because "You voted $vote."
-            disabled button "Vote no" because "You voted $vote."
+            disabled button "👍 Vote yes" because "You voted $vote."
+            disabled button "👎 Vote no" because "You voted $vote."
             return
 
         unless ((the electorate for $prop) has $viewer):
@@ -96,8 +96,8 @@ after ($person made proposal $prop) do "voting":
             return
 
     $id = ($prop as a reference to "Proposal")
-    button "Vote yes": vote yes on (Proposal $id)
-    button "Vote no": vote no on (Proposal $id)
+    button "👍 Vote yes": vote yes on (Proposal $id)
+    button "👎 Vote no": vote no on (Proposal $id)
 
 # Count the votes of a proposal's electorate
 (vote counts on $prop) means:

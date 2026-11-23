@@ -20,12 +20,12 @@ panel "How to play" for $viewer:
         |    when $$player says (wave at $$someone):
         |        post (system message "$$player waves at you") to $$someone
         |```
-        |Other players vote on your proposal with the "Vote yes" and "Vote no"
-        .. buttons. The players who were active when you proposed it can vote.
-        .. The proposal passes once enough of them vote yes. Most changes need
-        .. majority approval, and changing the constitution needs supermajority
-        .. approval. Each proposal's announcement says what the proposal needs.
-        .. Voting closes after $open.
+        |Other players vote on your proposal with the "👍 Vote yes" and "👎 Vote
+        .. no" buttons. The players who were active when you proposed it can
+        .. vote. The proposal passes once enough of them vote yes. Most changes
+        .. need majority approval, and changing the constitution needs
+        .. supermajority approval. Each proposal's announcement says what the
+        .. proposal needs. Voting closes after $open.
         |
         |The "Open proposals" panel lists every open proposal. Each proposal is
         .. discussed in a thread of its own.
