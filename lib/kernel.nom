@@ -373,3 +373,40 @@
 ($prop would pass) means (WOULD PASS $prop (nil))
 ($prop would pass if $people voted yes) means (WOULD PASS $prop $people)
 (what $prop needs) means (WHAT IT NEEDS $prop)
+
+# Make an event happen, like (strictly (checking the game started)). Unlike the event's own
+# action, this fails if a step after the event fails. The failure stops the later steps.
+(strictly $event) compiles to:
+    lua> (
+        |if $event.type ~= "Action" then
+        |    at_1_fail($event, "Compile error: Only an event can happen strictly, like (strictly (checking the game started)).")
+        |end
+        |local args = {}
+        |for i, arg in ipairs($event:get_args()) do
+        |    args[i] = $(nomsu environment):compile(arg):text()
+        |end
+        |return LuaCode("FIRE_STRICTLY(", $event:get_stub():as_lua(), #args > 0 and ", " or "",
+        |    table.concat(args, ", "), ")")
+    )
+
+# A check of the game can use hypotheticals (see (check the game) in KERNEL.md). The body
+# of (hypothetically ...) runs, and then the game undoes the body's work. The result is the
+# body's result, like (hypothetically: return ((the open proposals) is empty)). The result
+# has to be data. In the body, (suppose $person says $request) has the rules handle a
+# request as if the person sent it, like (suppose $p says (vote yes on $prop)). The request
+# is written the way that a player writes it. So an argument that's code is code, like
+# $code in (propose: $code). Nobody sent the request, and nothing that it does lasts. The
+# result is the request's problem as text, or nil if the rules handled the request.
+(hypothetically $body) compiles to:
+    return (
+        Lua (
+            string "HYPOTHETICALLY("
+            ..(\(func \$body) as lua) ")"
+        )
+    )
+
+(suppose $person says $request) compiles to:
+    lua> (
+        |return LuaCode("SUPPOSE(", $(nomsu environment):compile($person), ", ",
+        |    SUPPOSED_REQUEST($request), ")")
+    )

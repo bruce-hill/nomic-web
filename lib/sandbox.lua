@@ -235,6 +235,10 @@ end
 local QUERY_COST = 1000
 local VISIT_COST = 100
 
+-- The error that carries a hypothetical's result out of the hypothetical's transaction (see
+-- HYPOTHETICALLY)
+local SUPPOSED = {}
+
 -- The item with a name in a list of {name, fn}, like the panels, and its index
 local function named(list, name)
     for i, item in ipairs(list) do
@@ -416,11 +420,17 @@ function Sandbox.new(event_log, find_message, time)
         if not row then error(what .. ", not " .. type(message) .. ".", 0) end
         return row
     end
+    -- Note that the running enactment changes a definition that's part of (anything else),
+    -- like a panel (see Sandbox:changed_stubs)
+    local function changed_anything_else() self:declared("anything else") end
     -- The clickable entry for a stub. If the stub isn't clickable yet, this function makes
     -- it clickable.
     local function clickable(stub, pattern)
         if type(stub) ~= "string" or type(pattern) ~= "string" then error("Only an action can be clickable.", 0) end
-        clickables[stub] = clickables[stub] or {pattern=pattern, sections={}}
+        if not clickables[stub] then
+            clickables[stub] = {pattern=pattern, sections={}}
+            changed_anything_else()
+        end
         return clickables[stub]
     end
     -- Charge a query of the events against the limits of the code that runs it (see
@@ -500,6 +510,39 @@ function Sandbox.new(event_log, find_message, time)
         end
         for _, id in ipairs(to) do
             self.effects.message(id, message.text, ids[message.from], message.private == true, parts, thread)
+        end
+    end
+    -- Make an event happen. The event log keeps the event before any listener runs, so the
+    -- listeners run after the event has happened. The log keeps the event's number, time
+    -- and arguments (see events.lua). The number counts events of every kind. Each listener
+    -- gets the original arguments. Each listener runs atomically, so a listener that fails
+    -- does nothing. If `strict` is set, a listener's failure is this function's error, and
+    -- the later listeners don't run. Otherwise, each listener runs even if an earlier
+    -- listener failed. While the rules run in Sandbox.new, the log doesn't keep events,
+    -- because the log already has the events that happened when the rules were enacted.
+    local function fire(strict, stub, ...)
+        self:check_call(stub)
+        -- An event that can only happen in some actions has to happen in those actions'
+        -- code.
+        local places = self.only_in[stub]
+        if places and not self.setting_up and not places[self.definition_stack[#self.definition_stack]] then
+            local names = {}
+            for place in next, places do names[#names + 1] = self:label(place) end
+            table.sort(names)
+            error(self:label(stub) .. " can only happen in " .. table.concat(names, " or ") .. ".", 0)
+        end
+        if not self.setting_up then
+            self.event_log:add(self.event_count + 1, self.entry_number, self.now, stub, id_of,
+                select("#", ...), ...)
+            self.event_count = self.event_count + 1
+        end
+        for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
+            local ok, err = pcall(self.atomically, self, listener.fn, ...)
+            if not ok then
+                if type(err) == "table" and err.limit then error(err, 0) end
+                if strict then error(self:failed_step(stub, listener) .. short(err), 0) end
+                self:listener_failed(stub, listener, err)
+            end
         end
     end
     -- The handler for each type of request. Rules set the handlers with (when $player says
@@ -689,6 +732,7 @@ function Sandbox.new(event_log, find_message, time)
                     if stub == included then return end
                 end
                 table.insert(self.includes[auth], included)
+                changed_anything_else()
             end,
             ONLY_IN=function(stub, stubs)
                 self:may_define("Where an event can happen")
@@ -784,6 +828,81 @@ function Sandbox.new(event_log, find_message, time)
                 return list
             end,
             try_enacting=function(code) return self:try_enacting(code) end,
+            -- Hypotheticals (see (hypothetically $body) in kernel.nom). fn() runs in a
+            -- transaction that's always rolled back. The result leaves the transaction as a
+            -- plain copy (see Sandbox:plain). Sandbox:atomically keeps the count of tries
+            -- and restart checks, so a hypothetical's tries count against the run's limit.
+            HYPOTHETICALLY=function(fn)
+                if not self.checking_game then
+                    error("Only a check of the game can ask about hypotheticals (see (check the game)).", 0)
+                end
+                local ok, err = pcall(self.atomically, self, function()
+                    self.supposing = true
+                    error({SUPPOSED, self:plain((fn()))}, 0)
+                end)
+                assert(not ok)
+                if type(err) == "table" and err[1] == SUPPOSED then return self:from_plain(err[2]) end
+                error(err, 0)
+            end,
+            -- The rules handle a request in a hypothetical, as if a person sent it (see
+            -- (suppose $person says $request) in kernel.nom). The request goes through
+            -- (handle $event) like the request of an entry (see Sandbox:handle). The
+            -- request has limits of its own, like an entry's request. The request's work
+            -- doesn't count against the limits of the code that supposes the request, but
+            -- the time that the request takes does. The result is the problem as text, or
+            -- nil if the rules handled the request. If the rules fail, the request does
+            -- nothing. This function returns the problem instead of failing, because
+            -- catching a failure in the rules costs much more.
+            SUPPOSE=function(person, request)
+                if not self.supposing then
+                    error("Only a hypothetical can suppose that someone says something, like "
+                        .. "(hypothetically: suppose $p says (vote yes on $prop)).", 0)
+                end
+                if not people.ids[person] then
+                    error("Only a person can be supposed to say something, not " .. type(person) .. ".", 0)
+                end
+                local runtime = self.nomsu.environment.RUNTIME_ENV
+                local outer, thread, limits = runtime.event, self.thread, self.nomsu.limits
+                local own = {}
+                for k, v in pairs(self.limits or {}) do own[k] = v end
+                local ok, err = pcall(self.atomically, self, function()
+                    runtime.event = {person=person, request=self:from_plain(self:plain(request))}
+                    self.thread, self.nomsu.limits = nil, own
+                    local handle = runtime[Text.as_lua_id("handle")]
+                    local finished, result = Limits.run_unlimited(Limits.run_limited, own, function(event)
+                        handle(event)
+                        return true
+                    end, runtime.event)
+                    if not finished then error(result, 0) end
+                end)
+                runtime.event, self.thread, self.nomsu.limits = outer, thread, limits
+                -- A request that goes over its limits fails like any other request
+                if not ok then return short(err) end
+                return nil
+            end,
+            -- The Lua code for a request in (suppose $person says $request), while the
+            -- request is compiled. `tree` is a call of an action that players can say. The
+            -- request is like the request that the action sends (see (when $person says
+            -- ...)). Each argument that's code becomes the code's text, as in a person's
+            -- sandbox (see PlayerSandbox.new).
+            SUPPOSED_REQUEST=function(tree)
+                local env = self.nomsu.environment
+                local stub = type(tree) == "table" and tree.type == "Action" and tree:get_stub()
+                local quoted = stub and self.player_actions[stub] and self.quoted[stub]
+                if not quoted then
+                    env.at_1_fail(tree, "Compile error: Only an action that players can say can be supposed, "
+                        .. "like (vote yes on $prop).")
+                end
+                local args = tree:get_args()
+                local lua = LuaCode:from(tree.source, "{type=", Text.as_lua(stub), ", args={n=", tostring(#args))
+                for i, arg in ipairs(args) do
+                    lua:add(", ")
+                    local code = quoted[i] and Limits.run_unlimited(views.code_text, arg)
+                    lua:add(code and Text.as_lua(code) or env:compile(arg))
+                end
+                lua:add("}}")
+                return lua
+            end,
             PLAYER_ACTION=function(stub, fn, quoted)
                 self:may_define("What players can say", fn)
                 if type(stub) ~= "string" or type(fn) ~= "function" or type(quoted) ~= "table" then
@@ -798,9 +917,11 @@ function Sandbox.new(event_log, find_message, time)
                     error("A panel needs a name and a function.", 0)
                 end
                 define_named(self.panels, name, fn)
+                changed_anything_else()
             end,
             REMOVE_PANEL=function(name)
                 self:may_define("Panels")
+                if named(self.panels, name) then changed_anything_else() end
                 remove_named(self.panels, name)
             end,
             -- The stub and pattern of a call that's made clickable, as Lua code, while
@@ -849,14 +970,19 @@ function Sandbox.new(event_log, find_message, time)
                     error("A section of a menu needs a name and a function.", 0)
                 end
                 define_named(clickable(stub, pattern).sections, name, fn)
+                changed_anything_else()
             end,
             TITLE_OF=function(stub, pattern, fn)
                 self:may_define("Titles", fn)
                 clickable(stub, pattern).title = fn
+                changed_anything_else()
             end,
             REMOVE_MENU=function(stub, _, name)
                 self:may_define("Menus")
-                if clickables[stub] then remove_named(clickables[stub].sections, name) end
+                if clickables[stub] and named(clickables[stub].sections, name) then
+                    changed_anything_else()
+                    remove_named(clickables[stub].sections, name)
+                end
             end,
             -- Declaring an event again keeps its listeners and the times it happened.
             EVENT=function(stub, fn)
@@ -866,37 +992,11 @@ function Sandbox.new(event_log, find_message, time)
                 self.events[stub] = self.events[stub] or {}
                 return fn
             end,
-            -- Make an event happen. The event log keeps the event before any listener runs,
-            -- so the listeners run after the event has happened. The log keeps the event's
-            -- number, time and arguments (see events.lua). The number counts events of
-            -- every kind. Each listener gets the original arguments. Each listener runs
-            -- even if an earlier listener failed. A listener that fails does nothing.
-            -- While the rules run in Sandbox.new, the log doesn't keep events, because the
-            -- log already has the events that happened when the rules were enacted.
-            FIRE=function(stub, ...)
-                self:check_call(stub)
-                -- An event that can only happen in some actions has to happen in those
-                -- actions' code.
-                local places = self.only_in[stub]
-                if places and not self.setting_up and not places[self.definition_stack[#self.definition_stack]] then
-                    local names = {}
-                    for place in next, places do names[#names + 1] = self:label(place) end
-                    table.sort(names)
-                    error(self:label(stub) .. " can only happen in " .. table.concat(names, " or ") .. ".", 0)
-                end
-                if not self.setting_up then
-                    self.event_log:add(self.event_count + 1, self.entry_number, self.now, stub, id_of,
-                        select("#", ...), ...)
-                    self.event_count = self.event_count + 1
-                end
-                -- Each listener runs atomically. If a listener fails, its work is undone.
-                for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
-                    local ok, err = pcall(self.atomically, self, listener.fn, ...)
-                    if not ok then
-                        if type(err) == "table" and err.limit then error(err, 0) end
-                        self:listener_failed(stub, listener, err)
-                    end
-                end
+            FIRE=function(stub, ...) fire(false, stub, ...) end,
+            -- Make an event happen strictly (see (strictly $event) in kernel.nom)
+            FIRE_STRICTLY=function(stub, ...)
+                check_is_event(stub)
+                fire(true, stub, ...)
             end,
             AFTER=function(stub, name, fn)
                 self:may_define("What's done after an event", fn)
@@ -904,6 +1004,7 @@ function Sandbox.new(event_log, find_message, time)
                 fn = self:attributed(fn, analysis.rule_of(self, fn))
                 local listeners = self.events[stub]
                 if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
+                changed_anything_else()
                 for _, listener in ipairs(listeners) do
                     if listener.name == name then
                         listener.fn = fn
@@ -969,6 +1070,7 @@ function Sandbox.new(event_log, find_message, time)
                 for i, listener in ipairs(self.events[stub] or {}) do
                     if listener.name == name then
                         table.remove(self.events[stub], i)
+                        changed_anything_else()
                         return
                     end
                 end
@@ -1031,13 +1133,10 @@ function Sandbox.new(event_log, find_message, time)
     runtime.ask = nil
     runtime.exit = nil
     runtime.quit = nil
-    -- The names in Nomsu's globals before the rules run. These globals aren't the game's
-    -- data.
+    -- The values in Nomsu's globals before the rules run, by name. These values aren't the
+    -- game's data (see Sandbox:check_variables).
     self.kernel_globals = {}
-    for name in next, self.nomsu.environment.RUNTIME_ENV do self.kernel_globals[name] = true end
-    -- $event isn't the game's data either. $event exists only while the sandbox handles an
-    -- entry. $event can hold messages, and messages can't be saved.
-    self.kernel_globals.event = true
+    for name, value in next, self.nomsu.environment.RUNTIME_ENV do self.kernel_globals[name] = value end
     -- The rules' decisions about authority (see "Authority" in KERNEL.md). `mandates` has
     -- the test of each mandate. The kernel calls a test with a proposal's yes voters and the
     -- proposal. `requirements` has the requirement for calling each action. `changing` has
@@ -1089,10 +1188,16 @@ function Sandbox.start(event_log, find_message)
     return sandbox
 end
 
+-- The start of the text that reports a listener's failure, like 'Doing "decide" after
+-- ($person voted $vote on $prop) failed: '
+function Sandbox:failed_step(stub, listener)
+    return "Doing \"" .. listener.name .. "\" after (" .. analysis.event_pattern(self, stub) .. ") failed: "
+end
+
 -- Report that a listener for an event failed. The report is printed for the server's log,
 -- and the person who sent the request gets a message about the failure.
 function Sandbox:listener_failed(stub, listener, err)
-    local what = "Doing \"" .. listener.name .. "\" after (" .. analysis.event_pattern(self, stub) .. ") failed: "
+    local what = self:failed_step(stub, listener)
     self.effects.print(what .. describe(err) .. "\n")
     local event = self.nomsu.environment.RUNTIME_ENV.event
     local id = event and self.people.ids[event.person]
@@ -1177,29 +1282,33 @@ function Sandbox:enact(code, author, earned)
                 error("Enacting this needs " .. need.requirement.text .. ", " .. need.why .. ".", 0)
             end
         end
-        -- The rule holds each mandate that it asked for and the proposal earned. The rule
-        -- also holds the mandates that those mandates include.
-        local held = {}
-        local function hold(stub)
-            if held[stub] or not (earned or {})[stub] then return end
-            held[stub] = true
-            for _, included in ipairs(self.includes[stub] or {}) do hold(included) end
-        end
-        for stub in next, enactment.authorized or {} do hold(stub) end
         self:wrap_actions()
         self.enacting = self.enacting - 1
         self.event_log.rules:add(number, self.entry_number, code, author_id or nil, self.last_message or 0)
-        self.event_log.rules:hold(number, held)
+        self.event_log.rules:hold(number, self:held_mandates(enactment.authorized or {}, earned or {}))
         local restart = self:check_restart()
         if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
     end)
 end
 
+-- The set of mandates that a rule holds. The rule holds each mandate that it asked for
+-- (`authorized`) and its proposal earned (`earned`). The rule also holds the mandates that
+-- those mandates include. If `earned` is nil, the proposal earned every mandate.
+function Sandbox:held_mandates(authorized, earned)
+    local held = {}
+    local function hold(stub)
+        if held[stub] or (earned and not earned[stub]) then return end
+        held[stub] = true
+        for _, included in ipairs(self.includes[stub] or {}) do hold(included) end
+    end
+    for stub in next, authorized do hold(stub) end
+    return held
+end
+
 -- The source of the code for each definition in a sandbox. Each key names a definition,
 -- like "action wave", "panel 1 Scoreboard" or "menu message 1 Reply". Two sandboxes that
 -- define the same things with the same code give the same table (see
--- Sandbox:restart_problem). Enacting a rule compares the table before and after the
--- rule runs to find the changes (see Sandbox:enact). Nomsu names a function's source like
+-- Sandbox:restart_problem). Nomsu names a function's source like
 -- "@<anonymous file #12>[280:349]". The numbers in brackets give the function's place in a
 -- rule. The number after "#" counts up in each process, so the table leaves that number
 -- out. The table can't compare compiled code, because Nomsu sometimes compiles the same
@@ -1252,21 +1361,6 @@ local function copy(t)
     local c = {}
     for k, v in next, t do c[k] = v end
     return c
-end
-
--- The action that a definition (see Sandbox:definitions) is part of. "action censor" is
--- part of "censor", and an entry in the constitution is part of "the constitution". Other
--- definitions, like panels, are part of "anything else".
-local function defined_stub(what)
-    local player_action = string.match(what, "^player action (.*)$") or string.match(what, "^happens in (.*)$")
-    if player_action then return player_action end
-    local kind, stub = string.match(what, "^(%a+) (.*)$")
-    if kind == "action" or kind == "handler" or kind == "event" or kind == "mandate" or kind == "needs"
-            or kind == "changing" then
-        return stub
-    end
-    if kind == "constitution" then return "the constitution" end
-    return "anything else"
 end
 
 -- The requirement for changing an action, from the requirements before the enactment (see
@@ -1407,6 +1501,18 @@ function Sandbox:calls_in(code)
         self.calls[code] = calls
     end
     return calls
+end
+
+-- Work out the calls that each enactment needs, and keep them (see Sandbox:calls_in). A
+-- trial runs in a transaction that's always rolled back, and the rollback also forgets the
+-- calls that the trial worked out. So a check of the game would work out the same calls
+-- again for each hypothetical vote. The game works the calls out once, outside any
+-- transaction, after it runs the rules. An enactment keeps the calls of its own code.
+function Sandbox:work_out_calls()
+    Limits.run_unlimited(function()
+        self:constitutional()
+        self:protected()
+    end)
 end
 
 -- The current calls of an action's definition, as a set of stubs. The key is the action's
@@ -1697,7 +1803,6 @@ function Sandbox:start_enactment(number)
     local enactment = {number=number, needs={}, declared={}, outer=self.enactment}
     if not self.setting_up then
         Limits.run_unlimited(function()
-            enactment.defined = self:definitions()
             enactment.was = {requirements=copy(self.requirements), changing=copy(self.changing),
                 constitutional=self:constitutional(), protected=self:protected()}
         end)
@@ -1713,19 +1818,37 @@ function Sandbox:finish_enactment(enactment, code)
     Limits.run_unlimited(self.note_changes, self, enactment, code)
 end
 
+-- The stubs of the actions that the running enactment changed, as a set. Each caller of
+-- Sandbox:start_enactment opens a transaction just before it starts the enactment, like
+-- Sandbox:enact. So the innermost transaction's writes are the code's changes (see
+-- changedkeys in vendor/lua/CHANGES-FROM-LUA.md). An action is changed when its function in Nomsu's
+-- globals changes, or when the kernel's record of the action changes, like its
+-- requirement. A change to the constitution's list changes (the constitution). The
+-- kernel's functions that define panels, menus, titles, steps after events and what
+-- mandates include note their changes themselves (see Sandbox:declared).
+function Sandbox:changed_stubs(enactment)
+    local changed = {}
+    -- A variable has the same name in Nomsu's globals as an action with one word, like
+    -- $handle and (handle $event). So replacing an action with data, like $handle = 5,
+    -- changes the action too.
+    for _, name in ipairs(changedkeys(self.nomsu.environment.RUNTIME_ENV)) do
+        changed[Text.from_lua_id(name)] = true
+    end
+    for _, kept in ipairs({self.events, self.handlers, self.player_actions, self.mandates, self.requirements,
+            self.changing}) do
+        for _, stub in ipairs(changedkeys(kept)) do changed[stub] = true end
+    end
+    if #changedkeys(self.constitution) > 0 then changed["the constitution"] = true end
+    for _, stub in ipairs(enactment.declared) do changed[stub] = true end
+    return changed
+end
+
 -- Note the requirement for changing each action that some code changed. For each changed
 -- action that a rule with mandates depends on, also note those mandates (see
 -- Sandbox:protected). Also note the requirement of (anything else), unless the code only
 -- calls guarded actions (see Sandbox:only_guarded_calls).
 function Sandbox:note_changes(enactment, code)
-    local was, changed, after = enactment.was, {}, self:definitions()
-    for what, source in next, after do
-        if enactment.defined[what] ~= source then changed[defined_stub(what)] = true end
-    end
-    for what in next, enactment.defined do
-        if after[what] == nil then changed[defined_stub(what)] = true end
-    end
-    for _, stub in ipairs(enactment.declared) do changed[stub] = true end
+    local was, changed = enactment.was, self:changed_stubs(enactment)
     local stubs = {}
     for stub in next, changed do stubs[#stubs + 1] = stub end
     table.sort(stubs)
@@ -1830,6 +1953,9 @@ end
 -- check in a run, and the entry records the results. So a replay finds the same results
 -- without running the checks again. Each check costs as much as starting the game.
 function Sandbox:check_restart()
+    -- Nothing in a hypothetical lasts, so an enactment in a hypothetical never has to work
+    -- after a restart
+    if self.supposing then return nil end
     self.checks = self.checks + 1
     local recorded = self.effects.checked and self.effects.checked(self.checks)
     local problem
@@ -1928,14 +2054,15 @@ function Sandbox:changes(code)
 end
 
 -- Run some code. Return whether the code worked, and then its result or the error. The
--- result is a plain copy (see Sandbox:plain). A sealed runtime would copy the result with
+-- result is a plain copy (see Sandbox:plain). `tries` is the most uses of (try enacting) in
+-- the run, and the default is MAX_TRIES. A sealed runtime would copy the result with
 -- nomsu.plain_copy. nomsu.plain_copy refuses people, because people have a metatable. So
 -- this function unseals the runtime and copies the result itself.
 -- HACK: this function relies on Nomsu's Runtime:run copying the result only when the
 -- runtime is sealed.
-function Sandbox:run(code, effects)
+function Sandbox:run(code, effects, tries)
     self.effects, self.tries, self.tried, self.checks, self.checked = effects, 0, {}, 0, {}
-    self.allowed_tries = MAX_TRIES
+    self.allowed_tries = tries or MAX_TRIES
     -- Each run gets its own copy of the limits. Sandbox:atomically can lower the copy.
     if self.limits then
         local limits = {}
@@ -2121,10 +2248,14 @@ function Sandbox:clickable_list()
 end
 
 -- Fail if a rule has made a variable that holds data, like $scores. The game keeps its data
--- in events (see I12). A rule remembers something by making an event happen.
+-- in events (see I12). A rule remembers something by making an event happen. A global that
+-- holds data is the kernel's own value of the global, or $event. $event exists only while
+-- the sandbox handles an entry, and $event can hold messages, which can't be saved. A
+-- variable has the same name in Nomsu's globals as an action with one word, like $handle
+-- and (handle $event). So this check also stops a rule from replacing an action with data.
 function Sandbox:check_variables()
     for name, value in next, self.nomsu.environment.RUNTIME_ENV do
-        if not self.kernel_globals[name] and type(value) ~= "function" then
+        if type(value) ~= "function" and name ~= "event" and not rawequal(value, self.kernel_globals[name]) then
             error("Rules can't keep data in variables, like $" .. Text.from_lua_id(name) .. ". To remember "
                 .. "something, make an event happen, and ask about it with (the last time ...).", 0)
         end

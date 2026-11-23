@@ -201,8 +201,10 @@ removing a power is cheap, and adding one isn't.
 1. **Making the proposal.** Proposing makes a proposal of the code. The kernel sets the
    proposal's author, and rule 7 records the proposal's electorate.
 2. **Trying the code.** `try enacting` runs the code and undoes its changes. The trial
-   finds problems, like code that wouldn't work the same after a restart. The trial also
-   notes the code's requirements. The code's requirements are the requirements of the
+   finds problems, like code that wouldn't work the same after a restart. Rule 16 checks
+   the game with the code in force. The check fails if the players couldn't change the
+   constitution afterward. A check that also fails without the code, or that doesn't
+   finish, isn't a problem with the code. The trial also notes the code's requirements. The code's requirements are the requirements of the
    guarded actions that the code calls, the requirement for changing each thing that the
    code changes, and the requirement of `(anything else)`.
 3. **Passing immediately.** If the author's vote would already earn what the code needs,

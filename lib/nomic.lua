@@ -475,6 +475,7 @@ function Game:rebuild(from)
     -- The entry after which the game replayed the history, for the log and the tests
     self.replayed_from = from
     local failures = self.sandbox:replay(self.history, indices)
+    self.sandbox:work_out_calls()
     self.event_log.info:set("head", #self.history)
     self.event_log.info:set("version", code_version)
     self.log("Replaying " .. #indices .. " entries after entry " .. from .. " finished with " .. #failures

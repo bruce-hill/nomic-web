@@ -1,0 +1,56 @@
+# The game checks each proposal's code before the players vote on it. Trying the code runs
+# it, and then the kernel calls (check the game) with the code in force (see rule 5). The
+# check makes (checking the game started) happen. Each step after that event looks for a
+# way that the code would get the game stuck for good. A step that fails is a problem with
+# the code, unless the check also fails without the code or doesn't finish (see KERNEL.md).
+# Nothing that the check does lasts. A proposal can change or remove a step. Players see
+# that change in the proposal's changes.
+(checking the game started) is an event
+(check the game) means: strictly (checking the game started)
+
+# While the game isn't over, the players have to be able to change the constitution. Then
+# they can fix anything else that a proposal breaks. The starting rules need two approvals
+# for every proposal (see rule 14). So the check skips a game with fewer than two players.
+# The check doesn't ask the rules for that number, because the code that's checked can
+# change the rules.
+after (checking the game started) do "the constitution can change":
+    if (the game is over): return
+    $players = (everyone)
+    if ((length of $players) < 2): return
+    $could = (hypothetically: return ($players could change the constitution))
+    unless $could:
+        fail (
+            |After this, the players couldn't change the constitution, even if
+            .. everyone voted yes.
+        )
+
+# Whether some players could get a change to the constitution enacted. Each player talks,
+# so each player is active (see rule 7). The rules might stop some players from proposing,
+# so the players take turns trying to propose the change. Then the players vote yes on the
+# proposal until it's decided. The work grows with the number of players, not faster.
+($players could change the constitution) means:
+    for $p in $players: suppose $p says (say "I'm here.")
+    for $author in $players:
+        $prop = (a change to the constitution proposed by $author)
+        if $prop:
+            for $p in $players:
+                unless ($prop is open): stop
+                suppose $p says (vote yes on $prop)
+
+            return ((the last time (proposal $prop was enacted)) != (nil))
+
+    return (no)
+
+# A player's proposal to change the constitution, or nil if the player can't make it. A
+# player who has an open proposal revises it instead.
+(a change to the constitution proposed by $author) means:
+    $old = (the open proposal by $author)
+    if $old:
+        $problem =
+        ..(suppose $author says (revise $old: (fewest approvals) means 2))
+    ..else:
+        $problem = (suppose $author says (propose: (fewest approvals) means 2))
+
+    if $problem: return (nil)
+    the last time ($author made proposal ?$prop)
+    return $prop

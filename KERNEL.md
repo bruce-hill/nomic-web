@@ -110,7 +110,24 @@ People are everyone who has come to the game.
   Return the problem with the code, or nil if it has no problem. One possible problem is
   that the code calls an action that nothing defines. A run can try code twice. Each
   enactment of a proposal in the run allows one more try for each proposal that's still
-  open.
+  open. If the code works and the rules define `(check the game)`, the trial calls
+  `(check the game)` with the code in force. In the check, the code is like an enacted
+  rule that holds each mandate that it asks for. A failure of the check is the problem
+  with the code, but only if the check finished within its limits, and only if the check
+  passes in the game without the code. So a check that can't pass never stops a proposal,
+  and the check can't stop the game. The check can try code 32 times, and those trials
+  don't check the game again. The game is only checked while the game handles an entry.
+- `(hypothetically: ...)`: Run the body, and then undo the body's work. The result is the
+  body's result, and it has to be data. Only a check of the game can use hypotheticals.
+  Nothing in a hypothetical lasts, so code that's enacted or tried in a hypothetical
+  doesn't have to work the same after a restart.
+- `(suppose $person says $request)`: In a hypothetical, have the rules handle a request
+  as if the person sent it, like (suppose $p says (vote yes on $prop)). The request is
+  written the way that a player writes it, so an argument that's code is code, like $code
+  in (propose: $code). The request goes through `(handle $event)`. The request has its
+  own limits, like a player's request, but the time that it takes counts against the check.
+  The result is the request's problem as text, or nil if the rules handled the request.
+  A request that fails does nothing.
 - `(now)`: The time of the entry that the game is handling, in seconds since 1970. While a
   timer goes off, `(now)` is the timer's own due time.
 - `(schedule $action in $delay)`, `(schedule $action every $interval)`: Do an action
@@ -204,6 +221,9 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
   went from 0 to $new), has to equal the event's argument, or the body doesn't run. A
   variable that's used twice has to get equal values in both places, or the body doesn't
   run.
+- `(strictly $event)`: Make an event happen, like (strictly (checking the game started)).
+  Unlike the event's own action, this fails if a body after the event fails. The failure
+  stops the later bodies.
 - `(stop doing $name after $event)`, `(stop doing $name after {$event, ...})`: Stop
   running the named body after an event, or after each event in a list.
 - `(the last time $event)`: The time when an event last happened, like (now), or nil if
@@ -222,7 +242,8 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
 - `(handle $event)`: Run the handler for $event.request, with $event.person and the
   request's arguments. Rules can redefine `(handle $event)` to change how every request is
   handled. The kernel's `handle` only handles the request that the game is handling, which
-  is $event. So a rule can't make up a request, like one from someone else.
+  is $event. So a rule can't make up a request, like one from someone else. The exception
+  is a hypothetical request (see `suppose`), which doesn't last.
 
 ## Authority
 
