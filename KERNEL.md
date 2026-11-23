@@ -119,9 +119,10 @@ People are everyone who has come to the game.
 
 ## The stdlib
 
-lib/stdlib.nom has general-purpose actions for text and lists. Nothing in the stdlib is
+lib/stdlib.lua has general-purpose actions for text and lists. Nothing in the stdlib is
 about the game. The stdlib gives the rules these actions so the rules don't have to define
-them. The rules' limits apply to the stdlib's actions. Nomsu's core library has more
+them. The rules' limits count the stdlib's instructions, and the kernel doesn't guard the
+stdlib's actions. Nomsu's core library has more
 actions, like `(set of $list)`, `(keys in $table)` and `($list sorted)`.
 
 - `($text with whitespace trimmed)`: Text without whitespace at the start or the end.

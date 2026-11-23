@@ -18,6 +18,7 @@ local errors = require("errors")
 local macros = require("kernel_macros")
 local views = require("views")
 local timers = require("timers")
+local stdlib = require("stdlib")
 local hmac = require("openssl.hmac")
 local short, describe = errors.short, errors.describe
 local NomsuCode, LuaCode, Source = code_obj.NomsuCode, code_obj.LuaCode, code_obj.Source
@@ -41,8 +42,6 @@ end
 
 -- The kernel's Nomsu code
 local kernel_code = read(HERE .. "kernel.nom")
--- General-purpose actions for text and lists that the rules can use (see stdlib.nom)
-local stdlib_code = read(HERE .. "stdlib.nom")
 
 -- The starting rules in the order of their numbers. Each starting rule has its own file,
 -- like rules/01-talking.nom, in the directory above this file's directory. Rules run
@@ -996,10 +995,12 @@ function Sandbox.new(event_log, find_message, time)
         end
         environment[Text.as_lua_id(stub)], guarded[wrapper] = wrapper, fn
     end
+    -- The stdlib's actions only work out values, so the kernel doesn't guard them
+    for stub, fn in pairs(stdlib) do environment[Text.as_lua_id(stub)] = fn end
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment=environment,
-        modules={kernel=kernel_code, stdlib=stdlib_code},
+        modules={kernel=kernel_code},
         limits=REPLAYED_LIMITS,
     }
     -- The compile-time helpers go on the root, and not in the runtime's environment. A
@@ -1019,7 +1020,6 @@ function Sandbox.new(event_log, find_message, time)
     -- kernel does the same work every time.
     self.nomsu.limits = nil
     assert(self.nomsu:run("use \"kernel\""))
-    assert(self.nomsu:run("use \"stdlib\""))
     self.nomsu.limits = REPLAYED_LIMITS
     self.nomsu:seal()
     -- The rules can't exit, and they can't ask for the server's input. Asking for input
@@ -2090,6 +2090,6 @@ Sandbox.schedule, Sandbox.cancel, Sandbox.next_due, Sandbox.run_timers =
 
 -- Values that the game, people's sandboxes, and trials of code use
 Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MAX_FIELD
-Sandbox.KERNEL = kernel_code .. stdlib_code
+Sandbox.KERNEL = kernel_code
 
 return Sandbox

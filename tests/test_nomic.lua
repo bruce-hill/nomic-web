@@ -579,6 +579,10 @@ test("stdlib", function()
         local got = inspect(game, code)
         expect(got == expected, "(" .. code .. ") prints (" .. tostring(got) .. ")")
     end
+    local patterns = {}
+    for _, action in ipairs(game:rule_actions()) do patterns[action.pattern] = action.game end
+    expect(patterns["$text cut short to $most bytes"] and patterns["$items joined in a phrase with $conjunction"],
+        "the stdlib's actions are listed with their arguments' names")
 end)
 
 test("rejecting proposals", function()

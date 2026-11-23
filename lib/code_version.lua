@@ -1,7 +1,7 @@
 -- The version of the code that makes the game's data from the history. The version
 -- depends on the kernel, on the versions of Nomsu and Lua, and on the files with the code
 -- that handles entries and keeps the game's data: sandbox.lua, kernel_macros.lua,
--- rule_analysis.lua, views.lua, timers.lua, events.lua, rule_log.lua, thread_log.lua,
+-- stdlib.lua, rule_analysis.lua, views.lua, timers.lua, events.lua, rule_log.lua, thread_log.lua,
 -- timer_log.lua, profile_log.lua, game_info.lua and store.lua. When the version changes,
 -- the game replays the whole history with the new code (see Game.new). Change FORMAT by
 -- hand when the game's data changes in a way that the code's text doesn't show.
@@ -19,7 +19,7 @@ local function read(name)
 end
 
 local parts = {"format " .. FORMAT, Sandbox.KERNEL, table.concat(require("nomsu_version"), "."), _VERSION}
-for _, name in ipairs({"sandbox.lua", "kernel_macros.lua", "rule_analysis.lua", "views.lua", "timers.lua",
+for _, name in ipairs({"sandbox.lua", "kernel_macros.lua", "stdlib.lua", "rule_analysis.lua", "views.lua", "timers.lua",
         "events.lua", "rule_log.lua", "thread_log.lua", "timer_log.lua", "profile_log.lua",
         "game_info.lua", "store.lua"}) do
     parts[#parts + 1] = read(name)
