@@ -260,13 +260,18 @@ local function remove_named(list, name)
     if i then table.remove(list, i) end
 end
 
--- A need for enacting some code, as text in a message, like "`majority approval` to change
--- `winning points`". A requirement like "(majority approval)" shows without the outer
--- parentheses, and "(a) or (b)" keeps them. The need for (anything else) has no reason.
+-- A requirement as code in a message. A requirement like "(majority approval)" shows
+-- without the outer parentheses, and "(a) or (b)" keeps them.
+local function requirement_code(requirement)
+    return "`" .. (string.match(requirement.text, "^%(([^()]*)%)$") or requirement.text) .. "`"
+end
+
+-- A need for enacting some code, as sentences in a message, like "Changing `winning points`
+-- needs `majority approval`." The need format is {requirement, what, note}. `what` is the
+-- code that needs the requirement, like "Changing `winning points`". `note` is a sentence
+-- that explains the need, or nil.
 local function need_text(need)
-    local text = need.requirement.text
-    text = "`" .. (string.match(text, "^%(([^()]*)%)$") or text) .. "`"
-    return need.why and text .. " " .. need.why or text
+    return need.what .. " needs " .. requirement_code(need.requirement) .. "." .. (need.note and " " .. need.note or "")
 end
 
 -- The Lua code that Sandbox.new compiled, shared by every sandbox in this process. Each
@@ -719,7 +724,9 @@ function Sandbox.new(event_log, find_message, time)
                 if not enactment or self:calling_rule() ~= enactment.number then
                     error("(authorize with ...) can only be at the top level of a rule, as it's enacted.", 0)
                 end
-                table.insert(enactment.needs, {requirement={fn=fn, text=requirement_text(text)}, why="to hold it"})
+                local requirement = {fn=fn, text=requirement_text(text)}
+                local what = "Holding " .. requirement_code(requirement)
+                table.insert(enactment.needs, {requirement=requirement, what=what})
                 enactment.authorized = enactment.authorized or {}
                 for _, stub in ipairs(stubs) do
                     if self.mandates[stub] then enactment.authorized[stub] = true end
@@ -811,7 +818,7 @@ function Sandbox.new(event_log, find_message, time)
                 return true
             end,
             -- The current needs for enacting the proposal's code, as lines of text. Each
-            -- need is one line, like "Needs: `majority approval` to change `winning points`".
+            -- need is one line, like "Changing `winning points` needs `majority approval`."
             -- Warnings about the mandates that the code asks for come after the needs.
             WHAT_IT_NEEDS=function(ref)
                 local proposal = proposal_of(ref)
@@ -819,7 +826,7 @@ function Sandbox.new(event_log, find_message, time)
                 if not enactment then return {"It can't be enacted now: " .. short(problem)} end
                 local list = {}
                 for _, need in ipairs(enactment.needs) do
-                    list[#list + 1] = "Needs: " .. need_text(need)
+                    list[#list + 1] = need_text(need)
                 end
                 for _, warning in ipairs(self:authority_warnings(proposal.code, enactment.authorized or {})) do
                     list[#list + 1] = "⚠️ " .. warning
@@ -1193,7 +1200,7 @@ function Sandbox:enact(code, author, earned)
         self:finish_enactment(enactment, code)
         for _, need in ipairs(enactment.needs) do
             if not self:satisfies(need.requirement, earned or {}) then
-                error("Enacting this needs " .. need_text(need) .. ".", 0)
+                error("The code can't be enacted. " .. need_text(need), 0)
             end
         end
         self:wrap_actions()
@@ -1580,7 +1587,7 @@ function Sandbox:check_call(stub)
     if not requirement or self.setting_up then return end
     local rule, enactment = self:calling_rule(), self.enactment
     if enactment and rule == enactment.number then
-        table.insert(enactment.needs, {requirement=requirement, why="to do " .. self:code_label(stub)})
+        table.insert(enactment.needs, {requirement=requirement, what=self:code_label(stub)})
         return
     end
     local held = rule and self.event_log.rules:held(rule) or {}
@@ -1772,22 +1779,22 @@ function Sandbox:note_changes(enactment, code)
     for stub in next, changed do stubs[#stubs + 1] = stub end
     table.sort(stubs)
     for _, stub in ipairs(stubs) do
-        local requirement = changing_requirement(was, stub)
+        local requirement, label = changing_requirement(was, stub), self:code_label(stub)
         if requirement then
-            table.insert(enactment.needs, {requirement=requirement, why="to change " .. self:code_label(stub)})
+            table.insert(enactment.needs, {requirement=requirement, what="Changing " .. label})
         end
         local protected = was.protected[stub]
         if protected then
             local rules = {}
             for i, number in ipairs(protected.rules) do rules[i] = "(Rule " .. number .. ")" end
             table.insert(enactment.needs, {requirement=all_of(self, protected.mandates, held_text(protected.mandates)),
-                why="to change " .. self:code_label(stub) .. ", which the code of " .. table.concat(rules, " and ")
-                    .. " uses"})
+                what="Changing " .. label, note="The code of " .. table.concat(rules, " and ") .. " uses " .. label
+                    .. "."})
         end
     end
     local default = was.requirements["anything else"]
     if default and not self:only_guarded_calls(code, was) then
-        table.insert(enactment.needs, {requirement=default})
+        table.insert(enactment.needs, {requirement=default, what="`anything else`"})
     end
 end
 

@@ -209,7 +209,7 @@ removing a power is cheap, and adding one isn't.
    moderator's censorship works this way.
 4. **The announcement.** Otherwise, the proposal gets a thread, if the electorate could
    pass it and the author has no other open proposal. The announcement says what the
-   proposal needs, like "Needs: `majority approval` to change `winning points`". The
+   proposal needs, like "Changing `winning points` needs `majority approval`." The
    announcement also warns about mandates. One warning is for a definition that calls
    something that the rule wouldn't hold the mandate for. Another is for mandates that the
    code asks for but doesn't use.

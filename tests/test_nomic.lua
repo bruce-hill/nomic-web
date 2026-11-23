@@ -611,7 +611,7 @@ test("protecting votes", function()
         game:submit("alice", "propose:\n    " .. string.gsub(code, "\n", "\n    "), reply)
         local found = false
         for _, message in ipairs(announced) do
-            if string.find(message, "Needs: `supermajority approval` to change", 1, true) then found = true end
+            if string.find(message, "needs `supermajority approval`.", 1, true) then found = true end
         end
         for _, name in ipairs({"bob", "carol", "dave"}) do vote_no(game, name) end
         return found
@@ -2340,7 +2340,7 @@ test("proposals", function()
         and answer("bob", {type="approve for the author of", args={n=1, second}}):match("has no author"),
         "a proposal of code that isn't code in the request has no author")
     local unvoted = answer("carol", {type="enact proposal", args={n=1, first}})
-    expect(unvoted:match("Enacting this needs `majority approval`"), "a proposal without yes votes earns nothing")
+    expect(unvoted:match("needs `majority approval`%."), "a proposal without yes votes earns nothing")
     expect(answer("carol", {type="sneak", args={n=1, first}}):match("can only happen in")
         and answer("bob", {type="forge", args={n=0}}):match("Only the request that's being handled"),
         "a rule can't vote for anyone, or make up a request from someone else")
@@ -2426,14 +2426,14 @@ test("authority", function()
     game:submit("bob", 'say "spam spam spam"', reply)
     local spam = game.chat:latest()
     local prop = propose("bob", "censor (Message " .. spam .. ") (because \"spam\")")
-    expect(enacted(prop) == "The game had an error: Enacting this needs `(alice's approval) or (majority approval)` "
-        .. "to do `censor $message $why`.", "a proposal has to meet its code's requirements")
+    expect(enacted(prop) == "The game had an error: The code can't be enacted. `censor $message $why` needs "
+        .. "`(alice's approval) or (majority approval)`.", "a proposal has to meet its code's requirements")
     marked = {}
     game:submit("alice", "vote yes on " .. prop, reply)
     expect(#marked > 0, "a proposal that meets its code's requirements is enacted")
     -- Changing an action has to meet the action's requirement for changes.
     prop = propose("bob", "(winning points) means 200")
-    expect(enacted(prop):match("needs `majority approval` to change `winning points`"),
+    expect(enacted(prop):match("Changing `winning points` needs `majority approval`%."),
         "changing something has to meet the requirement for changing it")
     game:submit("carol", "vote yes on " .. prop, reply)
     expect(inspect(game, "print (winning points)") == "200",
@@ -2444,7 +2444,7 @@ test("authority", function()
             "($voters are at least two on $prop) means (yes)", "(anything else) needs (yes)"}) do
         prop = propose("bob", code)
         game:submit("carol", "vote yes on " .. prop, reply)
-        expect(enacted(prop):match("needs `everyone's approval` to change"),
+        expect(enacted(prop):match("Changing `.-` needs `everyone's approval`%."),
             "changing the constitution has to meet the constitution's requirement: " .. code)
     end
     -- Code that does more than call actions with requirements also has to meet the
@@ -2458,7 +2458,7 @@ test("authority", function()
         "a rule's code can't call an action that needs a mandate that the rule doesn't hold")
     expect(answer("bob", "zap 1 directly", spam):match("can't do %(censor"),
         "a rule's code can't skip a requirement by calling the kernel's function directly")
-    expect(answer("bob", "sneak"):match("Enacting this needs `majority approval`"),
+    expect(answer("bob", "sneak"):match("needs `majority approval`%."),
         "code that's enacted without a proposal earns nothing")
     expect(answer("bob", "trust", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
         "an event with a requirement can't happen unless the requirement is met")
@@ -2496,8 +2496,8 @@ test("authorize", function()
     expect(passed("authorize with (majority approval)\nwhen $p says (zap $m): censor (Message $m) (because \"zap\")",
         "bob") == "ok" and answer("carol", "zap", spam) == "nil",
         "a rule that's authorized with a mandate that its proposal earned holds it")
-    expect(passed("authorize with (everyone's approval)\n(x) means 1", "bob"):match("needs `everyone's approval` "
-        .. "to hold it"), "a rule can't hold a mandate that its proposal didn't earn")
+    expect(passed("authorize with (everyone's approval)\n(x) means 1", "bob"):match("Holding `everyone's "
+        .. "approval` needs `everyone's approval`%."), "a rule can't hold a mandate that its proposal didn't earn")
     expect(passed("authorize with (everyone's approval)\n"
         .. "when $p says (zap $m again): censor (Message $m) (because \"zap\")", "bob", "carol") == "ok"
         and answer("carol", "zap 1 again", spam) == "nil", "a rule holds the mandates that its mandates include")
@@ -2509,13 +2509,13 @@ test("authorize", function()
         .. "when $p says (trusted zap $m): if ($p is trusted): censor (Message $m) (because \"zap\")",
         "bob", "carol") == "ok", "a rule with mandates can use what another rule defines")
     local trusted = #game:rules()
-    expect(passed("($p is trusted) means (yes)", "bob"):match("needs `%(everyone's approval%) and %(majority "
-        .. "approval%)` to change `%$p is trusted`, which the code of %(Rule " .. trusted .. "%) uses"),
+    expect(passed("($p is trusted) means (yes)", "bob"):match("Changing `%$p is trusted` needs `%(everyone's "
+        .. "approval%) and %(majority approval%)`%. The code of %(Rule " .. trusted .. "%) uses `%$p is trusted`%."),
         "changing an action that a rule with mandates uses needs the rule's mandates")
     expect(passed("($p is trusted) means (yes)", "bob", "carol") == "ok", "the rule's mandates allow the change")
     -- Anything that a mandate's test uses is part of the constitution.
-    expect(passed("(length of $list) means 3", "bob"):match("needs `everyone's approval` to change "
-        .. "`length of %$list`"), "changing an action that a mandate's test uses is changing the constitution")
+    expect(passed("(length of $list) means 3", "bob"):match("Changing `length of %$list` needs "
+        .. "`everyone's approval`%."), "changing an action that a mandate's test uses is changing the constitution")
     -- An action that a rule defines, and that needs something, is checked like the
     -- kernel's.
     expect(passed("(the secret) means \"shh\"\n(the secret) needs (everyone's approval)", "bob", "carol") == "ok"
@@ -2593,7 +2593,7 @@ test("authority in the starting rules", function()
     end
     announced = {}
     game:submit("alice", "propose:\n    (winning points) means 200", reply)
-    expect(announced_with("Needs: `majority approval` to change `winning points`"), "a proposal says what it needs")
+    expect(announced_with("Changing `winning points` needs `majority approval`."), "a proposal says what it needs")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, "print (winning points)") == "200",
         "a proposal passes once its yes votes meet the proposal's requirements")
@@ -2601,7 +2601,7 @@ test("authority in the starting rules", function()
     -- the constitution.
     announced = {}
     game:submit("alice", 'propose:\n    (Person "alice") became a moderator', reply)
-    expect(announced_with("Needs: `supermajority approval` to do `$person became a moderator`"),
+    expect(announced_with("`$person became a moderator` needs `supermajority approval`."),
         "making someone a moderator needs a supermajority")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "no", "a majority isn't enough")
