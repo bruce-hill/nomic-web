@@ -46,8 +46,8 @@ when $person says (propose: $code):
 
 # A short summary of some code, for a proposal's title. The summary is the code's first
 # line that isn't blank, without a comment's "#". If the line starts a block, the summary
-# has "…" in place of the block, like "when $p says (foo)…" for "when $p says (foo): do
-# something". A long summary is cut short (see (cut $text short to $limit)).
+# has "…" in place of the block, like "when $p says (foo)…". A long summary is cut short
+# at a space.
 (summary of $code) means:
     $line = ""
     for $l in (with "$code": lines):
@@ -66,52 +66,14 @@ when $person says (propose: $code):
 
         if $block: $line = $block
 
-    $cut = (cut $line short to (longest summary))
-    if $cut: return "$($cut)…"
+    if ((length of $line) > (longest summary)):
+        $cut = (with $line: from 1 to (longest summary))
+        $cut = ((with $cut: matching "^(.*%S)%s") or $cut)
+        return "$($cut)…"
+
     return ("$($line)…" if $block else $line)
 
-# Some text cut short at a word, or nil if the text fits in $limit characters. The page
-# shows each character once, and shows a person like (Person "guest:alice") as "@alice".
-# The cut is at the last space that fits and isn't in parentheses or quotes, so the cut
-# doesn't split a reference like (because "no reason"). If there's no such space, the cut
-# is after the last whole character or person that fits.
-(cut $text short to $limit) means:
-    ($i $shown $depth $fits) = (1 0 0 0)
-    ($quoted $cut) = ((no) (nil))
-    repeat while ($i <= (length of $text)):
-        $c = (with $text: character $i)
-        $next = ($i + 1)
-        $person = (
-            (nil) if $quoted else
-            ..(with (with $text: from $i): matching `^%(Person "[^"]*"%)`)
-        )
-
-        if $person:
-            $id = (with $person: matching `"(.*)"`)
-            $shown += (1 + (length of (with $id: matching "[^:]*$$")))
-            $next = ($i + (length of $person))
-        ..else:
-            when:
-                ($c == `"`): $quoted = (not $quoted)
-                ((not $quoted) and ($c == "(")): $depth += 1
-                ((not $quoted) and ($c == ")")):
-                    $depth = (max of {0, $depth - 1})
-
-                (($c == " ") and ($depth == 0) and (not $quoted) and ($i > 1)):
-                    $cut = ($i - 1)
-
-            $byte = (with $c: byte)
-            if (($byte < 128) or ($byte >= 192)): $shown += 1
-
-        if ($shown > $limit): stop
-        ($fits $i) = (($next - 1) $next)
-
-    if ($i > (length of $text)): return (nil)
-    $kept = (with $text: from 1 to ($cut or $fits))
-    $kept = (with $kept: matching "^(.-)[$(character 192)-$(character 255)]?$$")
-    return (with $kept: matching "^(.-)%s*$$")
-
-# The most characters that a summary shows
+# The most bytes that a summary shows
 (longest summary) means 48
 
 title of (Proposal $id):
