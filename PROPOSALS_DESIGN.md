@@ -140,10 +140,10 @@ checks the proposal again before it enacts the proposal.
 ```nomsu
 when $person says (propose: $code):
     check that $person can propose $code
-    $problem = (try enacting $code)
-    if $problem: fail "Your proposal has a problem: $problem"
     $prop = (a new proposal of $code)
     record the electorate for $prop
+    $problem = (try enacting $code)
+    if $problem: fail "Your proposal has a problem: $problem"
     unless ($prop would pass if {$person} voted yes):
         check that the electorate could pass $prop
         $title = (the title of $prop)
@@ -154,6 +154,8 @@ when $person says (propose: $code):
     attach the author's approval to $prop
 ```
 
+- The proposal is made before the trial. Then `($prop would pass)` reuses the trial's
+  result, if the game hasn't changed since the trial.
 - The author's approval comes last. The steps after an event run right away, and the vote's
   step decides the proposal. The proposal has to exist by then.
 - A proposal that the author's approval passes has no thread and no deadline.
@@ -162,6 +164,7 @@ when $person says (propose: $code):
 
 ```nomsu
 (attach the author's approval to $prop) means:
+    unless ($prop is open): fail "$prop isn't open."
     $author = (the author of $prop)
     if ($author == (nil)): fail "$prop has no author."
     if ($author's vote on $prop): fail "The author has already voted on $prop."
@@ -189,7 +192,7 @@ after ($person voted $vote on $prop) do "decide": check the outcome of $prop
 
 - A person can vote on a proposal if the proposal is open, the person is in the electorate
   for the proposal, and the person hasn't voted on the proposal yet. Each person votes once.
-- The buttons say "Vote yes" and "Vote no".
+- The buttons say "👍 Vote yes" and "👎 Vote no".
 
 ### Deciding (rule 5)
 
