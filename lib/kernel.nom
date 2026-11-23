@@ -57,10 +57,8 @@
 # The game writes out the code that a button runs when it shows the button (see
 # views.lua).
 (button $label $body) compiles to:
-    lua> (
-        |return LuaCode('ADD_PART({kind = "button", label = tostring(', $(nomsu environment):compile($label),
-        |    '), run = ', BUTTON_CODE_FOR($body), '})')
-    )
+    $run = (BUTTON CODE FOR $body)
+    return (Lua "ADD_PART({kind = 'button', label = tostring($($label as lua)), run = $run})")
 
 (remove panel $name) means: REMOVE PANEL $name
 
@@ -71,31 +69,19 @@
 (uncensor $message) means: CENSOR $message (no) (nil)
 
 ($call is clickable) compiles to:
-    lua> (
-        string (
-            |return LuaCode("CLICKABLE(", CLICKABLE_CALL($call, true), ");")
-        )
-    )
+    $call_lua = (CLICKABLE CALL $call (yes))
+    return (Lua "CLICKABLE($call_lua);")
 
 (menu $name on $call for $viewer $body) compiles to:
-    lua> (
-        string (
-            |CLICKABLE_CALL($call, true)
-            |local $params = $call:get_args()
-            |$params[#$params + 1] = $viewer
-            |return LuaCode("MENU(", CLICKABLE_CALL($call), ", ", $(nomsu environment):compile($name), ", ",
-            |    
-        ) (\(func \$params \$body) as lua) (
-            |, ");")
-        )
-    )
+    $call_lua = (CLICKABLE CALL $call (yes))
+    $params = (with $call: get args)
+    add $viewer to $params
+    $fn = (\(func \$params \$body) as lua)
+    return (Lua "MENU($call_lua, $($name as lua), $fn);")
 
 (stop showing $name on $call) compiles to:
-    lua> (
-        string (
-            |return LuaCode("REMOVE_MENU(", CLICKABLE_CALL($call), ", ", $(nomsu environment):compile($name), ");")
-        )
-    )
+    $call_lua = (CLICKABLE CALL $call)
+    return (Lua "REMOVE_MENU($call_lua, $($name as lua));")
 
 (Person $id) is clickable
 (Message $id) is clickable
@@ -116,16 +102,10 @@
 # (Proposal 7). Like a menu, the title's code computes the title from the clickable
 # action's arguments. The page shows the title.
 (title of $call $body) compiles to:
-    lua> (
-        string (
-            |CLICKABLE_CALL($call, true)
-            |local $params = $call:get_args()
-            |return LuaCode("TITLE_OF(", CLICKABLE_CALL($call), ", ",
-            |    
-        ) (\(func \$params \$body) as lua) (
-            |, ");")
-        )
-    )
+    $call_lua = (CLICKABLE CALL $call (yes))
+    $params = (with $call: get args)
+    $fn = (\(func \$params \$body) as lua)
+    return (Lua "TITLE_OF($call_lua, $fn);")
 
 # A short summary of some code, for a title. The summary is the code's first line, and
 # the line can be a comment. If the line starts a block, the summary has "…" in place of
@@ -136,81 +116,66 @@
 # finds the rule when Nomsu compiles the code. So (this rule) gives the rule that
 # (this rule) is written in.
 (this rule) compiles to:
-    lua> "return LuaCode(RULE_OF($(this tree), '(this rule)'):as_lua())"
+    $rule = (RULE OF (this tree) "(this rule)")
+    return (Lua (quote $rule))
 
 # The reason for an action, with the rule that took the action. For example,
 # (because "a successful proposal") in rule 6 gives
 # {.text = "a successful proposal", .rule = "(Rule 6)"}.
 (because $reason) compiles to:
-    lua> (
-        |return LuaCode("{text=", $(nomsu environment):compile($reason), ", rule=",
-        |    RULE_OF($(this tree), "(because $$reason)"):as_lua(), "}")
-    )
+    $rule = (RULE OF (this tree) "(because $$reason)")
+    return (Lua "{text=$($reason as lua), rule=$(quote $rule)}")
 
 ($event is an event) compiles to:
-    lua> (
-        |if $($event).type ~= "Action" then
-        |    at_1_fail($event, "Compile error: An event has to be an action.")
-        |end
-        |local stub = $event:get_stub()
-        |local names = {}
-        |for i, arg in ipairs($event:get_args()) do
-        |    names[i] = $(nomsu environment):compile(arg):text()
-        |end
-        |local params = table.concat(names, ", ")
-        |return LuaCode(stub:as_lua_id(), " = EVENT(", stub:as_lua(), ", function(", params, ") FIRE(",
-        |    stub:as_lua(), #names > 0 and ", " or "", params, ") end);")
-    )
+    unless ($event is "Action" syntax tree):
+        at $event fail "Compile error: An event has to be an action."
+
+    $stub = (with $event: get stub)
+    $names = ((with ($arg as lua): text) for $arg in (with $event: get args))
+    $params = ($names joined with ", ")
+    $id = (with $stub: as lua id)
+    $quoted = (quote $stub)
+    $fired = ("$quoted, $params" if ($params != "") else $quoted)
+    return (Lua "$id = EVENT($quoted, function($params) FIRE($fired) end);")
 
 (after $events do $name $body) compiles to:
-    lua> (
-        string (
-            |local matches = EVENTS_IN($(nomsu environment), $events, "an event, like (after ($$player voted $$vote) do ...)")
-            |local lua = LuaCode()
-            |for i, match in ipairs(matches) do
-            |    local $params = match.vars
-            |    if i > 1 then lua:add("\n") end
-            |    lua:add("AFTER(", match.stub:as_lua(), ", ", $(nomsu environment):compile($name), ", ",
-            |        match.guard(
-        ) (\(func \$params \$body) as lua) (
-            |), ");")
-            |end
-            |return lua
-        )
-    )
+    $example = "an event, like (after ($$player voted $$vote) do ...)"
+    $statements = {}
+    for $match in (EVENTS IN (nomsu environment) $events $example):
+        $params = $match.vars
+        $fn = (with $match: guard (\(func \$params \$body) as lua))
+        add (Lua "AFTER($(quote $match.stub), $($name as lua), $fn);") to $statements
+
+    $lua = (Lua "")
+    with $lua: concat add $statements (newline)
+    return $lua
 
 # Queries of the events (see kernel_macros.lua), like
 # (the last time ($person submitted proposal (?) with ID ?$id))
 (the last time $event) compiles to:
-    lua> (
-        |local query = MATCH_QUERY($(nomsu environment), $event, "an event, like (the last time ($$player voted $$vote))")
-        |if not query.setter then return LuaCode("LAST_TIME(", query.call, ")") end
-        |return LuaCode("LAST_TIME(", query.call, ", ", query.setter, ")")
-    )
+    $example = "an event, like (the last time ($$player voted $$vote))"
+    $query = (MATCH QUERY (nomsu environment) $event $example)
+    $call = $query.call
+    $setter = $query.setter
+    if $setter: return (Lua "LAST_TIME($call, $setter)")
+    return (Lua "LAST_TIME($call)")
 
 (the number of times $event) compiles to:
-    lua> (
-        |local query = MATCH_QUERY($(nomsu environment), $event, "an event, like (the number of times ($$player voted $$vote))")
-        |return LuaCode("COUNT_TIMES(", query.call, ")")
-    )
+    $example = "an event, like (the number of times ($$player voted $$vote))"
+    $call = (MATCH QUERY (nomsu environment) $event $example).call
+    return (Lua "COUNT_TIMES($call)")
 
 (the number of times $event since $other) compiles to:
-    lua> (
-        |local example = "an event, like (the number of times ($$p voted (?)) since ((?)'s proposal (?) was approved))"
-        |local query = MATCH_QUERY($(nomsu environment), $event, example)
-        |local other = MATCH_QUERY($(nomsu environment), $other, example)
-        |return LuaCode("COUNT_TIMES(", query.call, ", LAST_SEQUENCE(", other.call, "))")
-    )
+    $example = "an event, like (the number of times ($$p voted (?)) since ((?)'s proposal (?) was approved))"
+    $call = (MATCH QUERY (nomsu environment) $event $example).call
+    $since = (MATCH QUERY (nomsu environment) $other $example).call
+    return (Lua "COUNT_TIMES($call, LAST_SEQUENCE($since))")
 
-(for each time $event $body) compiles to:
-    lua> (
-        |return EACH_TIME_LOOP($(nomsu environment), $event, $body, false)
-    )
+(for each time $event $body) compiles to
+..(EACH TIME LOOP (nomsu environment) $event $body (no))
 
-(for each time $event newest first $body) compiles to:
-    lua> (
-        |return EACH_TIME_LOOP($(nomsu environment), $event, $body, true)
-    )
+(for each time $event newest first $body) compiles to
+..(EACH TIME LOOP (nomsu environment) $event $body (yes))
 
 # The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
 # timing to SCHEDULE (see timers.schedule). The code evaluates the call's arguments when
@@ -270,41 +235,43 @@
     return ($parts joined with ", ")
 
 (stop doing $name after $events) compiles to:
-    lua> (
-        |local matches = EVENTS_IN($(nomsu environment), $events, "an event, like (stop doing ... after ($$player voted $$vote))")
-        |local lua = LuaCode()
-        |for i, match in ipairs(matches) do
-        |    if i > 1 then lua:add("\n") end
-        |    lua:add("STOP_DOING(", match.stub:as_lua(), ", ", $(nomsu environment):compile($name), ");")
-        |end
-        |return lua
-    )
+    $example = "an event, like (stop doing ... after ($$player voted $$vote))"
+    $statements = {}
+    for $match in (EVENTS IN (nomsu environment) $events $example):
+        add (Lua "STOP_DOING($(quote $match.stub), $($name as lua));") to $statements
+
+    $lua = (Lua "")
+    with $lua: concat add $statements (newline)
+    return $lua
 
 (when $person says $pattern $body) compiles to:
-    lua> (
-        string (
-            |local stub = $pattern:get_stub()
-            |local args, names, quoted = $pattern:get_args(), {}, {}
-            |for i, arg in ipairs(args) do
-            |    -- An argument that's a block of just a variable, like (propose: $$code), is
-            |    -- code, which the action gets as text
-            |    local is_code = arg.type == "Block" and #arg == 1 and arg[1].type == "Var"
-            |    if is_code then args[i] = arg[1] end
-            |    names[i] = $(nomsu environment):compile(args[i]):text()
-            |    quoted[i] = tostring(is_code)
-            |end
-            |local $params = {$person, unpack(args)}
-            |local names_text = table.concat(names, ", ")
-            |return LuaCode(stub:as_lua_id(), " = function(", names_text, ") send({type=",
-            |    stub:as_lua(), ", args={n=", tostring(#names), ", ", names_text, "}}) end;\n",
-            |    "set_the_handler_for_1_to(", stub:as_lua(), ", ",
-            |    
-        ) (\(func \$params \$body) as lua) (
-            |, ");\n",
-            |    "PLAYER_ACTION(", stub:as_lua(), ", ", stub:as_lua_id(), ", {",
-            |    table.concat(quoted, ", "), "});")
+    $params = {$person}
+    ($names $quoted) = ({} {})
+    for $arg in (with $pattern: get args):
+        # An argument that's a block of just a variable, like (propose: $code), is code. The
+        # action gets the code as text.
+        $is_code = (
+            ($arg.type == "Block") and ((length of $arg) == 1) and ($arg.1.type == "Var")
         )
-    )
+
+        $var = ($arg.1 if $is_code else $arg)
+        add $var to $params
+        add (with ($var as lua): text) to $names
+        add ("true" if $is_code else "false") to $quoted
+
+    $stub = (with $pattern: get stub)
+    $id = (with $stub: as lua id)
+    $type = (quote $stub)
+    $count = "$(length of $names)"
+    $args = ($names joined with ", ")
+    $quoted_text = ($quoted joined with ", ")
+    $handler = (\(func \$params \$body) as lua)
+    $lua = (Lua "$id = function($args) send({type=$type, args={n=$count, $args}}) end;")
+    with $lua:
+        add (newline) "set_the_handler_for_1_to($type, " $handler ");" (newline)
+        add "PLAYER_ACTION($type, $id, {$quoted_text});"
+
+    return $lua
 
 # Authority is the set of requirements for doing things and for changing things (see
 # AUTHORITY.md). A mandate, like (majority approval), is something that a proposal's yes

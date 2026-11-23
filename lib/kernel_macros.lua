@@ -41,13 +41,12 @@ local function match_event(env, event, example)
     end
     match.check = #checks > 0 and "(" .. table.concat(checks, ") and (") .. ")" or nil
     -- Lua code for a function that takes the event's arguments. If the arguments match,
-    -- the function calls `fn` with the variables' values. Otherwise, the function returns
-    -- `otherwise`.
-    function match.guard(fn, otherwise)
-        if not match.check then return fn end
-        return LuaCode("(function(_guarded) return function(", table.concat(match.args, ", "),
-            ") if ", match.check, " then return _guarded(", table.concat(match.bound, ", "),
-            ") end return ", otherwise or "nil", " end end)(", fn, ")")
+    -- the function calls `fn` with the variables' values.
+    function match:guard(fn)
+        if not self.check then return fn end
+        return LuaCode("(function(_guarded) return function(", table.concat(self.args, ", "),
+            ") if ", self.check, " then return _guarded(", table.concat(self.bound, ", "),
+            ") end return nil end end)(", fn, ")")
     end
     return match
 end
