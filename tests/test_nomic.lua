@@ -1534,8 +1534,8 @@ test("doing things after events", function()
 end)
 
 test("looking back at events", function()
-    -- A step after an event can apply only to some of the event's arguments. Rules can also
-    -- look back at the times that events happened.
+    -- A step after an event can check the event's arguments, and do something only for some
+    -- of them. Rules can also look back at the times that events happened.
     local occurred = game_with({"alice", "bob", "carol"})
     local function enact_rule(code)
         announced, replies = {}, {}
@@ -1544,10 +1544,11 @@ test("looking back at events", function()
     enact_rule([[
     ($person waved) is an event
     when $person says (wave): $person waved
-    (announce twenty for $player) means: announce "$player has twenty"
-    (announce $player stayed at $same) means: announce "$player stayed at $same"
-    after ($player's points went from $old to 20 because $why) do (announce twenty for $player)
-    after ($player's points went from $same to $same because $why) do (announce $player stayed at $same)
+    (announce $player going from $old to $new) means:
+        if ($new == 20): announce "$player has twenty"
+        if ($new == $old): announce "$player stayed at $old"
+    after ($player's points went from $old to $new because $why) do
+    ..(announce $player going from $old to $new)
     after (proposal $prop was approved) do (count the earlier proposals by the author of $prop)
     (count the earlier proposals by the author of $prop) means:
         $author = (the author of $prop)
@@ -1559,14 +1560,14 @@ test("looking back at events", function()
     enact_rule('    give (Person "bob") 10 points')
     expect(has(announced, "@\"alice\" has 1 earlier proposals"), "a rule can look back at the times an event happened")
     expect(has(announced, "@\"bob\" has twenty") and not has(announced, "@\"alice\" has twenty"),
-        "a step after an event can apply only when an argument equals a value")
+        "a step after an event can check that an argument equals a value")
     expect(has(announced, "🧮 @\"bob\" gained +10 points, new score: 20 points")
         and has(announced,
             "🧮 @\"alice\" gained +3 points for a successful proposal, new score: 16 points (Rule 6)"),
         "changes in points are announced with the reason and the rule that made the change")
     enact_rule('    give (Person "carol") 0 points')
     expect(has(announced, "@\"carol\" stayed at 10") and not has(announced, "@\"alice\" stayed"),
-        "a step after an event can apply only when two arguments are equal")
+        "a step after an event can check that two arguments are equal")
     local function count_times(code) return inspect(occurred, "print " .. code) end
     expect(count_times("(the number of times ((?) waved))") == "3",
         "rules can count the times an event happened")
@@ -1953,11 +1954,9 @@ propose:
     replies = {}
     restarting:submit("alice", [[
 propose:
-    (watch for $who) means:
-        after ("$who" made proposal $y) do (check for winner)
-    watch for "bob"]], reply)
-    expect(has(replies, "What's done after an event can't use the local variable $who"),
-        "a step after an event can't capture a local variable either")
+    after ("bob" made proposal $y) do (check for winner)]], reply)
+    expect(has(replies, "Each of the event's arguments has to be a different variable"),
+        "a step after an event can't filter the event's arguments, so it can't capture a variable either")
 end)
 
 test("timers", function()

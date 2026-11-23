@@ -194,9 +194,9 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
   action gets. So (after ($a bribed $b) do (arrest $a)) and (after ($a bribed $b) do
   (arrest $b)) are two listeners. Doing the same action with the same arguments after the
   same event again changes nothing. The variables' names don't matter.
-- An argument of $event that isn't a variable, like 0 in ($player's points went from 0
-  to $new), has to equal the event's argument, or the action doesn't run. A variable
-  that's used twice has to get equal values in both places, or the action doesn't run.
+- Each of the event's arguments in `after` is a different variable. A listener is plain
+  data, and the kernel calls the action by its stub when the event happens. To do
+  something only for some arguments, the action checks its arguments.
 - `(stop doing $action after $event)`, `(stop doing $action after {$event, ...})`: Stop
   doing an action after an event, or after each event in a list.
 - `(the last time $event)`: The time when an event last happened, like (now), or nil if

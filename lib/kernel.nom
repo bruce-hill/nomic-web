@@ -97,18 +97,17 @@
 
 # Do an action after some events, like
 # (after ($person voted $vote on $prop) do (check the outcome of $prop)). Each of the
-# action's arguments is one of the event's variables. Rules define the action like any
-# other action, so a rule can redefine it. Doing the same action with the same arguments
+# event's arguments is a different variable, and each of the action's arguments is one of
+# them. Rules define the action like any other action, so a rule can redefine it. The
+# kernel calls the action by its stub. Doing the same action with the same arguments
 # after the same event again changes nothing (see macros.listener_key). The actions run
 # in the order they were first added.
 (after $events do $call) compiles to:
     $example = "an event, like (after ($$player voted $$vote on $$prop) do (check the outcome of $$prop))"
     $statements = {}
-    for $match in (events in (nomsu environment) $events $example):
-        $listener = (listener of $match.event $call)
-        $params = $match.vars
-        $fn = (with $match: guard (\(func \$params \$call) as lua))
-        add (Lua "kernel_after($(quote $match.stub), $listener, $fn);") to $statements
+    for $event in (events in (nomsu environment) $events $example):
+        $listener = (listener of $event $call)
+        add (Lua "kernel_after($listener);") to $statements
 
     $lua = (Lua "")
     with $lua: concat add $statements (newline)
@@ -183,9 +182,9 @@
 (stop doing $call after $events) compiles to:
     $example = "an event, like (stop doing (check the outcome of $$prop) after ($$player voted $$vote on $$prop))"
     $statements = {}
-    for $match in (events in (nomsu environment) $events $example):
-        $listener = (listener of $match.event $call)
-        add (Lua "kernel_stop_doing($(quote $match.stub), $listener);") to $statements
+    for $event in (events in (nomsu environment) $events $example):
+        $listener = (listener of $event $call)
+        add (Lua "kernel_stop_doing($listener);") to $statements
 
     $lua = (Lua "")
     with $lua: concat add $statements (newline)

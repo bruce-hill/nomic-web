@@ -258,7 +258,7 @@ function analysis.statements(sandbox, code, number)
     end
     local function listener_rule(stub, key)
         for _, listener in ipairs(sandbox.events[stub] or {}) do
-            if listener.key == key then return analysis.rule_of(sandbox, listener.fn) end
+            if listener.key == key then return listener.rule end
         end
     end
     -- `defines` has the keys that each statement defines, like "action greet 1", "player

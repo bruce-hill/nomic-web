@@ -522,8 +522,18 @@ function Sandbox.new(event_log, find_message, time)
                 select("#", ...), ...)
             self.event_count = self.event_count + 1
         end
+        -- Each listener calls its action by the action's stub, with the event's arguments in
+        -- the listener's positions
+        local args = table.pack(...)
+        local function run(listener)
+            local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(listener.action))
+            if type(fn) ~= "function" then error("(" .. listener.label .. ") isn't an action.", 0) end
+            local mapped = {}
+            for i, position in ipairs(listener.positions) do mapped[i] = args[position] end
+            return fn(table.unpack(mapped, 1, #listener.positions))
+        end
         for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
-            local ok, err = pcall(self.atomically, self, listener.fn, ...)
+            local ok, err = pcall(self.atomically, self, run, listener)
             if not ok then
                 if type(err) == "table" and err.limit then error(err, 0) end
                 self:listener_failed(stub, listener, err)
@@ -877,26 +887,31 @@ function Sandbox.new(event_log, find_message, time)
             return fn
         end,
         fire=fire,
-        -- Do an action after an event (see macros.listener_key). Doing the same action with
-        -- the same arguments after the same event again replaces the listener.
-        after=function(stub, key, label, fn)
-            self:may_define("What's done after an event", fn)
+        -- Do an action after an event, with the event's arguments in some positions (see
+        -- macros.listener_of). The listener is plain data, and the kernel calls the action
+        -- by its stub (see fire). The listener's rule is the rule whose code declares it.
+        -- Doing the same action with the same arguments after the same event again
+        -- replaces the listener.
+        after=function(stub, action, positions, label)
+            self:may_define("What's done after an event")
             check_is_event(stub)
-            if type(key) ~= "string" or type(label) ~= "string" then
-                error("What's done after an event needs a key and a label.", 0)
+            if type(action) ~= "string" or type(positions) ~= "table" or type(label) ~= "string" then
+                error("What's done after an event needs an action, positions and a label.", 0)
             end
-            fn = self:attributed(fn, analysis.rule_of(self, fn))
+            local key = action .. " <- " .. table.concat(positions, " ")
+            local rule = analysis.rule_of(self, debug.getinfo(2, "f").func)
             local listeners = self.events[stub]
             changed_definition("after ", stub, " do (" .. label .. ")")
             for _, listener in ipairs(listeners) do
                 if listener.key == key then
-                    listener.label, listener.fn = label, fn
+                    listener.label, listener.rule = label, rule
                     return
                 end
             end
-            listeners[#listeners + 1] = {key=key, label=label, fn=fn}
+            listeners[#listeners + 1] = {key=key, action=action, positions=positions, label=label, rule=rule}
         end,
-        stop_doing=function(stub, key, label)
+        stop_doing=function(stub, action, positions, label)
+            local key = action .. " <- " .. table.concat(positions, " ")
             self:may_define("What's done after an event")
             for i, listener in ipairs(self.events[stub] or {}) do
                 if listener.key == key then
@@ -1257,7 +1272,8 @@ function Sandbox:definitions()
     for stub, listeners in next, self.events do
         defined["event " .. stub] = "declared"
         for i, listener in ipairs(listeners) do
-            add("after " .. stub .. " " .. i .. " " .. listener.key, listener.fn)
+            local what = "after " .. stub .. " " .. i .. " " .. listener.key
+            defined[what] = listener.label .. " " .. tostring(listener.rule)
         end
     end
     for kind, handler in next, self.handlers do add("handler " .. kind, handler) end
