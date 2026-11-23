@@ -14,7 +14,6 @@ panel "Open proposals" for $viewer:
 
 # The votes on a proposal as text, like "2 yes, 1 no, 3 undecided"
 (votes on $prop) means:
-    if (the problem with $prop): return "Paused until revised"
     $counts = (vote counts on $prop)
     $no = "$counts.no no"
     return "$counts.yes yes, $no, $counts.undecided undecided"

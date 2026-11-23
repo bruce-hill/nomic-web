@@ -44,7 +44,6 @@ function proposals.open(db)
     self.select = self:prepare("SELECT made_in_entry, made_at, author, code, closed_in_entry "
         .. "FROM proposals WHERE id = ?")
     self.select_count = self:prepare("SELECT COALESCE(MAX(id), 0) FROM proposals")
-    self.select_open_count = self:prepare("SELECT COUNT(*) FROM proposals WHERE closed_in_entry IS NULL")
     self.update_closed = self:prepare("UPDATE proposals SET closed_in_entry = ? WHERE id = ?")
     self.delete_after = self:prepare("DELETE FROM proposals WHERE made_in_entry > ?")
     self.reopen_after = self:prepare("UPDATE proposals SET closed_in_entry = NULL WHERE closed_in_entry > ?")
@@ -68,11 +67,6 @@ end
 -- The number of proposals
 function ProposalLog:count()
     return self:rows(self.select_count)[1][1]
-end
-
--- The number of open proposals
-function ProposalLog:open_count()
-    return self:rows(self.select_open_count)[1][1]
 end
 
 -- Close a proposal in history entry `entry`. With nil for `entry`, the proposal is open

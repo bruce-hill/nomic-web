@@ -29,10 +29,7 @@ panel "How to play" for $viewer:
         |
         |You can have one open proposal at a time. The "Open proposals" panel
         .. lists every open proposal. Each proposal is discussed in a thread of
-        .. its own, where its author can revise it before it's decided. When
-        .. another proposal is enacted, the game tries your proposal again. If
-        .. your proposal can't be enacted anymore, the game says why in the
-        .. thread, and voting is paused until you revise it.
+        .. its own, where its author can revise it before it's decided.
     )
 
 (how to moderate) means (

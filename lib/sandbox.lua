@@ -663,9 +663,7 @@ function Sandbox.new(event_log, find_message, time)
             -- Enacting a proposal also closes it. A closed proposal can't be enacted. The
             -- proposal is closed while its code runs, so the code can't enact the proposal
             -- again. If enacting fails, the proposal is open again. Code that isn't a
-            -- proposal earns no mandates and has no author. After each enactment of a
-            -- proposal, the run can try each open proposal's code once more (see
-            -- Sandbox:try_enacting).
+            -- proposal earns no mandates and has no author.
             enact=function(code)
                 local proposal, n = proposal_of(code, true)
                 if not proposal then return self:enact(code, nil, nil) end
@@ -678,7 +676,6 @@ function Sandbox.new(event_log, find_message, time)
                     self.event_log.proposals:set_closed(n, nil)
                     error(err, 0)
                 end
-                self.allowed_tries = self.allowed_tries + self.event_log.proposals:open_count()
             end,
             -- Authority (see "Authority" in KERNEL.md)
             MANDATE=function(stub, fn)
@@ -1886,13 +1883,10 @@ end
 
 -- Try enacting some code, and return the problem, or nil if there's no problem.
 -- self.tried keeps the result of each try in a run. The entry records the results for
--- replays (see Sandbox:handle). A run can try code MAX_TRIES times. Each enactment of a
--- proposal in the run allows one more try for each proposal that's still open. Rule 5
--- relies on those tries, since rule 5 tries each open proposal's code after each
--- enactment.
+-- replays (see Sandbox:handle). A run can try code MAX_TRIES times.
 function Sandbox:try_enacting(code)
     self.tries = self.tries + 1
-    if self.tries > self.allowed_tries then error("That's too many tries at enacting.", 0) end
+    if self.tries > MAX_TRIES then error("That's too many tries at enacting.", 0) end
     local problem = self.effects.try(code, self.tries)
     self.tried[self.tries] = problem or false
     return problem
@@ -1959,7 +1953,6 @@ end
 -- runtime is sealed.
 function Sandbox:run(code, effects)
     self.effects, self.tries, self.tried, self.checks, self.checked = effects, 0, {}, 0, {}
-    self.allowed_tries = MAX_TRIES
     -- Each run gets its own copy of the limits. Sandbox:atomically can lower the copy.
     if self.limits then
         local limits = {}

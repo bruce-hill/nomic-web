@@ -176,42 +176,6 @@ after (proposal $prop was enacted) do "commentary":
     $author = (the author of $prop)
     announce "🎉 Congratulations $author! Your proposal has been accepted!"
 
-# Rules can say what to do after the game tries an open proposal's code again. $problem is
-# the problem with the code, or nil if the code can be enacted again.
-(proposal $prop has problem $problem) is an event
-
-# The problem that kept an open proposal from being enacted after the last enactment, or
-# nil. Players can't vote on a proposal with a problem (see rule 6).
-(the problem with $prop) means:
-    the last time (proposal $prop has problem ?$problem)
-    return $problem
-
-# An enactment changes the rules, so an open proposal's code might not work anymore. The
-# game tries each open proposal's code again. The author can revise a proposal that has a
-# problem. A later enactment can fix the problem too. This step runs before rule 7 checks
-# the outcome of each open proposal.
-after (proposal $prop was enacted) do "try the open proposals":
-    for $other in (the open proposals): try the code of $other again
-
-(try the code of $prop again) means:
-    $had = (the problem with $prop)
-    $problem = (try enacting (the code of $prop))
-    if (($problem != (nil)) or ($had != (nil))):
-        proposal $prop has problem $problem
-
-# The game posts each problem in the proposal's thread, so the author can fix it
-after (proposal $prop has problem $problem) do "commentary":
-    $author = (the author of $prop)
-    if $problem:
-        post to (everyone) in (the thread of $prop):
-            show "⚠️ $prop can't be enacted now: $problem"
-            show "Voting on $prop is paused until $author revises it."
-
-        return
-
-    post to (everyone) in (the thread of $prop):
-        show "✅ $prop can be enacted again, so voting on it has resumed."
-
 after (proposal $prop was rejected) do "commentary":
     $author = (the author of $prop)
     post to (everyone):

@@ -2260,50 +2260,21 @@ test("several open proposals", function()
     expect(inspect(game, "print (the open proposals)") == '{"(Proposal 2)", "(Proposal 3)", "(Proposal 4)"}',
         "several proposals can be open at once (got " .. inspect(game, "print (the open proposals)") .. ")")
 
-    -- After an enactment, the game tries each open proposal's code again. A proposal that
-    -- can't be enacted anymore gets a message in its thread, and voting on it is paused.
-    local function texts(thread)
-        local list = {}
-        for i, message in ipairs(game:recent("carol", thread)) do list[i] = message.text end
-        return table.concat(list, "\n")
-    end
+    -- An enactment can break another open proposal. The broken proposal is rejected once it's
+    -- approved, because enacting the proposal fails.
     game:submit("bob", "vote yes on (Proposal 2)", reply)
     expect(inspect(game, "print (greeting)") == "hi", "the first proposal is enacted")
-    local bob_thread = inspect(game, "print (the thread of (Proposal 3))")
-    expect(string.find(texts(bob_thread), "(Proposal 3) can't be enacted now: Not hi.", 1, true)
-        and string.find(texts(bob_thread), 'Voting on (Proposal 3) is paused until (Person "bob") revises it.', 1,
-            true),
-        "a proposal that an enactment breaks gets the problem in its thread")
-    expect(not string.find(texts(inspect(game, "print (the thread of (Proposal 4))")), "can't be enacted", 1, true),
-        "a proposal that still works gets no message")
-    replies = {}
+    announced = {}
     game:submit("carol", "vote yes on (Proposal 3)", reply)
-    expect(has(replies, 'You can\'t vote on (Proposal 3) until @"bob" revises it.'),
-        "nobody can vote on a proposal that can't be enacted")
+    expect(has(announced, "(Proposal 3) was approved, but it couldn't be enacted:")
+        and inspect(game, "print ((Proposal 3) is open)") == "no",
+        "a proposal that an enactment breaks is rejected when it's approved")
     game:submit("bob", "vote yes on (Proposal 4)", reply)
     expect(inspect(game, "print (greeting)") == "hey", "another proposal is enacted")
-    expect(string.find(texts(bob_thread), "(Proposal 3) can be enacted again", 1, true),
-        "a later enactment can fix a proposal")
-    game:submit("carol", "vote yes on (Proposal 3)", reply)
-    expect(inspect(game, "print ((Proposal 3) is open)") == "no" and not has(announced, "couldn't be enacted"),
-        "voting resumes on a fixed proposal")
-    expect(inspect(new_game(game.history), "print (the problem with (Proposal 3))")
-        == inspect(game, "print (the problem with (Proposal 3))"), "replaying gives the same game")
-
-    -- The author of a proposal that can't be enacted can revise it
-    propose("alice", '(greeting) means "hi"')
-    propose("bob", 'if ((greeting) == "hi"): fail "Not hi."')
-    game:submit("carol", "vote yes on (Proposal 5)", reply)
-    replies = {}
-    game:submit("bob", "revise (Proposal 6):\n    (greeting) means \"yo\"", reply)
-    expect(latest(game) == "(Proposal 7)" and inspect(game, "print (the problem with (Proposal 7))") == "nil",
-        "a revision can fix a proposal that can't be enacted")
 end)
 
 test("enactments that pass other proposals", function()
     -- An enactment that lowers the requirements can pass the other open proposals in turn.
-    -- After each enactment, rule 5 tries the code of each proposal that's still open. Each
-    -- enactment allows the run that many more tries.
     local game = game_with({"alice", "bob", "carol", "dave", "erin"})
     for _, name in ipairs({"bob", "carol", "dave", "erin"}) do
         game:submit(name, "propose:\n    (" .. name .. "'s action) means (yes)", reply)
@@ -2311,7 +2282,7 @@ test("enactments that pass other proposals", function()
     game:submit("alice", "propose:\n    (anything else) needs (yes)\n    changing (anything else) needs (yes)", reply)
     announced, replies, logged, told = {}, {}, {}, {}
     for _, name in ipairs({"bob", "carol", "dave"}) do game:submit(name, "vote yes on (Proposal 5)", reply) end
-    expect(not has(logged, "failed") and not has(told, "failed"), "trying the open proposals doesn't fail")
+    expect(not has(logged, "failed") and not has(told, "failed"), "enacting the open proposals doesn't fail")
     expect(not has(replies, "error") and latest(game) == nil,
         "each open proposal passes once the requirements are lower (got " .. tostring(latest(game)) .. ")")
     expect(inspect(game, "print (erin's action)") == "yes", "the last proposal is enacted")

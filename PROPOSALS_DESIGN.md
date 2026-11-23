@@ -98,7 +98,6 @@ Each event's name says what each argument is.
 | `($person voted $vote on $prop)` | `(vote yes on $prop)`, `(vote no on $prop)`, `(attach the author's approval to $prop)` | A vote. `$vote` is "yes" or "no". |
 | `($person made proposal $prop)` | anywhere | Announcements, and the list of open proposals |
 | `(proposal $prop is discussed in thread $thread)` | anywhere | A proposal's thread, and the limit of one open proposal for each player |
-| `(proposal $prop has problem $problem)` | anywhere | Whether an open proposal still works after an enactment |
 | `(proposal $prop was approved)` | anywhere | An outcome |
 | `(proposal $prop was rejected)` | anywhere | An outcome |
 | `(proposal $old was replaced by proposal $new)` | anywhere | A revision. It isn't a rejection. |
@@ -361,14 +360,10 @@ the vote's proposal.
 - `($prop would pass)` always uses the current rules. A proposal that would pass before
   another enactment might not pass after the enactment, and the reverse is also true. So
   rule 7 checks every open proposal after each enactment.
-- Rule 5 tries each open proposal's code again after each enactment, before rule 7 checks
-  the outcomes. The event `(proposal $prop has problem $problem)` records each change in
-  the result. Rule 5 posts each problem in the proposal's thread. Rule 6 refuses votes on a
-  proposal with a problem, and rule 7 doesn't decide it. The author can revise the
-  proposal, or a later enactment can fix the problem.
-- A run can use `try enacting` twice. Each enactment of a proposal in the run allows one
-  more try for each proposal that's still open. So the tries after each enactment fit in
-  the run that enacts, even when one enactment leads to others.
+- An enactment can break another open proposal's code. Players can still vote on the
+  broken proposal. If the broken proposal is approved, enacting it fails, and rule 7
+  rejects it.
+- A run can use `try enacting` twice.
 
 ### Accepted behavior
 
@@ -397,7 +392,7 @@ the vote's proposal.
   loses the old proposal's votes, so stalling costs the author votes.
 - The rules decide when to check, reject and close proposals. Those rules aren't in the
   constitution, so a majority can change them. A majority could block a proposal that
-  needs a supermajority, like by recording a problem for the proposal. But no change to
+  needs a supermajority, like by rejecting the proposal early. But no change to
   those rules can pass a proposal without votes.
 - Any request with a code argument can make the sender a proposal's author. A majority
   could enact a handler for a request like `preview: $code` that proposes the code and

@@ -221,9 +221,7 @@ removing a power is cheap, and adding one isn't.
 7. **Enactment.** Enacting the proposal checks every requirement again, since the game may
    have changed since the trial. If the proposal didn't earn the requirements, or the code
    fails, the enactment does nothing, and rule 7 rejects the proposal. Each enactment
-   changes the rules, so rule 5 tries every open proposal's code again afterward. Rule 5
-   posts each problem in the proposal's thread, and voting on that proposal pauses until
-   the author revises it. Then rule 7 checks the outcome of every open proposal.
+   changes the rules, so rule 7 checks the outcome of every open proposal afterward.
 
 The kernel finds the requirements for enacting some code by running it and undoing its
 changes. The code runs with limits that don't depend on time, so replays get the same

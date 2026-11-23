@@ -34,14 +34,6 @@ when $person says (vote no on $prop):
         fail "You can only vote on a proposal, like (Proposal 3)."
 
     unless ($prop is open): fail "$prop has been decided."
-    $problem = (the problem with $prop)
-    if $problem:
-        $author = (the author of $prop)
-        fail (
-            |You can't vote on $prop until $author revises it. It can't be
-            .. enacted now: $problem
-        )
-
     unless ((the electorate for $prop) has $person):
         fail (
             |You weren't active when $prop was proposed, so you can't vote on
@@ -98,21 +90,9 @@ when $person says (reject): fail (how to vote "no")
 
 # Players who haven't voted on an open proposal can vote with buttons. After a player
 # votes, the buttons are disabled and say how they voted. Players who aren't in the
-# proposal's electorate see why they can't vote. Nobody can vote on a proposal that can't
-# be enacted now.
+# proposal's electorate see why they can't vote.
 (show the vote on $prop for $viewer) means:
     unless ($prop is open): return
-    $problem = (the problem with $prop)
-    if $problem:
-        show "$prop can't be enacted now: $problem"
-        disabled button "Vote yes" because
-        .."Voting is paused until the author revises it."
-
-        disabled button "Vote no" because
-        .."Voting is paused until the author revises it."
-
-        return
-
     if ($viewer != (nil)):
         $vote = ($viewer's vote on $prop)
         if $vote:

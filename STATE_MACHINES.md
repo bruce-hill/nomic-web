@@ -89,11 +89,10 @@ an event also does everything or nothing.
 | From | Event | To |
 |---|---|---|
 | new | `Sandbox.new` loads the kernel (lib/player_kernel.nom and lib/kernel.nom), calls `seal()`, and runs the rules that the database keeps. `Sandbox.start` puts the starting rules (rules/) in the database first. | **ready** |
-| ready | `run(code, effects)` | **running**, with those effects, `tries = 0` and `allowed_tries = MAX_TRIES` |
+| ready | `run(code, effects)` | **running**, with those effects and `tries = 0` |
 | running | `enact` | running, with one more rule (I8). If the code failed, `enact` raises the code's error. |
-| running | `try enacting`, while `tries <= allowed_tries` | running: calls `effects.try` |
-| running | `try enacting`, after `allowed_tries` | the run fails |
-| running | `enact` of a proposal works | running, and `allowed_tries` goes up by the number of open proposals |
+| running | `try enacting`, while `tries <= MAX_TRIES` | running: calls `effects.try` |
+| running | `try enacting`, after `MAX_TRIES` | the run fails |
 | running | the run finishes or fails | **ready**. `effects` still points to the last run's effects, and nothing calls them between runs. |
 
 A try runs with `SILENT`. `SILENT.try` raises an error, so a try can't start another try.

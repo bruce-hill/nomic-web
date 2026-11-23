@@ -36,11 +36,9 @@
 
 # Check whether a proposal passes or fails. A proposal passes once its yes votes would
 # earn the proposal's requirements (see rule 14). A proposal fails once the undecided
-# voters couldn't pass it by voting yes. A proposal with a problem waits for a revision
-# (see rule 5).
+# voters couldn't pass it by voting yes.
 (check the outcome of $prop) means:
     unless ($prop is open): return
-    if (the problem with $prop): return
     if ($prop would pass):
         proposal $prop was approved
         return
