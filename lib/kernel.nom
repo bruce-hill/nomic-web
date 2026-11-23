@@ -179,7 +179,7 @@
         )
     )
 
-# Queries of the events (see kernel_syntax.lua), like
+# Queries of the events (see kernel_macros.lua), like
 # (the last time ($person submitted proposal (?) with ID ?$id))
 (the last time $event) compiles to:
     lua> (

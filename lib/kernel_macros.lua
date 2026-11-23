@@ -1,4 +1,4 @@
--- The Lua code that the kernel's syntax for events and timers compiles to (see
+-- The Lua code that the kernel's macros for events and timers compile to (see
 -- kernel.nom). These functions build the Lua code from the syntax trees of the code that
 -- Nomsu is compiling. `env` is the Nomsu environment that's compiling the code. Each
 -- function fails with a compile error at the wrong code. The error shows a correct use,
@@ -6,7 +6,7 @@
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 
-local syntax = {}
+local macros = {}
 
 -- Fails unless some code is a call of an action
 local function check_action(env, tree, example)
@@ -53,7 +53,7 @@ end
 -- The matches for the events that code gives to (after ...) or (stop doing ...). The code
 -- can give one event or a list of events, like {(a), (b)}. The result has a match from
 -- match_event for each event.
-function syntax.events_in(env, events, example)
+function macros.events_in(env, events, example)
     local list = {events}
     if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
         list = events[2] or {}
@@ -74,7 +74,7 @@ end
 -- by position. `vars` is the list of those Lua names. `setter` is Lua code for a function
 -- that takes the event's arguments and puts the captured arguments in their variables.
 -- `setter` is nil if the query captures no arguments.
-function syntax.match_query(env, event, example)
+function macros.match_query(env, event, example)
     check_action(env, event, example)
     local args = event:get_args()
     local mask, values, captures, vars, seen = {}, LuaCode("{n = ", tostring(#args)), {}, {}, {}
@@ -112,8 +112,8 @@ end
 -- The Lua code for (for each time $event $body). The code loops over the times that an
 -- event happened, in chronological order or newest first. The loop puts the captured
 -- arguments in variables that are local to the loop.
-function syntax.each_time_loop(env, event, body, newest_first)
-    local query = syntax.match_query(env, event, "an event, like (for each time ($player voted $vote)"
+function macros.each_time_loop(env, event, body, newest_first)
+    local query = macros.match_query(env, event, "an event, like (for each time ($player voted $vote)"
         .. (newest_first and " newest first" or "") .. ": ...)")
     local params, captured, names = {"_sequence"}, {}, {}
     for i = 1, #event:get_args() do params[i + 1] = "_event_arg_" .. i end
@@ -133,7 +133,7 @@ end
 -- `delay` is nil. The code passes the call's stub, the call's arguments and the timing to
 -- SCHEDULE (see timers.schedule). The code evaluates the call's arguments when the
 -- (schedule ...) statement runs, not when the call happens.
-function syntax.schedule(env, call, delay, interval)
+function macros.schedule(env, call, delay, interval)
     check_action(env, call, "an action to do later, like (schedule (tick) "
         .. (delay and "in (10 minutes)" or "every (1 hour)") .. ")")
     local lua = LuaCode("SCHEDULE(", call:get_stub():as_lua(), ", {n = ", tostring(#call:get_args()))
@@ -145,7 +145,7 @@ end
 -- The stub of the action that a declaration names, as Lua code for the stub's text. For
 -- example, the stub of (censor $message $why) is "censor". The stubs of (anything else)
 -- and (the constitution) are special names (see "Authority" in KERNEL.md).
-function syntax.stub_of(env, tree, example)
+function macros.stub_of(env, tree, example)
     check_action(env, tree, example)
     return Text.as_lua(tree:get_stub())
 end
@@ -153,7 +153,7 @@ end
 -- The stubs of the actions that a declaration names, as Lua code for a table of the
 -- stubs' text. A declaration names one action, like (censor $message $why), or a list of
 -- actions, like {(a), (b)}.
-function syntax.stubs_of(env, tree, example)
+function macros.stubs_of(env, tree, example)
     local list = {tree}
     if type(tree) == "table" and tree.type == "Action" and tree:get_stub() == "table" then list = tree[2] or {} end
     if #list == 0 then env.at_1_fail(tree, "Compile error: This needs at least one action.") end
@@ -167,7 +167,7 @@ end
 
 -- The stubs of the actions that some code calls, as Lua code for a table of the stubs'
 -- text
-function syntax.calls_in(tree)
+function macros.calls_in(tree)
     local stubs, seen = {}, {}
     local function walk(t)
         if type(t) ~= "table" then return end
@@ -182,7 +182,7 @@ function syntax.calls_in(tree)
 end
 
 -- Some code as it's written, like "(a majority)", as Lua code for the code's text
-function syntax.source_of(env, tree)
+function macros.source_of(env, tree)
     local source = tree.source and env.SOURCES[tree.source.filename]
     if not source then return Text.as_lua(tostring(tree)) end
     return Text.as_lua(string.sub(source, tree.source.start, tree.source.stop - 1))
@@ -191,21 +191,21 @@ end
 -- The Lua code for ($mandate is when $test). The test is an action with two variables,
 -- like ($voters are a majority on $prop). The Lua code passes the mandate's stub and a
 -- function of the two variables that calls the test.
-function syntax.mandate(env, mandate, test)
+function macros.mandate(env, mandate, test)
     local example = "a mandate's name, like (majority approval)"
     local args = type(test) == "table" and test.type == "Action" and test:get_args() or {}
     if #args ~= 2 or args[1].type ~= "Var" or args[2].type ~= "Var" then
         env.at_1_fail(test, "Compile error: A mandate's test is an action with two variables, like "
             .. "($voters are a majority on $prop).")
     end
-    return LuaCode("MANDATE(", syntax.stub_of(env, mandate, example), ", function(", env:compile(args[1]), ", ",
+    return LuaCode("MANDATE(", macros.stub_of(env, mandate, example), ", function(", env:compile(args[1]), ", ",
         env:compile(args[2]), ") return ", env:compile(test), " end)")
 end
 
 -- The Lua code for (cancel scheduled $call)
-function syntax.cancel(env, call)
+function macros.cancel(env, call)
     check_action(env, call, "an action that was scheduled, like (cancel scheduled (tick))")
     return LuaCode("CANCEL(", call:get_stub():as_lua(), ")")
 end
 
-return syntax
+return macros

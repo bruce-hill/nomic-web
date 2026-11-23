@@ -16,7 +16,7 @@ local code_obj = require("code_obj")
 local events = require("events")
 local references = require("references")
 local errors = require("errors")
-local syntax = require("kernel_syntax")
+local macros = require("kernel_macros")
 local views = require("views")
 local timers = require("timers")
 local hmac = require("openssl.hmac")
@@ -40,7 +40,7 @@ local function read(path)
     return text
 end
 
--- The kernel's syntax. People's sandboxes have only the first part.
+-- The kernel's Nomsu code. People's sandboxes have only the first part.
 local player_kernel = read(HERE .. "player_kernel.nom")
 local kernel = player_kernel .. read(HERE .. "kernel.nom")
 
@@ -948,7 +948,7 @@ function Sandbox.new(event_log, find_message, time)
             end,
             -- The queries of the events. Each query gets an event's stub, a mask and
             -- values. The event's arguments have to match the mask and values (see
-            -- events.lua and kernel_syntax.lua).
+            -- events.lua and kernel_macros.lua).
             -- The last time that an event happened, in seconds since 1970 like (now), or
             -- nil if the event hasn't happened. If `set` is given, set(...) gets the
             -- captured arguments of the last event, or nils if the event hasn't happened.
@@ -979,22 +979,22 @@ function Sandbox.new(event_log, find_message, time)
                     return next_time()
                 end
             end,
-            -- The Lua code for the kernel's syntax of events and timers (see
-            -- kernel_syntax.lua)
-            EVENTS_IN=syntax.events_in,
+            -- The Lua code for the kernel's macros for events and timers (see
+            -- kernel_macros.lua)
+            EVENTS_IN=macros.events_in,
             STUB_OF=function(tree)
-                return syntax.stub_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
+                return macros.stub_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
             end,
             STUBS_OF=function(tree)
-                return syntax.stubs_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
+                return macros.stubs_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
             end,
-            SOURCE_OF=function(tree) return syntax.source_of(self.nomsu.environment, tree) end,
-            CALLS_IN=syntax.calls_in,
-            MATCH_QUERY=syntax.match_query,
-            EACH_TIME_LOOP=syntax.each_time_loop,
-            SCHEDULE_LUA=syntax.schedule,
-            CANCEL_LUA=syntax.cancel,
-            MANDATE_LUA=syntax.mandate,
+            SOURCE_OF=function(tree) return macros.source_of(self.nomsu.environment, tree) end,
+            CALLS_IN=macros.calls_in,
+            MATCH_QUERY=macros.match_query,
+            EACH_TIME_LOOP=macros.each_time_loop,
+            SCHEDULE_LUA=macros.schedule,
+            CANCEL_LUA=macros.cancel,
+            MANDATE_LUA=macros.mandate,
             SCHEDULE=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
             CANCEL=function(stub) self:cancel(stub) end,
             RUN_TIMERS=function() self:run_timers() end,
