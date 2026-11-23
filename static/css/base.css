@@ -129,8 +129,10 @@ button:disabled { opacity: .4; cursor: default; }
 :is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: var(--panel); color: var(--text);
                                                                  border: 1px solid var(--border); }
 .menu-section pre.code { background: var(--bg); }
-/* A proposal's changes (see change in js/widgets.js). Removed lines and added lines fill
-   the width of the code. */
+/* A proposal's changes (see change in js/widgets.js). Long lines scroll sideways. The grid's
+   one column is as wide as the widest line, so removed lines and added lines fill the width
+   of the code. */
+pre.code.changes { white-space: pre; overflow-x: auto; display: grid; grid-template-columns: minmax(max-content, 1fr); }
 pre.code.changes .line.del, pre.code.changes .line.ins { margin: 0 -8px; padding: 0 8px 0 6px; border-left: 2px solid; }
 pre.code.changes .line.del { background: color-mix(in srgb, var(--error) 14%, transparent); border-color: var(--error); }
 pre.code.changes .line.ins { background: color-mix(in srgb, var(--result) 14%, transparent); border-color: var(--result); }
