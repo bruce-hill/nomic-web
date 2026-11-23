@@ -1373,10 +1373,12 @@ function Sandbox:rule_code(number)
     return rule and rule.code
 end
 
--- A rule as people see it. A rule that an entry enacted starts with a line that says so.
+-- A rule as people see it. A rule that an entry enacted starts with a line that says so,
+-- and then a blank line. The blank line keeps the first line apart from the rule's first
+-- definition (see analysis.statements).
 local function rule_as_shown(number, rule)
     if rule.enacted_in_entry == nil then return rule.code end
-    return "# Rule " .. number .. ": enacted during the game\n" .. rule.code
+    return "# Rule " .. number .. ": enacted during the game\n\n" .. rule.code
 end
 
 -- The text of the rule with a number as people see it, or nil if there's no such rule

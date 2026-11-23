@@ -235,8 +235,8 @@ end
 -- The statements at the top level of some code. `number` is the code's rule number. The
 -- statement format is {start, stop, sep, comment, lasting, defines, in_force, replaces}.
 -- `start` and `stop` are byte offsets, counting from 0, and `stop` is just past the
--- statement's end. The offsets include the comment just before the statement, unless that
--- comment is the rule's first statement. The first statement is the rule's title.
+-- statement's end. The offsets include the comment just before the statement, unless a
+-- blank line comes between the comment and the statement.
 -- `sep` is the text between this statement and the statement before it. `comment` is
 -- whether the statement is only comments. `lasting` is whether the statement keeps acting
 -- though it isn't a definition (see LASTING). `defines` is the list of keys that the
@@ -330,9 +330,11 @@ function analysis.statements(sandbox, code, number)
     local statements, first, stop = {}, 1, 0
     for i, keys in ipairs(defines) do
         local comment = type(tree[i]) == "table" and tree[i].type == "Comment"
-        -- Each comment line just before a statement goes with the statement. The rule's
-        -- first statement is the rule's title, so the title stays on its own.
-        if not comment or i == 1 or i == #tree then
+        -- Each comment line just before a statement goes with the statement. A blank line
+        -- after a comment keeps the comment on its own.
+        local alone = comment and (i == #tree
+            or string.find(string.sub(code, tree[i].source.stop, tree[i + 1].source.start - 1), "\n%s*\n"))
+        if not comment or alone then
             local statement = {tree[first].source.start - 1, tree[i].source.stop - 1,
                 sep=string.sub(code, stop + 1, tree[first].source.start - 1), comment=comment,
                 lasting=type(tree[i]) == "table" and tree[i].type == "Action" and LASTING[tree[i]:get_stub()] == true}

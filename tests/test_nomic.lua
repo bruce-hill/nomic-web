@@ -449,13 +449,14 @@ after (proposal $prop was enacted) do "reward":
             if part.kind == "change" then changes = changes or {} changes[#changes + 1] = part end
         end
     end
-    expect(changes and #changes == 3, "a proposal is announced as its changes (got " .. #(changes or {}) .. ")")
+    expect(changes and #changes == 2, "a proposal is announced as its changes (got " .. #(changes or {}) .. ")")
     if not changes then return end
-    expect(changes[1].old == nil and changes[3].old == nil and changes[3].code == "\n(bonus) means 1",
-        "what a proposal adds replaces nothing")
-    expect(changes[2].rule == 6 and string.find(changes[2].old or "", "give (the author of $prop) 3 points", 1, true)
-            and string.find(changes[2].code, "give (the author of $prop) 5 points", 1, true),
-        "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[2].old) .. ")")
+    expect(changes[2].old == nil and changes[2].code == "\n(bonus) means 1", "what a proposal adds replaces nothing")
+    expect(changes[1].rule == 6 and string.find(changes[1].old or "", "give (the author of $prop) 3 points", 1, true)
+            and string.find(changes[1].code, "give (the author of $prop) 5 points", 1, true),
+        "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[1].old) .. ")")
+    expect(string.find(changes[1].old or "", "^# Players get points when their proposals are enacted"),
+        "the replaced code includes the whole comment before a rule's first definition")
     local menu = game:menu("bob", "(Proposal 1)")
     local amend
     for _, part in ipairs(menu and menu[1].parts or {}) do
@@ -1347,7 +1348,7 @@ test("panels", function()
         "a definition is replaced once everything that it defines is redefined (got " .. replaced(shown) .. ")")
 
     -- Players can edit the definitions that are still in force. A definition's editable
-    -- code includes its comments, but not the rule's title.
+    -- code includes its comments.
     enact(shown, "alice", "    # About e\n    (e) means 1\n    print \"hi\"\n    # About d\n    (d) means 2\n"
         .. "    # Two\n    # lines\n    (d) means 3")
     number = #shown:rules()
@@ -1390,11 +1391,11 @@ test("panels", function()
         "a rule keeps what it first defined (got " .. merged(number - 1) .. ")")
     expect(merged(number) == "", "a rule with nothing in force left doesn't show")
     enact(shown, "alice", "    (g) means 7\n    give (Person \"alice\") 1 point")
-    expect(merged(#shown:rules()) == "# Rule " .. #shown:rules() .. ": enacted during the game\n(g) means 7",
+    expect(merged(#shown:rules()) == "# Rule " .. #shown:rules() .. ": enacted during the game\n\n(g) means 7",
         "code that a proposal ran once doesn't show (got " .. merged(#shown:rules()) .. ")")
     enact(shown, "alice", "    (nap) means (do nothing)\n    schedule (nap) every (1 day)\n"
         .. "    give (Person \"alice\") 1 point")
-    expect(merged(#shown:rules()) == "# Rule " .. #shown:rules() .. ": enacted during the game\n"
+    expect(merged(#shown:rules()) == "# Rule " .. #shown:rules() .. ": enacted during the game\n\n"
         .. "(nap) means (do nothing)\nschedule (nap) every (1 day)",
         "code that a proposal keeps running shows (got " .. merged(#shown:rules()) .. ")")
     expect(merged(1) == string.match(shown:rules()[1], "^(.-)%s*$"),
