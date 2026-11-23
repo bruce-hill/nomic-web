@@ -1,4 +1,4 @@
--- The threads (see (new thread $title) in kernel.nom). The threads are kept only in a
+-- The threads (see (new thread $title) in KERNEL.md). The threads are kept only in a
 -- SQLite table:
 --   threads: one row for each thread. A row has the thread's number, the number of the
 --            history entry that started the thread (`started_in_entry`), and the number of

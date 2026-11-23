@@ -1,4 +1,4 @@
--- The proposals (see (a new proposal of $code) in kernel.nom). The proposals are kept only
+-- The proposals (see (a new proposal of $code) in KERNEL.md). The proposals are kept only
 -- in a SQLite table:
 --   proposals: one row for each proposal. A row has the proposal's number (`id`), the
 --              number of the history entry that made the proposal (`made_in_entry`), and

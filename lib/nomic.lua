@@ -244,7 +244,7 @@ function Game:titles()
     return titles
 end
 
--- The threads that people see (see (new thread $title) in kernel.nom). The thread format
+-- The threads that people see (see (new thread $title) in KERNEL.md). The thread format
 -- is {thread, title, topic, last, started}. `thread` is the thread's reference, like
 -- "(Thread 3)". `topic` is the thread's topic, or nil. `started` is the number of the last
 -- message before the thread was started. `last` is the number of the last message in the

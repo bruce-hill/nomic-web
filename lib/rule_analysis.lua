@@ -82,22 +82,14 @@ function analysis.rule_of(sandbox, fn)
     return chunk and sandbox.rule_numbers[sandbox.nomsu.environment.SOURCES[chunk]]
 end
 
--- Whether an action is internal. Internal actions aren't for people or rules to use. Their
--- names are in capitals, like the kernel's PLAYER_ACTION (see Sandbox.new) or Nomsu's
--- COMPILE_RULES.
-local function is_internal(stub)
-    return string.match(stub, "^[%u_ ]+$") ~= nil
-end
-
 -- Call visit(stub, fn, pattern, origin) for each action that code can use in this sandbox.
 -- `fn` is the action's function or compile rule. `pattern` is the action's usage pattern
 -- (see action_pattern). `origin` is the game's function that a player's action stands
--- for. This function skips internal actions (see is_internal).
+-- for.
 function analysis.each_action(sandbox, visit)
     local env = sandbox.nomsu.environment
     local function add(stub, fn, skip)
-        if type(stub) ~= "string" or type(fn) ~= "function" or stub == "" or is_internal(stub)
-                or sandbox.action_rules[fn] then
+        if type(stub) ~= "string" or type(fn) ~= "function" or stub == "" or sandbox.action_rules[fn] then
             return
         end
         -- A player's action gets its pattern from the game's function that the action

@@ -1,8 +1,6 @@
 # The text that the rules print goes to the server's log
 (print (etc)) means: say (etc)
 
-(everyone) means (EVERYONE)
-(now) means (NOW)
 (system message $text) means {.text = "$text"}
 (chat message $text from $person) means {.text = "$text", .from = $person}
 
@@ -12,16 +10,12 @@
     .private = (yes)
 }
 
-(post $message to $people) means (POST $message $people)
-(post $message to $people in $thread) means (POST $message $people $thread)
-($value is a person) means (IS PERSON $value)
-
 # Views are the widgets that panels, menus and messages from the game show (see
 # views.lua). A view's code adds widgets to the view in order.
 (panel $name for $viewer $body) compiles to:
     return (
         Lua (
-            string "PANEL($($name as lua expr), "
+            string "KERNEL.panel($($name as lua expr), "
             ..(\(func $viewer \$body) as lua) ")"
         )
     )
@@ -29,7 +23,7 @@
 (post to $people $body) compiles to:
     return (
         Lua (
-            string "POST_VIEW($($people as lua expr), "
+            string "KERNEL.post_view($($people as lua expr), "
             ..(\(func \$body) as lua) ")"
         )
     )
@@ -37,51 +31,31 @@
 (post to $people in $thread $body) compiles to:
     return (
         Lua (
-            string "POST_VIEW($($people as lua expr), "
+            string "KERNEL.post_view($($people as lua expr), "
             ..(\(func \$body) as lua) ", $($thread as lua expr))"
         )
     )
 
-(show $text) means: ADD PART {.kind = "text", .text = "$text"}
-(show heading $text) means: ADD PART {.kind = "heading", .text = "$text"}
-(show code $code) means: ADD PART {.kind = "code", .code = "$code"}
-(show rule $number) means: ADD PART {.kind = "rule", .number = $number}
-(show changes $code) means: SHOW CHANGES $code
-(show header ($cells etc)) means: ADD PART {.kind = "header", .cells = ("$c" for $c in $cells)}
-(show row ($cells etc)) means: ADD PART {.kind = "row", .cells = ("$c" for $c in $cells)}
-(button $label fills $text) means: ADD PART {.kind = "button", .label = "$label", .fill = "$text"}
-(disabled button $label) means: ADD PART {.kind = "button", .label = "$label", .disabled = (yes)}
-(disabled button $label because $reason) means:
-    ADD PART {.kind = "button", .label = "$label", .disabled = (yes), .reason = "$reason"}
-
 # The game writes out the code that a button runs when it shows the button (see
 # views.lua).
 (button $label $body) compiles to:
-    $run = (BUTTON CODE FOR $body)
-    return (Lua "ADD_PART({kind = 'button', label = tostring($($label as lua)), run = $run})")
-
-(remove panel $name) means: REMOVE PANEL $name
-
-($value is a message) means (IS MESSAGE $value)
-($text as a reference to $name) means (REFERENCE ARGUMENTS $text $name)
-($person was sent $message) means (WAS SENT $person $message)
-(censor $message $why) means: CENSOR $message (yes) $why
-(uncensor $message) means: CENSOR $message (no) (nil)
+    $run = (button code for $body)
+    return (Lua "KERNEL.add_part({kind = 'button', label = tostring($($label as lua)), run = $run})")
 
 ($call is clickable) compiles to:
-    $call_lua = (CLICKABLE CALL $call (yes))
-    return (Lua "CLICKABLE($call_lua);")
+    $call_lua = (clickable call $call (yes))
+    return (Lua "KERNEL.clickable($call_lua);")
 
 (menu $name on $call for $viewer $body) compiles to:
-    $call_lua = (CLICKABLE CALL $call (yes))
+    $call_lua = (clickable call $call (yes))
     $params = (with $call: get args)
     add $viewer to $params
     $fn = (\(func \$params \$body) as lua)
-    return (Lua "MENU($call_lua, $($name as lua), $fn);")
+    return (Lua "KERNEL.menu($call_lua, $($name as lua), $fn);")
 
 (stop showing $name on $call) compiles to:
-    $call_lua = (CLICKABLE CALL $call)
-    return (Lua "REMOVE_MENU($call_lua, $($name as lua));")
+    $call_lua = (clickable call $call)
+    return (Lua "KERNEL.remove_menu($call_lua, $($name as lua));")
 
 (Person $id) is clickable
 (Message $id) is clickable
@@ -95,35 +69,28 @@
 # shows the topic's menu. A thread is a reference, like "(Thread 3)".
 (Thread $id) is clickable
 (Thread $id) means "(Thread $id)"
-(new thread $title) means (NEW THREAD "$title" (nil))
-(new thread $title about $topic) means (NEW THREAD "$title" $topic)
 
 # Rules can define the title of a clickable action, like "Proposal 7: More points" for
 # (Proposal 7). Like a menu, the title's code computes the title from the clickable
 # action's arguments. The page shows the title.
 (title of $call $body) compiles to:
-    $call_lua = (CLICKABLE CALL $call (yes))
+    $call_lua = (clickable call $call (yes))
     $params = (with $call: get args)
     $fn = (\(func \$params \$body) as lua)
-    return (Lua "TITLE_OF($call_lua, $fn);")
-
-# A short summary of some code, for a title. The summary is the code's first line, and
-# the line can be a comment. If the line starts a block, the summary has "…" in place of
-# the block. A long summary is cut short.
-(summary of $code) means (SUMMARY "$code")
+    return (Lua "KERNEL.title_of($call_lua, $fn);")
 
 # The rule that some code is in, as a reference to the rule, like "(Rule 6)". The kernel
 # finds the rule when Nomsu compiles the code. So (this rule) gives the rule that
 # (this rule) is written in.
 (this rule) compiles to:
-    $rule = (RULE OF (this tree) "(this rule)")
+    $rule = (rule of (this tree) "(this rule)")
     return (Lua (quote $rule))
 
 # The reason for an action, with the rule that took the action. For example,
 # (because "a successful proposal") in rule 6 gives
 # {.text = "a successful proposal", .rule = "(Rule 6)"}.
 (because $reason) compiles to:
-    $rule = (RULE OF (this tree) "(because $$reason)")
+    $rule = (rule of (this tree) "(because $$reason)")
     return (Lua "{text=$($reason as lua), rule=$(quote $rule)}")
 
 ($event is an event) compiles to:
@@ -136,15 +103,15 @@
     $id = (with $stub: as lua id)
     $quoted = (quote $stub)
     $fired = ("$quoted, $params" if ($params != "") else $quoted)
-    return (Lua "$id = EVENT($quoted, function($params) FIRE($fired) end);")
+    return (Lua "$id = KERNEL.event($quoted, function($params) KERNEL.fire($fired) end);")
 
 (after $events do $name $body) compiles to:
     $example = "an event, like (after ($$player voted $$vote) do ...)"
     $statements = {}
-    for $match in (EVENTS IN (nomsu environment) $events $example):
+    for $match in (events in (nomsu environment) $events $example):
         $params = $match.vars
         $fn = (with $match: guard (\(func \$params \$body) as lua))
-        add (Lua "AFTER($(quote $match.stub), $($name as lua), $fn);") to $statements
+        add (Lua "KERNEL.after($(quote $match.stub), $($name as lua), $fn);") to $statements
 
     $lua = (Lua "")
     with $lua: concat add $statements (newline)
@@ -154,31 +121,31 @@
 # (the last time ($person submitted proposal (?) with ID ?$id))
 (the last time $event) compiles to:
     $example = "an event, like (the last time ($$player voted $$vote))"
-    $query = (MATCH QUERY (nomsu environment) $event $example)
+    $query = (match query (nomsu environment) $event $example)
     $call = $query.call
     $setter = $query.setter
-    if $setter: return (Lua "LAST_TIME($call, $setter)")
-    return (Lua "LAST_TIME($call)")
+    if $setter: return (Lua "KERNEL.last_time($call, $setter)")
+    return (Lua "KERNEL.last_time($call)")
 
 (the number of times $event) compiles to:
     $example = "an event, like (the number of times ($$player voted $$vote))"
-    $call = (MATCH QUERY (nomsu environment) $event $example).call
-    return (Lua "COUNT_TIMES($call)")
+    $call = (match query (nomsu environment) $event $example).call
+    return (Lua "KERNEL.count_times($call)")
 
 (the number of times $event since $other) compiles to:
     $example = "an event, like (the number of times ($$p voted (?)) since ((?)'s proposal (?) was approved))"
-    $call = (MATCH QUERY (nomsu environment) $event $example).call
-    $since = (MATCH QUERY (nomsu environment) $other $example).call
-    return (Lua "COUNT_TIMES($call, LAST_SEQUENCE($since))")
+    $call = (match query (nomsu environment) $event $example).call
+    $since = (match query (nomsu environment) $other $example).call
+    return (Lua "KERNEL.count_times($call, KERNEL.last_sequence($since))")
 
 (for each time $event $body) compiles to
-..(EACH TIME LOOP (nomsu environment) $event $body (no))
+..(each time loop (nomsu environment) $event $body (no))
 
 (for each time $event newest first $body) compiles to
-..(EACH TIME LOOP (nomsu environment) $event $body (yes))
+..(each time loop (nomsu environment) $event $body (yes))
 
 # The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
-# timing to SCHEDULE (see timers.schedule). The code evaluates the call's arguments when
+# timing to $KERNEL.schedule (see timers.schedule). The code evaluates the call's arguments when
 # the (schedule ...) statement runs, not when the call happens.
 (schedule $call in $delay) compiles to:
     unless ($call is "Action" syntax tree):
@@ -188,7 +155,7 @@
 
     $args = (with $call: get args)
     $count = "$(length of $args)"
-    $lua = (Lua "SCHEDULE($(quote $call.stub), {n = $count")
+    $lua = (Lua "KERNEL.schedule($(quote $call.stub), {n = $count")
     for $arg in $args: with $lua: add ", " ($arg as lua)
     with $lua: add "}, " ($delay as lua) ", nil)"
     return $lua
@@ -201,7 +168,7 @@
 
     $args = (with $call: get args)
     $count = "$(length of $args)"
-    $lua = (Lua "SCHEDULE($(quote $call.stub), {n = $count")
+    $lua = (Lua "KERNEL.schedule($(quote $call.stub), {n = $count")
     for $arg in $args: with $lua: add ", " ($arg as lua)
     with $lua: add "}, nil, " ($interval as lua) ")"
     return $lua
@@ -212,7 +179,7 @@
             |Compile error: This needs an action that was scheduled, like (cancel scheduled (tick)).
         )
 
-    return (Lua "CANCEL($(quote $call.stub))")
+    return (Lua "KERNEL.cancel($(quote $call.stub))")
 
 # Lengths of time, in seconds, like (now)
 ($n {second, seconds}) means $n
@@ -237,8 +204,8 @@
 (stop doing $name after $events) compiles to:
     $example = "an event, like (stop doing ... after ($$player voted $$vote))"
     $statements = {}
-    for $match in (EVENTS IN (nomsu environment) $events $example):
-        add (Lua "STOP_DOING($(quote $match.stub), $($name as lua));") to $statements
+    for $match in (events in (nomsu environment) $events $example):
+        add (Lua "KERNEL.stop_doing($(quote $match.stub), $($name as lua));") to $statements
 
     $lua = (Lua "")
     with $lua: concat add $statements (newline)
@@ -269,7 +236,7 @@
     $lua = (Lua "$id = function($args) send({type=$type, args={n=$count, $args}}) end;")
     with $lua:
         add (newline) "set_the_handler_for_1_to($type, " $handler ");" (newline)
-        add "PLAYER_ACTION($type, $id, {$quoted_text});"
+        add "KERNEL.player_action($type, $id, {$quoted_text});"
 
     return $lua
 
@@ -289,9 +256,9 @@
             |Compile error: A mandate's test is an action with two variables, like ($$voters are a majority on $$prop).
         )
 
-    $stub = (STUB OF $mandate "a mandate's name, like (majority approval)")
+    $stub = (stub of $mandate "a mandate's name, like (majority approval)")
     return (
-        Lua "MANDATE($stub, function($($args.1 as lua), $($args.2 as lua)) return $($test as lua) end)"
+        Lua "KERNEL.mandate($stub, function($($args.1 as lua), $($args.2 as lua)) return $($test as lua) end)"
     )
 
 # The requirement for calling an action. The kernel checks the requirement when code calls
@@ -300,7 +267,7 @@
 ($action needs $requirement) compiles to:
     return (
         Lua (
-            string "NEEDS($(STUB OF $action), $(SOURCE OF $requirement), "
+            string "KERNEL.needs($(stub of $action), $(source of $requirement), "
             ..(\(func \$requirement) as lua) ")"
         )
     )
@@ -312,7 +279,7 @@
 (changing $actions needs $requirement) compiles to:
     return (
         Lua (
-            string "CHANGING_NEEDS($(STUBS OF $actions), $(SOURCE OF $requirement), "
+            string "KERNEL.changing_needs($(stubs of $actions), $(source of $requirement), "
             ..(\(func \$requirement) as lua) ")"
         )
     )
@@ -321,7 +288,7 @@
 # requirement of (the constitution). Every mandate is part of the constitution too, and so
 # is the requirement of (anything else).
 (the constitution has $actions) compiles to:
-    return (Lua "CONSTITUTION($(STUBS OF $actions))")
+    return (Lua "KERNEL.constitution($(stubs of $actions))")
 
 # A rule asks for mandates for the rule's code, like (authorize with (majority approval)).
 # The rule's proposal has to earn those mandates. The rule holds the mandates that the
@@ -330,7 +297,7 @@
 (authorize with $requirement) compiles to:
     return (
         Lua (
-            string "AUTHORIZE($(SOURCE OF $requirement), $(CALLS IN $requirement), "
+            string "KERNEL.authorize($(source of $requirement), $(calls in $requirement), "
             ..(\(func \$requirement) as lua) ")"
         )
     )
@@ -338,7 +305,7 @@
 # A rule that asks for one mandate holds another mandate too, if the rule's proposal earned
 # both. For example, authorization (supermajority approval) includes (majority approval).
 (authorization $auth includes $included) compiles to:
-    return (Lua "INCLUDES($(STUB OF $auth), $(STUB OF $included))")
+    return (Lua "KERNEL.includes($(stub of $auth), $(stub of $included))")
 
 # Limits an event to some actions. For example, ($player's karma became $karma) can only
 # happen in (roll the dice). The event can then only happen in those actions' code or in
@@ -346,7 +313,7 @@
 # data that only some code may change (see AUTHORITY.md). The event can't happen at the
 # top level of a rule while the rule is enacted.
 ($event can only happen in $actions) compiles to:
-    return (Lua "ONLY_IN($(STUB OF $event), $(STUBS OF $actions))")
+    return (Lua "KERNEL.only_in($(stub of $event), $(stubs of $actions))")
 
 # A proposal is some code that people vote on. The kernel keeps each proposal's code,
 # author, time and whether it's open. Proposals are numbered from 1. A proposal is a
@@ -356,20 +323,3 @@
 # code argument, like (propose: $code). Otherwise, the proposal has no author.
 (Proposal $id) is clickable
 (Proposal $id) means "(Proposal $id)"
-(a new proposal of $code) means (NEW PROPOSAL "$code")
-($value is a proposal) means (IS PROPOSAL $value)
-(the code of $prop) means (PROPOSAL CODE $prop)
-(the author of $prop) means (PROPOSAL AUTHOR $prop)
-(the time $prop was made) means (PROPOSAL TIME $prop)
-($prop is open) means (PROPOSAL IS OPEN $prop)
-(close $prop) means: CLOSE PROPOSAL $prop
-
-# Whether a proposal's yes voters would now earn the requirements for enacting the
-# proposal's code. The kernel learns who voted yes from (the yes voters on $prop), which
-# the rules define. The second form also counts some other people as yes voters. (what
-# $prop needs) describes the requirements of the proposal's code, with warnings about the
-# mandates that the code asks for. (enact $prop) checks the requirements again, enacts the
-# code and closes the proposal. If enacting fails, the proposal stays open.
-($prop would pass) means (WOULD PASS $prop (nil))
-($prop would pass if $people voted yes) means (WOULD PASS $prop $people)
-(what $prop needs) means (WHAT IT NEEDS $prop)

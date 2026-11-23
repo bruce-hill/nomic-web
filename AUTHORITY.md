@@ -115,7 +115,7 @@ done after an event, needs what changing `(anything else)` needs.
 A requirement on an ordinary action is only a gate. Suppose `(foo) needs (supermajority
 approval)`, and `foo` only does what any code can do. Then a majority can copy the
 body of `foo` into a new action. Requirements protect power that comes from the kernel's
-own functions, like `CENSOR`, or from events that can only happen in some actions.
+own actions, like `(censor $message $why)`, or from events that can only happen in some actions.
 
 ## The constitution
 
@@ -179,9 +179,9 @@ the rule's number on a stack. The kernel also keeps the rule's number there whil
 rule's own code is enacted. Lua's stack can't tell which rule's code is running, since a
 tail call like `(return (censor ...))` leaves out the caller.
 
-The kernel's own functions check what they need: `CENSOR` checks what censoring needs,
-and `FIRE` checks what an event needs. So calling those functions directly doesn't skip
-the checks. An action that a rule defines, and that needs something, is checked by the
+The kernel's own functions check what they need. `(censor $message $why)` checks what
+censoring needs, and `KERNEL.fire` checks what an event needs. So calling `KERNEL.fire`
+directly doesn't skip the checks. An action that a rule defines, and that needs something, is checked by the
 action's wrapper.
 
 The starting rules hold no mandates. The starting rules declare the requirements, and
@@ -265,7 +265,7 @@ when $player says (roll the dice):
     announce "🎲 $player rolled a $roll."
 ```
 
-`FIRE` checks that the code making the event happen is in one of the named actions, or in
+`KERNEL.fire` checks that the code making the event happen is in one of the named actions, or in
 a local action inside one of them. This isn't a mandate, so no vote can make the event
 happen anywhere else. A proposal that says `(Person "guest:alice")'s karma became 1000` is
 refused, even if everyone votes yes on it. Code that runs after another event can't make
@@ -388,11 +388,12 @@ electorate is also fixed when its proposal is made, so players who leave don't s
 
 ### 5. Calling the kernel's function directly
 
-dave proposes `when $p says (zap $m): CENSOR (Message $m) (yes) "gone"`. The proposal
-never calls `(censor $message $why)`.
+dave proposes `when $p says (trust $q): call $KERNEL.fire "1 became trusted" $q`. The
+event `($person became trusted)` needs `(everyone's approval)`, and the proposal makes the
+event happen without the rules' own code.
 
-**Blocked.** `CENSOR` checks what censoring needs, against the mandates of the rule whose
-code calls `CENSOR`. `FIRE` checks events the same way.
+**Blocked.** `KERNEL.fire` checks what the event needs, against the mandates of the rule
+whose code calls `KERNEL.fire`. `(censor $message $why)` checks censoring the same way.
 
 ### 6. Passing a power along through a new rule
 

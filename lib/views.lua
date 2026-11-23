@@ -133,8 +133,8 @@ end
 -- template. A template is a list of the call's words and arguments. An argument that's a
 -- call of a clickable action is a template itself. Any other argument is {hole = $n}. A
 -- hole stands for the nth value, and the game computes the values when it shows the
--- button. BUTTON_CODE makes the code from the templates and values with views.button_code
--- (see Sandbox.new).
+-- button. KERNEL.button_code makes the code from the templates and values with
+-- views.button_code (see Sandbox.new).
 function views.button_lua(env, body, clickables)
     local fail = env.at_1_fail
     local values = {}
@@ -168,7 +168,7 @@ function views.button_lua(env, body, clickables)
         end
         templates[i] = template(statement)
     end
-    local lua = LuaCode("BUTTON_CODE({", table.concat(templates, ", "), "}, {n = ", tostring(#values))
+    local lua = LuaCode("KERNEL.button_code({", table.concat(templates, ", "), "}, {n = ", tostring(#values))
     for _, value in ipairs(values) do lua:add(", ", value) end
     lua:add("})")
     return lua

@@ -1,5 +1,5 @@
--- The record of every time an event happened (see FIRE in sandbox.lua). The record is
--- kept only in SQLite tables, and queries of the record run in SQLite (see the event
+-- The record of every time an event happened (see KERNEL.fire in sandbox.lua). The record
+-- is kept only in SQLite tables, and queries of the record run in SQLite (see the event
 -- queries in sandbox.lua):
 --   stubs: each stub that an event has had, like "1 won the game", with a number
 --   events: one row for each time an event happened. A row has the event's sequence

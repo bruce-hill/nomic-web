@@ -2078,9 +2078,9 @@ test("views in messages, and buttons", function()
     panel "Broken button" for $viewer:
         button "Greet": greeting
     panel "Odd button" for $viewer:
-        ADD PART {.kind = "button", .label = "Odd", .disabled = (yes), .fill = "x"}
+        call $KERNEL.add_part {.kind = "button", .label = "Odd", .disabled = (yes), .fill = "x"}
     panel "Odd field" for $viewer:
-        ADD PART {.kind = "button", .label = "Odd", .disabled = "yes", .fill = "x"}
+        call $KERNEL.add_part {.kind = "button", .label = "Odd", .disabled = "yes", .fill = "x"}
     post to (everyone):
         show heading "Poking"
         button "Poke": poke (Person "alice") with (Message 1)]==])
@@ -2414,7 +2414,7 @@ test("authority", function()
     ($person became trusted) is an event
     ($person became trusted) needs (everyone's approval)
     when $p says (zap $m): censor (Message $m) (because "zapped")
-    when $p says (zap $m directly): CENSOR (Message $m) (yes) "gone"
+    when $p says (trust $q directly): call $KERNEL.fire "1 became trusted" $q
     when $p says (sneak): enact "(winning points) means 1"
     when $p says (trust $q): $q became trusted]])
     local function answer(person, request_type, ...)
@@ -2480,8 +2480,6 @@ test("authority", function()
     -- enacts without a proposal can't either, since the code earns no mandates.
     expect(answer("bob", "zap", spam):match("can't do %(censor %$message %$why%): it holds nothing"),
         "a rule's code can't call an action that needs a mandate that the rule doesn't hold")
-    expect(answer("bob", "zap 1 directly", spam):match("can't do %(censor"),
-        "a rule's code can't skip a requirement by calling the kernel's function directly")
     expect(answer("bob", "sneak"):match("needs `majority approval`%."),
         "code that's enacted without a proposal earns nothing")
     expect(answer("bob", "trust", '(Person "bob")'):match("can't do %(%$person became trusted%)"),

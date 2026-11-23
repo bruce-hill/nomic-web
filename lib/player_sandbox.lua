@@ -1,6 +1,6 @@
 -- The sandboxes that people's code runs in. A person's sandbox has Nomsu, except for
--- defining actions. The sandbox also has the first part of the kernel (player_kernel.nom)
--- and the actions that players can use in the game's sandbox. Those actions send the same
+-- defining actions. The sandbox also has the kernel's references, like (Person $id), and
+-- the actions that players can use in the game's sandbox. Those actions send the same
 -- requests in a person's sandbox as in the game's sandbox, but a person's sandbox has
 -- nothing else of the game (I6). Otherwise, a person's sandbox is like the game's sandbox
 -- (see sandbox.lua).
@@ -23,14 +23,15 @@ function PlayerSandbox.new(game)
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={},
         origins={}, game=game, clickables=game.clickables, effects=Sandbox.SILENT, people=game.people,
         enacting=0}, PlayerSandbox)
+    -- The kernel's references. In a person's sandbox, (Message $id) is the message's
+    -- reference as text, like "(Message 42)", since the sandbox can't read messages. The
+    -- rules read the message from that text with (Message $ref).
     self.nomsu = nomsu.Runtime{
-        environment={PERSON=function(id) return self:person(id) end, MESSAGE=references.message,
-            TIMESTAMP=references.timestamp, RULE=references.rule},
-        modules={kernel=Sandbox.PLAYER_KERNEL},
+        environment={Person=function(id) return self:person(id) end, Message=references.message,
+            Timestamp=references.timestamp, Rule=references.rule},
         limits=Sandbox.LIVE_LIMITS,
     }
     self.limits = Sandbox.LIVE_LIMITS
-    assert(self.nomsu:run("use \"kernel\""))
     self.nomsu:seal()
     -- Players can only use actions, not define actions. Players' code can't print, ask for
     -- input or exit. Players' code shows things to people with the actions that the rules
@@ -71,7 +72,7 @@ function PlayerSandbox.new(game)
     end
     -- A call of an action that the rules made clickable gives the call's text, like
     -- "(Proposal 15)". The rules read that text (see ($text as a reference to $name)). The
-    -- kernel's clickable actions are in the kernel's first part.
+    -- kernel's own references are in the sandbox's environment.
     for stub, clickable in pairs(game.clickables) do
         local id = Text.as_lua_id(stub)
         if not game.player_actions[stub] and rawget(runtime, id) == nil then

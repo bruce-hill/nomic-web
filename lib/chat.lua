@@ -1,6 +1,6 @@
--- The chat. The chat holds every message that the game has posted (see POST in
--- sandbox.lua). The messages are kept only in SQLite tables, in the same database as the
--- record of events:
+-- The chat. The chat holds every message that the game has posted (see (post $message to
+-- $people) in sandbox.lua). The messages are kept only in SQLite tables, in the same
+-- database as the record of events:
 --   messages: one row for each message, numbered in the order that they were posted. A
 --             row has the seq of the entry that posted the message. The seq is
 --             the entry's position in the history. A row also has the entry's time in
@@ -8,7 +8,7 @@
 --             message from the game. `private` says whether the message is private (see
 --             (psst $people $message)). `text` is the message's text. `parts` is the
 --             message's widgets as JSON. `parts` is non-NULL only for a view from the game
---             (see POST_VIEW in sandbox.lua). `thread` is the message's thread as a
+--             (see KERNEL.post_view in sandbox.lua). `thread` is the message's thread as a
 --             reference, like "(Thread 3)", or NULL for a message in the general chat.
 --   recipients: the people that each message was posted to, with one row for each person
 --   reverts: each time the game was put back as it was (see Game:revert). A row has the

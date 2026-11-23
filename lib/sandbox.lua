@@ -3,9 +3,8 @@
 --
 -- The rules define almost everything about the game. The rules are Nomsu code that players
 -- can change. The kernel gives the rules a few powers that sandboxed code doesn't have
--- otherwise. KERNEL.md lists those powers. The kernel is player_kernel.nom followed by
--- kernel.nom, and people's sandboxes have only player_kernel.nom. The kernel uses the
--- functions that Sandbox.new gives it.
+-- otherwise. KERNEL.md lists those powers. The kernel is kernel.nom and the functions that
+-- Sandbox.new gives it.
 require("nomsu_install")
 local nomsu = require("nomsu")
 local Text = require("text")
@@ -40,9 +39,8 @@ local function read(path)
     return text
 end
 
--- The kernel's Nomsu code. People's sandboxes have only the first part.
-local player_kernel = read(HERE .. "player_kernel.nom")
-local kernel = player_kernel .. read(HERE .. "kernel.nom")
+-- The kernel's Nomsu code
+local kernel_code = read(HERE .. "kernel.nom")
 
 -- The starting rules in the order of their numbers. Each starting rule has its own file,
 -- like rules/01-talking.nom, in the directory above this file's directory. Rules run
@@ -288,14 +286,15 @@ end
 local MAX_COMPILED = 1000
 local compiled, compiled_count = {children={}}, 0
 
--- Wrap Nomsu's run(env, code) so that Nomsu code compiles with a budget of its own, a copy
--- of the run's limits. So the run's instruction count is the same when the compiled code
--- comes from the cache (I1). While `self.compiling` is set, the compiled code comes from
--- the cache when the cache has it. `self.compiling` is the node of the code that ran last.
--- The cache relies on Sandbox.new running the same code in the same order every time. Then
--- the code that ran before and the clickable calls decide how the next code compiles. CLICKABLE_CALL adds the
--- calls that compiling makes clickable to `self.recording`. `clickable` makes a call
--- clickable again when the compiled code comes from the cache.
+-- Wrap Nomsu's run(env, code) so that Nomsu code compiles with a budget of its own, a
+-- copy of the run's limits. So the run's instruction count is the same when the compiled
+-- code comes from the cache (I1). While `self.compiling` is set, the compiled code comes
+-- from the cache when the cache has it. `self.compiling` is the node of the code that ran
+-- last. The cache relies on Sandbox.new running the same code in the same order every
+-- time. Then the code that ran before and the clickable calls decide how the next code
+-- compiles. clickable_call adds the calls that compiling makes clickable to
+-- `self.recording`. `clickable` makes a call clickable again when the compiled code comes
+-- from the cache.
 local function compiling_run(self, run, clickable, clickables)
     local function compile(env, code)
         local tree = env._1_parsed(code)
@@ -396,18 +395,18 @@ function Sandbox.new(event_log, find_message, time)
     -- now: the time of the entry that the sandbox is handling, or nil when it isn't
     --      handling an entry. The rules read this time as (now).
     local self
-    local people = new_people(function(id) return self:profile(id) end)
+    local known = new_people(function(id) return self:profile(id) end)
     local clickables = {}
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
     self = setmetatable({rule_numbers={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
-        events={}, event_log=event_log, event_count=event_log:latest(), people=people, enacting=0,
+        events={}, event_log=event_log, event_count=event_log:latest(), people=known, enacting=0,
         building={}, find_message=find_message}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
     end
-    local function id_of(value) return people.ids[value] end
+    local function id_of(value) return known.ids[value] end
     local function person_with_id(id) return self:person(id) end
     messages.meta = {
         __index=function(message, key)
@@ -471,7 +470,7 @@ function Sandbox.new(event_log, find_message, time)
         return string.sub(text, 1, 1) == "(" and text or "(" .. text .. ")"
     end
     -- The proposal that a reference like "(Proposal 3)" names (see (a new proposal of $code)
-    -- in kernel.nom), and the proposal's number. The proposal's format is the format of
+    -- in KERNEL.md), and the proposal's number. The proposal's format is the format of
     -- ProposalLog:get. If the reference doesn't name a proposal, this function fails. If
     -- `maybe` is set, this function returns nil instead.
     local function proposal_of(ref, maybe)
@@ -564,485 +563,532 @@ function Sandbox.new(event_log, find_message, time)
     -- ...).
     local handlers = {}
     self.handlers = handlers
-    self.nomsu = nomsu.Runtime{
-        print=function(text) self.effects.print(text) end,
-        -- Functions that only the kernel is meant to use have names in capitals. The list
-        -- of actions that people see leaves those names out (see analysis.each_action).
-        environment={
-            send=function(request) self.effects.send(request) end,
-            PERSON=function(id) return self:person(self:referred(id, "Person")) end,
-            EVERYONE=runtime_everyone,
-            IS_PERSON=function(value) return self.people.ids[value] ~= nil end,
-            TIMESTAMP=references.timestamp,
-            RULE=references.rule,
-            -- A reference to the rule that contains a syntax tree, while the tree is
-            -- compiled (see analysis.rule_of). If the tree isn't in a rule, this function
-            -- fails with a compile error that says `what` can only be used in a rule.
-            RULE_OF=function(tree, what)
-                local env = self.nomsu.environment
-                local number = self.rule_numbers[env.SOURCES[tree.source.filename]]
-                if not number then
-                    env.at_1_fail(tree, "Compile error: " .. what .. " can only be used in a rule.")
+    -- The kernel's widgets go in the view that the sandbox is computing (see
+    -- Sandbox:collect)
+    local function add_part(part)
+        local building = self.building[#self.building]
+        if not building then
+            error("Widgets, like (show $text), can only be shown in a panel, a menu or a message.", 0)
+        end
+        building[#building + 1] = views.widget(part)
+    end
+    -- Each value as text, the way Nomsu writes "$value"
+    local function texts(...)
+        local list = {}
+        for i, value in ipairs({...}) do list[i] = Text(value) end
+        return list
+    end
+    -- Censor or uncensor a message. `why` is the reason, as text or as the result of
+    -- (because $reason). A reason from (because $reason) shows the rule that censored the
+    -- message, like "spam (Rule 10)". The check of what censoring needs is here, so no code
+    -- can censor a message without the check.
+    local function censor(message, censored, why)
+        self:check_call(censored and "censor" or "uncensor")
+        local row = message_row(message, "Only a message can be censored")
+        if type(why) == "table" and type(why.text) == "string" and type(why.rule) == "string" then
+            why = why.text .. " " .. why.rule
+        end
+        if censored and (type(why) ~= "string" or #why > MAX_FIELD) then
+            error("The reason for censoring a message has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
+        end
+        if not censored then why = nil end
+        self.effects.mark({message=row.id, kind=censored and "censor" or "uncensor", value=why})
+    end
+    local function new_thread(title, topic)
+        if topic ~= nil and not is_reference(topic) then
+            error("A thread's topic has to be a reference, like (Proposal 7).", 0)
+        end
+        if #title > MAX_FIELD then error("A thread's title has to be text, at most " .. MAX_FIELD .. " bytes.", 0) end
+        if not self.entry_number then
+            error("Threads can only be started while the game handles an entry.", 0)
+        end
+        -- The thread starts after the messages that the entry can read. The page sorts
+        -- threads by their latest messages. Until someone posts in the thread, the
+        -- thread's start takes the place of the thread's latest message (see Game:threads).
+        local n = self.event_log.threads:add(self.entry_number, self.last_message or 0, topic, title)
+        return references.call("Thread $", {n})
+    end
+    -- Whether the proposal's yes voters would earn everything that its code needs now (see
+    -- Sandbox:needs_of). `others` are people who are counted as yes voters too.
+    local function would_pass(prop, others)
+        local proposal = proposal_of(prop)
+        if proposal.closed_in_entry then return false end
+        -- If the proposal's code fails now, the kernel can't compute the code's needs. Then
+        -- the code needs the requirement of (anything else). Enacting the proposal will
+        -- report the failure.
+        local enactment = self:needs_of(proposal.code)
+        local default = self.requirements["anything else"]
+        if not enactment then
+            enactment = {needs={default and {requirement=default}}}
+        end
+        local voters, seen = {}, {}
+        for _, person in ipairs(self:yes_voters(prop)) do voters[#voters + 1], seen[person] = person, true end
+        for _, person in ipairs(type(others) == "table" and others or {}) do
+            if self.people.ids[person] and not seen[person] then
+                voters[#voters + 1], seen[person] = person, true
+            end
+        end
+        local earned = self:earned(voters, prop)
+        for _, need in ipairs(enactment.needs) do
+            if not self:satisfies(need.requirement, earned) then return false end
+        end
+        return true
+    end
+    -- The actions that the kernel gives the rules, by stub (see KERNEL.md). Each action's
+    -- pattern comes from the stub and the names of the function's parameters, like
+    -- (post $message to $people).
+    local actions = {
+        -- Code refers to people by their IDs, never by their names. People's names can
+        -- change. The page lets people type @alice for (Person "guest:alice").
+        ["Person"]=function(id) return self:person(self:referred(id, "Person")) end,
+        ["everyone"]=runtime_everyone,
+        ["1 is a person"]=function(value) return self.people.ids[value] ~= nil end,
+        -- A time as text that the page shows like "3 hours ago" and keeps up to date. The
+        -- time is in seconds since 1970, like (now). For example, "Proposed $(Timestamp
+        -- $when)".
+        ["Timestamp"]=references.timestamp,
+        -- A rule, by its number, as text that the page shows as a link to the rule, like
+        -- "$(Rule 6)"
+        ["Rule"]=references.rule,
+        ["now"]=function()
+            if not self.now then error("The time is only known while the game handles something.", 0) end
+            return seconds(self.now)
+        end,
+        ["send"]=function(request) self.effects.send(request) end,
+        ["Message"]=function(id)
+            if messages.rows[id] then return id end
+            return self:message(self:referred(id, "Message"))
+        end,
+        ["1 is a message"]=function(value) return messages.rows[value] ~= nil end,
+        ["1 as a reference to"]=function(text, name)
+            local stub, args = self:reference(text)
+            if stub ~= name then
+                error("That isn't a reference to " .. tostring(name) .. ", like (" .. tostring(name) .. " ...).", 0)
+            end
+            if #args == 1 then return args[1] end
+            return args
+        end,
+        ["1 was sent"]=function(person, message)
+            local row = message_row(message, "Only a message can be sent to someone")
+            -- Everyone can read a thread (see post)
+            if row.thread and not row.private then return true end
+            local id = known.ids[person]
+            for _, recipient in ipairs(row.to) do
+                if recipient == id then return true end
+            end
+            return false
+        end,
+        ["censor"]=function(message, why) censor(message, true, why) end,
+        ["uncensor"]=function(message) censor(message, false, nil) end,
+        ["post 1 to"]=function(message, people) post(message, people, nil, nil) end,
+        ["post 1 to 2 in"]=function(message, people, thread) post(message, people, nil, thread) end,
+        ["new thread"]=function(title) return new_thread(Text(title), nil) end,
+        ["new thread 1 about"]=function(title, topic) return new_thread(Text(title), topic) end,
+        -- A short summary of some code, for a title. The summary is the code's first line,
+        -- and the line can be a comment. If the line starts a block, the summary has "…"
+        -- in place of the block. A long summary is cut short.
+        ["summary of"]=function(code) return Sandbox.summary(Text(code)) end,
+        ["show"]=function(text) add_part({kind="text", text=Text(text)}) end,
+        ["show heading"]=function(text) add_part({kind="heading", text=Text(text)}) end,
+        ["show code"]=function(code) add_part({kind="code", code=Text(code)}) end,
+        ["show rule"]=function(number) add_part({kind="rule", number=number}) end,
+        ["show header"]=function(...) add_part({kind="header", cells=texts(...)}) end,
+        ["show row"]=function(...) add_part({kind="row", cells=texts(...)}) end,
+        ["show changes"]=function(code)
+            if type(code) ~= "string" then error("Only code (as text) can be shown as changes.", 0) end
+            for _, part in ipairs(self:changes(code)) do add_part(part) end
+        end,
+        ["button 1 fills"]=function(label, text) add_part({kind="button", label=Text(label), fill=Text(text)}) end,
+        ["disabled button"]=function(label) add_part({kind="button", label=Text(label), disabled=true}) end,
+        ["disabled button 1 because"]=function(label, reason)
+            add_part({kind="button", label=Text(label), disabled=true, reason=Text(reason)})
+        end,
+        ["remove panel"]=function(name)
+            self:may_define("Panels")
+            if named(self.panels, name) then changed_definition('panel "' .. name .. '"') end
+            remove_named(self.panels, name)
+        end,
+        -- A proposal is some code that people vote on (see kernel.nom). The kernel seals
+        -- the proposal's code.
+        ["a new proposal of"]=function(code)
+            code = Text(code)
+            if not self.entry_number then
+                error("Proposals can only be made while the game handles an entry.", 0)
+            end
+            -- The person who sent the request is the proposal's author, but only if the
+            -- request has this code as an argument that's code.
+            local author
+            local event = self.nomsu.environment.RUNTIME_ENV.event
+            local request = event and event.request
+            local quoted = type(request) == "table" and self.quoted[request.type]
+            for i, is_code in ipairs(quoted or {}) do
+                if is_code and type(request.args) == "table" and request.args[i] == code then
+                    author = self.people.ids[event.person]
+                    break
                 end
-                return references.rule(number)
-            end,
-            MESSAGE=function(id)
-                if messages.rows[id] then return id end
-                return self:message(self:referred(id, "Message"))
-            end,
-            REFERENCE_ARGUMENTS=function(text, name)
-                local stub, args = self:reference(text)
-                if stub ~= name then
-                    error("That isn't a reference to " .. tostring(name) .. ", like (" .. tostring(name) .. " ...).", 0)
+            end
+            local n = self.event_log.proposals:add(self.entry_number, self.now, author, code)
+            return references.call("Proposal $", {n})
+        end,
+        ["1 is a proposal"]=function(value) return proposal_of(value, true) ~= nil end,
+        ["the code of"]=function(prop) return proposal_of(prop).code end,
+        ["the author of"]=function(prop)
+            local author = proposal_of(prop).author
+            return author and self:person(author)
+        end,
+        ["the time 1 was made"]=function(prop) return seconds(proposal_of(prop).made_at) end,
+        ["1 is open"]=function(prop) return proposal_of(prop).closed_in_entry == nil end,
+        ["close"]=function(prop)
+            local proposal, n = proposal_of(prop)
+            if not proposal.closed_in_entry then self:close_proposal(n) end
+        end,
+        ["1 would pass"]=function(prop) return would_pass(prop, nil) end,
+        ["1 would pass if 2 voted yes"]=function(prop, people) return would_pass(prop, people) end,
+        -- The current needs for enacting the proposal's code, as lines of text. Each need
+        -- is one line, like "Changing `winning points` needs `majority approval`."
+        -- Warnings about the mandates that the code asks for come after the needs.
+        ["what 1 needs"]=function(prop)
+            local proposal = proposal_of(prop)
+            local enactment, problem = self:needs_of(proposal.code)
+            if not enactment then return {"It can't be enacted now: " .. short(problem)} end
+            local list = {}
+            for _, need in ipairs(enactment.needs) do
+                list[#list + 1] = need_text(need)
+            end
+            for _, warning in ipairs(self:authority_warnings(proposal.code, enactment.authorized or {})) do
+                list[#list + 1] = "⚠️ " .. warning
+            end
+            return list
+        end,
+        -- Enacting a proposal enacts its code with the mandates that its yes voters earn.
+        -- Enacting a proposal also closes it. A closed proposal can't be enacted. The
+        -- proposal is closed while its code runs, so the code can't enact the proposal
+        -- again. If enacting fails, the proposal is open again. Code that isn't a proposal
+        -- earns no mandates and has no author.
+        ["enact"]=function(code)
+            local proposal, n = proposal_of(code, true)
+            if not proposal then return self:enact(code, nil, nil) end
+            if proposal.closed_in_entry then error(code .. " isn't open.", 0) end
+            local earned = self:earned(self:yes_voters(code), code)
+            self:close_proposal(n)
+            local ok, err = pcall(self.enact, self, proposal.code, proposal.author and self:person(proposal.author),
+                earned)
+            if not ok then
+                self.event_log.proposals:set_closed(n, nil)
+                error(err, 0)
+            end
+        end,
+        ["try enacting"]=function(code) return self:try_enacting(code) end,
+        ["set the handler for 1 to"]=function(type, handler)
+            self:may_define("What players can say", handler)
+            handlers[type] = self:attributed(handler, analysis.rule_of(self, handler), type)
+        end,
+        ["handle"]=function(event)
+            -- The rules can only handle the request that the sandbox is handling, from the
+            -- person who sent the request. Otherwise a rule could make up a request, like a
+            -- request from someone else.
+            if event ~= self.nomsu.environment.RUNTIME_ENV.event then
+                error("Only the request that's being handled can be handled.", 0)
+            end
+            local request = event.request
+            local handler = type(request) == "table" and handlers[request.type]
+            if not handler then
+                local kind = type(request) == "table" and tostring(request.type) or type(request)
+                local id = self.people.ids[event.person]
+                if id then self.effects.message(id, "Nothing handles \"" .. kind .. "\" requests.") end
+                return
+            end
+            local args = type(request.args) == "table" and request.args or {}
+            return handler(event.person, table.unpack(args, 1, args.n or #args))
+        end,
+    }
+    -- The functions that the Lua code of the kernel's macros calls, like KERNEL.fire(...)
+    -- (see kernel.nom). The functions are in one table, so the functions aren't actions.
+    local internals = {
+        -- Post a message from the game that's a view. fn() adds the view's widgets (see
+        -- Sandbox:collect). If the view has no widgets, this function posts nothing.
+        post_view=function(recipients, fn, thread)
+            local parts = self:collect(fn)
+            if #parts == 0 then return end
+            local ok, serialized = pcall(store.serialize, parts)
+            if not ok or #serialized > MAX_PANEL then
+                error("This message can't be posted: " .. (ok and "it's too big" or serialized), 0)
+            end
+            post({text=views.text_of(parts)}, recipients, parts, thread)
+        end,
+        add_part=add_part,
+        button_code=function(templates, values) return views.button_code(self, templates, values) end,
+        -- Authority (see "Authority" in KERNEL.md)
+        mandate=function(stub, fn)
+            self:may_define("Mandates", fn)
+            self.mandates[stub] = fn
+            -- Outside the mandate's own definition, a mandate tells whether the rule being
+            -- checked holds the mandate.
+            self.nomsu.environment.RUNTIME_ENV[Text.as_lua_id(stub)] = function()
+                if not self.checking then
+                    error("(" .. stub .. ") is a mandate, which only a requirement can ask about.", 0)
                 end
-                if #args == 1 then return args[1] end
-                return args
-            end,
-            IS_MESSAGE=function(value) return messages.rows[value] ~= nil end,
-            WAS_SENT=function(person, message)
-                local row = message_row(message, "Only a message can be sent to someone")
-                -- Everyone can read a thread (see post)
-                if row.thread and not row.private then return true end
-                local id = people.ids[person]
-                for _, recipient in ipairs(row.to) do
-                    if recipient == id then return true end
-                end
-                return false
-            end,
-            -- Censor or uncensor a message. `why` is the reason, as text or as the result
-            -- of (because $reason). A reason from (because $reason) shows the rule that
-            -- censored the message, like "spam (Rule 10)".
-            CENSOR=function(message, censored, why)
-                self:check_call(censored and "censor" or "uncensor")
-                local row = message_row(message, "Only a message can be censored")
-                if type(why) == "table" and type(why.text) == "string" and type(why.rule) == "string" then
-                    why = why.text .. " " .. why.rule
-                end
-                if censored and (type(why) ~= "string" or #why > MAX_FIELD) then
-                    error("The reason for censoring a message has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
-                end
-                if not censored then why = nil end
-                self.effects.mark({message=row.id, kind=censored and "censor" or "uncensor", value=why})
-            end,
-            NOW=function()
-                if not self.now then error("The time is only known while the game handles something.", 0) end
-                return seconds(self.now)
-            end,
-            POST=function(message, recipients, thread) post(message, recipients, nil, thread) end,
-            NEW_THREAD=function(title, topic)
-                if topic ~= nil and not is_reference(topic) then
-                    error("A thread's topic has to be a reference, like (Proposal 7).", 0)
-                end
-                if type(title) ~= "string" or #title > MAX_FIELD then
-                    error("A thread's title has to be text, at most " .. MAX_FIELD .. " bytes.", 0)
-                end
-                if not self.entry_number then
-                    error("Threads can only be started while the game handles an entry.", 0)
-                end
-                -- The thread starts after the messages that the entry can read. The page
-                -- sorts threads by their latest messages. Until someone posts in the
-                -- thread, the thread's start takes the place of the thread's latest message
-                -- (see Game:threads).
-                local n = self.event_log.threads:add(self.entry_number, self.last_message or 0, topic, title)
-                return references.call("Thread $", {n})
-            end,
-            SUMMARY=function(code)
-                if type(code) ~= "string" then error("Only code, as text, can be summarized.", 0) end
-                return Sandbox.summary(code)
-            end,
-            -- Post a message from the game that's a view. fn() adds the view's widgets (see
-            -- Sandbox:collect). If the view has no widgets, this function posts nothing.
-            POST_VIEW=function(recipients, fn, thread)
-                local parts = self:collect(fn)
-                if #parts == 0 then return end
-                local ok, serialized = pcall(store.serialize, parts)
-                if not ok or #serialized > MAX_PANEL then
-                    error("This message can't be posted: " .. (ok and "it's too big" or serialized), 0)
-                end
-                post({text=views.text_of(parts)}, recipients, parts, thread)
-            end,
-            ADD_PART=function(part)
-                local building = self.building[#self.building]
-                if not building then
-                    error("Widgets, like (show $text), can only be shown in a panel, a menu or a message.", 0)
-                end
-                building[#building + 1] = views.widget(part)
-            end,
-            SHOW_CHANGES=function(code)
-                local building = self.building[#self.building]
-                if not building then
-                    error("Widgets, like (show $text), can only be shown in a panel, a menu or a message.", 0)
-                end
-                if type(code) ~= "string" then error("Only code (as text) can be shown as changes.", 0) end
-                for _, part in ipairs(self:changes(code)) do building[#building + 1] = views.widget(part) end
-            end,
-            BUTTON_CODE=function(templates, values) return views.button_code(self, templates, values) end,
-            -- The Lua code that a button runs, while the button is compiled (see
-            -- views.button_lua)
-            BUTTON_CODE_FOR=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
-            -- Enacting a proposal enacts its code with the mandates that its yes voters earn.
-            -- Enacting a proposal also closes it. A closed proposal can't be enacted. The
-            -- proposal is closed while its code runs, so the code can't enact the proposal
-            -- again. If enacting fails, the proposal is open again. Code that isn't a
-            -- proposal earns no mandates and has no author.
-            enact=function(code)
-                local proposal, n = proposal_of(code, true)
-                if not proposal then return self:enact(code, nil, nil) end
-                if proposal.closed_in_entry then error(code .. " isn't open.", 0) end
-                local earned = self:earned(self:yes_voters(code), code)
-                self:close_proposal(n)
-                local ok, err = pcall(self.enact, self, proposal.code, proposal.author and self:person(proposal.author),
-                    earned)
-                if not ok then
-                    self.event_log.proposals:set_closed(n, nil)
-                    error(err, 0)
-                end
-            end,
-            -- Authority (see "Authority" in KERNEL.md)
-            MANDATE=function(stub, fn)
-                self:may_define("Mandates", fn)
-                self.mandates[stub] = fn
-                -- Outside the mandate's own definition, a mandate tells whether the rule
-                -- being checked holds the mandate.
-                self.nomsu.environment.RUNTIME_ENV[Text.as_lua_id(stub)] = function()
-                    if not self.checking then
-                        error("(" .. stub .. ") is a mandate, which only a requirement can ask about.", 0)
-                    end
-                    return self.checking[stub] == true
-                end
-            end,
-            NEEDS=function(stub, text, fn)
-                self:may_define("What something needs", fn)
-                self.requirements[stub] = {fn=fn, text=requirement_text(text)}
+                return self.checking[stub] == true
+            end
+        end,
+        needs=function(stub, text, fn)
+            self:may_define("What something needs", fn)
+            self.requirements[stub] = {fn=fn, text=requirement_text(text)}
+            self:declared(stub)
+        end,
+        changing_needs=function(stubs, text, fn)
+            self:may_define("What changing something needs", fn)
+            for _, stub in ipairs(stubs) do
+                self.changing[stub] = {fn=fn, text=requirement_text(text)}
                 self:declared(stub)
-            end,
-            CHANGING_NEEDS=function(stubs, text, fn)
-                self:may_define("What changing something needs", fn)
-                for _, stub in ipairs(stubs) do
-                    self.changing[stub] = {fn=fn, text=requirement_text(text)}
-                    self:declared(stub)
-                end
-            end,
-            AUTHORIZE=function(text, stubs, fn)
-                -- When the rules run again, each rule keeps the mandates that the database
-                -- kept for it (see rule_log.lua).
-                if self.setting_up then return end
-                local enactment = self.enactment
-                if not enactment or self:calling_rule() ~= enactment.number then
-                    error("(authorize with ...) can only be at the top level of a rule, as it's enacted.", 0)
-                end
-                local requirement = {fn=fn, text=requirement_text(text)}
-                local what = "Holding " .. requirement_code(requirement)
-                table.insert(enactment.needs, {requirement=requirement, what=what})
-                enactment.authorized = enactment.authorized or {}
-                for _, stub in ipairs(stubs) do
-                    if self.mandates[stub] then enactment.authorized[stub] = true end
-                end
-            end,
-            INCLUDES=function(auth, included)
-                self:may_define("What a mandate includes")
-                self.includes[auth] = self.includes[auth] or {}
-                for _, stub in ipairs(self.includes[auth]) do
-                    if stub == included then return end
-                end
-                table.insert(self.includes[auth], included)
-                self:declared("the constitution")
-            end,
-            ONLY_IN=function(stub, stubs)
-                self:may_define("Where an event can happen")
-                -- Changing where an event can happen counts as changing the event. The
-                -- change also counts as changing each action that's named, before or after.
-                for place in next, self.only_in[stub] or {} do self:declared(place) end
-                self.only_in[stub] = {}
-                for _, place in ipairs(stubs) do
-                    self.only_in[stub][place] = true
-                    self:declared(place)
-                end
-                self:declared(stub)
-            end,
-            CONSTITUTION=function(stubs)
-                self:may_define("The constitution")
-                for _, stub in ipairs(stubs) do self.constitution[stub] = true end
-                self:declared("the constitution")
-            end,
-            NEW_PROPOSAL=function(code)
-                if type(code) ~= "string" then error("A proposal is for some code, as text.", 0) end
-                if not self.entry_number then
-                    error("Proposals can only be made while the game handles an entry.", 0)
-                end
-                -- The person who sent the request is the proposal's author, but only if the
-                -- request has this code as an argument that's code.
-                local author
-                local event = self.nomsu.environment.RUNTIME_ENV.event
-                local request = event and event.request
-                local quoted = type(request) == "table" and self.quoted[request.type]
-                for i, is_code in ipairs(quoted or {}) do
-                    if is_code and type(request.args) == "table" and request.args[i] == code then
-                        author = self.people.ids[event.person]
-                        break
-                    end
-                end
-                local n = self.event_log.proposals:add(self.entry_number, self.now, author, code)
-                return references.call("Proposal $", {n})
-            end,
-            IS_PROPOSAL=function(value) return proposal_of(value, true) ~= nil end,
-            PROPOSAL_CODE=function(ref) return proposal_of(ref).code end,
-            PROPOSAL_AUTHOR=function(ref)
-                local author = proposal_of(ref).author
-                return author and self:person(author)
-            end,
-            PROPOSAL_TIME=function(ref) return seconds(proposal_of(ref).made_at) end,
-            PROPOSAL_IS_OPEN=function(ref) return proposal_of(ref).closed_in_entry == nil end,
-            CLOSE_PROPOSAL=function(ref)
-                local proposal, n = proposal_of(ref)
-                if not proposal.closed_in_entry then self:close_proposal(n) end
-            end,
-            -- Whether the proposal's yes voters would earn everything that its code needs
-            -- now (see Sandbox:needs_of). `others` are people who are counted as yes voters
-            -- too.
-            WOULD_PASS=function(ref, others)
-                local proposal = proposal_of(ref)
-                if proposal.closed_in_entry then return false end
-                -- If the proposal's code fails now, the kernel can't compute the code's
-                -- needs. Then the code needs the requirement of (anything else). Enacting
-                -- the proposal will report the failure.
-                local enactment = self:needs_of(proposal.code)
-                local default = self.requirements["anything else"]
-                if not enactment then
-                    enactment = {needs={default and {requirement=default}}}
-                end
-                local voters, seen = {}, {}
-                for _, person in ipairs(self:yes_voters(ref)) do voters[#voters + 1], seen[person] = person, true end
-                for _, person in ipairs(type(others) == "table" and others or {}) do
-                    if self.people.ids[person] and not seen[person] then
-                        voters[#voters + 1], seen[person] = person, true
-                    end
-                end
-                local earned = self:earned(voters, ref)
-                for _, need in ipairs(enactment.needs) do
-                    if not self:satisfies(need.requirement, earned) then return false end
-                end
-                return true
-            end,
-            -- The current needs for enacting the proposal's code, as lines of text. Each
-            -- need is one line, like "Changing `winning points` needs `majority approval`."
-            -- Warnings about the mandates that the code asks for come after the needs.
-            WHAT_IT_NEEDS=function(ref)
-                local proposal = proposal_of(ref)
-                local enactment, problem = self:needs_of(proposal.code)
-                if not enactment then return {"It can't be enacted now: " .. short(problem)} end
-                local list = {}
-                for _, need in ipairs(enactment.needs) do
-                    list[#list + 1] = need_text(need)
-                end
-                for _, warning in ipairs(self:authority_warnings(proposal.code, enactment.authorized or {})) do
-                    list[#list + 1] = "⚠️ " .. warning
-                end
-                return list
-            end,
-            try_enacting=function(code) return self:try_enacting(code) end,
-            PLAYER_ACTION=function(stub, fn, quoted)
-                self:may_define("What players can say", fn)
-                if type(stub) ~= "string" or type(fn) ~= "function" or type(quoted) ~= "table" then
-                    error("A player's action needs a stub, a function, and which arguments are code.", 0)
-                end
-                self.player_actions[stub] = fn
-                self.quoted[stub] = quoted
-            end,
-            PANEL=function(name, fn)
-                self:may_define("Panels", fn)
-                if type(name) ~= "string" or type(fn) ~= "function" then
-                    error("A panel needs a name and a function.", 0)
-                end
-                define_named(self.panels, name, fn)
-                changed_definition('panel "' .. name .. '"')
-            end,
-            REMOVE_PANEL=function(name)
-                self:may_define("Panels")
-                if named(self.panels, name) then changed_definition('panel "' .. name .. '"') end
-                remove_named(self.panels, name)
-            end,
-            -- The stub and pattern of a call that's made clickable, as Lua code, while
-            -- the call is compiled. `call` is a syntax tree. If `now` is set and a rule is
-            -- being enacted, the call is clickable at once. Then the rest of the rule can
-            -- use the clickable call. For example, a button can call (vote yes on (Proposal
-            -- $id)), and the button is compiled before the rule runs.
-            CLICKABLE_CALL=function(call, now)
-                local fail = self.nomsu.environment.at_1_fail
-                if type(call) ~= "table" or call.type ~= "Action" then
-                    fail(call, "Compile error: Only a call of an action, like (Proposal $n), can be clickable.")
-                end
-                local parts = {}
-                for i, part in ipairs(call) do
-                    if type(part) == "string" then
-                        parts[i] = part
-                    elseif part.type == "Var" then
-                        parts[i] = "$"
-                    else
-                        fail(part, "Compile error: What's clickable has variables, like (Proposal $n).")
-                    end
-                end
-                if now and self.enacting > 0 then
-                    clickable(call:get_stub(), table.concat(parts, " "))
-                    if self.recording then table.insert(self.recording, {call:get_stub(), table.concat(parts, " ")}) end
-                end
-                return Text.as_lua(call:get_stub()) .. ", " .. Text.as_lua(table.concat(parts, " "))
-            end,
-            -- A call of a clickable action gives the call's text, like "(Proposal 15)",
-            -- unless something defines the action. People's sandboxes work the same way. So
-            -- the rules can write a reference as a call, like (post $message to $people in
-            -- (Proposal 15)).
-            CLICKABLE=function(stub, pattern)
-                self:may_define("What's clickable")
-                clickable(stub, pattern)
-                -- The kernel makes its own clickable actions before the sandbox exists, and
-                -- defines those actions itself.
-                local runtime, id = self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub)
-                if runtime and rawget(runtime, id) == nil then
-                    runtime[id] = function(...) return references.call(pattern, {...}) end
-                end
-            end,
-            MENU=function(stub, pattern, name, fn)
-                self:may_define("Menus", fn)
-                if type(name) ~= "string" or type(fn) ~= "function" then
-                    error("A section of a menu needs a name and a function.", 0)
-                end
-                define_named(clickable(stub, pattern).sections, name, fn)
+            end
+        end,
+        authorize=function(text, stubs, fn)
+            -- When the rules run again, each rule keeps the mandates that the database kept
+            -- for it (see rule_log.lua).
+            if self.setting_up then return end
+            local enactment = self.enactment
+            if not enactment or self:calling_rule() ~= enactment.number then
+                error("(authorize with ...) can only be at the top level of a rule, as it's enacted.", 0)
+            end
+            local requirement = {fn=fn, text=requirement_text(text)}
+            local what = "Holding " .. requirement_code(requirement)
+            table.insert(enactment.needs, {requirement=requirement, what=what})
+            enactment.authorized = enactment.authorized or {}
+            for _, stub in ipairs(stubs) do
+                if self.mandates[stub] then enactment.authorized[stub] = true end
+            end
+        end,
+        includes=function(auth, included)
+            self:may_define("What a mandate includes")
+            self.includes[auth] = self.includes[auth] or {}
+            for _, stub in ipairs(self.includes[auth]) do
+                if stub == included then return end
+            end
+            table.insert(self.includes[auth], included)
+            self:declared("the constitution")
+        end,
+        only_in=function(stub, stubs)
+            self:may_define("Where an event can happen")
+            -- Changing where an event can happen counts as changing the event. The change
+            -- also counts as changing each action that's named, before or after.
+            for place in next, self.only_in[stub] or {} do self:declared(place) end
+            self.only_in[stub] = {}
+            for _, place in ipairs(stubs) do
+                self.only_in[stub][place] = true
+                self:declared(place)
+            end
+            self:declared(stub)
+        end,
+        constitution=function(stubs)
+            self:may_define("The constitution")
+            for _, stub in ipairs(stubs) do self.constitution[stub] = true end
+            self:declared("the constitution")
+        end,
+        player_action=function(stub, fn, quoted)
+            self:may_define("What players can say", fn)
+            if type(stub) ~= "string" or type(fn) ~= "function" or type(quoted) ~= "table" then
+                error("A player's action needs a stub, a function, and which arguments are code.", 0)
+            end
+            self.player_actions[stub] = fn
+            self.quoted[stub] = quoted
+        end,
+        panel=function(name, fn)
+            self:may_define("Panels", fn)
+            if type(name) ~= "string" or type(fn) ~= "function" then
+                error("A panel needs a name and a function.", 0)
+            end
+            define_named(self.panels, name, fn)
+            changed_definition('panel "' .. name .. '"')
+        end,
+        -- A call of a clickable action gives the call's text, like "(Proposal 15)", unless
+        -- something defines the action. People's sandboxes work the same way. So the rules
+        -- can write a reference as a call, like (post $message to $people in (Proposal
+        -- 15)).
+        clickable=function(stub, pattern)
+            self:may_define("What's clickable")
+            clickable(stub, pattern)
+            -- The kernel makes its own clickable actions before the sandbox exists, and
+            -- defines those actions itself.
+            local runtime, id = self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub)
+            if runtime and rawget(runtime, id) == nil then
+                runtime[id] = function(...) return references.call(pattern, {...}) end
+            end
+        end,
+        menu=function(stub, pattern, name, fn)
+            self:may_define("Menus", fn)
+            if type(name) ~= "string" or type(fn) ~= "function" then
+                error("A section of a menu needs a name and a function.", 0)
+            end
+            define_named(clickable(stub, pattern).sections, name, fn)
+            changed_definition('menu "' .. name .. '" on ', stub)
+        end,
+        title_of=function(stub, pattern, fn)
+            self:may_define("Titles", fn)
+            clickable(stub, pattern).title = fn
+            changed_definition("title of ", stub)
+        end,
+        remove_menu=function(stub, _, name)
+            self:may_define("Menus")
+            if clickables[stub] and named(clickables[stub].sections, name) then
                 changed_definition('menu "' .. name .. '" on ', stub)
-            end,
-            TITLE_OF=function(stub, pattern, fn)
-                self:may_define("Titles", fn)
-                clickable(stub, pattern).title = fn
-                changed_definition("title of ", stub)
-            end,
-            REMOVE_MENU=function(stub, _, name)
-                self:may_define("Menus")
-                if clickables[stub] and named(clickables[stub].sections, name) then
-                    changed_definition('menu "' .. name .. '" on ', stub)
-                    remove_named(clickables[stub].sections, name)
-                end
-            end,
-            -- Declaring an event again keeps its listeners and the times it happened.
-            EVENT=function(stub, fn)
-                if debug.getinfo(fn, "u").nparams > events.MAX_ARGUMENTS then
-                    error("An event can have at most " .. events.MAX_ARGUMENTS .. " arguments.", 0)
-                end
-                self.events[stub] = self.events[stub] or {}
-                return fn
-            end,
-            FIRE=fire,
-            AFTER=function(stub, name, fn)
-                self:may_define("What's done after an event", fn)
-                check_is_event(stub)
-                fn = self:attributed(fn, analysis.rule_of(self, fn))
-                local listeners = self.events[stub]
-                if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
-                changed_definition("after ", stub, ' do "' .. name .. '"')
-                for _, listener in ipairs(listeners) do
-                    if listener.name == name then
-                        listener.fn = fn
-                        return
-                    end
-                end
-                listeners[#listeners + 1] = {name=name, fn=fn}
-            end,
-            -- The queries of the events. Each query gets an event's stub, a mask and
-            -- values. The event's arguments have to match the mask and values (see
-            -- events.lua and kernel_macros.lua).
-            -- The last time that an event happened, in seconds since 1970 like (now), or
-            -- nil if the event hasn't happened. If `set` is given, set(...) gets the
-            -- captured arguments of the last event, or nils if the event hasn't happened.
-            LAST_TIME=function(stub, mask, values, set)
-                local upto = query(stub, QUERY_COST)
-                local found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, upto))
-                if set then set(table.unpack(found, 3, 2 + #mask)) end
-                return found[2] and seconds(found[2])
-            end,
-            -- The number of the last time an event happened, or 0 if it hasn't
-            LAST_SEQUENCE=function(stub, mask, values)
-                local upto = query(stub, QUERY_COST)
-                return (self.event_log:last(stub, mask, values, id_of, person_with_id, upto)) or 0
-            end,
-            -- How many times an event has happened. If `since` is given, the count includes
-            -- only events after the event numbered `since`.
-            COUNT_TIMES=function(stub, mask, values, since)
-                local upto = query(stub, QUERY_COST)
-                return self.event_log:count(stub, mask, values, id_of, since or 0, upto)
-            end,
-            -- An iterator over the times an event has happened, oldest first or newest
-            -- first. The iterator gives each event's number and captured arguments.
-            EACH_TIME=function(stub, mask, values, newest_first)
-                local upto = query(stub, QUERY_COST)
-                local next_time = self.event_log:each(stub, mask, values, id_of, person_with_id, upto, newest_first)
-                return function()
-                    query(stub, VISIT_COST)
-                    return next_time()
-                end
-            end,
-            -- The Lua code for the kernel's macros for events and authority (see
-            -- kernel_macros.lua)
-            EVENTS_IN=macros.events_in,
-            STUB_OF=function(tree, example)
-                return macros.stub_of(self.nomsu.environment, tree, example or "an action, like (censor $message $why)")
-            end,
-            STUBS_OF=function(tree)
-                return macros.stubs_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
-            end,
-            SOURCE_OF=function(tree) return macros.source_of(self.nomsu.environment, tree) end,
-            CALLS_IN=macros.calls_in,
-            MATCH_QUERY=macros.match_query,
-            EACH_TIME_LOOP=macros.each_time_loop,
-            SCHEDULE=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
-            CANCEL=function(stub) self:cancel(stub) end,
-            RUN_TIMERS=function() self:run_timers() end,
-            STOP_DOING=function(stub, name)
-                self:may_define("What's done after an event")
-                for i, listener in ipairs(self.events[stub] or {}) do
-                    if listener.name == name then
-                        table.remove(self.events[stub], i)
-                        changed_definition("after ", stub, ' do "' .. name .. '"')
-                        return
-                    end
-                end
-                error("Nothing called \"" .. tostring(name) .. "\" is done after ("
-                    .. analysis.event_pattern(self, stub) .. ").", 0)
-            end,
-            VIEW_PANEL=function()
-                local viewing = self.viewing
-                if not viewing then error("Panels can only be worked out by the game.", 0) end
-                return self:collect(viewing.fn, viewing.viewer)
-            end,
-            VIEW_TITLE=function()
-                local viewing = self.viewing
-                if not viewing then error("Titles can only be worked out by the game.", 0) end
-                return viewing.fn()
-            end,
-            set_the_handler_for_1_to=function(type, handler)
-                self:may_define("What players can say", handler)
-                handlers[type] = self:attributed(handler, analysis.rule_of(self, handler), type)
-            end,
-            handle=function(event)
-                -- The rules can only handle the request that the sandbox is handling, from
-                -- the person who sent the request. Otherwise a rule could make up a
-                -- request, like a request from someone else.
-                if event ~= self.nomsu.environment.RUNTIME_ENV.event then
-                    error("Only the request that's being handled can be handled.", 0)
-                end
-                local request = event.request
-                local handler = type(request) == "table" and handlers[request.type]
-                if not handler then
-                    local kind = type(request) == "table" and tostring(request.type) or type(request)
-                    local id = self.people.ids[event.person]
-                    if id then self.effects.message(id, "Nothing handles \"" .. kind .. "\" requests.") end
+                remove_named(clickables[stub].sections, name)
+            end
+        end,
+        -- Declaring an event again keeps its listeners and the times it happened.
+        event=function(stub, fn)
+            if debug.getinfo(fn, "u").nparams > events.MAX_ARGUMENTS then
+                error("An event can have at most " .. events.MAX_ARGUMENTS .. " arguments.", 0)
+            end
+            self.events[stub] = self.events[stub] or {}
+            return fn
+        end,
+        fire=fire,
+        after=function(stub, name, fn)
+            self:may_define("What's done after an event", fn)
+            check_is_event(stub)
+            fn = self:attributed(fn, analysis.rule_of(self, fn))
+            local listeners = self.events[stub]
+            if type(name) ~= "string" then error("What's done after an event needs a name.", 0) end
+            changed_definition("after ", stub, ' do "' .. name .. '"')
+            for _, listener in ipairs(listeners) do
+                if listener.name == name then
+                    listener.fn = fn
                     return
                 end
-                local args = type(request.args) == "table" and request.args or {}
-                return handler(event.person, table.unpack(args, 1, args.n or #args))
-            end,
-        },
-        modules={kernel=kernel},
+            end
+            listeners[#listeners + 1] = {name=name, fn=fn}
+        end,
+        stop_doing=function(stub, name)
+            self:may_define("What's done after an event")
+            for i, listener in ipairs(self.events[stub] or {}) do
+                if listener.name == name then
+                    table.remove(self.events[stub], i)
+                    changed_definition("after ", stub, ' do "' .. name .. '"')
+                    return
+                end
+            end
+            error("Nothing called \"" .. tostring(name) .. "\" is done after ("
+                .. analysis.event_pattern(self, stub) .. ").", 0)
+        end,
+        -- The queries of the events. Each query gets an event's stub, a mask and values.
+        -- The event's arguments have to match the mask and values (see events.lua and
+        -- kernel_macros.lua).
+        -- The last time that an event happened, in seconds since 1970 like (now), or nil
+        -- if the event hasn't happened. If `set` is given, set(...) gets the captured
+        -- arguments of the last event, or nils if the event hasn't happened.
+        last_time=function(stub, mask, values, set)
+            local upto = query(stub, QUERY_COST)
+            local found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, upto))
+            if set then set(table.unpack(found, 3, 2 + #mask)) end
+            return found[2] and seconds(found[2])
+        end,
+        -- The number of the last time an event happened, or 0 if it hasn't
+        last_sequence=function(stub, mask, values)
+            local upto = query(stub, QUERY_COST)
+            return (self.event_log:last(stub, mask, values, id_of, person_with_id, upto)) or 0
+        end,
+        -- How many times an event has happened. If `since` is given, the count includes
+        -- only events after the event numbered `since`.
+        count_times=function(stub, mask, values, since)
+            local upto = query(stub, QUERY_COST)
+            return self.event_log:count(stub, mask, values, id_of, since or 0, upto)
+        end,
+        -- An iterator over the times an event has happened, oldest first or newest first.
+        -- The iterator gives each event's number and captured arguments.
+        each_time=function(stub, mask, values, newest_first)
+            local upto = query(stub, QUERY_COST)
+            local next_time = self.event_log:each(stub, mask, values, id_of, person_with_id, upto, newest_first)
+            return function()
+                query(stub, VISIT_COST)
+                return next_time()
+            end
+        end,
+        schedule=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
+        cancel=function(stub) self:cancel(stub) end,
+        -- The sandbox runs these functions as the rules' code (see Sandbox:handle and
+        -- Sandbox:view_panel).
+        run_timers=function() self:run_timers() end,
+        view_panel=function()
+            local viewing = self.viewing
+            if not viewing then error("Panels can only be worked out by the game.", 0) end
+            return self:collect(viewing.fn, viewing.viewer)
+        end,
+        view_title=function()
+            local viewing = self.viewing
+            if not viewing then error("Titles can only be worked out by the game.", 0) end
+            return viewing.fn()
+        end,
+    }
+    -- The functions that the kernel's macros call as Nomsu compiles code (see kernel.nom).
+    -- Each function takes syntax trees and gives Lua code, or fails with a compile error.
+    local compile_helpers = {
+        -- A reference to the rule that contains a syntax tree, while the tree is compiled
+        -- (see analysis.rule_of). If the tree isn't in a rule, this function fails with a
+        -- compile error that says `what` can only be used in a rule.
+        rule_of=function(tree, what)
+            local env = self.nomsu.environment
+            local number = self.rule_numbers[env.SOURCES[tree.source.filename]]
+            if not number then
+                env.at_1_fail(tree, "Compile error: " .. what .. " can only be used in a rule.")
+            end
+            return references.rule(number)
+        end,
+        -- The Lua code that a button runs (see views.button_lua)
+        button_code_for=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
+        -- The stub and pattern of a call that's made clickable, as Lua code. `call` is a
+        -- syntax tree. If `now` is set and a rule is being enacted, the call is clickable at
+        -- once. Then the rest of the rule can use the clickable call. For example, a button
+        -- can call (vote yes on (Proposal $id)), and the button is compiled before the rule
+        -- runs.
+        clickable_call=function(call, now)
+            local fail = self.nomsu.environment.at_1_fail
+            if type(call) ~= "table" or call.type ~= "Action" then
+                fail(call, "Compile error: Only a call of an action, like (Proposal $n), can be clickable.")
+            end
+            local parts = {}
+            for i, part in ipairs(call) do
+                if type(part) == "string" then
+                    parts[i] = part
+                elseif part.type == "Var" then
+                    parts[i] = "$"
+                else
+                    fail(part, "Compile error: What's clickable has variables, like (Proposal $n).")
+                end
+            end
+            if now and self.enacting > 0 then
+                clickable(call:get_stub(), table.concat(parts, " "))
+                if self.recording then table.insert(self.recording, {call:get_stub(), table.concat(parts, " ")}) end
+            end
+            return Text.as_lua(call:get_stub()) .. ", " .. Text.as_lua(table.concat(parts, " "))
+        end,
+        -- The Lua code for the kernel's macros for events and authority (see
+        -- kernel_macros.lua)
+        events_in=macros.events_in,
+        stub_of=function(tree, example)
+            return macros.stub_of(self.nomsu.environment, tree, example or "an action, like (censor $message $why)")
+        end,
+        stubs_of=function(tree)
+            return macros.stubs_of(self.nomsu.environment, tree, "an action, like (censor $message $why)")
+        end,
+        source_of=function(tree) return macros.source_of(self.nomsu.environment, tree) end,
+        calls_in=macros.calls_in,
+        match_query=macros.match_query,
+        each_time_loop=macros.each_time_loop,
+    }
+    local environment = {KERNEL=internals}
+    for stub, fn in pairs(actions) do environment[Text.as_lua_id(stub)] = fn end
+    self.nomsu = nomsu.Runtime{
+        print=function(text) self.effects.print(text) end,
+        environment=environment,
+        modules={kernel=kernel_code},
         limits=REPLAYED_LIMITS,
     }
+    -- The compile-time helpers go on the root, and not in the runtime's environment. A
+    -- sealed sandbox compiles code with everything on the root, but the rules' runtime only
+    -- gets the runtime's environment (see make_sandbox in Nomsu). So the rules can't call
+    -- the helpers.
+    for name, fn in pairs(compile_helpers) do self.nomsu.root[name] = fn end
     self.limits = REPLAYED_LIMITS
     local root = self.nomsu.root
     root.run = compiling_run(self, root.run, clickable, clickables)
@@ -1082,7 +1128,7 @@ function Sandbox.new(event_log, find_message, time)
     -- `definition_stack` goes with `rule_stack`. `definition_stack` says which
     -- definition's code is running. Each entry is an action's stub, a request type for a
     -- request's handler, or false (see Sandbox:attributed). `only_in` has the set of
-    -- actions that each event can happen in (see ONLY_IN).
+    -- actions that each event can happen in (see KERNEL.only_in).
     self.definition_stack, self.only_in = {}, {}
     local rules = self.event_log.rules:all()
     if #rules == 0 then error("The game's database has no rules.", 0) end
@@ -1096,7 +1142,8 @@ function Sandbox.new(event_log, find_message, time)
         if not ok then self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err) end
     end
     -- The rules' actions are wrapped like the actions of a rule that's enacted later (see
-    -- Sandbox:enact). So the kernel knows which definition's code is running (see ONLY_IN).
+    -- Sandbox:enact). So the kernel knows which definition's code is running (see
+    -- KERNEL.only_in).
     self:wrap_actions()
     self.enacting, self.now, self.setting_up, self.last_message = 0, nil, nil, nil
     self.compiling = nil
@@ -1329,9 +1376,9 @@ function Sandbox:code_label(stub)
     return "`" .. analysis.event_pattern(self, stub) .. "`"
 end
 
--- Whether some mandates meet a requirement (see NEEDS). The mandates might be a rule's
--- mandates or the mandates that a proposal earned. While the requirement runs, each
--- mandate says whether it's one of the given mandates.
+-- Whether some mandates meet a requirement (see KERNEL.needs). The mandates might be a
+-- rule's mandates or the mandates that a proposal earned. While the requirement runs,
+-- each mandate says whether it's one of the given mandates.
 function Sandbox:satisfies(requirement, held)
     local outer = self.checking
     self.checking = held
@@ -1515,8 +1562,8 @@ function Sandbox:protected()
 end
 
 -- Wrap each action that a rule defines (see Sandbox:attributed). Events aren't wrapped,
--- because the kernel's code runs events (see FIRE). Player actions aren't wrapped either,
--- because a player action only sends a request.
+-- because the kernel's code runs events (see KERNEL.fire). Player actions aren't wrapped
+-- either, because a player action only sends a request.
 function Sandbox:wrap_actions()
     local runtime = self.nomsu.environment.RUNTIME_ENV
     for name, fn in next, runtime do
@@ -1548,9 +1595,10 @@ end
 -- Wrap a function that rule `number` defines. While the function runs, the kernel knows
 -- which rule's code is running (see Sandbox:calling_rule). The kernel also knows which
 -- definition's code is running, from `defines`. `defines` is an action's stub, or a
--- request type for a request's handler (see ONLY_IN). If `guarded` is set, the wrapper
--- checks the action's requirement before the function runs (see Sandbox:check_call). The
--- kernel's own functions do the same check (see CENSOR).
+-- request type for a request's handler (see KERNEL.only_in). If `guarded` is set, the
+-- wrapper checks the action's requirement before the function runs (see
+-- Sandbox:check_call). The kernel's own functions do the same check, like (censor $message
+-- $why).
 local popper = {__close=function(running)
     table.remove(running.sandbox.rule_stack)
     table.remove(running.sandbox.definition_stack)
@@ -1582,10 +1630,10 @@ function Sandbox:finished()
     table.remove(self.definition_stack)
 end
 
--- Check a guarded action's requirement (see NEEDS) as it's called. The check is against the
--- mandates of the rule whose code calls it. This function doesn't check code that's being
--- enacted or tried. Instead, the enactment notes the call, and Sandbox:enact checks the
--- call's requirement after the code has run.
+-- Check a guarded action's requirement (see KERNEL.needs) as it's called. The check is
+-- against the mandates of the rule whose code calls it. This function doesn't check code
+-- that's being enacted or tried. Instead, the enactment notes the call, and Sandbox:enact
+-- checks the call's requirement after the code has run.
 function Sandbox:check_call(stub)
     local requirement = self.requirements[stub]
     if not requirement or self.setting_up then return end
@@ -1943,7 +1991,7 @@ function Sandbox.summary(code)
 end
 
 -- The number of a thread from the thread's reference, like 3 for "(Thread 3)" (see (new
--- thread $title) in kernel.nom). The result is nil if the reference isn't a thread.
+-- thread $title) in KERNEL.md). The result is nil if the reference isn't a thread.
 function Sandbox:thread_number(thread)
     local n = type(thread) == "string" and math.tointeger(tonumber(string.match(thread, "^%(Thread (%d+)%)$")))
     return n and n >= 1 and n <= self.event_log.threads:count() and n or nil
@@ -2029,7 +2077,7 @@ end
 -- panel is hidden.
 function Sandbox:view_panel(panel, viewer)
     self.viewing = {fn=panel.fn, viewer=viewer}
-    local ok, result = self:run("return (VIEW PANEL)", VIEWING)
+    local ok, result = self:run("return (call $KERNEL.view_panel)", VIEWING)
     self.viewing = nil
     if ok then
         local serialized_ok, serialized = pcall(store.serialize, result)
@@ -2159,7 +2207,7 @@ function Sandbox:titles(references_list, time, last_message)
             local clickable = stub and self.clickables[stub]
             if clickable and clickable.title then
                 self.viewing = {fn=function() return clickable.title(table.unpack(args)) end}
-                local ok, title = self:run("return (VIEW TITLE)", VIEWING)
+                local ok, title = self:run("return (call $KERNEL.view_title)", VIEWING)
                 self.viewing = nil
                 if ok and type(title) == "string" and #title <= MAX_FIELD then titles[reference] = title end
             end
@@ -2239,7 +2287,8 @@ function Sandbox:handle(entry, effects, number)
     local seed = hmac.new(self.event_log.info:get("secret"), "sha256"):final(tostring(number))
     self.nomsu.environment.RANDOM.seed(string.unpack(">I4", seed))
     local ok, result = pcall(self.transaction, self, function()
-        local ran, answer = self:run(entry.alarm and "RUN TIMERS" or "return (handle $event)", effects)
+        local code = entry.alarm and "call $KERNEL.run_timers" or "return (handle $event)"
+        local ran, answer = self:run(code, effects)
         if ran then
             -- If a rule kept data in a variable, the rollback undoes the request
             local kept, problem = pcall(self.check_variables, self)
@@ -2287,6 +2336,6 @@ Sandbox.schedule, Sandbox.cancel, Sandbox.next_due, Sandbox.run_timers =
 
 -- Values that the game, people's sandboxes, and trials of code use
 Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MAX_FIELD
-Sandbox.KERNEL, Sandbox.PLAYER_KERNEL = kernel, player_kernel
+Sandbox.KERNEL = kernel_code
 
 return Sandbox

@@ -1,9 +1,9 @@
 # The kernel
 
 The kernel gives the rules abilities that a sandbox doesn't have on its own. The kernel is
-lib/kernel.nom, which runs after lib/player_kernel.nom. People's sandboxes only have
-lib/player_kernel.nom. Both files use the functions that `Sandbox.new` (lib/sandbox.lua)
-gives them. README.md says how rules use the kernel, and why some parts of the kernel work
+lib/kernel.nom and the actions that `Sandbox.new` (lib/sandbox.lua) gives the rules. The
+Lua code that the kernel's macros compile to calls the functions in the table `KERNEL`.
+People's sandboxes have only the references, like `(Person $id)`. README.md says how rules use the kernel, and why some parts of the kernel work
 the way they do.
 
 ## What the rules can use
@@ -234,9 +234,9 @@ AUTHORITY.md has the design. The rules define authority, and the kernel enforces
   being checked holds the mandate. Requirements use mandates in that second sense.
 - `$action needs $requirement`: The requirement for calling an action, like `(censor
   $message $why) needs ((moderator approval) or (majority approval))`. The kernel checks
-  the requirement as the action is called. The kernel's own functions, `CENSOR` and `FIRE`
-  (for events), check their requirements too, so calling them directly doesn't skip the
-  check.
+  the requirement as the action is called. The kernel's own actions check their
+  requirements themselves. `(censor $message $why)` checks what censoring needs, and
+  `KERNEL.fire` checks what an event needs. So no code can skip the check.
 - `changing $actions needs $requirement`: The requirement for defining some actions
   again. The declaration names one action or a list of actions, like `changing {(censor
   $message $why), (uncensor $message)} needs (supermajority approval)`.

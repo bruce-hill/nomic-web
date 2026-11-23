@@ -119,7 +119,7 @@ function macros.each_time_loop(env, event, body, newest_first)
     local params, captured, names = {"_sequence"}, {}, {}
     for i = 1, #event:get_args() do params[i + 1] = "_event_arg_" .. i end
     for i, var in pairs(query.captures) do captured[#captured + 1], names[#names + 1] = var, "_event_arg_" .. i end
-    local lua = LuaCode("for ", table.concat(params, ", "), " in EACH_TIME(", query.call, ", ",
+    local lua = LuaCode("for ", table.concat(params, ", "), " in KERNEL.each_time(", query.call, ", ",
         tostring(newest_first), ") do")
     if #captured > 0 then lua:add("\n    local ", table.concat(captured, ", "), " = ", table.concat(names, ", ")) end
     -- (do next) and (do next $var) go to the end of the loop's body
