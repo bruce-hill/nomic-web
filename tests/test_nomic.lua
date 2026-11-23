@@ -1177,8 +1177,8 @@ test("trials that fail", function()
     local rules = failing.sandbox:rule_count()
     expect(failing:trial("do nothing") == nil and failing.sandbox:rule_count() == rules,
         "a trial that works leaves the rules as they were")
-    local actions_now = failing.sandbox.actions_now
-    failing.sandbox.actions_now = function(sandbox)
+    local start_enactment = failing.sandbox.start_enactment
+    failing.sandbox.start_enactment = function(sandbox)
         sandbox.event_log.rules:add(sandbox:rule_count() + 1, 0, "half done", nil, 0)
         error("the kernel broke")
     end
@@ -1186,7 +1186,7 @@ test("trials that fail", function()
     expect(failing:trial("do nothing") == "Trying that didn't work." and has(logged, "the kernel broke"),
         "a trial that fails in the kernel is a problem, and it's logged")
     expect(failing.sandbox:rule_count() == rules, "a failed trial's changes are undone")
-    failing.sandbox.actions_now = actions_now
+    failing.sandbox.start_enactment = start_enactment
     expect(failing:trial("do nothing") == nil, "trying works again after a trial failed")
 end)
 

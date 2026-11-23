@@ -54,14 +54,13 @@ local function problem_with(sandbox, code, checks, log)
     sandbox.enacting = 1  -- (the code is tried as if it was being enacted)
     sandbox.rule_numbers[code] = sandbox:rule_count() + 1
     local calls = {}
-    local before = sandbox:actions_now()
     local enactment = sandbox:start_enactment(sandbox.rule_numbers[code])
     sandbox:running(sandbox.rule_numbers[code])
     local ok, err = analysis.with_calls_gathered(sandbox, calls, function()
         return sandbox:run(code, SILENT)
     end)
     sandbox:finished()
-    if ok then ok, err = pcall(sandbox.check_new_actions, sandbox, before) end
+    if ok then ok, err = pcall(sandbox.check_new_actions, sandbox) end
     if ok then ok, err = pcall(sandbox.check_variables, sandbox) end
     if ok then ok, err = pcall(sandbox.finish_enactment, sandbox, enactment, code) end
     if not ok then return {short(err), describe(err)} end

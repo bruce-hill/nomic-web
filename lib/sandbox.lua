@@ -1133,10 +1133,6 @@ function Sandbox.new(event_log, find_message, time)
     runtime.ask = nil
     runtime.exit = nil
     runtime.quit = nil
-    -- The values in Nomsu's globals before the rules run, by name. These values aren't the
-    -- game's data (see Sandbox:check_variables).
-    self.kernel_globals = {}
-    for name, value in next, self.nomsu.environment.RUNTIME_ENV do self.kernel_globals[name] = value end
     -- The rules' decisions about authority (see "Authority" in KERNEL.md). `mandates` has
     -- the test of each mandate. The kernel calls a test with a proposal's yes voters and the
     -- proposal. `requirements` has the requirement for calling each action. `changing` has
@@ -1268,13 +1264,12 @@ function Sandbox:enact(code, author, earned)
         local number = self:rule_count() + 1
         self.rule_numbers[code] = number
         self.enacting = self.enacting + 1
-        local before = self:actions_now()
         local enactment = self:start_enactment(number)
         self:running(number)
         local ran, problem = self.nomsu:run(code)
         self:finished()
         if not ran then error(problem, 0) end
-        self:check_new_actions(before)
+        self:check_new_actions()
         self:check_variables()
         self:finish_enactment(enactment, code)
         for _, need in ipairs(enactment.needs) do
@@ -1821,11 +1816,11 @@ end
 -- The stubs of the actions that the running enactment changed, as a set. Each caller of
 -- Sandbox:start_enactment opens a transaction just before it starts the enactment, like
 -- Sandbox:enact. So the innermost transaction's writes are the code's changes (see
--- changedkeys in vendor/lua/CHANGES-FROM-LUA.md). An action is changed when its function in Nomsu's
--- globals changes, or when the kernel's record of the action changes, like its
--- requirement. A change to the constitution's list changes (the constitution). The
--- kernel's functions that define panels, menus, titles, steps after events and what
--- mandates include note their changes themselves (see Sandbox:declared).
+-- changedkeys in vendor/lua/CHANGES-FROM-LUA.md). An action is changed when its function
+-- in Nomsu's globals changes, or when the kernel's record of the action changes, like the
+-- action's handler. The kernel's functions that declare requirements, the constitution,
+-- panels, menus, titles, steps after events and what mandates include note their changes
+-- themselves (see Sandbox:declared).
 function Sandbox:changed_stubs(enactment)
     local changed = {}
     -- A variable has the same name in Nomsu's globals as an action with one word, like
@@ -1834,11 +1829,9 @@ function Sandbox:changed_stubs(enactment)
     for _, name in ipairs(changedkeys(self.nomsu.environment.RUNTIME_ENV)) do
         changed[Text.from_lua_id(name)] = true
     end
-    for _, kept in ipairs({self.events, self.handlers, self.player_actions, self.mandates, self.requirements,
-            self.changing}) do
+    for _, kept in ipairs({self.events, self.handlers, self.player_actions, self.mandates}) do
         for _, stub in ipairs(changedkeys(kept)) do changed[stub] = true end
     end
-    if #changedkeys(self.constitution) > 0 then changed["the constitution"] = true end
     for _, stub in ipairs(enactment.declared) do changed[stub] = true end
     return changed
 end
@@ -1913,20 +1906,14 @@ local function captured_data(fn, seen)
     end
 end
 
--- The functions in Nomsu's globals, by name. These functions are the actions.
--- Sandbox:check_new_actions uses this table to find the actions that some code defines.
-function Sandbox:actions_now()
-    local actions = {}
-    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
-        if type(value) == "function" then actions[name] = value end
-    end
-    return actions
-end
-
--- Fail if an action captures data and was defined after actions_now() returned `before`
-function Sandbox:check_new_actions(before)
-    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
-        if type(value) == "function" and before[name] ~= value then
+-- Fail if an action that the innermost transaction defined captures data (see changedkeys
+-- in vendor/lua/CHANGES-FROM-LUA.md). The code that defines the actions runs in that
+-- transaction (see Sandbox:enact).
+function Sandbox:check_new_actions()
+    local runtime = self.nomsu.environment.RUNTIME_ENV
+    for _, name in ipairs(changedkeys(runtime)) do
+        local value = rawget(runtime, name)
+        if type(value) == "function" then
             self:check_captures("(" .. analysis.event_pattern(self, Text.from_lua_id(name)) .. ")", value)
         end
     end
@@ -2248,14 +2235,18 @@ function Sandbox:clickable_list()
 end
 
 -- Fail if a rule has made a variable that holds data, like $scores. The game keeps its data
--- in events (see I12). A rule remembers something by making an event happen. A global that
--- holds data is the kernel's own value of the global, or $event. $event exists only while
--- the sandbox handles an entry, and $event can hold messages, which can't be saved. A
--- variable has the same name in Nomsu's globals as an action with one word, like $handle
--- and (handle $event). So this check also stops a rule from replacing an action with data.
+-- in events (see I12). A rule remembers something by making an event happen. Each change to
+-- Nomsu's globals is checked in the transaction that makes it (see changedkeys in
+-- vendor/lua/CHANGES-FROM-LUA.md). So this check only looks at the globals that the
+-- innermost transaction changed, and every other global already passed the check. A
+-- changed global has to hold a function, or nothing. A variable has the same name in
+-- Nomsu's globals as an action with one word, like $handle and (handle $event). So this
+-- check also stops a rule from replacing an action with data.
 function Sandbox:check_variables()
-    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
-        if type(value) ~= "function" and name ~= "event" and not rawequal(value, self.kernel_globals[name]) then
+    local runtime = self.nomsu.environment.RUNTIME_ENV
+    for _, name in ipairs(changedkeys(runtime)) do
+        local value = rawget(runtime, name)
+        if value ~= nil and type(value) ~= "function" then
             error("Rules can't keep data in variables, like $" .. Text.from_lua_id(name) .. ". To remember "
                 .. "something, make an event happen, and ask about it with (the last time ...).", 0)
         end
