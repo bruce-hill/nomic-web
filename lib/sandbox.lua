@@ -686,10 +686,6 @@ function Sandbox.new(event_log, find_message, time)
         ["post 1 to 2 in"]=function(message, people, thread) post(message, people, nil, thread) end,
         ["new thread"]=function(title) return new_thread(Text(title), nil) end,
         ["new thread 1 about"]=function(title, topic) return new_thread(Text(title), topic) end,
-        -- A short summary of some code, for a title. The summary is the code's first line,
-        -- and the line can be a comment. If the line starts a block, the summary has "…"
-        -- in place of the block. A long summary is cut short.
-        ["summary of"]=function(code) return Sandbox.summary(Text(code)) end,
         ["show"]=function(text) add_part({kind="text", text=Text(text)}) end,
         ["show heading"]=function(text) add_part({kind="heading", text=Text(text)}) end,
         ["show code"]=function(code) add_part({kind="code", code=Text(code)}) end,

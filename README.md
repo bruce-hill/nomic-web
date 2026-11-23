@@ -139,8 +139,8 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
 - **Time comes from the history.** `(now)` is the time of the entry that the game is
   handling, in seconds since 1970. So replaying the history gives the same times.
   `(Timestamp $seconds)` is a time as text. The page shows a timestamp like "3 hours ago"
-  anywhere that it shows text, like in `"Proposed $(Timestamp $when)"`. `(how long
-  $seconds is)` is a length of time as text.
+  anywhere that it shows text, like in `"Proposed $(Timestamp $when)"`. Rule 12
+  defines `(how long $seconds is)`, which is a length of time as text.
 - **Rules can link to rules.** `(Rule 6)` shows as a link to rule 6. `(this rule)` is the
   rule that contains the code. `(because $reason)` is a reason together with the rule that
   contains the code. For example, `give $author 3 points (because "a successful
@@ -149,8 +149,8 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   `schedule (close the vote $p) in (10 minutes)`, `schedule (tick) every (1 hour)` and
   `cancel scheduled (tick)`. The game keeps a scheduled action's arguments as data. A
   recurring timer goes off at most once every 10 minutes, and it goes off once for the
-  times that it missed. `($n seconds)`, `($n minutes)`, `($n hours)` and `($n days)` are
-  lengths of time in seconds.
+  times that it missed. Rule 12 defines `($n seconds)`, `($n minutes)`, `($n hours)`
+  and `($n days)`, which are lengths of time in seconds.
 - **Tables are visited in a fixed order.** A loop over a table visits the positive whole
   number keys first, in order, and then the other keys in the order they were added. `#t`
   counts the keys 1, 2, 3 and so on that have values, up to the first key without a

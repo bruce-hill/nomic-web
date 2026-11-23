@@ -42,9 +42,6 @@ People are everyone who has come to the game.
   reference, like (Proposal 7). The thread's page shows the topic's menu at the top. The
   list of threads shows each thread by its title, and the title never changes. Threads are
   part of the game's data, and they stay for good.
-- `(summary of $code)`: A short summary of some code, for a title. The summary is the
-  code's first non-blank line, without a comment's "#". If the line starts a block, "…"
-  replaces the block. A long summary is cut short at a word.
 - `post to $people: ...`, `post to $people in $thread: ...`: Post a message from the game
   that's a view (see below). The game works out the view once, as the message is posted,
   so every recipient sees the same widgets. The message's text is the text of its widgets,
@@ -114,10 +111,8 @@ People are everyone who has come to the game.
   once. The kernel works out the action's arguments when it's scheduled, and the
   arguments have to be data.
 - `(cancel scheduled $action)`: Cancel the timers that do an action.
-- `($n seconds)`, `($n minutes)`, `($n hours)`, `($n days)`: A length of time, in seconds.
 - `(Timestamp $seconds)`: A time (like (now)) as text. The text is a reference (see
   references.lua). The page shows a timestamp like "3 hours ago", and keeps it up to date.
-- `(how long $seconds is)`: A length of time as text, like "2 hours, 3 minutes".
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like
   "(Rule 6)". The page shows a rule reference as a link to the rule.
 - `(Thread $number)`, `(Proposal $number)`: A thread or a proposal as text, like
