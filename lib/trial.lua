@@ -9,59 +9,40 @@ local short, describe = errors.short, errors.describe
 
 -- The problem with some code, as {problem, description}. This function finds the problem
 -- by running the code in the sandbox, and it leaves the sandbox as the code left it. If
--- the code has no problem, the result is {enactment}, with the enactment that running the
--- code started (see Sandbox:start_enactment).
+-- the code has no problem, the result is {report}, with the code's report (see
+-- Sandbox:finish_enactment).
 local function problem_with(sandbox, code)
     sandbox.limits = LIVE_LIMITS
-    sandbox.enacting = 1  -- (the code is tried as if it was being enacted)
-    sandbox.rule_numbers[code] = sandbox:rule_count() + 1
     local calls = {}
-    local enactment = sandbox:start_enactment(sandbox.rule_numbers[code])
-    sandbox:running(sandbox.rule_numbers[code])
-    local ok, err = analysis.with_calls_gathered(sandbox, calls, function()
-        return sandbox:run(code, SILENT)
-    end)
-    sandbox:finished()
-    if ok then ok, err = pcall(sandbox.check_new_actions, sandbox) end
-    if ok then ok, err = pcall(sandbox.check_variables, sandbox) end
-    if ok then ok, err = pcall(sandbox.finish_enactment, sandbox, enactment, code) end
-    if not ok then return {short(err), describe(err)} end
-    -- Calling an action that isn't defined is a mistake, like code that doesn't compile
-    local problem = analysis.problem_with_calls(sandbox, calls, code)
-    if problem then return {problem, problem} end
-    -- The code has to work the same after a restart, like an enacted rule (see
-    -- Sandbox:enact). The transaction undoes all of this, so the code can be added to the
-    -- rules here. The kernel wraps the rule's actions, like an enacted rule's.
-    sandbox:wrap_actions()
-    local number = sandbox:rule_count() + 1
-    sandbox.event_log.rules:add(number, sandbox.entry_number or 0, code, nil, sandbox.last_message or 0)
-    local restart = sandbox:restart_problem()
-    if restart then
-        problem = "This wouldn't work the same after the game restarts: " .. restart
-        return {problem, problem}
+    local function run(text)
+        return analysis.with_calls_gathered(sandbox, calls, function() return sandbox:run(text, SILENT) end)
     end
-    return {enactment=enactment}
+    local function checks()
+        sandbox:check_new_actions()
+        sandbox:check_variables()
+        -- Calling an action that isn't defined is a mistake, like code that doesn't compile
+        local problem = analysis.problem_with_calls(sandbox, calls, code)
+        if problem then error(problem, 0) end
+        -- The code has to work the same after a restart, like an enacted rule (see
+        -- Sandbox:enact). The rollback undoes all of this, so the code can be added to the
+        -- rules here. The kernel wraps the rule's actions, like an enacted rule's.
+        sandbox:wrap_actions()
+        sandbox.event_log.rules:add(sandbox:rule_count() + 1, sandbox.entry_number or 0, code, nil,
+            sandbox.last_message or 0)
+        local restart = sandbox:restart_problem()
+        if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
+    end
+    local report, err = sandbox:run_as_next_rule(code, run, checks)
+    if not report then return {short(err), describe(err)} end
+    return {report=report}
 end
 
--- Call fn(...) in a transaction that's always rolled back (see Sandbox:transaction). So
--- nothing that fn does lasts, including the events that happen. Return true and fn's
--- result, or false and the error if fn failed. This function carries the result out of the
--- transaction in an error, so the result survives.
-local KEPT = {}
-local function rolled_back(sandbox, fn, ...)
-    local ok, err = pcall(sandbox.transaction, sandbox, function(...)
-        error({KEPT, fn(...)}, 0)
-    end, ...)
-    assert(not ok)
-    if type(err) == "table" and err[1] == KEPT then return true, err[2] end
-    return false, err
-end
-
--- The result of problem_with. Nothing that the code does lasts (see rolled_back).
+-- The result of problem_with. Nothing that the code does lasts (see
+-- Sandbox:rolled_back).
 local function tried(sandbox, code, log)
-    local ok, result = rolled_back(sandbox, problem_with, sandbox, code)
-    if ok then return result end
-    log("trying some code failed: " .. describe(result))
+    local results = table.pack(pcall(sandbox.rolled_back, sandbox, problem_with, sandbox, code))
+    if results[1] then return results[3] end
+    log("trying some code failed: " .. describe(results[2]))
     return {"Trying that didn't work."}
 end
 
@@ -79,5 +60,5 @@ return function(sandbox, code, log)
         if result[2] then log("trying some code failed: " .. tostring(result[2])) end
         return result[1]
     end
-    sandbox.effects_kept = {code=code, key=key, report=result.enactment.report}
+    sandbox.effects_kept = {code=code, key=key, report=result.report}
 end

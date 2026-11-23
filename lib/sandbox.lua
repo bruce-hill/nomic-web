@@ -1220,17 +1220,12 @@ function Sandbox:enact(code, author, proposal)
             if not ok then error(err, 0) end
         end
         local number = self:rule_count() + 1
-        self.rule_numbers[code] = number
-        self.enacting = self.enacting + 1
-        local enactment = self:start_enactment(number)
-        self:running(number)
-        local ran, err = self.nomsu:run(code)
-        self:finished()
-        if not ran then error(err, 0) end
-        self:check_new_actions()
-        self:check_variables()
-        self:finish_enactment(enactment, code)
-        if report_text(enactment.report) ~= report_text(report) then
+        local enacted, err = self:run_as_next_rule(code, function(text) return self.nomsu:run(text) end, function()
+            self:check_new_actions()
+            self:check_variables()
+        end)
+        if not enacted then error(err, 0) end
+        if report_text(enacted) ~= report_text(report) then
             error("Enacting this code did something that trying it didn't do.", 0)
         end
         self:wrap_actions()
@@ -1553,7 +1548,6 @@ end
 -- here.
 -- If `counted` is set and the sandbox doesn't have the answer, the work counts against the
 -- running code's limits, like the work of enacting the code (see Sandbox:enact).
-local WORKED_OUT = {}
 function Sandbox:effects_of(code, counted)
     local key, kept = self:state_key(), self.effects_kept
     if kept and kept.code == code and kept.key == key then return kept.report, kept.problem end
@@ -1563,36 +1557,58 @@ function Sandbox:effects_of(code, counted)
 end
 
 function Sandbox:work_out_effects(code, counted)
-    local run = counted and function(fn) return fn() end or Limits.run_unlimited
-    return run(function()
-        local ok, err = pcall(self.transaction, self, function()
+    local function run(text)
+        if counted then return self.nomsu:run(text) end
+        return self:run(text, SILENT)
+    end
+    local function work()
+        local remaining, report, problem = self:rolled_back(function()
             if not counted then self.limits = REPLAYED_LIMITS end
-            local number = self:rule_count() + 1
-            self.rule_numbers[code] = number
-            self.enacting = self.enacting + 1
-            local enactment = self:start_enactment(number)
-            self:running(number)
-            local ran, problem
-            if counted then
-                ran, problem = self.nomsu:run(code)
-            else
-                ran, problem = self:run(code, SILENT)
-            end
-            self:finished()
-            if ran then ran, problem = pcall(self.finish_enactment, self, enactment, code) end
-            error({WORKED_OUT, ran and enactment.report or nil, not ran and problem or nil,
-                Limits.remaining_instructions()}, 0)
+            return self:run_as_next_rule(code, run)
         end)
-        assert(not ok)
-        if type(err) ~= "table" or err[1] ~= WORKED_OUT then error(err, 0) end
         -- The rollback gives back the instructions that the code used (see
         -- Sandbox:atomically). Counted work still counts.
-        local limits, remaining = self.nomsu.limits, err[4]
+        local limits = self.nomsu.limits
         if counted and limits and limits.instructions and remaining ~= math.huge then
             limits.instructions = limits.instructions - (Limits.remaining_instructions() - remaining)
         end
-        return err[2], err[3]
-    end)
+        return report, problem
+    end
+    if counted then return work() end
+    return Limits.run_unlimited(work)
+end
+
+-- Run some code as the next rule would run as it's enacted, and return the code's report
+-- (see Sandbox:finish_enactment). If the code fails, return nil and the error. run(code)
+-- runs the code. checks() makes more checks after the code has run, and fails with the
+-- problem. Sandbox:enact, Sandbox:effects_of and trial.lua run code this way.
+function Sandbox:run_as_next_rule(code, run, checks)
+    local number = self:rule_count() + 1
+    self.rule_numbers[code] = number
+    self.enacting = self.enacting + 1
+    local enactment = self:start_enactment(number)
+    self:running(number)
+    local ran, problem = run(code)
+    self:finished()
+    if ran then ran, problem = pcall(self.finish_enactment, self, enactment, code) end
+    if ran and checks then ran, problem = pcall(checks) end
+    if not ran then return nil, problem end
+    return enactment.report
+end
+
+-- Call fn(...) in a transaction that's always rolled back (see Sandbox:transaction), so
+-- nothing that fn does lasts. Return the instructions that were left when fn finished,
+-- and then fn's results. The results leave the transaction in an error, so they survive
+-- the rollback. If fn fails, this function raises fn's error.
+local KEPT = {}
+function Sandbox:rolled_back(fn, ...)
+    local ok, err = pcall(self.transaction, self, function(...)
+        local results = table.pack(fn(...))
+        error({KEPT, Limits.remaining_instructions(), results}, 0)
+    end, ...)
+    assert(not ok)
+    if type(err) ~= "table" or err[1] ~= KEPT then error(err, 0) end
+    return err[2], table.unpack(err[3], 1, err[3].n)
 end
 
 -- Start noting what some code does as it's enacted or tried (see Sandbox:guard).
