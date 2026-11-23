@@ -13,7 +13,8 @@ system (I16 to I21). This document explains how the pieces fit together, and why
 
 ## Summary
 
-- A **proposal** is some sealed code that people vote on. The kernel keeps each proposal.
+- A **proposal** is some sealed code that people vote on. Rule 3 keeps each proposal in an
+  event.
 - Each proposal has an **electorate**, which is fixed when the proposal is made. Only the
   vote handlers can record a vote, and only the electorate's helper can record an
   electorate.
@@ -33,14 +34,16 @@ system (I16 to I21). This document explains how the pieces fit together, and why
 ## Proposals and votes
 
 A proposal is some code that people vote on. A proposal is a reference, like "(Proposal
-7)". The kernel keeps each proposal's code, author, time, and whether it's open, in the
-game's database.
-
-The kernel seals a proposal's code, so the code that's enacted is the code that people
-voted on. The kernel also sets the proposal's author. The author is the person who sent the
+7)". Rule 3 keeps each proposal in an event, `($author proposed $code as $prop)`, and only
+`(a new proposal of $code)` can make that event happen. Events never change, so the code
+that's enacted is the code that people voted on. The author is the person who sent the
 request that's being handled, but only if the request has the proposal's code as code,
-like `(propose: $code)`. So no rule can make someone the author of code that they never
-sent.
+like `(propose: $code)` (see `(the sender of the code $code)` in KERNEL.md). So no rule
+can make someone the author of code that they never sent.
+
+Rule 13 checks that enacted code is its proposal's code, with the proposal's author. Each
+proposal becomes a rule at most once: rule 13 records the event `(proposal $prop became
+$rule)`, and refuses a proposal that already has it.
 
 The rules keep the votes and the electorates in events. Two of those events are guarded
 with `can only happen in`:

@@ -74,22 +74,15 @@ People are everyone who has come to the game.
 - `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
   rules. The rules' `(check the enactment)` checks the code first (see below). If the
   check or the code fails, the enactment does nothing.
-- `(enact $prop)`: Enact a proposal, like (Proposal 3). The rules check the proposal's
-  code, and then the kernel enacts the code and closes the proposal. The page shows
-  the proposal's author with the rule. The proposal has to be open. If enacting fails, the
-  proposal stays open, and the caller gets the error.
-- `(a new proposal of $code)`: Make a proposal of some code, and return it as a reference,
-  like "(Proposal 3)". A proposal is code that people vote on. The kernel seals the code,
-  so the code that's enacted is the code that people voted on. The request being handled
-  might have the same code as a code argument, like `$code` in (propose: $code). Then the
-  person who sent the request is the proposal's author. Otherwise, the proposal has no
-  author. Proposals are part of the game's data, and they stay for good. The game's
-  database keeps them (see lib/proposals.lua).
-- `(the code of $prop)`, `(the author of $prop)`, `(the time $prop was made)`, `($prop is
-  open)`, `(close $prop)`, `($value is a proposal)`: A proposal's code, author (or nil),
-  and time, whether it's open, closing it, and whether a value is a proposal. Nobody can
-  enact a closed proposal.
-- `(the effects of enacting $code)`: What enacting some code, or a proposal's code, would
+- `(enact $code by $author for $prop)`: Enact some code with an author, for a proposal.
+  The kernel passes the author and the proposal to the rules' check in the report, and
+  the page shows the author with the rule. Rule 3 keeps proposals in events, and rule 13
+  checks that the code and the author are the proposal's.
+- `(the sender of the code $code)`: The person who sent the request that's being handled,
+  if the request has the same code as a code argument, like `$code` in (propose: $code).
+  Otherwise, nil. Rule 3 makes this person a proposal's author, so no rule can make
+  someone the author of code that they never sent.
+- `(the effects of enacting $code)`: What enacting some code would
   do now, as a report (see "Enactment reports" below). The kernel runs the code and then
   undoes the code's changes. If the code fails, the report is {.problem}. The kernel keeps
   the report while the game stays the same, so asking again costs nothing.

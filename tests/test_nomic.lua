@@ -2358,10 +2358,10 @@ test("the record of events", function()
 end)
 
 test("proposals", function()
-    -- A proposal is some code that people vote on. The kernel keeps each proposal's code and
-    -- author. The author is the person whose request sent the proposal's code as code. The
-    -- rules record votes, and the kernel learns who voted yes from the rules. Enacting a
-    -- proposal closes it, so its votes only count once.
+    -- A proposal is some code that people vote on. Rule 3 keeps each proposal's code and
+    -- author in an event. The author is the person whose request sent the proposal's code
+    -- as code. The rules record votes, and rule 13 learns who voted yes from the rules.
+    -- Enacting a proposal closes it, and a proposal becomes a rule at most once.
     local voting = game_with({"alice", "bob", "carol"})
     enact(voting, "alice", [[
     when $p says (put to a vote: $code):
@@ -2371,7 +2371,11 @@ test("proposals", function()
     when $p says (put $code to a vote): return (a new proposal of $code)
     when $p says (author of $prop): return (the author of $prop)
     when $p says (approve for the author of $prop): attach the author's approval to $prop
-    when $p says (enact proposal $prop): enact $prop
+    when $p says (enact proposal $prop): enact the proposal $prop
+    when $p says (enact $code for $prop): enact $code by (the author of $prop) for $prop
+    when $p says (enact $prop again): enact (the code of $prop) by (the author of $prop) for $prop
+    when $p says (frame $q): enact "do nothing" by $q for (nil)
+    when $p says (fake a proposal by $q): $q proposed "do nothing" as (Proposal 99)
     when $p says (sneak $prop): (Person "carol") voted "yes" on $prop
     when $p says (forge):
         handle {.person = (Person "alice"), .request = {.type = "author of", .args = {.n = 1, "(Proposal 1)"}}}]])
@@ -2399,9 +2403,17 @@ test("proposals", function()
     expect(answer("carol", {type="enact proposal", args={n=1, first}}):match("isn't open")
         and answer("carol", {type="vote yes on", args={n=1, first}}):match("has been decided"),
         "a proposal that's been enacted is closed")
+    -- Enacting code for a proposal needs the proposal's own code and author, and a proposal
+    -- becomes a rule only once. No rule can make a proposal in someone's name.
+    expect(answer("carol", {type="enact 1 for", args={n=2, "(greeting) means 1", first}}):match("isn't the code of")
+        and answer("carol", {type="enact 1 again", args={n=1, first}}):match("has already been enacted")
+        and answer("carol", {type="frame", args={n=1, '(Person "bob")'}}):match("Only a proposal's code can have")
+        and answer("carol", {type="fake a proposal by", args={n=1, '(Person "bob")'}})
+            :match("can only happen in %(a new proposal of %$code%)"),
+        "nobody can enact other code for a proposal, enact a proposal twice, or make up an author")
     -- A proposal is closed while its code runs, so the code can't enact the proposal again.
     local n = tonumber(second:match("%d+")) + 1
-    local again = answer("alice", {type="put to a vote", args={n=1, "enact (Proposal " .. n .. ")"}})
+    local again = answer("alice", {type="put to a vote", args={n=1, "enact the proposal (Proposal " .. n .. ")"}})
     announced = {}
     answer("carol", {type="approve for the author of", args={n=1, again}})
     voting:submit("bob", "vote yes on " .. again, reply)
@@ -2444,7 +2456,7 @@ local TEST_MANDATES = [[
         record the electorate for $prop
         attach the author's approval to $prop
         return $prop
-    when $p says (enact proposal $prop): enact $prop]]
+    when $p says (enact proposal $prop): enact the proposal $prop]]
 
 test("authority", function()
     -- Rules set the requirements for doing and changing things, and define the mandates

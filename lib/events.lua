@@ -42,7 +42,6 @@ local sqlite3 = require("lsqlite3")
 local digest = require("openssl.digest")
 local sql = require("sql")
 local store = require("store")
-local proposals = require("proposals")
 local game_info = require("game_info")
 local rule_log = require("rule_log")
 local thread_log = require("thread_log")
@@ -101,12 +100,12 @@ local check = sql.check
 
 -- The record of events in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the record's table and indexes if the database doesn't have them yet.
--- The record's `proposals`, `rules`, `threads`, `timers`, `profiles` and `info` are kept
--- in the same database (see proposals.lua, rule_log.lua, thread_log.lua, timer_log.lua,
--- profile_log.lua and game_info.lua). They join the record's transactions.
+-- The record's `rules`, `threads`, `timers`, `profiles` and `info` are kept in the same
+-- database (see rule_log.lua, thread_log.lua, timer_log.lua, profile_log.lua and
+-- game_info.lua). They join the record's transactions.
 function events.open(db)
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
-    local self = setmetatable({db=db, statements={}, proposals=proposals.open(db), rules=rule_log.open(db),
+    local self = setmetatable({db=db, statements={}, rules=rule_log.open(db),
         threads=thread_log.open(db), timers=timer_log.open(db), profiles=profile_log.open(db),
         info=game_info.open(db)}, EventLog)
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
@@ -294,25 +293,23 @@ function EventLog:latest()
     return self:rows(self.select_latest)[1][1]
 end
 
--- Forget what the history entries after entry `entry` did: their events, and their
--- proposals, rules, threads, timers and profiles. Replaying the entries does the same
+-- Forget what the history entries after entry `entry` did: their events, and their rules,
+-- threads, timers and profiles. Replaying the entries does the same
 -- things again. With 0 for `entry`, the starting rules are forgotten too, so that a new
 -- game can start (see Sandbox.start).
 function EventLog:forget_after(entry)
     self:rows(self.delete_after, entry)
-    self.proposals:forget_after(entry)
     self.threads:forget_after(entry)
     self.timers:forget_after(entry)
     self.profiles:forget_after(entry)
     if entry == 0 then self.rules:forget_all() else self.rules:forget_after(entry) end
 end
 
--- Finalize the record's statements, and the statements of the proposals, the rules, the
--- threads, the timers, the profiles and the game's facts. If the record owns its
+-- Finalize the record's statements, and the statements of the rules, the threads, the
+-- timers, the profiles and the game's facts. If the record owns its
 -- database, close the database too (see events.in_memory).
 function EventLog:close()
     self:finalize()
-    self.proposals:finalize()
     self.rules:finalize()
     self.threads:finalize()
     self.timers:finalize()

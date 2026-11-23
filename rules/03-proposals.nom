@@ -1,3 +1,46 @@
+# A proposal is some code that people vote on, like (Proposal 3). Proposals are numbered
+# from 1. A proposal's code never changes, since events never change. So the code that's
+# enacted is the code that people voted on. The proposal's author is the person who sent
+# the request with the code (see the kernel's (the sender of the code $code)), or nil.
+# Only (a new proposal of $code) can make a proposal (see rule 10).
+($author proposed $code as $prop) is an event
+
+(a new proposal of $code) means:
+    $prop = (Proposal ((the number of times ((?) proposed (?) as (?))) + 1))
+    (the sender of the code $code) proposed $code as $prop
+    return $prop
+
+($value is a proposal) means
+..((the last time ((?) proposed (?) as $value)) != (nil))
+
+(the time $prop was made) means (the last time ((?) proposed (?) as $prop))
+
+(the code of $prop) means:
+    the last time ((?) proposed ?$code as $prop)
+    return $code
+
+(the author of $prop) means:
+    the last time (?$author proposed (?) as $prop)
+    return $author
+
+# A proposal is open until it's closed. Enacting or rejecting a proposal closes it. Only
+# (close $prop) can close a proposal (see rule 10).
+(proposal $prop was closed) is an event
+
+($prop is open) means:
+    unless ($prop is a proposal): return (no)
+    return ((the last time (proposal $prop was closed)) == (nil))
+
+(close $prop) means:
+    if ($prop is open): proposal $prop was closed
+
+# Enacting a proposal closes it, and then enacts its code with its author (see rule 13).
+# So the code can't enact the proposal again.
+(enact the proposal $prop) means:
+    unless ($prop is open): fail "$prop isn't open."
+    close $prop
+    enact (the code of $prop) by (the author of $prop) for $prop
+
 # Rules can say what to do after someone proposes something:
 ($person made proposal $prop) is an event
 
@@ -8,8 +51,7 @@
     the last time (proposal $prop is discussed in thread ?$thread)
     return $thread
 
-# Players can propose rule changes. The kernel keeps the proposal's code (see (a new
-# proposal of $code)). The proposal's author votes yes on the proposal, and the rest of the
+# Players can propose rule changes. The proposal's author votes yes on the proposal, and the rest of the
 # proposal's electorate votes too (see rule 4). The proposal is enacted once the yes votes
 # earn the code's requirements (see rule 5). Sometimes the author's vote is enough, like
 # when a moderator censors a message. Then the proposal passes immediately. A proposal that

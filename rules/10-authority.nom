@@ -206,6 +206,13 @@ changing "anything else" needs {"majority approval"}
 (action: call the action $stub with $args) can only happen in
 ..(action: the mandates $voters earn on $prop)
 
+# Only (a new proposal of $code) can make a proposal, and only (close $prop) can close one
+# (see rule 3)
+(action: $author proposed $code as $prop) can only happen in
+..(action: a new proposal of $code)
+
+(action: proposal $prop was closed) can only happen in (action: close $prop)
+
 # Only (record the electorate for $prop) can record an electorate (see rule 5)
 (action: $prop has electorate $people) can only happen in
 ..(action: record the electorate for $prop)
@@ -230,6 +237,9 @@ the constitution has (
         vote yes on $prop
         vote no on $prop
         check the enactment
+        a new proposal of $code
+        close $prop
+        enact the proposal $prop
         check the guarded call of $stub by $rule in $place $enacting
         calling $action needs $mandates
         changing $actions needs $mandates

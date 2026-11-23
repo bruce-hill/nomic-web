@@ -206,13 +206,8 @@
 (check the enactment) means:
     $report = (the enactment being checked)
     if ($report == (nil)): return
-    $earned = {}
-    if $report.proposal:
-        $earned = (
-            the mandates (the yes voters on $report.proposal) earn on
-            ..$report.proposal
-        )
-
+    check the proposal of enactment report $report
+    $earned = (the mandates earned for enactment report $report)
     for $need in (the needs of enactment report $report):
         unless ($earned meet the need $need):
             fail "The code can't be enacted. $(describe the need $need)"
@@ -223,6 +218,39 @@
             for $m in $call.args.1: add mandate $m to $held if $earned has it
 
     for ($mandate = $yes) in $held: $report.rule holds mandate $mandate
+    if $report.proposal: proposal $report.proposal became $report.rule
+
+# A proposal becomes a rule at most once
+(proposal $prop became $rule) is an event
+
+(action: proposal $prop became $rule) can only happen in
+..(action: check the enactment)
+
+# Code with a proposal has to be the proposal's code, with the proposal's author, and the
+# proposal can't have become a rule already. Code without a proposal has no author.
+(check the proposal of enactment report $report) means:
+    $prop = $report.proposal
+    if ($prop == (nil)):
+        if ($report.author != (nil)):
+            fail "Only a proposal's code can have an author."
+
+        return
+
+    unless ($prop is a proposal): fail "$prop isn't a proposal."
+    if ($report.code != (the code of $prop)):
+        fail "That isn't the code of $prop."
+
+    if ($report.author != (the author of $prop)):
+        fail "That isn't the author of $prop."
+
+    if (the last time (proposal $prop became (?))):
+        fail "$prop has already been enacted."
+
+# The mandates that a report's proposal earned. Code without a proposal earns nothing.
+(the mandates earned for enactment report $report) means:
+    $prop = $report.proposal
+    if ($prop == (nil)): return {}
+    return (the mandates (the yes voters on $prop) earn on $prop)
 
 # Add a mandate and the mandates that it includes to a lookup table, if they were earned
 (add mandate $mandate to $held if $earned has it) means:

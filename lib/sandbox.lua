@@ -449,16 +449,6 @@ function Sandbox.new(event_log, find_message, time)
     local function is_reference(value)
         return type(value) == "string" and #value <= MAX_FIELD and string.match(value, "^%(.+%)$") ~= nil
     end
-    -- The proposal that a reference like "(Proposal 3)" names (see (a new proposal of $code)
-    -- in kernel_md), and the proposal's number. The proposal's format is the format of
-    -- ProposalLog:get. If the reference doesn't name a proposal, this function fails. If
-    -- `maybe` is set, this function returns nil instead.
-    local function proposal_of(ref, maybe)
-        local n = type(ref) == "string" and math.tointeger(tonumber(string.match(ref, "^%(Proposal (%d+)%)$")))
-        local proposal = n and self.event_log.proposals:get(n)
-        if not proposal and not maybe then error("That isn't a proposal: " .. tostring(ref), 0) end
-        return proposal, n
-    end
     -- Everyone who has come to the game, sorted by ID, as people
     local function runtime_everyone()
         local list = {}
@@ -659,67 +649,34 @@ function Sandbox.new(event_log, find_message, time)
             if named(self.panels, name) then changed_definition('panel "' .. name .. '"') end
             remove_named(self.panels, name)
         end,
-        -- A proposal is some code that people vote on (see kernel.nom). The kernel seals
-        -- the proposal's code.
-        ["a new proposal of"]=function(code)
-            code = Text(code)
-            if not self.entry_number then
-                error("Proposals can only be made while the game handles an entry.", 0)
-            end
-            -- The person who sent the request is the proposal's author, but only if the
-            -- request has this code as an argument that's code.
-            local author
+        -- The person who sent the request that's being handled, if the request has some
+        -- code as an argument that's code, like (propose: $code). Otherwise, nil. Rule 3
+        -- uses this person as a proposal's author, so nobody can make a proposal in
+        -- someone else's name.
+        ["the sender of the code"]=function(code)
             local event = self.nomsu.environment.RUNTIME_ENV.event
             local request = event and event.request
             local quoted = type(request) == "table" and self.quoted[request.type]
             for i, is_code in ipairs(quoted or {}) do
                 if is_code and type(request.args) == "table" and request.args[i] == code then
-                    author = self.people.ids[event.person]
-                    break
+                    return self.people.ids[event.person] and event.person
                 end
             end
-            local n = self.event_log.proposals:add(self.entry_number, self.now, author, code)
-            return references.proposal(n)
+            return nil
         end,
-        ["1 is a proposal"]=function(value) return proposal_of(value, true) ~= nil end,
-        ["the code of"]=function(prop) return proposal_of(prop).code end,
-        ["the author of"]=function(prop)
-            local author = proposal_of(prop).author
-            return author and self:person(author)
-        end,
-        ["the time 1 was made"]=function(prop) return seconds(proposal_of(prop).made_at) end,
-        ["1 is open"]=function(prop) return proposal_of(prop).closed_in_entry == nil end,
-        ["close"]=function(prop)
-            local proposal, n = proposal_of(prop)
-            if not proposal.closed_in_entry then self:close_proposal(n) end
-        end,
-        -- Enacting code makes it one of the rules (see Sandbox:enact). Enacting a proposal
-        -- enacts its code, and the proposal's author is the rule's author. Enacting a
-        -- proposal also closes it. A closed proposal can't be enacted. The proposal is
-        -- closed while its code runs, so the code can't enact the proposal again. If
-        -- enacting fails, the proposal is open again. Code that isn't a proposal has no
-        -- author.
-        ["enact"]=function(code)
-            local proposal, n = proposal_of(code, true)
-            if not proposal then return self:enact(Text(code), nil, nil) end
-            if proposal.closed_in_entry then error(code .. " isn't open.", 0) end
-            self:close_proposal(n)
-            local ok, err = pcall(self.enact, self, proposal.code, proposal.author and self:person(proposal.author),
-                code)
-            if not ok then
-                self.event_log.proposals:set_closed(n, nil)
-                error(err, 0)
-            end
-        end,
+        -- Enacting code makes it one of the rules (see Sandbox:enact). The second form
+        -- gives the rule's author, and the proposal that the code comes from, if any. The
+        -- kernel passes them to the rules' check in the report, and the page shows the
+        -- author with the rule.
+        ["enact"]=function(code) return self:enact(Text(code), nil, nil) end,
+        ["enact 1 by 2 for"]=function(code, author, prop) return self:enact(Text(code), author, prop) end,
         -- The report of the enactment that the rules are checking, or nil (see
         -- Sandbox:enact)
         ["the enactment being checked"]=function() return self.checking end,
-        -- What enacting some code or a proposal would do now, as a report (see
-        -- Sandbox:finish_enactment). Nothing that the code does lasts. If the code fails,
-        -- the report is {problem}.
+        -- What enacting some code would do now, as a report (see Sandbox:finish_enactment).
+        -- Nothing that the code does lasts. If the code fails, the report is {problem}.
         ["the effects of enacting"]=function(code)
-            local proposal = proposal_of(code, true)
-            local report, problem = self:effects_of(proposal and proposal.code or Text(code))
+            local report, problem = self:effects_of(Text(code))
             return report or {problem=short(problem)}
         end,
         -- The rules' declarations. A declaration has a kind and a key, both text, and a
@@ -1206,7 +1163,7 @@ function Sandbox:enact(code, author, proposal)
     local report, problem = self:effects_of(code, true)
     if not report then error(problem, 0) end
     report = copy(report)
-    report.proposal, report.author = proposal, author
+    report.code, report.proposal, report.author = code, proposal, author
     self:atomically(function()
         -- The rules' check, (check the enactment), sees the game as it is before the code
         -- runs. The check gets the report from (the enactment being checked), so no other
@@ -1336,12 +1293,6 @@ function Sandbox:rule_texts()
     local texts = {}
     for number, rule in ipairs(self.event_log.rules:all()) do texts[number] = rule_as_shown(number, rule) end
     return texts
-end
-
--- Close the proposal with number `n` in the entry that the sandbox is handling
-function Sandbox:close_proposal(n)
-    if not self.entry_number then error("Proposals can only be closed while the game handles an entry.", 0) end
-    self.event_log.proposals:set_closed(n, self.entry_number)
 end
 
 -- The calls of each definition in some code (see analysis.calls_by_definition). The
@@ -1530,11 +1481,10 @@ function Sandbox:statements(code)
 end
 
 -- A key for the parts of the game that the effects of enacting code can depend on (see
--- Sandbox:effects_of). The parts are the events, the rules, the proposals, the threads,
--- the people, the time, and the messages that the rules can read.
+-- Sandbox:effects_of). The parts are the events, the rules, the threads, the people, the
+-- time, and the messages that the rules can read.
 function Sandbox:state_key()
-    return table.concat({self.event_count, self:rule_count(), self.event_log.proposals:count(),
-        self.event_log.threads:count(), self:everyone_count(),
+    return table.concat({self.event_count, self:rule_count(), self.event_log.threads:count(), self:everyone_count(),
         tostring(self.now), self.last_message or 0}, " ")
 end
 
@@ -1622,15 +1572,15 @@ end
 
 -- Finish noting what some code does after it has run (see Sandbox:start_enactment). The
 -- enactment's report is {rule, changed, declared, definitions, calls, statements,
--- patterns}. `rule`
--- is the reference of the rule that the code will be, like (Rule 13). `changed` has the
+-- patterns}. `rule` is the reference of the rule that the code will be, like (Rule 13).
+-- `changed` has the
 -- stubs of the actions that the code changed. `declared` has the declarations that the
 -- code made, as {kind, key}. `definitions` has the other definitions that the code
 -- changed, like 'panel "Scoreboard"'. `calls` has the guarded calls that the code made, as
 -- {stub, place, args} (see Sandbox:guard). `statements` has the code's statements (see
 -- Sandbox:statements). `patterns` has the pattern of each action that the code changed or
 -- declared something for, as the action is after the code runs, like "censor $message
--- $why". Sandbox:enact adds the proposal and the author. This work is the
+-- $why". Sandbox:enact adds the code, the proposal and the author. This work is the
 -- kernel's, so it doesn't count against the code's limits.
 function Sandbox:finish_enactment(enactment, code)
     self.enactment = enactment.outer
@@ -2051,12 +2001,11 @@ function Sandbox:check_variables()
 end
 
 -- Have the rules handle an entry from the history. `number` is the entry's number in the
--- history. The proposals keep the numbers of the entries that made and closed them (see
--- proposals.lua). Return whether the rules handled the entry, and then the answer or the
--- error. The answer is a plain copy of the result of (handle $event). An entry with a
--- profile instead of a request changes the person's profile, and the rules don't handle
--- the entry. A person's first profile is how they come
--- to the game. An alarm entry runs the timers that are due.
+-- history. Return whether the rules handled the entry, and then the answer or the error.
+-- The answer is a plain copy of the result of (handle $event). An entry with a profile
+-- instead of a request changes the person's profile, and the rules don't handle the entry.
+-- A person's first profile is how they come to the game. An alarm entry runs the timers
+-- that are due.
 --
 -- The rules handle the entry in a transaction (see vendor/lua/CHANGES-FROM-LUA.md). If the
 -- rules fail, the rollback puts the sandbox back as it was, as if nobody made the request,

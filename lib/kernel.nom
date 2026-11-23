@@ -229,10 +229,5 @@
 # (actions: vote yes on $prop, vote no on $prop)
 (actions $calls) compiles to: return (Lua (stubs of $calls))
 
-# A proposal is some code that people vote on. The kernel keeps each proposal's code,
-# author, time and whether it's open. Proposals are numbered from 1. A proposal is a
-# reference, like "(Proposal 3)". The kernel seals a proposal's code, so the code that's
-# enacted is the code that people voted on. The proposal's author is the person who sent
-# the request that's being handled, but only if the request has the proposal's code as a
-# code argument, like (propose: $code). Otherwise, the proposal has no author.
+# A proposal is a reference, like "(Proposal 3)". Rule 3 keeps proposals in events.
 (Proposal $id) is clickable

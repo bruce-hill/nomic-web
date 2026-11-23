@@ -1,8 +1,9 @@
 # Design: proposals, votes and electorates
 
-This document describes how proposals are made, voted on and enacted. It replaces ballots
-with proposals that the kernel tracks. The design is implemented. KERNEL.md and
-AUTHORITY.md describe the result.
+This document describes how proposals are made, voted on and enacted. It replaced ballots
+with proposals that the kernel tracked. The design is implemented, except that rule 3 now
+keeps proposals in events in place of the kernel. KERNEL.md and AUTHORITY.md describe the
+result.
 
 ## Goals
 

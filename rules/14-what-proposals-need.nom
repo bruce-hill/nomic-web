@@ -7,7 +7,7 @@
 
 ($prop would pass if $others voted yes) means:
     unless ($prop is open): return (no)
-    $report = (the effects of enacting $prop)
+    $report = (the effects of enacting (the code of $prop))
     $needs = {}
     if $report.problem:
         # If the code fails now, the code needs the requirement of "anything else".
@@ -31,7 +31,7 @@
 # "Changing `winning points` needs `majority approval`." Warnings about the mandates that
 # the code asks for come after the needs.
 (what $prop needs) means:
-    $report = (the effects of enacting $prop)
+    $report = (the effects of enacting (the code of $prop))
     if $report.problem: return {"It can't be enacted now: $report.problem"}
     $lines = (
         (describe the need $need) for $need in

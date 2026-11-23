@@ -49,7 +49,7 @@
 after (proposal $prop was approved) do (enact the approved proposal $prop)
 
 (enact the approved proposal $prop) means:
-    try: enact $prop
+    try: enact the proposal $prop
     ..if it fails with $problem:
         announce (
             |⚠️ $prop was approved, but it couldn't be enacted: $problem

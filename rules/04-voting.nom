@@ -4,8 +4,8 @@
 ($person voted $vote on $prop) is an event
 
 # Each proposal starts with a yes vote from the proposal's author. Any code can call this
-# action, but the action only votes for the author, and only once. The kernel sets a
-# proposal's author only from the author's own request (see (a new proposal of $code)).
+# action, but the action only votes for the author, and only once. Rule 3 sets a proposal's
+# author only from the author's own request (see (a new proposal of $code)).
 (attach the author's approval to $prop) means:
     unless ($prop is open): fail "$prop isn't open."
     $author = (the author of $prop)
