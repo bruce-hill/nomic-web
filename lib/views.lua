@@ -55,12 +55,9 @@ function views.summary(code, limit)
 end
 
 -- The text of some code that's passed to an action, like the block in (propose: ...).
--- The text has one statement per line.
+-- The text is formatted like a rule's file, without the block's indentation.
 function views.code_text(tree)
-    local statements = tree.type == "Block" and tree or {tree}
-    local lines = {}
-    for i, statement in ipairs(statements) do lines[i] = tree_to_nomsu(statement, CODE_WIDTH):text() end
-    return table.concat(lines, "\n")
+    return tree_to_nomsu(tree, CODE_WIDTH):text()
 end
 
 -- The widgets that views show, by kind, with each widget's fields (see the views in

@@ -3,7 +3,7 @@
 # names a test of the yes voters. A rule asks for mandates with (authorize with ...). The
 # rule keeps the mandates that its proposal earned for good. The rule's code can do
 # anything that those mandates allow.
-#
+
 # Everyone can vote on proposals, unless a rule says otherwise. For example, a rule could
 # let only citizens vote. A proposal's electorate only has people who can vote when the
 # proposal is made (see rule 5).

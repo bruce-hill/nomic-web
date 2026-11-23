@@ -441,6 +441,7 @@ test("proposals show what they'd change", function()
 # Players get points when their proposals are enacted
 after (proposal $prop was enacted) do "reward":
     give (the author of $prop) 5 points (because "a successful proposal")
+
 (bonus) means 1]]
     game:submit("alice", "propose:\n" .. string.gsub(code, "\n", "\n    "):gsub("^", "    "), reply)
     local changes
@@ -451,7 +452,7 @@ after (proposal $prop was enacted) do "reward":
     end
     expect(changes and #changes == 2, "a proposal is announced as its changes (got " .. #(changes or {}) .. ")")
     if not changes then return end
-    expect(changes[2].old == nil and changes[2].code == "\n(bonus) means 1", "what a proposal adds replaces nothing")
+    expect(changes[2].old == nil and changes[2].code == "\n\n(bonus) means 1", "what a proposal adds replaces nothing")
     expect(changes[1].rule == 6 and string.find(changes[1].old or "", "give (the author of $prop) 3 points", 1, true)
             and string.find(changes[1].code, "give (the author of $prop) 5 points", 1, true),
         "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[1].old) .. ")")
@@ -1348,16 +1349,16 @@ test("panels", function()
         "a definition is replaced once everything that it defines is redefined (got " .. replaced(shown) .. ")")
 
     -- Players can edit the definitions that are still in force. A definition's editable
-    -- code includes its comments.
+    -- code includes its comments. A comment with a blank line after it stays on its own.
     enact(shown, "alice", "    # About e\n    (e) means 1\n    print \"hi\"\n    # About d\n    (d) means 2\n"
-        .. "    # Two\n    # lines\n    (d) means 3")
+        .. "    # Two\n    # lines\n    (d) means 3\n    # Alone\n\n    (h) means 4")
     number = #shown:rules()
     local editable = {}
     for _, range in ipairs(shown:rule_info().editable[number]) do
         editable[#editable + 1] = string.sub(shown:rules()[number], range[1] + 1, range[2])
     end
     editable = table.concat(editable, ", ")
-    expect(editable == "# About e\n(e) means 1, # Two\n# lines\n(d) means 3",
+    expect(editable == "# About e\n(e) means 1, # Two\n# lines\n(d) means 3, (h) means 4",
         "definitions in force can be edited, and code that isn't a definition can't (got " .. editable .. ")")
 
     -- The game lists the definition in force for each panel by the panel's name, so players
