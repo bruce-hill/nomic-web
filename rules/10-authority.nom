@@ -62,7 +62,7 @@ mandate "supermajority approval" is earned when
     if ($action != "anything else"): guard calls of $action
 
 # The requirement for changing some actions, like
-# changing {(action: winning points)} needs {"majority approval"}. The requirement for
+# changing (actions: winning points) needs {"majority approval"}. The requirement for
 # changing "anything else" applies to changing any other action. The requirement for
 # changing "the constitution" applies to changing the constitution.
 (changing $actions needs $mandates) means:
@@ -195,11 +195,12 @@ changing "anything else" needs {"majority approval"}
 
 # Only the three actions below can record a vote, so no other code can vote for anyone
 # (see rule 4)
-(action: $person voted $vote on $prop) can only happen in {
-    action: vote yes on $prop
-    action: vote no on $prop
-    action: attach the author's approval to $prop
-}
+(action: $person voted $vote on $prop) can only happen in (
+    actions:
+        vote yes on $prop
+        vote no on $prop
+        attach the author's approval to $prop
+)
 
 # Only (record the electorate for $prop) can record an electorate (see rule 5)
 (action: $prop has electorate $people) can only happen in
@@ -212,24 +213,25 @@ changing "anything else" needs {"majority approval"}
 # who voted yes and how enactments are checked.
 changing "the constitution" needs {"supermajority approval"}
 
-the constitution has {
-    action: $person can vote
-    action: fewest approvals
-    action: $person is a moderator
-    action: handle $event
-    action: the yes voters on $prop
-    action: the electorate for $prop
-    action: record the electorate for $prop
-    action: attach the author's approval to $prop
-    action: vote yes on $prop
-    action: vote no on $prop
-    action: check the enactment
-    action: check the guarded call of $stub by $rule in $place $enacting
-    action: calling $action needs $mandates
-    action: changing $actions needs $mandates
-    action: mandate $mandate is earned when $test
-    action: mandate $mandate includes mandate $other
-    action: $event can only happen in $actions
-    action: guard calls of $action
-    action: the constitution has $actions
-}
+the constitution has (
+    actions:
+        $person can vote
+        fewest approvals
+        $person is a moderator
+        handle $event
+        the yes voters on $prop
+        the electorate for $prop
+        record the electorate for $prop
+        attach the author's approval to $prop
+        vote yes on $prop
+        vote no on $prop
+        check the enactment
+        check the guarded call of $stub by $rule in $place $enacting
+        calling $action needs $mandates
+        changing $actions needs $mandates
+        mandate $mandate is earned when $test
+        mandate $mandate includes mandate $other
+        $event can only happen in $actions
+        guard calls of $action
+        the constitution has $actions
+)

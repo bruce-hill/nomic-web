@@ -226,6 +226,10 @@
     $tree = ($call.1 if (($call.type == "Block") and ((length of $call) == 1)) else $call)
     return (Lua (stub of $tree "an action, like (action: censor $$message $$why)"))
 
+# The stubs of some actions, as a list, like {"vote yes on", "vote no on"} for
+# (actions: vote yes on $prop, vote no on $prop)
+(actions $calls) compiles to: return (Lua (stubs of $calls))
+
 # A proposal is some code that people vote on. The kernel keeps each proposal's code,
 # author, time and whether it's open. Proposals are numbered from 1. A proposal is a
 # reference, like "(Proposal 3)". The kernel seals a proposal's code, so the code that's

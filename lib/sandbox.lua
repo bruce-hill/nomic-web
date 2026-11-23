@@ -1001,6 +1001,9 @@ function Sandbox.new(event_log, find_message, time)
         -- The Lua code for the kernel's macros (see kernel_macros.lua)
         events_in=macros.events_in,
         listener_of=function(event, call) return macros.listener_of(self.nomsu.environment, event, call) end,
+        stubs_of=function(block)
+            return macros.stubs_of(self.nomsu.environment, block, "an action, like (actions: censor $message $why)")
+        end,
         stub_of=function(tree, example)
             return macros.stub_of(self.nomsu.environment, tree, example or "an action, like (censor $message $why)")
         end,

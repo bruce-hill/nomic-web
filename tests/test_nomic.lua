@@ -621,9 +621,8 @@ test("protecting votes", function()
         "changing a vote handler needs supermajority approval")
     expect(needs("(check that $person can vote on $prop) means: do nothing"),
         "changing what a vote handler calls needs supermajority approval")
-    expect(needs("(action: $person voted $vote on $prop) can only happen in {\n"
-            .. "    action: vote yes on $prop\n    action: vote no on $prop\n"
-            .. "    action: attach the author's approval to $prop\n    action: cheat\n}"),
+    expect(needs("(action: $person voted $vote on $prop) can only happen in (actions: vote yes on $prop, "
+            .. "vote no on $prop, attach the author's approval to $prop, cheat)"),
         "adding a place where a vote can happen needs supermajority approval")
     expect(needs("(the yes voters on $prop) means (everyone)"),
         "changing who the kernel counts as yes voters needs supermajority approval")

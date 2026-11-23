@@ -176,4 +176,19 @@ function macros.stub_of(env, tree, example)
     return Text.as_lua(tree:get_stub())
 end
 
+-- The stubs of the actions in a block, as Lua code for a list of the stubs' text. For
+-- example, (actions: vote yes on $prop, vote no on $prop) gives
+-- {"vote yes on", "vote no on"}.
+function macros.stubs_of(env, block, example)
+    local list = block.type == "Block" and block or {block}
+    local stubs = {}
+    for _, call in ipairs(list) do
+        if call.type ~= "Comment" then
+            check_action(env, call, example)
+            stubs[#stubs + 1] = Text.as_lua(call:get_stub())
+        end
+    end
+    return "{" .. table.concat(stubs, ", ") .. "}"
+end
+
 return macros

@@ -42,6 +42,6 @@ calling (action: uncensor $message) needs {
     "moderator approval", "majority approval"
 }
 
-changing {(action: censor $message $why), (action: uncensor $message)} needs {
+changing (actions: censor $message $why, uncensor $message) needs {
     "supermajority approval"
 }
