@@ -60,11 +60,8 @@ after (proposal $prop was approved) do "enact":
 
     proposal $prop was enacted
 
-# Enacting a proposal closes it. Rejecting or replacing a proposal closes it too.
+# Enacting a proposal closes it. Rejecting a proposal closes it too.
 after (proposal $prop was rejected) do "close":
-    if ($prop is open): close $prop
-
-after (proposal $prop was replaced by proposal $new) do "close":
     if ($prop is open): close $prop
 
 # An enactment changes the rules, so it can change the outcome of each open proposal

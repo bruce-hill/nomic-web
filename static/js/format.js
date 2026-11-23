@@ -77,7 +77,7 @@ function referenceNode(ref) {
 
 // Update the pills in the page, like a proposal's pill, to show their current names and
 // titles. renameReferences runs after the titles change (see setTitles in refs.js), like
-// when someone revises a proposal.
+// when a new rule changes a title.
 export function renameReferences() {
   for (const node of document.querySelectorAll(".ref-pill[data-ref]")) {
     const ref = referenceAt(node.dataset.ref, 0), name = node.querySelector(":scope > .ref-name");

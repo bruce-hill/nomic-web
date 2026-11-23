@@ -489,7 +489,7 @@ after (proposal $prop was enacted) do "reward":
         "the definition that a proposal replaces in a big rule is shown (got " .. tostring(last and last.old) .. ")")
 end)
 
-test("threads and revisions", function()
+test("threads", function()
     -- Proposing starts a thread for the proposal. The thread's title comes from the
     -- proposal's first line.
     local game = game_with({"alice", "bob", "carol"})
@@ -533,43 +533,14 @@ test("threads and revisions", function()
     expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "(Thread 2)"'),
         "can only be posted in a thread", 1, true), "the rules can only post in threads")
 
-    -- The author of an open proposal can revise it. A revision is a new proposal in the
-    -- same thread, and voting starts again.
-    vote_no(game, "bob")
-    expect(inspect(game, 'print ((Person "bob")\'s vote on (Proposal 1))') == "no", "bob voted")
-    local menu = function(person, prop)
-        for _, part in ipairs(game:menu(person, prop)[1].parts) do
-            if part.kind == "button" and (part.label == "Revise" or part.label == "Amend") then return part end
-        end
+    -- Each proposal's menu has an Amend button. The button starts a new proposal with the
+    -- proposal's code.
+    local amend
+    for _, part in ipairs(game:menu("alice", "(Proposal 1)")[1].parts) do
+        if part.kind == "button" and part.label == "Amend" then amend = part end
     end
-    expect(menu("alice", "(Proposal 1)").label == "Revise"
-        and menu("alice", "(Proposal 1)").fill == 'revise (Proposal 1):\n    # A greeting\n    (greeting) means "hi"'
-        and menu("bob", "(Proposal 1)").label == "Amend",
-        "an open proposal's author can revise it, and others can amend it")
-    replies = {}
-    game:submit("bob", 'revise (Proposal 1):\n    (greeting) means "yo"', reply)
-    expect(has(replies, "Only "), "only a proposal's author can revise it")
-    game:submit("alice", 'revise (Proposal 1):\n    (greeting) means "hey"', reply)
-    expect(latest(game) == "(Proposal 2)"
-        and inspect(game, "print (the thread of (Proposal 2))") == "(Thread 1)",
-        "a revision is a new proposal in the old proposal's thread")
-    expect(inspect(game, "print (the title of (Proposal 2))") == 'Proposal 2: (greeting) means "hey"'
-        and #game:threads("bob") == 1 and game:threads("bob")[1].title == "Discussion for Proposal 1: A greeting",
-        "a revision has its own title, but the thread keeps its title")
-    expect(inspect(game, "print ((Proposal 1) is open)") == "no"
-        and inspect(game, 'print ((Person "bob")\'s vote on (Proposal 2))') == "nil",
-        "revising a proposal closes the old proposal and starts the voting again")
-    expect(not has(announced, "rejected"), "a replaced proposal isn't rejected")
-    expect(string.find(texts("carol", "(Thread 1)"), "revised (Proposal 1) as (Proposal 2):", 1, true)
-        and string.find(texts("carol"), "revised (Proposal 1) as (Proposal 2). Voting is restarting on the proposal.",
-            1, true),
-        "a revision is shown in the proposal's thread and noted in the chat")
-    expect(menu("alice", "(Proposal 1)").label == "Amend", "a replaced proposal can't be revised")
-    replies = {}
-    game:submit("bob", "vote yes on (Proposal 1)", reply)
-    expect(has(replies, "(Proposal 1) has been decided."), "nobody can vote on a replaced proposal")
-    approve(game, "carol")
-    expect(inspect(game, "print (greeting)") == "hey", "the revision is enacted")
+    expect(amend and amend.fill == 'propose:\n    # A greeting\n    (greeting) means "hi"',
+        "a proposal's menu has an Amend button")
 end)
 
 test("titles", function()
@@ -615,25 +586,21 @@ propose:
 end)
 
 test("proposals time out", function()
-    -- Voting on a proposal closes after a week. A revision is a new proposal with its own
-    -- deadline. The old proposal's timer does nothing, since the old proposal is closed.
+    -- Voting on a proposal closes after a week
     local DAY = 24 * 3600 * 1000
     local time = 1000000
     local game = new_game(nil, function() return time end)
     for _, name in ipairs({"alice", "bob", "carol"}) do join(game, name) end
     make_active(game)
-    game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
-    time = time + 5 * DAY
-    make_active(game)
-    game:submit("alice", 'revise (Proposal 1):\n    (greeting) means "hey"', reply)
+    game:submit("alice", 'propose:\n    (greeting) means "hey"', reply)
     announced = {}
-    time = time + 3 * DAY
+    time = time + 6 * DAY
     game:run_due()
-    expect(not has(announced, "ran out of time") and latest(game) == "(Proposal 2)",
-        "a revision gets its own deadline")
-    time = time + 5 * DAY
+    expect(not has(announced, "ran out of time") and latest(game) == "(Proposal 1)",
+        "a proposal stays open for a week")
+    time = time + 2 * DAY
     game:run_due()
-    expect(has(announced, "⌛ Voting on (Proposal 2) ran out of time.")
+    expect(has(announced, "⌛ Voting on (Proposal 1) ran out of time.")
         and has(announced, "Sorry @\"alice\", your proposal was rejected.")
         and latest(game) == nil, "a proposal is rejected when voting runs out")
     expect(inspect(game, "print (greeting)") ~= "hey", "a proposal that runs out of time isn't enacted")

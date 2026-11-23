@@ -1,8 +1,7 @@
 # Rules can say what to do after someone proposes something:
 ($person made proposal $prop) is an event
 
-# Each proposal that doesn't pass right away is discussed in a thread. A revision is
-# discussed in the thread of the proposal that it replaces.
+# Each proposal that doesn't pass right away is discussed in a thread
 (proposal $prop is discussed in thread $thread) is an event
 
 (the thread of $prop) means:
@@ -66,51 +65,11 @@ title of (Proposal $id):
 
     return (nil)
 
-# Rules can say what to do after someone revises a proposal:
-(proposal $old was replaced by proposal $new) is an event
-
-# The author of an open proposal can revise the proposal. A revision is a new proposal
-# in the old proposal's thread. The revision gets a new electorate and a new deadline.
-# Votes on the old proposal don't count for the revision, so voting starts again.
-when $person says (revise $old: $code):
-    check that $person can revise $old
-    $new = (a new proposal of $code)
-    record the electorate for $new
-    $problem = (try enacting $code)
-    if $problem: fail "Your revision has a problem: $problem"
-    check that the electorate could pass $new
-    proposal $new is discussed in thread (the thread of $old)
-    proposal $old was replaced by proposal $new
-    schedule (time out $new) in (how long proposals stay open)
-    $person made proposal $new
-    attach the author's approval to $new
-
-(check that $person can revise $old) means:
-    unless ($old is a proposal):
-        fail "Only a proposal can be revised, like (Proposal 3)."
-
-    unless ($old is open): fail "$old has been decided."
-    $author = (the author of $old)
-    unless ($person == $author): fail "Only $author can revise $old."
-
 # The game announces each proposal in the chat, with the proposal's requirements and the
-# proposal's thread. The thread's page shows the proposal at the top. The game shows a
-# revision's changes in the revision's thread, and notes the revision in the chat. This step
-# runs before the voting step (see rule 6), so the vote comes right after the announcement.
+# proposal's thread. The thread's page shows the proposal at the top. This step runs before
+# the voting step (see rule 6), so the vote comes right after the announcement.
 after ($author made proposal $prop) do "commentary":
     $thread = (the thread of $prop)
-    the last time (proposal ?$old was replaced by proposal $prop)
-    if $old:
-        post to (everyone) in $thread:
-            show "✏️ $author revised $old as $prop:"
-            show changes (the code of $prop)
-            show what $prop needs
-            show "Voting is restarting on the proposal."
-
-        $restarting = "Voting is restarting on the proposal."
-        announce "✏️ $author revised $old as $prop. $restarting"
-        return
-
     post to (everyone):
         show "📢 $author proposed $prop:"
         show changes (the code of $prop)
@@ -122,28 +81,19 @@ after ($author made proposal $prop) do "commentary":
     for $line in (what $prop needs): show $line
 
 # Show a proposal with its author and the time it was proposed. Panels and menus use this.
-# This also shows the proposal that the proposal replaced, and the proposal that replaced
-# it. While the proposal is open, this shows the changes that the proposal would make to
-# the rules. After that, this shows the proposal's code.
+# While the proposal is open, this shows the changes that the proposal would make to the
+# rules. After that, this shows the proposal's code.
 (show proposal $prop) means:
     $author = (the author of $prop)
     $when = (the time $prop was made)
     show "$author proposed $prop $(Timestamp $when):"
-    the last time (proposal ?$old was replaced by proposal $prop)
-    if $old: show "It replaces $old."
-    the last time (proposal $prop was replaced by proposal ?$new)
-    if $new: show "$new replaced it."
     if ($prop is open): show changes (the code of $prop)
     ..else: show code (the code of $prop)
 
-# Show a button that copies a proposal's code into the editor. While the proposal is open,
-# the proposal's author gets a Revise button, which makes a revision. Otherwise, the button
-# is an Amend button, which starts a new proposal.
+# Show a button that copies a proposal's code into the editor to start a new proposal
 (show amend button for $prop for $viewer) means:
     $code = (with (the code of $prop): indented)
-    if (($prop is open) and ($viewer == (the author of $prop))):
-        button "Revise" fills "revise $prop:$(newline)$code"
-    ..else: button "Amend" fills "propose:$(newline)$code"
+    button "Amend" fills "propose:$(newline)$code"
 
 # Players can propose until the game is over. Each player can have one open proposal at a
 # time. A proposal that passes as soon as it's proposed doesn't count.
@@ -154,8 +104,8 @@ after ($author made proposal $prop) do "commentary":
     $open = (the open proposal by $person)
     if $open:
         fail (
-            |You already have an open proposal, $open. You can revise that
-            .. proposal, or propose again once it's decided.
+            |You already have an open proposal, $open. You can propose again
+            .. once it's decided.
         )
 
 # A proposal whose electorate couldn't pass it would be rejected right away. So the author

@@ -62,9 +62,8 @@ The kernel learns who voted yes by calling the rules' action `(the yes voters on
 All of these actions are part of the constitution. So changing them, or anything that
 they call, needs the constitution's bar.
 
-Enacting a proposal closes it, so its votes only count once. Rejecting or replacing a
-proposal closes it too. A revision is a new proposal with a new electorate, so votes on
-the old proposal don't count for the revision.
+Enacting a proposal closes it, so its votes only count once. Rejecting a proposal closes
+it too.
 
 The kernel's `(handle $event)` only handles the request that's being handled. So a rule
 can't make up a request, like one from someone else, to vote.
@@ -323,11 +322,8 @@ moderator during a vote can act alone instead.
 
 Rules 5 to 8 make proposals and decide them:
 
-- **Rule 5** makes proposals and revisions. Each player can have one open proposal with a
-  thread. A proposal that passes immediately has no thread, so it doesn't count. A
-  revision is a new proposal in the old proposal's thread. The revision gets a new
-  electorate and a new deadline. After each enactment, rule 5 tries each open proposal's
-  code again.
+- **Rule 5** makes proposals. Each player can have one open proposal with a thread. A
+  proposal that passes immediately has no thread, so it doesn't count.
 - **Rule 6** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
   once on each proposal. Saying `approve` or `reject` doesn't name a proposal, so they say
   how to vote instead. The buttons say `vote yes on (Proposal $n)` and `vote no on
@@ -504,7 +500,7 @@ that always says yes.
 frank proposes `when $p says (baz): foo`, and doesn't know that `foo` needs a
 supermajority. The announcement warns: "(baz) calls (foo), which needs (supermajority
 approval). This rule wouldn't hold that, so the call would fail. To let it, add `authorize
-with (supermajority approval)`." frank revises the proposal, and the revision needs
+with (supermajority approval)`." frank amends the proposal, and the new proposal needs
 supermajority approval.
 
 **Works.** If frank's rule is enacted anyway, the error from calling `foo` names the rule,

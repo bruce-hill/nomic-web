@@ -29,7 +29,7 @@ panel "How to play" for $viewer:
         |
         |You can have one open proposal at a time. The "Open proposals" panel
         .. lists every open proposal. Each proposal is discussed in a thread of
-        .. its own, where its author can revise it before it's decided.
+        .. its own.
     )
 
 (how to moderate) means (

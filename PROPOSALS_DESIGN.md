@@ -100,7 +100,6 @@ Each event's name says what each argument is.
 | `(proposal $prop is discussed in thread $thread)` | anywhere | A proposal's thread, and the limit of one open proposal for each player |
 | `(proposal $prop was approved)` | anywhere | An outcome |
 | `(proposal $prop was rejected)` | anywhere | An outcome |
-| `(proposal $old was replaced by proposal $new)` | anywhere | A revision. It isn't a rejection. |
 | `(proposal $prop was enacted)` | anywhere | Commentary and rewards |
 
 Only the electorate and the votes affect authority. Those two events are guarded with `can
@@ -220,9 +219,6 @@ after (proposal $prop was approved) do "enact":
 after (proposal $prop was rejected) do "close":
     if ($prop is open): close $prop
 
-after (proposal $prop was replaced by proposal $new) do "close":
-    if ($prop is open): close $prop
-
 after (proposal $prop was enacted) do "check the open proposals":
     for $other in (the open proposals): check the outcome of $other
 
@@ -235,38 +231,9 @@ after (proposal $prop was enacted) do "check the open proposals":
 - The undecided voters are the people in the electorate who haven't voted.
 - `(the open proposals)` is the proposals that people made and that the kernel hasn't
   closed. Each player has at most one open proposal with a thread.
-- Enacting, rejecting or replacing a proposal closes the proposal.
+- Enacting or rejecting a proposal closes the proposal.
 - Each proposal has its own timer. A timer does nothing for a closed proposal, so deciding a
   proposal doesn't cancel the proposal's timer.
-
-### Revising (rule 5)
-
-A revision is a new proposal in the old proposal's thread.
-
-```nomsu
-when $person says (revise $old: $code):
-    check that $person can revise $old
-    $problem = (try enacting $code)
-    if $problem: fail "Your revision has a problem: $problem"
-    $new = (a new proposal of $code)
-    record the electorate for $new
-    $thread = (the thread of $old)
-    proposal $new is discussed in thread $thread
-    proposal $old was replaced by proposal $new
-    schedule (time out $new) in (how long proposals stay open)
-    $person made proposal $new
-    attach the author's approval to $new
-```
-
-- Only the old proposal's author can revise it, and only while it's open.
-- A revision gets a new electorate. Players who came or went since the old proposal can
-  change the new vote.
-- A revision gets a fresh deadline, like any new proposal. The old proposal's timer does
-  nothing, because the old proposal is closed.
-- The limit of one open proposal for each player doesn't apply to a revision, since the
-  revision closes the old proposal.
-- Votes on the old proposal don't carry over. They belong to the old proposal.
-- The thread keeps the title of the first proposal in the thread.
 
 ### Authority (rule 14)
 
@@ -378,7 +345,6 @@ the vote's proposal.
 - The kernel numbers proposals. Players can't redefine the numbering.
 - `($person can vote)` applies when an electorate is recorded, and electorates never change.
 - Electorates can be a little stale, even for moderation.
-- A revision gets a new electorate and a fresh deadline.
 - A deadline is kept only in a timer.
 
 ## Known costs
@@ -386,10 +352,6 @@ the vote's proposal.
 - The kernel depends on the rule action `(the yes voters on $prop)`. A bad definition that
   passes would stop every proposal from passing, including a fix. The constitution's bar
   makes this unlikely.
-- Each revision uses a new proposal number. Links to the old proposal show a replaced
-  proposal.
-- An author can keep a proposal open by revising it before the deadline. Each revision
-  loses the old proposal's votes, so stalling costs the author votes.
 - The rules decide when to check, reject and close proposals. Those rules aren't in the
   constitution, so a majority can change them. A majority could block a proposal that
   needs a supermajority, like by rejecting the proposal early. But no change to
@@ -406,15 +368,14 @@ the vote's proposal.
   become names for tests. `(a new proposal of $code)` sets the author from the request. The
   rule analysis (`lib/rule_analysis.lua`) learns the new form of a mandate. The game's
   database keeps the proposals (see "Implementation notes").
-- Rule 5 proposes and revises. Rule 6 votes. Rule 7 records electorates and decides
+- Rule 5 proposes. Rule 6 votes. Rule 7 records electorates and decides
   proposals. Rule 8 rewards proposals with more than one yes voter. Rule 10's panel shows
   "Vote yes" and "Vote no". Rule 11's guide explains voting. Rules 14 and 15 use the new
   mandates.
 - KERNEL.md, AUTHORITY.md, STATE_MACHINES.md (I16 and the authority invariants) and
   README.md describe the new design.
-- The tests cover each row of "Why votes can't be forged". They also check that a revision
-  gets a fresh deadline and a new electorate, that a replaced proposal isn't counted as
-  rejected, that proposals are decided independently, that a timer does nothing for a closed
+- The tests cover each row of "Why votes can't be forged". They also check that proposals
+  are decided independently, that a timer does nothing for a closed
   proposal, and that changing a mandate's test needs supermajority approval. Other tests
   check that an approved proposal that fails the final check is rejected, and that an
   enactment throws away the kept trial results.
@@ -428,9 +389,6 @@ the vote's proposal.
 - In a new game, nobody is active yet. So the first proposal's electorate is only its
   author, and `(check that the electorate could pass $prop)` refuses the proposal. Players
   become active by talking first.
-- A revision has to pass `(check that the electorate could pass $prop)` too. Otherwise a
-  revision with a smaller electorate would replace the old proposal and then be rejected
-  right away.
 - `(enact $prop)` closes the proposal while its code runs, so the code can't enact the
   proposal again. If enacting fails, the proposal is open again.
 - Making a proposal works out the code's needs twice. The proposal's events change the

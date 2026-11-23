@@ -603,7 +603,7 @@ function Game:handle_entry(entry, who)
         end
         -- If the threads or titles changed, send the threads and titles before the
         -- messages. Then the messages that mention threads and titled things show the
-        -- titles. A new rule or a revised proposal changes the titles.
+        -- titles. A new rule or a new proposal changes the titles.
         local titles = store.serialize(self:titles())
         if titles ~= self.titles_sent or self.event_log.threads:count() ~= thread_count then
             self.titles_sent = titles
