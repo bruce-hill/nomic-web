@@ -235,10 +235,6 @@ end
 local QUERY_COST = 1000
 local VISIT_COST = 100
 
--- The error that carries a hypothetical's result out of the hypothetical's transaction (see
--- HYPOTHETICALLY)
-local SUPPOSED = {}
-
 -- The item with a name in a list of {name, fn}, like the panels, and its index
 local function named(list, name)
     for i, item in ipairs(list) do
@@ -516,11 +512,10 @@ function Sandbox.new(event_log, find_message, time)
     -- listeners run after the event has happened. The log keeps the event's number, time
     -- and arguments (see events.lua). The number counts events of every kind. Each listener
     -- gets the original arguments. Each listener runs atomically, so a listener that fails
-    -- does nothing. If `strict` is set, a listener's failure is this function's error, and
-    -- the later listeners don't run. Otherwise, each listener runs even if an earlier
-    -- listener failed. While the rules run in Sandbox.new, the log doesn't keep events,
-    -- because the log already has the events that happened when the rules were enacted.
-    local function fire(strict, stub, ...)
+    -- does nothing. Each listener runs even if an earlier listener failed. While the rules
+    -- run in Sandbox.new, the log doesn't keep events, because the log already has the
+    -- events that happened when the rules were enacted.
+    local function fire(stub, ...)
         self:check_call(stub)
         -- An event that can only happen in some actions has to happen in those actions'
         -- code.
@@ -540,7 +535,6 @@ function Sandbox.new(event_log, find_message, time)
             local ok, err = pcall(self.atomically, self, listener.fn, ...)
             if not ok then
                 if type(err) == "table" and err.limit then error(err, 0) end
-                if strict then error(self:failed_step(stub, listener) .. short(err), 0) end
                 self:listener_failed(stub, listener, err)
             end
         end
@@ -828,81 +822,6 @@ function Sandbox.new(event_log, find_message, time)
                 return list
             end,
             try_enacting=function(code) return self:try_enacting(code) end,
-            -- Hypotheticals (see (hypothetically $body) in kernel.nom). fn() runs in a
-            -- transaction that's always rolled back. The result leaves the transaction as a
-            -- plain copy (see Sandbox:plain). Sandbox:atomically keeps the count of tries
-            -- and restart checks, so a hypothetical's tries count against the run's limit.
-            HYPOTHETICALLY=function(fn)
-                if not self.checking_game then
-                    error("Only a check of the game can ask about hypotheticals (see (check the game)).", 0)
-                end
-                local ok, err = pcall(self.atomically, self, function()
-                    self.supposing = true
-                    error({SUPPOSED, self:plain((fn()))}, 0)
-                end)
-                assert(not ok)
-                if type(err) == "table" and err[1] == SUPPOSED then return self:from_plain(err[2]) end
-                error(err, 0)
-            end,
-            -- The rules handle a request in a hypothetical, as if a person sent it (see
-            -- (suppose $person says $request) in kernel.nom). The request goes through
-            -- (handle $event) like the request of an entry (see Sandbox:handle). The
-            -- request has limits of its own, like an entry's request. The request's work
-            -- doesn't count against the limits of the code that supposes the request, but
-            -- the time that the request takes does. The result is the problem as text, or
-            -- nil if the rules handled the request. If the rules fail, the request does
-            -- nothing. This function returns the problem instead of failing, because
-            -- catching a failure in the rules costs much more.
-            SUPPOSE=function(person, request)
-                if not self.supposing then
-                    error("Only a hypothetical can suppose that someone says something, like "
-                        .. "(hypothetically: suppose $p says (vote yes on $prop)).", 0)
-                end
-                if not people.ids[person] then
-                    error("Only a person can be supposed to say something, not " .. type(person) .. ".", 0)
-                end
-                local runtime = self.nomsu.environment.RUNTIME_ENV
-                local outer, thread, limits = runtime.event, self.thread, self.nomsu.limits
-                local own = {}
-                for k, v in pairs(self.limits or {}) do own[k] = v end
-                local ok, err = pcall(self.atomically, self, function()
-                    runtime.event = {person=person, request=self:from_plain(self:plain(request))}
-                    self.thread, self.nomsu.limits = nil, own
-                    local handle = runtime[Text.as_lua_id("handle")]
-                    local finished, result = Limits.run_unlimited(Limits.run_limited, own, function(event)
-                        handle(event)
-                        return true
-                    end, runtime.event)
-                    if not finished then error(result, 0) end
-                end)
-                runtime.event, self.thread, self.nomsu.limits = outer, thread, limits
-                -- A request that goes over its limits fails like any other request
-                if not ok then return short(err) end
-                return nil
-            end,
-            -- The Lua code for a request in (suppose $person says $request), while the
-            -- request is compiled. `tree` is a call of an action that players can say. The
-            -- request is like the request that the action sends (see (when $person says
-            -- ...)). Each argument that's code becomes the code's text, as in a person's
-            -- sandbox (see PlayerSandbox.new).
-            SUPPOSED_REQUEST=function(tree)
-                local env = self.nomsu.environment
-                local stub = type(tree) == "table" and tree.type == "Action" and tree:get_stub()
-                local quoted = stub and self.player_actions[stub] and self.quoted[stub]
-                if not quoted then
-                    env.at_1_fail(tree, "Compile error: Only an action that players can say can be supposed, "
-                        .. "like (vote yes on $prop).")
-                end
-                local args = tree:get_args()
-                local lua = LuaCode:from(tree.source, "{type=", Text.as_lua(stub), ", args={n=", tostring(#args))
-                for i, arg in ipairs(args) do
-                    lua:add(", ")
-                    local code = quoted[i] and Limits.run_unlimited(views.code_text, arg)
-                    lua:add(code and Text.as_lua(code) or env:compile(arg))
-                end
-                lua:add("}}")
-                return lua
-            end,
             PLAYER_ACTION=function(stub, fn, quoted)
                 self:may_define("What players can say", fn)
                 if type(stub) ~= "string" or type(fn) ~= "function" or type(quoted) ~= "table" then
@@ -992,12 +911,7 @@ function Sandbox.new(event_log, find_message, time)
                 self.events[stub] = self.events[stub] or {}
                 return fn
             end,
-            FIRE=function(stub, ...) fire(false, stub, ...) end,
-            -- Make an event happen strictly (see (strictly $event) in kernel.nom)
-            FIRE_STRICTLY=function(stub, ...)
-                check_is_event(stub)
-                fire(true, stub, ...)
-            end,
+            FIRE=fire,
             AFTER=function(stub, name, fn)
                 self:may_define("What's done after an event", fn)
                 check_is_event(stub)
@@ -1500,9 +1414,9 @@ end
 
 -- Work out the calls that each enactment needs, and keep them (see Sandbox:calls_in). A
 -- trial runs in a transaction that's always rolled back, and the rollback also forgets the
--- calls that the trial worked out. So a check of the game would work out the same calls
--- again for each hypothetical vote. The game works the calls out once, outside any
--- transaction, after it runs the rules. An enactment keeps the calls of its own code.
+-- calls that the trial worked out. So each trial would work out the same calls again. The
+-- game works the calls out once, outside any transaction, after it runs the rules. An
+-- enactment keeps the calls of its own code.
 function Sandbox:work_out_calls()
     Limits.run_unlimited(function()
         self:constitutional()
@@ -1940,9 +1854,6 @@ end
 -- check in a run, and the entry records the results. So a replay finds the same results
 -- without running the checks again. Each check costs as much as starting the game.
 function Sandbox:check_restart()
-    -- Nothing in a hypothetical lasts, so an enactment in a hypothetical never has to work
-    -- after a restart
-    if self.supposing then return nil end
     self.checks = self.checks + 1
     local recorded = self.effects.checked and self.effects.checked(self.checks)
     local problem
@@ -2041,15 +1952,14 @@ function Sandbox:changes(code)
 end
 
 -- Run some code. Return whether the code worked, and then its result or the error. The
--- result is a plain copy (see Sandbox:plain). `tries` is the most uses of (try enacting) in
--- the run, and the default is MAX_TRIES. A sealed runtime would copy the result with
+-- result is a plain copy (see Sandbox:plain). A sealed runtime would copy the result with
 -- nomsu.plain_copy. nomsu.plain_copy refuses people, because people have a metatable. So
 -- this function unseals the runtime and copies the result itself.
 -- HACK: this function relies on Nomsu's Runtime:run copying the result only when the
 -- runtime is sealed.
-function Sandbox:run(code, effects, tries)
+function Sandbox:run(code, effects)
     self.effects, self.tries, self.tried, self.checks, self.checked = effects, 0, {}, 0, {}
-    self.allowed_tries = tries or MAX_TRIES
+    self.allowed_tries = MAX_TRIES
     -- Each run gets its own copy of the limits. Sandbox:atomically can lower the copy.
     if self.limits then
         local limits = {}

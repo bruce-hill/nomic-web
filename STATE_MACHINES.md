@@ -69,17 +69,14 @@ there would leave the sandbox changed without a history entry that explains the 
 ## G2: A sandbox (`Sandbox`, lib/sandbox.lua)
 
 These fields of a sandbox change: `effects`, `tries`, `tried`, `nomsu.limits`,
-`RUNTIME_ENV.event`, `now`, `entry_number`, `handled_tries`, `panels`, `views`, `viewing`,
-`checking_game`, and `supposing`. The rules, proposals, threads, timers and profiles are in the database instead
+`RUNTIME_ENV.event`, `now`, `entry_number`, `handled_tries`, `panels`, `views` and
+`viewing`. The rules, proposals, threads, timers and profiles are in the database instead
 (I12).
 `tries` and `tried` hold the results of this run's tries. `Sandbox:atomically` keeps
 `tries` and `tried` when it undoes other changes. `nomsu.limits` is each run's own copy of
 `limits`. `Sandbox:atomically` lowers `nomsu.limits` by the work that it undoes.
 `RUNTIME_ENV.event` and `now` are set only while the sandbox handles an event. `viewing`
 is set only while the sandbox works out a panel, and `enact` fails while `viewing` is set.
-`checking_game` is set only while the rules check the game in a trial (lib/trial.lua), and
-`(hypothetically ...)` fails unless it's set. `supposing` is set only in a hypothetical, and
-`(suppose $person says $request)` fails unless it's set.
 Enacting code does everything or nothing (`Sandbox:atomically`). Each body that runs after
 an event also does everything or nothing.
 
@@ -87,7 +84,6 @@ an event also does everything or nothing.
 |---|---|---|---|
 | game | `Game:rebuild`, when the game starts and after each revert | `REPLAYED_LIMITS`: instructions and memory, with no time limit | live (G1), or `replaying(entry)` while `Game:rebuild` replays entries |
 | the game, trying | `Game:trial`, for each try. The try uses the game's sandbox in the state partway through the entry that tries. The try runs in a transaction that's always rolled back. | `LIVE_LIMITS`, which adds a limit of 1 second | `SILENT` |
-| the game, checking | lib/trial.lua, after a try's code works, if the rules define `(check the game)`. The check runs in the try's transaction. Each hypothetical runs in a transaction of its own that's always rolled back. Each supposed request runs in a transaction too, and the request's failure rolls the transaction back. If the check fails, the trial checks the game again without the code, in a transaction of its own that's always rolled back. | `LIVE_LIMITS` for the check, and `LIVE_LIMITS` again for each supposed request. A request's time counts against the check. | `SILENT`, except that the check can try code. Those trials don't check the game. |
 | player's | `PlayerSandbox.new` (lib/player_sandbox.lua), for each submission, and to list the actions that players can use | `LIVE_LIMITS` | The player's effects send requests. The game handles each request (G1) before the action that sent it returns. A player's sandbox can't print. |
 
 | From | Event | To |
@@ -112,7 +108,6 @@ and trying or enacting anything fails.
 | the game, live | `Game:trial(code)` runs the code in the game's sandbox, outside the limits of the running code, in a transaction that's always rolled back. The trial gets the problem out by raising it as an error. The error was made inside the transaction, so it survives the rollback, as in `Sandbox:view`. A failure in the kernel during the trial gives "Trying that didn't work." The trial appends the result, or `false`, to `entry.recorded`. |
 | the game, replaying | the next result from `entry.recorded`. `false` gives nil. |
 | a try | an error |
-| a check of the game | a trial of the code that doesn't check the game. The trial's result isn't recorded, because the check's own try is recorded. |
 | a player's sandbox | nothing, because a player's sandbox has no `try enacting` |
 
 The live run and the replayed run see the same results in the same order, as long as the

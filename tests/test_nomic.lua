@@ -196,12 +196,6 @@ local function enact(g, author, code)
     end
 end
 
--- Remove the check that a proposal leaves the players able to change the constitution (see
--- rule 16). Some tests enact code that gets the game stuck on purpose.
-local function without_checks(g)
-    enact(g, g:everyone_ids()[1], '    stop doing "the constitution can change" after (checking the game started)')
-end
-
 -- Lower the rules' requirements (see rule 14) to (yes), with everyone's approval. Some
 -- tests check how the kernel handles code that a request enacts without a proposal. Code
 -- like that earns no mandates, so those tests need the lower requirements.
@@ -651,7 +645,6 @@ test("protecting votes", function()
     -- they call, needs supermajority approval.
     local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina"}
     local game = game_with(names)
-    without_checks(game)
     local function needs(code)
         announced, replies = {}, {}
         game:submit("alice", "propose:\n    " .. string.gsub(code, "\n", "\n    "), reply)
@@ -1050,112 +1043,6 @@ test("trying proposals", function()
         "replaying a game with tries gives the same state")
 end)
 
-test("checking the game", function()
-    -- A proposal that would leave the players unable to change the constitution has a
-    -- problem (see rule 16). Nothing that the check does lasts.
-    local checked = game_with({"alice", "bob", "carol"})
-    local events = inspect(checked, "print (the number of times (checking the game started))")
-    replies = {}
-    checked:submit("alice", "propose:\n    ($person can vote) means (no)", reply)
-    expect(has(replies, "couldn't change the constitution"), "a proposal that gets the game stuck has a problem")
-    expect(latest(checked) == nil, "a proposal with a problem isn't open")
-    expect(inspect(checked, "print (the number of times (checking the game started))") == events,
-        "a check's events don't last")
-    replies = {}
-    checked:submit("alice", "propose:\n    (fewest approvals) means 1000", reply)
-    expect(has(replies, "couldn't change the constitution"),
-        "a proposal can't get past the check by raising the approvals that the check counts on")
-
-    -- A proposal that stops only some players from proposing doesn't get the game stuck.
-    -- The check tries each player as the author. A player with an open proposal revises it
-    -- in the check.
-    replies = {}
-    enact(checked, "alice", [[
-    (check that $person can propose $code) means:
-        unless ($person == (Person "bob")): fail "Only Bob can propose."]])
-    expect(not has(replies, "problem"), "the check tries each player as the author")
-    checked:submit("bob", "propose:\n    (zork) means 1", reply)
-    replies = {}
-    checked:submit("bob", "revise " .. latest(checked) .. ":\n    (zork) means 2", reply)
-    expect(not has(replies, "problem") and latest(checked) ~= nil, "the check revises an open proposal")
-
-    -- In the check, the code is in force like an enacted rule. So the code's actions work
-    -- like the actions of an enacted rule.
-    replies = {}
-    checked:submit("bob", "revise " .. latest(checked) .. [[:
-    (attach the author's approval to $prop) means:
-        unless ($prop is open): fail "$prop isn't open."
-        $author = (the author of $prop)
-        if ($author == (nil)): fail "$prop has no author."
-        if ($author's vote on $prop): fail "$author has already voted on $prop."
-        $author voted "yes" on $prop]], reply)
-    expect(not has(replies, "problem"), "the check sees the code's actions as an enacted rule's actions")
-
-    -- A check that fails without the proposal too doesn't stop the proposal. So a check that
-    -- can't pass never stops the game.
-    local fussy = game_with({"alice", "bob", "carol"})
-    enact(fussy, "alice", [[
-    (it rained) is an event
-    when $player says (rain): it rained
-    after (checking the game started) do "no rain":
-        if ((the number of times (it rained)) > 0): fail "It rained."]])
-    replies = {}
-    fussy:submit("bob", "rain", reply)
-    enact(fussy, "bob", "    (zork) means 1")
-    expect(not has(replies, "problem") and inspect(fussy, "print (zork)") == "1",
-        "a check that fails without the proposal doesn't stop the proposal")
-    expect(has(logged, "fails without the code too"), "the game logs a check that fails without the code")
-
-    -- A check that goes over its limits didn't finish, so it doesn't stop the proposal.
-    local slow = game_with({"alice", "bob", "carol"})
-    replies, logged = {}, {}
-    enact(slow, "alice", [[
-    after (checking the game started) do "forever":
-        repeat: do nothing]])
-    expect(not has(replies, "problem") and has(logged, "didn't finish"),
-        "a check that goes over its limits doesn't stop the proposal")
-
-    -- A proposal can remove a step of the check. Then the check doesn't find the problem.
-    local unchecked = game_with({"alice", "bob", "carol"})
-    enact(unchecked, "alice", '    stop doing "the constitution can change" after (checking the game started)')
-    replies = {}
-    unchecked:submit("alice", "propose:\n    ($person can vote) means (no)", reply)
-    expect(not has(replies, "problem"), "a proposal can remove a step of the check")
-
-    -- A step that fails for any reason is a problem with the proposal.
-    replies = {}
-    checked:submit("bob", "revise " .. latest(checked) .. ":\n    (everyone) means 7", reply)
-    expect(has(replies, 'Doing "the constitution can change" after (checking the game started) failed'),
-        "a step that fails is a problem: " .. table.concat(replies, "; "))
-
-    -- Only a check can ask about hypotheticals, and only a hypothetical can suppose.
-    expect(inspect(checked, "hypothetically: return 1"):find("Only a check of the game") ~= nil,
-        "hypotheticals only work in a check")
-    expect(inspect(checked, 'suppose (Person "alice") says (say "hi")'):find("Only a hypothetical") ~= nil,
-        "supposing only works in a hypothetical")
-    expect(inspect(new_game(checked.history), "print (the number of times (checking the game started))") == events,
-        "replaying a game with checks gives the same state")
-end)
-
-test("checking a big game", function()
-    -- The check works in a game with 80 active players. The requests skip the players'
-    -- sandboxes, because a player's code counts the time that the game takes to handle a
-    -- request against the code's own time limit.
-    local names = {}
-    for i = 1, 80 do names[i] = string.format("p%02d", i) end
-    local big = new_game()
-    big.changed = function() end
-    for _, name in ipairs(names) do join(big, name) end
-    make_active(big)
-    replies = {}
-    handle(big, "p01", {type="propose", args={n=1, "(zork) means 1"}})
-    expect(not has(replies, "error"), "a proposal passes the check in a big game: " .. table.concat(replies, "; "))
-    replies = {}
-    handle(big, "p02", {type="propose", args={n=1, "($person can vote) means (no)"}})
-    expect(has(replies, "couldn't change the constitution"), "the check finds a problem in a big game: "
-        .. table.concat(logged, "; "))
-end)
-
 test("replacing an action with data", function()
     -- A variable has the same name in Lua as an action with one word, like $handle and
     -- (handle $event). Replacing an action with data is keeping data in a variable.
@@ -1206,7 +1093,6 @@ test("requests that aren't tables", function()
     -- The game handles and saves requests that aren't tables like any other requests. So
     -- replaying the game gives the same state.
     local odd = game_with({"alice", "bob"})
-    without_checks(odd)
     enact(odd, "alice", [[
     (a request was handled) is an event
     (handle $event) means:
@@ -2892,11 +2778,6 @@ test("reverting", function()
         replies = {}
         enact(broken, author, code)
     end
-    -- The check of the game finds the problem with such a rule (see rule 16). So this test
-    -- removes the check first.
-    propose("alice", '    (check that $person can propose $code) means: fail "Broken!"')
-    expect(has(replies, "couldn't change the constitution"), "the check finds a rule that stops anyone from proposing")
-    without_checks(broken)
     local before = #broken.history
     propose("alice", '    (check that $person can propose $code) means: fail "Broken!"')
     local fixed_at = #broken.history
@@ -2912,7 +2793,7 @@ test("reverting", function()
         "everyone is told that the game was put back")
     expect(has({inspect(broken, "print ((everyone) joined with \", \")")}, "@\"erin\""),
         "reverting keeps the people who joined after the revert's target entry")
-    expect(inspect(broken, "print ((Person \"alice\")'s points)") == "13",
+    expect(inspect(broken, "print ((Person \"alice\")'s points)") == "10",
         "reverting undoes the rules' changes after the revert's target entry")
     propose("bob", "    (be nice) means: do nothing")
     expect(inspect(broken, "print ((Person \"bob\")'s points)") == "13", "proposals work again after reverting")
@@ -2920,7 +2801,7 @@ test("reverting", function()
         #new_game(broken.history):rules() == #broken:rules(), "replaying a revert gives the same game")
     logged = {}
     broken:revert("alice", fixed_at, "oops")
-    expect(inspect(broken, "print ((Person \"alice\")'s points)") == "16" and #broken:rules() == rules,
+    expect(inspect(broken, "print ((Person \"alice\")'s points)") == "13" and #broken:rules() == rules,
         "a later revert can undo an earlier one")
     expect(has(logged, "after entry " .. before .. " finished"),
         "a revert replays from before an earlier revert that went further back")
