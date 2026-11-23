@@ -13,11 +13,14 @@
     return ($stops == 0)
 
 # A moderator votes only on proposals whose electorate includes the moderator. Someone who
-# becomes a moderator during a vote can act alone instead of voting.
+# becomes a moderator during a vote can act alone instead of voting. This action only looks
+# at the people who became moderators, so it costs little however many people voted.
 ($voters include a moderator on $prop) means:
-    $electorate = (the electorate for $prop)
-    for $p in $voters:
-        if (($p is a moderator) and ($electorate has $p)): return (yes)
+    $voting = ($voters as a lookup table)
+    $in_electorate = ((the electorate for $prop) as a lookup table)
+    for each time (?$p became a moderator):
+        if ($voting.$p and $in_electorate.$p and ($p is a moderator)):
+            return (yes)
 
     return (no)
 

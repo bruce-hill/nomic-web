@@ -55,16 +55,23 @@ when $person says (vote no on $prop):
     the last time ($person voted ?$vote on $prop)
     return $vote
 
+# The votes on a proposal, by voter. Each vote is "yes" or "no". This action looks at the
+# proposal's votes once, so it costs the same however many people can vote.
+(the votes on $prop) means:
+    $votes = {}
+    for each time (?$voter voted ?$vote on $prop): $votes.$voter = $vote
+    return $votes
+
 # The people in a proposal's electorate who voted yes. The kernel uses this action to
 # decide whether a proposal passes.
 (the yes voters on $prop) means:
-    $electorate = (the electorate for $prop)
-    return ($p for $p in $electorate if (($p's vote on $prop) == "yes"))
+    $votes = (the votes on $prop)
+    return ($p for $p in (the electorate for $prop) if ($votes.$p == "yes"))
 
 # The people in a proposal's electorate who haven't voted
 (the undecided voters on $prop) means:
-    $electorate = (the electorate for $prop)
-    return ($p for $p in $electorate if (not ($p's vote on $prop)))
+    $votes = (the votes on $prop)
+    return ($p for $p in (the electorate for $prop) if ($votes.$p == (nil)))
 
 # Each vote might decide the vote's proposal (see rule 7)
 after ($person voted $vote on $prop) do "decide": check the outcome of $prop
@@ -129,8 +136,9 @@ when $person says (reject): fail (how to vote "no")
 # Count the votes of a proposal's electorate
 (vote counts on $prop) means:
     $counts = ({} with default 0)
+    $votes = (the votes on $prop)
     for $p in (the electorate for $prop):
-        when ($p's vote on $prop) is:
+        when $votes.$p is:
             "yes": $counts.yes += 1
             "no": $counts.no += 1
             else: $counts.undecided += 1

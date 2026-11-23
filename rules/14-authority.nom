@@ -9,14 +9,21 @@
 # proposal is made (see rule 7).
 ($person can vote) means (yes)
 
+# A table with yes for each item in a list, like {.$alice = (yes), .$bob = (yes)}. Looking
+# up an item in the table is quicker than searching the list.
+($list as a lookup table) means:
+    $set = {}
+    for $item in $list: $set.$item = (yes)
+    return $set
+
 # Whether at least some number of the voters are in a proposal's electorate. The number is
 # never less than (fewest approvals), so nobody can pass a proposal alone.
 (at least $needed of $voters on $prop) means:
     if ($needed < (fewest approvals)): $needed = (fewest approvals)
-    $electorate = (the electorate for $prop)
+    $in_electorate = ((the electorate for $prop) as a lookup table)
     $count = 0
     for $v in $voters:
-        if ($electorate has $v): $count += 1
+        if $in_electorate.$v: $count += 1
 
     return ($count >= $needed)
 
