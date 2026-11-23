@@ -155,7 +155,7 @@ guard calls of (action: authorize with $mandates)
 
         return (yes)
 
-    if ((length of $need.mandates) == 0): return (yes)
+    if ($need.mandates is empty): return (yes)
     for $m in $need.mandates:
         if $held.$m: return (yes)
 
@@ -163,9 +163,7 @@ guard calls of (action: authorize with $mandates)
 
 # A need's mandates as text, like "(a) or (b)", "(a), (b) and (c)" or "nothing"
 (the requirement text for $need) means:
-    if ((length of $need.mandates) == 0):
-        return ("nothing" if $need.all else "(yes)")
-
+    if ($need.mandates is empty): return ("nothing" if $need.all else "(yes)")
     $conjunction = ("and" if $need.all else "or")
     return (
         ("($m)" for $m in $need.mandates) joined in a phrase with $conjunction

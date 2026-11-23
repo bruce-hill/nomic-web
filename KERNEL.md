@@ -119,17 +119,21 @@ People are everyone who has come to the game.
 
 ## The stdlib
 
-lib/stdlib.lua has general-purpose actions for text, lists and lengths of time. Nothing in the stdlib is
-about the game. The stdlib gives the rules these actions so the rules don't have to define
-them. The rules' limits count the stdlib's instructions, and the kernel doesn't guard the
-stdlib's actions. Nomsu's core library has more
-actions, like `(set of $list)`, `(keys in $table)` and `($list sorted)`.
+lib/stdlib.lua has general-purpose actions for text, lists and lengths of time. Nothing in
+the stdlib is about the game. The stdlib gives the rules these actions so the rules don't
+have to define them. The rules' limits count the stdlib's instructions, and the kernel
+doesn't guard the stdlib's actions. Nomsu's core library has more actions, like
+`(set of $list)`, `(keys in $table)`, `($list sorted)` and `($list is empty)`.
 
 - `($text with whitespace trimmed)`: Text without whitespace at the start or the end.
 - `(the first nonblank line of $text)`: The first line that isn't blank, trimmed, or nil.
 - `($text cut short to $most bytes)`: Text cut short after the last word that fits. A
   text with no word that fits is cut between two UTF-8 characters. Text that fits isn't
   changed.
+- `(the summary of the code $code in $most characters)`: A short summary of some Nomsu
+  code, like "when $p says (foo)…". The summary is the code's first line that isn't
+  blank, without a comment's "#", and with "…" in place of a block. A long summary is cut
+  short at a space outside parentheses and quotes. Rule titles use the same summary.
 - `($items joined in a phrase with $conjunction)`: Items as a phrase, like "a, b and c"
   or "a or b".
 - `($n seconds)`, `($n minutes)`, `($n hours)`, `($n days)`: Lengths of time in seconds,

@@ -3,6 +3,7 @@
 -- limits count these functions' instructions like the rules' own instructions. Each
 -- pattern here matches in time linear in the text's length.
 local Text = require("text")
+local views = require("views")
 
 local stdlib = {}
 
@@ -41,6 +42,13 @@ stdlib["1 joined in a phrase with"] = function(items, conjunction)
     if #texts < 2 then return texts[1] or "" end
     local last = table.remove(texts)
     return table.concat(texts, ", ") .. " " .. Text(conjunction) .. " " .. last
+end
+
+-- A short summary of some Nomsu code, like "when $p says (foo)…" (see views.summary). The
+-- summary shows at most some number of characters.
+stdlib["the summary of the code 1 in 2 characters"] = function(code, most)
+    if type(most) ~= "number" then error("The most characters has to be a number, like 48.", 0) end
+    return views.summary(Text(code), most)
 end
 
 -- Lengths of time, in seconds, like (now). For example, (how long proposals stay open)

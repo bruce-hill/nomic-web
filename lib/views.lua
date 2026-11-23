@@ -15,9 +15,15 @@ local CODE_WIDTH = 80         -- width in columns of the code that's passed to a
 -- isn't blank, without a comment's "#". If the line starts a block, the summary has "…" in
 -- place of the block, like "when $p says (foo)…" for "when $p says (foo): do something".
 -- If the summary shows more than `limit` characters, this function cuts it short at a
--- word.
+-- word. Each pattern here matches in time linear in the code's length, since the rules can
+-- call this function (see stdlib.lua).
 function views.summary(code, limit)
-    local line = string.match(string.match(code, "[^\n]*%S[^\n]*") or "", "^%s*(.-)%s*$")
+    local line = ""
+    for each in string.gmatch(code, "[^\n]+") do
+        line = string.match(each, "^%s*(.*%S)")
+        if line then break end
+        line = ""
+    end
     local comment, block = string.match(line, "^#+%s*(.*)$"), nil
     if comment then
         line = comment
@@ -51,7 +57,7 @@ function views.summary(code, limit)
     local text = string.sub(line, 1, cut or fits)
     -- If the cut splits a character after the character's first byte, leave out that byte
     text = string.match(text, "^(.-)[\192-\255]?$")
-    return string.match(text, "^(.-)%s*$") .. "…"
+    return (string.match(text, "^%s*(.*%S)") or "") .. "…"
 end
 
 -- The text of some code that's passed to an action, like the block in (propose: ...).

@@ -575,6 +575,8 @@ test("stdlib", function()
         ['print ({"a"} joined in a phrase with "or")']="a",
         ['print ({"a", "b"} joined in a phrase with "or")']="a or b",
         ['print ({"a", "b", "c"} joined in a phrase with "and")']="a, b and c",
+        ['print (the summary of the code "# Points" in 48 characters)']="Points",
+        ['print (the summary of the code "one two three" in 9 characters)']="one two…",
         ['print (2 days)']="172800",
         ['print (1 minute)']="60",
         ['print (how long 3661 is)']="1 hour, 1 minute, 1 second",

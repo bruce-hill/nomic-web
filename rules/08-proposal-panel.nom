@@ -2,7 +2,7 @@
 # where players can vote.
 panel "Open proposals" for $viewer:
     $open = (the open proposals)
-    if ((length of $open) == 0): show "There are no open proposals right now."
+    if ($open is empty): show "There are no open proposals right now."
     ..else:
         show header "Author" "Discussion" "Votes"
         for $prop in $open:

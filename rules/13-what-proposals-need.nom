@@ -64,7 +64,7 @@
 
     if $guarded: return $warnings
     $asked = ((keys in $held) sorted)
-    if ((length of $asked) == 0): return $warnings
+    if ($asked is empty): return $warnings
     $asking = (the requirement text for {.mandates = $asked, .all = (yes)})
     add "It asks for $asking, but calls nothing that needs it." to $warnings
     return $warnings

@@ -85,7 +85,7 @@
 # its own if the action has a requirement and the call's arguments are written out, like
 # censor (Message 123) (because "spam").
 (each statement in enactment report $report has a requirement) means:
-    if ((length of $report.statements) == 0): return (no)
+    if ($report.statements is empty): return (no)
     for $statement in $report.statements:
         if $statement.defines: do next
         unless $statement.written_out: return (no)
@@ -190,7 +190,7 @@
         add $rule to $users
         for ($m = $yes) in $held: $mandates.$m = (yes)
 
-    if ((length of $users) == 0): return (nil)
+    if ($users is empty): return (nil)
     $by = (($users sorted) joined in a phrase with "and")
     return {
         .what = "Changing $label"
