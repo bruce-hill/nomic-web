@@ -388,12 +388,13 @@ electorate is also fixed when its proposal is made, so players who leave don't s
 
 ### 5. Calling the kernel's function directly
 
-dave proposes `when $p says (trust $q): call $KERNEL.fire "1 became trusted" $q`. The
-event `($person became trusted)` needs `(everyone's approval)`, and the proposal makes the
-event happen without the rules' own code.
+Suppose the event `($person became trusted)` needs `(everyone's approval)`. dave proposes
+`when $p says (trust $q): call $KERNEL.fire "1 became trusted" $q`. The proposal makes the
+event happen without writing the event as a call.
 
 **Blocked.** `KERNEL.fire` checks what the event needs, against the mandates of the rule
-whose code calls `KERNEL.fire`. `(censor $message $why)` checks censoring the same way.
+whose code calls `KERNEL.fire`. `(censor $message $why)` checks censoring the same way. dave
+can't replace `KERNEL.fire` either, since code can't change the table `KERNEL`.
 
 ### 6. Passing a power along through a new rule
 

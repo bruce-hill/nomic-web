@@ -804,6 +804,8 @@ function Sandbox.new(event_log, find_message, time)
     }
     -- The functions that the Lua code of the kernel's macros calls, like KERNEL.fire(...)
     -- (see kernel.nom). The functions are in one table, so the functions aren't actions.
+    -- The rules can read the table but can't change it. Otherwise a rule could replace a
+    -- function like KERNEL.needs, and the kernel wouldn't see the change.
     local internals = {
         -- Post a message from the game that's a view. fn() adds the view's widgets (see
         -- Sandbox:collect). If the view has no widgets, this function posts nothing.
@@ -1076,7 +1078,8 @@ function Sandbox.new(event_log, find_message, time)
         match_query=macros.match_query,
         each_time_loop=macros.each_time_loop,
     }
-    local environment = {KERNEL=internals}
+    local environment = {KERNEL=setmetatable({}, {__index=internals, __metatable=false,
+        __newindex=function() error("The kernel's functions can't be changed.", 2) end})}
     for stub, fn in pairs(actions) do environment[Text.as_lua_id(stub)] = fn end
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,

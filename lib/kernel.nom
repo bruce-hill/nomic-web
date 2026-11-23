@@ -145,8 +145,8 @@
 ..(each time loop (nomsu environment) $event $body (yes))
 
 # The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
-# timing to $KERNEL.schedule (see timers.schedule). The code evaluates the call's arguments when
-# the (schedule ...) statement runs, not when the call happens.
+# timing to KERNEL.schedule (see timers.schedule). The code evaluates the call's arguments
+# when the (schedule ...) statement runs, not when the call happens.
 (schedule $call in $delay) compiles to:
     unless ($call is "Action" syntax tree):
         at $call fail (

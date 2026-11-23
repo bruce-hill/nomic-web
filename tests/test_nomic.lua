@@ -2484,6 +2484,10 @@ test("authority", function()
         "code that's enacted without a proposal earns nothing")
     expect(answer("bob", "trust", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
         "an event with a requirement can't happen unless the requirement is met")
+    expect(answer("bob", "trust 1 directly", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
+        "a rule's code can't skip an event's requirement by calling KERNEL.fire directly")
+    expect(inspect(game, "$KERNEL.needs = (nil)"):match("The kernel's functions can't be changed%."),
+        "code can't replace the kernel's functions")
 end)
 
 test("authorize", function()
