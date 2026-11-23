@@ -1,0 +1,105 @@
+# Whether a proposal would pass now, and what the proposal needs, with the checks of rule
+# 13
+
+# Whether a proposal would pass now, if some other people voted yes too. A proposal passes
+# when its yes voters earn everything that its code needs.
+($prop would pass) means ($prop would pass if {} voted yes)
+
+($prop would pass if $others voted yes) means:
+    unless ($prop is open): return (no)
+    $report = (the effects of enacting $prop)
+    $needs = {}
+    if $report.problem:
+        # If the code fails now, the code needs the requirement of "anything else".
+        # Enacting the proposal will report the failure.
+        $anything_else = (the "requirement" declared for "anything else")
+        if $anything_else:
+            $needs = {{.what = "`anything else`", .mandates = $anything_else}}
+    ..else: $needs = (the needs of enactment report $report)
+
+    $voters = (the yes voters on $prop)
+    for $p in $others:
+        if (($p is a person) and (not ($voters has $p))): add $p to $voters
+
+    $earned = (the mandates $voters earn on $prop)
+    for $need in $needs:
+        unless ($earned meet the need $need): return (no)
+
+    return (yes)
+
+# What a proposal's code needs now, as lines of text. Each need is one line, like
+# "Changing `winning points` needs `majority approval`." Warnings about the mandates that
+# the code asks for come after the needs.
+(what $prop needs) means:
+    $report = (the effects of enacting $prop)
+    if $report.problem: return {"It can't be enacted now: $report.problem"}
+    $lines = (
+        (describe the need $need) for $need in
+        ..(the needs of enactment report $report)
+    )
+
+    for $warning in (the authority warnings about $prop with report $report):
+        add "⚠️ $warning" to $lines
+
+    return $lines
+
+# Warnings about the mandates that a proposal's code asks for. A definition in the code
+# might call an action that needs a mandate that the rule wouldn't hold. Then the call
+# would fail. The code might also ask for mandates that nothing in the code needs.
+# Unneeded mandates only make the code's callees harder to change (see I20).
+(the authority warnings about $prop with report $report) means:
+    $held = {}
+    for $call in $report.calls:
+        if ($call.stub == (action: authorize with $mandates)):
+            for $m in $call.args.1:
+                add mandate $m to $held if (every mandate) has it
+
+    $warnings = {}
+    $guarded = (no)
+    $calls = (the calls in code (the code of $prop))
+    for $defined in (the sorted keys of $calls):
+        if ($defined != ""):
+            for $called in $calls.$defined:
+                $required = (the "requirement" declared for $called)
+                if $required:
+                    $guarded = (yes)
+                    unless ($held meet the need {.mandates = $required}):
+                        $needing =
+                        ..(the requirement text for {.mandates = $required})
+
+                        $quoted = (the mandates $required as quoted text)
+                        $defining = (
+                            $report.patterns.$defined or
+                            ..(the action pattern for $defined)
+                        )
+
+                        $calling = (
+                            |($defining) calls
+                            .. ($(the action pattern for $called))
+                        )
+
+                        $failing = (
+                            |This rule wouldn't hold that, so the call would
+                            .. fail.
+                        )
+
+                        $fix = "To let it, add `authorize with {$quoted}`."
+                        add "$calling, which needs $needing. $failing $fix" to
+                        ..$warnings
+
+    $asked = (the sorted keys of $held)
+    if (((length of $asked) > 0) and (not $guarded)):
+        $asking = (the requirement text for {.mandates = $asked, .all = (yes)})
+        add "It asks for $asking, but calls nothing that needs it." to $warnings
+
+    return $warnings
+
+# A lookup table that has every mandate
+(every mandate) means:
+    $all = {}
+    for $mandate in (the keys declared as "mandate"): $all.$mandate = (yes)
+    return $all
+
+# Some mandates as quoted text, like `"a", "b"`
+(the mandates $mandates as quoted text) means:
+    return (((quote $m) for $m in $mandates) joined with ", ")

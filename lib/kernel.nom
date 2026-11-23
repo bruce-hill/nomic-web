@@ -220,80 +220,11 @@
 
     return $lua
 
-# Authority is the set of requirements for doing things and for changing things (see
-# AUTHORITY.md). A mandate, like (majority approval), is something that a proposal's yes
-# voters earn. A mandate names a test, like (majority approval) is when ($voters are a
-# majority on $prop). The test is an action with two arguments. The kernel calls the test
-# with the yes voters and the proposal. Everywhere else, a mandate says whether the rule
-# that's being checked holds the mandate. Rules write requirements with mandates, like
-# (censor $message $why) needs ((moderator approval) or (majority approval)).
-($mandate is when $test) compiles to:
-    $args = ((with $test: get args) if ($test is "Action" syntax tree) else {})
-    unless (
-        ((length of $args) == 2) and ($args.1.type == "Var") and ($args.2.type == "Var")
-    ):
-        at $test fail (
-            |Compile error: A mandate's test is an action with two variables, like ($$voters are a majority on $$prop).
-        )
-
-    $stub = (stub of $mandate "a mandate's name, like (majority approval)")
-    return (
-        Lua "kernel_mandate($stub, function($($args.1 as lua), $($args.2 as lua)) return $($test as lua) end)"
-    )
-
-# The requirement for calling an action. The kernel checks the requirement when code calls
-# the action. The requirement of (anything else) applies to a proposal, unless the
-# proposal only calls actions that have requirements.
-($action needs $requirement) compiles to:
-    return (
-        Lua (
-            string "kernel_needs($(stub of $action), $(source of $requirement), "
-            ..(\(func \$requirement) as lua) ")"
-        )
-    )
-
-# The requirement for changing some actions, like changing {(a), (b)} needs (a majority).
-# The kernel checks the requirement when code defines the actions again. The requirement
-# of (anything else) applies to changing any other action. The requirement of
-# (the constitution) applies to changing the constitution.
-(changing $actions needs $requirement) compiles to:
-    return (
-        Lua (
-            string "kernel_changing_needs($(stubs of $actions), $(source of $requirement), "
-            ..(\(func \$requirement) as lua) ")"
-        )
-    )
-
-# The parts of the constitution. Changing any part of the constitution needs the
-# requirement of (the constitution). Every mandate is part of the constitution too, and so
-# is the requirement of (anything else).
-(the constitution has $actions) compiles to:
-    return (Lua "kernel_constitution($(stubs of $actions))")
-
-# A rule asks for mandates for the rule's code, like (authorize with (majority approval)).
-# The rule's proposal has to earn those mandates. The rule holds the mandates that the
-# proposal earned, for good. The rule also holds the mandates that those mandates include
-# (see (authorization $auth includes $included)).
-(authorize with $requirement) compiles to:
-    return (
-        Lua (
-            string "kernel_authorize($(source of $requirement), $(calls in $requirement), "
-            ..(\(func \$requirement) as lua) ")"
-        )
-    )
-
-# A rule that asks for one mandate holds another mandate too, if the rule's proposal earned
-# both. For example, authorization (supermajority approval) includes (majority approval).
-(authorization $auth includes $included) compiles to:
-    return (Lua "kernel_includes($(stub of $auth), $(stub of $included))")
-
-# Limits an event to some actions. For example, ($player's karma became $karma) can only
-# happen in (roll the dice). The event can then only happen in those actions' code or in
-# local actions inside that code, whatever anyone votes for. Rules use this limit to keep
-# data that only some code may change (see AUTHORITY.md). The event can't happen at the
-# top level of a rule while the rule is enacted.
-($event can only happen in $actions) compiles to:
-    return (Lua "kernel_only_in($(stub of $event), $(stubs of $actions))")
+# The stub of an action, as text, like "censor" for (action: censor $message $why). Rules
+# use stubs to name actions in declarations (see (declare $kind for $key as $value)).
+(action $call) compiles to:
+    $tree = ($call.1 if (($call.type == "Block") and ((length of $call) == 1)) else $call)
+    return (Lua (stub of $tree "an action, like (action: censor $$message $$why)"))
 
 # A proposal is some code that people vote on. The kernel keeps each proposal's code,
 # author, time and whether it's open. Proposals are numbered from 1. A proposal is a

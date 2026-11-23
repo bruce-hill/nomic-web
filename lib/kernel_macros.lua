@@ -1,4 +1,4 @@
--- The Lua code that the kernel's macros for events and authority compile to (see
+-- The Lua code that the kernel's macros compile to (see
 -- kernel.nom). These functions build the Lua code from the syntax trees of the code that
 -- Nomsu is compiling. `env` is the Nomsu environment that's compiling the code. Each
 -- function fails with a compile error at the wrong code. The error shows a correct use,
@@ -169,50 +169,11 @@ function macros.each_time_loop(env, event, body, newest_first)
     return lua
 end
 
--- The stub of the action that a declaration names, as Lua code for the stub's text. For
--- example, the stub of (censor $message $why) is "censor". The stubs of (anything else)
--- and (the constitution) are special names (see "Authority" in kernel_md).
+-- The stub of an action, as Lua code for the stub's text. For example, the stub of
+-- (censor $message $why) is "censor".
 function macros.stub_of(env, tree, example)
     check_action(env, tree, example)
     return Text.as_lua(tree:get_stub())
-end
-
--- The stubs of the actions that a declaration names, as Lua code for a table of the
--- stubs' text. A declaration names one action, like (censor $message $why), or a list of
--- actions, like {(a), (b)}.
-function macros.stubs_of(env, tree, example)
-    local list = {tree}
-    if type(tree) == "table" and tree.type == "Action" and tree:get_stub() == "table" then list = tree[2] or {} end
-    if #list == 0 then env.at_1_fail(tree, "Compile error: This needs at least one action.") end
-    local stubs = {}
-    for i, action in ipairs(list) do
-        check_action(env, action, example .. ", or a list of them")
-        stubs[i] = Text.as_lua(action:get_stub())
-    end
-    return "{" .. table.concat(stubs, ", ") .. "}"
-end
-
--- The stubs of the actions that some code calls, as Lua code for a table of the stubs'
--- text
-function macros.calls_in(tree)
-    local stubs, seen = {}, {}
-    local function walk(t)
-        if type(t) ~= "table" then return end
-        if t.type == "Action" and not seen[t:get_stub()] then
-            seen[t:get_stub()] = true
-            stubs[#stubs + 1] = Text.as_lua(t:get_stub())
-        end
-        for _, child in ipairs(t) do walk(child) end
-    end
-    walk(tree)
-    return "{" .. table.concat(stubs, ", ") .. "}"
-end
-
--- Some code as it's written, like "(a majority)", as Lua code for the code's text
-function macros.source_of(env, tree)
-    local source = tree.source and env.SOURCES[tree.source.filename]
-    if not source then return Text.as_lua(tostring(tree)) end
-    return Text.as_lua(string.sub(source, tree.source.start, tree.source.stop - 1))
 end
 
 return macros

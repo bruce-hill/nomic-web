@@ -174,10 +174,9 @@ function analysis.definitions(sandbox, code)
 end
 
 -- The actions that each definition in some code calls, as sets of stubs. The result has a
--- set for each defined action, keyed by the defined action's stub. A mandate's definition
--- has the key "mandate " followed by the mandate's stub (see ($mandate is when $test) in
--- kernel.nom). The key "" has the calls outside the code's definitions. If the
--- code can't be parsed, the result has only the key "", with an empty set.
+-- set for each defined action, keyed by the defined action's stub. The key "" has the calls
+-- outside the code's definitions. If the code can't be parsed, the result has only the key
+-- "", with an empty set.
 function analysis.calls_by_definition(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     local found = {[""] = {}}
@@ -199,14 +198,6 @@ function analysis.calls_by_definition(sandbox, code)
                 local key = action:get_stub()
                 found[key] = found[key] or {}
                 for called in next, calls do found[key][called] = true end
-            end
-            return
-        elseif stub == "1 is when" then
-            local mandate, body = t:get_args()[1], t:get_args()[2]
-            if type(mandate) == "table" and mandate.type == "Action" then
-                local key = "mandate " .. mandate:get_stub()
-                found[key] = found[key] or {}
-                collect(body, found[key])
             end
             return
         end

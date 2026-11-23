@@ -201,9 +201,9 @@ end
 -- like that earns no mandates, so those tests need the lower requirements.
 local function without_authority(g)
     enact(g, g:everyone_ids()[1], [[
-    (anything else) needs (yes)
-    changing (anything else) needs (yes)
-    changing (the constitution) needs (yes)]])
+    calling "anything else" needs {}
+    changing "anything else" needs {}
+    changing "the constitution" needs {}]])
 end
 
 test("players' code can't see or change the game", function()
@@ -621,8 +621,9 @@ test("protecting votes", function()
         "changing a vote handler needs supermajority approval")
     expect(needs("(check that $person can vote on $prop) means: do nothing"),
         "changing what a vote handler calls needs supermajority approval")
-    expect(needs("($person voted $vote on $prop) can only happen in {\n"
-            .. "    vote yes on $prop, vote no on $prop, attach the author's approval to $prop, cheat\n}"),
+    expect(needs("(action: $person voted $vote on $prop) can only happen in {\n"
+            .. "    action: vote yes on $prop\n    action: vote no on $prop\n"
+            .. "    action: attach the author's approval to $prop\n    action: cheat\n}"),
         "adding a place where a vote can happen needs supermajority approval")
     expect(needs("(the yes voters on $prop) means (everyone)"),
         "changing who the kernel counts as yes voters needs supermajority approval")
@@ -2272,7 +2273,7 @@ test("enactments that pass other proposals", function()
     for _, name in ipairs({"bob", "carol", "dave", "erin"}) do
         game:submit(name, "propose:\n    (" .. name .. "'s action) means (yes)", reply)
     end
-    game:submit("alice", "propose:\n    (anything else) needs (yes)\n    changing (anything else) needs (yes)", reply)
+    game:submit("alice", 'propose:\n    calling "anything else" needs {}\n    changing "anything else" needs {}', reply)
     announced, replies, logged, told = {}, {}, {}, {}
     for _, name in ipairs({"bob", "carol", "dave"}) do game:submit(name, "vote yes on (Proposal 5)", reply) end
     expect(not has(logged, "failed") and not has(told, "failed"), "enacting the open proposals doesn't fail")
@@ -2421,11 +2422,11 @@ local TEST_MANDATES = [[
         for $p in $voters:
             if ($p.id == "alice"): return (yes)
         return (no)
-    (majority approval) is when ($voters are at least two on $prop)
-    (everyone's approval) is when ($voters are at least three on $prop)
-    (anything else) needs (majority approval)
-    changing (anything else) needs (majority approval)
-    changing (the constitution) needs (everyone's approval)
+    mandate "majority approval" is earned when (action: $voters are at least two on $prop)
+    mandate "everyone's approval" is earned when (action: $voters are at least three on $prop)
+    calling "anything else" needs {"majority approval"}
+    changing "anything else" needs {"majority approval"}
+    changing "the constitution" needs {"everyone's approval"}
     when $p says (put to a vote: $code):
         $prop = (a new proposal of $code)
         record the electorate for $prop
@@ -2442,10 +2443,10 @@ test("authority", function()
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", TEST_MANDATES .. [[
 
-    (alice's approval) is when ($voters include alice on $prop)
-    (censor $message $why) needs ((alice's approval) or (majority approval))
+    mandate "alice's approval" is earned when (action: $voters include alice on $prop)
+    calling (action: censor $message $why) needs {"alice's approval", "majority approval"}
     ($person became trusted) is an event
-    ($person became trusted) needs (everyone's approval)
+    calling (action: $person became trusted) needs {"everyone's approval"}
     when $p says (zap $m): censor (Message $m) (because "zapped")
     when $p says (trust $q directly): kernel fire "1 became trusted" $q
     when $p says (sneak): enact "(winning points) means 1"
@@ -2474,8 +2475,8 @@ test("authority", function()
         "a proposal that meets the requirement for a change makes the change")
     -- Changing a mandate, a mandate's test or the requirement of (anything else) counts as
     -- changing the constitution.
-    for _, code in ipairs({"(majority approval) is when ($voters include alice on $prop)",
-            "($voters are at least two on $prop) means (yes)", "(anything else) needs (yes)"}) do
+    for _, code in ipairs({'mandate "majority approval" is earned when (action: $voters include alice on $prop)',
+            "($voters are at least two on $prop) means (yes)", 'calling "anything else" needs {}'}) do
         prop = propose("bob", code)
         game:submit("carol", "vote yes on " .. prop, reply)
         expect(enacted(prop):match("Changing `.-` needs `everyone's approval`%."),
@@ -2485,9 +2486,11 @@ test("authority", function()
     -- own. Changing a panel, a menu or a listener needs what changing (anything else) needs.
     -- Changing what a mandate includes is changing the constitution.
     local function needs(code)
+        local runtime = game.sandbox.nomsu.environment.RUNTIME_ENV
+        local function call(stub, ...) return runtime[require("text").as_lua_id(stub)](...) end
         local list = {}
-        for _, need in ipairs(game.sandbox:needs_of(code).needs) do
-            list[#list + 1] = need.what .. ": " .. need.requirement.text
+        for _, need in ipairs(call("the needs of enactment report", (game.sandbox:effects_of(code)))) do
+            list[#list + 1] = need.what .. ": " .. call("the requirement text for", need)
         end
         return table.concat(list, ", ")
     end
@@ -2501,7 +2504,7 @@ test("authority", function()
     expect(needs("after ($person became trusted) do (check for winner)")
         == "Changing `after ($person became trusted) do (check for winner)`: (majority approval)",
         "changing a listener needs what changing (anything else) needs")
-    expect(needs("authorization (majority approval) includes (everyone's approval)")
+    expect(needs('mandate "majority approval" includes mandate "everyone\'s approval"')
         == "Changing `the constitution`: (everyone's approval), `anything else`: (majority approval)",
         "changing what a mandate includes is changing the constitution")
     -- Code that does more than call actions with requirements also has to meet the
@@ -2519,8 +2522,8 @@ test("authority", function()
         "an event with a requirement can't happen unless the requirement is met")
     expect(answer("bob", "trust 1 directly", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
         "a rule's code can't skip an event's requirement by calling (kernel fire $stub) directly")
-    expect(needs("(kernel needs $stub $text $fn) means (nil)")
-            == "Changing `kernel needs $stub $text $fn`: (majority approval)",
+    expect(needs("(kernel after $stub $key $label $fn) means (nil)")
+            == "Changing `kernel after $stub $key $label $fn`: (majority approval)",
         "replacing one of the kernel's functions needs the requirement for changing it")
 end)
 
@@ -2532,9 +2535,9 @@ test("authorize", function()
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", TEST_MANDATES .. [[
 
-    authorization (everyone's approval) includes (majority approval)
-    (censor $message $why) needs (majority approval)
-    when $p says (grab): authorize with (yes)]])
+    mandate "everyone's approval" includes mandate "majority approval"
+    calling (action: censor $message $why) needs {"majority approval"}
+    when $p says (grab): authorize with {}]])
     local function answer(person, request_type, ...)
         local ok, result = game:answer(person, {type=request_type, args=table.pack(...)})
         return ok and tostring(result) or result
@@ -2553,19 +2556,19 @@ test("authorize", function()
     end
     game:submit("bob", 'say "spam"', reply)
     local spam = game.chat:latest()
-    expect(passed("authorize with (majority approval)\nwhen $p says (zap $m): censor (Message $m) (because \"zap\")",
+    expect(passed('authorize with {"majority approval"}\nwhen $p says (zap $m): censor (Message $m) (because "zap")',
         "bob") == "ok" and answer("carol", "zap", spam) == "nil",
         "a rule that's authorized with a mandate that its proposal earned holds it")
-    expect(passed("authorize with (everyone's approval)\n(x) means 1", "bob"):match("Holding `everyone's "
+    expect(passed('authorize with {"everyone\'s approval"}\n(x) means 1', "bob"):match("Holding `everyone's "
         .. "approval` needs `everyone's approval`%."), "a rule can't hold a mandate that its proposal didn't earn")
-    expect(passed("authorize with (everyone's approval)\n"
+    expect(passed('authorize with {"everyone\'s approval"}\n'
         .. "when $p says (zap $m again): censor (Message $m) (because \"zap\")", "bob", "carol") == "ok"
         and answer("carol", "zap 1 again", spam) == "nil", "a rule holds the mandates that its mandates include")
     expect(answer("bob", "grab"):match("can only be at the top level of a rule"),
         "a rule can only ask for mandates as it's enacted")
     -- Changing an action that a rule with mandates uses needs the rule's mandates.
     expect(passed("($p is trusted) means ($p.id == \"bob\")", "bob") == "ok", "a rule without mandates is enacted")
-    expect(passed("authorize with (everyone's approval)\n"
+    expect(passed('authorize with {"everyone\'s approval"}\n'
         .. "when $p says (trusted zap $m): if ($p is trusted): censor (Message $m) (because \"zap\")",
         "bob", "carol") == "ok", "a rule with mandates can use what another rule defines")
     local trusted = #game:rules()
@@ -2578,7 +2581,8 @@ test("authorize", function()
         .. "`everyone's approval`%."), "changing an action that a mandate's test uses is changing the constitution")
     -- An action that a rule defines, and that needs something, is checked like the
     -- kernel's.
-    expect(passed("(the secret) means \"shh\"\n(the secret) needs (everyone's approval)", "bob", "carol") == "ok"
+    local secret = '(the secret) means "shh"\ncalling (action: the secret) needs {"everyone\'s approval"}'
+    expect(passed(secret, "bob", "carol") == "ok"
         and passed("when $p says (tell me the secret): return (the secret)", "bob") == "ok",
         "a rule can say what its own action needs")
     expect(answer("carol", "tell me the secret"):match("%(Rule " .. #game:rules() .. "%) can't do %(the secret%): "
@@ -2590,7 +2594,7 @@ test("authorize", function()
     expect(passed("(zap $m for me) means (censor (Message $m) (because \"zap\"))", "bob") == "ok",
         "a rule without mandates can define an action that needs one")
     local helper = #game:rules()
-    expect(passed("authorize with (majority approval)\nwhen $p says (zap $m with help): zap $m for me", "bob") == "ok"
+    expect(passed('authorize with {"majority approval"}\nwhen $p says (zap $m with help): zap $m for me', "bob") == "ok"
         and answer("carol", "zap 1 with help", spam):match("%(Rule " .. helper .. "%) can't do %(censor"),
         "a rule's calls are checked against that rule's mandates, whoever calls the rule's code")
     -- A rule still holds its mandates after the game restarts.
@@ -2607,7 +2611,7 @@ test("events that can only happen in some actions", function()
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", [[
     ($player's karma became $karma) is an event
-    ($player's karma became $karma) can only happen in (roll a $n)
+    (action: $player's karma became $karma) can only happen in (action: roll a $n)
     ($player's karma) means:
         the last time ($player's karma became ?$karma)
         return ($karma or 0)
@@ -2705,8 +2709,9 @@ test("authority in the starting rules", function()
     -- A rule that censors without asking for a mandate gets a warning.
     announced = {}
     game:submit("dave", "propose:\n    when $p says (zap $m): censor (Message $m) (because \"zap\")", reply)
-    expect(announced_with("This rule wouldn't hold that, so the call would fail. To let it, add `authorize with "
-        .. "(moderator approval) or (majority approval)`."), "a rule that calls an action it can't do gets a warning")
+    expect(announced_with("(zap $m) calls (censor $message $why), which needs (moderator approval) or (majority "
+        .. "approval). This rule wouldn't hold that, so the call would fail. To let it, add `authorize with "
+        .. '{"moderator approval", "majority approval"}`.'), "a rule that calls an action it can't do gets a warning")
 end)
 
 test("a proposal's requirements are computed once for each state of the game", function()
@@ -2715,14 +2720,14 @@ test("a proposal's requirements are computed once for each state of the game", f
     -- and announcing the proposal all use one result. The author's vote comes after the
     -- proposal's events, so checking the vote's outcome works out the needs once more.
     local Sandbox = require("sandbox")
-    local work_out_needs, runs = Sandbox.work_out_needs, 0
-    Sandbox.work_out_needs = function(...)
+    local work_out_effects, runs = Sandbox.work_out_effects, 0
+    Sandbox.work_out_effects = function(...)
         runs = runs + 1
-        return work_out_needs(...)
+        return work_out_effects(...)
     end
     local game = game_with({"alice", "bob", "carol", "dave"})
     game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
-    Sandbox.work_out_needs = work_out_needs
+    Sandbox.work_out_effects = work_out_effects
     expect(runs == 2, "proposing works out the code's needs twice (got " .. runs .. ")")
     approve(game, "bob")
     approve(game, "carol")
@@ -2884,7 +2889,7 @@ test("messages' menus and hiding", function()
     -- Rules can censor a message if they hold the mandates that censoring needs (see rule
     -- 15). The game doesn't send a censored message's text.
     enact(game, "alice", [[
-    authorize with (majority approval)
+    authorize with {"majority approval"}
     when $person says (take down $ref): censor (Message $ref) (because "$person censored it.")
     when $person says (take down $ref plainly): censor (Message $ref) "spam"
     when $person says (show $ref again): uncensor (Message $ref)]])
@@ -2925,7 +2930,7 @@ test("messages' menus and hiding", function()
     -- before the request.
     without_authority(game)
     enact(game, "alice", [[
-    authorize with (majority approval)
+    authorize with {"majority approval"}
     ($message was kept) is an event
     when $person says (quote $ref):
         $msg = (Message $ref)

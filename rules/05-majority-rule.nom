@@ -1,9 +1,7 @@
 # The people who can vote on a proposal. The electorate is recorded once, when the proposal
-# is made. So players who come and go during a vote don't change the vote.
+# is made. So players who come and go during a vote don't change the vote. Only
+# (record the electorate for $prop) can record an electorate (see rule 10).
 ($prop has electorate $people) is an event
-
-($prop has electorate $people) can only happen in
-..(record the electorate for $prop)
 
 # Any code can call this action, but no caller can choose the electorate or when it's
 # recorded. The action records the electorate only once, while the proposal is being made.

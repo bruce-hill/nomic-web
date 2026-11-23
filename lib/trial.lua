@@ -31,12 +31,10 @@ local function problem_with(sandbox, code)
     if problem then return {problem, problem} end
     -- The code has to work the same after a restart, like an enacted rule (see
     -- Sandbox:enact). The transaction undoes all of this, so the code can be added to the
-    -- rules here. The kernel wraps the rule's actions, and the rule holds each mandate that
-    -- it asks for, like an enacted rule.
+    -- rules here. The kernel wraps the rule's actions, like an enacted rule's.
     sandbox:wrap_actions()
     local number = sandbox:rule_count() + 1
     sandbox.event_log.rules:add(number, sandbox.entry_number or 0, code, nil, sandbox.last_message or 0)
-    sandbox.event_log.rules:hold(number, sandbox:held_mandates(enactment.authorized or {}))
     local restart = sandbox:restart_problem()
     if restart then
         problem = "This wouldn't work the same after the game restarts: " .. restart
@@ -72,8 +70,8 @@ end
 -- be partway through an entry. Nothing that the code does lasts (see tried). Trying code
 -- is the kernel's work, so it doesn't count against the limits of the running code. The
 -- code that's tried has limits of its own. The whole text of the problem goes to
--- log(text). If the code works, this function keeps the code's needs for
--- Sandbox:needs_of.
+-- log(text). If the code works, this function keeps the code's report for
+-- Sandbox:effects_of.
 return function(sandbox, code, log)
     local key = sandbox:state_key()
     local result = Limits.run_unlimited(tried, sandbox, code, log)
@@ -81,5 +79,5 @@ return function(sandbox, code, log)
         if result[2] then log("trying some code failed: " .. tostring(result[2])) end
         return result[1]
     end
-    sandbox.needs_kept = {code=code, key=key, enactment=result.enactment}
+    sandbox.effects_kept = {code=code, key=key, report=result.enactment.report}
 end

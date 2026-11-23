@@ -24,17 +24,24 @@
 
     return (no)
 
-(moderator approval) is when ($voters include a moderator on $prop)
+mandate "moderator approval" is earned when
+..(action: $voters include a moderator on $prop)
 
 # Making someone a moderator needs supermajority approval. Majority approval can remove a
 # moderator.
-($person became a moderator) needs (supermajority approval)
-($person stopped being a moderator) needs (majority approval)
+calling (action: $person became a moderator) needs {"supermajority approval"}
+calling (action: $person stopped being a moderator) needs {"majority approval"}
 
 # One moderator's yes vote is enough to censor or uncensor a message. Majority approval is
 # enough too.
-(censor $message $why) needs ((moderator approval) or (majority approval))
-(uncensor $message) needs ((moderator approval) or (majority approval))
+calling (action: censor $message $why) needs {
+    "moderator approval", "majority approval"
+}
 
-changing {censor $message $why, uncensor $message} needs
-..(supermajority approval)
+calling (action: uncensor $message) needs {
+    "moderator approval", "majority approval"
+}
+
+changing {(action: censor $message $why), (action: uncensor $message)} needs {
+    "supermajority approval"
+}

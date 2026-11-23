@@ -1,0 +1,200 @@
+# The kernel asks the rules to check each enactment, with (check the enactment). This rule
+# checks that a proposal's yes voters earn everything that the proposal's code needs, with
+# the declarations of rule 10. This rule also says whether a proposal would pass now and
+# what a proposal needs. These actions are part of the constitution (see rule 10).
+
+# The mandates that some yes voters earn on a proposal, as a lookup table. Each mandate's
+# test gets its own copy of the list of voters. A test that fails earns nothing.
+(the mandates $voters earn on $prop) means:
+    $earned = {}
+    for $mandate in (the keys declared as "mandate"):
+        $test = (the "mandate" declared for $mandate)
+        $copy = ($v for $v in $voters)
+        try:
+            if ((call the action $test with {$copy, $prop}) == (yes)):
+                $earned.$mandate = (yes)
+        ..if it fails: do nothing
+
+    return $earned
+
+# A need's mandates as code in a message. One mandate shows without parentheses, like
+# `majority approval`, and "(a) or (b)" keeps them.
+(the requirement code for $need) means:
+    if ((length of $need.mandates) == 1): return "`$need.mandates.1`"
+    return "`$(the requirement text for $need)`"
+
+# A need as a sentence in a message, like "Changing `winning points` needs `majority
+# approval`."
+(describe the need $need) means:
+    $sentence = "$need.what needs $(the requirement code for $need)."
+    if $need.note: return "$sentence $need.note"
+    return $sentence
+
+# An action as code in a message, like `censor $message $why`
+(the action code label for $stub) means:
+    return "`$(the action pattern for $stub)`"
+
+# The parts of the constitution, as a lookup table. The constitution includes the actions
+# that it lists, each mandate and the mandate's test, "anything else" and "the
+# constitution". Everything that the listed actions and the tests call is part of the
+# constitution too. So changing anything that the constitution depends on counts as
+# changing the constitution.
+(the parts of the constitution) means:
+    $roots = (the keys declared as "part of the constitution")
+    for $mandate in (the keys declared as "mandate"):
+        add $mandate to $roots
+        add (the "mandate" declared for $mandate) to $roots
+
+    $parts = ((everything that $roots calls) as a lookup table)
+    $parts."anything else" = (yes)
+    $parts."the constitution" = (yes)
+    return $parts
+
+# The actions and other names that a report's code changes, sorted. Changing a
+# declaration changes the declaration's key. Changing what a mandate includes or what the
+# constitution lists changes "the constitution". Changing where an event can happen also
+# changes each action that's named, before or after.
+(the changes in enactment report $report) means:
+    $changed = ($report.changed as a lookup table)
+    for $declaration in $report.declared:
+        $key = $declaration.key
+        when $declaration.kind is:
+            "inclusion" "part of the constitution":
+                $changed."the constitution" = (yes)
+
+            "places":
+                $changed.$key = (yes)
+                for $p in ((the "places" declared for $key) or {}):
+                    $changed.$p = (yes)
+
+            else: $changed.$key = (yes)
+
+    return (the sorted keys of $changed)
+
+# The rules that hold mandates, with the mandates that each one holds
+(the rules with mandates) means:
+    $rules = {}
+    for each time (?$rule holds mandate ?$mandate):
+        $rules.$rule = ($rules.$rule or {})
+        $rules.$rule.$mandate = (yes)
+
+    return $rules
+
+# Whether each statement of some code has a requirement of its own. A definition's
+# requirement is the requirement for changing what it defines. A call has a requirement of
+# its own if the action has a requirement and the call's arguments are written out, like
+# censor (Message 123) (because "spam").
+(each statement in enactment report $report has a requirement) means:
+    if ((length of $report.statements) == 0): return (no)
+    for $statement in $report.statements:
+        unless $statement.defines:
+            unless (
+                $statement.written_out and
+                ..(the "requirement" declared for $statement.stub)
+            ): return (no)
+
+    return (yes)
+
+# The needs for enacting the code of a report (see the kernel's (the effects of enacting
+# $code)). The needs come from the requirements as they are before the code runs.
+(the needs of enactment report $report) means:
+    $needs = {}
+    for $call in $report.calls:
+        if ($call.stub == (action: authorize with $mandates)):
+            $asked = {.mandates = $call.args.1}
+            add {
+                .what = "Holding $(the requirement code for $asked)"
+                .mandates = $call.args.1
+            } to $needs
+        ..else:
+            $required = (the "requirement" declared for $call.stub)
+            if $required:
+                add {
+                    .what = (the action code label for $call.stub)
+                    .mandates = $required
+                } to $needs
+
+    $default = (the "requirement for changing" declared for "anything else")
+    $uncovered = (no)
+    for $what in $report.definitions:
+        if ($default == (nil)): $uncovered = (yes)
+        ..else: add {.what = "Changing `$what`", .mandates = $default} to $needs
+
+    $constitution = (the parts of the constitution)
+    $protected = {}
+    for ($rule = $held) in (the rules with mandates):
+        $protected.$rule =
+        ..((everything that (the calls in rule $rule) calls) as a lookup table)
+
+    for $stub in (the changes in enactment report $report):
+        $label = "`$($report.patterns.$stub or $stub)`"
+        $what = "Changing $label"
+        $required = (
+            (the "requirement for changing" declared for "the constitution") if
+            ..$constitution.$stub else
+            ..((the "requirement for changing" declared for $stub) or $default)
+        )
+
+        if ($required == (nil)): $uncovered = (yes)
+        ..else: add {.what = $what, .mandates = $required} to $needs
+
+        $users = {}
+        $mandates = {}
+        for ($rule = $held) in (the rules with mandates):
+            if $protected.$rule.$stub:
+                add $rule to $users
+                for ($m = $yes) in $held: $mandates.$m = (yes)
+
+        if ((length of $users) > 0):
+            $by = (($users sorted) joined with " and ")
+            add {
+                .what = $what
+                .mandates = (the sorted keys of $mandates)
+                .all = (yes)
+                .note = "The code of $by uses $label."
+            } to $needs
+
+    $anything_else = (the "requirement" declared for "anything else")
+    if (
+        $anything_else and (
+            $uncovered or (
+                not (
+                    each statement in enactment report $report has a requirement
+                )
+            )
+        )
+    ): add {.what = "`anything else`", .mandates = $anything_else} to $needs
+
+    return $needs
+
+# The kernel calls this action before it enacts some code. The code's proposal has to meet
+# every need. The new rule then holds each mandate that the code asks for and the
+# proposal earned, and each mandate that those mandates include if the proposal earned it.
+# Code without a proposal earns nothing.
+(check the enactment) means:
+    $report = (the enactment being checked)
+    if ($report == (nil)): return
+    $earned = {}
+    if $report.proposal:
+        $earned = (
+            the mandates (the yes voters on $report.proposal) earn on
+            ..$report.proposal
+        )
+
+    for $need in (the needs of enactment report $report):
+        unless ($earned meet the need $need):
+            fail "The code can't be enacted. $(describe the need $need)"
+
+    $held = {}
+    for $call in $report.calls:
+        if ($call.stub == (action: authorize with $mandates)):
+            for $m in $call.args.1: add mandate $m to $held if $earned has it
+
+    for ($mandate = $yes) in $held: $report.rule holds mandate $mandate
+
+# Add a mandate and the mandates that it includes to a lookup table, if they were earned
+(add mandate $mandate to $held if $earned has it) means:
+    if ($held.$mandate or (not $earned.$mandate)): return
+    $held.$mandate = (yes)
+    for $included in ((the "inclusion" declared for $mandate) or {}):
+        add mandate $included to $held if $earned has it
