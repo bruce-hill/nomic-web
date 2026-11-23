@@ -1,5 +1,5 @@
 # Whether a proposal would pass now, and what the proposal needs, with the checks of rule
-# 13
+# 12
 
 # Whether a proposal would pass now, if some other people voted yes too. A proposal passes
 # when its yes voters earn everything that its code needs.
