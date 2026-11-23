@@ -13,5 +13,5 @@
 (Timestamp $seconds) means (TIMESTAMP $seconds)
 
 # A rule, by its number, as text that the page shows as a link to the rule, like
-# "$(Rule 8)"
+# "$(Rule 6)"
 (Rule $number) means (RULE $number)

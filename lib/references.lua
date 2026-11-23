@@ -1,6 +1,6 @@
 -- References are things that text can mention. Each reference is a Nomsu expression that
 -- calls an action with literal arguments, like (Person "guest:alice"), (Message 42),
--- (Timestamp 1763560000) or (Rule 8). The game keeps, sends and pastes references in this
+-- (Timestamp 1763560000) or (Rule 6). The game keeps, sends and pastes references in this
 -- form, and a reference means the same in table talk as in code. The page shows the
 -- references that it knows as pills, like a person's name (see the clickable
 -- actions in sandbox.lua). Text with references still works without the pills. Anyone can

@@ -18,7 +18,7 @@ These problems are known, and nothing handles them yet.
 - **Any rule can make the events of a proposal's outcome happen.** A rule that makes
   `(proposal $prop was approved)` or `(proposal $prop was rejected)` happen can reject an
   open proposal. Such a rule can't pass a proposal without votes. Those events could only
-  happen in rule 7 (see "Known costs" in PROPOSALS_DESIGN.md).
+  happen in rule 5 (see "Known costs" in PROPOSALS_DESIGN.md).
 - **Tables with default values can't be kept in the game's data,** because Nomsu's
   `with default` puts a function in the table's metatable.
 - **Nomsu sometimes compiles the same rule to different bytecode** in two fresh sandboxes.

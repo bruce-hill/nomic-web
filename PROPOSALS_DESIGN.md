@@ -107,7 +107,7 @@ checks the proposal again before it enacts the proposal.
 
 ## The rules
 
-### The electorate (rule 7)
+### The electorate (rule 5)
 
 ```nomsu
 (record the electorate for $prop) means:
@@ -135,7 +135,7 @@ checks the proposal again before it enacts the proposal.
 - A proposal without a recorded electorate has an empty electorate, so it can't earn
   majority approval.
 
-### Proposing (rule 5)
+### Proposing (rule 3)
 
 ```nomsu
 when $person says (propose: $code):
@@ -158,7 +158,7 @@ when $person says (propose: $code):
   step decides the proposal. The proposal has to exist by then.
 - A proposal that the author's approval passes has no thread and no deadline.
 
-### The author's approval (rule 6)
+### The author's approval (rule 4)
 
 ```nomsu
 (attach the author's approval to $prop) means:
@@ -171,7 +171,7 @@ when $person says (propose: $code):
 Any code can call this action, but it can only cast the author's one yes vote. The kernel
 sets the author only from the author's own request.
 
-### Voting (rule 6)
+### Voting (rule 4)
 
 ```nomsu
 when $person says (vote yes on $prop):
@@ -191,7 +191,7 @@ after ($person voted $vote on $prop) do "decide": check the outcome of $prop
   for the proposal, and the person hasn't voted on the proposal yet. Each person votes once.
 - The buttons say "Vote yes" and "Vote no".
 
-### Deciding (rule 7)
+### Deciding (rule 5)
 
 ```nomsu
 (check the outcome of $prop) means:
@@ -230,7 +230,7 @@ after (proposal $prop was enacted) do "check the open proposals":
 - Each proposal has its own timer. A timer does nothing for a closed proposal, so deciding a
   proposal doesn't cancel the proposal's timer.
 
-### Authority (rule 14)
+### Authority (rule 10)
 
 ```nomsu
 ($person can vote) means (yes)
@@ -256,7 +256,7 @@ the constitution has {
 }
 ```
 
-### Moderators (rule 15)
+### Moderators (rule 11)
 
 ```nomsu
 ($voters include a moderator on $prop) means: ...
@@ -305,7 +305,7 @@ the vote's proposal.
 
 - A proposal is open from `(a new proposal of $code)` until the kernel closes the
   proposal. Nothing limits how often a player proposes.
-- The open proposals panel (rule 10) shows a table of the open proposals. Players vote from
+- The open proposals panel (rule 8) shows a table of the open proposals. Players vote from
   each proposal's menu.
 
 ### Enacting changes the rules under open proposals
@@ -313,15 +313,15 @@ the vote's proposal.
 - The kernel keeps the result of trying each proposal's code. Each enactment throws away
   every kept result, because the rules that the code ran against have changed. The next
   check tries the code again.
-- `(enact $prop)` checks the proposal again with the current rules. Rule 7 approves a
+- `(enact $prop)` checks the proposal again with the current rules. Rule 5 approves a
   proposal only right after `($prop would pass)`, so the check fails only if the code
-  causes an error. In that case, rule 7 catches the error, announces the problem and
+  causes an error. In that case, rule 5 catches the error, announces the problem and
   rejects the proposal (see "Deciding").
 - `($prop would pass)` always uses the current rules. A proposal that would pass before
   another enactment might not pass after the enactment, and the reverse is also true. So
-  rule 7 checks every open proposal after each enactment.
+  rule 5 checks every open proposal after each enactment.
 - An enactment can break another open proposal's code. Players can still vote on the
-  broken proposal. If the broken proposal is approved, enacting it fails, and rule 7
+  broken proposal. If the broken proposal is approved, enacting it fails, and rule 5
   rejects it.
 - A run can use `try enacting` twice.
 
@@ -361,9 +361,9 @@ the vote's proposal.
   become names for tests. `(a new proposal of $code)` sets the author from the request. The
   rule analysis (`lib/rule_analysis.lua`) learns the new form of a mandate. The game's
   database keeps the proposals (see "Implementation notes").
-- Rule 5 proposes. Rule 6 votes. Rule 7 records electorates and decides
-  proposals. Rule 8 rewards proposals with more than one yes voter. Rule 10's panel shows
-  "Vote yes" and "Vote no". Rule 11's guide explains voting. Rules 14 and 15 use the new
+- Rule 3 proposes. Rule 4 votes. Rule 5 records electorates and decides
+  proposals. Rule 6 rewards proposals with more than one yes voter. Rule 8's panel shows
+  "Vote yes" and "Vote no". Rule 9's guide explains voting. Rules 10 and 11 use the new
   mandates.
 - KERNEL.md, AUTHORITY.md, STATE_MACHINES.md (I16 and the authority invariants) and
   README.md describe the new design.

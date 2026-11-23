@@ -21,7 +21,7 @@
     ..(the electorate for a new proposal by (the author of $prop))
 
 # The electorate for a new proposal is the active players and the proposal's author, if
-# they can vote (see rule 14)
+# they can vote (see rule 10)
 (the electorate for a new proposal by $author) means:
     $people = (active players)
     if (($author != (nil)) and (not ($people has $author))):
@@ -35,7 +35,7 @@
     return ($people or {})
 
 # Check whether a proposal passes or fails. A proposal passes once its yes votes would
-# earn the proposal's requirements (see rule 14). A proposal fails once the undecided
+# earn the proposal's requirements (see rule 10). A proposal fails once the undecided
 # voters couldn't pass it by voting yes.
 (check the outcome of $prop) means:
     unless ($prop is open): return

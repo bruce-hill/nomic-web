@@ -132,15 +132,15 @@
 # the block. A long summary is cut short.
 (summary of $code) means (SUMMARY "$code")
 
-# The rule that some code is in, as a reference to the rule, like "(Rule 8)". The kernel
+# The rule that some code is in, as a reference to the rule, like "(Rule 6)". The kernel
 # finds the rule when Nomsu compiles the code. So (this rule) gives the rule that
 # (this rule) is written in.
 (this rule) compiles to:
     lua> "return LuaCode(RULE_OF($(this tree), '(this rule)'):as_lua())"
 
 # The reason for an action, with the rule that took the action. For example,
-# (because "a successful proposal") in rule 8 gives
-# {.text = "a successful proposal", .rule = "(Rule 8)"}.
+# (because "a successful proposal") in rule 6 gives
+# {.text = "a successful proposal", .rule = "(Rule 6)"}.
 (because $reason) compiles to:
     lua> (
         |return LuaCode("{text=", $(nomsu environment):compile($reason), ", rule=",

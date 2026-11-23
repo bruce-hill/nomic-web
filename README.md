@@ -82,7 +82,7 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   electorate vote on. The electorate is fixed when the proposal is made. The game enacts
   the proposal once the yes voters earn the mandates that the code needs. For example,
   changing a rule needs majority approval, and changing the constitution needs
-  supermajority approval (see rules 14 and 15). A rule's code holds only the mandates that
+  supermajority approval (see rules 10 and 11). A rule's code holds only the mandates that
   the rule asked for, like with `authorize with (majority approval)`. `KERNEL.md`
   says how to ask for mandates, and `AUTHORITY.md` explains the design.
 - **Only rules define things.** A rule defines actions, the actions that players can say,
@@ -141,7 +141,7 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   `(Timestamp $seconds)` is a time as text. The page shows a timestamp like "3 hours ago"
   anywhere that it shows text, like in `"Proposed $(Timestamp $when)"`. `(how long
   $seconds is)` is a length of time as text.
-- **Rules can link to rules.** `(Rule 8)` shows as a link to rule 8. `(this rule)` is the
+- **Rules can link to rules.** `(Rule 6)` shows as a link to rule 6. `(this rule)` is the
   rule that contains the code. `(because $reason)` is a reason together with the rule that
   contains the code. For example, `give $author 3 points (because "a successful
   proposal")` links the announcement of the points to the rule that gave them.

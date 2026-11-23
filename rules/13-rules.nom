@@ -1,2 +1,0 @@
-# Clicking a rule, like (Rule 8), shows it
-menu "Rule" on (Rule $number) for $viewer: show rule $number

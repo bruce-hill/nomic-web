@@ -158,7 +158,7 @@ kernel doesn't recompute the mandates when the rules run again.
 
 A rule's code holds only the mandates that the rule asked for. The kernel doesn't keep the
 mandates that the proposal needed in order to be enacted. So a unanimous vote on a
-harmless rule doesn't give it powers that nobody discussed. Rule 14 also says which
+harmless rule doesn't give it powers that nobody discussed. Rule 10 also says which
 mandates include which:
 
 ```
@@ -198,7 +198,7 @@ removing a power is cheap, and adding one isn't.
 ## How a proposal goes
 
 1. **Making the proposal.** Proposing makes a proposal of the code. The kernel sets the
-   proposal's author, and rule 7 records the proposal's electorate.
+   proposal's author, and rule 5 records the proposal's electorate.
 2. **Trying the code.** `try enacting` runs the code and undoes its changes. The trial
    finds problems, like code that wouldn't work the same after a restart. The trial also
    notes the code's requirements. The code's requirements are the requirements of the
@@ -219,8 +219,8 @@ removing a power is cheap, and adding one isn't.
    hasn't voted voted yes. Voting closes after a week.
 7. **Enactment.** Enacting the proposal checks every requirement again, since the game may
    have changed since the trial. If the proposal didn't earn the requirements, or the code
-   fails, the enactment does nothing, and rule 7 rejects the proposal. Each enactment
-   changes the rules, so rule 7 checks the outcome of every open proposal afterward.
+   fails, the enactment does nothing, and rule 5 rejects the proposal. Each enactment
+   changes the rules, so rule 5 checks the outcome of every open proposal afterward.
 
 The kernel finds the requirements for enacting some code by running it and undoing its
 changes. The code runs with limits that don't depend on time, so replays get the same
@@ -301,7 +301,7 @@ bytes. Structured data, like a game board, is awkward to keep in events.
 
 ## The starting rules
 
-Rule 14 defines authority:
+Rule 10 defines authority:
 
 - `($person can vote)` is yes for everyone. A rule can change who can vote, like only
   citizens.
@@ -314,23 +314,23 @@ Rule 14 defines authority:
 - `(anything else)` needs majority approval, and so does changing `(anything else)`.
 - Changing the constitution needs supermajority approval.
 
-Rule 15 makes moderators. Who's a moderator comes from events. Making someone a moderator
+Rule 11 makes moderators. Who's a moderator comes from events. Making someone a moderator
 needs supermajority approval, and stopping someone from being a moderator needs majority
 approval. *Moderator approval* is enough to censor or uncensor a message. A moderator only
 counts on a proposal whose electorate includes the moderator. Someone who becomes a
 moderator during a vote can act alone instead.
 
-Rules 5 to 8 make proposals and decide them:
+Rules 3 to 6 make proposals and decide them:
 
-- **Rule 5** makes proposals. A proposal that passes immediately has no thread.
-- **Rule 6** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
+- **Rule 3** makes proposals. A proposal that passes immediately has no thread.
+- **Rule 4** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
   once on each proposal. The buttons say `vote yes on (Proposal $n)` and `vote no on
   (Proposal $n)`.
-- **Rule 7** records electorates and decides proposals. The electorate for a proposal is
+- **Rule 5** records electorates and decides proposals. The electorate for a proposal is
   the active players and the author, if they can vote. A proposal passes once `($prop
   would pass)`. A proposal can still pass if `($prop would pass if $undecided voted yes)`.
   Each proposal has a timer that rejects it after a week.
-- **Rule 8** gives points only for a proposal with more than one yes voter. So a moderator
+- **Rule 6** gives points only for a proposal with more than one yes voter. So a moderator
   can't earn points by censoring.
 
 ## Scenarios
@@ -471,7 +471,7 @@ Three proposals could stop any more proposals from passing:
 - `(check the outcome of $prop) means: do nothing`.
 
 **Open.** The first two change the constitution, so they need a supermajority. A
-supermajority could still pass one by mistake. The third changes rule 7, which isn't part
+supermajority could still pass one by mistake. The third changes rule 5, which isn't part
 of the constitution, so a majority can lock the game. Admins can revert the game, but
 reverting is only meant for testing.
 

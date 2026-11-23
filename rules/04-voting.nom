@@ -1,6 +1,6 @@
 # A vote on a proposal. A vote is "yes" or "no". Only the three actions below can record a
 # vote, so no other code can vote for anyone. Those actions are part of the constitution
-# (see rule 14).
+# (see rule 10).
 ($person voted $vote on $prop) is an event
 
 ($person voted $vote on $prop) can only happen in {
@@ -65,10 +65,10 @@ when $person says (vote no on $prop):
     $votes = (the votes on $prop)
     return ($p for $p in (the electorate for $prop) if ($votes.$p == (nil)))
 
-# Each vote might decide the vote's proposal (see rule 7)
+# Each vote might decide the vote's proposal (see rule 5)
 after ($person voted $vote on $prop) do "decide": check the outcome of $prop
 
-# The game shows the vote on each proposal that has a thread after rule 5 announces the
+# The game shows the vote on each proposal that has a thread after rule 3 announces the
 # proposal. A proposal that passes as soon as it's proposed has no thread.
 after ($person made proposal $prop) do "voting":
     if (the thread of $prop):

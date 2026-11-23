@@ -6,7 +6,7 @@
 #
 # Everyone can vote on proposals, unless a rule says otherwise. For example, a rule could
 # let only citizens vote. A proposal's electorate only has people who can vote when the
-# proposal is made (see rule 7).
+# proposal is made (see rule 5).
 ($person can vote) means (yes)
 
 # A table with yes for each item in a list, like {.$alice = (yes), .$bob = (yes)}. Looking

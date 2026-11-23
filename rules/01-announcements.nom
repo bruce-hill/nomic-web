@@ -1,2 +1,0 @@
-# The game can announce things to everyone:
-(announce $message) means: post (system message $message) to (everyone)

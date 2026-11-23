@@ -148,25 +148,25 @@ local function inspect(g, code)
     if not ok then return "error: " .. tostring(err) end
     return rendered((string.gsub(table.concat(printed), "\n$", "")))
 end
--- The open proposal that was made last, or nil (see rule 5)
+-- The open proposal that was made last, or nil (see rule 3)
 local function latest(g)
     local _, open = g.sandbox:run("return (the open proposals)", QUIET)
     return open[#open]
 end
--- Someone votes yes on the latest open proposal (see rule 6).
+-- Someone votes yes on the latest open proposal (see rule 4).
 local function approve(g, person)
     local pending = latest(g)
     assert(pending, "There's no open proposal to vote on.")
     g:submit(person, "vote yes on " .. pending, reply)
 end
--- Someone votes no on the latest open proposal (see rule 6).
+-- Someone votes no on the latest open proposal (see rule 4).
 local function vote_no(g, person)
     local pending = latest(g)
     assert(pending, "There's no open proposal to vote on.")
     g:submit(person, "vote no on " .. pending, reply)
 end
 -- Each player who isn't active says hello, so that every player is in the electorate for
--- the next proposal (see rule 7). The test doesn't see the hellos.
+-- the next proposal (see rule 5). The test doesn't see the hellos.
 local function make_active(g)
     local shown, sent = #announced, #told
     for _, name in ipairs(g:everyone_ids()) do
@@ -177,7 +177,7 @@ local function make_active(g)
     for i = #told, sent + 1, -1 do told[i] = nil end
 end
 -- A new game that these people have joined. Each of them is active, so each of them is in
--- the electorate for the first proposal (see rule 7).
+-- the electorate for the first proposal (see rule 5).
 local function game_with(names)
     local g = new_game()
     for _, name in ipairs(names) do join(g, name) end
@@ -196,7 +196,7 @@ local function enact(g, author, code)
     end
 end
 
--- Lower the rules' requirements (see rule 14) to (yes), with everyone's approval. Some
+-- Lower the rules' requirements (see rule 10) to (yes), with everyone's approval. Some
 -- tests check how the kernel handles code that a request enacts without a proposal. Code
 -- like that earns no mandates, so those tests need the lower requirements.
 local function without_authority(g)
@@ -453,7 +453,7 @@ after (proposal $prop was enacted) do "reward":
     if not changes then return end
     expect(changes[1].old == nil and changes[3].old == nil and changes[3].code == "\n(bonus) means 1",
         "what a proposal adds replaces nothing")
-    expect(changes[2].rule == 8 and string.find(changes[2].old or "", "give (the author of $prop) 3 points", 1, true)
+    expect(changes[2].rule == 6 and string.find(changes[2].old or "", "give (the author of $prop) 3 points", 1, true)
             and string.find(changes[2].code, "give (the author of $prop) 5 points", 1, true),
         "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[2].old) .. ")")
     local menu = game:menu("bob", "(Proposal 1)")
@@ -555,7 +555,7 @@ test("titles", function()
     end
     -- Each rule's title comes from its code.
     local game = game_with({"alice"})
-    expect(string.match(game:titles()["(Rule 3)"] or "", "^Rule 3: ."), "rules have titles")
+    expect(string.match(game:titles()["(Rule 2)"] or "", "^Rule 2: ."), "rules have titles")
 end)
 
 test("rejecting proposals", function()
@@ -820,9 +820,9 @@ test("listing actions", function()
     end
     expect(action("rate $thing with $stars and $note").game, "the rules' actions are listed")
     expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
-    expect(action("say $message").rule == 2,
+    expect(action("say $message").rule == 1,
         "the starting rules' actions say which rule defines them")
-    expect(action("propose: $code") and action("propose: $code").rule == 5,
+    expect(action("propose: $code") and action("propose: $code").rule == 3,
         "actions that take code are listed with a colon")
     expect(not action("when $person says $pattern $body") and not action("announce $message")
         and not action("send $request"), "the game's other actions aren't listed")
@@ -1335,7 +1335,7 @@ test("panels", function()
         if string.find(rule, 'panel "Scoreboard"', 1, true) then scoreboard = scoreboard or i end
     end
     local rule = #shown:rules() - 1
-    expect(replaced(shown) == scoreboard .. ': panel "Scoreboard" for $viewer:, '
+    expect(replaced(shown) == scoreboard .. ': # Everyone can always see the scoreboard, '
         .. rule .. ': panel "Broken" for $viewer: fail "oops", ' .. rule
         .. ': panel "Sneaky" for $viewer: enact "(snuck) means 1"',
         "redefined and removed panels' definitions have been replaced (got " .. replaced(shown) .. ")")
@@ -1526,7 +1526,7 @@ test("looking back at events", function()
         "a step after an event can apply only when an argument equals a value")
     expect(has(announced, "🧮 @\"bob\" gained +10 points, new score: 20 points")
         and has(announced,
-            "🧮 @\"alice\" gained +3 points for a successful proposal, new score: 16 points (Rule 8)"),
+            "🧮 @\"alice\" gained +3 points for a successful proposal, new score: 16 points (Rule 6)"),
         "changes in points are announced with the reason and the rule that made the change")
     enact_rule('    give (Person "carol") 0 points')
     expect(has(announced, "@\"carol\" stayed at 10") and not has(announced, "@\"alice\" stayed"),
@@ -1584,15 +1584,15 @@ test("referring to rules", function()
     expect(string.find(inspect(referring, "print (this rule)"), "can only be used in a rule", 1,
             true),
         "code that isn't a rule has no rule to refer to")
-    expect(inspect(referring, "print \"see $(Rule 3)\"") == "see (Rule 3)",
+    expect(inspect(referring, "print \"see $(Rule 2)\"") == "see (Rule 2)",
         "a rule can be referred to by its number")
     enact(referring, "alice", '    (why) means (because "no reason")')
     expect(inspect(referring, "$why = (why)\nprint \"$why.text $why.rule\"")
             == "no reason (Rule " .. rules + 2 .. ")",
         "(because $reason) is a reason with the rule that it's written in")
-    local menu = referring:menu("bob", "(Rule 8)")
+    local menu = referring:menu("bob", "(Rule 6)")
     expect(menu and menu[1].name == "Rule" and menu[1].parts[1].kind == "rule"
-            and menu[1].parts[1].number == 8,
+            and menu[1].parts[1].number == 6,
         "a rule's menu shows it")
     expect(string.find(inspect(referring, 'post to (everyone): show rule "8"'),
             "has to be a rule's number", 1, true),
@@ -2378,7 +2378,7 @@ end)
 
 -- Rules that define their own mandates for the authority tests. A proposal that a player
 -- puts to a vote has the player's approval. Players vote with (vote yes on $prop) (see
--- rule 6), and the rules enact a proposal once it would pass (see rule 7).
+-- rule 4), and the rules enact a proposal once it would pass (see rule 5).
 local TEST_MANDATES = [[
     ($voters are at least two on $prop) means ((length of $voters) >= 2)
     ($voters are at least three on $prop) means ((length of $voters) >= 3)

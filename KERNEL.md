@@ -123,12 +123,12 @@ People are everyone who has come to the game.
   references.lua). The page shows a timestamp like "3 hours ago", and keeps it up to date.
 - `(how long $seconds is)`: A length of time as text, like "2 hours, 3 minutes".
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like
-  "(Rule 8)". The page shows a rule reference as a link to the rule.
+  "(Rule 6)". The page shows a rule reference as a link to the rule.
 - `(this rule)`: A reference to the rule that contains the code. The kernel works out the
   rule as the code is compiled. `(this rule)` is an error in code that isn't a rule.
 - `(because $reason)`: A reason for an action, with the rule that took the action. The
   reason format is {.text = $reason, .rule = (this rule)}, like {.text = "a successful
-  proposal", .rule = "(Rule 8)"}. Rules pass reasons along, like (give $author 3 points
+  proposal", .rule = "(Rule 6)"}. Rules pass reasons along, like (give $author 3 points
   (because "a successful proposal")).
 - `when $person says (...action...): ...`: Define (...action...), and let people use it.
   The action sends a request to the game, and returns the body's result for that request.

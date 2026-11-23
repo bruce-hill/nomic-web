@@ -223,7 +223,7 @@ end
 
 -- The titles of references, by the references' text. The page shows each reference as
 -- its title. A rule's title is a summary of its code, like
--- "Rule 9: (winning points) means 100" (see Sandbox.summary). A thread has the title that
+-- "Rule 7: (winning points) means 100" (see Sandbox.summary). A thread has the title that
 -- it was started with. The rules also give titles to the threads' topics, like a
 -- proposal (see (title of $call $body) in kernel.nom). This function works out the titles
 -- as of the last entry, so it doesn't read the clock.

@@ -45,7 +45,7 @@ local player_kernel = read(HERE .. "player_kernel.nom")
 local kernel = player_kernel .. read(HERE .. "kernel.nom")
 
 -- The starting rules in the order of their numbers. Each starting rule has its own file,
--- like rules/01-announcements.nom, in the directory above this file's directory. Rules run
+-- like rules/01-talking.nom, in the directory above this file's directory. Rules run
 -- in order. So a later rule, like a rule that a proposal adds, can redefine anything that
 -- an earlier rule defined.
 local initial_rules = {}
@@ -590,7 +590,7 @@ function Sandbox.new(event_log, find_message, time)
             end,
             -- Censor or uncensor a message. `why` is the reason, as text or as the result
             -- of (because $reason). A reason from (because $reason) shows the rule that
-            -- censored the message, like "spam (Rule 14)".
+            -- censored the message, like "spam (Rule 10)".
             CENSOR=function(message, censored, why)
                 self:check_call(censored and "censor" or "uncensor")
                 local row = message_row(message, "Only a message can be censored")

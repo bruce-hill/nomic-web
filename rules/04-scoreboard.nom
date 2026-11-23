@@ -1,5 +1,0 @@
-# Everyone can always see the scoreboard
-panel "Scoreboard" for $viewer:
-    show header "Player" "Points"
-    for $p in ((everyone) sorted by $p -> -($p's points)):
-        show row $p ($p's points)
