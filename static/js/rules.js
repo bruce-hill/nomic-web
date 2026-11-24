@@ -139,6 +139,13 @@ function codeOf(number, code, linked) {
   return pre;
 }
 
+// Some code inside a line of text, with syntax highlighting
+function inlineCode(code, cls = "") {
+  const node = element("code", cls);
+  node.innerHTML = highlightNomsu(code);
+  return node;
+}
+
 // A list of rules after a label, like "Used by: Rule 3, Rule 9"
 function ruleList(label, numbers) {
   const line = element("div", "rule-uses");
@@ -203,7 +210,7 @@ function renderChanges() {
     for (const [number, index] of changed) {
       const version = ruleAt(number).versions[index - 1], row = element("li");
       row.append(`${versionVerb(version, index - 1)} `, ruleButton(number), " ",
-                 element("code", "change-summary", version.code.split("\n").find((l) => !l.startsWith("#")) || ""));
+                 inlineCode(version.code.split("\n").find((l) => !l.startsWith("#")) || "", "change-summary"));
       rows.append(row);
     }
     item.append(head, rows);
@@ -256,7 +263,7 @@ function renderCommands() {
     const code = latestOf(ruleAt(rule)).code, about = description(code);
     if (!matches(pattern, code)) continue;
     const said = element("td"), what = element("td", about ? "" : "rules-empty");
-    said.append(element("code", "", pattern));
+    said.append(inlineCode(pattern));
     what.textContent = about || "The rule doesn't say.";
     const where = element("td");
     where.append(ruleButton(rule));
@@ -272,7 +279,7 @@ function renderEvents() {
     const code = event.rule ? latestOf(ruleAt(event.rule)).code : "";
     if (!matches(event.pattern, code, ...event.listeners.map((l) => l.label))) continue;
     const card = element("article", "event-card"), head = element("div", "rule-head");
-    head.append(element("code", "", event.pattern));
+    head.append(inlineCode(event.pattern));
     if (event.rule) head.append(" ", ruleButton(event.rule));
     card.append(head);
     const about = description(code);
@@ -281,7 +288,7 @@ function renderEvents() {
       const after = element("ul", "event-after");
       for (const listener of event.listeners) {
         const item = element("li");
-        item.append("Then ", element("code", "", listener.label));
+        item.append("Then ", inlineCode(listener.label));
         if (listener.rule) item.append(" ", ruleButton(listener.rule));
         after.append(item);
       }

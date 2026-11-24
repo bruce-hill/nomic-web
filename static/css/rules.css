@@ -54,7 +54,7 @@ details.rule-versions > summary { cursor: pointer; color: var(--accent); }
 .change-time { margin-left: auto; color: var(--muted); font-size: 12px; }
 .rule-changes ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 .rule-changes ul li { margin: 3px 0; }
-.change-summary { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.change-summary { font-size: 12px; overflow-wrap: anywhere; }
 
 /* What you can do: a table of commands. A row opens to show the command's rule. */
 .rule-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -72,7 +72,7 @@ details.rule-versions > summary { cursor: pointer; color: var(--accent); }
 /* What can happen: each event, with what happens after it */
 .event-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
               margin: 0 0 8px; }
-.event-card .rule-head code { color: var(--text); font-size: 13px; }
+.event-card .rule-head code { font-size: 13px; }
 .event-about { margin: 0 0 4px; font-size: 13px; }
 .event-after { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 
