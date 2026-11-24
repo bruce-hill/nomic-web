@@ -1214,6 +1214,9 @@ function Sandbox:enact(code, author, proposal)
     if self.setting_up then error("A rule can't enact anything while the rules run again.", 0) end
     if not self.entry_number then error("Rules can only be enacted while the game handles an entry.", 0) end
     if self.checking then error("Nothing can be enacted while an enactment is being checked.", 0) end
+    -- Code that's being enacted or tried can't enact other code. Otherwise a proposal's code
+    -- could enact the proposal, and the trial of that enactment would try the code again.
+    if self.enactment then error("Nothing can be enacted while other code is being enacted or tried.", 0) end
     local author_id = author ~= nil and self.people.ids[author]
     if author ~= nil and not author_id then error("A rule's author has to be a person.", 0) end
     local report, problem = self:effects_of(code, true)
