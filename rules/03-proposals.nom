@@ -159,7 +159,6 @@ after ($author made proposal $prop) do (announce proposal $prop by $author)
         )
 
 # Rules can say what to do after a proposal is decided (see rule 5):
-(proposal $prop was approved) is an event
 (proposal $prop was enacted) is an event
 after (proposal $prop was enacted) do (congratulate the author of $prop)
 

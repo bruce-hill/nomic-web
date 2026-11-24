@@ -51,17 +51,15 @@
     return $parts
 
 # The actions and other names that a report's code changes, sorted. Changing a
-# declaration changes the declaration's key. Changing what a mandate includes or what the
-# constitution lists changes "the constitution". Changing where an event can happen also
-# changes each action that's named, before or after.
+# declaration changes the declaration's key. Changing what the constitution lists changes
+# "the constitution". Changing where an event can happen also changes each action that's
+# named, before or after.
 (the changes in enactment report $report) means:
     $changed = (set of $report.changed)
     for $declaration in $report.declared:
         $key = $declaration.key
         when $declaration.kind is:
-            "inclusion" "part of the constitution":
-                $changed."the constitution" = (yes)
-
+            "part of the constitution": $changed."the constitution" = (yes)
             "places":
                 $changed.$key = (yes)
                 for $p in ((the "places" declared for $key) or {}):
@@ -136,17 +134,14 @@
     return $needs
 
 # The needs of the guarded calls that a report's code makes. Asking for mandates with
-# (authorize with ...) needs those mandates.
+# (authorize with ...) needs all of those mandates.
 (the needs of the calls in enactment report $report) means:
     $needs = {}
     for $call in $report.calls:
         if ($call.stub == (action: authorize with $mandates)):
-            $asked = {.mandates = $call.args.1}
-            add {
-                .what = "Holding $(the requirement code for $asked)"
-                .mandates = $call.args.1
-            } to $needs
-
+            $asked = {.mandates = $call.args.1, .all = (yes)}
+            $asked.what = "Holding $(the requirement code for $asked)"
+            add $asked to $needs
             do next
 
         $required = (the "requirement" declared for $call.stub)
@@ -200,9 +195,8 @@
     }
 
 # The kernel calls this action before it enacts some code. The code's proposal has to meet
-# every need. The new rule then holds each mandate that the code asks for and the
-# proposal earned, and each mandate that those mandates include if the proposal earned it.
-# Code without a proposal earns nothing.
+# every need. The new rule then holds each mandate that the code asks for. Code without a
+# proposal earns nothing.
 (check the enactment) means:
     $report = (the enactment being checked)
     if ($report == (nil)): return
@@ -212,8 +206,9 @@
         unless ($earned meet the need $need):
             fail "The code can't be enacted. $(describe the need $need)"
 
-    $held = (the mandates in $earned that enactment report $report asks for)
-    for ($mandate = $yes) in $held: $report.rule holds mandate $mandate
+    for $mandate in (the mandates that enactment report $report asks for):
+        $report.rule holds mandate $mandate
+
     $prop = $report.proposal
     if $prop:
         proposal $prop became rule $report.rule
@@ -249,19 +244,12 @@
     if ($prop == (nil)): return {}
     return (the mandates (the "yes" voters on $prop) earn on $prop)
 
-# The mandates in a set that a report's code asks for with (authorize with ...), and the
-# mandates in the set that those mandates include, as a set
-(the mandates in $earned that enactment report $report asks for) means:
-    $held = {}
+# The mandates that a report's code asks for with (authorize with ...), each one once
+(the mandates that enactment report $report asks for) means:
+    $asked = {}
     for $call in $report.calls:
         if ($call.stub != (action: authorize with $mandates)): do next
-        for $m in $call.args.1: add mandate $m to $held if $earned has it
+        for $m in $call.args.1:
+            unless ($asked has $m): add $m to $asked
 
-    return $held
-
-# Add a mandate and the mandates that it includes to a set, if they were earned
-(add mandate $mandate to $held if $earned has it) means:
-    if ($held.$mandate or (not $earned.$mandate)): return
-    $held.$mandate = (yes)
-    for $included in ((the "inclusion" declared for $mandate) or {}):
-        add mandate $included to $held if $earned has it
+    return $asked

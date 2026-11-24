@@ -33,34 +33,24 @@
     return ($people or {})
 
 # Check whether a proposal passes or fails. A proposal passes once its yes votes would
-# earn the proposal's requirements (see rule 10). A proposal fails once the undecided
-# voters couldn't pass it by voting yes.
+# earn the proposal's requirements (see rule 10). The game then enacts the proposal. The
+# kernel checks the proposal again (see rule 12). A proposal fails if enacting it fails,
+# or once the undecided voters couldn't pass it by voting yes.
 (check the outcome of $prop) means:
     unless ($prop is open): return
     if ($prop would pass):
-        proposal $prop was approved
+        try: enact the proposal $prop
+        ..if it fails with $problem:
+            enacting $prop failed with $problem
+            voting on $prop closed
+            return
+
+        proposal $prop was enacted
         return
 
     unless ($prop would pass if (the (nil) voters on $prop) voted yes):
         proposal $prop was rejected
         voting on $prop closed
-
-# The game enacts an approved proposal. The kernel checks the proposal again, so another
-# enactment might have changed the outcome. If enacting fails, the proposal is decided.
-# Any code can call this action, so this action only enacts an open proposal that was
-# approved.
-after (proposal $prop was approved) do (enact the approved proposal $prop)
-
-(enact the approved proposal $prop) means:
-    unless ($prop is open): return
-    if ((the last time (proposal $prop was approved)) == (nil)): return
-    try: enact the proposal $prop
-    ..if it fails with $problem:
-        enacting $prop failed with $problem
-        voting on $prop closed
-        return
-
-    proposal $prop was enacted
 
 # An enactment changes the rules, so it can change the outcome of each open proposal
 after (proposal $prop was enacted) do (check the open proposals)

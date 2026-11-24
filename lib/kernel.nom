@@ -126,7 +126,7 @@
     return (Lua "kernel_count_times($call)")
 
 (the number of times $event since $other) compiles to:
-    $example = "an event, like (the number of times ($$p voted (?)) since ((?)'s proposal (?) was approved))"
+    $example = "an event, like (the number of times ($$p voted (?)) since (proposal (?) was enacted))"
     $call = (match query (nomsu environment) $event $example).call
     $since = (match query (nomsu environment) $other $example).call
     return (Lua "kernel_count_times($call, kernel_last_sequence($since))")

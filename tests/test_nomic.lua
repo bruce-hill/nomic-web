@@ -1530,9 +1530,9 @@ test("doing things after events", function()
         announce "Thanks, $author!"
     after ($person waved) do (give a starting point to $person)
     after ($person waved) do (welcome $person)
-    after (proposal $prop was approved) do (thank the author of $prop)]])
+    after (proposal $prop was enacted) do (thank the author of $prop)]])
     enact_events("    do nothing")
-    expect(has(announced, "Thanks, @\"alice\"!"), "rules can say what to do after a proposal is approved")
+    expect(has(announced, "Thanks, @\"alice\"!"), "rules can say what to do after a proposal is enacted")
     announced = {}
     wave("dave")
     expect(inspect(events, "print ((Person \"dave\")'s points)") == "11" and has(announced, "Welcome, @\"dave\"!"),
@@ -1650,11 +1650,11 @@ test("looking back at events", function()
         if ($new == $old): announce "$player stayed at $old"
     after ($player's points went from $old to $new because $why) do
     ..(announce $player going from $old to $new)
-    after (proposal $prop was approved) do (count the earlier proposals by the author of $prop)
+    after (proposal $prop was enacted) do (count the earlier proposals by the author of $prop)
     (count the earlier proposals by the author of $prop) means:
         $author = (the author of $prop)
         $prior = 0
-        for each time (proposal ?$earlier was approved):
+        for each time (proposal ?$earlier was enacted):
             if (((the author of $earlier) == $author) and ($earlier != $prop)): $prior += 1
         announce "$author has $prior earlier proposals"]])
     for _, name in ipairs({"alice", "bob", "carol"}) do occurred:submit(name, "wave", reply) end
@@ -1680,10 +1680,10 @@ test("looking back at events", function()
         "counting events can match their arguments")
     expect(count_times("(the number of times "
         .. "((?)'s points went from (?) to (?) because (?)) since "
-        .. "(proposal (?) was approved))") == "2",
+        .. "(proposal (?) was enacted))") == "1",
         "rules can count the times an event happened since another one last did")
-    expect(count_times("(the number of times (proposal (?) was approved) since "
-        .. "((?)'s points went from (?) to 20 because (?)))") == "1"
+    expect(count_times("(the number of times (proposal (?) was enacted) since "
+        .. "((?)'s points went from (?) to 20 because (?)))") == "2"
         and count_times("(the number of times ((?) waved) since "
             .. "((?)'s points went from 5 to (?) because (?)))") == "3",
         "counting since an event matches the event's arguments, and counts every time if the event never happened")
@@ -1706,8 +1706,8 @@ print "$who $never"]]) == '@"alice" 19 yes\nnil nil',
         "an argument can't be matched with a table")
     enact_rule('    print (the number of times (the sky fell))')
     expect(has(replies, "(the sky fell) isn't an event."), "rules can only look back at events")
-    local approvals = "print (the number of times (proposal (?) was approved))"
-    expect(count_times("(the number of times (proposal (?) was approved))") == "3"
+    local approvals = "print (the number of times (proposal (?) was enacted))"
+    expect(count_times("(the number of times (proposal (?) was enacted))") == "3"
         and inspect(new_game(occurred.history), approvals) == "3",
         "replaying a game gives the same times events happened")
 end)
@@ -1765,7 +1765,7 @@ test("deciding proposals", function()
     enact(game, "alice", [[
     when $p says (close $prop early): voting on $prop closed
     when $p says (time out $prop early): time out $prop
-    when $p says (enact $prop early): enact the approved proposal $prop
+    when $p says (enact $prop early): check the outcome of $prop
     when $p says (try to enact $prop):
         try: enact the proposal $prop]])
     game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
@@ -2647,7 +2647,6 @@ test("authority", function()
     end
     -- Code doesn't need what (anything else) needs if each statement has a requirement of its
     -- own. Changing a panel, a menu or a listener needs what changing (anything else) needs.
-    -- Changing what a mandate includes is changing the constitution.
     local function needs(code)
         local runtime = game.sandbox.nomsu.environment.RUNTIME_ENV
         local function call(stub, ...) return runtime[require("text").as_lua_id(stub)](...) end
@@ -2667,9 +2666,6 @@ test("authority", function()
     expect(needs("after ($person became trusted) do (check for winner)")
         == "Changing `after ($person became trusted) do (check for winner)`: (majority approval)",
         "changing a listener needs what changing (anything else) needs")
-    expect(needs('mandate "majority approval" includes mandate "everyone\'s approval"')
-        == "Changing `the constitution`: (everyone's approval), `anything else`: (majority approval)",
-        "changing what a mandate includes is changing the constitution")
     -- Code that does more than call actions with requirements also has to meet the
     -- requirement of (anything else).
     prop = propose("alice", "censor (Message " .. spam .. ") (because \"spam\")\ndo nothing")
@@ -2694,13 +2690,12 @@ end)
 
 test("authorize", function()
     -- A rule asks for mandates for its code, and the rule's proposal has to earn them. The
-    -- rule holds the earned mandates for good, along with the mandates that they include.
+    -- rule holds the earned mandates for good.
     -- Changing an action that a rule with mandates uses needs those mandates. Changing an
     -- action that the constitution uses has to meet the constitution's requirement.
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", TEST_MANDATES .. [[
 
-    mandate "everyone's approval" includes mandate "majority approval"
     calling (action: censor $message $why) needs {"majority approval"}
     when $p says (grab): authorize with {}]])
     local function answer(person, request_type, ...)
@@ -2726,14 +2721,17 @@ test("authorize", function()
         "a rule that's authorized with a mandate that its proposal earned holds it")
     expect(passed('authorize with {"everyone\'s approval"}\n(x) means 1', "bob"):match("Holding `everyone's "
         .. "approval` needs `everyone's approval`%."), "a rule can't hold a mandate that its proposal didn't earn")
-    expect(passed('authorize with {"everyone\'s approval"}\n'
+    expect(passed('authorize with {"everyone\'s approval", "majority approval"}\n'
         .. "when $p says (zap $m again): censor (Message $m) (because \"zap\")", "bob", "carol") == "ok"
-        and answer("carol", "zap 1 again", spam) == "nil", "a rule holds the mandates that its mandates include")
+        and answer("carol", "zap 1 again", spam) == "nil", "a rule holds each mandate that it asks for")
+    expect(passed('authorize with {"everyone\'s approval", "majority approval"}\n(y) means 1', "bob"):match(
+        "Holding `%(everyone's approval%) and %(majority approval%)` needs"),
+        "a rule's proposal has to earn every mandate that the rule asks for")
     expect(answer("bob", "grab"):match("can only be at the top level of a rule"),
         "a rule can only ask for mandates as it's enacted")
     -- Changing an action that a rule with mandates uses needs the rule's mandates.
     expect(passed("($p is trusted) means ($p.id == \"bob\")", "bob") == "ok", "a rule without mandates is enacted")
-    expect(passed('authorize with {"everyone\'s approval"}\n'
+    expect(passed('authorize with {"everyone\'s approval", "majority approval"}\n'
         .. "when $p says (trusted zap $m): if ($p is trusted): censor (Message $m) (because \"zap\")",
         "bob", "carol") == "ok", "a rule with mandates can use what another rule defines")
     local trusted = #game:rules()
@@ -2918,12 +2916,6 @@ test("authority in the starting rules", function()
     approve(game, "alice")
     expect(#marked > 0 and not marked[#marked].censored,
         "someone else's uncensorship passes once a moderator votes yes on it")
-    -- A rule that censors without asking for a mandate gets a warning.
-    announced = {}
-    game:submit("dave", "propose:\n    when $p says (zap $m): censor (Message $m) (because \"zap\")", reply)
-    expect(announced_with("(zap $m) calls (censor $message $why), which needs (moderator approval) or (majority "
-        .. "approval). This rule wouldn't hold that, so the call would fail. To let it, add `authorize with "
-        .. '{"moderator approval", "majority approval"}`.'), "a rule that calls an action it can't do gets a warning")
 end)
 
 test("a proposal's requirements are computed once for each state of the game", function()

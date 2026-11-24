@@ -169,24 +169,16 @@ propose:
     when $p says (baz): foo
 ```
 
-The proposal has to earn the requirement in `authorize with`. The rule holds the mandates
-in the requirement that the proposal earned, and keeps them for good. A rule that two of
-three players authorized with supermajority approval still holds supermajority approval
-after fifty more players join. Each mandate that a rule holds is an event, `($rule holds
+The proposal has to earn every mandate in `authorize with`. The rule holds those mandates,
+and keeps them for good. A rule that two of three players authorized with supermajority
+approval still holds supermajority approval after fifty more players join. Each mandate that a rule holds is an event, `($rule holds
 mandate $mandate)`, which only `(check the enactment)` can make happen. So the rules don't
 recompute the mandates when the rules run again.
 
 A rule's code holds only the mandates that the rule asked for. Rule 12 doesn't keep the
 mandates that the proposal needed in order to be enacted. So a unanimous vote on a
-harmless rule doesn't give it powers that nobody discussed. Rule 10 also says which
-mandates include which:
-
-```
-mandate "supermajority approval" includes mandate "majority approval"
-```
-
-A rule that asks for supermajority approval holds majority approval too, if its proposal
-earned both.
+harmless rule doesn't give it powers that nobody discussed. A rule that needs both
+supermajority approval and majority approval asks for both.
 
 ### Which rule's code is running
 
@@ -230,10 +222,7 @@ removing a power is cheap, and adding one isn't.
 4. **The announcement.** Otherwise, the proposal gets a thread. If the electorate
    couldn't pass the proposal, proposing fails, and the author hears why. A player can
    have several open proposals. The announcement says what the proposal needs, like
-   "Changing `winning points` needs `majority approval`." The announcement also warns
-   about mandates. One warning is for a definition that calls something that the rule
-   wouldn't hold the mandate for. Another is for mandates that the code asks for but
-   doesn't use.
+   "Changing `winning points` needs `majority approval`."
 5. **The author's vote.** The author's yes vote comes last, after the proposal's events.
    Each vote can decide the proposal right away.
 6. **Voting.** The proposal passes once its yes voters earn what the proposal needs. The
@@ -523,13 +512,11 @@ that always says yes.
 ### 15. Writing a rule that needs a power
 
 frank proposes `when $p says (baz): foo`, and doesn't know that `foo` needs a
-supermajority. The announcement warns: "(baz) calls (foo), which needs (supermajority
-approval). This rule wouldn't hold that, so the call would fail. To let it, add `authorize
-with {"supermajority approval"}`." frank amends the proposal, and the new proposal needs
-supermajority approval.
+supermajority.
 
-**Works.** If frank's rule is enacted anyway, the error from calling `foo` names the rule,
-its mandates, and the requirement.
+**Works.** The rule is enacted, but calling `foo` fails. The error names the rule, its
+mandates, and the requirement. frank then proposes the rule again with `authorize with
+{"supermajority approval"}`, and the new proposal needs supermajority approval.
 
 ### 16. A rule that asks for more than it uses
 
@@ -537,8 +524,8 @@ A proposal says `authorize with {"supermajority approval"}`, but its code calls 
 needs a mandate. The rule would gain no power. But everything the rule's code calls would
 need a supermajority to change.
 
-**Works.** The announcement warns: "It asks for (supermajority approval), but calls
-nothing that needs it."
+**Allowed by design.** The announcement says that the proposal needs supermajority approval. The
+voters decide whether the protection is worth the cost.
 
 ### 17. A no-op proposal
 
@@ -578,8 +565,8 @@ The new definition only helps once alice rolls a 6, and it changes the dice for 
   mandates that it asks for. But a majority can then undo the work of a supermajority.
 - **How should players name definitions that aren't actions?** Code that runs after an
   event, request handlers, panels and menus can all be replaced. Some of these definitions
-  are real powers, like `after (proposal $prop was approved) do (enact the approved
-  proposal $prop)`. The action that a listener does is an ordinary action, so players can
+  are real powers, like `after (proposal $prop was enacted) do (check the open
+  proposals)`. The action that a listener does is an ordinary action, so players can
   give the action a requirement of its own. But adding or removing a listener, a panel or
   a menu needs what changing `(anything else)` needs.
 - **How fine should `authorize` be?** `authorize` gives every definition in the rule the

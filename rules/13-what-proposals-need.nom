@@ -28,66 +28,11 @@
     return (yes)
 
 # What a proposal's code needs now, as lines of text. Each need is one line, like
-# "Changing `winning points` needs `majority approval`." Warnings about the mandates that
-# the code asks for come after the needs.
+# "Changing `winning points` needs `majority approval`."
 (what $prop needs) means:
     $report = (the effects of enacting (the code of $prop))
     if $report.problem: return {"It can't be enacted now: $report.problem"}
-    $lines = (
+    return (
         (describe the need $need) for $need in
         ..(the needs of enactment report $report)
     )
-
-    for $warning in (the authority warnings about $prop with report $report):
-        add "⚠️ $warning" to $lines
-
-    return $lines
-
-# Warnings about the mandates that a proposal's code asks for. A definition in the code
-# might call an action that needs a mandate that the rule wouldn't hold. Then the call
-# would fail. The code might also ask for mandates that nothing in the code needs.
-# Unneeded mandates only make the code's callees harder to change (see I20).
-(the authority warnings about $prop with report $report) means:
-    $held =
-    ..(the mandates in (every mandate) that enactment report $report asks for)
-
-    $warnings = {}
-    $guarded = (no)
-    $calls = (the calls in code (the code of $prop))
-    for $defined in ((keys in $calls) sorted):
-        if ($defined == ""): do next
-        for $called in $calls.$defined:
-            $required = (the "requirement" declared for $called)
-            if ($required == (nil)): do next
-            $guarded = (yes)
-            if ($held meet the need {.mandates = $required}): do next
-            add (the warning for $defined calling $called in report $report) to
-            ..$warnings
-
-    if $guarded: return $warnings
-    $asked = ((keys in $held) sorted)
-    if ($asked is empty): return $warnings
-    $asking = (the requirement text for {.mandates = $asked, .all = (yes)})
-    add "It asks for $asking, but calls nothing that needs it." to $warnings
-    return $warnings
-
-# A warning that a definition calls an action that needs a mandate that the rule wouldn't
-# hold, with the fix
-(the warning for $defined calling $called in report $report) means:
-    $required = (the "requirement" declared for $called)
-    $defining = ($report.patterns.$defined or (the action pattern for $defined))
-    $calling = "($defining) calls ($(the action pattern for $called))"
-    $needing = (the requirement text for {.mandates = $required})
-    $quoted = (the mandates $required as quoted text)
-    $failing = "This rule wouldn't hold that, so the call would fail."
-    return (
-        |$calling, which needs $needing. $failing To let it, add `authorize with
-        .. {$quoted}`.
-    )
-
-# A set of every mandate
-(every mandate) means (set of (the keys declared as "mandate"))
-
-# Some mandates as quoted text, like `"a", "b"`
-(the mandates $mandates as quoted text) means:
-    return (((quote $m) for $m in $mandates) joined with ", ")

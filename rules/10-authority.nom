@@ -1,10 +1,10 @@
 # Authority is the set of requirements that a proposal has to meet to be enacted (see
 # AUTHORITY.md). A mandate is something that a proposal's yes voters earn, like "majority
 # approval". Each mandate names a test of the yes voters. A rule asks for mandates with
-# (authorize with ...). The rule keeps the mandates that its proposal earned for good. The
-# rule's code can do anything that those mandates allow. This rule keeps its declarations
-# with (declare $kind for $key as $value), and names actions by their stubs, like
-# (action: censor $message $why).
+# (authorize with ...). The rule's proposal has to earn them, and the rule keeps them for
+# good. The rule's code can do anything that those mandates allow. This rule keeps its
+# declarations with (declare $kind for $key as $value), and names actions by their stubs,
+# like (action: censor $message $why).
 
 # Everyone can vote on proposals, unless a rule says otherwise. For example, a rule could
 # let only citizens vote. A proposal's electorate only has people who can vote when the
@@ -66,15 +66,6 @@ mandate "supermajority approval" is earned when
 ($actions as a list of actions) means:
     return ({$actions} if ($actions is text) else $actions)
 
-# A rule that asks for one mandate holds another mandate too, if the rule's proposal earned
-# both. For example, mandate "supermajority approval" includes mandate "majority approval".
-(mandate $mandate includes mandate $other) means:
-    $included = ((the "inclusion" declared for $mandate) or {})
-    unless ($included has $other): add $other to $included
-    declare "inclusion" for $mandate as $included
-
-mandate "supermajority approval" includes mandate "majority approval"
-
 # The kernel calls this action before each call of an action that has a requirement or a
 # limit on where it can happen. $rule is the rule whose code calls the action, or nil.
 # $place is the action whose code calls it, or nil. $enacting is yes for the code that's
@@ -95,8 +86,7 @@ mandate "supermajority approval" includes mandate "majority approval"
     guard calls of $event
 
 # A rule asks for mandates for the rule's code, like (authorize with {"majority approval"}).
-# The rule's proposal has to earn the mandates. The rule holds the mandates that the
-# proposal earned, for good, and the mandates that those mandates include.
+# The rule's proposal has to earn all of the mandates. The rule holds them for good.
 (authorize with $mandates) means (nil)
 guard calls of (action: authorize with $mandates)
 
@@ -215,7 +205,6 @@ the constitution has (
         check the enactment
         a new proposal of $code
         check the outcome of $prop
-        enact the approved proposal $prop
         time out $prop
         rescind $prop
         enact the proposal $prop
@@ -223,7 +212,6 @@ the constitution has (
         calling $action needs $mandates
         changing $actions needs $mandates
         mandate $mandate is earned when $test
-        mandate $mandate includes mandate $other
         $event can only happen in $actions
         guard calls of $action
         the constitution has $actions
