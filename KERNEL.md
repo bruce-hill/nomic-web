@@ -124,7 +124,9 @@ People are everyone who has come to the game.
   already voted."). A denial fails like `(fail $msg)`, and the person sees the reason. A
   failure from `(fail $msg)` or a bug in the rules goes in the server's log with the code
   around it. A denial goes in the log with only the reason, because a denial is part of
-  playing the game.
+  playing the game. Code that catches a failure with `(try $action if it fails with $msg
+  $fallback)` gets only the failure's message as $msg, like "You've already voted.". An
+  error from going over a limit can't be caught.
 - `when $person says (...action...): ...`: Define (...action...), and let people use it.
   In a person's code, the action sends a request to the game, and returns the body's
   result for that request. In the rules' code, the action does nothing. The body is the

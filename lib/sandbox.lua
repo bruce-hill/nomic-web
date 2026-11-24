@@ -1099,6 +1099,15 @@ function Sandbox.new(event_log, find_message, time)
     -- writes to the server's output
     runtime.say = nil
     runtime.say_1_inline = nil
+    -- (try $action if it fails with $msg $fallback) gives the rules an error as only its
+    -- message, like "Too late!". The rules can keep the message, like in an event.
+    -- Nomsu's whole error text names chunks of code by the order that they ran in, and a
+    -- replay runs fewer chunks, so the whole text would differ in a replay (I1). An error
+    -- that isn't text, like going over a limit, stays as it is.
+    runtime.enhance_error = function(err)
+        if type(err) ~= "string" then return enhance_error(err) end
+        return Limits.run_unlimited(short, err)
+    end
     -- An error or a yield inside a coroutine would leave a rule on the stack of the rules
     -- whose code is running (see Sandbox:attributed). Then other code would run as that
     -- rule. So the rules can't use coroutines.
