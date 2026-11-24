@@ -43,26 +43,24 @@
 
     unless ($prop would pass if (the undecided voters on $prop) voted yes):
         proposal $prop was rejected
+        proposal $prop was closed
 
 # The game enacts an approved proposal. The kernel checks the proposal again, so another
-# enactment might have changed the outcome. If enacting fails, the proposal is rejected.
+# enactment might have changed the outcome. If enacting fails, the proposal is decided.
+# Any code can call this action, so this action only enacts an open proposal that was
+# approved.
 after (proposal $prop was approved) do (enact the approved proposal $prop)
 
 (enact the approved proposal $prop) means:
+    unless ($prop is open): return
+    if ((the last time (proposal $prop was approved)) == (nil)): return
     try: enact the proposal $prop
     ..if it fails with $problem:
-        announce (
-            |⚠️ $prop was approved, but it couldn't be enacted: $problem
-        )
-
-        proposal $prop was rejected
+        enacting $prop failed with $problem
+        proposal $prop was closed
         return
 
     proposal $prop was enacted
-
-# Enacting a proposal closes it. Rejecting a proposal closes it too. Closing a proposal
-# that's closed does nothing.
-after (proposal $prop was rejected) do (close $prop)
 
 # An enactment changes the rules, so it can change the outcome of each open proposal
 after (proposal $prop was enacted) do (check the open proposals)
@@ -70,13 +68,16 @@ after (proposal $prop was enacted) do (check the open proposals)
 (check the open proposals) means:
     for $other in (the open proposals): check the outcome of $other
 
-# Each proposal closes after a while. A timer does nothing for a proposal that's closed.
+# Each proposal times out after a while. Any code can call (time out $prop), so the
+# action does nothing for a proposal that's decided or whose time isn't up.
 (how long proposals stay open) means (7 days)
 
 (time out $prop) means:
-    if ($prop is open):
-        announce "⌛ Voting on $prop ran out of time."
-        proposal $prop was rejected
+    unless ($prop is open): return
+    $deadline = ((the time $prop was made) + (how long proposals stay open))
+    if ((now) < $deadline): return
+    proposal $prop timed out
+    proposal $prop was closed
 
 # Players are active if they've recently proposed, voted or stopped lurking
 (active players) means ($p for $p in (everyone) if ($p is active))

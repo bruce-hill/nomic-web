@@ -218,11 +218,12 @@
             for $m in $call.args.1: add mandate $m to $held if $earned has it
 
     for ($mandate = $yes) in $held: $report.rule holds mandate $mandate
-    if $report.proposal: proposal $report.proposal became $report.rule
+    $prop = $report.proposal
+    if $prop:
+        proposal $prop became $report.rule
+        proposal $prop was closed
 
 # A proposal becomes a rule at most once
-(proposal $prop became $rule) is an event
-
 (action: proposal $prop became $rule) can only happen in
 ..(action: check the enactment)
 

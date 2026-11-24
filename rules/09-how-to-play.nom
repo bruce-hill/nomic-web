@@ -25,7 +25,8 @@ panel "How to play" for $viewer:
         .. vote. The proposal passes once enough of them vote yes. Most changes
         .. need majority approval, and changing the constitution needs
         .. supermajority approval. Each proposal's announcement says what the
-        .. proposal needs. Voting closes after $open.
+        .. proposal needs. Voting closes after $open. You can rescind your own
+        .. proposal while it's open, like `rescind (Proposal 3)`.
         |
         |The "Open proposals" panel lists every open proposal. Each proposal is
         .. discussed in a thread of its own.

@@ -1757,6 +1757,32 @@ test("winning", function()
     expect(has(announced, "The winner is: @\"alice\""), "making someone the winner announces the game over")
 end)
 
+test("deciding proposals", function()
+    -- Only the actions that decide proposals can close one, and each of them checks the
+    -- proposal first. So no other code can close, time out, reject or enact an open
+    -- proposal. Only a proposal's author can rescind it.
+    local game = game_with({"alice", "bob", "carol", "dave", "erin"})
+    enact(game, "alice", [[
+    when $p says (close $prop early): proposal $prop was closed
+    when $p says (time out $prop early): time out $prop
+    when $p says (enact $prop early): enact the approved proposal $prop
+    when $p says (try to enact $prop):
+        try: enact the proposal $prop]])
+    game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
+    local prop = latest(game)
+    local ok, err = game:answer("bob", {type="close 1 early", args={n=1, prop}})
+    expect(not ok and err:match("can only happen in"), "other code can't close a proposal")
+    for _, type in ipairs({"time out 1 early", "enact 1 early", "try to enact"}) do
+        game:answer("bob", {type=type, args={n=1, prop}})
+        expect(latest(game) == prop, "(" .. type .. ") leaves the proposal open")
+    end
+    ok, err = game:answer("bob", {type="rescind", args={n=1, prop}})
+    expect(not ok and err:match("Only the author of"), "only the author can rescind a proposal")
+    announced = {}
+    game:submit("alice", "rescind " .. prop, reply)
+    expect(latest(game) == nil and has(announced, "rescinded " .. prop .. "."), "the author can rescind a proposal")
+end)
+
 test("proposals that fail to be enacted", function()
     -- A proposal can pass its trial and still fail when the game enacts it, because the
     -- game has changed in between. Here, the change is a vote. A proposal that fails to be
@@ -1786,7 +1812,7 @@ propose:
     -- Replaying gives the same game
     local replayed = new_game(failing.history)
     expect(#replayed:rules() == rules
-        and inspect(replayed, "print (the number of times (proposal (?) was rejected))") == "1",
+        and inspect(replayed, "print (the number of times (enacting (?) failed with (?)))") == "1",
         "replaying a failed enactment gives the same game")
     -- Enactments can fail many times, and the game undoes each failed enactment's changes.
     local many = game_with({"alice", "bob"})
@@ -2528,7 +2554,8 @@ test("proposals", function()
     announced = {}
     answer("carol", {type="approve for the author of", args={n=1, again}})
     voting:submit("bob", "vote yes on " .. again, reply)
-    expect(has(announced, again .. " was approved, but it couldn't be enacted:") and has(announced, "isn't open"),
+    expect(has(announced, again .. " was approved, but it couldn't be enacted:")
+        and has(announced, "Nothing can be enacted while other code is being enacted or tried."),
         "a proposal's code can't enact the proposal again")
     -- The game still has the proposals after it restarts.
     local restarted = new_game(voting.history, nil, true)

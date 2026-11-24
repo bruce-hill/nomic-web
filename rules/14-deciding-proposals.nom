@@ -1,0 +1,41 @@
+# Where the events that make and decide proposals can happen. Each event can only happen
+# in the actions that make or decide proposals, and those actions check the proposal
+# first. Listeners let any rule run any action, so the actions can't trust their callers. Changing where an event can happen
+# changes the actions that are named, and those actions are part of the constitution (see
+# rule 10).
+(action: $author proposed $code as $prop) can only happen in
+..(action: a new proposal of $code)
+
+(action: $prop has electorate $people) can only happen in
+..(action: record the electorate for $prop)
+
+(action: proposal $prop was approved) can only happen in
+..(action: check the outcome of $prop)
+
+(action: proposal $prop was rejected) can only happen in
+..(action: check the outcome of $prop)
+
+(action: proposal $prop timed out) can only happen in (action: time out $prop)
+
+(action: enacting $prop failed with $problem) can only happen in
+..(action: enact the approved proposal $prop)
+
+(action: proposal $prop was enacted) can only happen in
+..(action: enact the approved proposal $prop)
+
+(action: proposal $prop was rescinded) can only happen in
+..(action: rescind $prop)
+
+(action: proposal $prop was closed) can only happen in (
+    actions:
+        check the outcome of $prop
+        enact the approved proposal $prop
+        time out $prop
+        rescind $prop
+        check the enactment
+)
+
+# Only (enact the proposal $prop) can enact a proposal's code, so only an open proposal
+# can be enacted
+(action: enact $code by $author for $prop) can only happen in
+..(action: enact the proposal $prop)

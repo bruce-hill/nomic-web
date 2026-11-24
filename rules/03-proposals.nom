@@ -23,23 +23,36 @@
     the last time (?$author proposed (?) as $prop)
     return $author
 
-# A proposal is open until it's closed. Enacting or rejecting a proposal closes it. Only
-# (close $prop) can close a proposal (see rule 10).
+# A proposal is open until it's decided. A proposal is decided when it becomes a rule, is
+# rejected, times out, can't be enacted, or is rescinded by its author. The action that
+# decides a proposal makes the decision's event happen and then closes the proposal. Each
+# of these events can only happen in the actions that decide proposals, and those actions
+# check the proposal first (see rule 14).
+(proposal $prop became $rule) is an event
+(proposal $prop was rejected) is an event
+(proposal $prop timed out) is an event
+(enacting $prop failed with $problem) is an event
+(proposal $prop was rescinded) is an event
 (proposal $prop was closed) is an event
 
 ($prop is open) means:
     unless ($prop is a proposal): return (no)
     return ((the last time (proposal $prop was closed)) == (nil))
 
-(close $prop) means:
-    if ($prop is open): proposal $prop was closed
-
-# Enacting a proposal closes it, and then enacts its code with its author (see rule 12).
-# So the code can't enact the proposal again.
+# Enacting a proposal enacts its code with its author (see rule 12). The proposal becomes
+# a rule before its code runs, so the code can't enact the proposal again.
 (enact the proposal $prop) means:
     unless ($prop is open): fail "$prop isn't open."
-    close $prop
     enact (the code of $prop) by (the author of $prop) for $prop
+
+# A proposal's author can rescind the proposal while it's open
+when $person says (rescind $prop):
+    unless ($prop is open): fail "$prop isn't open."
+    unless ($person == (the author of $prop)):
+        fail "Only the author of $prop can rescind it."
+
+    proposal $prop was rescinded
+    proposal $prop was closed
 
 # Rules can say what to do after someone proposes something:
 ($person made proposal $prop) is an event
@@ -149,7 +162,6 @@ after ($author made proposal $prop) do (announce proposal $prop by $author)
 
 # Rules can say what to do after a proposal is decided (see rule 5):
 (proposal $prop was approved) is an event
-(proposal $prop was rejected) is an event
 (proposal $prop was enacted) is an event
 after (proposal $prop was enacted) do (congratulate the author of $prop)
 
@@ -158,6 +170,24 @@ after (proposal $prop was enacted) do (congratulate the author of $prop)
     announce "🎉 Congratulations $author! Your proposal has been accepted!"
 
 after (proposal $prop was rejected) do (announce the rejection of $prop)
+after (proposal $prop timed out) do (announce the time out of $prop)
+after (proposal $prop timed out) do (announce the rejection of $prop)
+
+after (enacting $prop failed with $problem) do
+..(announce that enacting $prop failed with $problem)
+
+after (enacting $prop failed with $problem) do (announce the rejection of $prop)
+after (proposal $prop was rescinded) do (announce the rescinding of $prop)
+
+(announce the time out of $prop) means:
+    announce "⌛ Voting on $prop ran out of time."
+
+(announce that enacting $prop failed with $problem) means:
+    announce "⚠️ $prop was approved, but it couldn't be enacted: $problem"
+
+(announce the rescinding of $prop) means:
+    $author = (the author of $prop)
+    announce "↩️ $author rescinded $prop."
 
 (announce the rejection of $prop) means:
     $author = (the author of $prop)

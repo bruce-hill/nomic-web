@@ -45,8 +45,8 @@ Rule 12 checks that enacted code is its proposal's code, with the proposal's aut
 proposal becomes a rule at most once: rule 12 records the event `(proposal $prop became
 $rule)`, and refuses a proposal that already has it.
 
-The rules keep the votes and the electorates in events. Two of those events are guarded
-with `can only happen in`:
+The rules keep the votes and the electorates in events. Those events are guarded with
+`can only happen in` (see rules 10 and 14):
 
 ```
 ($prop has electorate $people) can only happen in (record the electorate for $prop)
@@ -68,8 +68,14 @@ The kernel learns who voted yes by calling the rules' action `(the yes voters on
 All of these actions are part of the constitution. So changing them, or anything that
 they call, needs the constitution's bar.
 
-Enacting a proposal closes it, so its votes only count once. Rejecting a proposal closes
-it too.
+A proposal is open until it's decided. A proposal is decided when it becomes a rule, is
+rejected, times out, can't be enacted, or is rescinded by its author. The action that
+decides a proposal makes the decision's event happen and then closes the proposal, like
+`(proposal $prop timed out)` and then `(proposal $prop was closed)`. Rule 14 limits these
+events to the actions that decide proposals, and each of those actions checks the
+proposal first. For example, `(time out $prop)` does nothing before the proposal's time
+is up. Any rule can run any action through a listener, so the actions can't trust their
+callers. Enacting a proposal closes it, so its votes only count once.
 
 The kernel's `(handle $event)` only handles the request that's being handled. So a rule
 can't make up a request, like one from someone else, to vote.
@@ -492,9 +498,8 @@ Three proposals could stop any more proposals from passing:
 - `(fewest approvals) means 1000`;
 - `(check the outcome of $prop) means: do nothing`.
 
-**Open.** The first two change the constitution, so they need a supermajority. A
-supermajority could still pass one by mistake. The third changes rule 5, which isn't part
-of the constitution, so a majority can lock the game. Admins can revert the game, but
+**Open.** All three change the constitution, so they need a supermajority. A
+supermajority could still pass one by mistake. Admins can revert the game, but
 reverting is only meant for testing.
 
 ### 13. Founders entrench themselves
