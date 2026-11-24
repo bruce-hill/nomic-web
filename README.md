@@ -59,8 +59,10 @@ numbers, and nobody can predict them without the secret.
 
 ## Writing rules
 
-Rules are Nomsu code. The game's state is in the game's events. An event says what
-happened, like `$player's points went from 10 to 13 because $why`. Rules query events with
+Rules are Nomsu code. Each top-level statement is a rule, like one definition. A proposal
+that defines the same thing as a rule changes that rule, and the rule keeps its number.
+`KERNEL.md` says how statements become rules. The game's state is in the game's events.
+An event says what happened, like `$player's points went from 10 to 13 because $why`. Rules query events with
 `(the last time ...)`. For example, a player's points are what they last went to. When the
 server restarts, it runs every rule in the database again, and the rest of the game's data
 is already in the database. Several of the points below keep the game the same
@@ -82,9 +84,11 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   day. Only yes and no votes count. The game enacts the proposal once the votes earn the
   mandates that the code needs. For example,
   changing a rule needs majority approval, and changing the constitution needs
-  supermajority approval (see rules 10 and 11). A rule's code holds only the mandates that
-  the rule asked for, like with `authorize with {"majority approval"}`. Rules 10, 12 and
-  13 define all of this, and `AUTHORITY.md` explains the design.
+  supermajority approval (see rules/10-authority.nom). A rule's code holds only the
+  mandates that its proposal asked for, like with `authorize with {"majority approval"}`.
+  rules/10-authority.nom, rules/12-checking-proposals.nom and
+  rules/13-what-proposals-need.nom define all of this, and `AUTHORITY.md` explains the
+  design.
 - **Only rules define things.** A rule defines actions, the actions that players can say,
   the code that runs after events, and panels, as the game enacts it. Code that handles a
   request can't define any of these. An action that request-handling code defines with
@@ -142,8 +146,8 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   anywhere that it shows text, like in `"Proposed $(Timestamp $when)"`. The
   stdlib's `(how long $seconds is)` is a length of time as text (see KERNEL.md).
 - **Rules can link to rules.** `(Rule 6)` shows as a link to rule 6. `(this rule)` is the
-  rule that contains the code. `(because $reason)` is a reason together with the rule that
-  contains the code. For example, `give $author 3 points (because "a successful
+  rule of the statement that contains the code. `(because $reason)` is a reason together
+  with the rule that contains the code. For example, `give $author 3 points (because "a successful
   proposal")` links the announcement of the points to the rule that gave them.
 - **Rules can schedule actions.** Examples are
   `schedule (close the vote $p) in (10 minutes)`, `schedule (tick) every (1 hour)` and

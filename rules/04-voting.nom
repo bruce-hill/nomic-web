@@ -1,11 +1,12 @@
-# A vote on a proposal. A vote is "yes" or "no". Only the three actions below can record a
-# vote, so no other code can vote for anyone. Rule 10 sets that limit, and those actions
-# are part of the constitution.
+# A vote on a proposal. A vote is "yes" or "no". Only (vote yes on $prop), (vote no on
+# $prop) and (attach the author's approval to $prop) can record a vote, so no other code
+# can vote for anyone. rules/10-authority.nom sets that limit, and those actions are part
+# of the constitution.
 ($person voted $vote on $prop) is an event
 
 # Each proposal starts with a yes vote from the proposal's author. Any code can call this
-# action, but the action only votes for the author, and only once. Rule 3 sets a proposal's
-# author only from the author's own request (see (a new proposal of $code)).
+# action, but the action only votes for the author, and only once. A proposal's author
+# comes only from the author's own request (see (a new proposal of $code)).
 (attach the author's approval to $prop) means:
     unless ($prop is open): fail "$prop isn't open."
     $author = (the author of $prop)
@@ -13,16 +14,19 @@
     if ($author's vote on $prop): fail "$author has already voted on $prop."
     $author voted "yes" on $prop
 
-# Players vote yes or no on a proposal, like (vote yes on (Proposal 15)). Each player votes
-# once, before the proposal's deadline.
+# Players vote yes on a proposal, like (vote yes on (Proposal 15)). Each player votes once,
+# before the proposal's deadline.
 when $person says (vote yes on $prop):
     check that $person can vote on $prop
     $person voted "yes" on $prop
 
+# Players vote no on a proposal, like (vote no on (Proposal 15)). Each player votes once,
+# before the proposal's deadline.
 when $person says (vote no on $prop):
     check that $person can vote on $prop
     $person voted "no" on $prop
 
+# A person can vote on an open proposal once, before the proposal's deadline
 (check that $person can vote on $prop) means:
     unless ($prop is a proposal):
         fail "You can only vote on a proposal, like (Proposal 3)."
@@ -45,16 +49,17 @@ when $person says (vote no on $prop):
     return $votes
 
 # The people who can vote and voted "yes" or "no" on a proposal. A nil vote gives the
-# people who can vote and haven't voted. Rule 12 uses these voters to decide whether a
-# proposal passes.
+# people who can vote and haven't voted. (the mandates that $prop would earn if $others
+# voted yes) uses these voters to decide whether a proposal passes.
 (the $vote voters on $prop) means:
     $votes = (the votes on $prop)
     return ($p for $p in (everyone) if (($votes.$p == $vote) and ($p can vote)))
 
-# Each vote might decide the vote's proposal (see rule 5)
+# Each vote might decide the vote's proposal (see (check the outcome of $prop))
 after ($person voted $vote on $prop) do (check the outcome of $prop)
 
-# The game shows the vote on each proposal after rule 3 announces the proposal
+# The game shows the vote on each proposal after the game announces the proposal (see
+# (announce proposal $prop by $author))
 after ($person made proposal $prop) do (post the vote on $prop)
 
 (post the vote on $prop) means:

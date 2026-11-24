@@ -216,146 +216,111 @@ local function plain_text(tree)
     end
 end
 
--- The statements at the top level of some code. `number` is the code's rule number. The
--- statement format is {start, stop, sep, comment, lasting, defines, in_force, replaces}.
+-- The keys of the listeners that do a call after some events (see keys_of). The events
+-- are one event or a list of events, like {(a), (b)}.
+local function listener_keys(events, call)
+    local keys = {}
+    if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
+        events = events[2] or {}
+    else
+        events = {events}
+    end
+    if type(call) ~= "table" or call.type ~= "Action" then return keys end
+    for _, event in ipairs(events) do
+        local key = type(event) == "table" and event.type == "Action" and macros.listener_key(event, call)
+        if key then keys[#keys + 1] = "listener " .. event:get_stub() .. " " .. key end
+    end
+    return keys
+end
+
+-- The keys that a top-level statement defines, from the statement's syntax alone. The keys
+-- are like "action greet 1", "player action approve", "panel Scoreboard", "menu Message
+-- Reply", "title Proposal" and "listener 1 voted tally <- 2" (see macros.listener_key). A
+-- definition defines an action (see DEFINERS), a panel, a section of a menu, a title, or a
+-- listener for events. The first result is empty for a statement that isn't a definition.
+-- The second result is true for a statement that removes a panel, a section of a menu, or
+-- a listener. Its key is the key of the definition that it removes.
+local function keys_of(statement)
+    local keys, removes = {}, false
+    if type(statement) ~= "table" or statement.type ~= "Action" then return keys end
+    local stub = statement:get_stub()
+    if stub == "remove panel" then
+        local name = plain_text(statement[3])
+        if name then keys[1] = "panel " .. name end
+        removes = true
+    elseif stub == "stop showing 1 on" then
+        local call, name = statement[5], plain_text(statement[3])
+        if name and type(call) == "table" and call.type == "Action" then
+            keys[1] = "menu " .. call:get_stub() .. " " .. name
+        end
+        removes = true
+    elseif stub == "stop doing 1 after" then
+        keys = listener_keys(statement[5], statement[3])
+        removes = true
+    elseif DEFINERS[stub] then
+        -- (when $player says ...) defines an action that players can do. A function with
+        -- the same name doesn't replace a player's action.
+        local players = string.match(stub, "^when ")
+        for _, action in ipairs(defined_by(statement)) do
+            keys[#keys + 1] = (players and "player action " or "action ") .. action:get_stub()
+        end
+    elseif stub == "panel 1 for" then
+        local name = plain_text(statement[2])
+        if name then keys[1] = "panel " .. name end
+    elseif stub == "title of" then
+        local call = statement[3]
+        if type(call) == "table" and call.type == "Action" then keys[1] = "title " .. call:get_stub() end
+    elseif stub == MENU_STUB then
+        local call, name = statement[4], plain_text(statement[2])
+        if name and type(call) == "table" and call.type == "Action" then
+            keys[1] = "menu " .. call:get_stub() .. " " .. name
+        end
+    elseif stub == "after 1 do" then
+        keys = listener_keys(statement[2], statement[4])
+    end
+    table.sort(keys)
+    local unique = {}
+    for _, key in ipairs(keys) do
+        if unique[#unique] ~= key then unique[#unique + 1] = key end
+    end
+    return unique, removes
+end
+
+-- The top-level statements of some code. Each statement becomes a rule (see
+-- Sandbox:plan). The statement format is {start, stop, text, keys, comment, lasting,
+-- removes}.
 -- `start` and `stop` are byte offsets, counting from 0, and `stop` is just past the
--- statement's end. The offsets include the comment just before the statement, unless a
--- blank line comes between the comment and the statement.
--- `sep` is the text between this statement and the statement before it. `comment` is
--- whether the statement is only comments. `lasting` is whether the statement keeps acting
--- though it isn't a definition (see LASTING). `defines` is the list of keys that the
--- statement defines (see below), or nil if the statement isn't a definition. `in_force` is
--- whether the statement is a definition that nothing has replaced or removed. Later rules
--- and later statements in the same code can replace a definition. `replaces` is the list
--- of other rules that now define what the statement defines, in increasing order. If the
--- statement is new, like a proposal's, the statement would replace those rules'
--- definitions.
--- A definition defines an action (see DEFINERS), a panel, a section of a menu, or a
--- listener for events. A definition is replaced when everything that it defines is
--- replaced. The list is empty if the code can't be parsed.
-function analysis.statements(sandbox, code, number)
-    local env = sandbox.nomsu.environment
-    local ok, tree = pcall(env._1_parsed, code)
-    if not ok or not tree then return {} end
-    local function current_rule(stub)
-        local fn = definition_of(sandbox, stub)
-        return fn and analysis.rule_of(sandbox, fn)
-    end
-    local function player_rule(stub)
-        local fn = sandbox.player_actions[stub]
-        return type(fn) == "function" and analysis.rule_of(sandbox, fn)
-    end
-    local function panel_rule(name)
-        for _, panel in ipairs(sandbox.panels) do
-            if panel.name == name then return analysis.rule_of(sandbox, panel.fn) end
-        end
-    end
-    local function menu_rule(stub, name)
-        local clickable = sandbox.clickables and sandbox.clickables[stub]
-        for _, section in ipairs(clickable and clickable.sections or {}) do
-            if section.name == name then return analysis.rule_of(sandbox, section.fn) end
-        end
-    end
-    local function listener_rule(stub, key)
-        for _, listener in ipairs(sandbox.events[stub] or {}) do
-            if listener.key == key then return listener.rule end
-        end
-    end
-    -- `defines` has the keys that each statement defines, like "action greet 1", "player
-    -- action approve", "panel Scoreboard", "menu message Reply" and "listener 1 voted tally
-    -- <- 2" (see macros.listener_key). Each key comes with the rule that defines the key now. `last` has the index
-    -- of the last statement that defines each key.
-    local defines, last = {}, {}
-    for i, statement in ipairs(tree) do
-        local keys = {}
-        if type(statement) == "table" and statement.type == "Action" then
-            local stub = statement:get_stub()
-            if DEFINERS[stub] then
-                -- (when $player says ...) defines an action that players can do. A
-                -- function with the same name doesn't replace a player's action.
-                local players = string.match(stub, "^when ")
-                for _, action in ipairs(defined_by(statement)) do
-                    local defined = action:get_stub()
-                    keys[#keys + 1] = players
-                        and {"player action " .. defined, player_rule(defined)}
-                        or {"action " .. defined, current_rule(defined)}
-                end
-            elseif stub == "panel 1 for" then
-                local name = plain_text(statement[2])
-                if name then keys[1] = {"panel " .. name, panel_rule(name)} end
-            elseif stub == MENU_STUB then
-                local call, name = statement[4], plain_text(statement[2])
-                if name and type(call) == "table" and call.type == "Action" then
-                    keys[1] = {"menu " .. call:get_stub() .. " " .. name, menu_rule(call:get_stub(), name)}
-                end
-            elseif stub == "after 1 do" then
-                -- The listener's events and call. The events are one event or a list of
-                -- events, like {(a), (b)}.
-                local events, call = statement[2], statement[4]
-                if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
-                    events = events[2] or {}
-                else
-                    events = {events}
-                end
-                if type(call) == "table" and call.type == "Action" then
-                    for _, event in ipairs(events) do
-                        local key = type(event) == "table" and event.type == "Action"
-                            and macros.listener_key(event, call)
-                        if key then
-                            local event_stub = event:get_stub()
-                            keys[#keys + 1] = {"listener " .. event_stub .. " " .. key, listener_rule(event_stub, key)}
-                        end
-                    end
-                end
-            end
-        end
-        for _, key in ipairs(keys) do last[key[1]] = i end
-        defines[i] = keys
-    end
-    local statements, first, stop = {}, 1, 0
-    for i, keys in ipairs(defines) do
-        local comment = type(tree[i]) == "table" and tree[i].type == "Comment"
+-- statement's end. `text` is the statement's code. The statement includes the comment just
+-- before it, unless a blank line comes between the comment and the statement. `keys` is
+-- the sorted list of the keys that the statement defines (see keys_of). `comment` is
+-- whether the statement is only a comment. A comment on its own is a note. `lasting` is
+-- whether the statement keeps acting though it isn't a definition (see LASTING). `removes`
+-- is whether the statement removes the definitions of its keys (see keys_of). The result
+-- is nil if the code can't be parsed.
+function analysis.split(sandbox, code)
+    local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
+    if not ok then return nil end
+    if not tree then return {} end
+    -- A file with one statement parses as that statement
+    if tree.type ~= "Block" and tree.type ~= "File" then tree = {tree} end
+    local statements, first = {}, 1
+    for i, node in ipairs(tree) do
+        local comment = type(node) == "table" and node.type == "Comment"
         -- Each comment line just before a statement goes with the statement. A blank line
         -- after a comment keeps the comment on its own.
         local alone = comment and (i == #tree
-            or string.find(string.sub(code, tree[i].source.stop, tree[i + 1].source.start - 1), "\n%s*\n"))
+            or string.find(string.sub(code, node.source.stop, tree[i + 1].source.start - 1), "\n%s*\n"))
         if not comment or alone then
-            local statement = {tree[first].source.start - 1, tree[i].source.stop - 1,
-                sep=string.sub(code, stop + 1, tree[first].source.start - 1), comment=comment,
-                lasting=type(tree[i]) == "table" and tree[i].type == "Action" and LASTING[tree[i]:get_stub()] == true}
-            if #keys > 0 then
-                statement.defines, statement.in_force, statement.replaces = {}, false, {}
-                local seen = {}
-                for _, key in ipairs(keys) do
-                    statement.defines[#statement.defines + 1] = key[1]
-                    if last[key[1]] == i and key[2] == number then statement.in_force = true end
-                    if key[2] and key[2] ~= number and not seen[key[2]] then
-                        seen[key[2]] = true
-                        statement.replaces[#statement.replaces + 1] = key[2]
-                    end
-                end
-                table.sort(statement.replaces)
-            end
-            statements[#statements + 1] = statement
-            first, stop = i + 1, tree[i].source.stop - 1
+            local start, stop = tree[first].source.start - 1, node.source.stop - 1
+            local keys, removes = {}, false
+            if not comment then keys, removes = keys_of(node) end
+            statements[#statements + 1] = {start, stop, text=string.sub(code, start + 1, stop), keys=keys,
+                comment=comment, removes=removes == true,
+                lasting=type(node) == "table" and node.type == "Action" and LASTING[node:get_stub()] == true}
+            first = i + 1
         end
     end
     return statements
-end
-
--- The locations of the definitions in some code, as two lists of {start, stop} (see
--- analysis.statements). `number` is the code's rule number. The first list has the
--- definitions that later code replaced. The second list has the definitions that are
--- still in force. People can edit the definitions that are in force.
-function analysis.chunks(sandbox, code, number)
-    local replaced, editable = {}, {}
-    for _, statement in ipairs(analysis.statements(sandbox, code, number)) do
-        if statement.defines then
-            local list = statement.in_force and editable or replaced
-            list[#list + 1] = {statement[1], statement[2]}
-        end
-    end
-    return replaced, editable
 end
 
 -- The words in some code that belong to actions that rules define. `number` is the code's

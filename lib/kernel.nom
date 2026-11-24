@@ -59,15 +59,15 @@
     $fn = (\(func \$params \$body) as lua)
     return (Lua "kernel_title_of($call_lua, $fn);")
 
-# The rule that some code is in, as a reference to the rule, like "(Rule 6)". The kernel
-# finds the rule when Nomsu compiles the code. So (this rule) gives the rule that
-# (this rule) is written in.
+# The rule that some code is in, as a reference to the rule, like "(Rule 6)". Each
+# top-level statement is a rule. The kernel finds the rule when Nomsu compiles the code. So
+# (this rule) gives the rule of the statement that (this rule) is written in.
 (this rule) compiles to:
     $rule = (rule of (this tree) "(this rule)")
     return (Lua (quote $rule))
 
 # The reason for an action, with the rule that took the action. For example,
-# (because "a successful proposal") in rule 6 gives
+# (because "a successful proposal") in (Rule 6) gives
 # {.text = "a successful proposal", .rule = "(Rule 6)"}.
 (because $reason) compiles to:
     $rule = (rule of (this tree) "(because $$reason)")
@@ -219,5 +219,6 @@
 # (actions: vote yes on $prop, vote no on $prop)
 (actions $calls) compiles to: return (Lua (stubs of $calls))
 
-# A proposal is a reference, like "(Proposal 3)". Rule 3 keeps proposals in events.
+# A proposal is a reference, like "(Proposal 3)". The starting rules keep proposals in
+# events.
 (Proposal $id) is clickable

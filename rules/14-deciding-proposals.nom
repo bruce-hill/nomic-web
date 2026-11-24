@@ -2,7 +2,9 @@
 # in the actions that make or decide proposals, and those actions check the proposal
 # first. Listeners let any rule run any action, so the actions can't trust their callers.
 # Changing where an event can happen changes the actions that are named. Those actions are
-# part of the constitution (see rule 10).
+# part of the constitution (see (the constitution has $actions)).
+
+# Only (a new proposal of $code) can make a proposal
 (action: $author proposed $code as $prop) can only happen in
 ..(action: a new proposal of $code)
 

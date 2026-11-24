@@ -225,8 +225,8 @@ end
 -- titles as of the last entry, so it doesn't read the clock.
 function Game:titles(threads)
     local titles = {}
-    for i, rule in ipairs(self.event_log.rules:all()) do
-        local summary = Sandbox.summary(rule.code)
+    for i, code in ipairs(self.sandbox:rule_texts()) do
+        local summary = Sandbox.summary(code)
         titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or "Rule " .. i
     end
     local defined = Limits.run_unlimited(function()
@@ -446,7 +446,7 @@ end
 -- EventLog:forget_after). Then the game replays the entries after `from` that are in
 -- effect (see effective). The game starts over if `from` is 0, if a revert after `from`
 -- went back to before it, or if the rules in the database don't run. Then the game runs
--- the starting rules in rules/*.nom and replays the whole history. All of this happens in
+-- the starting files in rules/*.nom and replays the whole history. All of this happens in
 -- one transaction of the database. Afterward, the database has the game's data as it is
 -- after the whole history.
 function Game:rebuild(from)
@@ -545,7 +545,7 @@ function Game:handle_entry(entry, who)
         local printed, posted, posted_size, marks = Buffer.new(), {}, 0, {}
         local recorded = {}
         entry.recorded = recorded
-        local rule_count = self.sandbox:rule_count()
+        local enactment_count = self.sandbox:enactment_count()
         local effects = {
             -- If the rules fail, Sandbox:handle undoes everything here along with the
             -- rules' work. The table that `failed` returns survives, because
@@ -617,7 +617,7 @@ function Game:handle_entry(entry, who)
             self.marked(self:marks(ids))
         end
         if output ~= "" then self.log("the game printed, handling " .. who .. ": " .. output) end
-        if self.sandbox:rule_count() ~= rule_count then self.rules_changed(self:rules()) end
+        if self.sandbox:enactment_count() ~= enactment_count then self.rules_changed(self:rules()) end
         self:changed()
         if not run_ok then self.log("the game failed to handle " .. who .. ": " .. describe(result)) end
         return true, run_ok, result
@@ -729,17 +729,42 @@ function Game:panels(person)
     return view
 end
 
--- The rules in force, as a list of code as people see it, in the order they took effect
+-- The code of each rule's latest version, in order of the rules' numbers. The list
+-- includes the rules that aren't in force any more (see Sandbox:rule_in_force).
 function Game:rules()
     return self.sandbox:rule_texts()
 end
 
--- A list of the IDs of the people who proposed each rule, with false for a rule that
--- nobody proposed. The second result is the number of rules that the game started with.
-function Game:rule_authors()
-    local rules, authors = self.event_log.rules, {}
-    for i, rule in ipairs(rules:all()) do authors[i] = rule.author or false end
-    return authors, rules:starting()
+-- Each rule, for the rules page, by number. The format is {versions, in_force}.
+-- `versions` lists the rule's versions in the order they were enacted. The version format
+-- is {code, kind, enactment}. `kind` is the version's kind (see Sandbox:run_rule).
+-- `enactment` is the number of the version's enactment (see Game:enactments).
+function Game:rule_list()
+    local sandbox, list = self.sandbox, {}
+    for number, rule in ipairs(sandbox.rules) do
+        local versions = {}
+        for i, version in ipairs(rule.versions) do
+            versions[i] = {code=version.code, kind=version.kind, enactment=version.enactment}
+        end
+        list[number] = {versions=versions, in_force=sandbox:rule_in_force(number)}
+    end
+    return list
+end
+
+-- Each enactment, by number (see enactment_log.lua). The format is {author, proposal,
+-- time, rules}. `author` is the ID of the person who proposed the code, or false.
+-- `proposal` is the proposal's reference, or false. `time` is the time of the history
+-- entry that enacted the code, in milliseconds since 1970, or false for a starting file.
+-- `rules` lists the enactment's rules in the order of the code's statements, as {number,
+-- version}.
+function Game:enactments()
+    local list = {}
+    for i, enactment in ipairs(self.event_log.enactments:all()) do
+        local entry = enactment.enacted_in_entry and self.history[enactment.enacted_in_entry]
+        list[i] = {author=enactment.author or false, proposal=enactment.proposal or false,
+            time=entry and entry.time or false, rules=self.sandbox.enactment_rules[i] or {}}
+    end
+    return list
 end
 
 -- The places where each rule uses actions that rules define. The result has a list for
@@ -753,96 +778,32 @@ function Game:rule_links()
     return links
 end
 
--- The places in each rule where definitions have been replaced since, and the places
--- where definitions are still in force and can be edited. Each of the two results has a
--- list for each rule (see analysis.chunks).
-function Game:chunks()
-    local replaced, editable = {}, {}
-    for i, rule in ipairs(self:rules()) do
-        replaced[i], editable[i] = analysis.chunks(self.sandbox, rule, i)
+-- The events that the rules declared, sorted by pattern. The format is {pattern, rule,
+-- listeners}. `rule` is the number of the rule that declares the event, or false.
+-- `listeners` lists what happens after the event, in order, as {rule, label}. `rule` is
+-- the number of the listener's rule, and `label` is the listener's call, like "check the
+-- outcome of $prop".
+function Game:events()
+    local sandbox, list = self.sandbox, {}
+    for stub, listeners in next, sandbox.events do
+        local after = {}
+        for i, listener in ipairs(listeners) do after[i] = {rule=listener.rule or false, label=listener.label} end
+        list[#list + 1] = {pattern=analysis.event_pattern(sandbox, stub),
+            rule=sandbox.owners["action " .. stub] or false, listeners=after}
     end
-    return replaced, editable
+    table.sort(list, function(a, b) return a.pattern < b.pattern end)
+    return list
 end
 
 -- The definitions of the panels that are in force now. The item format is {name, code}.
--- `code` is the panel's definition with the definition's comments (see
--- analysis.statements). People can edit the definition.
+-- `code` is the code of the panel's rule. People can edit the definition.
 function Game:panel_definitions()
     local sandbox, definitions = self.sandbox, {}
-    for i, rule in ipairs(self:rules()) do
-        for _, statement in ipairs(analysis.statements(sandbox, rule, i)) do
-            for _, key in ipairs(statement.in_force and statement.defines or {}) do
-                local name = string.match(key, "^panel (.*)")
-                if name then
-                    definitions[#definitions + 1] = {name, string.sub(rule, statement[1] + 1, statement[2])}
-                end
-            end
-        end
+    for _, panel in ipairs(sandbox.panels) do
+        local number = sandbox.owners["panel " .. panel.name]
+        if number then definitions[#definitions + 1] = {panel.name, sandbox:rule_code(number)} end
     end
     return definitions
-end
-
--- The rules as they are now, for people to read. The result has a list of statements to
--- show for each rule. The list is empty for a rule that has nothing in force any more.
--- Each definition in force shows in the place where the things that it
--- defines were first defined. So a change to a rule shows in the changed rule, and
--- definitions that have been replaced don't show. A statement that isn't a definition,
--- like (give $player 10 points), ran once, when its rule was enacted. So such
--- a statement shows only in the starting rules, where it sets the game up. A
--- statement that keeps doing something still shows, like a statement that schedules
--- something to happen every day. A rule with only comments left doesn't show. The
--- statement format is {rule, start, stop, sep, edit} (see analysis.statements). `rule` is
--- the number of the rule that the statement is from. `edit` is whether the statement is a
--- definition. People can edit definitions.
-function Game:merged_rules()
-    local sandbox, statements, starting = self.sandbox, {}, self.event_log.rules:starting()
-    for i, rule in ipairs(self:rules()) do statements[i] = analysis.statements(sandbox, rule, i) end
-    -- The place where each thing was first defined, as {rule, statement}
-    local home = {}
-    for i, list in ipairs(statements) do
-        for j, statement in ipairs(list) do
-            for _, key in ipairs(statement.defines or {}) do home[key] = home[key] or {i, j} end
-        end
-    end
-    -- The definitions in force that show in an earlier definition's place, by that place's
-    -- rule and statement
-    local moved = {}
-    for i, list in ipairs(statements) do
-        for j, statement in ipairs(list) do
-            if statement.in_force then
-                local at = {i, j}
-                for _, key in ipairs(statement.defines) do
-                    local h = home[key]
-                    if h[1] < at[1] or (h[1] == at[1] and h[2] < at[2]) then at = h end
-                end
-                if at[1] ~= i or at[2] ~= j then
-                    moved[at[1]] = moved[at[1]] or {}
-                    moved[at[1]][at[2]] = moved[at[1]][at[2]] or {}
-                    table.insert(moved[at[1]][at[2]], {rule=i, statement=statement})
-                end
-                statement.moved = at[1] ~= i or at[2] ~= j
-            end
-        end
-    end
-    local layout = {}
-    for i, list in ipairs(statements) do
-        local shown, any = {}, false
-        local function show(rule, statement, sep)
-            shown[#shown + 1] = {rule, statement[1], statement[2], #shown > 0 and sep or "",
-                statement.defines ~= nil}
-            any = any or not statement.comment
-        end
-        for j, statement in ipairs(list) do
-            local once = not statement.defines and not statement.comment
-            if (once and (i <= starting or statement.lasting)) or statement.comment
-                    or (statement.in_force and not statement.moved) then
-                show(i, statement, statement.sep)
-            end
-            for _, m in ipairs(moved[i] and moved[i][j] or {}) do show(m.rule, m.statement, statement.sep) end
-        end
-        layout[i] = any and shown or {}
-    end
-    return layout
 end
 
 -- The actions that people can use (see analysis.actions)
@@ -855,22 +816,29 @@ function Game:rule_actions()
     return analysis.actions(self.sandbox)
 end
 
+-- The actions that people can use and that rules define, sorted by pattern. The format is
+-- {pattern, rule}, like "vote yes on $prop" and the number of the rule that defines it.
+function Game:commands()
+    local list = {}
+    for _, action in ipairs(self:actions()) do
+        if action.rule then list[#list + 1] = {pattern=action.pattern, rule=action.rule} end
+    end
+    return list
+end
+
 -- The rules and the information that the game works out from the rules, for showing
--- people. The format is {rules, authors, starting, links, replaced, editable, merged,
--- panels, actions, rule_actions, clickables}. The fields come from the methods above and
--- from Sandbox:clickable_list. Working out the fields takes a while. So the game works them
+-- people. The format is {rules, enactments, links, events, commands, panels, actions,
+-- rule_actions, clickables}. `rules` comes from Game:rule_list. The other fields come from the methods
+-- above and from Sandbox:clickable_list. Working out the fields takes a while. So the game works them
 -- out again only when the rules change, like when a rule is enacted or the game is
 -- put back.
 function Game:rule_info()
     local sandbox, cached = self.sandbox, self.rule_info_cache
-    if not (cached and cached.sandbox == sandbox and cached.count == sandbox:rule_count()) then
-        local replaced, editable = self:chunks()
-        local authors, starting = self:rule_authors()
-        cached = {sandbox=sandbox, count=sandbox:rule_count(), info={rules=self:rules(), authors=authors,
-            starting=starting, links=self:rule_links(),
-            replaced=replaced, editable=editable, merged=self:merged_rules(), panels=self:panel_definitions(),
-            actions=self:actions(),
-            rule_actions=self:rule_actions(), clickables=sandbox:clickable_list()}}
+    if not (cached and cached.sandbox == sandbox and cached.count == sandbox:enactment_count()) then
+        cached = {sandbox=sandbox, count=sandbox:enactment_count(), info={rules=self:rule_list(),
+            enactments=self:enactments(), links=self:rule_links(), events=self:events(), commands=self:commands(),
+            panels=self:panel_definitions(), actions=self:actions(), rule_actions=self:rule_actions(),
+            clickables=sandbox:clickable_list()}}
         self.rule_info_cache = cached
     end
     return cached.info

@@ -43,14 +43,17 @@
 </div>
 <section id="rules" class="hidden" aria-labelledby="rules-title" tabindex="0">
   <div id="rules-head">
-    <h2 id="rules-title">Current rules</h2>
-    <div id="rules-mode" role="group" aria-label="Show the rules">
-      <button type="button" data-mode="merged" aria-pressed="true">In force</button>
-      <button type="button" data-mode="history" aria-pressed="false">History</button>
+    <h2 id="rules-title">Rules</h2>
+    <div id="rules-mode" role="group" aria-label="Show part of the rules">
+      <button type="button" data-view="changes" aria-pressed="false">Recent changes</button>
+      <button type="button" data-view="commands" aria-pressed="true">What you can do</button>
+      <button type="button" data-view="events" aria-pressed="false">What can happen</button>
+      <button type="button" data-view="all" aria-pressed="false">All rules</button>
     </div>
+    <input id="rules-search" type="search" placeholder="Search the rules" aria-label="Search the rules">
   </div>
   <p id="rules-note"></p>
-  <ol id="rule-list"></ol>
+  <div id="rules-body"></div>
 </section>
 <div id="completions" class="hidden"></div>
 <div id="reply-bar" class="hidden" role="status"></div>

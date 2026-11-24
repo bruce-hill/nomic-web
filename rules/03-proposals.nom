@@ -2,9 +2,11 @@
 # from 1. A proposal's code never changes, since events never change. So the code that's
 # enacted is the code that people voted on. The proposal's author is the person who sent
 # the request with the code (see the kernel's (the sender of the code $code)), or nil.
-# Only (a new proposal of $code) can make a proposal (see rule 10).
+# Only (a new proposal of $code) can make a proposal.
 ($author proposed $code as $prop) is an event
 
+# Make a new proposal of some code, with the next number. The proposal's author is the
+# person who sent the code.
 (a new proposal of $code) means:
     $prop = (Proposal ((the number of times ((?) proposed (?) as (?))) + 1))
     (the sender of the code $code) proposed $code as $prop
@@ -21,31 +23,40 @@
     the last time (?$author proposed (?) as $prop)
     return $author
 
-# A proposal is open until it's decided. A proposal is decided when it becomes a rule, is
+# A proposal is open until it's decided. A proposal is decided when it becomes rules, is
 # rejected, or can't be enacted. The action that decides a proposal makes the decision's
 # event happen and then closes the proposal. Each of these events can only happen in the
-# actions that decide proposals, and those actions check the proposal first (see rule 14).
-(proposal $prop became rule $rule) is an event
+# actions that decide proposals, and those actions check the proposal first (see
+# rules/14-deciding-proposals.nom).
+
+# A proposal's code became some rules, as a list of rules
+(proposal $prop became rules $rules) is an event
 (proposal $prop was rejected) is an event
+
+# A proposal was approved, but enacting its code failed
 (enacting $prop failed with $problem) is an event
+
+# A proposal was decided, so nobody can vote on it any more
 (voting on $prop closed) is an event
 
 ($prop is open) means:
     unless ($prop is a proposal): return (no)
     return ((the last time (voting on $prop closed)) == (nil))
 
-# Enacting a proposal enacts its code with its author (see rule 12). Code that's being
-# enacted can't enact anything, so the code can't enact the proposal again.
+# Enacting a proposal enacts its code with its author (see (check the enactment)). Code
+# that's being enacted can't enact anything, so the code can't enact the proposal again.
 (enact the proposal $prop) means:
     unless ($prop is open): fail "$prop isn't open."
     enact (the code of $prop) by (the author of $prop) for $prop
 
-# Rules can say what to do after someone proposes something:
+# Someone proposed something. Rules can say what to do after this event.
 ($person made proposal $prop) is an event
 
-# Each proposal opens for voting as it's made. The proposal's thread starts then. The
-# thread gives the proposal a title (see the kernel's (title of $call $body)).
+# Each proposal opens for voting as it's made
 (voting on $prop opened) is an event
+
+# A proposal's thread starts when voting on the proposal opens. The thread gives the
+# proposal a title (see the kernel's (title of $call $body)).
 after (voting on $prop opened) do (start the thread about $prop)
 
 (start the thread about $prop) means:
@@ -53,8 +64,8 @@ after (voting on $prop opened) do (start the thread about $prop)
         show "Voting on $prop is open. Discuss it here."
 
 # Players can propose rule changes. The proposal's author votes yes on the proposal, and
-# everyone else can vote too (see rule 4). The proposal is enacted once the votes earn the
-# code's requirements (see rule 5).
+# everyone else can vote too (see (vote yes on $prop)). The proposal is enacted once the
+# votes earn the code's requirements (see (check the outcome of $prop)).
 when $person says (propose: $code):
     check that $person can propose $code
 
@@ -84,6 +95,7 @@ when $person says (propose: $code):
 # The most Unicode codepoints that a proposal's summary shows
 (longest summary) means 48
 
+# A proposal's title, like "Proposal 7: (winning points) means 150"
 title of (Proposal $id):
     unless ((Proposal $id) is a proposal): return (nil)
     return (the title of (Proposal $id))
@@ -96,12 +108,12 @@ title of (Proposal $id):
 
     return $open
 
-# The game announces each proposal in the chat, with the proposal's requirements. The
-# proposal's menu links to the proposal's thread, and the thread's page shows the
-# proposal at the top. This rule comes before rule 4, so the vote comes right after the
-# announcement.
+# The game announces each proposal in the chat. This step comes before the step that posts
+# the vote (see (post the vote on $prop)), so the vote comes right after the announcement.
 after ($author made proposal $prop) do (announce proposal $prop by $author)
 
+# A proposal's announcement shows the proposal's changes and requirements. The proposal's
+# menu links to the proposal's thread, and the thread's page shows the proposal at the top.
 (announce proposal $prop by $author) means:
     post to (everyone):
         show "📢 $author proposed $prop:"
@@ -138,8 +150,10 @@ after ($author made proposal $prop) do (announce proposal $prop by $author)
     announce $message
     post (system message $message) to (everyone) in $prop
 
-# Rules can say what to do after a proposal is decided (see rule 5):
+# A proposal was enacted. Rules can say what to do after this event.
 (proposal $prop was enacted) is an event
+
+# The game congratulates the author of each proposal that's enacted
 after (proposal $prop was enacted) do (congratulate the author of $prop)
 
 (congratulate the author of $prop) means:
@@ -147,8 +161,10 @@ after (proposal $prop was enacted) do (congratulate the author of $prop)
     announce "🎉 Congratulations $author! Your proposal has been accepted!" as
     ..the outcome of $prop
 
+# The game announces each proposal that's rejected
 after (proposal $prop was rejected) do (announce the rejection of $prop)
 
+# The game announces each proposal that was approved but couldn't be enacted
 after (enacting $prop failed with $problem) do
 ..(announce that enacting $prop failed with $problem)
 

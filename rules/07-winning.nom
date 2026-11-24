@@ -1,8 +1,10 @@
 # Someone wins when they have more than the winning points
 ($player has won) means (($player's points) > (winning points))
+
+# The points that a player needs to pass to win
 (winning points) means 100
 
-# Rules can say what to do after someone wins:
+# Someone won the game. Rules can say what to do after this event.
 ($player won the game) is an event
 
 # The winner is the last player who won the game, or nil if nobody has won
@@ -10,9 +12,10 @@
     the last time (?$winner won the game)
     return $winner
 
-# The game is over when someone is the winner:
+# The game is over when someone is the winner
 (the game is over) means ((the winner) != (nil))
 
+# The first player who has won wins the game, unless the game is already over
 (check for winner) means:
     if (the game is over): return
     for $p in (everyone):
@@ -26,6 +29,7 @@ after {
     proposal $prop was enacted
 } do (check for winner)
 
+# The game announces the winner
 after ($player won the game) do (announce the winner)
 (announce the winner) means: announce (game over message)
 
@@ -33,6 +37,7 @@ after ($player won the game) do (announce the winner)
 panel "Game Over" for $viewer:
     if (the game is over): show (game over message)
 
+# The message that says who won
 (game over message) means (
     |
     |🪦 *GAME OVER!* 🪦

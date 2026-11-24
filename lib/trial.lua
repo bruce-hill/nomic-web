@@ -14,8 +14,8 @@ local short, describe = errors.short, errors.describe
 local function problem_with(sandbox, code)
     sandbox.limits = LIVE_LIMITS
     local calls = {}
-    local function run(text)
-        return analysis.with_calls_gathered(sandbox, calls, function() return sandbox:run(text, SILENT) end)
+    local function run(fn)
+        return analysis.with_calls_gathered(sandbox, calls, function() return sandbox:run(fn, SILENT) end)
     end
     local function checks()
         sandbox:check_new_actions()
@@ -23,16 +23,16 @@ local function problem_with(sandbox, code)
         -- Calling an action that isn't defined is a mistake, like code that doesn't compile
         local problem = analysis.problem_with_calls(sandbox, calls, code)
         if problem then error(problem, 0) end
-        -- The code has to work the same after a restart, like an enacted rule (see
+        -- The code has to work the same after a restart, like enacted code (see
         -- Sandbox:enact). The rollback undoes all of this, so the code can be added to the
-        -- rules here. The kernel wraps the rule's actions, like an enacted rule's.
+        -- enactments here. The kernel wraps the rules' actions, like enacted rules' actions.
         sandbox:wrap_actions()
-        sandbox.event_log.rules:add(sandbox:rule_count() + 1, sandbox.entry_number or 0, code, nil,
+        sandbox.event_log.enactments:add(sandbox:enactment_count() + 1, sandbox.entry_number or 0, code, nil, nil,
             sandbox.last_message or 0)
         local restart = sandbox:restart_problem()
         if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
     end
-    local report, err = sandbox:run_as_next_rule(code, run, checks)
+    local report, err = sandbox:run_as_enactment(code, run, checks)
     if not report then return {short(err), describe(err)} end
     return {report=report}
 end

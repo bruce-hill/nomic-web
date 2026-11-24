@@ -1,229 +1,400 @@
 import {$, element, selectedByDrag, load, save} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
-import {indexesOfBytes, rangeOfBytes, rangeOfIndexes} from "./bytes.js";
+import {indexesOfBytes, rangeOfBytes} from "./bytes.js";
 import {showPage, page} from "./sidebar.js";
 import {proposeEdit} from "./input.js";
 import {nameNode} from "./people.js";
+import {formatInline} from "./format.js";
 
-// The origin of a rule. The game started with the rule, someone proposed it, or it was
-// enacted some other way.
-function ruleOrigin(number, author, starting) {
-  const origin = element("div", "rule-origin", `Rule ${number} · `);
-  if (number <= starting) origin.append("Starting rule");
-  else if (author) origin.append("Proposed by ", nameNode(author, "rule-author"));
-  else origin.append("Enacted during the game");
-  return origin;
-}
+// The rules, as the server sent them (see showRules), or null before the server sends them
+let info = null;
+// `usedBy` has the numbers of the rules that use each rule, by number (see usesOf)
+let usedBy = new Map();
 
-// The words in a rule that link to the places that define actions, for highlightNomsu. The
-// words come from the rule's `links` (see showRules). linksIn only uses the part of the rule
-// from byte `start` to `stop`. `at` comes from indexesOfBytes.
-function linksIn(links, at, start, stop) {
-  const linked = new Map(), from = at.get(start);
-  for (const [s, e, number, actionStart, actionStop, ...defined] of links || []) {
-    if (s >= start && e <= stop && at.has(s) && at.has(e))
-      linked.set(at.get(s) - from, {stop: at.get(e) - from, rule: number, action: [actionStart, actionStop],
-                                    defined: defined.length === 2 && defined});
-  }
-  return linked;
-}
-
-// How the rules page shows the rules. "merged" shows the rules as they are now (see
-// Game:merged_rules). "history" shows each rule as it was enacted.
-let mode = load("nomic-rules-mode") === "history" ? "history" : "merged", info = null;
+// The parts of the rules page. "changes" shows the enactments, newest first. "commands"
+// shows what players can do, and "events" shows what can happen. "all" shows every rule.
+// With `everyRule`, "all" also shows the rules that aren't in force.
+const VIEWS = ["changes", "commands", "events", "all"];
+let view = VIEWS.includes(load("nomic-rules-view")) ? load("nomic-rules-view") : "commands";
+let everyRule = load("nomic-rules-every") === "yes";
+let query = "";
 const NOTES = {
-  merged: "What's in force now, where it was first defined. A changed part is marked.",
-  history: "Rules run in order, so later rules replace anything they redefine.",
+  changes: "Each proposal that passed changed some rules. The newest changes come first.",
+  commands: "These are the things that players can do. Each one comes from a rule.",
+  events: "The rules record these events. Other rules say what to do after each one.",
+  all: "Each rule is one statement. A rule keeps its number when a proposal changes it.",
 };
 
-// Show the rules. `authors` has the ID of each rule's proposer, or false. The first
-// `starting` rules are the rules that the game started with. `links` has a list for each
-// rule. The format of each entry in the list is [start, stop, rule, action_start,
-// action_stop, defined_start, defined_stop], as byte offsets. Each entry links an
-// action's words to the rule that defines the action, and gives the action that contains
-// the words. `replaced` has a list of [start, stop] pairs for each rule. The pairs are
-// the rule's definitions that later rules have replaced. `editable` has the same format
-// for the rule's definitions that are still in force. `merged` has the parts to show for
-// each rule as it is now (see Game:merged_rules).
-export function showRules(rules, authors, starting, links, replaced, editable, merged) {
-  const grew = info && rules.length > info.rules.length;
-  info = {rules, authors, starting, links, replaced, editable, merged};
+// Show the rules. The format of `rules` is a list of {versions, in_force}, with a version
+// format of {code, kind, enactment}. The format of `enactments` is a list of {author,
+// proposal, time, rules}. Each item of an enactment's `rules` is [number, version], and
+// `version` counts from 1. `links` has a list for each rule. The format of each entry is
+// [start, stop, rule, action_start, action_stop, defined_start, defined_stop], as byte
+// offsets. Each entry links an action's words to the rule that defines the action, and
+// gives the action that contains the words. `events` is a list of {pattern, rule,
+// listeners}, and the format of each listener is {rule, label}. `commands` is a list of
+// {pattern, rule}. The server works these out in Game:rule_info.
+export function showRules(rules, enactments, links, events, commands) {
+  const grew = info && enactments.length > info.enactments.length;
+  info = {rules, enactments, links, events, commands};
+  usedBy = new Map();
+  rules.forEach((_, i) => {
+    for (const used of usesOf(i + 1)) {
+      if (!usedBy.has(used)) usedBy.set(used, []);
+      usedBy.get(used).push(i + 1);
+    }
+  });
   const place = page === "rules" && readingPlace();
   renderRules();
   if (place) keepPlace(place);
-  // Point out a new rule without scrolling away from the reading place
-  if (grew) for (const part of partsOf(rules.length)) flash(part);
+  // Point out the rules that changed, without scrolling away from the reading place
+  if (grew) for (const [number] of enactments.at(-1).rules) for (const card of cardsOf(number)) flash(card);
   // Update the rules that menus show to their current text
-  for (const view of document.querySelectorAll("[data-rule-view]")) view.replaceWith(ruleView(Number(view.dataset.ruleView)));
+  for (const shown of document.querySelectorAll("[data-rule-view]")) shown.replaceWith(ruleView(Number(shown.dataset.ruleView)));
 }
 
-// The parts of the rules (see mergedRule and ruleHistory) that are from a rule
-const partsOf = (number) => [...document.querySelectorAll(`#rule-list .piece[data-rule="${number}"]`)];
+const latestOf = (rule) => rule.versions[rule.versions.length - 1];
+const ruleAt = (number) => info && info.rules[number - 1];
 
-// The reading place on the rules page, or null. The reading place is the first part of the
-// rules that shows at the top. The format is {rule, start, y}. `rule` and `start` are the
-// part's rule and the part's start in the rule. `y` is how far down the page the part is.
+// The numbers of the other rules whose actions a rule uses, in increasing order
+function usesOf(number) {
+  const uses = new Set();
+  for (const link of info.links[number - 1] || []) if (link[2] !== number) uses.add(link[2]);
+  return [...uses].sort((a, b) => a - b);
+}
+
+// The comment at the start of some code, without the "#" of each line
+function leadingComment(code) {
+  const lines = [];
+  for (const line of code.split("\n")) {
+    const comment = line.match(/^#\s?(.*)$/);
+    if (!comment) break;
+    lines.push(comment[1]);
+  }
+  return lines.join(" ").trim();
+}
+
+// The first sentence of the comment at the start of some code, or "" if there's no comment
+function description(code) {
+  const comment = leadingComment(code);
+  const sentence = comment.match(/^.*?[.?!](?=\s|$)/);
+  return sentence ? sentence[0] : comment;
+}
+
+// A button that goes to a rule
+function ruleButton(number) {
+  const button = element("button", "rule-ref", `Rule ${number}`);
+  button.type = "button";
+  button.addEventListener("click", (e) => {
+    e.stopPropagation();
+    showRule(number);
+  });
+  return button;
+}
+
+// The origin of a version of a rule. The game started with the version, or a proposal
+// enacted it. An enactment without a proposal was enacted some other way.
+function versionOrigin(version, verb) {
+  const enactment = info.enactments[version.enactment - 1] || {};
+  const origin = element("span", "rule-origin");
+  if (!enactment.proposal && !enactment.author) {
+    origin.append(enactment.time ? `${verb} during the game` : "Starting rule");
+    return origin;
+  }
+  origin.append(`${verb} by `);
+  if (enactment.proposal) origin.append(...formatInline(enactment.proposal));
+  if (enactment.author) origin.append(" from ", nameNode(enactment.author, "rule-author"));
+  return origin;
+}
+
+// What a version of a rule did to the rule, like "Added" or "Repealed"
+function versionVerb(version, index) {
+  if (version.kind === "removal") return "Repealed";
+  if (index > 0) return "Changed";
+  if (version.kind === "once") return "Ran once";
+  return "Added";
+}
+
+// A label that says why a rule isn't in force, or null for a rule in force
+function statusBadge(rule) {
+  if (rule.in_force) return null;
+  const kind = latestOf(rule).kind;
+  const text = kind === "once" ? "Ran once" : kind === "removal" ? "Repealed" : "Replaced";
+  return element("span", "rule-badge", text);
+}
+
+// The code of a version of a rule, with each action's words linked to the action's
+// definition. Only the latest version has links.
+function codeOf(number, code, linked) {
+  const pre = element("pre", "piece");
+  pre.dataset.rule = number;
+  pre.dataset.start = 0;
+  const at = indexesOfBytes(code), links = new Map();
+  for (const [s, e, rule, actionStart, actionStop, ...defined] of linked ? info.links[number - 1] || [] : []) {
+    if (at.has(s) && at.has(e))
+      links.set(at.get(s), {stop: at.get(e), rule, action: [actionStart, actionStop],
+                            defined: defined.length === 2 && defined});
+  }
+  pre.innerHTML = highlightNomsu(code, {links});
+  return pre;
+}
+
+// A list of rules after a label, like "Used by: Rule 3, Rule 9"
+function ruleList(label, numbers) {
+  const line = element("div", "rule-uses");
+  line.append(`${label}: `);
+  numbers.forEach((n, i) => {
+    if (i > 0) line.append(" ");
+    line.append(ruleButton(n));
+  });
+  return line;
+}
+
+// A rule as a card: the rule's number and origin, the rule's code, the rules that the
+// rule uses and that use it, and the rule's older versions. A definition in force has an
+// edit button that proposes the definition again, so that the person can change it.
+function ruleCard(number) {
+  const rule = ruleAt(number), latest = latestOf(rule), card = element("article", "rule-card");
+  card.dataset.rule = number;
+  if (!rule.in_force) card.classList.add("not-in-force");
+  const head = element("div", "rule-head");
+  head.append(element("strong", "", `Rule ${number}`), " · ",
+              versionOrigin(latest, versionVerb(latest, rule.versions.length - 1)));
+  const badge = statusBadge(rule);
+  if (badge) head.append(badge);
+  if (rule.in_force && latest.kind === "definition") {
+    const edit = element("button", "rule-edit", "Propose a change");
+    edit.type = "button";
+    edit.addEventListener("click", () => proposeEdit(latest.code));
+    head.append(edit);
+  }
+  card.append(head, codeOf(number, latest.code, true));
+  const uses = usesOf(number), users = usedBy.get(number) || [];
+  if (uses.length) card.append(ruleList("Uses", uses));
+  if (users.length) card.append(ruleList("Used by", users));
+  if (rule.versions.length > 1) {
+    const older = element("details", "rule-versions"), summary = element("summary");
+    summary.textContent = `${rule.versions.length - 1} older ${rule.versions.length > 2 ? "versions" : "version"}`;
+    older.append(summary);
+    for (let i = rule.versions.length - 2; i >= 0; i--) {
+      const version = rule.versions[i], item = element("div", "rule-version");
+      item.append(versionOrigin(version, versionVerb(version, i)), codeOf(number, version.code, false));
+      older.append(item);
+    }
+    card.append(older);
+  }
+  return card;
+}
+
+// Whether some text matches the search, ignoring case
+const matches = (...texts) => !query || texts.some((t) => t && t.toLowerCase().includes(query));
+
+function renderChanges() {
+  const list = element("ol", "rule-changes");
+  for (let e = info.enactments.length - 1; e >= 0; e--) {
+    const enactment = info.enactments[e];
+    if (!enactment.proposal && !enactment.author && !enactment.time) continue;
+    const changed = enactment.rules.filter(([n, v]) => matches(ruleAt(n).versions[v - 1].code));
+    if (!changed.length) continue;
+    const item = element("li"), head = element("div", "change-head");
+    head.append(versionOrigin({enactment: e + 1}, "Enacted"));
+    if (enactment.time) head.append(element("span", "change-time", new Date(enactment.time).toLocaleString()));
+    const rows = element("ul");
+    for (const [number, index] of changed) {
+      const version = ruleAt(number).versions[index - 1], row = element("li");
+      row.append(`${versionVerb(version, index - 1)} `, ruleButton(number), " ",
+                 element("code", "change-summary", version.code.split("\n").find((l) => !l.startsWith("#")) || ""));
+      rows.append(row);
+    }
+    item.append(head, rows);
+    list.append(item);
+  }
+  if (!list.children.length)
+    return element("p", "rules-empty", query ? "No changes match the search." : "No proposal has changed the rules yet.");
+  return list;
+}
+
+// A row of a table that opens to show a rule's card
+function openingRow(cells, number) {
+  const row = element("tr", "opens");
+  row.tabIndex = 0;
+  row.setAttribute("aria-expanded", "false");
+  row.append(...cells);
+  const toggle = () => {
+    const open = row.nextElementSibling && row.nextElementSibling.classList.contains("opened");
+    if (open) row.nextElementSibling.remove();
+    else {
+      const shown = element("tr", "opened"), cell = element("td");
+      cell.colSpan = cells.length;
+      cell.append(ruleCard(number));
+      shown.append(cell);
+      row.after(shown);
+    }
+    row.setAttribute("aria-expanded", String(!open));
+  };
+  row.addEventListener("click", (e) => { if (!selectedByDrag(e) && !e.target.closest("button, a")) toggle(); });
+  row.addEventListener("keydown", (e) => {
+    if (e.target === row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(); }
+  });
+  return row;
+}
+
+// A table with a header row
+function table(headings, rows) {
+  const node = element("table", "rule-table"), head = element("tr"), body = element("tbody");
+  for (const heading of headings) head.append(element("th", "", heading));
+  const thead = element("thead");
+  thead.append(head);
+  body.append(...rows);
+  node.append(thead, body);
+  return node;
+}
+
+function renderCommands() {
+  const rows = [];
+  for (const {pattern, rule} of info.commands) {
+    const code = latestOf(ruleAt(rule)).code, about = description(code);
+    if (!matches(pattern, code)) continue;
+    const said = element("td"), what = element("td", about ? "" : "rules-empty");
+    said.append(element("code", "", pattern));
+    what.textContent = about || "The rule doesn't say.";
+    const where = element("td");
+    where.append(ruleButton(rule));
+    rows.push(openingRow([said, what, where], rule));
+  }
+  if (!rows.length) return element("p", "rules-empty", "No commands match the search.");
+  return table(["Command", "What it does", "Rule"], rows);
+}
+
+function renderEvents() {
+  const list = element("div", "rule-events");
+  for (const event of info.events) {
+    const code = event.rule ? latestOf(ruleAt(event.rule)).code : "";
+    if (!matches(event.pattern, code, ...event.listeners.map((l) => l.label))) continue;
+    const card = element("article", "event-card"), head = element("div", "rule-head");
+    head.append(element("code", "", event.pattern));
+    if (event.rule) head.append(" ", ruleButton(event.rule));
+    card.append(head);
+    const about = description(code);
+    if (about) card.append(element("p", "event-about", about));
+    if (event.listeners.length) {
+      const after = element("ul", "event-after");
+      for (const listener of event.listeners) {
+        const item = element("li");
+        item.append("Then ", element("code", "", listener.label));
+        if (listener.rule) item.append(" ", ruleButton(listener.rule));
+        after.append(item);
+      }
+      card.append(element("div", "rule-uses", "After the event:"), after);
+    }
+    const users = (event.rule && usedBy.get(event.rule) || [])
+      .filter((n) => !event.listeners.some((l) => l.rule === n));
+    if (users.length) card.append(ruleList("Used by", users));
+    list.append(card);
+  }
+  if (!list.children.length) return element("p", "rules-empty", "No events match the search.");
+  return list;
+}
+
+function renderAll() {
+  const wrap = element("div"), toggle = element("label", "rules-every"), box = element("input");
+  box.type = "checkbox";
+  box.checked = everyRule;
+  box.addEventListener("change", () => {
+    everyRule = box.checked;
+    save("nomic-rules-every", everyRule ? "yes" : "no");
+    renderRules();
+  });
+  toggle.append(box, " Show the rules that aren't in force");
+  wrap.append(toggle);
+  let shown = 0;
+  info.rules.forEach((rule, i) => {
+    if ((rule.in_force || everyRule) && matches(...rule.versions.map((v) => v.code))) {
+      wrap.append(ruleCard(i + 1));
+      shown++;
+    }
+  });
+  if (!shown) wrap.append(element("p", "rules-empty", "No rules match the search."));
+  return wrap;
+}
+
+function renderRules() {
+  for (const b of document.querySelectorAll("#rules-mode button")) b.setAttribute("aria-pressed", b.dataset.view === view);
+  $("rules-note").textContent = NOTES[view];
+  if (!info) return;
+  const render = {changes: renderChanges, commands: renderCommands, events: renderEvents, all: renderAll}[view];
+  $("rules-body").replaceChildren(render());
+}
+
+// The cards on the rules page that show a rule
+const cardsOf = (number) => [...document.querySelectorAll(`#rules-body .rule-card[data-rule="${number}"]`)];
+
+// The reading place on the rules page, or null. The reading place is the first card that
+// shows at the top. The format is {rule, y}. `rule` is the card's rule, and `y` is how far
+// down the page the card is.
 function readingPlace() {
   const top = $("rules").getBoundingClientRect().top;
-  for (const part of document.querySelectorAll("#rule-list .piece")) {
-    const box = part.getBoundingClientRect();
-    if (box.bottom > top) return {rule: part.dataset.rule, start: part.dataset.start, y: box.top - top};
+  for (const card of document.querySelectorAll("#rules-body .rule-card")) {
+    const box = card.getBoundingClientRect();
+    if (box.bottom > top) return {rule: card.dataset.rule, y: box.top - top};
   }
   return null;
 }
 
-// Scroll the part of the rules at a reading place back to its old position, if it still
-// shows
+// Scroll the card at a reading place back to its old position, if the card still shows
 function keepPlace(place) {
-  const part = document.querySelector(`#rule-list .piece[data-rule="${place.rule}"][data-start="${place.start}"]`);
-  if (!part) return;
+  const card = document.querySelector(`#rules-body .rule-card[data-rule="${place.rule}"]`);
+  if (!card) return;
   const top = $("rules").getBoundingClientRect().top;
-  $("rules").scrollTop += part.getBoundingClientRect().top - top - place.y;
+  $("rules").scrollTop += card.getBoundingClientRect().top - top - place.y;
 }
 
-// Outline a part of the rules for a moment
+// Outline a card for a moment
 const flashes = new WeakMap();
-function flash(part) {
-  part.classList.add("flash");
-  clearTimeout(flashes.get(part));
-  flashes.set(part, setTimeout(() => part.classList.remove("flash"), 1500));
-}
-
-function renderRules() {
-  for (const b of document.querySelectorAll("#rules-mode button")) b.setAttribute("aria-pressed", b.dataset.mode === mode);
-  $("rules-note").textContent = NOTES[mode];
-  if (!info) return;
-  const {rules, authors, starting} = info, items = [];
-  rules.forEach((rule, i) => {
-    const pre = mode === "merged" ? mergedRule(i + 1) : ruleHistory(i + 1);
-    if (!pre) return;
-    const item = element("li");
-    item.append(ruleOrigin(i + 1, authors[i], starting), pre);
-    items.push(item);
-  });
-  $("rule-list").replaceChildren(...items);
+function flash(card) {
+  card.classList.add("flash");
+  clearTimeout(flashes.get(card));
+  flashes.set(card, setTimeout(() => card.classList.remove("flash"), 1500));
 }
 
 // A rule as a view shows it (see the rule widget in widgets.js). The view has the rule's
 // origin, the rule's code, and a button that goes to the rule on the rules page.
 export function ruleView(number) {
-  const rule = info && info.rules[number - 1];
-  const view = rule === undefined || rule === null ? element("div", "menu-note", `There's no rule ${number}.`)
-    : element("div", "rule-view");
+  const rule = ruleAt(number);
+  const shown = rule ? element("div", "rule-view") : element("div", "menu-note", `There's no rule ${number}.`);
   // showRules uses this to update the view when the rules change
-  view.dataset.ruleView = number;
-  if (!rule) return view;
-  const pre = element("pre", "code");
-  pre.innerHTML = highlightNomsu(rule);
-  const buttons = element("div", "buttons"), go = element("button", "fill", "Go to definition");
+  shown.dataset.ruleView = number;
+  if (!rule) return shown;
+  const latest = latestOf(rule), pre = element("pre", "code");
+  pre.innerHTML = highlightNomsu(latest.code);
+  const buttons = element("div", "buttons"), go = element("button", "fill", "Go to the rule");
   go.type = "button";
   go.addEventListener("click", () => showRule(number));
   buttons.append(go);
-  view.append(ruleOrigin(number, info.authors[number - 1], info.starting), pre, buttons);
-  return view;
+  const head = element("div", "rule-origin");
+  head.append(`Rule ${number} · `, versionOrigin(latest, versionVerb(latest, rule.versions.length - 1)));
+  shown.append(head, pre, buttons);
+  return shown;
 }
 
-// A rule as it was enacted, with its replaced definitions collapsed
-function ruleHistory(number) {
-  const rule = info.rules[number - 1], pre = element("pre", "piece"), at = indexesOfBytes(rule);
-  pre.dataset.rule = number;
-  pre.dataset.start = 0;
-  pre.innerHTML = highlightNomsu(rule, {links: linksIn(info.links[number - 1], at, 0, Infinity)});
-  for (const [start, stop] of info.replaced[number - 1] || []) collapse(pre, rule, at.get(start), at.get(stop));
-  for (const [start, stop] of info.editable[number - 1] || []) addEdit(pre, rule, at.get(start), at.get(stop));
-  return pre;
-}
-
-// A rule as it is now, or null if nothing in it is in force. The rule is made of parts,
-// and each part comes from the rule or from a later rule that changed it.
-function mergedRule(number) {
-  const parts = (info.merged || [])[number - 1] || [];
-  if (!parts.length) return null;
-  const pre = element("pre");
-  for (const [from, start, stop, sep, edit] of parts) {
-    const rule = info.rules[from - 1], at = indexesOfBytes(rule), text = rule.slice(at.get(start), at.get(stop));
-    const part = element("span", from === number ? "piece" : "piece moved");
-    part.dataset.rule = from;
-    part.dataset.start = start;
-    part.dataset.stop = stop;
-    if (from !== number) part.title = `Changed by Rule ${from}`;
-    part.style.setProperty("--blank", Math.max(0, sep.split("\n").length - 2));
-    part.innerHTML = highlightNomsu(text, {links: linksIn(info.links[from - 1], at, start, stop)});
-    if (edit) addEdit(part, text, 0, text.length);
-    pre.append(part);
-  }
-  return pre;
-}
-
-// Collapse the text from `from` to `to` to the text's first line. `from` and `to` are indexes
-// in `text`, and `pre` shows `text`. Clicking the first line shows the rest. The text stays
-// in order, so byte offsets still work. The details element is a block, so the line breaks
-// after the first line and after the last line would leave blank lines. collapse keeps
-// those line breaks from showing.
-function collapse(pre, text, from, to) {
-  if (from === undefined || to === undefined) return;
-  if (text[to] === "\n") to++;
-  const whole = rangeOfIndexes(pre, from, to);
-  if (!whole) return;
-  const details = element("details", "replaced"), summary = element("summary"), rest = element("span");
-  rest.append(whole.extractContents());
-  const lineEnd = text.indexOf("\n", from);
-  summary.append(rangeOfIndexes(rest, 0, (lineEnd < 0 || lineEnd >= to ? to : lineEnd) - from).extractContents());
-  if (rest.textContent.startsWith("\n")) {
-    const lineBreak = element("span");
-    lineBreak.hidden = true;
-    lineBreak.append(rangeOfIndexes(rest, 0, 1).extractContents());
-    rest.prepend(lineBreak);
-  }
-  details.append(summary, ...rest.childNodes);
-  whole.insertNode(details);
-}
-
-// Add a button at the start of a definition that proposes the definition again, so that
-// the person can change it. The definition goes from `from` to `to`. `from` and `to` are
-// indexes in `text`, and `pre` shows `text`. CSS gives the button its label, so it adds
-// no text and byte offsets still work.
-function addEdit(pre, text, from, to) {
-  if (from === undefined || to === undefined || from >= to) return;
-  // Put the button where the definition's first character starts, rather than where the text
-  // before the definition ends. The text before the definition could be in a collapsed
-  // definition.
-  const at = rangeOfIndexes(pre, from, from + 1);
-  if (!at) return;
-  at.collapse(true);
-  const edit = element("button", "rule-edit");
-  edit.type = "button";
-  edit.title = "Propose a change to this";
-  edit.setAttribute("aria-label", "Edit");
-  edit.addEventListener("click", (e) => {
-    // The button can be inside an action's word, and clicking it shouldn't also go to the
-    // action's definition
-    e.stopPropagation();
-    proposeEdit(text.slice(from, to));
-  });
-  at.insertNode(edit);
-}
-
-// Show a rule. If `defined` is the [start, stop] of something in the rule, as byte offsets,
-// show that thing. In the merged rules, the thing can be in another rule's place. If nothing
-// in the rule is in force, showRule switches to the rules as they were enacted.
+// Show a rule on the "all" part of the rules page. If `defined` is the [start, stop] of
+// something in the rule, as byte offsets, highlight that thing. A rule that isn't in force
+// shows with the other rules that aren't in force.
 let flashed = null;
 export function showRule(number, defined) {
-  let parts = partsOf(number);
-  if (!parts.length && mode === "merged" && info && info.rules[number - 1] !== undefined) {
-    mode = "history";
-    renderRules();
-    parts = partsOf(number);
-  }
-  const part = parts.find((p) => defined && defined[0] >= Number(p.dataset.start)
-                                 && defined[0] < Number(p.dataset.stop ?? Infinity)) || parts[0];
-  if (!part) return;
+  const rule = ruleAt(number);
+  if (!rule) return;
+  view = "all";
+  save("nomic-rules-view", view);
+  if (!rule.in_force) everyRule = true;
+  query = "";
+  $("rules-search").value = "";
+  renderRules();
   showPage("rules");
-  const offset = Number(part.dataset.start);
-  const range = defined && rangeOfBytes(part, defined[0] - offset, defined[1] - offset);
-  // The target might be in a collapsed definition
-  for (let d = range && range.startContainer.parentElement.closest("details"); d; d = d.parentElement.closest("details"))
-    d.open = true;
+  const card = cardsOf(number)[0];
+  if (!card) return;
+  const pre = card.querySelector("pre.piece");
+  const range = defined && rangeOfBytes(pre, defined[0], defined[1]);
   clearTimeout(flashed);
   const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
   if (range && window.CSS && CSS.highlights) {
@@ -232,8 +403,8 @@ export function showRule(number, defined) {
     CSS.highlights.set("defined", new Highlight(range));
     flashed = setTimeout(() => CSS.highlights.delete("defined"), 1500);
   } else {
-    part.scrollIntoView({block: "nearest", behavior});
-    flash(part);
+    card.scrollIntoView({block: "start", behavior});
+    flash(card);
   }
 }
 
@@ -241,28 +412,33 @@ export function showRule(number, defined) {
 export function initRules() {
   for (const b of document.querySelectorAll("#rules-mode button")) {
     b.addEventListener("click", () => {
-      mode = b.dataset.mode;
-      save("nomic-rules-mode", mode);
+      view = b.dataset.view;
+      save("nomic-rules-view", view);
       renderRules();
+      $("rules").scrollTop = 0;
     });
   }
+  $("rules-search").addEventListener("input", (e) => {
+    query = e.target.value.trim().toLowerCase();
+    renderRules();
+  });
   renderRules();
-  $("rule-list").addEventListener("click", (e) => {
+  const body = $("rules-body");
+  body.addEventListener("click", (e) => {
     const def = e.target.closest(".def");
     if (!def || selectedByDrag(e)) return;
     const [start, stop] = def.dataset.defined.split(",").map(Number);
     showRule(Number(def.dataset.rule), def.dataset.defined ? [start, stop] : null);
   });
   // Pointing at an action's word highlights the whole action, with its arguments
-  $("rule-list").addEventListener("mouseover", (e) => {
+  body.addEventListener("mouseover", (e) => {
     const def = e.target.closest(".def");
     if (!def || !window.CSS || !CSS.highlights) return;
-    const part = def.closest(".piece"), offset = Number(part.dataset.start);
     const [start, stop] = def.dataset.action.split(",").map(Number);
-    const range = rangeOfBytes(part, start - offset, stop - offset);
+    const range = rangeOfBytes(def.closest(".piece"), start, stop);
     if (range) CSS.highlights.set("action", new Highlight(range));
   });
-  $("rule-list").addEventListener("mouseout", (e) => {
+  body.addEventListener("mouseout", (e) => {
     if (e.target.closest(".def") && window.CSS && CSS.highlights) CSS.highlights.delete("action");
   });
 }

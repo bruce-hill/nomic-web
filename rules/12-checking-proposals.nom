@@ -1,7 +1,8 @@
-# The kernel asks the rules to check each enactment, with (check the enactment). This rule
-# checks that a proposal's votes earn everything that the proposal's code needs, with
-# the declarations of rule 10. This rule also says whether a proposal would pass now and
-# what a proposal needs. These actions are part of the constitution (see rule 10).
+# The kernel asks the rules to check each enactment, with (check the enactment). The check
+# makes sure that a proposal's votes earn everything that the proposal's code needs, with
+# the declarations of (calling $action needs $mandates) and (changing $actions needs
+# $mandates). The check's actions are part of the constitution (see (the constitution has
+# $actions)).
 
 # The mandates that some votes earn, as a set. The votes format is {.yes, .no}. Each field
 # is a list of people. Each mandate's test gets its own copy of the votes. A test that
@@ -90,12 +91,14 @@
 
     return ((keys in $changed) sorted)
 
-# The rules that hold mandates, with the mandates that each one holds
+# The rules whose latest versions hold mandates, with the mandates that each one holds
 (the rules with mandates) means:
     $rules = {}
-    for each time (?$rule holds mandate ?$mandate):
-        $rules.$rule = ($rules.$rule or {})
-        $rules.$rule.$mandate = (yes)
+    for each time (?$rule holds mandates ?$mandates):
+        $rules.$rule = (nil)
+        for $m in $mandates:
+            $rules.$rule = ($rules.$rule or {})
+            $rules.$rule.$m = (yes)
 
     return $rules
 
@@ -210,8 +213,8 @@
     }
 
 # The kernel calls this action before it enacts some code. The code's proposal has to meet
-# every need. The new rule then holds each mandate that the code asks for. Code without a
-# proposal earns nothing.
+# every need. Each of the code's rules then holds each mandate that the code asks for. Code
+# without a proposal earns nothing.
 (check the enactment) means:
     $report = (the enactment being checked)
     if ($report == (nil)): return
@@ -221,16 +224,15 @@
         unless ($earned meet the need $need):
             fail "The code can't be enacted. $(describe the need $need)"
 
-    for $mandate in (the mandates that enactment report $report asks for):
-        $report.rule holds mandate $mandate
-
+    $asked = (the mandates that enactment report $report asks for)
+    for $rule in $report.rules: $rule holds mandates $asked
     $prop = $report.proposal
     if $prop:
-        proposal $prop became rule $report.rule
+        proposal $prop became rules $report.rules
         voting on $prop closed
 
-# A proposal becomes a rule at most once
-(action: proposal $prop became rule $rule) can only happen in
+# A proposal becomes rules at most once
+(action: proposal $prop became rules $rules) can only happen in
 ..(action: check the enactment)
 
 # Code with a proposal has to be the proposal's code, with the proposal's author, and the
@@ -250,7 +252,7 @@
     if ($report.author != (the author of $prop)):
         fail "That isn't the author of $prop."
 
-    if (the last time (proposal $prop became rule (?))):
+    if (the last time (proposal $prop became rules (?))):
         fail "$prop has already been enacted."
 
 # The mandates that a report's proposal earned. Code without a proposal earns nothing.

@@ -1,41 +1,47 @@
 # Authority is the set of requirements that a proposal has to meet to be enacted (see
 # AUTHORITY.md). A mandate is something that a proposal's yes voters earn, like "majority
-# approval". Each mandate names a test of the yes voters. A rule asks for mandates with
-# (authorize with ...). The rule's proposal has to earn them, and the rule keeps them for
-# good. The rule's code can do anything that those mandates allow. This rule keeps its
-# declarations with (declare $kind for $key as $value), and names actions by their stubs,
-# like (action: censor $message $why).
+# approval". Each mandate names a test of the yes voters. Code asks for mandates with
+# (authorize with ...). The code's proposal has to earn them, and each of the code's rules
+# keeps them. A rule's code can do anything that the rule's mandates allow. The rules about
+# authority keep their declarations with (declare $kind for $key as $value), and they name
+# actions by their stubs, like (action: censor $message $why).
 
 # Everyone can vote on proposals, unless a rule says otherwise. For example, a rule could
-# let only citizens vote. Only the votes of people who can vote count (see rule 4).
+# let only citizens vote. Only the votes of people who can vote count (see (the $vote
+# voters on $prop)).
 ($person can vote) means (yes)
 
-# Abstentions don't count. A majority is more yes votes than no votes. A supermajority is
-# at least twice as many yes votes as no votes, which is two thirds of the votes. Each
-# test needs at least (fewest approvals) yes votes, so nobody can pass a proposal alone.
+# A majority is more yes votes than no votes, with at least (fewest approvals) yes votes.
+# Abstentions don't count.
 ($votes approve by a majority) means:
     $yes = (length of $votes.yes)
     if ($yes < (fewest approvals)): return (no)
     return ($yes > (length of $votes.no))
 
+# A supermajority is at least twice as many yes votes as no votes, which is two thirds of
+# the votes. A supermajority also needs at least (fewest approvals) yes votes. Abstentions
+# don't count.
 ($votes approve by a supermajority) means:
     $yes = (length of $votes.yes)
     if ($yes < (fewest approvals)): return (no)
     return ($yes >= (2 * (length of $votes.no)))
 
+# The fewest yes votes that pass a proposal, so nobody can pass a proposal alone
 (fewest approvals) means 2
 
 # A mandate's test is an action that takes a proposal's votes, like
 # mandate "majority approval" is earned when (action: $votes approve by a majority).
-# The votes format is {.yes, .no} (see rule 12). More yes votes or fewer no votes must
-# never turn a test's yes into no. Otherwise, a proposal could pass early although it
-# would have failed at its deadline (see rule 5).
+# The votes format is {.yes, .no} (see (the mandates that $votes earn)). More yes votes or
+# fewer no votes must never turn a test's yes into no. Otherwise, a proposal could pass
+# early although it would have failed at its deadline (see (check the outcome of $prop)).
 (mandate $mandate is earned when $test) means:
     declare "mandate" for $mandate as $test
 
+# Most changes need majority approval
 mandate "majority approval" is earned when
 ..(action: $votes approve by a majority)
 
+# Changing the constitution needs supermajority approval
 mandate "supermajority approval" is earned when
 ..(action: $votes approve by a supermajority)
 
@@ -59,11 +65,8 @@ mandate "supermajority approval" is earned when
 ($actions as a list of actions) means:
     return ({$actions} if ($actions is text) else $actions)
 
-# The kernel calls this action before each call of an action that has a requirement or a
-# limit on where it can happen. $rule is the rule whose code calls the action, or nil.
-# $place is the action whose code calls it, or nil. $enacting is yes for the code that's
-# being enacted or tried. That code's calls are checked with the code's proposal (see
-# (check the enactment)).
+# The kernel checks each call of an action with (check the guarded call of $stub by $rule
+# in $place $enacting)
 (guard calls of $action) means:
     declare "guard" for $action as
     ..(action: check the guarded call of $stub by $rule in $place $enacting)
@@ -78,11 +81,19 @@ mandate "supermajority approval" is earned when
     declare "places" for $event as ($actions as a list of actions)
     guard calls of $event
 
-# A rule asks for mandates for the rule's code, like (authorize with {"majority approval"}).
-# The rule's proposal has to earn all of the mandates. The rule holds them for good.
+# Code asks for mandates at its top level, like (authorize with {"majority approval"}). The
+# code's proposal has to earn all of the mandates. Each of the code's rules holds them.
 (authorize with $mandates) means (nil)
+
+# The kernel checks that (authorize with ...) is only at the top level of code that's
+# being enacted
 guard calls of (action: authorize with $mandates)
 
+# The kernel calls this action before each call of an action that has a requirement or a
+# limit on where it can happen. $rule is the rule whose code calls the action, or nil.
+# $place is the action whose code calls it, or nil. $enacting is yes for the code that's
+# being enacted or tried. That code's calls are checked with the code's proposal (see
+# (check the enactment)).
 (check the guarded call of $stub by $rule in $place $enacting) means:
     $label = "($(the action pattern for $stub))"
     if ($stub == (action: authorize with $mandates)):
@@ -114,17 +125,22 @@ guard calls of (action: authorize with $mandates)
     $needing = (the requirement text for {.mandates = $required})
     fail "$who can't do $label: it holds $holding, and that needs $needing."
 
-# A rule's mandates are fixed when the rule is enacted (see (check the enactment))
-($rule holds mandate $mandate) is an event
+# The mandates of a version of a rule, as a list. A rule's mandates are fixed when each
+# version of the rule is enacted (see (check the enactment)). A new version of a rule holds
+# the mandates that its own code asked for, and none of the old version's mandates.
+($rule holds mandates $mandates) is an event
 
-(action: $rule holds mandate $mandate) can only happen in
+# Only (check the enactment) can give a rule mandates
+(action: $rule holds mandates $mandates) can only happen in
 ..(action: check the enactment)
 
-# The mandates that a rule holds, as a set. Code that isn't a rule holds nothing.
+# The mandates that a rule's latest version holds, as a set. Code that isn't a rule holds
+# nothing.
 (the mandates $rule holds) means:
     $held = {}
     if ($rule == (nil)): return $held
-    for each time ($rule holds mandate ?$mandate): $held.$mandate = (yes)
+    the last time ($rule holds mandates ?$mandates)
+    for $m in ($mandates or {}): $held.$m = (yes)
     return $held
 
 # A need is a requirement for enacting some code. The need format is {.what, .mandates,
@@ -152,6 +168,8 @@ guard calls of (action: authorize with $mandates)
         ("($m)" for $m in $need.mandates) joined in a phrase with $conjunction
     )
 
+# Some actions are part of the constitution, like
+# the constitution has (actions: fewest approvals)
 (the constitution has $actions) means:
     for $action in ($actions as a list of actions):
         declare "part of the constitution" for $action as (yes)
@@ -160,8 +178,8 @@ guard calls of (action: authorize with $mandates)
 # This declaration is part of the constitution.
 calling "anything else" needs {"majority approval"}
 
-# Only the three actions below can record a vote, so no other code can vote for anyone
-# (see rule 4)
+# Only the actions that vote can record a vote, so no other code can vote for anyone (see
+# ($person voted $vote on $prop))
 (action: $person voted $vote on $prop) can only happen in (
     actions:
         vote yes on $prop
@@ -171,7 +189,8 @@ calling "anything else" needs {"majority approval"}
 
 # Only the mandates' tests can be called by stub. The call graph can't see a call by stub,
 # so a call by stub anywhere else could get around the constitution's reach and the
-# protection of what a rule with mandates uses (see rule 12).
+# protection of what a rule with mandates uses (see (the needs of enactment report
+# $report)).
 (action: call the action $stub with $args) can only happen in
 ..(action: the mandates that $votes earn)
 
@@ -182,6 +201,7 @@ calling "anything else" needs {"majority approval"}
 # when voting ends and how enactments are checked.
 changing "the constitution" needs {"supermajority approval"}
 
+# The actions that the constitution lists
 the constitution has (
     actions:
         $person can vote

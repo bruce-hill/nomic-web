@@ -10,8 +10,8 @@
 --           events as they happen, in the transaction that saves the entry (see
 --           Game:commit). When the game replays entries, like after a revert, it first
 --           forgets their events. Replaying the entries records the events again.
---   rules: the rules in force (see rule_log.lua). The game forgets and remakes rules like
---          events.
+--   enactments: the code that became rules (see enactment_log.lua). The game forgets and
+--               remakes enactments like events.
 --   timers and timer_dues: the timers and their due times (see timer_log.lua). The game
 --                          forgets and remakes them like events.
 --   profiles: each version of each person's profile (see profile_log.lua). The game

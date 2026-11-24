@@ -1,9 +1,10 @@
 # Design: proposals and votes
 
 This document describes how proposals are made, voted on and enacted. It replaced ballots
-with proposals that the kernel tracked. The design is implemented, except that rule 3 now
-keeps proposals in events in place of the kernel. KERNEL.md and AUTHORITY.md describe the
-result.
+with proposals that the kernel tracked. The design is implemented, except that the starting
+rules now keep proposals in events in place of the kernel. KERNEL.md and AUTHORITY.md
+describe the result. This document was written when each file in rules/ was one rule. So
+"rule 3" here means rules/03-proposals.nom. Each top-level statement is a rule now.
 
 ## Goals
 

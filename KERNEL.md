@@ -26,8 +26,8 @@ People are everyone who has come to the game.
   one person. A message is plain data. The message format is {.text, .from, .private}.
   `.from` is the person who said a chat message (table talk), and nil for a message from
   the game. `.private` is (yes) for a private chat message, and nil otherwise. A private
-  chat message shows differently. Rule 1 defines actions that make messages, like
-  (system message $text). A message from a person goes in a thread if the request being
+  chat message shows differently. The starting rules define actions that make messages,
+  like (system message $text). A message from a person goes in a thread if the request being
   handled came from that thread's page (see Game:submit). Every other message goes in the
   general chat.
 - `(post $message to $people in $thread)`: Post a message in a thread. A thread is a
@@ -71,19 +71,20 @@ People are everyone who has come to the game.
   text, or a reason from `(because $reason)`, like (censor (Message 42) (because "spam")).
   A reason from `(because $reason)` also shows the rule that censored the message. The
   game keeps a censored message's text, and the rules can still read it.
-- `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
-  rules. The rules' `(check the enactment)` checks the code first (see below). If the
-  check or the code fails, the enactment does nothing. Code that's being enacted or tried
-  can't enact anything.
+- `(enact $code)`: Run some code (as text) in this sandbox, which makes each of the code's
+  top-level statements a rule (see "Rules are statements" below). The rules' `(check the
+  enactment)` checks the code first (see below). If the check or the code fails, the
+  enactment does nothing. Code that's being enacted or tried can't enact anything.
 - `(enact $code by $author for $prop)`: Enact some code with an author, for a proposal.
   The kernel passes the author and the proposal to the rules' check in the report, and
-  the page shows the author with the rule. Rule 3 keeps proposals in events, and rule 12
-  checks that the code and the author are the proposal's. Rule 14 lets only rule 3's
-  `(enact the proposal $prop)` call this action, so only an open proposal is enacted.
+  the page shows the author and the proposal with the code's rules. The starting rules
+  keep proposals in events, and `(check the enactment)` checks that the code and the
+  author are the proposal's. Only the starting rules' `(enact the proposal $prop)` can
+  call this action, so only an open proposal is enacted.
 - `(the sender of the code $code)`: The person who sent the request that's being handled,
   if the request has the same code as a code argument, like `$code` in (propose: $code).
-  Otherwise, nil. Rule 3 makes this person a proposal's author, so no rule can make
-  someone the author of code that they never sent.
+  Otherwise, nil. The starting rules make this person a proposal's author, so no rule can
+  make someone the author of code that they never sent.
 - `(the effects of enacting $code)`: What enacting some code would
   do now, as a report (see "Enactment reports" below). The kernel runs the code and then
   undoes the code's changes. If the code fails, the report is {.problem}. The kernel keeps
@@ -106,8 +107,9 @@ People are everyone who has come to the game.
   "(Rule 6)". The page shows a rule reference as a link to the rule.
 - `(Proposal $number)`: A proposal as text, like "(Proposal 7)". The text is a reference,
   and the page shows the reference as a link.
-- `(this rule)`: A reference to the rule that contains the code. The kernel works out the
-  rule as the code is compiled. `(this rule)` is an error in code that isn't a rule.
+- `(this rule)`: A reference to the rule that contains the code. The rule is the top-level
+  statement that contains the code. The kernel works out the rule as the code is compiled.
+  `(this rule)` is an error in code that isn't a rule.
 - `(because $reason)`: A reason for an action, with the rule that took the action. The
   reason format is {.text = $reason, .rule = (this rule)}, like {.text = "a successful
   proposal", .rule = "(Rule 6)"}. Rules pass reasons along, like (give $author 3 points
@@ -154,12 +156,12 @@ order. These are the widgets:
 - `(show $text)`, `(show heading $text)`, `(show code $code)`: Some text, a heading, or
   some Nomsu code. The text can have references, *bold*, and the rest of chat's
   formatting.
-- `(show rule $number)`: A rule, by its number. The page shows the rule's code, with a
-  button that goes to the rule on the Rules page.
+- `(show rule $number)`: A rule, by its number. The page shows the code of the rule's
+  latest version, with a button that goes to the rule on the Rules page.
 - `(show changes $code)`: Some code, like a proposal, shown as the changes that the code
-  would make to the rules if the code were enacted now. Each part of the code that
-  replaces a definition in force shows the old definition and the rule that contains it.
-  The rest of the code shows as new.
+  would make to the rules if the code were enacted now. Each statement that changes a rule
+  shows the rule's old code. Each statement that replaces definitions in other rules shows
+  those rules' code. The rest of the code shows as new.
 - `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, with headings or
   with cells (as text). Consecutive rows form one table, and a header starts a new table.
 - `button $label: ...`: A button that runs its body as if the person who clicks it typed
@@ -180,8 +182,8 @@ Rules can redefine the kernel's actions and the stdlib's actions. Rules can't re
 the kernel's internals, like `(kernel fire $stub $...)`, Nomsu's own actions, like
 `(fail $msg)` and `(set of $list)`, or Lua's functions. Compiled macros call some of those
 by another name, like `(at $source fail $msg)` for `(fail $msg)`. The call graph only sees
-the macro, so a change to one of them would be unseen. Rule 1 defines the players'
-`(say $message)` in place of Nomsu's `(say)`.
+the macro, so a change to one of them would be unseen. The starting rules define the
+players' `(say $message)` in place of Nomsu's `(say)`.
 
 - `panel $name for $viewer: ...`: Define a panel. Everyone who has come to the game sees
   the panel. The panel is a view, and the game works it out for each viewer. A new panel
@@ -252,10 +254,32 @@ the macro, so a change to one of them would be unseen. Rule 1 defines the player
   is $event. The kernel keeps its own copy of the request and the person who sent it. So
   a rule can't make up a request, like one from someone else, even by changing $event.
 
+## Rules are statements
+
+Each top-level statement of enacted code is a rule, like a definition, a listener, a panel
+or a declaration. A rule's code includes the comment just before the statement, unless a
+blank line comes between them. A comment on its own is a note, and a note is a rule too.
+The starting files in rules/*.nom are enacted in order, and their statements are numbered
+from 1. A rule's number is never used again.
+
+A statement that defines the same things as a rule in force is a new version of that
+rule. The rule keeps its number, and the page shows the rule's older versions. A
+statement that removes a definition, like `remove panel "Scoreboard"`, is a version that
+repeals the rule. Any other statement is a new rule. A new rule replaces the definitions
+that it shares with other rules, and a rule is in force while it defines anything. A
+statement that declares something, like `calling "anything else" needs {}`, is in force
+while no later rule declares the same things. A statement that only does something, like
+`give (Person "guest:alice") 1 point`, runs once and isn't in force afterward.
+
+Each version of a rule holds only the mandates that its own code asked for (see
+rules/10-authority.nom). `(this rule)` and the reasons from `(because $reason)` name the
+rule of the statement that contains the code.
+
 ## Declarations, guards and enactment reports
 
 The kernel doesn't decide who can do what. The rules decide, with these primitives.
-AUTHORITY.md describes how the starting rules use them (rules 10, 12 and 13).
+AUTHORITY.md describes how the starting rules use them (see rules/10-authority.nom,
+rules/12-checking-proposals.nom and rules/13-what-proposals-need.nom).
 
 - `(action: censor $message $why)`, `(actions: vote yes on $prop, vote no on $prop)`: The
   stub of an action, like "censor", or a list of stubs. Rules name actions by their stubs
@@ -285,21 +309,24 @@ AUTHORITY.md describes how the starting rules use them (rules 10, 12 and 13).
   compares the code with.
 - `(everything that $stubs calls)`, `(the calls in rule $rule)`, `(the calls in code
   $code)`: The call graph. The first is some actions and everything that they call,
-  directly or not. The second is the actions that a rule's code calls. The third is the
+  directly or not. The second is the actions that the code of a rule's latest version
+  calls. The third is the
   calls of each definition in some code, by the definition's stub, with the code's own
   calls under "".
 - `(the action pattern for $stub)`: An action as people write it, like "censor $message
   $why".
 - `(call the action $stub with $args)`: Call an action by its stub, with a list of
-  arguments. The call graph can't see these calls, so rule 10 lets only the mandates'
-  tests use this action.
+  arguments. The call graph can't see these calls, so rules/10-authority.nom lets only
+  the mandates' tests use this action.
 
 ### Enactment reports
 
-A report says what enacting some code does. The report format is {.rule, .changed,
+A report says what enacting some code does. The report format is {.rules, .changed,
 .declared, .definitions, .calls, .statements, .patterns, .proposal, .author}.
 
-- `.rule` is the reference of the rule that the code will be, like "(Rule 15)".
+- `.rules` has the references of the rules that the code will be, in the order of the
+  code's statements, like {"(Rule 15)", "(Rule 7)"}. A rule that the code changes keeps
+  its number.
 - `.changed` has the stubs of the actions that the code changes, in sorted order.
 - `.declared` has the code's declarations, as {.kind, .key, .value}.
 - `.definitions` has the other definitions that the code changes, like 'panel

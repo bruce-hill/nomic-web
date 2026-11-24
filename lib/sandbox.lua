@@ -22,6 +22,14 @@ local stdlib = require("stdlib")
 local hmac = require("openssl.hmac")
 local short, describe = errors.short, errors.describe
 local NomsuCode, LuaCode, Source = code_obj.NomsuCode, code_obj.LuaCode, code_obj.Source
+local enhance_error = require("error_handling").enhance_error
+
+-- Call fn in the limits of a Nomsu runtime, like the runtime's run method runs code. If
+-- the runtime is already running code, fn counts against that code's limits. Return whether
+-- fn worked, and then fn's result or the error.
+local function run_in_limits(runtime, fn)
+    return Limits.run_limited(runtime.limits, function() return xpcall(fn, enhance_error) end)
+end
 
 local MAX_TRIES = 2           -- the most uses of (try enacting) in one run (see Sandbox:try_enacting)
 local MAX_PANEL = 16 * 1024   -- the most bytes in one panel's contents for one person
@@ -359,16 +367,29 @@ local function compiling_run(self, run, clickable, clickables)
 end
 
 -- A sandbox for the game. The sandbox records events in `event_log` (see events.lua). The
--- sandbox runs the rules that the log's database keeps, in order (see rule_log.lua). The
--- game starts again this way (see Game:rebuild), and Sandbox.start starts a new game this
--- way. Rules that run while `time` is given read `time` as (now). A rule
--- that fails doesn't stop the other rules, and self.problems lists the failed rule's
--- problem. While the rules run in Sandbox.new, the sandbox doesn't record events,
--- and the rules see no events. Each rule reads the messages that it could read when it was
--- enacted. find_message finds the messages (see Sandbox:message). So each rule does the
--- same as it did when it was enacted.
+-- sandbox runs the code of the enactments that the log's database keeps, in order (see
+-- enactment_log.lua). Each top-level statement of the code runs as a rule of its own (see
+-- Sandbox:plan). The game starts again this way (see Game:rebuild), and Sandbox.start
+-- starts a new game this way. Rules that run while `time` is given read `time` as (now). A
+-- rule that fails doesn't stop the other rules, and self.problems lists the failed rule's
+-- problem. While the rules run in Sandbox.new, the sandbox doesn't record events, and the
+-- rules see no events. Each rule reads the messages that its enactment could read. find_message
+-- finds the messages (see Sandbox:message). So each rule does the same as it did when it
+-- was enacted.
 function Sandbox.new(event_log, find_message, time)
     -- rule_numbers: each rule's number, by the text of the rule's code
+    -- rules: each rule, by number. The format is {versions}. `versions` lists the rule's
+    --        versions in the order they were enacted. The version format is {code, keys,
+    --        declared, kind, enactment}. `keys` is the sorted list of the keys that the
+    --        code defines (see analysis.split). `declared` lists the keys of the
+    --        declarations that the code made, like "declared mandate majority approval".
+    --        `kind` is "definition", "removal", "note", "lasting" or "once" (see
+    --        Sandbox:run_rule).
+    --        `enactment` is the number of the enactment that the version is from.
+    -- owners: the number of the rule that defines each key now, by key. The keys are the
+    --         keys of definitions and declarations.
+    -- enactment_rules: the rules of each enactment, by the enactment's number, as a list
+    --                  of {number, version}
     -- player_actions: the actions that players can use, by stub. Each action is the
     --                 function that (when $player says ...) defined.
     -- quoted: which arguments of each player action are code, like (propose: $code), by
@@ -399,7 +420,7 @@ function Sandbox.new(event_log, find_message, time)
     local known = new_people(function(id) return self:profile(id) end)
     local clickables = {}
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
-    self = setmetatable({rule_numbers={}, player_actions={},
+    self = setmetatable({rule_numbers={}, rules={}, owners={}, enactment_rules={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
         events={}, event_log=event_log, event_count=event_log:latest(), people=known, enacting=0,
         building={}, find_message=find_message}, Sandbox)
@@ -657,9 +678,9 @@ function Sandbox.new(event_log, find_message, time)
             remove_named(self.panels, name)
         end,
         -- The person who sent the request that's being handled, if the request has some
-        -- code as an argument that's code, like (propose: $code). Otherwise, nil. Rule 3
-        -- uses this person as a proposal's author, so nobody can make a proposal in
-        -- someone else's name.
+        -- code as an argument that's code, like (propose: $code). Otherwise, nil. The
+        -- starting rules' (a new proposal of $code) uses this person as a proposal's
+        -- author, so nobody can make a proposal in someone else's name.
         ["the sender of the code"]=function(code)
             local event = self.handling
             local request = event and event.request
@@ -703,6 +724,9 @@ function Sandbox.new(event_log, find_message, time)
             if self.enactment then
                 table.insert(self.enactment.declared, {kind=kind, key=key, value=self.registry[kind][key]})
             end
+            -- The rule whose statement is running holds the declaration (see Sandbox:run_rule)
+            local version = self.version
+            if version then version.declared[#version.declared + 1] = "declared " .. kind .. " " .. key end
         end,
         ["the 1 declared for"]=function(kind, key)
             local value = self.registry[kind] and self.registry[kind][key]
@@ -727,7 +751,10 @@ function Sandbox.new(event_log, find_message, time)
         ["the calls in rule"]=function(rule)
             local number = tonumber(rule) or tonumber(string.match(tostring(rule), "^%(Rule (%d+)%)$"))
             local found, list = {}, {}
-            for _, calls in next, self:calls_in(number and self:rule_code(number) or "") do
+            -- The calls are cached only sometimes, so parsing them can't count against the
+            -- limits of the running code (I1)
+            local calls_in = Limits.run_unlimited(self.calls_in, self, number and self:rule_code(number) or "")
+            for _, calls in next, calls_in do
                 for called in next, calls do found[called] = true end
             end
             for called in next, found do list[#list + 1] = called end
@@ -1039,8 +1066,8 @@ function Sandbox.new(event_log, find_message, time)
     runtime.ask = nil
     runtime.exit = nil
     runtime.quit = nil
-    -- Rule 1 defines the players' (say $message) in place of Nomsu's (say), which writes to
-    -- the server's output
+    -- The starting rules define the players' (say $message) in place of Nomsu's (say), which
+    -- writes to the server's output
     runtime.say = nil
     runtime.say_1_inline = nil
     -- An error or a yield inside a coroutine would leave a rule on the stack of the rules
@@ -1077,16 +1104,17 @@ function Sandbox.new(event_log, find_message, time)
     -- definition's code is running. Each entry is an action's stub, a request type for a
     -- request's handler, or false (see Sandbox:attributed).
     self.definition_stack = {}
-    local rules = self.event_log.rules:all()
-    if #rules == 0 then error("The game's database has no rules.", 0) end
+    local enactments = self.event_log.enactments:all()
+    if #enactments == 0 then error("The game's database has no rules.", 0) end
     self.problems, self.now, self.setting_up = {}, time, true
     -- The rules' random numbers are the same each time that the rules run again
     self.nomsu.environment.RANDOM.seed(1)
-    for number, rule in ipairs(rules) do
-        self.rule_numbers[rule.code] = number
-        self.last_message = rule.last_message
-        local ok, err = self:run(rule.code, SILENT)
-        if not ok then self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err) end
+    for number, enactment in ipairs(enactments) do
+        self.last_message = enactment.last_message
+        for _, planned in ipairs(self:plan(enactment.code)) do
+            local ok, err = self:run(function() self:run_rule(planned, number) end, SILENT)
+            if not ok then self.problems[#self.problems + 1] = "rule " .. planned.number .. ": " .. describe(err) end
+        end
     end
     for name, value in pairs(self.base) do
         if rawget(self.nomsu.environment.RUNTIME_ENV, name) ~= value then
@@ -1102,9 +1130,9 @@ function Sandbox.new(event_log, find_message, time)
     return self
 end
 
--- A sandbox for a new game. The game's database forgets its rules, and keeps the starting
--- rules in rules/*.nom instead (see Sandbox.new). A starting rule that fails is the
--- kernel's error.
+-- A sandbox for a new game. The game's database forgets its enactments, and keeps the
+-- starting files in rules/*.nom instead (see Sandbox.new). A starting rule that fails is
+-- the kernel's error.
 local function copy(t)
     local c = {}
     for k, v in next, t do c[k] = v end
@@ -1118,8 +1146,8 @@ local function report_text(report)
 end
 
 function Sandbox.start(event_log, find_message)
-    event_log.rules:forget_all()
-    for number, code in ipairs(initial_rules) do event_log.rules:add(number, nil, code, nil, 0) end
+    event_log.enactments:forget_all()
+    for number, code in ipairs(initial_rules) do event_log.enactments:add(number, nil, code, nil, nil, 0) end
     local sandbox = Sandbox.new(event_log, find_message)
     if #sandbox.problems > 0 then error("A starting rule failed: " .. sandbox.problems[1], 0) end
     return sandbox
@@ -1181,19 +1209,19 @@ function Sandbox:atomically(fn, ...)
     error(problem, 0)
 end
 
--- Enact some code. Enacting runs the code and makes it one of the rules. If the code fails
--- or doesn't compile, it has done nothing and isn't a rule. So the rules show everything
--- that's in force (I8). The caller gets the error. If the caller catches the error, it
--- carries on, and the steps that led to the enactment still count, like the vote that
--- approved the code.
+-- Enact some code. Enacting runs the code and makes each of the code's top-level statements
+-- a rule (see Sandbox:plan). If the code fails or doesn't compile, it has done nothing, and
+-- none of its statements are rules. So the rules show everything that's in force (I8).
+-- The caller gets the error. If the caller catches the error, it carries on, and the steps
+-- that led to the enactment still count, like the vote that approved the code.
 --
 -- Enacting also fails if running the rules again wouldn't define the same things (see
 -- Sandbox:restart_problem). The server runs the rules again when it starts. The check runs
 -- the rules again in a copy of the game, outside the limits of the running code. So the
 -- check costs as much as starting the game.
 --
--- `author` is the person who proposed the code, if anyone did. The rules are shown with
--- their authors. `earned` is the set of mandates that the code's proposal earned.
+-- `author` is the person who proposed the code, if anyone did. `proposal` is the code's
+-- proposal, if it has one. The rules are shown with their authors and proposals.
 function Sandbox:enact(code, author, proposal)
     if self.viewing then error("A panel can't enact anything.", 0) end
     if self.setting_up then error("A rule can't enact anything while the rules run again.", 0) end
@@ -1221,18 +1249,19 @@ function Sandbox:enact(code, author, proposal)
             self.checking = nil
             if not ok then error(err, 0) end
         end
-        local number = self:rule_count() + 1
-        local enacted, err = self:run_as_next_rule(code, function(text) return self.nomsu:run(text) end, function()
-            self:check_new_actions()
-            self:check_variables()
-        end)
+        local enacted, err = self:run_as_enactment(code, function(fn) return run_in_limits(self.nomsu, fn) end,
+            function()
+                self:check_new_actions()
+                self:check_variables()
+            end)
         if not enacted then error(err, 0) end
         if report_text(enacted) ~= expected then
             error("Enacting this code did something that trying it didn't do.", 0)
         end
         self:wrap_actions()
         self.enacting = self.enacting - 1
-        self.event_log.rules:add(number, self.entry_number, code, author_id or nil, self.last_message or 0)
+        self.event_log.enactments:add(self:enactment_count() + 1, self.entry_number, code, author_id or nil,
+            proposal ~= nil and tostring(proposal) or nil, self.last_message or 0)
         local restart = self:check_restart()
         if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
     end)
@@ -1308,36 +1337,118 @@ function Sandbox:everyone_count()
     return self.event_log.profiles:count()
 end
 
--- The number of rules in force
+-- The number of rules, including the rules that aren't in force any more. Rules are
+-- numbered from 1, and a number is never used again.
 function Sandbox:rule_count()
-    return self.event_log.rules:count()
+    return #self.rules
 end
 
--- The code of the rule with a number, as the code ran, or nil if there's no such rule
+-- The number of enactments (see enactment_log.lua)
+function Sandbox:enactment_count()
+    return self.event_log.enactments:count()
+end
+
+-- The code of the rule with a number, as the rule's latest version, or nil if there's no
+-- such rule
 function Sandbox:rule_code(number)
-    local rule = self.event_log.rules:get(number)
-    return rule and rule.code
+    local rule = self.rules[number]
+    return rule and rule.versions[#rule.versions].code
 end
 
--- A rule as people see it. A rule that an entry enacted starts with a line that says so,
--- and then a blank line. The blank line keeps the first line apart from the rule's first
--- definition (see analysis.statements).
-local function rule_as_shown(number, rule)
-    if rule.enacted_in_entry == nil then return rule.code end
-    return "# Rule " .. number .. ": enacted during the game\n\n" .. rule.code
-end
-
--- The text of the rule with a number as people see it, or nil if there's no such rule
-function Sandbox:rule_text(number)
-    local rule = self.event_log.rules:get(number)
-    return rule and rule_as_shown(number, rule)
-end
-
--- The text of every rule as people see it, in order
+-- The code of every rule's latest version, in order of the rules' numbers
 function Sandbox:rule_texts()
     local texts = {}
-    for number, rule in ipairs(self.event_log.rules:all()) do texts[number] = rule_as_shown(number, rule) end
+    for number = 1, #self.rules do texts[number] = self:rule_code(number) end
     return texts
+end
+
+-- Whether the rule with a number is in force. A note is always in force. A statement that
+-- ran once isn't, and neither is a statement that removed a definition. A definition or a
+-- declaration is in force while the rule defines any of its keys. A lasting statement
+-- without keys, like (schedule ... every ...), is in force for good.
+function Sandbox:rule_in_force(number)
+    local rule = self.rules[number]
+    if not rule then return false end
+    local version = rule.versions[#rule.versions]
+    if version.kind == "note" then return true end
+    if version.kind == "once" or version.kind == "removal" then return false end
+    if #version.keys == 0 and #version.declared == 0 then return true end
+    for _, list in ipairs({version.keys, version.declared}) do
+        for _, key in ipairs(list) do
+            if self.owners[key] == number then return true end
+        end
+    end
+    return false
+end
+
+-- The rules that some code would become if it were enacted now, in the order of the code's
+-- statements. The format is {text, keys, comment, lasting, number}, like analysis.split.
+-- `number` is the rule's number. A statement amends a rule in force if the statement
+-- defines the same keys as the rule's latest version. Then the rule keeps its number and
+-- gets a new version. Otherwise, the statement is a new rule with the next number. The new
+-- rule replaces the definitions of the keys that it shares with other rules. Code that
+-- can't be parsed is one new rule, and running it fails.
+function Sandbox:plan(code)
+    local statements = analysis.split(self, code)
+    if not statements then return {{text=code, keys={}, number=#self.rules + 1}} end
+    local owners, keys_of, last = {}, {}, #self.rules
+    local function same(a, b)
+        if #a ~= #b then return false end
+        for i = 1, #a do
+            if a[i] ~= b[i] then return false end
+        end
+        return true
+    end
+    for _, statement in ipairs(statements) do
+        local candidate = statement.keys[1] and (owners[statement.keys[1]] or self.owners[statement.keys[1]])
+        local rule = candidate and self.rules[candidate]
+        local keys = keys_of[candidate] or rule and rule.versions[#rule.versions].keys
+        if keys and same(keys, statement.keys) then
+            statement.number = candidate
+        else
+            last = last + 1
+            statement.number = last
+        end
+        keys_of[statement.number] = statement.keys
+        for _, key in ipairs(statement.keys) do owners[key] = statement.number end
+    end
+    return statements
+end
+
+-- Run a statement as a new version of its rule. `planned` is the statement, as
+-- Sandbox:plan gives it, and `enactment` is the number of the statement's enactment. The
+-- version's kind is "note" for a comment, "removal" for a statement that removes a
+-- definition, "definition" for another statement with keys, and "lasting" for a statement
+-- that declares something or keeps acting (see analysis.split). A removal amends the rule
+-- of the definition that it removes, if that rule defines only what's removed.
+-- Otherwise, the statement ran once, and the kind is "once". The statement runs in the
+-- running code's limits, and its errors pass through.
+local version_closer = {__close=function(running)
+    local sandbox, version = running.sandbox, running.sandbox.version
+    sandbox:finished()
+    sandbox.version = running.outer
+    table.sort(version.declared)
+    for _, key in ipairs(version.declared) do sandbox.owners[key] = running.number end
+    if version.kind == "once" and (#version.declared > 0 or running.lasting) then version.kind = "lasting" end
+end}
+function Sandbox:run_rule(planned, enactment)
+    local number = planned.number
+    local rule = self.rules[number] or {versions={}}
+    self.rules[number] = rule
+    local version = {code=planned.text, keys=planned.keys, declared={}, enactment=enactment,
+        kind=planned.comment and "note" or planned.removes and "removal" or #planned.keys > 0 and "definition"
+            or "once"}
+    rule.versions[#rule.versions + 1] = version
+    local list = self.enactment_rules[enactment] or {}
+    self.enactment_rules[enactment] = list
+    list[#list + 1] = {number, #rule.versions}
+    for _, key in ipairs(planned.keys) do self.owners[key] = number end
+    self.rule_numbers[planned.text] = number
+    local _ <close> = setmetatable({sandbox=self, outer=self.version, number=number, lasting=planned.lasting},
+        version_closer)
+    self.version = version
+    self:running(number)
+    self.nomsu.environment:run(planned.text)
 end
 
 -- The calls of each definition in some code (see analysis.calls_by_definition). The
@@ -1470,7 +1581,7 @@ function Sandbox:guard(stub, ...)
     if not guard or self.setting_up or self.guarding then return end
     local rule, enactment = self:calling_rule(), self.enactment
     local place = self.definition_stack[#self.definition_stack] or nil
-    local enacting = enactment ~= nil and rule == enactment.number
+    local enacting = enactment ~= nil and enactment.rules[rule] == true
     if enacting then
         local ok, args = pcall(self.plain, self, table.pack(...))
         table.insert(enactment.calls, {stub=stub, place=place, args=ok and args or nil})
@@ -1496,10 +1607,10 @@ end
 function Sandbox:statements(code)
     local ok, tree = pcall(self.nomsu.environment._1_parsed, code)
     if not ok or type(tree) ~= "table" then return {} end
-    -- The definitions, by where they end in the code (see analysis.statements)
+    -- The definitions, by where they end in the code (see analysis.split)
     local definitions = {}
-    for _, statement in ipairs(analysis.statements(self, code, self:rule_count() + 1)) do
-        if statement.defines then definitions[statement[2]] = true end
+    for _, statement in ipairs(analysis.split(self, code) or {}) do
+        if #statement.keys > 0 then definitions[statement[2]] = true end
     end
     local function written_out(t)
         if type(t) ~= "table" then return false end
@@ -1534,7 +1645,7 @@ end
 -- Sandbox:effects_of). The parts are the entry, the events, the rules, the people, the
 -- time, and the messages that the rules can read.
 function Sandbox:state_key()
-    return table.concat({tostring(self.entry_number), self.event_count, self:rule_count(),
+    return table.concat({tostring(self.entry_number), self.event_count, self:enactment_count(),
         self:everyone_count(), tostring(self.now), self.last_message or 0}, " ")
 end
 
@@ -1559,14 +1670,14 @@ function Sandbox:effects_of(code, counted)
 end
 
 function Sandbox:work_out_effects(code, counted)
-    local function run(text)
-        if counted then return self.nomsu:run(text) end
-        return self:run(text, SILENT)
+    local function run(fn)
+        if counted then return run_in_limits(self.nomsu, fn) end
+        return self:run(fn, SILENT)
     end
     local function work()
         local remaining, report, problem = self:rolled_back(function()
             if not counted then self.limits = REPLAYED_LIMITS end
-            return self:run_as_next_rule(code, run)
+            return self:run_as_enactment(code, run)
         end)
         -- The rollback gives back the instructions that the code used (see
         -- Sandbox:atomically). Counted work still counts.
@@ -1580,18 +1691,19 @@ function Sandbox:work_out_effects(code, counted)
     return Limits.run_unlimited(work)
 end
 
--- Run some code as the next rule would run as it's enacted, and return the code's report
--- (see Sandbox:finish_enactment). If the code fails, return nil and the error. run(code)
--- runs the code. checks() makes more checks after the code has run, and fails with the
--- problem. Sandbox:enact, Sandbox:effects_of and trial.lua run code this way.
-function Sandbox:run_as_next_rule(code, run, checks)
-    local number = self:rule_count() + 1
-    self.rule_numbers[code] = number
+-- Run some code as the next enactment would run it, and return the code's report (see
+-- Sandbox:finish_enactment). Each of the code's statements runs as a rule (see
+-- Sandbox:plan). If the code fails, return nil and the error. run(fn) calls fn, and
+-- returns whether fn worked and then fn's error. fn runs all of the statements. checks()
+-- makes more checks after the code has run, and fails with the problem. Sandbox:enact,
+-- Sandbox:effects_of and trial.lua run code this way.
+function Sandbox:run_as_enactment(code, run, checks)
+    local plan, number = self:plan(code), self:enactment_count() + 1
     self.enacting = self.enacting + 1
-    local enactment = self:start_enactment(number)
-    self:running(number)
-    local ran, problem = run(code)
-    self:finished()
+    local enactment = self:start_enactment(plan)
+    local ran, problem = run(function()
+        for _, planned in ipairs(plan) do self:run_rule(planned, number) end
+    end)
     if ran then ran, problem = pcall(self.finish_enactment, self, enactment, code) end
     if ran and checks then ran, problem = pcall(checks) end
     if not ran then
@@ -1616,18 +1728,26 @@ function Sandbox:rolled_back(fn, ...)
     return err[2], table.unpack(err[3], 1, err[3].n)
 end
 
--- Start noting what some code does as it's enacted or tried (see Sandbox:guard).
--- `number` is the number that the code's rule will have.
-function Sandbox:start_enactment(number)
-    local enactment = {number=number, calls={}, declared={}, definitions={}, outer=self.enactment}
+-- Start noting what some code does as it's enacted or tried (see Sandbox:guard). `plan`
+-- has the rules that the code will be (see Sandbox:plan). `rules` has the rules' numbers as
+-- a set, and `order` has the rules' references in the order of the code's statements,
+-- each one once.
+function Sandbox:start_enactment(plan)
+    local rules, order = {}, {}
+    for _, planned in ipairs(plan) do
+        if not rules[planned.number] then order[#order + 1] = references.rule(planned.number) end
+        rules[planned.number] = true
+    end
+    local enactment = {rules=rules, order=order, calls={}, declared={}, definitions={}, outer=self.enactment}
     if not self.setting_up then enactment.before = true end
     self.enactment = enactment
     return enactment
 end
 
 -- Finish noting what some code does after it has run (see Sandbox:start_enactment). The
--- enactment's report is {rule, changed, declared, definitions, calls, statements,
--- patterns}. `rule` is the reference of the rule that the code will be, like (Rule 12).
+-- enactment's report is {rules, changed, declared, definitions, calls, statements,
+-- patterns}. `rules` has the references of the rules that the code will be, like
+-- {"(Rule 12)", "(Rule 13)"}, in the order of the code's statements.
 -- `changed` has the
 -- stubs of the actions that the code changed. `declared` has the declarations that the
 -- code made, as {kind, key, value}. `definitions` has the other definitions that the code
@@ -1651,7 +1771,7 @@ function Sandbox:finish_enactment(enactment, code)
         for _, declared in ipairs(enactment.declared) do
             patterns[declared.key] = analysis.event_pattern(self, declared.key)
         end
-        enactment.report = {rule=references.rule(enactment.number), changed=changed, declared=enactment.declared,
+        enactment.report = {rules=enactment.order, changed=changed, declared=enactment.declared,
             definitions=definitions, calls=enactment.calls, statements=self:statements(code), patterns=patterns}
     end)
 end
@@ -1799,48 +1919,43 @@ end
 
 -- The changes that some code, like a proposal, would make to the rules if it were enacted
 -- now. The changes are the widgets that (show changes $code) shows. Each statement in the
--- code gives one change (see analysis.statements). The change format is {kind="change",
--- code, old, rule}. `code` is the statement and the text between it and the previous
--- statement. `old` is the text in the rules that the statement would replace, or nil.
--- `rule` is the first rule that contains part of `old`. Code that can't be parsed gives one
--- change that replaces nothing.
+-- code gives one change (see Sandbox:plan). The change format is {kind="change", code,
+-- old, rule, amends}. `code` is the statement and the text between it and the previous
+-- statement. `old` is the code of the rules that the statement would replace, or nil.
+-- `rule` is the number of the first of those rules. `amends` is true if the statement
+-- would be a new version of that rule. Code that can't be parsed gives one change that
+-- replaces nothing.
 function Sandbox:changes(code)
-    local statements = analysis.statements(self, code, self:rule_count() + 1)
-    if #statements == 0 then return {{kind="change", code=code}} end
-    local rules, texts = {}, {}
-    -- The text of each definition in force in a rule that defines any of the keys
-    local function replaced(number, keys)
-        texts[number] = texts[number] or self:rule_text(number)
-        rules[number] = rules[number] or analysis.statements(self, texts[number], number)
-        local wanted, found = {}, {}
-        for _, key in ipairs(keys) do wanted[key] = true end
-        for _, statement in ipairs(rules[number]) do
-            local matches = false
-            for _, key in ipairs(statement.in_force and statement.defines or {}) do
-                matches = matches or wanted[key]
-            end
-            if matches then found[#found + 1] = string.sub(texts[number], statement[1] + 1, statement[2]) end
+    local statements = analysis.split(self, code)
+    if not statements or #statements == 0 then return {{kind="change", code=code}} end
+    local plan, changes, stop = self:plan(code), {}, 0
+    for i, statement in ipairs(statements) do
+        local change = {kind="change", code=string.sub(code, stop + 1, statement[2])}
+        local number, old, seen = plan[i].number, {}, {}
+        if self.rules[number] then
+            change.rule, change.amends, seen[number] = number, true, true
+            old[1] = self:rule_code(number)
         end
-        return found
-    end
-    local changes = {}
-    for _, statement in ipairs(statements) do
-        local change = {kind="change", code=statement.sep .. string.sub(code, statement[1] + 1, statement[2])}
-        local old = {}
-        for _, number in ipairs(statement.replaces or {}) do
-            for _, text in ipairs(replaced(number, statement.defines)) do old[#old + 1] = text end
-            change.rule = change.rule or (#old > 0 and number or nil)
+        for _, key in ipairs(statement.keys) do
+            local owner = self.owners[key]
+            if owner and not seen[owner] then
+                seen[owner] = true
+                change.rule = change.rule or owner
+                old[#old + 1] = self:rule_code(owner)
+            end
         end
         if #old > 0 then change.old = table.concat(old, "\n\n") end
-        changes[#changes + 1] = change
+        changes[#changes + 1], stop = change, statement[2]
     end
     return changes
 end
 
--- Run some code. Return whether the code worked, and then its result or the error. The
--- result is a plain copy (see Sandbox:plain). A sealed runtime would copy the result with
--- nomsu.plain_copy. nomsu.plain_copy refuses people, because people have a metatable. So
--- this function unseals the runtime and copies the result itself.
+-- Run some code. The code is text, or a function that runs code, like a function that runs
+-- an enactment's statements (see Sandbox:run_as_enactment). Return whether the code worked,
+-- and then its result or the error. The result is a plain copy (see Sandbox:plain). A
+-- sealed runtime would copy the result with nomsu.plain_copy. nomsu.plain_copy refuses
+-- people, because people have a metatable. So this function unseals the runtime and copies
+-- the result itself.
 -- HACK: this function relies on Nomsu's Runtime:run copying the result only when the
 -- runtime is sealed.
 function Sandbox:run(code, effects)
@@ -1853,7 +1968,12 @@ function Sandbox:run(code, effects)
     end
     local sealed = self.nomsu.sealed
     self.nomsu.sealed = false
-    local ok, a, b = pcall(self.nomsu.run, self.nomsu, code)
+    local ok, a, b
+    if type(code) == "function" then
+        ok, a, b = pcall(run_in_limits, self.nomsu, code)
+    else
+        ok, a, b = pcall(self.nomsu.run, self.nomsu, code)
+    end
     self.nomsu.sealed = sealed
     if not ok then return false, a end
     if not a then return a, b end

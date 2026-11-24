@@ -147,8 +147,9 @@ function markRanges(line, text, ranges) {
 
 // A part of some code, shown as its change to the rules (see Sandbox:changes). The change
 // shows the lines that the part replaces, the new lines, and the rule that has the
-// replaced lines. A new part shows only its lines. Consecutive changes form one block of
-// code, so change() keeps the blank lines before a part.
+// replaced lines. `amends` says whether the part is a new version of that rule. A new
+// part shows only its lines. Consecutive changes form one block of code, so change() keeps
+// the blank lines before a part.
 function change(w) {
   if (!isText(w.code)) return null;
   const node = element("div", "change"), sep = w.code.match(/^\s*/)[0], code = w.code.slice(sep.length);
@@ -160,7 +161,9 @@ function change(w) {
     return node;
   }
   const note = element("div", "change-note");
-  note.append(...formatInline(Number.isInteger(w.rule) ? `Replaces what's in (Rule ${w.rule}):` : "Replaces:"));
+  const replaces = Number.isInteger(w.rule) ? (w.amends ? `Changes (Rule ${w.rule}):` : `Replaces what's in (Rule ${w.rule}):`)
+    : "Replaces:";
+  note.append(...formatInline(replaces));
   const old = highlightedLines(w.old), oldText = w.old.split("\n"), newText = code.split("\n");
   const rows = diff(oldText, newText).map(([kind, i]) =>
     ({kind, i, node: codeLine(kind === "del" ? old[i] : lines[i], kind === "same" ? null : kind)}));

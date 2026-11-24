@@ -1,9 +1,9 @@
-# Whether a proposal would pass now, and what the proposal needs, with the checks of rule
-# 12
+# Whether a proposal would pass now, and what the proposal needs, with the same checks as
+# (check the enactment)
 
 # Whether a proposal would pass now, if some other people voted yes too. A proposal passes
 # when its votes earn everything that its code needs, even if everyone else who can still
-# vote on it votes no (see rule 12).
+# vote on it votes no (see (check the enactment)).
 ($prop would pass) means ($prop would pass if {} voted yes)
 
 ($prop would pass if $others voted yes) means:

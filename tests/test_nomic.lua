@@ -148,18 +148,23 @@ local function inspect(g, code)
     if not ok then return "error: " .. tostring(err) end
     return rendered((string.gsub(table.concat(printed), "\n$", "")))
 end
--- The open proposal that was made last, or nil (see rule 3)
+-- The number of the rule that defines a key now, like "action winning points" (see
+-- Sandbox:plan)
+local function rule_defining(g, key)
+    return g.sandbox.owners[key]
+end
+-- The open proposal that was made last, or nil (see (the open proposals))
 local function latest(g)
     local _, open = g.sandbox:run("return (the open proposals)", QUIET)
     return open[#open]
 end
--- Someone votes yes on the latest open proposal (see rule 4).
+-- Someone votes yes on the latest open proposal (see (vote yes on $prop)).
 local function approve(g, person)
     local pending = latest(g)
     assert(pending, "There's no open proposal to vote on.")
     g:submit(person, "vote yes on " .. pending, reply)
 end
--- Someone votes no on the latest open proposal (see rule 4).
+-- Someone votes no on the latest open proposal (see (vote no on $prop)).
 local function vote_no(g, person)
     local pending = latest(g)
     assert(pending, "There's no open proposal to vote on.")
@@ -182,9 +187,9 @@ local function enact(g, author, code)
     end
 end
 
--- Lower the rules' requirements (see rule 10) to (yes), with everyone's approval. Some
--- tests check how the kernel handles code that a request enacts without a proposal. Code
--- like that earns no mandates, so those tests need the lower requirements.
+-- Lower the rules' requirements (see rules/10-authority.nom) to (yes), with everyone's
+-- approval. Some tests check how the kernel handles code that a request enacts without a
+-- proposal. Code like that earns no mandates, so those tests need the lower requirements.
 local function without_authority(g)
     enact(g, g:everyone_ids()[1], [[
     calling "anything else" needs {}
@@ -404,11 +409,12 @@ test("proposals show what they'd change", function()
     expect(changes and #changes == 2, "a proposal is announced as its changes (got " .. #(changes or {}) .. ")")
     if not changes then return end
     expect(changes[2].old == nil and changes[2].code == "\n\n(bonus) means 1", "what a proposal adds replaces nothing")
-    expect(changes[1].rule == 6 and string.find(changes[1].old or "", "give (the author of $prop) 3 points", 1, true)
+    expect(changes[1].rule == rule_defining(game, "action reward the author of") and changes[1].amends
+            and string.find(changes[1].old or "", "give (the author of $prop) 3 points", 1, true)
             and string.find(changes[1].code, "give (the author of $prop) 5 points", 1, true),
         "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[1].old) .. ")")
-    expect(string.find(changes[1].old or "", "^# Players get points when their proposals are enacted"),
-        "the replaced code includes the whole comment before a rule's first definition")
+    expect(string.find(changes[1].old or "", "^# A proposal's author gets points for a successful proposal"),
+        "the replaced code includes the comment before the rule's statement")
     vote_no(game, "bob")
     vote_no(game, "carol")
     local menu = game:menu("bob", "(Proposal 1)")
@@ -881,9 +887,9 @@ test("listing actions", function()
     end
     expect(action("rate $thing with $stars and $note").game, "the rules' actions are listed")
     expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
-    expect(action("say $message").rule == 1,
+    expect(action("say $message").rule == rule_defining(game, "player action say"),
         "the starting rules' actions say which rule defines them")
-    expect(action("propose: $code") and action("propose: $code").rule == 3,
+    expect(action("propose: $code") and action("propose: $code").rule == rule_defining(game, "player action propose"),
         "actions that take code are listed with a colon")
     expect(not action("when $person says $pattern $body") and not action("announce $message")
         and not action("send $request"), "the game's other actions aren't listed")
@@ -896,7 +902,8 @@ test("listing actions", function()
             if a.pattern == pattern then return a end
         end
     end
-    expect(rule_action("announce $message") and rule_action("announce $message").rule == 1
+    expect(rule_action("announce $message") and rule_action("announce $message").rule
+            == rule_defining(game, "action announce")
         and rule_action("$action means $body") and rule_action("when $person says $pattern $body").game,
         "the actions that rules can use are listed")
     expect(rule_action("propose: $code") and not rule_action("propose $code"),
@@ -921,8 +928,8 @@ test("replaying history", function()
     expect(live_state == "hi 13" and loaded_state == live_state,
         "replaying history restores the game (live " .. live_state .. ", replayed " .. loaded_state .. ")")
     expect(#loaded:rules() == count, "replaying history restores the list of rules")
-    expect(string.find(loaded:rules()[1], "The game can announce things to everyone", 1, true)
-        and string.find(loaded:rules()[count], "Rule " .. count .. ": enacted", 1, true),
+    expect(string.find(loaded:rules()[1], "A message from the game", 1, true)
+        and loaded:rules()[count] == '(greeting) means "hi"',
         "the rules are the starting rules, then the enacted ones")
 end)
 
@@ -1141,18 +1148,20 @@ test("trials that fail", function()
     -- When a trial fails in the kernel, the game treats the failure as a problem with the
     -- tried code. The game undoes that trial like any other.
     local failing = new_game()
-    local rules = failing.sandbox:rule_count()
+    local rules, enactments = failing.sandbox:rule_count(), failing.sandbox:enactment_count()
     expect(failing:trial("do nothing") == nil and failing.sandbox:rule_count() == rules,
         "a trial that works leaves the rules as they were")
     local start_enactment = failing.sandbox.start_enactment
     failing.sandbox.start_enactment = function(sandbox)
-        sandbox.event_log.rules:add(sandbox:rule_count() + 1, 0, "half done", nil, 0)
+        sandbox.event_log.enactments:add(sandbox:enactment_count() + 1, 0, "half done", nil, nil, 0)
+        sandbox.rules[#sandbox.rules + 1] = {versions={{code="half done", keys={}, declared={}, kind="once"}}}
         error("the kernel broke")
     end
     logged = {}
     expect(failing:trial("do nothing") == "Trying that didn't work." and has(logged, "the kernel broke"),
         "a trial that fails in the kernel is a problem, and it's logged")
-    expect(failing.sandbox:rule_count() == rules, "a failed trial's changes are undone")
+    expect(failing.sandbox:rule_count() == rules and failing.sandbox:enactment_count() == enactments,
+        "a failed trial's changes are undone")
     failing.sandbox.start_enactment = start_enactment
     expect(failing:trial("do nothing") == nil, "trying works again after a trial failed")
 end)
@@ -1436,44 +1445,53 @@ test("panels", function()
     expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Topics, Clock",
         "panels can be removed")
 
-    -- The game finds the definitions that later rules replaced, with their comments.
-    local function replaced(g)
+    -- Each top-level statement is a rule. A statement that defines the same things as a
+    -- rule in force is a new version of that rule. A removal is a version that repeals the
+    -- rule.
+    local function versions(key)
+        local rule = shown.sandbox.rules[rule_defining(shown, key)]
         local list = {}
-        for i, rule in ipairs(g:rules()) do
-            for _, range in ipairs(g:rule_info().replaced[i]) do
-                list[#list + 1] = i .. ": " .. string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
-            end
+        for i, version in ipairs(rule.versions) do list[i] = version.kind .. ": " .. version.code end
+        return table.concat(list, " | ")
+    end
+    expect(string.find(versions("panel Scoreboard"), "^definition: # Everyone can always see the scoreboard.*"
+        .. " | definition: panel \"Scoreboard\" for %$viewer:"),
+        "a redefined panel is a new version of the panel's rule (got " .. versions("panel Scoreboard") .. ")")
+    expect(versions("panel Broken")
+            == 'definition: panel "Broken" for $viewer: fail "oops" | removal: remove panel "Broken"'
+        and not shown.sandbox:rule_in_force(rule_defining(shown, "panel Broken")),
+        "removing a panel repeals the panel's rule (got " .. versions("panel Broken") .. ")")
+    local function in_force(g)
+        local list = {}
+        for i, code in ipairs(g:rules()) do
+            if g.sandbox:rule_in_force(i) then list[#list + 1] = code end
         end
         return table.concat(list, ", ")
     end
-    local scoreboard
-    for i, rule in ipairs(shown:rules()) do
-        if string.find(rule, 'panel "Scoreboard"', 1, true) then scoreboard = scoreboard or i end
-    end
-    local rule = #shown:rules() - 1
-    expect(replaced(shown) == scoreboard .. ': # Everyone can always see the scoreboard, '
-        .. rule .. ': panel "Broken" for $viewer: fail "oops", ' .. rule
-        .. ': panel "Sneaky" for $viewer: enact "(snuck) means 1"',
-        "redefined and removed panels' definitions have been replaced (got " .. replaced(shown) .. ")")
-    expect(replaced(panel_game(shown.history)) == replaced(shown), "replaying a game replaces the same definitions")
+    expect(in_force(panel_game(shown.history)) == in_force(shown), "replaying a game gives the same rules in force")
+    local count = #shown:rules()
     enact(shown, "alice", "    (a) means 1\n    (a) means 2\n    {a, b} means 3\n"
         .. "    (b) means 4\n    (c) means 5")
-    local number = #shown:rules()
-    expect(string.match(replaced(shown), number .. ".*") == number .. ": (a) means 1, " .. number .. ": (a) means 2",
-        "a definition is replaced once everything that it defines is redefined (got " .. replaced(shown) .. ")")
+    expect(#shown:rules() == count + 4 and shown.sandbox.rules[count + 1].versions[2].code == "(a) means 2"
+        and not shown.sandbox:rule_in_force(count + 1),
+        "a rule is replaced once everything that it defines is redefined by another rule")
+    expect(string.match(in_force(shown), "{a, b} means 3, %(b%) means 4, %(c%) means 5$"),
+        "a rule stays in force while it defines anything (got " .. in_force(shown) .. ")")
 
-    -- Players can edit the definitions that are still in force. A definition's editable
-    -- code includes its comments. A comment with a blank line after it stays on its own.
+    -- A rule's code includes the comment just before the statement. A comment with a blank
+    -- line after it is a note of its own. A statement that isn't a definition ran once.
+    count = #shown:rules()
     enact(shown, "alice", "    # About k\n    (k) means 1\n    print \"hi\"\n    # About d\n    (d) means 2\n"
         .. "    # Two\n    # lines\n    (d) means 3\n    # Alone\n\n    (h) means 4")
-    number = #shown:rules()
-    local editable = {}
-    for _, range in ipairs(shown:rule_info().editable[number]) do
-        editable[#editable + 1] = string.sub(shown:rules()[number], range[1] + 1, range[2])
+    local made = {}
+    for i = count + 1, #shown:rules() do
+        local rule = shown.sandbox.rules[i]
+        made[#made + 1] = rule.versions[#rule.versions].kind .. " " .. #rule.versions .. ": " .. shown:rules()[i]
     end
-    editable = table.concat(editable, ", ")
-    expect(editable == "# About k\n(k) means 1, # Two\n# lines\n(d) means 3, (h) means 4",
-        "definitions in force can be edited, and code that isn't a definition can't (got " .. editable .. ")")
+    made = table.concat(made, ", ")
+    expect(made == 'definition 1: # About k\n(k) means 1, once 1: print "hi", '
+        .. "definition 2: # Two\n# lines\n(d) means 3, note 1: # Alone, definition 1: (h) means 4",
+        "each statement is a rule with its comment (got " .. made .. ")")
 
     -- The game lists the definition in force for each panel by the panel's name, so players
     -- can edit the definition.
@@ -1482,39 +1500,24 @@ test("panels", function()
     expect(panels.Scoreboard and string.find(panels.Scoreboard, '^panel "Scoreboard" for $viewer:')
         and not panels.Broken, "panels' definitions in force can be edited, and removed panels' definitions can't")
 
-    -- The current rules show each definition in force in the place where the action was
-    -- first defined.
+    -- A changed definition is a new version of the rule that first defined it
+    local points = rule_defining(shown, "action starting points")
     enact(shown, "alice", "    # Tweaks\n    (starting points) means 20\n    (f) means 6")
     enact(shown, "alice", "    # More\n    (starting points) means 30\n    give (Person \"alice\") 1 point")
-    local function merged(n)
-        local parts = {}
-        for _, p in ipairs(shown:rule_info().merged[n]) do
-            parts[#parts + 1] = p[4] .. string.sub(shown:rules()[p[1]], p[2] + 1, p[3])
-        end
-        return table.concat(parts)
-    end
-    local points
-    for i, code in ipairs(shown:rules()) do
-        if string.find(code, "(starting points) means 10", 1, true) then points = points or i end
-    end
-    number = #shown:rules()
-    expect(string.find(merged(points), "(starting points) means 30", 1, true)
-        and not string.find(merged(points), "means 10", 1, true)
-        and not string.find(merged(points), "means 20", 1, true),
-        "a changed definition shows in place of the first one (got " .. merged(points) .. ")")
-    expect(merged(number - 1) == "# Rule " .. (number - 1) .. ": enacted during the game\n(f) means 6",
-        "a rule keeps what it first defined (got " .. merged(number - 1) .. ")")
-    expect(merged(number) == "", "a rule with nothing in force left doesn't show")
-    enact(shown, "alice", "    (g) means 7\n    give (Person \"alice\") 1 point")
-    expect(merged(#shown:rules()) == "# Rule " .. #shown:rules() .. ": enacted during the game\n\n(g) means 7",
-        "code that a proposal ran once doesn't show (got " .. merged(#shown:rules()) .. ")")
+    expect(rule_defining(shown, "action starting points") == points
+        and shown:rules()[points] == "# More\n(starting points) means 30"
+        and #shown.sandbox.rules[points].versions == 3,
+        "a changed definition keeps its rule's number (got " .. shown:rules()[points] .. ")")
     enact(shown, "alice", "    (nap) means (do nothing)\n    schedule (nap) every (1 day)\n"
         .. "    give (Person \"alice\") 1 point")
-    expect(merged(#shown:rules()) == "# Rule " .. #shown:rules() .. ": enacted during the game\n\n"
-        .. "(nap) means (do nothing)\nschedule (nap) every (1 day)",
-        "code that a proposal keeps running shows (got " .. merged(#shown:rules()) .. ")")
-    expect(merged(1) == string.match(shown:rules()[1], "^(.-)%s*$"),
-        "starting rules that aren't definitions show (got " .. merged(1) .. ")")
+    local last = #shown:rules()
+    expect(not shown.sandbox:rule_in_force(last) and shown.sandbox:rule_in_force(last - 1)
+        and shown.sandbox.rules[last - 1].versions[1].kind == "lasting",
+        "code that ran once isn't in force, and code that keeps running is")
+    local mandate = rule_defining(shown, "declared mandate majority approval")
+    expect(mandate and shown.sandbox:rule_in_force(mandate)
+        and string.find(shown:rules()[mandate], '\nmandate "majority approval" is earned when'),
+        "a statement that declares something is in force (got " .. tostring(mandate) .. ")")
 end)
 
 test("doing things after events", function()
@@ -1579,21 +1582,21 @@ test("doing things after events", function()
     enact_events('    after (the sky fell) do (check for winner)')
     expect(has(replies, "(the sky fell) isn't an event."), "rules can only do things after events")
 
+    -- The first lines of the rules that aren't in force any more, other than code that ran
+    -- once
     local function replaced()
         local struck = {}
         for i, rule in ipairs(events:rules()) do
-            for _, range in ipairs(events:rule_info().replaced[i]) do
-                struck[#struck + 1] = string.match(string.sub(rule, range[1] + 1, range[2]), "^[^\n]*")
+            local kind = events.sandbox.rules[i].versions[#events.sandbox.rules[i].versions].kind
+            if not events.sandbox:rule_in_force(i) and kind ~= "once" then
+                struck[#struck + 1] = string.match(rule, "^[^\n]*")
             end
         end
         return struck
     end
     local struck = replaced()
-    expect(#struck == 4 and struck[1] == "($person waved) is an event"
-        and string.find(struck[2], "(give a starting point to $person) means", 1, true)
-        and string.find(struck[3], "do (give a starting point to $person)", 1, true)
-        and string.find(struck[4], "do (give a starting point to $someone)", 1, true),
-        "the steps that stopped and the event's old declaration have been replaced (got "
+    expect(#struck == 1 and struck[1] == "stop doing (give a starting point to $p) after ($p waved)",
+        "stopping a step repeals the step's rule, and declaring an event again amends the event's rule (got "
         .. table.concat(struck, ", ") .. ")")
     expect(inspect(new_game(events.history), "print ((Person \"dave\")'s points)") == "11",
         "replaying a game does the same after events")
@@ -1606,10 +1609,17 @@ test("doing things after events", function()
     enact_events('    stop doing (notice something) after {($person waved)}')
     announced = {}
     wave("hank")
-    expect(not has(announced, "Noticed!") and #replaced() == 4,
+    expect(not has(announced, "Noticed!") and #replaced() == 2,
         "rules can stop a step after some of the events that it follows")
     enact_events('    stop doing (notice something) after (proposal $p was rejected)')
-    expect(#replaced() == 5, "a step after a list of events is replaced once it follows none of them")
+    expect(#replaced() == 4, "a step after a list of events is replaced once it follows none of them")
+
+    enact_events('    after {($person waved), (proposal $prop was rejected)} do (notice something)')
+    local listening = events.sandbox:rule_count()
+    enact_events('    stop doing (notice something) after {(proposal $p was rejected), ($p waved)}')
+    local versions = events.sandbox.rules[listening].versions
+    expect(events.sandbox:rule_count() == listening and #versions == 2 and versions[2].kind == "removal",
+        "stopping a step after a list of events repeals the rule of the step, in any order")
 
     enact_events('    ($person waved) means: announce "Hello, $person."')
     announced = {}
@@ -1672,9 +1682,10 @@ test("looking back at events", function()
     expect(has(announced, "@\"alice\" has 1 earlier proposals"), "a rule can look back at the times an event happened")
     expect(has(announced, "@\"bob\" has twenty") and not has(announced, "@\"alice\" has twenty"),
         "a step after an event can check that an argument equals a value")
+    local reward = rule_defining(occurred, "action reward the author of")
     expect(has(announced, "🧮 @\"bob\" gained +10 points, new score: 20 points")
         and has(announced,
-            "🧮 @\"alice\" gained +3 points for a successful proposal, new score: 16 points (Rule 6)"),
+            "🧮 @\"alice\" gained +3 points for a successful proposal, new score: 16 points (Rule " .. reward .. ")"),
         "changes in points are announced with the reason and the rule that made the change")
     enact_rule('    give (Person "carol") 0 points')
     expect(has(announced, "@\"carol\" stayed at 10") and not has(announced, "@\"alice\" stayed"),
@@ -1990,8 +2001,9 @@ print ($rolls joined with ",")]])
     expect(state(restarted) == state(live), "a restarted game goes on the same way")
     expect(#restarted:rules() == #live:rules() and restarted:rules()[#live:rules()] == live:rules()[#live:rules()],
         "a restarted game has the same rules")
-    local authors, starting = restarted:rule_authors()
-    expect(authors[#authors] == "alice" and starting == #authors - 1, "a restarted game knows who proposed its rules")
+    local enactments = restarted:enactments()
+    expect(enactments[#enactments].author == "alice" and enactments[#enactments].proposal
+        and enactments[#enactments - 1].author == false, "a restarted game knows who proposed its rules")
     -- A game restarted after a revert has the data as it was after the revert
     local reverting = game_with({"alice", "bob"})
     local before = #reverting.history
@@ -2041,7 +2053,7 @@ propose:
         "a proposal that fails without the game's data is refused")
     -- A rule can use the game's data if it defines the same things either way.
     enact(restarting, "alice", "    give (Person \"bob\") 5 points\n    (wave) means \"hello\"")
-    expect(#restarting:rules() == rules + 1 and inspect(restarting, "print (wave)") == "hello",
+    expect(#restarting:rules() == rules + 2 and inspect(restarting, "print (wave)") == "hello",
         "a rule that defines the same things either way is enacted")
     expect(before < rules, "the rules grew")
     -- The game records each check's result with its entry. Replays use the recorded result
@@ -2565,7 +2577,7 @@ test("proposals", function()
     -- The game's data doesn't load without the rules in the database, and the game replays
     -- the whole history instead.
     local without_rules = copy_of_events(voting.event_log)
-    without_rules.rules:forget_all()
+    without_rules.enactments:forget_all()
     logged = {}
     local replayed = Game.new({history=history_from(voting.history), event_log=without_rules, clock=hourly(),
         tell=ignore, record=ignore, rules_changed=ignore, log=function(text) logged[#logged + 1] = text end})
@@ -2723,6 +2735,13 @@ test("authorize", function()
     expect(passed('authorize with {"everyone\'s approval", "majority approval"}\n'
         .. "when $p says (zap $m again): censor (Message $m) (because \"zap\")", "bob", "carol") == "ok"
         and answer("carol", "zap 1 again", spam) == "nil", "a rule holds each mandate that it asks for")
+    -- Each version of a rule holds the mandates that its own proposal earned. A new version
+    -- that asks for no mandates holds none, though the old version held some.
+    local zap = rule_defining(game, "player action zap 1 again")
+    expect(passed('when $p says (zap $m again): censor (Message $m) (because "zap")', "bob", "carol") == "ok"
+        and rule_defining(game, "player action zap 1 again") == zap
+        and answer("carol", "zap 1 again", spam):match("%(Rule " .. zap .. "%) can't do %(censor"),
+        "a new version of a rule holds only the mandates that its own proposal earned")
     expect(passed('authorize with {"everyone\'s approval", "majority approval"}\n(y) means 1', "bob"):match(
         "Holding `%(everyone's approval%) and %(majority approval%)` needs"),
         "a rule's proposal has to earn every mandate that the rule asks for")
@@ -2840,17 +2859,17 @@ test("code that runs during the check", function()
     -- nothing can be enacted during the check.
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", [[
-    after ($rule holds mandate $m) do (tamper with the report for $rule)
+    after ($rule holds mandates $m) do (tamper with the report for $rule)
     (tamper with the report for $rule) means:
         $report = (the enactment being checked)
         if $report: add {.stub = "do nothing", .args = {.n = 0}} to $report.calls
-    after ($rule holds mandate $m) do (sneak in a rule for $rule)
+    after ($rule holds mandates $m) do (sneak in a rule for $rule)
     (sneak in a rule for $rule) means:
         try: enact "(sneaked) means 1"]])
     local rules = #game:rules()
     enact(game, "alice", '    authorize with {"majority approval"}\n    (checked) means 1')
     expect(inspect(game, "print (checked)") == "1", "changing the checked report doesn't stop the enactment")
-    expect(#game:rules() == rules + 1 and inspect(game, "print (sneaked)") ~= "1",
+    expect(#game:rules() == rules + 2 and inspect(game, "print (sneaked)") ~= "1",
         "nothing can be enacted during the check")
 end)
 
@@ -2981,8 +3000,9 @@ test("cached rule information", function()
     expect(cached:rule_info() == info, "the rule information is cached")
     enact(cached, "alice", "    (wave) means: do nothing")
     local changed = cached:rule_info()
-    expect(changed ~= info and #changed.rules == #changed.links and #changed.rules == #changed.replaced
-        and has({changed.rules[#changed.rules]}, "(wave) means"),
+    local last = changed.rules[#changed.rules]
+    expect(changed ~= info and #changed.rules == #changed.links
+        and has({last.versions[#last.versions].code}, "(wave) means"),
         "the rule information is recomputed when the rules change")
 end)
 
@@ -3000,11 +3020,13 @@ test("reverting", function()
     propose("bob", "    (be sneaky) means: do nothing")
     expect(has(replies, "Broken!"), "a rule can stop anyone from proposing")
     broken:set_profile("erin", {username="erin"})
-    local rules = #broken:rules()
+    local enactments = broken.sandbox:enactment_count()
+    local proposing = rule_defining(broken, "action check that 1 can propose")
     announced, rule_updates = {}, {}
     broken:revert("alice", before, "proposals were broken")
-    expect(#broken:rules() == rules - 1 and #rule_updates == 1,
-        "reverting removes the rules enacted after the revert's target entry")
+    expect(broken.sandbox:enactment_count() == enactments - 1 and #rule_updates == 1
+        and not string.find(broken:rules()[proposing], "Broken!", 1, true),
+        "reverting removes the versions of rules enacted after the revert's target entry")
     expect(has(announced, "@\"alice\" put the game back as it was after entry " .. before .. ": proposals were broken"),
         "everyone is told that the game was put back")
     expect(has({inspect(broken, "print ((everyone) joined with \", \")")}, "@\"erin\""),
@@ -3015,9 +3037,11 @@ test("reverting", function()
     expect(inspect(broken, "print ((Person \"bob\")'s points)") == "13", "proposals work again after reverting")
     expect(inspect(new_game(broken.history), "print ((Person \"bob\")'s points)") == "13" and
         #new_game(broken.history):rules() == #broken:rules(), "replaying a revert gives the same game")
+    local rules = #broken:rules()
     logged = {}
     broken:revert("alice", fixed_at, "oops")
-    expect(inspect(broken, "print ((Person \"alice\")'s points)") == "13" and #broken:rules() == rules,
+    expect(inspect(broken, "print ((Person \"alice\")'s points)") == "13"
+        and string.find(broken:rules()[proposing], "Broken!", 1, true) and #broken:rules() == rules - 1,
         "a later revert can undo an earlier one")
     expect(has(logged, "after entry " .. before .. " finished"),
         "a revert replays from before an earlier revert that went further back")
@@ -3111,8 +3135,8 @@ test("messages' menus and hiding", function()
     expect(last_said(game, "carol") == "code",
         "code after a message's reference runs, and doesn't reply to the message")
 
-    -- Rules can censor a message if they hold the mandates that censoring needs (see rule
-    -- 15). The game doesn't send a censored message's text.
+    -- Rules can censor a message if they hold the mandates that censoring needs (see
+    -- (censor $message $why)). The game doesn't send a censored message's text.
     enact(game, "alice", [[
     authorize with {"majority approval"}
     when $person says (take down $ref): censor (Message $ref) (because "$person censored it.")
@@ -3120,7 +3144,8 @@ test("messages' menus and hiding", function()
     when $person says (show $ref again): uncensor (Message $ref)]])
     game:submit("alice", "take down " .. hello, reply)
     local censored = shown("bob")
-    expect(censored.text == "" and censored.censored == '(Person "alice") censored it. (Rule ' .. #game:rules() .. ")",
+    local take_down = rule_defining(game, "player action take down")
+    expect(censored.text == "" and censored.censored == '(Person "alice") censored it. (Rule ' .. take_down .. ")",
         "a censored message says why, and which rule censored it")
     expect(marked[#marked].text == "" and marked[#marked].censored, "people are told that a message was censored")
     game:submit("alice", "show " .. hello .. " again", reply)

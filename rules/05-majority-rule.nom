@@ -1,9 +1,10 @@
 # Check whether a proposal passes or fails. A proposal passes once its votes would earn the
-# proposal's requirements, even if everyone who can still vote votes no (see rule 10). The
-# game then enacts the proposal. The kernel checks the proposal again (see rule 12). A
-# proposal fails if enacting it fails, or once its requirements couldn't be earned even if
-# everyone who can still vote votes yes. Nobody can vote after a proposal's deadline, so
-# the outcome at the deadline depends only on the votes.
+# proposal's requirements, even if everyone who can still vote votes no (see
+# rules/10-authority.nom). The game then enacts the proposal. The kernel checks the
+# proposal again (see (check the enactment)). A proposal fails if enacting it fails, or
+# once its requirements couldn't be earned even if everyone who can still vote votes yes.
+# Nobody can vote after a proposal's deadline, so the outcome at the deadline depends only
+# on the votes.
 (check the outcome of $prop) means:
     unless ($prop is open): return
     if ($prop would pass):
@@ -25,11 +26,12 @@
 # An enactment changes the rules, so it can change the outcome of each open proposal
 after (proposal $prop was enacted) do (check the open proposals)
 
+# Check the outcome of each open proposal
 (check the open proposals) means:
     for $other in (the open proposals): check the outcome of $other
 
-# Each proposal is decided by its deadline. Rule 3 schedules a check of the proposal's
-# outcome for the deadline.
+# Each proposal is decided by its deadline. (propose: $code) schedules a check of the
+# proposal's outcome for the deadline.
 (how long proposals stay open) means (24 hours)
 
 # A rule can change how long proposals stay open while a proposal is open. Then the check
@@ -42,6 +44,7 @@ after (proposal $prop was enacted) do (check the open proposals)
 
     check the outcome of $prop
 
+# The time when voting on a proposal ends
 (the deadline for $prop) means
 ..((the time $prop was made) + (how long proposals stay open))
 

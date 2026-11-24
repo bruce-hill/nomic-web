@@ -2,6 +2,7 @@
 # this guide too.
 panel "How to play" for $viewer: show (how to play)
 
+# The guide that the "How to play" panel shows
 (how to play) means:
     $open = (how long (how long proposals stay open) is)
     return (

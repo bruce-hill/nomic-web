@@ -4,17 +4,18 @@ The rules say what mandate each change to the game needs. For example, changing 
 constitution needs supermajority approval, and any other change needs majority approval.
 The rules set these requirements, so players can change them. The rules enforce them too,
 with primitives that the kernel gives them: declarations, guards on actions, and a check
-that the kernel calls before each enactment (see KERNEL.md). Rule 10 declares the
-requirements, rule 12 checks enactments and rule 13 says what proposals need. Those
-actions are part of the constitution.
+that the kernel calls before each enactment (see KERNEL.md). `rules/10-authority.nom`
+declares the requirements, `rules/12-checking-proposals.nom` checks enactments, and
+`rules/13-what-proposals-need.nom` says what proposals need. Those actions are part of the
+constitution.
 
 KERNEL.md lists the syntax, and STATE_MACHINES.md has the invariants of the authority
 system (I16 to I21). This document explains how the pieces fit together, and why.
 
 ## Summary
 
-- A **proposal** is some sealed code that people vote on. Rule 3 keeps each proposal in an
-  event.
+- A **proposal** is some sealed code that people vote on. The starting rules keep each
+  proposal in an event.
 - Everyone who can vote can vote on any open proposal until the proposal's deadline. Only
   the vote handlers can record a vote.
 - A proposal's votes earn **mandates**, like *majority approval* or *supermajority
@@ -24,29 +25,32 @@ system (I16 to I21). This document explains how the pieces fit together, and why
 - A proposal passes once its votes earn everything that the proposal's code needs, even
   if everyone else votes no. At the deadline, only the votes count. The proposal's
   announcement lists those requirements.
-- A rule's code holds only the mandates that the rule asked for with `authorize with`.
-  The rule keeps those mandates for good, even as players come and go.
-- Rule 10's guard checks a guarded action against the mandates of the rule whose code
-  calls it. The guard checks whenever the code runs, not just as the rule is enacted.
+- Each top-level statement of a proposal's code is a rule. Each of the rules holds only
+  the mandates that the code asked for with `authorize with`. A rule keeps those mandates
+  until a proposal changes the rule, even as players come and go.
+- The guard in `rules/10-authority.nom` checks a guarded action against the mandates of
+  the rule whose code calls it. The guard checks whenever the code runs, not just as the
+  rule is enacted.
 - Data that only some code may change is kept in an event that can only happen in that
   code. No vote can make the event happen anywhere else.
 
 ## Proposals and votes
 
 A proposal is some code that people vote on. A proposal is a reference, like "(Proposal
-7)". Rule 3 keeps each proposal in an event, `($author proposed $code as $prop)`, and only
+7)". The starting rules keep each proposal in an event, `($author proposed $code as $prop)`,
+and only
 `(a new proposal of $code)` can make that event happen. Events never change, so the code
 that's enacted is the code that people voted on. The author is the person who sent the
 request that's being handled, but only if the request has the proposal's code as code,
 like `(propose: $code)` (see `(the sender of the code $code)` in KERNEL.md). So no rule
 can make someone the author of code that they never sent.
 
-Rule 12 checks that enacted code is its proposal's code, with the proposal's author. Each
-proposal becomes a rule at most once: rule 12 records the event
-`(proposal $prop became rule $rule)`, and refuses a proposal that already has it.
+`(check the enactment)` checks that enacted code is its proposal's code, with the
+proposal's author. Each proposal becomes rules at most once: the check records the event
+`(proposal $prop became rules $rules)`, and refuses a proposal that already has it.
 
 The rules keep the votes in events. The vote event is guarded with `can only happen in`
-(see rule 10):
+(see `rules/10-authority.nom`):
 
 ```
 ($person voted $vote on $prop) can only happen in {
@@ -60,14 +64,16 @@ The rules keep the votes in events. The vote event is guarded with `can only hap
 - `(attach the author's approval to $prop)` can only cast the author's one yes vote. Any
   code can call it, but the kernel sets the author only from the author's own request.
 
-Rule 12 learns who voted by calling the rules' action `(the $vote voters on $prop)`.
+`(check the enactment)` learns who voted by calling the rules' action `(the $vote voters on
+$prop)`.
 All of these actions are part of the constitution. So changing them, or anything that
 they call, needs the constitution's bar.
 
-A proposal is open until it's decided. A proposal is decided when it becomes a rule, is
+A proposal is open until it's decided. A proposal is decided when it becomes rules, is
 rejected, or can't be enacted. The action that decides a proposal makes the decision's
 event happen and then closes the proposal, like `(proposal $prop was rejected)` and then
-`(voting on $prop closed)`. Rule 14 limits these events to the actions that decide
+`(voting on $prop closed)`. `rules/14-deciding-proposals.nom` limits these events to the
+actions that decide
 proposals, and each of those actions checks the proposal first. For example, `(check the
 outcome of $prop)` doesn't reject a proposal that could still pass. Any rule can run any action through a listener, so the actions can't trust their
 callers. Enacting a proposal closes it, so its votes only count once.
@@ -89,10 +95,12 @@ mandate "supermajority approval" is earned when
 ..(action: $votes approve by a supermajority)
 ```
 
-The test is an ordinary action with one argument. Rule 12 calls the test with a
+The test is an ordinary action with one argument. `(the mandates that $votes earn)` calls
+the test with a
 proposal's votes. The votes format is {yes, no}, and each field is a list of people. Requirements name mandates by their names.
 
-Before the deadline, rule 12 counts everyone who can still vote as a no voter. So a
+Before the deadline, `(check the enactment)` counts everyone who can still vote as a no
+voter. So a
 proposal passes early only if the remaining votes couldn't stop it. A test must never turn
 from yes to no with more yes votes or fewer no votes. Otherwise, a proposal could pass
 early although it would have failed at its deadline.
@@ -157,13 +165,13 @@ are the parts of the constitution:
 So changing something that the constitution depends on counts as changing the
 constitution. For example, `(the people who can still vote on $prop)` calls `(how long
 proposals stay open)`. Changing `(how long proposals stay open)` needs supermajority
-approval. Rule 12 finds
-these dependencies with the kernel's call graph. So the list only needs to name the actions
+approval. `(the parts of the constitution)` finds these dependencies with the kernel's
+call graph. So the list only needs to name the actions
 that players think of as the constitution.
 
 ## Rules that hold mandates
 
-A rule asks for the mandates that its code holds:
+Code asks for the mandates that its rules hold:
 
 ```
 propose:
@@ -171,15 +179,22 @@ propose:
     when $p says (baz): foo
 ```
 
-The proposal has to earn every mandate in `authorize with`. The rule holds those mandates,
-and keeps them for good. A rule that two of three players authorized with supermajority
-approval still holds supermajority approval after fifty more players join. Each mandate that a rule holds is an event, `($rule holds
-mandate $mandate)`, which only `(check the enactment)` can make happen. So the rules don't
-recompute the mandates when the rules run again.
+The proposal has to earn every mandate in `authorize with`. Each top-level statement of the
+code is a rule, and each of the rules holds those mandates. Here, the rule `when $p says
+(baz): foo` holds majority approval. A rule that two of three players authorized with
+supermajority approval still holds supermajority approval after fifty more players join.
+Each version of a rule holds its mandates in an event, `($rule holds mandates $mandates)`.
+Only `(check the enactment)` can make the event happen. So the rules don't recompute the
+mandates when the rules run again.
 
-A rule's code holds only the mandates that the rule asked for. Rule 12 doesn't keep the
-mandates that the proposal needed in order to be enacted. So a unanimous vote on a
-harmless rule doesn't give it powers that nobody discussed. A rule that needs both
+A proposal that changes a rule makes a new version of the rule. The new version holds the
+mandates that its own code asked for, and none of the old version's mandates. So a rule
+that held supermajority approval holds nothing after a majority changes the rule's code
+without asking for mandates.
+
+A rule's code holds only the mandates that its code asked for. `(check the enactment)`
+doesn't keep the mandates that the proposal needed in order to be enacted. So a unanimous
+vote on a harmless rule doesn't give it powers that nobody discussed. A rule that needs both
 supermajority approval and majority approval asks for both.
 
 ### Which rule's code is running
@@ -206,7 +221,8 @@ supermajority agreed to. So changing anything that the code of a rule with manda
 calls, directly or not, needs every mandate that the rule holds.
 
 Replacing the rule's own entry point, like `baz` above, only needs what changing `baz`
-needs. The new `baz` belongs to the new rule, which only holds what it asked for. So
+needs. The new `baz` is a new version of the rule. The new version holds only the mandates
+that its own code asked for. So
 removing a power is cheap, and adding one isn't.
 
 ## How a proposal goes
@@ -230,10 +246,12 @@ removing a power is cheap, and adding one isn't.
    yes and no votes count.
 6. **Enactment.** Enacting the proposal checks every requirement again, since the game may
    have changed since the trial. If the proposal didn't earn the requirements, or the code
-   fails, the enactment does nothing, and rule 5 rejects the proposal. Each enactment
-   changes the rules, so rule 5 checks the outcome of every open proposal afterward.
+   fails, the enactment does nothing, and `(check the outcome of $prop)` rejects the
+   proposal. Each enactment changes the rules, so the game checks the outcome of every
+   open proposal afterward.
 
-Rule 13 finds the requirements for enacting some code from the kernel's report of what the
+`(what $prop needs)` finds the requirements for enacting some code from the kernel's report
+of what the
 code does (see `(the effects of enacting $code)` in KERNEL.md). The kernel makes the report
 by running the code and undoing its changes. The code runs with limits that don't depend
 on time, so replays get the same answer. The kernel keeps the report while the game stays
@@ -241,7 +259,7 @@ the same. The trial and the check that the players could pass the proposal share
 of the code. The proposal's events change the game, so the author's vote and the
 announcement share a second run.
 
-If the code fails now, rule 13 can't find the code's requirements. Then the code needs
+If the code fails now, `(what $prop needs)` can't find the code's requirements. Then the code needs
 what `(anything else)` needs. The proposal is still voted on, and enacting it reports the
 failure.
 
@@ -313,7 +331,7 @@ bytes. Structured data, like a game board, is awkward to keep in events.
 
 ## The starting rules
 
-Rule 10 defines authority:
+`rules/10-authority.nom` defines authority:
 
 - `($person can vote)` is yes for everyone. A rule can change who can vote, like only
   citizens.
@@ -328,16 +346,18 @@ Rule 10 defines authority:
 - Censoring or uncensoring a message has no requirement of its own. So censoring needs
   what `(anything else)` needs. That requirement is majority approval.
 
-Rules 3 to 6 make proposals and decide them:
+The starting files 3 to 6 make proposals and decide them:
 
-- **Rule 3** makes proposals and opens voting on them.
-- **Rule 4** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
+- **`rules/03-proposals.nom`** makes proposals and opens voting on them.
+- **`rules/04-voting.nom`** keeps votes as the event `($person voted $vote on $prop)`. Each
+  person votes
   once on each proposal. The buttons say `vote yes on (Proposal $n)` and `vote no on
   (Proposal $n)`.
-- **Rule 5** decides proposals. A proposal passes once `($prop would pass)`. A proposal
+- **`rules/05-majority-rule.nom`** decides proposals. A proposal passes once `($prop would
+  pass)`. A proposal
   can still pass if `($prop would pass if $undecided voted yes)`. Each proposal has a
   timer that decides it after a day.
-- **Rule 6** gives the author of each enacted proposal 3 points.
+- **`rules/06-rewards.nom`** gives the author of each enacted proposal 3 points.
 
 ## Scenarios
 
@@ -367,8 +387,9 @@ can add moderators" in `tests/test_nomic.lua` enacts a rule like this.
 A moderator's proposal to censor a message only calls a guarded action with written-out
 arguments. So the proposal only needs moderator approval, and the moderator's own vote
 earns moderator approval. The proposal passes as soon as the moderator proposes it.
-Another player's censorship passes as soon as a moderator votes yes on it. Rule 6 gives
-points for each enacted proposal, so the rule should also keep moderators from earning
+Another player's censorship passes as soon as a moderator votes yes on it. `(reward the
+author of $prop)` gives points for each enacted proposal, so the rule should also keep
+moderators from earning
 points by censoring.
 
 **Works.** A rogue moderator is cheap to deal with. Any other moderator can uncensor a

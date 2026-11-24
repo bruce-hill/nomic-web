@@ -87,7 +87,7 @@ end
 local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
     header={cells="cells"}, row={cells="cells"}, rule={number="rule"},
-    change={code="text", old="text?", rule="rule?"},
+    change={code="text", old="text?", rule="rule?", amends="yes or no?"},
     button={label="text", run="text?", fill="text?", disabled="yes or no?", reason="text?"},
 }
 
