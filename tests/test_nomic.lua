@@ -2740,6 +2740,26 @@ test("events that can only happen in some actions", function()
     expect(karma("carol") == "1", "players still say what they said, whatever (roll a $n) means to the rules")
 end)
 
+test("code that runs during the check", function()
+    -- Listeners can run while the rules check an enactment. Changing the report that the
+    -- check sees doesn't change the report that the kernel compares the run with, and
+    -- nothing can be enacted during the check.
+    local game = game_with({"alice", "bob", "carol"})
+    enact(game, "alice", [[
+    after ($rule holds mandate $m) do (tamper with the report for $rule)
+    (tamper with the report for $rule) means:
+        $report = (the enactment being checked)
+        if $report: add {.stub = "do nothing", .args = {.n = 0}} to $report.calls
+    after ($rule holds mandate $m) do (sneak in a rule for $rule)
+    (sneak in a rule for $rule) means:
+        try: enact "(sneaked) means 1"]])
+    local rules = #game:rules()
+    enact(game, "alice", '    authorize with {"majority approval"}\n    (checked) means 1')
+    expect(inspect(game, "print (checked)") == "1", "changing the checked report doesn't stop the enactment")
+    expect(#game:rules() == rules + 1 and inspect(game, "print (sneaked)") ~= "1",
+        "nothing can be enacted during the check")
+end)
+
 test("authority in the starting rules", function()
     -- The game announces a proposal's requirements. Voting goes on until the proposal's yes
     -- votes meet them. With seven active players, a majority is four and a supermajority is

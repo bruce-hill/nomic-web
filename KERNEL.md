@@ -270,8 +270,10 @@ AUTHORITY.md describes how the starting rules use them (rules 10, 12 and 13).
   code. The action gets the report of the enactment from `(the enactment being checked)`.
   The report is nil outside the check, so no other code can give the check a report. The
   check sees the game as it is before the code runs. If the check fails, nothing is
-  enacted. Then the kernel enacts the code. If the code does something that its report
-  didn't say, the enactment fails.
+  enacted. Nothing can be enacted during the check. Then the kernel enacts the code. If
+  the code does something that its report didn't say, the enactment fails. The check gets
+  a copy of the report, so changing the copy doesn't change the report that the kernel
+  compares the code with.
 - `(everything that $stubs calls)`, `(the calls in rule $rule)`, `(the calls in code
   $code)`: The call graph. The first is some actions and everything that they call,
   directly or not. The second is the actions that a rule's code calls. The third is the

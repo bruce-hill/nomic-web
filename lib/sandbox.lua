@@ -32,6 +32,16 @@ local MESSAGE_COST = 100      -- the instructions that reading one message costs
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 
+-- A copy of a report, with a copy of each table in it. So code that changes the copy can't
+-- change the kernel's report. People and tables with a metatable stay the same, so rules
+-- can still compare people. `people` is the sandbox's people (see Sandbox.new).
+local function report_copy(value, people)
+    if type(value) ~= "table" or getmetatable(value) or people.ids[value] then return value end
+    local c = {}
+    for k, v in next, value do c[k] = report_copy(v, people) end
+    return c
+end
+
 local HERE = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
 local function read(path)
     local f = assert(io.open(path, "rb"))
@@ -680,7 +690,7 @@ function Sandbox.new(event_log, find_message, time)
         -- Nothing that the code does lasts. If the code fails, the report is {problem}.
         ["the effects of enacting"]=function(code)
             local report, problem = self:effects_of(Text(code))
-            return report or {problem=short(problem)}
+            return report and report_copy(report, self.people) or {problem=short(problem)}
         end,
         -- The rules' declarations. A declaration has a kind and a key, both text, and a
         -- value that's plain data. Declaring is defining, so only a rule can declare, as
@@ -1185,6 +1195,7 @@ function Sandbox:enact(code, author, proposal)
     if self.viewing then error("A panel can't enact anything.", 0) end
     if self.setting_up then error("A rule can't enact anything while the rules run again.", 0) end
     if not self.entry_number then error("Rules can only be enacted while the game handles an entry.", 0) end
+    if self.checking then error("Nothing can be enacted while an enactment is being checked.", 0) end
     local author_id = author ~= nil and self.people.ids[author]
     if author ~= nil and not author_id then error("A rule's author has to be a person.", 0) end
     local report, problem = self:effects_of(code, true)
@@ -1193,14 +1204,15 @@ function Sandbox:enact(code, author, proposal)
     report.code, report.proposal, report.author = code, proposal, author
     self:atomically(function()
         -- The rules' check, (check the enactment), sees the game as it is before the code
-        -- runs. The check gets the report from (the enactment being checked), so no other
-        -- code can give the check a report.
+        -- runs. The check gets a copy of the report from (the enactment being checked), so
+        -- no other code can give the check a report. Code that runs during the check can
+        -- change the copy, but the code's run has to match the report that the kernel kept.
+        local expected = report_text(report)
         local check = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id("check the enactment"))
         if type(check) == "function" then
-            local outer = self.checking
-            self.checking = report
+            self.checking = report_copy(report, self.people)
             local ok, err = pcall(check)
-            self.checking = outer
+            self.checking = nil
             if not ok then error(err, 0) end
         end
         local number = self:rule_count() + 1
@@ -1209,7 +1221,7 @@ function Sandbox:enact(code, author, proposal)
             self:check_variables()
         end)
         if not enacted then error(err, 0) end
-        if report_text(enacted) ~= report_text(report) then
+        if report_text(enacted) ~= expected then
             error("Enacting this code did something that trying it didn't do.", 0)
         end
         self:wrap_actions()
