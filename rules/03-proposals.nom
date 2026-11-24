@@ -62,8 +62,8 @@ when $person says (rescind $prop):
     the last time (proposal $prop is discussed in thread ?$thread)
     return $thread
 
-# Players can propose rule changes. The proposal's author votes yes on the proposal, and the rest of the
-# proposal's electorate votes too (see rule 4). The proposal is enacted once the yes votes
+# Players can propose rule changes. The proposal's author votes yes on the proposal, and
+# the rest of the proposal's electorate votes too (see rule 4). The proposal is enacted once the yes votes
 # earn the code's requirements (see rule 5). Sometimes the author's vote is enough, like
 # when a moderator censors a message. Then the proposal passes immediately. A proposal that
 # passes immediately has no thread.

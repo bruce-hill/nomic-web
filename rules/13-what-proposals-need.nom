@@ -19,7 +19,7 @@
 
     $voters = (the "yes" voters on $prop)
     for $p in $others:
-        if (($p is a person) and (not ($voters has $p))): add $p to $voters
+        unless ($voters has $p): add $p to $voters
 
     $earned = (the mandates $voters earn on $prop)
     for $need in $needs:

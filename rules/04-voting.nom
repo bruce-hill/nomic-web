@@ -88,10 +88,3 @@ after ($person made proposal $prop) do (post the vote on $prop)
     $id = ($prop as a reference to "Proposal")
     button "👍 Vote yes": vote yes on (Proposal $id)
     button "👎 Vote no": vote no on (Proposal $id)
-
-# Count the votes of a proposal's electorate
-(vote counts on $prop) means {
-    .yes = (length of (the "yes" voters on $prop))
-    .no = (length of (the "no" voters on $prop))
-    .undecided = (length of (the (nil) voters on $prop))
-}

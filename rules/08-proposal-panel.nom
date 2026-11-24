@@ -13,9 +13,10 @@ panel "Open proposals" for $viewer:
 
 # The votes on a proposal as text, like "2 yes, 1 no, 3 undecided"
 (the vote tally text for $prop) means:
-    $counts = (vote counts on $prop)
-    $no = "$counts.no no"
-    return "$counts.yes yes, $no, $counts.undecided undecided"
+    $yes = (length of (the "yes" voters on $prop))
+    $no = (length of (the "no" voters on $prop))
+    $undecided = (length of (the (nil) voters on $prop))
+    return "$yes yes, $no no, $undecided undecided"
 
 # Clicking a proposal shows it with its requirements. While the proposal is open, players
 # can vote on it from its menu. The proposal's thread shows the menu at the top, so the menu
