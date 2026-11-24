@@ -1088,6 +1088,10 @@ test("replacing the kernel's internals and Nomsu's actions", function()
     game:submit("bob", "declare zap", reply)
     expect(has(replies, "Events can only be defined by a rule, as it's enacted."),
         "a request can't declare an event")
+    -- Only an event can happen, so no rule can record events for an event that a later
+    -- rule declares
+    expect(inspect(game, 'kernel fire "1 became trusted" (Person "alice")'):match("isn't an event"),
+        "only an event can happen")
 end)
 
 test("guards that aren't actions", function()

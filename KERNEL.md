@@ -295,7 +295,7 @@ A report says what enacting some code does. The report format is {.rule, .change
 
 - `.rule` is the reference of the rule that the code will be, like "(Rule 15)".
 - `.changed` has the stubs of the actions that the code changes, in sorted order.
-- `.declared` has the code's declarations, as {.kind, .key}.
+- `.declared` has the code's declarations, as {.kind, .key, .value}.
 - `.definitions` has the other definitions that the code changes, like 'panel
   "Scoreboard"' or "after ($person waved) do (welcome $person)".
 - `.calls` has the guarded calls that the code makes as it runs, as {.stub, .place,

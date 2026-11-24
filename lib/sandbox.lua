@@ -520,6 +520,7 @@ function Sandbox.new(event_log, find_message, time)
     -- run in Sandbox.new, the log doesn't keep events, because the log already has the
     -- events that happened when the rules were enacted.
     local function fire(stub, ...)
+        check_is_event(stub)
         self:guard(stub, ...)
         if not self.setting_up then
             self.event_log:add(self.event_count + 1, self.entry_number, self.now, stub, id_of,
@@ -714,7 +715,9 @@ function Sandbox.new(event_log, find_message, time)
             self.registry_order[kind] = self.registry_order[kind] or {}
             if self.registry[kind][key] == nil then table.insert(self.registry_order[kind], key) end
             self.registry[kind][key] = self:plain(value)
-            if self.enactment then table.insert(self.enactment.declared, {kind=kind, key=key}) end
+            if self.enactment then
+                table.insert(self.enactment.declared, {kind=kind, key=key, value=self.registry[kind][key]})
+            end
         end,
         ["the 1 declared for"]=function(kind, key)
             local value = self.registry[kind] and self.registry[kind][key]
@@ -1636,7 +1639,7 @@ end
 -- patterns}. `rule` is the reference of the rule that the code will be, like (Rule 12).
 -- `changed` has the
 -- stubs of the actions that the code changed. `declared` has the declarations that the
--- code made, as {kind, key}. `definitions` has the other definitions that the code
+-- code made, as {kind, key, value}. `definitions` has the other definitions that the code
 -- changed, like 'panel "Scoreboard"'. `calls` has the guarded calls that the code made, as
 -- {stub, place, args} (see Sandbox:guard). `statements` has the code's statements (see
 -- Sandbox:statements). `patterns` has the pattern of each action that the code changed or
