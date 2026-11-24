@@ -61,6 +61,14 @@ expect(drafting.code("<think>hmm</think>\n(a) means 3") == "(a) means 3", "reaso
 expect(drafting.code("  \n") == nil and drafting.code(nil) == nil, "no code")
 expect(drafting.code(string.rep("a", drafting.MAX_ANSWER + 1)) == nil, "a long answer is refused")
 
+-- The end of an answer
+local answer = "Sure.\n```nomsu\n(a) means 3\n```\n\n# Chat log\n```\nmore\n```"
+expect(drafting.block_end(answer) == #"Sure.\n```nomsu\n(a) means 3\n```", "the answer ends after its first code block")
+expect(drafting.block_end("```nomsu\n(a) means 3\n") == nil, "an open code block hasn't ended")
+expect(drafting.block_end("<think>```\nx\n```</think>\n```nomsu\n(a) means 3") == nil,
+    "a code block in reasoning doesn't end the answer")
+expect(drafting.block_end("<think>```\nx\n```") == nil, "unfinished reasoning doesn't end the answer")
+
 -- Streamed answers
 local pieces, unread = drafting.read_events(
     'data: {"choices":[{"delta":{"reasoning_content":"Hmm."}}]}\n\n'

@@ -153,7 +153,7 @@ local function ask_model(request, pass)
         log("the language model answered", headers:get(":status"), string.sub(text or "", 1, 500))
         return nil, "The language model had a problem. Try again later."
     end
-    local answer, unread, finish = {}, "", nil
+    local answer, unread, finish = "", "", nil
     while true do
         local chunk, err = stream:get_next_chunk(math.max(deadline - cqueues.monotime(), 0))
         if not chunk then
@@ -167,19 +167,33 @@ local function ask_model(request, pass)
         local pieces
         pieces, unread = drafting.read_events(unread .. chunk)
         for _, piece in ipairs(pieces) do
-            if piece.content then answer[#answer + 1] = piece.content end
+            local last
+            if piece.content then
+                local before = #answer
+                answer = answer .. piece.content
+                -- The answer ends with its first code block (see drafting.block_end)
+                last = drafting.block_end(answer)
+                if last then
+                    answer = string.sub(answer, 1, last)
+                    piece.content = string.sub(piece.content, 1, last - before)
+                end
+            end
             if piece.finish then
                 finish = piece.finish
             elseif not piece.done and not pass(piece) then
                 stream:shutdown()
                 return nil, "The player stopped waiting."
             end
+            if last then
+                stream:shutdown()
+                return drafting.code(answer)
+            end
         end
     end
     if finish == "length" then
         return nil, "The language model's answer was cut off at the limit on its length. Try a smaller request."
     end
-    return drafting.code(table.concat(answer))
+    return drafting.code(answer)
 end
 
 -- Start a response. The body of every response is JSON values, one on each line.
