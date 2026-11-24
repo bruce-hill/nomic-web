@@ -202,7 +202,6 @@ end
 local function without_authority(g)
     enact(g, g:everyone_ids()[1], [[
     calling "anything else" needs {}
-    changing "anything else" needs {}
     changing "the constitution" needs {}]])
 end
 
@@ -2373,7 +2372,7 @@ test("enactments that pass other proposals", function()
     for _, name in ipairs({"bob", "carol", "dave", "erin"}) do
         game:submit(name, "propose:\n    (" .. name .. "'s action) means (yes)", reply)
     end
-    game:submit("alice", 'propose:\n    calling "anything else" needs {}\n    changing "anything else" needs {}', reply)
+    game:submit("alice", 'propose:\n    calling "anything else" needs {}', reply)
     announced, replies, logged, told = {}, {}, {}, {}
     for _, name in ipairs({"bob", "carol", "dave"}) do game:submit(name, "vote yes on (Proposal 5)", reply) end
     expect(not has(logged, "failed") and not has(told, "failed"), "enacting the open proposals doesn't fail")
@@ -2562,7 +2561,6 @@ local TEST_MANDATES = [[
     mandate "majority approval" is earned when (action: $voters are at least two on $prop)
     mandate "everyone's approval" is earned when (action: $voters are at least three on $prop)
     calling "anything else" needs {"majority approval"}
-    changing "anything else" needs {"majority approval"}
     changing "the constitution" needs {"everyone's approval"}
     when $p says (put to a vote: $code):
         $prop = (a new proposal of $code)
@@ -2621,7 +2619,7 @@ test("authority", function()
             "changing the constitution has to meet the constitution's requirement: " .. code)
     end
     -- Code doesn't need what (anything else) needs if each statement has a requirement of its
-    -- own. Changing a panel, a menu or a listener needs what changing (anything else) needs.
+    -- own. Changing a panel, a menu or a listener needs what (anything else) needs.
     local function needs(code)
         local runtime = game.sandbox.nomsu.environment.RUNTIME_ENV
         local function call(stub, ...) return runtime[require("text").as_lua_id(stub)](...) end
@@ -2637,10 +2635,10 @@ test("authority", function()
         == "Changing `winning points`: (majority approval), `anything else`: (majority approval)",
         "a definition inside other code still needs what (anything else) needs")
     expect(needs('panel "Hi" for $v: show "hi"') == 'Changing `panel "Hi"`: (majority approval)',
-        "changing a panel needs what changing (anything else) needs")
+        "changing a panel needs what (anything else) needs")
     expect(needs("after ($person became trusted) do (check for winner)")
         == "Changing `after ($person became trusted) do (check for winner)`: (majority approval)",
-        "changing a listener needs what changing (anything else) needs")
+        "changing a listener needs what (anything else) needs")
     -- Code that does more than call actions with requirements also has to meet the
     -- requirement of (anything else).
     prop = propose("alice", "censor (Message " .. spam .. ") (because \"spam\")\ndo nothing")

@@ -106,14 +106,14 @@ always counts as changing the constitution.
 calling (action: censor $message $why) needs {"moderator approval", "majority approval"}
 changing (actions: censor $message $why, uncensor $message) needs {"supermajority approval"}
 calling "anything else" needs {"majority approval"}
-changing "anything else" needs {"majority approval"}
 ```
 
 A requirement is a list of mandates. Holding any one of them meets the requirement, and
 an empty list is met by anyone. `calling $action needs $mandates` is checked as the action
 is called. `changing $actions needs $mandates` is checked as the actions are defined
-again. Declaring either kind of
-requirement for an action counts as changing that action. So lowering a requirement
+again. The requirement of `"anything else"` covers the calls and changes that no other
+requirement covers. Declaring either kind of requirement for an action counts as changing
+that action. So lowering a requirement
 needs what changing the action already needs.
 
 A proposal needs what `(anything else)` needs, unless each statement in the proposal has a
@@ -123,7 +123,7 @@ that needs something, with arguments that are written out. `censor (Message 123)
 "spam")` is an example. Nothing can be hidden in written-out arguments, so such a call only
 needs what the called action needs. This exception lets a moderator's censorship pass
 without a vote. Changing a definition that isn't an action, like a panel, a menu or what's
-done after an event, needs what changing `(anything else)` needs.
+done after an event, needs what `(anything else)` needs.
 
 A requirement on an ordinary action is only a gate. Suppose calling `(foo)` needs
 supermajority approval, and `foo` only does what any code can do. Then a majority can copy the
@@ -149,7 +149,7 @@ are the parts of the constitution:
 
 - what `the constitution has` lists;
 - every mandate and its test;
-- the two declarations for `(anything else)`;
+- the declaration for `(anything else)`;
 - the two declarations above;
 - everything that any of those call, and what those call, and so on.
 
@@ -322,9 +322,9 @@ Rule 10 defines authority:
   The count it needs is never less than `(fewest approvals)`, which is 2. So nobody can
   pass a proposal alone.
 - *Majority approval* is more than half of the electorate. *Supermajority approval* is two
-  thirds of the electorate, and a rule that asks for supermajority approval holds majority
-  approval too.
-- `(anything else)` needs majority approval, and so does changing `(anything else)`.
+  thirds of the electorate.
+- `(anything else)` needs majority approval. So changing an action without a requirement
+  for changing needs majority approval too.
 - Changing the constitution needs supermajority approval.
 
 Rule 11 makes moderators. Who's a moderator comes from events. Making someone a moderator
@@ -568,7 +568,7 @@ The new definition only helps once alice rolls a 6, and it changes the dice for 
   are real powers, like `after (proposal $prop was enacted) do (check the open
   proposals)`. The action that a listener does is an ordinary action, so players can
   give the action a requirement of its own. But adding or removing a listener, a panel or
-  a menu needs what changing `(anything else)` needs.
+  a menu needs what `(anything else)` needs.
 - **How fine should `authorize` be?** `authorize` gives every definition in the rule the
   mandates. `authorize (baz) with (supermajority approval)` would give only `baz` the
   mandate, so that helpers in the same rule don't get it.

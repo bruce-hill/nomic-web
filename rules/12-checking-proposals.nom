@@ -97,10 +97,11 @@
 # own. A change without a requirement needs nothing.
 (the needs of enactment report $report) means:
     $needs = (the needs of the calls in enactment report $report)
-    $default = (the "requirement for changing" declared for "anything else")
-    if $default:
+    $anything_else = (the "requirement" declared for "anything else")
+    if $anything_else:
         for $what in $report.definitions:
-            add {.what = "Changing `$what`", .mandates = $default} to $needs
+            add {.what = "Changing `$what`", .mandates = $anything_else} to
+            ..$needs
 
     $constitution = (the parts of the constitution)
     $reaches = (the reach of each rule with mandates)
@@ -119,7 +120,6 @@
 
         if $protection: add $protection to $needs
 
-    $anything_else = (the "requirement" declared for "anything else")
     if ($anything_else == (nil)): return $needs
     if (each statement in enactment report $report has a requirement):
         return $needs
@@ -149,14 +149,14 @@
 
 # The mandates that changing an action needs, or nil. Changing a part of the constitution
 # needs what changing "the constitution" needs. Changing any other action needs its own
-# requirement for changing, or what changing "anything else" needs.
+# requirement for changing, or what "anything else" needs.
 (the requirement for changing $stub given the constitution $constitution) means:
     if $constitution.$stub:
         return (the "requirement for changing" declared for "the constitution")
 
     $own = (the "requirement for changing" declared for $stub)
     if $own: return $own
-    return (the "requirement for changing" declared for "anything else")
+    return (the "requirement" declared for "anything else")
 
 # The actions that the code of each rule with mandates uses, directly or not, as a lookup
 # table for each rule

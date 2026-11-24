@@ -47,16 +47,15 @@ mandate "supermajority approval" is earned when
 
 # A requirement is a list of mandates. Holding any one of them meets the requirement, and
 # an empty list is met by anyone. An action's requirement applies when code calls the
-# action, like calling (action: censor $message $why) needs {"majority approval"}. The requirement
-# of "anything else" applies to a proposal, unless the proposal only calls actions that
-# have requirements.
+# action, like calling (action: censor $message $why) needs {"majority approval"}. The
+# requirement of "anything else" covers the calls and changes that no other requirement
+# covers.
 (calling $action needs $mandates) means:
     declare "requirement" for $action as $mandates
     if ($action != "anything else"): guard calls of $action
 
 # The requirement for changing some actions, like
 # changing (actions: winning points) needs {"majority approval"}. The requirement for
-# changing "anything else" applies to changing any other action. The requirement for
 # changing "the constitution" applies to changing the constitution.
 (changing $actions needs $mandates) means:
     for $action in ($actions as a list of actions):
@@ -163,10 +162,9 @@ guard calls of (action: authorize with $mandates)
     for $action in ($actions as a list of actions):
         declare "part of the constitution" for $action as (yes)
 
-# Anything that no other requirement covers needs majority approval. Changing a rule needs
-# majority approval too. These two declarations are part of the constitution.
+# Anything that no other requirement covers needs majority approval, like changing a rule.
+# This declaration is part of the constitution.
 calling "anything else" needs {"majority approval"}
-changing "anything else" needs {"majority approval"}
 
 # Only the three actions below can record a vote, so no other code can vote for anyone
 # (see rule 4)
