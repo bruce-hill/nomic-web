@@ -26,15 +26,18 @@ export function setActions(forPlayers, forRules) {
   actions = inRule ? ruleActions : playerActions;
 }
 
+// The actions whose code is a proposal, like "propose:" and "check proposal:"
+const PROPOSING = String.raw`(?:^|[^\w$])(?:propose|check\s+proposal)\s*`;
+
 // Whether the cursor is in a proposal. A proposal's code is a rule. The cursor is in a
 // proposal after "propose:" on its line, inside "propose (...)", or in a block under a
-// line that ends with "propose:". inProposal doesn't parse the code, so "propose:" in
-// text or a comment can fool it.
+// line that ends with "propose:". "check proposal" works the same way. inProposal doesn't
+// parse the code, so "propose:" in text or a comment can fool it.
 function inProposal() {
   const text = code.value, start = code.selectionStart;
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
   const before = text.slice(lineStart, start);
-  for (const m of before.matchAll(/(?:^|[^\w$])propose\s*([:(])/g)) {
+  for (const m of before.matchAll(new RegExp(PROPOSING + "([:(])", "g"))) {
     if (m[1] === ":") return true;
     let depth = 0;
     for (const c of before.slice(m.index + m[0].length - 1)) depth += c === "(" ? 1 : c === ")" ? -1 : 0;
@@ -48,7 +51,7 @@ function inProposal() {
     if (!line.trim()) continue;
     const lineIndent = line.match(/^[ \t]*/)[0].length;
     if (lineIndent >= indent) continue;
-    if (/(?:^|[^\w$])propose\s*:$/.test(line.replace(/\s*#.*$/, "").trimEnd())) return true;
+    if (new RegExp(PROPOSING + ":$").test(line.replace(/\s*#.*$/, "").trimEnd())) return true;
     indent = lineIndent;
   }
   return false;

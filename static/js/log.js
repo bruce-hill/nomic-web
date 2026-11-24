@@ -12,8 +12,9 @@ const log = $("log"), general = $("feed");
 
 // The log has a feed for the general chat and a feed for each thread that the page has
 // messages for or is showing (see threads.js). Each feed has three kinds of rows: messages
-// from the game and chat from people (addMessage), problems with code you ran, with the
-// code (startRun, addProblem, finishRun), and notes about the connection (addSystem).
+// from the game and chat from people (addMessage), the problems and replies of code you
+// ran, with the code (startRun, addProblem, addReply, finishRun), and notes about the
+// connection (addSystem).
 const GROUP_SECONDS = 5 * 60;
 // The feeds by thread (see threads.js), with "" for the general chat. `shown` is the feed
 // that's showing. Your code's problems and notes about the connection go in that feed.
@@ -245,32 +246,50 @@ export function forgetMessages() {
 // log shows the code only if it has a problem (see finishRun).
 export function startRun(msg) {
   finishRun();
-  run = {code: msg.text, problems: []};
+  run = {code: msg.text, problems: [], replies: []};
 }
 
-// The server is done running some code. If the code had a problem, the problem shows in a
-// row that's just for you. The row comes after the game's messages from the run. The row
-// has the code and a button that puts it in the editor again.
+// The server is done running some code. The rules' replies and the code's problems show
+// in rows that are just for you. The rows come after the game's messages from the run.
+// If the code had no problem, each reply has its own row with the reply's title.
+// Otherwise, one row has the code, the replies, the problems and a button that puts the
+// code in the editor again.
 export function finishRun() {
   if (!run) return;
-  const {code, problems} = run;
+  const {code, problems, replies} = run;
   run = null;
-  if (!problems.length) return;
+  if (!problems.length) {
+    for (const reply of replies) justYouRow(reply.title, replyElement(reply));
+    return;
+  }
+  const text = element("div", "text");
+  text.append(formatMessage("```nomsu\n" + code + "\n```"));
+  const edit = element("button", "edit-run", "Edit");
+  edit.type = "button";
+  edit.title = "Put this code in the editor";
+  edit.addEventListener("click", () => editAgain(code));
+  justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit);
+}
+
+// A row that's just for you, with a name in its header
+function justYouRow(name, ...contents) {
   changeLog(shown, () => {
     const row = element("div", "row private first run"), gutter = element("div", "gutter");
-    const body = element("div", "body"), head = element("div", "head"), text = element("div", "text");
+    const body = element("div", "body"), head = element("div", "head");
     row.style.setProperty("--hue", hueOf(myId));
     gutter.append(avatarNode(myId));
-    head.append(element("span", "name", "Your code"), element("span", "tag", "just you"), timeElement(Date.now() / 1000));
-    text.append(formatMessage("```nomsu\n" + code + "\n```"));
-    const edit = element("button", "edit-run", "Edit");
-    edit.type = "button";
-    edit.title = "Put this code in the editor";
-    edit.addEventListener("click", () => editAgain(code));
-    body.append(head, text, ...problems.map(problemElement), edit);
+    head.append(element("span", "name", name), element("span", "tag", "just you"), timeElement(Date.now() / 1000));
+    body.append(head, ...contents);
     row.append(gutter, body);
     shown.append(row);
   });
+}
+
+// A reply's view. The reply format is {title, parts}.
+function replyElement(reply) {
+  const view = element("div", "widgets");
+  view.append(...widgetElements(reply.parts));
+  return view;
 }
 
 function problemElement(text) {
@@ -290,6 +309,14 @@ export function addProblem(text) {
     row.append(element("div", "gutter"), body);
     shown.append(row);
   });
+}
+
+// A view that the rules sent back for code that you ran. The reply format is {title,
+// parts}. The reply waits to show with the code (see finishRun). If no code is running,
+// the reply shows in a row of its own.
+export function addReply(reply) {
+  if (run) return run.replies.push(reply);
+  justYouRow(reply.title, replyElement(reply));
 }
 
 // Whether a message from entry `seq` is on an undone timeline. `spans` lists the undone

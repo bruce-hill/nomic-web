@@ -24,12 +24,26 @@
 
     return (yes)
 
-# What a proposal's code needs now, as lines of text. Each need is one line, like
-# "Changing `winning points` needs `majority approval`."
-(what $prop needs) means:
-    $report = (the effects of enacting (the code of $prop))
+# What a proposal's code needs now, as lines of text (see (what the code $code needs))
+(what $prop needs) means (what the code (the code of $prop) needs)
+
+# What some code would need now to pass as a proposal, as lines of text. Each need is one
+# line, like "Changing `winning points` needs `majority approval`."
+(what the code $code needs) means:
+    $report = (the effects of enacting $code)
     if $report.problem: return {"It can't be enacted now: $report.problem"}
     return (
         (describe the need $need) for $need in
         ..(the needs of enactment report $report)
     )
+
+# Players can check some code before they propose it. The game replies to the player with
+# the code's problem, or the changes that the code would make and what the code would
+# need. Checking doesn't make a proposal.
+when $person says (check proposal: $code):
+    $problem = (try enacting $code)
+    if $problem: deny "That proposal has a problem: $problem"
+    reply "Your proposal" to the request:
+        show "Your proposal will look like:"
+        show changes $code
+        for $line in (what the code $code needs): show $line

@@ -24,6 +24,14 @@
         )
     )
 
+(reply $title to the request $body) compiles to:
+    return (
+        Lua (
+            string "kernel_reply_view($($title as lua expr), "
+            ..(\(func \$body) as lua) ")"
+        )
+    )
+
 # The game writes out the code that a button runs when it shows the button (see
 # views.lua).
 (button $label $body) compiles to:

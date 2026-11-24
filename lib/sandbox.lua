@@ -33,6 +33,7 @@ end
 
 local MAX_TRIES = 2           -- the most uses of (try enacting) in one run (see Sandbox:try_enacting)
 local MAX_PANEL = 16 * 1024   -- the most bytes in one panel's contents for one person
+local MAX_REPLIES = 8         -- views that handling one request can send back to its sender
 local MAX_COPY = 1e6          -- the most values in one copy of a value that leaves a sandbox
 local MAX_FIELD = 1024        -- the most bytes in a person's ID or in one field of a profile
 local MAX_REFERENCE = 4096    -- the most bytes in a reference, like (Person "guest:alice")
@@ -94,6 +95,10 @@ end
 --   mark: fn(mark). The sandbox calls `mark` with each change that the code makes to a
 --         posted message. The mark format is {message, kind, value} (see the marks table
 --         in chat.lua).
+--   reply: fn(reply). The sandbox calls `reply` with each view that the rules send back
+--          to the person whose request the sandbox is handling. The reply format is
+--          {title, parts}. `parts` is the view's widgets. A reply isn't a message, so it
+--          isn't kept in the chat.
 --   send: fn(request). The sandbox calls `send` with each request that the code sends.
 --         `send` returns the answer.
 --   try: fn(code, n). `try` returns the problem with the code for the run's nth try, or
@@ -108,7 +113,7 @@ local function ignore() end
 
 -- Effects that do nothing. The `try` effect fails with the error `why`.
 local function inert(why)
-    return {print=ignore, message=ignore, mark=ignore, send=ignore, try=function() error(why, 0) end}
+    return {print=ignore, message=ignore, mark=ignore, reply=ignore, send=ignore, try=function() error(why, 0) end}
 end
 local SILENT = inert("Code that's being tried can't try enacting anything.")
 -- The effects of a panel while the game computes it. A panel can only look at the game.
@@ -117,7 +122,7 @@ local VIEWING = inert("A panel can't try enacting anything.")
 -- The effects for a replay of an entry from the game's history. A replay gives the same
 -- results as the first run.
 local function replaying(entry)
-    return {print=ignore, message=ignore, mark=ignore, send=ignore,
+    return {print=ignore, message=ignore, mark=ignore, reply=ignore, send=ignore,
         try=function(_, n) return entry.recorded[n] or nil end,
         checked=function(n) return entry.checked and entry.checked[n] end}
 end
@@ -811,6 +816,30 @@ function Sandbox.new(event_log, find_message, time)
                 error("This message can't be posted: " .. (ok and "it's too big" or serialized), 0)
             end
             post({text=views.text_of(parts)}, recipients, parts, thread)
+        end,
+        -- Send a view with a title back to the person whose request the game is handling.
+        -- fn() adds the view's widgets (see Sandbox:collect). If the view has no widgets,
+        -- this function sends nothing. The sandbox checks the limits itself, so a replay
+        -- fails in the same places as the first run (I1). A replay doesn't run the code
+        -- that the first run tried (see Sandbox:try_enacting). So a reply from code that's
+        -- being tried doesn't count, and goes nowhere.
+        reply_view=function(title, fn)
+            if self.effects == SILENT then return end
+            local handling = self.handling
+            if not handling then error("Only the rules that handle a request can reply to the request.", 0) end
+            if type(title) ~= "string" then error("A reply's title has to be text.", 0) end
+            local parts = self:collect(fn)
+            if #parts == 0 then return end
+            local reply = {title=title, parts=parts}
+            local ok, serialized = pcall(store.serialize, reply)
+            if not ok or #serialized > MAX_PANEL then
+                error("This reply can't be sent: " .. (ok and "it's too big" or serialized), 0)
+            end
+            if handling.replies >= MAX_REPLIES then
+                error("That's too many replies to one request (the limit is " .. MAX_REPLIES .. ").", 0)
+            end
+            handling.replies = handling.replies + 1
+            self.effects.reply(reply)
         end,
         add_part=add_part,
         button_code=function(templates, values) return views.button_code(self, templates, values) end,
@@ -2217,7 +2246,7 @@ function Sandbox:handle(entry, effects, number)
         -- self.handling. The rules can change $event, but (handle $event) and (the sender
         -- of the code $code) use the kernel's copy.
         local person = self:person(entry.person)
-        self.handling = {person=person, request=self:from_plain(entry.request)}
+        self.handling = {person=person, request=self:from_plain(entry.request), replies=0}
         runtime.event = {person=person, request=self:from_plain(entry.request)}
     end
     -- While the sandbox handles the entry, the rules read its time as (now). The rules

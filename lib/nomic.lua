@@ -33,6 +33,7 @@ local store = require("store")
 local Buffer = require("buffer")
 local events = require("events")
 local chat = require("chat")
+local view_text = require("views").text_of
 
 local MAX_REQUEST = 64 * 1024
 local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
@@ -539,10 +540,12 @@ end
 -- whether the sandbox handled the entry, and the third result is the answer or the
 -- problem. Handling the entry is the game's work. So if some person's code is running,
 -- the game's work doesn't count against that code's limits. The game's sandbox gets
--- limits of its own instead.
-function Game:handle_entry(entry, who)
+-- limits of its own instead. If the rules handle the entry, the game sends each view that
+-- the rules reply with to reply(text, "view", view). The view format is {title, parts}
+-- (see the effects in sandbox.lua). `reply` is optional.
+function Game:handle_entry(entry, who, reply)
     return Limits.run_unlimited(function()
-        local printed, posted, posted_size, marks = Buffer.new(), {}, 0, {}
+        local printed, posted, posted_size, marks, replies = Buffer.new(), {}, 0, {}, {}
         local recorded = {}
         entry.recorded = recorded
         local enactment_count = self.sandbox:enactment_count()
@@ -577,6 +580,7 @@ function Game:handle_entry(entry, who)
                 end
                 marks[#marks + 1] = mark
             end,
+            reply=function(view) replies[#replies + 1] = view end,
             send=ignore,
             try=function(code) return self:trial(code) end,
         }
@@ -609,6 +613,9 @@ function Game:handle_entry(entry, who)
             self.threads_changed()
         end
         for _, message in ipairs(sent) do self.tell(message.to, message) end
+        if run_ok and reply then
+            for _, view in ipairs(replies) do reply(view_text(view.parts), "view", view) end
+        end
         if run_ok and #marks > 0 then
             local ids, seen = {}, {}
             for _, mark in ipairs(marks) do
@@ -630,8 +637,8 @@ end
 
 -- The game handles a request. `thread` is the thread that the request came from, or nil
 -- (see Game:submit). Returns whether the game handled the request, followed by the answer
--- or the problem as text.
-function Game:answer(person, request, thread)
+-- or the problem as text. The rules' replies go to `reply` (see Game:handle_entry).
+function Game:answer(person, request, thread, reply)
     local ok, request_text = pcall(store.serialize, request)
     if not ok or #request_text > MAX_REQUEST then
         return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
@@ -642,7 +649,7 @@ function Game:answer(person, request, thread)
     -- The rules can read the messages that were posted before this request (see
     -- Sandbox:message)
     local entry = {person=person, request=request, time=self:now(), last_message=self.chat:latest(), thread=thread}
-    local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request")
+    local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request", reply)
     if not saved then return false, "The game couldn't save that, so it didn't happen." end
     if not run_ok and is_denial(result) then return false, short(result) end
     if not run_ok then return false, "The game had an error: " .. short(result) end
@@ -905,14 +912,15 @@ end
 -- Answer a table talk request with Game:answer, and reply with the problem if the request
 -- fails
 function Game:talk(person, request, reply, thread)
-    local ok, problem = self:answer(person, request, thread)
+    local ok, problem = self:answer(person, request, thread, reply)
     if not ok then reply(problem, "error") end
 end
 
 -- A person submits some code. The code runs in a separate sandbox for the person (see
--- PlayerSandbox.new). The game reports back to the person with reply(text, kind). The
--- game handles each request as soon as the code sends it. The code gets the
--- answer, or it fails with the problem.
+-- PlayerSandbox.new). The game reports back to the person with reply(text, kind, view).
+-- The kind is "input", "error" or "view". `view` is non-nil only for a view that the
+-- rules reply with (see Game:handle_entry). The game handles each request as soon as the
+-- code sends it. The code gets the answer, or it fails with the problem.
 -- If the submitted text isn't code (see PlayerSandbox:is_code), the text is table talk.
 -- The game handles table talk as a (say $message) request, so people don't have to quote
 -- what they say. If table talk starts with recipients (see private_talk), the game
@@ -959,7 +967,7 @@ function Game:submit(person, code, reply, thread)
                 error("That's too many requests at once (the limit is " .. MAX_REQUESTS .. ").", 0)
             end
             requests = requests + 1
-            local answered, result = self:answer(person, self.sandbox:plain(request), thread)
+            local answered, result = self:answer(person, self.sandbox:plain(request), thread, reply)
             if not answered then
                 request_failed = true
                 error(result, 0)

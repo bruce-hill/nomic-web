@@ -46,6 +46,12 @@ People are everyone who has come to the game.
   that's a view (see below). The game works out the view once, as the message is posted,
   so every recipient sees the same widgets. The message's text is the text of its widgets,
   without the buttons. The rules read that text.
+- `reply $title to the request: ...`: Send a view (see below) back to the person whose
+  request the rules are handling, like (reply "Your proposal" to the request: ...). Only
+  that person sees the reply. The page shows the reply with its title in place of the
+  person's code. A reply isn't a message, so the chat doesn't keep it. Only the rules
+  that handle a request can reply, at most 8 times for each request. A reply from code
+  that's being tried goes nowhere.
 - `(Message $id)`: A message in the chat, by its number or by the text of a message
   reference, like "(Message 42)". The message has to have been posted before the entry
   that the game is handling. Otherwise, `(Message $id)` returns nil. Text that's a

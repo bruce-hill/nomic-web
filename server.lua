@@ -156,19 +156,20 @@ end
 local function message_json(kind, text, message)
     return {type="message", kind=kind, text=truncated(text), from=message.from, private=message.private,
         parts=message.parts, thread=message.thread, id=message.id, seq=message.seq, time=message.time,
-        censored=message.censored}
+        censored=message.censored, title=message.title}
 end
 
 -- Sends some text to one person. The text is a reply to some code or a message from the
--- game. A reply's kind is "input" or "error", and only the person who ran the code gets
--- the reply. A message from the game has the kind "chat" if someone said the message
--- (see Game.new's tell). A message from the game has an id and a seq. The id is the
--- message's number in the chat. A client that reconnects uses the ids to skip the
--- messages that the client already has. The seq is the position in the game's history of
--- the entry that posted the message. Older messages can be censored (see Game:recent). A
--- message from the game that's a view has `parts`. The parts are the widgets that the
--- view shows (see kernel_post_view in sandbox.lua). A message in a thread has the thread's
--- reference, and a message in the general chat has no thread.
+-- game. A reply's kind is "input", "error" or "view", and only the person who ran the
+-- code gets the reply. A reply that's a view has a `title` and `parts`. A message from
+-- the game has the kind "chat" if someone said the message (see Game.new's tell). A
+-- message from the game has an id and a seq. The id is the message's number in the chat.
+-- A client that reconnects uses the ids to skip the messages that the client already
+-- has. The seq is the position in the game's history of the entry that posted the
+-- message. Older messages can be censored (see Game:recent). A message from the game
+-- that's a view has `parts`. The parts are the widgets that the view shows (see
+-- kernel_post_view in sandbox.lua). A message in a thread has the thread's reference, and
+-- a message in the general chat has no thread.
 local function send(id, text, kind, message)
     local conn = by_id[id]
     if not conn then return false end
@@ -331,7 +332,7 @@ local function play(server, ws, id, profile)
         end
         local message = json.decode(text)
         if type(message) == "table" and type(message.code) == "string" then
-            local function reply(reply_text, kind) send(id, reply_text, kind) end
+            local function reply(reply_text, kind, view) send(id, reply_text, kind, view) end
             local thread = type(message.thread) == "string" and message.thread or nil
             local submitted, problem = xpcall(game.submit, debug.traceback, game, id, message.code, reply, thread)
             if not submitted then log("internal error:", tostring(problem)) end

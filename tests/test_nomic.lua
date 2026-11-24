@@ -760,6 +760,40 @@ test("proposals with problems", function()
         "local actions are defined")
 end)
 
+test("checking proposals", function()
+    -- Checking some code replies to the player with the code's problem, or the code's
+    -- changes and needs. A reply isn't a message. Checking doesn't make a proposal.
+    local game = game_with({"alice", "bob"})
+    told, replies = {}, {}
+    game:submit("bob", 'check proposal:\n    print (1 + {})', reply)
+    expect(#told == 0 and has(replies, "error: That proposal has a problem: "),
+        "checking code with an error says the problem")
+    told, replies = {}, {}
+    game:submit("bob", 'check proposal:\n    (winning points) means 150', reply)
+    expect(#told == 0 and #replies == 1 and string.find(replies[1], "^view: ")
+        and string.find(replies[1], "Changing `winning points` needs `majority approval`.", 1, true),
+        "checking code replies to the player with the code's needs (got " .. tostring(replies[1]) .. ")")
+    expect(latest(game) == nil, "checking code doesn't make a proposal")
+    -- A reply from code that's being tried goes nowhere
+    told, replies = {}, {}
+    game:submit("bob", 'check proposal:\n    reply "Tried" to the request: show "tried"', reply)
+    expect(#replies == 1 and not string.find(replies[1], "^view: tried"),
+        "a reply from code that's being tried goes nowhere (got " .. table.concat(replies, " | ") .. ")")
+    -- The rules can reply at most 8 times to one request
+    enact(game, "alice", [[
+    when $player says (echo $n):
+        for $i in (1 to $n): reply "Echo" to the request: show "$i"]])
+    replies = {}
+    game:submit("bob", "echo 8", reply)
+    expect(#replies == 8 and replies[8] == "view: 8", "the rules can reply to a request")
+    replies = {}
+    game:submit("bob", "echo 9", reply)
+    expect(#replies == 1 and has(replies, "error: That's too many replies to one request"),
+        "the rules can reply at most 8 times to one request, and a failed request sends no replies")
+    local replayed = new_game(game.history)
+    expect(#replayed:rules() == #game:rules(), "replaying requests with replies gives the same game")
+end)
+
 test("defining what players can say", function()
     local game = game_with({"bob", "carol"})
     -- One (when $player says ...) defines both the action and its handler

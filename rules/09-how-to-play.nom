@@ -25,7 +25,9 @@ panel "How to play" for $viewer: show (how to play)
         .. votes. Changing the constitution needs supermajority approval, which
         .. is two thirds of the votes. Either way, a proposal needs at least two
         .. yes votes. Each proposal's announcement says what the proposal needs.
-        .. Voting closes after $open, or sooner once the outcome is certain.
+        .. To see what some code would need before you propose it, use `check
+        .. proposal:` in place of `propose:`. Voting closes after $open, or
+        .. sooner once the outcome is certain.
         |
         |The "Open proposals" panel lists every open proposal. Click a proposal
         .. to vote on it or discuss it in a thread of its own.
