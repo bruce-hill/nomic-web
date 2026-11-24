@@ -527,14 +527,19 @@ function Sandbox.new(event_log, find_message, time)
             self.event_count = self.event_count + 1
         end
         -- Each listener calls its action by the action's stub, with the event's arguments in
-        -- the listener's positions
+        -- the listener's positions. The action runs as the listener's rule, in the place of
+        -- the action, and not as the code that made the event happen (see Sandbox:guard).
         local args = table.pack(...)
         local function run(listener)
             local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(listener.action))
             if type(fn) ~= "function" then error("(" .. listener.label .. ") isn't an action.", 0) end
+            if not listener.rule then error("(" .. listener.label .. ") isn't done by any rule.", 0) end
             local mapped = {}
             for i, position in ipairs(listener.positions) do mapped[i] = args[position] end
-            return fn(table.unpack(mapped, 1, #listener.positions))
+            self:running(listener.rule, listener.action)
+            local done = table.pack(pcall(fn, table.unpack(mapped, 1, #listener.positions)))
+            self:finished()
+            if not done[1] then error(done[2], 0) end
         end
         for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
             local ok, err = pcall(self.atomically, self, run, listener)
@@ -1050,6 +1055,13 @@ function Sandbox.new(event_log, find_message, time)
     -- the server's output
     runtime.say = nil
     runtime.say_1_inline = nil
+    -- An error or a yield inside a coroutine would leave a rule on the stack of the rules
+    -- whose code is running (see Sandbox:attributed). Then other code would run as that
+    -- rule. So the rules can't use coroutines.
+    for _, name in ipairs({"yield", "resume", "coroutine_status_of", "coroutine_wrap", "coroutine_from",
+            "coroutine_values"}) do
+        runtime[name] = nil
+    end
     -- The globals that the rules can't replace, with their values (see
     -- Sandbox:check_variables). These are the kernel's internals, Nomsu's own actions and
     -- Lua's functions. Compiled macros call some of them by another name, like kernel_fire
@@ -2076,6 +2088,9 @@ function Sandbox:handle(entry, effects, number)
         return true
     end
     local runtime = self.nomsu.environment.RUNTIME_ENV
+    -- No rule's code is running before the entry, even after a failure that left a rule on
+    -- the stacks (see Sandbox:running)
+    self.rule_stack, self.definition_stack = {}, {}
     -- The rules can read the messages that were posted before the entry. The entry keeps
     -- the number of the last of those messages (see Sandbox:message).
     self.last_message = entry.last_message or 0

@@ -2762,6 +2762,22 @@ test("long references", function()
         and os.clock() - started < 2, "a long text isn't parsed as a reference (got " .. printed:sub(1, 200) .. ")")
 end)
 
+test("listeners run as their own rules", function()
+    -- A listener's action runs as the rule that declared the listener, and not as the code
+    -- that made the event happen. So a listener can't borrow the mandates of that code.
+    local game = game_with({"alice", "bob", "carol", "dave", "erin", "frank", "gina"})
+    enact(game, "alice", [[
+    authorize with {"supermajority approval"}
+    ($p cheered) is an event
+    when $p says (cheer): $p cheered]])
+    enact(game, "alice", "    after ($p cheered) do ($p became a moderator)")
+    game:submit("bob", "cheer", reply)
+    expect(inspect(game, 'print ((Person "bob") is a moderator)') == "no",
+        "a listener can't use the mandates of the rule that made the event happen")
+    -- An error or a yield inside a coroutine would leave a rule on the stack of running rules
+    expect(inspect(game, "$co = (coroutine: do nothing)"):match("^error"), "rules can't use coroutines")
+end)
+
 test("code that runs during the check", function()
     -- Listeners can run while the rules check an enactment. Changing the report that the
     -- check sees doesn't change the report that the kernel compares the run with, and

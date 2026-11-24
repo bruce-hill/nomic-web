@@ -222,6 +222,8 @@ the macro, so a change to one of them would be unseen. Rule 1 defines the player
 - Each of the event's arguments in `after` is a different variable. A listener is plain
   data, and the kernel calls the action by its stub when the event happens. To do
   something only for some arguments, the action checks its arguments.
+- The action runs as the rule that declared the listener, in the place of the action.
+  So guards check the listener's rule, and not the rule whose code made the event happen.
 - `(stop doing $action after $event)`, `(stop doing $action after {$event, ...})`: Stop
   doing an action after an event, or after each event in a list.
 - `(the last time $event)`: The time when an event last happened, like (now), or nil if
