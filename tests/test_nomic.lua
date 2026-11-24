@@ -1090,6 +1090,24 @@ test("replacing the kernel's internals and Nomsu's actions", function()
         "a request can't declare an event")
 end)
 
+test("kept reports", function()
+    -- A trial keeps the code's report. Work that doesn't count against the limits uses the
+    -- kept report, but counted work runs the code again. A replay doesn't try code, so the
+    -- counted work costs the same in the replay (I1).
+    local game = new_game()
+    expect(game:trial("(kept) means 1") == nil, "the trial works")
+    local sandbox, worked = game.sandbox, 0
+    local work_out_effects = sandbox.work_out_effects
+    sandbox.work_out_effects = function(...)
+        worked = worked + 1
+        return work_out_effects(...)
+    end
+    sandbox:effects_of("(kept) means 1")
+    expect(worked == 0, "uncounted work uses the kept report")
+    sandbox:effects_of("(kept) means 1", true)
+    expect(worked == 1, "counted work runs the code again")
+end)
+
 test("trials that fail", function()
     -- When a trial fails in the kernel, the game treats the failure as a problem with the
     -- tried code. The game undoes that trial like any other.

@@ -1535,11 +1535,11 @@ function Sandbox:statements(code)
 end
 
 -- A key for the parts of the game that the effects of enacting code can depend on (see
--- Sandbox:effects_of). The parts are the events, the rules, the threads, the people, the
--- time, and the messages that the rules can read.
+-- Sandbox:effects_of). The parts are the entry, the events, the rules, the threads, the
+-- people, the time, and the messages that the rules can read.
 function Sandbox:state_key()
-    return table.concat({self.event_count, self:rule_count(), self.event_log.threads:count(), self:everyone_count(),
-        tostring(self.now), self.last_message or 0}, " ")
+    return table.concat({tostring(self.entry_number), self.event_count, self:rule_count(),
+        self.event_log.threads:count(), self:everyone_count(), tostring(self.now), self.last_message or 0}, " ")
 end
 
 -- The report of what enacting some code would do now (see Sandbox:finish_enactment). If
@@ -1550,11 +1550,13 @@ end
 -- while the game stays the same (see Sandbox:state_key). A trial of the same code keeps its
 -- answer the same way (see trial.lua). Replays don't try code, so they compute the answer
 -- here.
--- If `counted` is set and the sandbox doesn't have the answer, the work counts against the
--- running code's limits, like the work of enacting the code (see Sandbox:enact).
+-- If `counted` is set, the work counts against the running code's limits, like the work of
+-- enacting the code (see Sandbox:enact). Counted work doesn't use a kept answer, since a
+-- replay doesn't try code and might not have the answer that the live game kept. Then the
+-- work would cost something different in the replay (I1).
 function Sandbox:effects_of(code, counted)
     local key, kept = self:state_key(), self.effects_kept
-    if kept and kept.code == code and kept.key == key then return kept.report, kept.problem end
+    if not counted and kept and kept.code == code and kept.key == key then return kept.report, kept.problem end
     local report, problem = self:work_out_effects(code, counted)
     self.effects_kept = {code=code, key=key, report=report, problem=problem}
     return report, problem
