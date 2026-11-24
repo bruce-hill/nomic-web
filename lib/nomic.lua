@@ -385,6 +385,9 @@ end
 --   clock: fn(), optional, which returns the time as a whole number of milliseconds since
 --          1970. The default is the system's clock. A test can pass a clock of its own to
 --          choose the time.
+--   rules: optional, a list of the starting rules' code (see Sandbox.starting_rules). The
+--          game runs the starting rules when it starts over (see Game:rebuild). The
+--          default is the starting rules in rules/*.nom.
 --   replay: if true, the game replays the whole history, even if the database already
 --           has the game's data (see Game:rebuild)
 function Game.new(opts)
@@ -395,6 +398,7 @@ function Game.new(opts)
     local last = self.history[#self.history]
     self.last_time = last and math.tointeger(last.time)
     self.clock = opts.clock or system_clock
+    self.starting_rules = opts.rules
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
     self.menu_changed, self.threads_changed = opts.menu_changed or ignore, opts.threads_changed or ignore
@@ -447,9 +451,9 @@ end
 -- EventLog:forget_after). Then the game replays the entries after `from` that are in
 -- effect (see effective). The game starts over if `from` is 0, if a revert after `from`
 -- went back to before it, or if the rules in the database don't run. Then the game runs
--- the starting files in rules/*.nom and replays the whole history. All of this happens in
--- one transaction of the database. Afterward, the database has the game's data as it is
--- after the whole history.
+-- the starting rules and replays the whole history. All of this happens in one
+-- transaction of the database. Afterward, the database has the game's data as it is after
+-- the whole history.
 function Game:rebuild(from)
     local _ <close> = self.event_log:savepoint()
     local function find_message(id) return self.chat:message(id) end
@@ -469,7 +473,7 @@ function Game:rebuild(from)
     if not indices then
         from, indices = 0, effective(self.history, #self.history)
         self.event_log:forget_after(0)
-        self.sandbox = Sandbox.start(self.event_log, find_message)
+        self.sandbox = Sandbox.start(self.event_log, find_message, self.starting_rules)
     end
     -- The entry after which the game replayed the history, for the log and the tests
     self.replayed_from = from

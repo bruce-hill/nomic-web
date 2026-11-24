@@ -4,7 +4,7 @@
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
 --                        [--listen-fd N] [--session-key FILE] [--guests] [--draft-url URL]
---                        [--admin ID]...
+--                        [--admin ID]... [--rules DIR]
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket that
 -- it inherited as file descriptor N (see sandbox.sh). Otherwise, the server opens
@@ -22,6 +22,11 @@
 -- Each --admin is the ID of a person, like "rc:1234". An admin can put the game back to
 -- an earlier state by sending {revert=SEQ, reason=TEXT} (see Game:revert). Reverting is
 -- for when a rule breaks the game.
+--
+-- With --rules, a new game starts with the starting rules in DIR instead of rules/. DIR
+-- has a file for each starting rule, like rules/01-talking.nom. The database keeps the
+-- rules, but the game runs the starting rules again when it replays the whole history. So
+-- give the same --rules each time that the server starts.
 --
 -- The server saves everything that happens in the game in a database (see storage.lua).
 -- The database keeps the game's data along with the history, so the server starts by
@@ -48,6 +53,7 @@ local json = require("json")
 local access = require("access")
 local read_secrets = require("secrets")
 local Game = require("nomic")
+local Sandbox = require("sandbox")
 local Storage = require("storage")
 
 local config = {
@@ -82,9 +88,10 @@ do
             end
         elseif flag == "--draft-url" and value then config.draft_url = value
         elseif flag == "--admin" and value then config.admins[value] = true
+        elseif flag == "--rules" and value then config.rules = value
         else
             io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--database FILE] [--listen-fd N]"
-                .. " [--session-key FILE] [--guests] [--draft-url URL] [--admin ID]...\n")
+                .. " [--session-key FILE] [--guests] [--draft-url URL] [--admin ID]... [--rules DIR]\n")
             os.exit(1)
         end
     end
@@ -423,6 +430,7 @@ end
 local storage = Storage.open(config.database)
 game = Game.new({
     history=storage:history(),
+    rules=config.rules and Sandbox.starting_rules(config.rules),
     tell=tell,
     -- By now, the entry is the last entry of game.history
     record=function(entry) storage:append(#game.history, entry) end,

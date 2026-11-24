@@ -63,22 +63,25 @@ end
 -- The kernel's Nomsu code
 local kernel_code = read(HERE .. "kernel.nom")
 
--- The starting rules in the order of their numbers. Each starting rule has its own file,
--- like rules/01-talking.nom, in the directory above this file's directory. Rules run
--- in order. So a later rule, like a rule that a proposal adds, can redefine anything that
--- an earlier rule defined.
-local initial_rules = {}
-do
-    local rules_dir = HERE .. "../rules"
+-- The starting rules in a directory, like rules/, in the order of their numbers. Each
+-- starting rule has its own file, like rules/01-talking.nom. Rules run in order. So a
+-- later rule, like a rule that a proposal adds, can redefine anything that an earlier
+-- rule defined.
+local function starting_rules(dir)
     local paths = {}
-    for _, path in ipairs(assert(require("files").list(rules_dir), "Couldn't list " .. rules_dir)) do
+    for _, path in ipairs(assert(require("files").list(dir), "Couldn't list " .. dir)) do
         if string.match(path, "/%d%d%-[^/]*%.nom$") then
             table.insert(paths, path)
         end
     end
     table.sort(paths)
-    for _, path in ipairs(paths) do table.insert(initial_rules, read(path)) end
+    local rules = {}
+    for _, path in ipairs(paths) do table.insert(rules, read(path)) end
+    return rules
 end
+
+-- The starting rules in the rules/ directory above this file's directory
+local default_rules = starting_rules(HERE .. "../rules")
 
 -- Sandboxed code can reach the outside world only through its effects. Each run gets a
 -- table of effects:
@@ -129,6 +132,7 @@ end
 
 local Sandbox = {}
 Sandbox.__index = Sandbox
+Sandbox.starting_rules = starting_rules
 
 -- The people of a game. All of the game's sandboxes share this table. The fields are:
 --   ids: each person's ID, by the person
@@ -1168,9 +1172,6 @@ function Sandbox.new(event_log, find_message, time)
     return self
 end
 
--- A sandbox for a new game. The game's database forgets its enactments, and keeps the
--- starting files in rules/*.nom instead (see Sandbox.new). A starting rule that fails is
--- the kernel's error.
 local function copy(t)
     local c = {}
     for k, v in next, t do c[k] = v end
@@ -1183,9 +1184,13 @@ local function report_text(report)
     return store.serialize({report.changed, report.declared, report.definitions, report.calls})
 end
 
-function Sandbox.start(event_log, find_message)
+-- A sandbox for a new game. The game's database forgets its enactments, and keeps the
+-- starting rules instead (see Sandbox.new). `rules` is a list of the starting rules' code
+-- (see Sandbox.starting_rules). The default is the starting rules in rules/*.nom. A
+-- starting rule that fails is the kernel's error.
+function Sandbox.start(event_log, find_message, rules)
     event_log.enactments:forget_all()
-    for number, code in ipairs(initial_rules) do event_log.enactments:add(number, nil, code, nil, nil, 0) end
+    for number, code in ipairs(rules or default_rules) do event_log.enactments:add(number, nil, code, nil, nil, 0) end
     local sandbox = Sandbox.new(event_log, find_message)
     if #sandbox.problems > 0 then error("A starting rule failed: " .. sandbox.problems[1], 0) end
     return sandbox

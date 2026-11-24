@@ -1,0 +1,264 @@
+-- Helpers for the tests that play games of Nomic. Each test file runs its tests with
+-- `test`, checks them with `expect`, and calls `finish` at the end.
+--
+-- When a test ends, the harness replays every game that the test made with `new_game`. A
+-- replayed game has to have the same data as the live game (I1). So each test checks
+-- replays without saying so.
+package.path = "lib/?.lua;" .. package.path
+local Game = require("nomic")
+local store = require("store")
+local chat = require("chat")
+local event_logs = require("events")
+local sqlite3 = require("lsqlite3")
+
+local harness = {}
+
+-- The starting rules of the games that `new_game` makes, as a list of code. A test file
+-- can set this before its tests run. nil means the starting rules in rules/*.nom.
+harness.rules = nil
+
+-- What the games in a test did. Each test starts with these lists empty, and a test can
+-- empty a list again, like `out.replies = {}`.
+local out = {}
+harness.out = out
+local LISTS = {"announced", "replies", "saved", "rule_updates", "told", "logged", "inputs", "marked"}
+
+-- Shows each person as @ and the person's ID, like '@"alice"'. In these tests, each
+-- person's ID is their username.
+function harness.rendered(text) return (string.gsub(text, '%(Person "([^"]-)"%)', '@"%1"')) end
+local rendered = harness.rendered
+
+function harness.ignore() end
+local ignore = harness.ignore
+
+-- A clock that moves an hour ahead each time a game reads it. So people wait an hour
+-- between entries, unless a test sets the time.
+function harness.hourly()
+    local time = 0
+    return function()
+        time = time + 3600000
+        return time
+    end
+end
+
+-- A copy of a game's history, or an empty history. A game adds entries to its history, so
+-- each game gets a copy of the history that it starts with.
+function harness.history_from(entries)
+    return {table.unpack(entries or {})}
+end
+
+-- Copies every table of a game's database, like the events, the proposals and the chat.
+-- The copy is like the database that a restarted server opens.
+function harness.copy_of_events(log)
+    local copy = event_logs.in_memory()
+    chat.open(copy.db):close()
+    for name in log.db:urows("SELECT name FROM sqlite_master WHERE type = 'table'") do
+        local select = log.db:prepare("SELECT * FROM " .. name)
+        local columns = select:columns()
+        -- (The copy already has a secret of its own, so the copy's rows are replaced)
+        local insert = copy.db:prepare("INSERT OR REPLACE INTO " .. name .. " VALUES (?"
+            .. string.rep(", ?", columns - 1) .. ")")
+        while select:step() == sqlite3.ROW do
+            local row = select:get_values()
+            for i = 1, columns do insert:bind(i, row[i]) end
+            insert:step()
+            insert:reset()
+        end
+        select:finalize()
+        insert:finalize()
+    end
+    return copy
+end
+
+-- The game's data that replaying the history makes, as text: the rows of the tables that
+-- the rules' data is kept in, and which rules are in force. The chat isn't part of it,
+-- since replaying the history doesn't post messages.
+local DATA = {
+    "SELECT e.sequence, e.entry, e.time, s.stub, e.a1, e.a2, e.a3, e.a4, e.a5, e.a6, e.a7, e.a8 "
+        .. "FROM events e JOIN stubs s ON s.id = e.stub ORDER BY e.sequence",
+    "SELECT * FROM texts ORDER BY hash",
+    "SELECT * FROM enactments ORDER BY number",
+    "SELECT * FROM timers ORDER BY number",
+    "SELECT * FROM timer_dues ORDER BY timer, set_in_entry",
+    "SELECT * FROM profiles ORDER BY person, set_in_entry",
+}
+function harness.fingerprint(g)
+    local lines = {}
+    for _, query in ipairs(DATA) do
+        for row in g.event_log.db:rows(query) do
+            for i = 1, #row do row[i] = tostring(row[i]) end
+            lines[#lines + 1] = table.concat(row, "|")
+        end
+    end
+    local in_force = {}
+    for i = 1, g.sandbox:rule_count() do in_force[i] = g.sandbox:rule_in_force(i) and "1" or "0" end
+    lines[#lines + 1] = table.concat(in_force)
+    return table.concat(lines, "\n")
+end
+
+-- The games that new_game made, by their histories, and the games that the current test
+-- made, in order
+local games = setmetatable({}, {__mode="k"})
+local made = {}
+
+-- A new game, or a game made from another game's history. A game made from another game's
+-- history gets a copy of the other game's database, like the database that a restarted
+-- server opens, so the game can read the other game's chat. The game also gets the other
+-- game's starting rules. If `restart` is set, the game starts from the database's data,
+-- like a restarted server. Otherwise, the game replays the whole history.
+function harness.new_game(entries, clock, restart)
+    local other = entries and games[entries]
+    local game = Game.new({
+        history=harness.history_from(entries),
+        event_log=other and harness.copy_of_events(other.event_log),
+        rules=other and other.starting_rules or harness.rules,
+        clock=clock or harness.hourly(),
+        replay=not restart,
+        tell=function(recipient, message)
+            -- Chat shows the sender, like '@"dave": hello'. Private chat starts with
+            -- "(private) ".
+            local text = (message.private and "(private) " or "")
+                .. (message.from and '@"' .. message.from .. '": ' or "") .. rendered(message.text)
+            out.announced[#out.announced + 1] = text
+            out.told[#out.told + 1] = recipient .. ": " .. text
+        end,
+        log=function(text) out.logged[#out.logged + 1] = rendered(text) end,
+        record=function(entry) out.saved[#out.saved + 1] = store.serialize(entry) end,
+        rules_changed=function(rules) out.rule_updates[#out.rule_updates + 1] = #rules end,
+        marked=function(messages)
+            for _, message in ipairs(messages) do out.marked[#out.marked + 1] = message end
+        end,
+    })
+    games[game.history] = game
+    -- (A game made from another game's history is already a replay of that game)
+    if not entries then made[#made + 1] = game end
+    return game
+end
+
+-- A new game that these people have joined
+function harness.game_with(names)
+    local g = harness.new_game()
+    for _, name in ipairs(names) do harness.join(g, name) end
+    return g
+end
+
+-- Someone joins a game, with their username as their ID.
+function harness.join(g, name)
+    g:set_profile(name, {username=name})
+end
+
+-- Input that the game shows back to a player goes in `out.inputs`, not in `out.replies`.
+function harness.reply(text, kind)
+    if kind == "input" then out.inputs[#out.inputs + 1] = text
+    else out.replies[#out.replies + 1] = kind .. ": " .. rendered(text) end
+end
+
+-- The game handles a request as if someone's code sent it. If the request fails, the
+-- problem is a reply.
+function harness.handle(g, person, request)
+    local ok, problem = g:answer(person, request)
+    if not ok then harness.reply(problem, "error") end
+end
+
+-- The text of the last message that a person was sent
+function harness.last_said(g, person)
+    local recent = g:recent(person)
+    return recent[#recent] and recent[#recent].text
+end
+
+-- Whether a line of a list contains some text
+function harness.has(list, text)
+    for _, line in ipairs(list) do
+        if string.find(line, text, 1, true) then return true end
+    end
+    return false
+end
+
+harness.QUIET = {print=ignore, message=ignore, send=ignore, try=ignore}
+
+-- Runs code in a game's sandbox and returns the text that the code prints. The code runs
+-- in a transaction that's always rolled back, so the code doesn't change the game. Unlike
+-- players' code, this code can see the game's state. The printed text is kept in a table
+-- that's made in the transaction, so the rollback keeps the table.
+function harness.inspect(g, code)
+    local sandbox = g.sandbox
+    local printed, ok, err = table.unpack(sandbox:worked_out(sandbox.now, sandbox.last_message, function()
+        local printed = {}
+        local ok, err = sandbox:run(code, {print=function(text) printed[#printed + 1] = text end,
+            message=ignore, send=ignore, try=ignore})
+        return {printed, ok, err}
+    end))
+    if not ok then return "error: " .. tostring(err) end
+    return rendered((string.gsub(table.concat(printed), "\n$", "")))
+end
+
+-- The number of the rule that defines a key now, like "action winning points" (see
+-- Sandbox:plan)
+function harness.rule_defining(g, key)
+    return g.sandbox.owners[key]
+end
+
+local only = arg[1]
+local failures, current = 0, nil
+
+function harness.expect(cond, what)
+    if not cond then
+        failures = failures + 1
+        print("FAIL " .. current .. ": " .. what)
+        print("  announced: " .. table.concat(out.announced, "\n  "))
+        print("  replies: " .. table.concat(out.replies, "\n  "))
+    end
+end
+
+-- Replays each new game that the current test made, and checks that the replay has the
+-- same data as the game
+local function check_replays()
+    for i, g in ipairs(made) do
+        local replayed = Game.new({history=harness.history_from(g.history),
+            event_log=harness.copy_of_events(g.event_log), rules=g.starting_rules, replay=true,
+            clock=harness.hourly(), tell=ignore, record=ignore, rules_changed=ignore})
+        local live, again = harness.fingerprint(g), harness.fingerprint(replayed)
+        if live ~= again then
+            local live_lines, again_lines = {}, {}
+            for line in string.gmatch(live, "[^\n]*") do live_lines[#live_lines + 1] = line end
+            for line in string.gmatch(again, "[^\n]*") do again_lines[#again_lines + 1] = line end
+            local n = 1
+            while live_lines[n] == again_lines[n] do n = n + 1 end
+            harness.expect(false, "replaying game " .. i .. " gives the same data. The data differs at:\n  live:   "
+                .. string.sub(live_lines[n] or "", 1, 200)
+                .. "\n  replay: " .. string.sub(again_lines[n] or "", 1, 200))
+        end
+    end
+end
+
+-- Runs a test, unless the command line names other tests. To run only some tests, give
+-- part of their names, like this:
+--     lua tests/test_nomic.lua panels
+function harness.test(name, fn)
+    if only and not string.find(name, only, 1, true) then return end
+    for _, list in ipairs(LISTS) do out[list] = {} end
+    made = {}
+    current = name
+    local ok, err = xpcall(fn, debug.traceback)
+    if not ok then
+        failures = failures + 1
+        print("FAIL " .. name .. ": " .. tostring(err))
+        return
+    end
+    ok, err = xpcall(check_replays, debug.traceback)
+    if not ok then
+        failures = failures + 1
+        print("FAIL " .. name .. ": replaying failed: " .. tostring(err))
+    end
+end
+
+-- Reports the results of a test file's tests, and exits with an error if any failed
+function harness.finish(file)
+    if failures > 0 then
+        print(failures .. " " .. file .. " test(s) failed")
+        os.exit(1)
+    end
+    print(file .. ": ok")
+end
+
+return harness

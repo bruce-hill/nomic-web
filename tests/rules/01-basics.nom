@@ -1,0 +1,45 @@
+# The starting rules of the kernel's tests (see tests/test_kernel.lua). These rules let
+# people talk, enact code without a vote, and have points. The kernel's tests don't depend
+# on the game's own starting rules.
+
+# A message from the game, to post (see KERNEL.md). A message from the game has no sender.
+(system message $text) means {.text = "$text"}
+
+# A chat message from a person, to post
+(chat message $text from $person) means {.text = "$text", .from = $person}
+
+# A private chat message from a person, to post
+(private message $text from $person) means {
+    .text = "$text"
+    .from = $person
+    .private = (yes)
+}
+
+(announce $message) means: post (system message $message) to (everyone)
+
+# Table talk is sent with this action
+when $person says (say $message):
+    post (chat message $message from $person) to (everyone)
+
+# Private table talk is sent with this action. The sender sees the message too.
+when $person says (psst $people $message):
+    $people = ({$people} if ($people is a person) else $people)
+    $audience = {$person}
+    for $p in $people: add $p to $audience
+    post (private message "$($people joined with ", "): $message" from $person)
+    ..to $audience
+
+# Anyone can enact any code at once, without a vote
+when $person says (enact the code: $code): enact $code
+
+# Each person has some points, so the tests have some data to change. People start with no
+# points.
+($person's points went from $old to $new) is an event
+
+($person's points) means:
+    the last time ($person's points went from (?) to ?$points)
+    return ($points or 0)
+
+(give $person $n points) means:
+    $old = ($person's points)
+    $person's points went from $old to ($old + $n)

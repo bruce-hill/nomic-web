@@ -16,12 +16,16 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `lib/stdlib.lua`: general-purpose actions for text, lists and time that the rules can use.
 - `draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The
   helper runs outside the game and only reads the game's database.
-- `tests/test_*.lua`: the tests. Most game tests are in `tests/test_nomic.lua`.
+- `tests/test_*.lua`: the tests. `tests/test_kernel.lua` tests the kernel with the small
+  starting rules in `tests/rules/`, so a change to `rules/*.nom` can't break it.
+  `tests/test_nomic.lua` tests the game's own starting rules. `tests/harness.lua` has the
+  helpers that both use. When a test ends, the harness replays each game that the test
+  made and checks that the replay has the same data (I1).
 
 ## Commands
 
 - `make test` checks syntax, lints, and runs every test. Run it before committing.
-- `vendor/lua/lua tests/test_nomic.lua <name>` runs the tests whose names contain `<name>`.
+- `vendor/lua/lua tests/test_kernel.lua <name>` runs the tests whose names contain `<name>`.
   Set `LUA_PATH` and `LUA_CPATH` from `luarocks --lua-version=5.5 path` first.
 - `nomsu -t format -i <file>.nom` formats a rule file. Format `.nom` files after editing.
 - `make fmt` rewraps the comments that changed since the last commit to 90 columns.
