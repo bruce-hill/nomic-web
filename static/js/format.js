@@ -1,4 +1,4 @@
-import {element} from "./dom.js";
+import {element, scrollBehavior} from "./dom.js";
 import {personNode, hueOf} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
@@ -108,7 +108,7 @@ export function quoteNode(id, raw) {
   node.addEventListener("click", () => {
     const row = messageRowOf(id);
     if (!row) return;
-    row.scrollIntoView({block: "center", behavior: "smooth"});
+    row.scrollIntoView({block: "center", behavior: scrollBehavior()});
     row.classList.remove("flash");
     void row.offsetWidth;
     row.classList.add("flash");

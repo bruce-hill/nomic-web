@@ -1,7 +1,7 @@
 import {$, element} from "./dom.js";
 import {send} from "./connection.js";
 import {thread} from "./threads.js";
-import {code, typeText, deleteText, renderCode, fitCode, syncScroll, refRanges, forEditor, addRanges,
+import {code, typeText, deleteText, renderCode, syncScroll, refRanges, forEditor, addRanges,
   setEditorText, editorText, lineBeforeCursor, showTypedReference, keepSelectionWhole,
   stepOverReference} from "./editor.js";
 import {complete, completeMention, updateHint, isCycling, endCycle} from "./completion.js";
@@ -97,7 +97,8 @@ export function run(text, reply = null) {
   if (!text.trim()) return false;
   const sent = reply === null ? text : `${messageReference(reply)} ${text}`;
   if (!send(sent, thread)) return false;
-  log.scrollTop = log.scrollHeight;
+  // Scroll to the bottom of the log (see #log in log.css)
+  log.scrollTop = 0;
   if (history[history.length - 1] !== sent) history.push(sent);
   historyPos = history.length;
   return true;
@@ -167,7 +168,6 @@ export function initInput() {
   code.addEventListener("click", () => { endCycle(); updateHint(); });
   code.addEventListener("keyup", (e) => { if (e.key !== "Tab" && e.key !== "Shift") updateHint(); });
   code.addEventListener("scroll", syncScroll);
-  window.addEventListener("resize", fitCode);
 
   $("editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); code.focus(); });
 

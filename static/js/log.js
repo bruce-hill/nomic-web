@@ -1,4 +1,4 @@
-import {$, element, keepPinned} from "./dom.js";
+import {$, element} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {formatMessage, withReferences, quoteNode} from "./format.js";
 import {editAgain} from "./input.js";
@@ -26,7 +26,7 @@ function feedOf(thread) {
   let feed = feeds.get(thread || "");
   if (!feed) {
     feed = element("div", "feed hidden");
-    log.append(feed);
+    $("log-body").append(feed);
     feeds.set(thread, feed);
   }
   return feed;
@@ -40,21 +40,18 @@ const lastGroups = new WeakMap();
 // problems}.
 let run = null;
 
-// Make a change to a feed. Keep the log scrolled to the bottom if it was at the bottom,
-// and limit the feed's length. changeLog forgets the messages in removed rows, so quotes
-// of those messages say that they aren't in the log.
+// Make a change to a feed, and limit the feed's length. changeLog forgets the messages in
+// removed rows, so quotes of those messages say that they aren't in the log.
 function changeLog(feed, change) {
-  keepPinned(log, () => {
-    change();
-    while (feed.children.length > 2000) {
-      // A block of undone messages has rows inside it
-      const first = feed.firstElementChild;
-      for (const row of [first, ...first.querySelectorAll(".row")]) {
-        if (row.dataset.id) knownMessages.delete(Number(row.dataset.id));
-      }
-      first.remove();
+  change();
+  while (feed.children.length > 2000) {
+    // A block of undone messages has rows inside it
+    const first = feed.firstElementChild;
+    for (const row of [first, ...first.querySelectorAll(".row")]) {
+      if (row.dataset.id) knownMessages.delete(Number(row.dataset.id));
     }
-  });
+    first.remove();
+  }
 }
 
 // A time (in seconds), like "4:05 PM", with the date if it isn't today
@@ -201,7 +198,8 @@ function withHeader(row) {
 export function showFeed(thread) {
   shown = feedOf(thread);
   for (const feed of feeds.values()) feed.classList.toggle("hidden", feed !== shown);
-  log.scrollTop = log.scrollHeight;
+  // Scroll to the bottom of the log (see #log in log.css)
+  log.scrollTop = 0;
 }
 
 // Update a message after it was censored or uncensored. The update format is {id, text,

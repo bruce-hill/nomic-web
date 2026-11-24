@@ -134,8 +134,6 @@ initRules();
 initInput();
 loadEmoji();
 
-// Joining is the only way out of the login dialog, so Escape doesn't close it
-$("login").addEventListener("cancel", (e) => e.preventDefault());
 $("login").querySelector("form").addEventListener("submit", (e) => {
   e.preventDefault();
   $("login-err").textContent = "";

@@ -6,7 +6,8 @@ form#editor { display: flex; gap: 8px; padding: 10px 16px 14px; border-top: 1px 
 textarea, #code-hl { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
                      font: 13px/1.45 var(--mono); tab-size: 4; white-space: pre-wrap;
                      overflow-wrap: break-word; word-break: normal; scrollbar-gutter: stable; }
-textarea { flex: 1; min-height: 84px; max-height: 40vh; resize: none; position: relative;
+/* The textarea grows to fit the typed text */
+textarea { flex: 1; field-sizing: content; min-height: 84px; max-height: 40vh; resize: none; position: relative;
            background: transparent; color: transparent; caret-color: var(--text); }
 textarea::placeholder { color: var(--muted); }
 textarea::selection { background: rgb(from var(--accent) r g b / .3); color: transparent; }

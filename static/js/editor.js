@@ -1,4 +1,4 @@
-import {$, keepPinned} from "./dom.js";
+import {$} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {showPrivateHint} from "./private.js";
 import {referencesIn, referenceAt, displayText} from "./refs.js";
@@ -6,7 +6,6 @@ import {fullNameOf, personReference} from "./people.js";
 
 // The editor is a textarea with invisible text over a highlighted copy of the text.
 export const code = $("code");
-const log = $("log");
 
 
 // References in the editor that show as something else, like a person as "@Alice
@@ -166,17 +165,8 @@ export function renderCode() {
   followEdit();
   $("code-hl").innerHTML = highlightNomsu(code.value, {ranges: refRanges})
     + (code.value.endsWith("\n") ? " " : "");
-  fitCode();
   syncScroll();
   showPrivateHint(editorText());
-}
-// Grow the textarea to fit the typed text, up to its max-height. Keep the log scrolled to
-// the bottom if it was at the bottom.
-export function fitCode() {
-  keepPinned(log, () => {
-    code.style.height = "auto";
-    code.style.height = (code.scrollHeight + code.offsetHeight - code.clientHeight) + "px";
-  });
 }
 export function syncScroll() {
   $("code-hl").scrollTop = code.scrollTop;

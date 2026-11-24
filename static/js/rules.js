@@ -1,4 +1,4 @@
-import {$, element, selectedByDrag, load, save} from "./dom.js";
+import {$, element, selectedByDrag, load, save, scrollBehavior} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes} from "./bytes.js";
 import {showPage, page} from "./sidebar.js";
@@ -403,7 +403,7 @@ export function showRule(number, defined) {
   const pre = card.querySelector("pre.piece");
   const range = defined && rangeOfBytes(pre, defined[0], defined[1]);
   clearTimeout(flashed);
-  const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+  const behavior = scrollBehavior();
   if (range && window.CSS && CSS.highlights) {
     const box = $("rules"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
     box.scrollBy({top: top - box.clientHeight / 3, behavior});

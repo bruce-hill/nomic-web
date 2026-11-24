@@ -14,13 +14,9 @@ export function element(tag, cls, text) {
 // returns false.
 export const selectedByDrag = (click) => click.detail > 0 && !document.getSelection().isCollapsed;
 
-// Make a change to a scrolling box, like the log. If the box was scrolled to the bottom
-// before the change, keep it scrolled there.
-export function keepPinned(box, change) {
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  change();
-  if (atBottom) box.scrollTop = box.scrollHeight;
-}
+// The behavior for scrolling to a place on the page. Scrolling is instant for people who
+// prefer reduced motion.
+export const scrollBehavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 
 // Read and write localStorage. localStorage can be missing or refuse access, like in a
 // private window.

@@ -31,9 +31,11 @@
 <main>
 <div id="panes">
   <div id="log" role="log" aria-label="Game log" tabindex="0">
-    <nav id="thread-list" aria-label="Threads"></nav>
-    <div id="thread-menu"></div>
-    <div id="feed" class="feed"></div>
+    <div id="log-body">
+      <nav id="thread-list" aria-label="Threads"></nav>
+      <div id="thread-menu"></div>
+      <div id="feed" class="feed"></div>
+    </div>
   </div>
   <div id="sidebar-resizer" role="separator" aria-controls="sidebar" aria-orientation="vertical" aria-label="Resize side panel"
        aria-valuemin="280" tabindex="0" title="Drag to resize, double-click to reset"></div>
@@ -70,7 +72,7 @@
 </form>
 </main>
 
-<dialog id="login" aria-labelledby="login-title">
+<dialog id="login" aria-labelledby="login-title" closedby="none">
   <form>
     <h2 id="login-title">Join the game</h2>
     <p>The rules are Nomsu code running on a shared server, and changing them is the game.</p>
