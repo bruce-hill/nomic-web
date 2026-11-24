@@ -7,6 +7,7 @@ import {knownMessages, messageRowOf} from "./messages.js";
 import {messageReference, replyIn} from "./refs.js";
 import {openMenu} from "./menus.js";
 import {widgetElements} from "./widgets.js";
+import {fixButton} from "./draft.js";
 
 const log = $("log"), general = $("feed");
 
@@ -266,7 +267,9 @@ export function finishRun() {
   edit.type = "button";
   edit.title = "Put this code in the editor";
   edit.addEventListener("click", () => editAgain(code));
-  justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit);
+  const fix = fixButton(code, problems);
+  justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit,
+    ...(fix ? [fix] : []));
 }
 
 // A row that's just for you, with a name in its header

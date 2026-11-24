@@ -15,6 +15,7 @@ import {setActions} from "./actions.js";
 import {updateHint} from "./completion.js";
 import {loadEmoji} from "./emoji.js";
 import {initInput} from "./input.js";
+import {initDraft, setDraftURL} from "./draft.js";
 
 // Whether the server lets people play as guests. The server says so when it turns someone
 // away.
@@ -50,6 +51,7 @@ function join(name) {
     if (msg.type === "welcome") {
       welcomed = true;
       setMe(msg.id, !!msg.admin);
+      setDraftURL(msg.draft_url, msg.id);
       // A shorter chat means that the server started a new game. The new game numbers its
       // messages again.
       if (msg.last_message < lastMessage) {
@@ -132,6 +134,7 @@ initSidebar();
 initThreads();
 initRules();
 initInput();
+initDraft();
 loadEmoji();
 
 $("login").querySelector("form").addEventListener("submit", (e) => {

@@ -3,7 +3,8 @@
 -- rules of the game are also Nomsu code, and the rules decide what people's code does.
 --
 -- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
---                        [--listen-fd N] [--session-key FILE] [--guests] [--admin ID]...
+--                        [--listen-fd N] [--session-key FILE] [--guests] [--draft-url URL]
+--                        [--admin ID]...
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket that
 -- it inherited as file descriptor N (see sandbox.sh). Otherwise, the server opens
@@ -13,6 +14,10 @@
 -- session cookie signed with the SESSION_KEY in the --session-key file, like secrets.env.
 -- With --guests, people can also play as guests with any name. Guests are for trying the
 -- game out.
+--
+-- With --draft-url, the page offers AI-assisted drafts of proposals from the drafting helper
+-- at that URL (see draft.lua). The server only tells the page the URL. The server and the
+-- game never talk to the helper.
 --
 -- Each --admin is the ID of a person, like "rc:1234". An admin can put the game back to
 -- an earlier state by sending {revert=SEQ, reason=TEXT} (see Game:revert). Reverting is
@@ -75,10 +80,11 @@ do
                 io.stderr:write(value, " has no SESSION_KEY\n")
                 os.exit(1)
             end
+        elseif flag == "--draft-url" and value then config.draft_url = value
         elseif flag == "--admin" and value then config.admins[value] = true
         else
             io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--database FILE] [--listen-fd N]"
-                .. " [--session-key FILE] [--guests] [--admin ID]...\n")
+                .. " [--session-key FILE] [--guests] [--draft-url URL] [--admin ID]...\n")
             os.exit(1)
         end
     end
@@ -284,7 +290,7 @@ local function play(server, ws, id, profile)
     local ok, err = xpcall(game.set_profile, debug.traceback, game, id, profile)
     if not ok then log("internal error:", tostring(err)) end
     queue_json(conn, {type="welcome", id=id, name=profile.username, last_message=game.chat:latest(),
-        admin=config.admins[id]})
+        admin=config.admins[id], draft_url=config.draft_url})
     -- Send the threads and titles first, so the text that mentions a titled reference
     -- shows the reference's title
     local titles = game:titles()

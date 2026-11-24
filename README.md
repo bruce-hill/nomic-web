@@ -41,6 +41,25 @@ random text. `make live` runs the login helper (`auth.lua`), the server, and a C
 Tunnel. `TUNNEL` names the tunnel, and the default name is `nomic`. The tunnel sends
 logins to the login helper and all other requests to the server.
 
+### AI-assisted drafts
+
+Players can ask a language model to draft a proposal from a description. The editor's
+"AI-assisted Draft" button opens the request. The drafting helper (`draft.lua`) sends the
+description, the documentation on writing rules, and every enactment of the game to an
+API that's compatible with OpenAI's chat completions. The dialog shows the model's answer
+as the answer streams in. The page puts the draft in the editor after `propose:` and checks the draft with `check proposal:`. A failed check has a button
+that asks for a fixed draft. The game knows nothing about the helper, and no rule can call
+a language model.
+
+To turn drafts on, add three values to `secrets.env`. `LLM_API_KEY` is the API's key.
+`LLM_URL` is the API's base URL, like `https://example.com/v1`. `LLM_MODEL` is the model's
+name. Then `make run` and `make live` also run the helper. The helper runs in its own
+bubblewrap sandbox (see `draft.sh`). The sandbox has the network, but the sandbox can only
+read the game's database. The helper sees only the `LLM_` values and `SESSION_KEY` from
+`secrets.env`. Each player can ask for 10 drafts an hour and 40 drafts a day. All players
+together can ask for 400 drafts a day. `draft.lua` lists the flags that change these
+limits.
+
 ## The game's history
 
 The server saves everything that happens in the game in a SQLite database,

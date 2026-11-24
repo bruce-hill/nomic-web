@@ -14,6 +14,8 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
   across the files. A file's number only orders the files.
 - `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game.
 - `lib/stdlib.lua`: general-purpose actions for text, lists and time that the rules can use.
+- `draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The
+  helper runs outside the game and only reads the game's database.
 - `tests/test_*.lua`: the tests. Most game tests are in `tests/test_nomic.lua`.
 
 ## Commands
