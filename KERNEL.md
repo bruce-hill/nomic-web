@@ -114,6 +114,11 @@ People are everyone who has come to the game.
   reason format is {.text = $reason, .rule = (this rule)}, like {.text = "a successful
   proposal", .rule = "(Rule 6)"}. Rules pass reasons along, like (give $author 3 points
   (because "a successful proposal")).
+- `(deny $reason)`: Refuse something that someone tried to do, like (deny "You've
+  already voted."). A denial fails like `(fail $msg)`, and the person sees the reason. A
+  failure from `(fail $msg)` or a bug in the rules goes in the server's log with the code
+  around it. A denial goes in the log with only the reason, because a denial is part of
+  playing the game.
 - `when $person says (...action...): ...`: Define (...action...), and let people use it.
   In a person's code, the action sends a request to the game, and returns the body's
   result for that request. In the rules' code, the action does nothing. The body is the

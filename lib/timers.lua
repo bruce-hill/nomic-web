@@ -4,7 +4,7 @@
 -- functions in this file as methods (see sandbox.lua).
 local Text = require("text")
 local analysis = require("rule_analysis")
-local describe = require("errors").describe
+local for_log = require("errors").for_log
 
 local timers = {}
 
@@ -96,7 +96,7 @@ function timers.run(sandbox)
         if not ok then
             if type(err) == "table" and err.limit then error(err, 0) end
             sandbox.effects.print("Doing (" .. analysis.event_pattern(sandbox, next_timer.action)
-                .. ") on time failed: " .. describe(err) .. "\n")
+                .. ") on time failed: " .. for_log(err) .. "\n")
         end
     end
 end

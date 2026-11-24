@@ -102,6 +102,10 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
 - **A failure does nothing.** The game undoes a request that fails. The game also undoes a
   rule that fails as it's enacted, and code that runs after an event and fails. The rest
   of the entry still happens.
+- **Deny what people can't do.** A rule that refuses a request calls `(deny $reason)`,
+  like (deny "You've already voted."). Use `(fail $msg)` only for things that shouldn't
+  happen. The server's log shows the code around a failure, but only the reason for a
+  denial.
 - **The past is frozen, and rules query the past with patterns.**
   `(the last time $event)`, `(the number of times $event)`, `for each time $event: ...`
   and `for each time $event newest first: ...` look back at the times an event happened.

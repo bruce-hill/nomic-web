@@ -222,7 +222,7 @@
     $earned = (the mandates earned for enactment report $report)
     for $need in (the needs of enactment report $report):
         unless ($earned meet the need $need):
-            fail "The code can't be enacted. $(describe the need $need)"
+            deny "The code can't be enacted. $(describe the need $need)"
 
     $asked = (the mandates that enactment report $report asks for)
     for $rule in $report.rules: $rule holds mandates $asked
@@ -241,19 +241,19 @@
     $prop = $report.proposal
     if ($prop == (nil)):
         if ($report.author != (nil)):
-            fail "Only a proposal's code can have an author."
+            deny "Only a proposal's code can have an author."
 
         return
 
-    unless ($prop is a proposal): fail "$prop isn't a proposal."
+    unless ($prop is a proposal): deny "$prop isn't a proposal."
     if ($report.code != (the code of $prop)):
-        fail "That isn't the code of $prop."
+        deny "That isn't the code of $prop."
 
     if ($report.author != (the author of $prop)):
-        fail "That isn't the author of $prop."
+        deny "That isn't the author of $prop."
 
     if (the last time (proposal $prop became rules (?))):
-        fail "$prop has already been enacted."
+        deny "$prop has already been enacted."
 
 # The mandates that a report's proposal earned. Code without a proposal earns nothing.
 (the mandates earned for enactment report $report) means:

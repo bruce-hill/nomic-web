@@ -20,7 +20,7 @@ local views = require("views")
 local timers = require("timers")
 local stdlib = require("stdlib")
 local hmac = require("openssl.hmac")
-local short, describe = errors.short, errors.describe
+local short, describe, for_log = errors.short, errors.describe, errors.for_log
 local NomsuCode, LuaCode, Source = code_obj.NomsuCode, code_obj.LuaCode, code_obj.Source
 local enhance_error = require("error_handling").enhance_error
 
@@ -1163,7 +1163,7 @@ end
 -- and the person who sent the request gets a message about the failure.
 function Sandbox:listener_failed(stub, listener, err)
     local what = self:failed_step(stub, listener)
-    self.effects.print(what .. describe(err) .. "\n")
+    self.effects.print(what .. for_log(err) .. "\n")
     local id = self.handling and self.people.ids[self.handling.person]
     if id then self.effects.message(id, what .. short(err)) end
 end

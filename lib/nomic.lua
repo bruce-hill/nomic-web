@@ -46,7 +46,7 @@ local MAX_PROFILE = 16        -- fields in a person's profile
 local ALARM_RETRY = 60000     -- milliseconds that timers wait if they're still due after an alarm
 local MAX_FIELD = Sandbox.MAX_FIELD
 local errors = require("errors")
-local short, describe = errors.short, errors.describe
+local short, describe, is_denial = errors.short, errors.describe, errors.is_denial
 local references = require("references")
 local mention = references.person
 local function ignore() end
@@ -619,7 +619,11 @@ function Game:handle_entry(entry, who)
         if output ~= "" then self.log("the game printed, handling " .. who .. ": " .. output) end
         if self.sandbox:enactment_count() ~= enactment_count then self.rules_changed(self:rules()) end
         self:changed()
-        if not run_ok then self.log("the game failed to handle " .. who .. ": " .. describe(result)) end
+        if not run_ok and is_denial(result) then
+            self.log("the rules denied " .. who .. ": " .. short(result))
+        elseif not run_ok then
+            self.log("the game failed to handle " .. who .. ": " .. describe(result))
+        end
         return true, run_ok, result
     end)
 end
@@ -640,6 +644,7 @@ function Game:answer(person, request, thread)
     local entry = {person=person, request=request, time=self:now(), last_message=self.chat:latest(), thread=thread}
     local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request")
     if not saved then return false, "The game couldn't save that, so it didn't happen." end
+    if not run_ok and is_denial(result) then return false, short(result) end
     if not run_ok then return false, "The game had an error: " .. short(result) end
     if result ~= nil then
         local serialized_ok, serialized = pcall(store.serialize, result)
@@ -946,7 +951,8 @@ function Game:submit(person, code, reply, thread)
         return self:talk(person, {type=CHAT, args={n=1, said}}, reply, thread)
     end
     reply(code, "input")
-    local requests = 0
+    -- A request that failed is already in the log (see Game:handle_entry)
+    local requests, request_failed = 0, false
     local ok, err = sandbox:run(code, {
         send=function(request)
             if requests >= MAX_REQUESTS then
@@ -954,12 +960,16 @@ function Game:submit(person, code, reply, thread)
             end
             requests = requests + 1
             local answered, result = self:answer(person, self.sandbox:plain(request), thread)
-            if not answered then error(result, 0) end
+            if not answered then
+                request_failed = true
+                error(result, 0)
+            end
             return self.sandbox:from_plain(result)
         end,
     })
     if not ok then
-        self.log(person .. "'s code failed: " .. describe(err))
+        -- Players' code failing is part of playing the game, so the log keeps only the message
+        if not request_failed then self.log(person .. "'s code failed: " .. short(err)) end
         reply(short(err), "error")
     end
 end

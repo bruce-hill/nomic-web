@@ -24,13 +24,13 @@ menu "Topic" on (Topic $name) for $viewer:
 # in the thread. Then the thread is in everyone's list of threads.
 when $person says (start a thread about $name):
     if ($name == ""):
-        fail (
+        deny (
             |A thread's topic can't be empty. Type the topic between the quotes.
         )
 
     $longest = (longest topic)
     if ((the number of codepoints in $name) > $longest):
-        fail "A thread's topic can be at most $longest codepoints."
+        deny "A thread's topic can be at most $longest codepoints."
 
     $topic = (Topic $name)
     announce "🧵 $person started a thread about $topic."

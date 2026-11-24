@@ -8,10 +8,10 @@
 # action, but the action only votes for the author, and only once. A proposal's author
 # comes only from the author's own request (see (a new proposal of $code)).
 (attach the author's approval to $prop) means:
-    unless ($prop is open): fail "$prop isn't open."
+    unless ($prop is open): deny "$prop isn't open."
     $author = (the author of $prop)
-    if ($author == (nil)): fail "$prop has no author."
-    if ($author's vote on $prop): fail "$author has already voted on $prop."
+    if ($author == (nil)): deny "$prop has no author."
+    if ($author's vote on $prop): deny "$author has already voted on $prop."
     $author voted "yes" on $prop
 
 # Players vote yes on a proposal, like (vote yes on (Proposal 15)). Each player votes once,
@@ -29,12 +29,12 @@ when $person says (vote no on $prop):
 # A person can vote on an open proposal once, before the proposal's deadline
 (check that $person can vote on $prop) means:
     unless ($prop is a proposal):
-        fail "You can only vote on a proposal, like (Proposal 3)."
+        deny "You can only vote on a proposal, like (Proposal 3)."
 
-    unless ($prop is open): fail "$prop has been decided."
-    unless ($person can vote): fail "You can't vote on proposals."
-    if ($person's vote on $prop): fail "You've already voted on $prop."
-    if ((now) >= (the deadline for $prop)): fail "Voting on $prop has ended."
+    unless ($prop is open): deny "$prop has been decided."
+    unless ($person can vote): deny "You can't vote on proposals."
+    if ($person's vote on $prop): deny "You've already voted on $prop."
+    if ((now) >= (the deadline for $prop)): deny "Voting on $prop has ended."
 
 # A person's vote on a proposal: "yes", "no" or nil
 ($person's vote on $prop) means:

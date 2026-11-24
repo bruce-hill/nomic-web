@@ -2,7 +2,7 @@
 -- errors.describe gives an error as the server's log keeps it.
 local errors = {}
 
-local GENERIC_TITLES = {Error=true, Failure=true, ["Compile error"]=true, ["Parse error"]=true}
+local GENERIC_TITLES = {Error=true, Failure=true, Denied=true, ["Compile error"]=true, ["Parse error"]=true}
 
 -- Nomsu's error messages show the code around the error. This function keeps only the
 -- message.
@@ -54,6 +54,20 @@ end
 function errors.describe(err)
     if type(err) == "table" and err.limit then return "went over the " .. tostring(err.limit) .. " limit" end
     return tostring(err)
+end
+
+-- Whether an error comes from (deny $reason). The rules deny things that people try to do,
+-- so these errors are part of playing the game. A denial has the title "Denied".
+function errors.is_denial(err)
+    if type(err) ~= "string" then return false end
+    local first_line = string.match(string.gsub(err, "\027%[[%d;]*m", ""), "[^\n]*")
+    return string.match(first_line, "^Denied at .-:%d+,%d+$") ~= nil
+end
+
+-- An error as the server's log keeps it. The log keeps only the reason of a denial,
+-- because a denial isn't a problem with the server or the rules.
+function errors.for_log(err)
+    return errors.is_denial(err) and errors.short(err) or errors.describe(err)
 end
 
 return errors

@@ -98,7 +98,7 @@ guard calls of (action: authorize with $mandates)
     $label = "($(the action pattern for $stub))"
     if ($stub == (action: authorize with $mandates)):
         if ($enacting and ($place == (nil))): return
-        fail (
+        deny (
             |(authorize with ...) can only be at the top level of a rule, as
             .. it's enacted.
         )
@@ -107,7 +107,7 @@ guard calls of (action: authorize with $mandates)
     if (($places != (nil)) and (not ($places has $place))):
         $names = ("($(the action pattern for $p))" for $p in $places)
         $allowed = (($names sorted) joined in a phrase with "or")
-        fail "$label can only happen in $allowed."
+        deny "$label can only happen in $allowed."
 
     if $enacting: return
     $required = (the "requirement" declared for $stub)
@@ -123,7 +123,7 @@ guard calls of (action: authorize with $mandates)
     )
 
     $needing = (the requirement text for {.mandates = $required})
-    fail "$who can't do $label: it holds $holding, and that needs $needing."
+    deny "$who can't do $label: it holds $holding, and that needs $needing."
 
 # The mandates of a version of a rule, as a list. A rule's mandates are fixed when each
 # version of the rule is enacted (see (check the enactment)). A new version of a rule holds

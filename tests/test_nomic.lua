@@ -724,7 +724,7 @@ test("proposals with problems", function()
     -- A proposal with an error doesn't change anything, and only its author is told
     told, replies = {}, {}
     game:submit("bob", 'propose:\n    print (1 + {})', reply)
-    expect(#told == 0 and has(replies, "error: The game had an error: Your proposal has a problem: "),
+    expect(#told == 0 and has(replies, "error: Your proposal has a problem: "),
         "proposals with errors are rejected")
     replies = {}
     game:submit("bob", 'propose:\n    $x = (ask "x")', reply)
@@ -734,7 +734,7 @@ test("proposals with problems", function()
     -- When code can't be compiled, the game tells only the player why.
     told, replies = {}, {}
     game:submit("bob", 'propose:\n    stop', reply)
-    expect(#told == 0 and has(replies, "error: The game had an error: Your proposal has a problem: "
+    expect(#told == 0 and has(replies, "error: Your proposal has a problem: "
             .. "Couldn't compile this code: break outside loop"),
         "proposals that don't compile say why")
     game:submit("bob", 'do: stop', reply)
@@ -1900,6 +1900,7 @@ test("requests that fail", function()
         the counter went to ((the counter) + $n)
         announce "The counter is $(the counter)."
         print "counted"
+        if ($n > 50): deny "That's much too far."
         if ($n > 5): fail "That's too far."]])
     announced, replies = {}, {}
     atomic:submit("bob", "count to 3", reply)
@@ -1914,6 +1915,15 @@ test("requests that fail", function()
     expect(#atomic.history == entries + 1 and atomic.history[#atomic.history].failed == true
         and atomic.history[#atomic.history].said == nil, "a failed request is in the history, marked as failed")
     expect(has(logged, "counted"), "a failed request's printed text is still logged")
+    expect(has(logged, "the game failed to handle bob's \"count to\" request: Failure at "),
+        "a request that fails without a denial is logged with the code around the failure")
+    -- A denial is part of playing the game. So the log keeps one line with the reason.
+    logged, replies = {}, {}
+    atomic:submit("bob", "count to 99", reply)
+    expect(has(replies, "error: That's much too far."), "the person is told the reason for a denial")
+    expect(#logged == 2 and has(logged, "counted")
+        and has(logged, "the rules denied bob's \"count to\" request: That's much too far."),
+        "a denial is logged with only its reason, and the code that sent the request isn't logged")
     -- The game carries on, and a replay skips the failed request.
     atomic:submit("alice", "count to 2", reply)
     local replayed = new_game(atomic.history)
@@ -2634,7 +2644,7 @@ test("authority", function()
     game:submit("bob", 'say "spam spam spam"', reply)
     local spam = game.chat:latest()
     local prop = propose("bob", "censor (Message " .. spam .. ") (because \"spam\")")
-    expect(enacted(prop) == "The game had an error: The code can't be enacted. `censor $message $why` needs "
+    expect(enacted(prop) == "The code can't be enacted. `censor $message $why` needs "
         .. "`(alice's approval) or (majority approval)`.", "a proposal has to meet its code's requirements")
     marked = {}
     game:submit("alice", "vote yes on " .. prop, reply)

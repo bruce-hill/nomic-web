@@ -73,6 +73,14 @@
     $rule = (rule of (this tree) "(because $$reason)")
     return (Lua "{text=$($reason as lua), rule=$(quote $rule)}")
 
+# Refuse something that someone tried to do, like (deny "You've already voted."). A
+# denial fails like (fail $msg), with the title "Denied". The server's log keeps only the
+# reason of a denial, because a denial is part of playing the game (see
+# errors.is_denial).
+(deny $reason) compiles to:
+    $source = (quote (this tree).source)
+    return (Lua "at_1_fail($source, 'Denied: ' .. $($reason as lua expr))")
+
 ($event is an event) compiles to:
     unless ($event is "Action" syntax tree):
         at $event fail "Compile error: An event has to be an action."
