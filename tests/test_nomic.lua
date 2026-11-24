@@ -1741,7 +1741,7 @@ end)
 test("deciding proposals", function()
     -- Only the actions that decide proposals can close one, and each of them checks the
     -- proposal first. So no other code can close, time out, reject or enact an open
-    -- proposal. Only a proposal's author can rescind it.
+    -- proposal.
     local game = game_with({"alice", "bob", "carol", "dave", "erin"})
     enact(game, "alice", [[
     when $p says (close $prop early): voting on $prop closed
@@ -1757,11 +1757,6 @@ test("deciding proposals", function()
         game:answer("bob", {type=type, args={n=1, prop}})
         expect(latest(game) == prop, "(" .. type .. ") leaves the proposal open")
     end
-    ok, err = game:answer("bob", {type="rescind", args={n=1, prop}})
-    expect(not ok and err:match("Only the author of"), "only the author can rescind a proposal")
-    announced = {}
-    game:submit("alice", "rescind " .. prop, reply)
-    expect(latest(game) == nil and has(announced, "rescinded " .. prop .. "."), "the author can rescind a proposal")
 end)
 
 test("proposals that fail to be enacted", function()

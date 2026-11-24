@@ -206,7 +206,6 @@ the constitution has (
         a new proposal of $code
         check the outcome of $prop
         time out $prop
-        rescind $prop
         enact the proposal $prop
         check the guarded call of $stub by $rule in $place $enacting
         calling $action needs $mandates

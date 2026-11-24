@@ -20,16 +20,8 @@
 (action: proposal $prop was enacted) can only happen in
 ..(action: check the outcome of $prop)
 
-(action: proposal $prop was rescinded) can only happen in
-..(action: rescind $prop)
-
-(action: voting on $prop closed) can only happen in (
-    actions:
-        check the outcome of $prop
-        time out $prop
-        rescind $prop
-        check the enactment
-)
+(action: voting on $prop closed) can only happen in
+..(actions: check the outcome of $prop, time out $prop, check the enactment)
 
 # Only (enact the proposal $prop) can enact a proposal's code, so only an open proposal
 # can be enacted

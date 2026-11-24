@@ -69,9 +69,9 @@ All of these actions are part of the constitution. So changing them, or anything
 they call, needs the constitution's bar.
 
 A proposal is open until it's decided. A proposal is decided when it becomes a rule, is
-rejected, times out, can't be enacted, or is rescinded by its author. The action that
-decides a proposal makes the decision's event happen and then closes the proposal, like
-`(proposal $prop timed out)` and then `(voting on $prop closed)`. Rule 14 limits these
+rejected, times out, or can't be enacted. The action that decides a proposal makes the
+decision's event happen and then closes the proposal, like `(proposal $prop timed out)` and
+then `(voting on $prop closed)`. Rule 14 limits these
 events to the actions that decide proposals, and each of those actions checks the
 proposal first. For example, `(time out $prop)` does nothing before the proposal's time
 is up. Any rule can run any action through a listener, so the actions can't trust their
