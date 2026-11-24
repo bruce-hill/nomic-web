@@ -208,13 +208,12 @@ after (proposal $prop was enacted) do (check the open proposals)
 
 ```nomsu
 ($person can vote) means (yes)
-(fewest approvals) means 2
 
 ($votes approve by a majority) means:
-    ...more yes votes than no votes, and at least (fewest approvals) yes votes
+    ...more yes votes than no votes
 
 ($votes approve by a supermajority) means:
-    ...two thirds of the votes, and at least (fewest approvals) yes votes
+    ...two thirds of the votes
 
 (majority approval) is when ($votes approve by a majority)
 (supermajority approval) is when ($votes approve by a supermajority)
@@ -224,7 +223,7 @@ changing (anything else) needs (majority approval)
 changing (the constitution) needs (supermajority approval)
 
 the constitution has {
-    $person can vote, fewest approvals, handle $event
+    $person can vote, handle $event
     the $vote voters on $prop, the undecided voters for $prop
     attach the author's approval to $prop, vote yes on $prop, vote no on $prop
 }

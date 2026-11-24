@@ -339,26 +339,26 @@ test("limits and errors", function()
 end)
 
 test("voting on proposals", function()
-    -- Everyone can vote on a proposal. A proposal needs at least two yes votes, so the
-    -- author's vote alone is never enough.
+    -- Everyone can vote on a proposal. The author's vote passes a proposal only when no
+    -- other player can vote.
     local game = new_game()
     join(game, "bob")
-    local rule_count = #game:rules()
     game:submit("bob", [[
 propose:
-    (greeting) means "hi"]], reply)
-    expect(has(replies, "Too few players can vote for this proposal to pass.")
-        and not has(announced, "proposed"), "a proposal needs enough players to pass")
+    (farewell) means "bye"]], reply)
+    expect(has(announced, "Congratulations @\"bob\"! Your proposal has been accepted!"),
+        "a lone player can pass a proposal")
+    local rule_count = #game:rules()
     for _, name in ipairs({"alice", "carol", "dave"}) do join(game, name) end
     announced, replies = {}, {}
     game:submit("bob", [[
 propose:
     (greeting) means "hi"]], reply)
-    expect(has(announced, "@\"bob\" proposed (Proposal 1):"), "proposals are announced, with their numbers")
+    expect(has(announced, "@\"bob\" proposed (Proposal 2):"), "proposals are announced, with their numbers")
     expect(inspect(game, "print (greeting)") ~= "hi", "proposals aren't enacted before the vote")
     replies = {}
     approve(game, "bob")
-    expect(has(replies, "You've already voted on (Proposal 1)."), "a proposal's author has already voted on it")
+    expect(has(replies, "You've already voted on (Proposal 2)."), "a proposal's author has already voted on it")
     expect(not has(announced, "accepted"), "a proposal's author can't pass it alone")
     approve(game, "alice")
     expect(not has(announced, "accepted"), "a proposal isn't decided early while the other players could tie it")
@@ -648,13 +648,14 @@ test("proposals end at their deadlines", function()
     game:run_due()
     expect(latest(game) == nil and inspect(game, "print (greeting)") == "hey",
         "abstentions don't count at the deadline, so two yes votes beat one no vote")
-    -- A proposal with too few yes votes is rejected at its deadline
+    -- A proposal without more yes votes than no votes is rejected at its deadline
     game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
+    vote_no(game, "bob")
     announced = {}
     time = time + 25 * HOUR
     game:run_due()
     expect(has(announced, "Sorry @\"alice\", your proposal was rejected.") and latest(game) == nil,
-        "a proposal without enough yes votes is rejected at its deadline")
+        "a tied proposal is rejected at its deadline")
     -- A proposal fails early once the other players couldn't pass it
     game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
     for _, name in ipairs({"bob", "carol", "dave"}) do vote_no(game, name) end
@@ -674,17 +675,18 @@ end)
 
 test("majorities", function()
     -- Abstentions don't count. A majority is more yes votes than no votes, and a
-    -- supermajority is two thirds of the votes. Each needs at least two yes votes.
+    -- supermajority is two thirds of the votes.
     local game = game_with({"alice"})
     local function approves(kind, yes, no)
         local code = "print (({.yes = (1 to %d), .no = (1 to %d)}) approve by a %s)"
         return inspect(game, string.format(code, yes, no, kind)) == "yes"
     end
-    expect(approves("majority", 2, 1) and not approves("majority", 2, 2) and not approves("majority", 1, 0),
-        "a majority is more yes votes than no votes, with at least two yes votes")
+    expect(approves("majority", 2, 1) and not approves("majority", 2, 2) and approves("majority", 1, 0)
+        and not approves("majority", 0, 0), "a majority is more yes votes than no votes")
     expect(approves("supermajority", 2, 1) and not approves("supermajority", 3, 2)
-        and approves("supermajority", 4, 2) and not approves("supermajority", 1, 0),
-        "a supermajority is two thirds of the votes, with at least two yes votes")
+        and approves("supermajority", 4, 2) and approves("supermajority", 1, 0)
+        and not approves("supermajority", 0, 0),
+        "a supermajority is two thirds of the votes")
 end)
 
 test("protecting votes", function()

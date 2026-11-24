@@ -74,7 +74,6 @@ when $person says (propose: $code):
     $prop = (a new proposal of $code)
     $problem = (try enacting $code)
     if $problem: deny "Your proposal has a problem: $problem"
-    check that the players could pass $prop
     voting on $prop opened
     schedule (check the outcome of $prop at its deadline) in
     ..(how long proposals stay open)
@@ -137,13 +136,6 @@ after ($author made proposal $prop) do (announce proposal $prop by $author)
 # Players can propose until the game is over
 (check that $person can propose $code) means:
     if (the game is over): deny "The game is over."
-
-# A proposal that the players couldn't pass would be rejected right away. So the author
-# hears why instead.
-(check that the players could pass $prop) means:
-    unless (
-        $prop would pass if (the undecided voters for $prop) voted yes
-    ): deny "Too few players can vote for this proposal to pass."
 
 # The game announces a proposal's outcome in the general chat and in the proposal's thread
 (announce $message as the outcome of $prop) means:

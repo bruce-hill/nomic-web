@@ -11,23 +11,16 @@
 # voters on $prop)).
 ($person can vote) means (yes)
 
-# A majority is more yes votes than no votes, with at least (fewest approvals) yes votes.
-# Abstentions don't count.
-($votes approve by a majority) means:
-    $yes = (length of $votes.yes)
-    if ($yes < (fewest approvals)): return (no)
-    return ($yes > (length of $votes.no))
+# A majority is more yes votes than no votes. Abstentions don't count.
+($votes approve by a majority) means
+..((length of $votes.yes) > (length of $votes.no))
 
 # A supermajority is at least twice as many yes votes as no votes, which is two thirds of
-# the votes. A supermajority also needs at least (fewest approvals) yes votes. Abstentions
-# don't count.
+# the votes. A supermajority also needs at least one yes vote. Abstentions don't count.
 ($votes approve by a supermajority) means:
     $yes = (length of $votes.yes)
-    if ($yes < (fewest approvals)): return (no)
-    return ($yes >= (2 * (length of $votes.no)))
-
-# The fewest yes votes that pass a proposal, so nobody can pass a proposal alone
-(fewest approvals) means 2
+    $no = (length of $votes.no)
+    return (($yes > 0) and ($yes >= (2 * $no)))
 
 # A mandate's test is an action that takes a proposal's votes, like
 # mandate "majority approval" is earned when (action: $votes approve by a majority).
@@ -169,8 +162,7 @@ guard calls of (action: authorize with $mandates)
         ("($m)" for $m in $need.mandates) joined in a phrase with $conjunction
     )
 
-# Some actions are part of the constitution, like
-# the constitution has (actions: fewest approvals)
+# Some actions are part of the constitution, like `$person can vote`
 (the constitution has $actions) means:
     for $action in ($actions as a list of actions):
         declare "part of the constitution" for $action as (yes)
@@ -206,7 +198,6 @@ changing "the constitution" needs {"supermajority approval"}
 the constitution has (
     actions:
         $person can vote
-        fewest approvals
         handle $event
         the $vote voters on $prop
         the undecided voters for $prop

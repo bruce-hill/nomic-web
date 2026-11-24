@@ -88,8 +88,8 @@ A mandate is a name for a test of a proposal's votes:
 ```
 ($votes approve by a supermajority) means:
     $yes = (length of $votes.yes)
-    if ($yes < (fewest approvals)): return (no)
-    return ($yes >= (2 * (length of $votes.no)))
+    $no = (length of $votes.no)
+    return (($yes > 0) and ($yes >= (2 * $no)))
 
 mandate "supermajority approval" is earned when
 ..(action: $votes approve by a supermajority)
@@ -145,7 +145,7 @@ own actions, like `(censor $message $why)`, or from events that can only happen 
 changing "the constitution" needs {"supermajority approval"}
 the constitution has (
     actions:
-        $person can vote, fewest approvals, handle $event
+        $person can vote, handle $event
         the $vote voters on $prop, the undecided voters for $prop
         attach the author's approval to $prop, vote yes on $prop, vote no on $prop
         check the enactment, check the guarded call of $stub by $rule in $place $enacting
@@ -338,9 +338,8 @@ bytes. Structured data, like a game board, is awkward to keep in events.
   citizens.
 - Only yes and no votes count. Abstentions don't.
 - *Majority approval* is more yes votes than no votes. *Supermajority approval* is at
-  least twice as many yes votes as no votes, which is two thirds of the votes.
-- Both mandates need at least `(fewest approvals)` yes votes, which is 2. So nobody can
-  pass a proposal alone.
+  least twice as many yes votes as no votes, which is two thirds of the votes. A
+  supermajority also needs at least one yes vote.
 - `(anything else)` needs majority approval. So changing an action without a requirement
   for changing needs majority approval too.
 - Changing the constitution needs supermajority approval.
@@ -500,14 +499,13 @@ event is what protects it.
 
 ### 12. Locking the game
 
-Three proposals could stop any more proposals from passing:
+Two proposals could stop any more proposals from passing:
 
 - the citizens proposal from scenario 10, without the lines that make citizens, which
   leaves nobody who can vote;
-- `(fewest approvals) means 1000`;
 - `(check the outcome of $prop) means: do nothing`.
 
-**Open.** All three change the constitution, so they need a supermajority. A
+**Open.** Both change the constitution, so they need a supermajority. A
 supermajority could still pass one by mistake. Admins can revert the game, but
 reverting is only meant for testing.
 
