@@ -200,6 +200,11 @@ changing "anything else" needs {"majority approval"}
 
 (action: proposal $prop was closed) can only happen in (action: close $prop)
 
+# Only (enact the proposal $prop) can enact a proposal's code, so only an open proposal can
+# be enacted (see rule 3)
+(action: enact $code by $author for $prop) can only happen in
+..(action: enact the proposal $prop)
+
 # Only (record the electorate for $prop) can record an electorate (see rule 5)
 (action: $prop has electorate $people) can only happen in
 ..(action: record the electorate for $prop)

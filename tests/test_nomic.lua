@@ -2508,11 +2508,13 @@ test("proposals", function()
     expect(answer("carol", {type="enact proposal", args={n=1, first}}):match("isn't open")
         and answer("carol", {type="vote yes on", args={n=1, first}}):match("has been decided"),
         "a proposal that's been enacted is closed")
-    -- Enacting code for a proposal needs the proposal's own code and author, and a proposal
-    -- becomes a rule only once. No rule can make a proposal in someone's name.
-    expect(answer("carol", {type="enact 1 for", args={n=2, "(greeting) means 1", first}}):match("isn't the code of")
-        and answer("carol", {type="enact 1 again", args={n=1, first}}):match("has already been enacted")
-        and answer("carol", {type="frame", args={n=1, '(Person "bob")'}}):match("Only a proposal's code can have")
+    -- Only (enact the proposal $prop) can enact code for a proposal or with an author, so
+    -- only an open proposal's own code is enacted, with its author. No rule can make a
+    -- proposal in someone's name.
+    local only_there = "can only happen in %(enact the proposal %$prop%)"
+    expect(answer("carol", {type="enact 1 for", args={n=2, "(greeting) means 1", first}}):match(only_there)
+        and answer("carol", {type="enact 1 again", args={n=1, first}}):match(only_there)
+        and answer("carol", {type="frame", args={n=1, '(Person "bob")'}}):match(only_there)
         and answer("carol", {type="fake a proposal by", args={n=1, '(Person "bob")'}})
             :match("can only happen in %(a new proposal of %$code%)"),
         "nobody can enact other code for a proposal, enact a proposal twice, or make up an author")

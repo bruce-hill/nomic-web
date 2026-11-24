@@ -77,7 +77,8 @@ People are everyone who has come to the game.
 - `(enact $code by $author for $prop)`: Enact some code with an author, for a proposal.
   The kernel passes the author and the proposal to the rules' check in the report, and
   the page shows the author with the rule. Rule 3 keeps proposals in events, and rule 12
-  checks that the code and the author are the proposal's.
+  checks that the code and the author are the proposal's. Rule 10 lets only rule 3's
+  `(enact the proposal $prop)` call this action, so only an open proposal is enacted.
 - `(the sender of the code $code)`: The person who sent the request that's being handled,
   if the request has the same code as a code argument, like `$code` in (propose: $code).
   Otherwise, nil. Rule 3 makes this person a proposal's author, so no rule can make
