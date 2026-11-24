@@ -28,16 +28,16 @@
 # decides a proposal makes the decision's event happen and then closes the proposal. Each
 # of these events can only happen in the actions that decide proposals, and those actions
 # check the proposal first (see rule 14).
-(proposal $prop became $rule) is an event
+(proposal $prop became rule $rule) is an event
 (proposal $prop was rejected) is an event
 (proposal $prop timed out) is an event
 (enacting $prop failed with $problem) is an event
 (proposal $prop was rescinded) is an event
-(proposal $prop was closed) is an event
+(voting on $prop closed) is an event
 
 ($prop is open) means:
     unless ($prop is a proposal): return (no)
-    return ((the last time (proposal $prop was closed)) == (nil))
+    return ((the last time (voting on $prop closed)) == (nil))
 
 # Enacting a proposal enacts its code with its author (see rule 12). The proposal becomes
 # a rule before its code runs, so the code can't enact the proposal again.
@@ -52,7 +52,7 @@ when $person says (rescind $prop):
         fail "Only the author of $prop can rescind it."
 
     proposal $prop was rescinded
-    proposal $prop was closed
+    voting on $prop closed
 
 # Rules can say what to do after someone proposes something:
 ($person made proposal $prop) is an event

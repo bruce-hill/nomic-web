@@ -1763,7 +1763,7 @@ test("deciding proposals", function()
     -- proposal. Only a proposal's author can rescind it.
     local game = game_with({"alice", "bob", "carol", "dave", "erin"})
     enact(game, "alice", [[
-    when $p says (close $prop early): proposal $prop was closed
+    when $p says (close $prop early): voting on $prop closed
     when $p says (time out $prop early): time out $prop
     when $p says (enact $prop early): enact the approved proposal $prop
     when $p says (try to enact $prop):

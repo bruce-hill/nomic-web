@@ -43,7 +43,7 @@
 
     unless ($prop would pass if (the undecided voters on $prop) voted yes):
         proposal $prop was rejected
-        proposal $prop was closed
+        voting on $prop closed
 
 # The game enacts an approved proposal. The kernel checks the proposal again, so another
 # enactment might have changed the outcome. If enacting fails, the proposal is decided.
@@ -57,7 +57,7 @@ after (proposal $prop was approved) do (enact the approved proposal $prop)
     try: enact the proposal $prop
     ..if it fails with $problem:
         enacting $prop failed with $problem
-        proposal $prop was closed
+        voting on $prop closed
         return
 
     proposal $prop was enacted
@@ -77,7 +77,7 @@ after (proposal $prop was enacted) do (check the open proposals)
     $deadline = ((the time $prop was made) + (how long proposals stay open))
     if ((now) < $deadline): return
     proposal $prop timed out
-    proposal $prop was closed
+    voting on $prop closed
 
 # Players are active if they've recently proposed, voted or stopped lurking
 (active players) means ($p for $p in (everyone) if ($p is active))

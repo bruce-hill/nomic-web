@@ -26,7 +26,7 @@
 (action: proposal $prop was rescinded) can only happen in
 ..(action: rescind $prop)
 
-(action: proposal $prop was closed) can only happen in (
+(action: voting on $prop closed) can only happen in (
     actions:
         check the outcome of $prop
         enact the approved proposal $prop
