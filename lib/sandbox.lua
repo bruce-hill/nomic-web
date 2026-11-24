@@ -1484,8 +1484,13 @@ function Sandbox:guard(stub, ...)
         local ok, args = pcall(self.plain, self, table.pack(...))
         table.insert(enactment.calls, {stub=stub, place=place, args=ok and args or nil})
     end
+    -- A guard that isn't an action stops every call, so removing a guard can't let calls
+    -- through
     local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(guard))
-    if type(fn) ~= "function" then return end
+    if type(fn) ~= "function" then
+        error("(" .. analysis.event_pattern(self, stub) .. ") can't be called, since its guard ("
+            .. tostring(guard) .. ") isn't an action.", 0)
+    end
     self.guarding = true
     local ok, err = pcall(fn, stub, rule and references.rule(rule), place, enacting)
     self.guarding = nil

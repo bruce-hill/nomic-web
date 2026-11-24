@@ -1090,6 +1090,14 @@ test("replacing the kernel's internals and Nomsu's actions", function()
         "a request can't declare an event")
 end)
 
+test("guards that aren't actions", function()
+    -- A guard that isn't an action stops every call of the guarded action
+    local game = new_game()
+    game.sandbox.registry.guard = {["now"]="nothing defines this guard"}
+    expect(inspect(game, "print (now)"):match("can't be called, since its guard"),
+        "a guard that isn't an action stops calls")
+end)
+
 test("kept reports", function()
     -- A trial keeps the code's report. Work that doesn't count against the limits uses the
     -- kept report, but counted work runs the code again. A replay doesn't try code, so the
