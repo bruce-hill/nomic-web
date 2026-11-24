@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); [ -n \"$f\" ] || exit 0; msg=$(\"$CLAUDE_PROJECT_DIR/vendor/lua/lua\" \"$CLAUDE_PROJECT_DIR/tools/wrap_comments.lua\" \"$f\") || exit 1; [ -z \"$msg\" ] || jq -n --arg m \"$msg Read the file again before editing it.\" '{hookSpecificOutput: {hookEventName: \"PostToolUse\", additionalContext: $m}}'"
+          }
+        ]
+      }
+    ]
+  }
+}

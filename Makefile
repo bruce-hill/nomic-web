@@ -23,10 +23,10 @@ ADMIN_FLAGS := $(foreach id,$(ADMINS),--admin $(id))
 export LUA_PATH := $(shell luarocks --lua-version=5.5 path --lr-path);;
 export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 
-LUA_SOURCES := server.lua auth.lua draft.lua $(wildcard lib/*.lua) $(wildcard tests/*.lua)
+LUA_SOURCES := server.lua auth.lua draft.lua $(wildcard lib/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
 TESTS := $(wildcard tests/test_*.lua)
 
-.PHONY: run live check test clean lua
+.PHONY: run live check fmt claude-hooks test clean lua
 
 # Build the fork of Lua
 lua:
@@ -83,6 +83,24 @@ check:
 	@out=$$($(LUACHECK) -q --no-color $(LUA_SOURCES)) || { echo "$$out"; exit 1; }
 	@$(ESLINT) static/js eslint.config.js
 	@echo "lint: ok"
+
+# Rewrap the comments that changed since the last commit to 90 columns (see
+# tools/wrap_comments.lua). A Claude Code hook does the same after each edit (see
+# claude-hooks).
+fmt: lua
+	@$(LUA) tools/wrap_comments.lua
+
+# Add the hooks in tools/claude_settings.json to Claude Code's settings for this project
+# in .claude/settings.json. Git ignores .claude/settings.json. The settings keep their
+# other hooks, and running this again adds nothing new.
+claude-hooks:
+	@mkdir -p .claude
+	@test -f .claude/settings.json || echo '{}' > .claude/settings.json
+	@jq --slurpfile new tools/claude_settings.json \
+	    'reduce ($$new[0].hooks | to_entries[]) as $$e (.; .hooks[$$e.key] += $$e.value | .hooks[$$e.key] |= unique)' \
+	    .claude/settings.json > .claude/settings.json.new
+	@mv .claude/settings.json.new .claude/settings.json
+	@echo "Added the hooks to .claude/settings.json."
 
 test: check lua
 	@for t in $(TESTS); do $(LUA) "$$t" || exit 1; done

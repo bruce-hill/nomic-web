@@ -24,6 +24,9 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `vendor/lua/lua tests/test_nomic.lua <name>` runs the tests whose names contain `<name>`.
   Set `LUA_PATH` and `LUA_CPATH` from `luarocks --lua-version=5.5 path` first.
 - `nomsu -t format -i <file>.nom` formats a rule file. Format `.nom` files after editing.
+- `make fmt` rewraps the comments that changed since the last commit to 90 columns.
+  `make claude-hooks` adds a Claude Code hook that rewraps comments in each Lua, Nomsu or
+  JavaScript file after an edit. With the hook, don't wrap comments by hand.
 - Lua rocks are in `~/.luarocks`, and Nomsu is in `/usr/local/share/nomsu/8.0.0/`. Don't
   search the whole filesystem for them.
 - Never read or commit `secrets.env` or `state/`.
