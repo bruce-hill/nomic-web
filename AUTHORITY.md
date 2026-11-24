@@ -218,19 +218,17 @@ removing a power is cheap, and adding one isn't.
    notes the code's requirements. The code's requirements are the requirements of the
    guarded actions that the code calls, the requirement for changing each thing that the
    code changes, and the requirement of `(anything else)`.
-3. **Passing immediately.** If the author's vote would already earn what the code needs,
-   the proposal passes as soon as the author proposes it. Voting never opens on it.
-4. **The announcement.** Otherwise, voting opens on the proposal. If the players
-   couldn't pass the proposal, proposing fails, and the author hears why. A player can
+3. **The announcement.** Voting opens on the proposal. If the players couldn't pass the
+   proposal, proposing fails, and the author hears why. A player can
    have several open proposals. The announcement says what the proposal needs, like
    "Changing `winning points` needs `majority approval`."
-5. **The author's vote.** The author's yes vote comes last, after the proposal's events.
+4. **The author's vote.** The author's yes vote comes last, after the proposal's events.
    Each vote can decide the proposal right away.
-6. **Voting.** The proposal passes once its votes earn what the proposal needs, even if
+5. **Voting.** The proposal passes once its votes earn what the proposal needs, even if
    everyone who hasn't voted votes no. The proposal is rejected once it couldn't pass,
    even if everyone who hasn't voted votes yes. Voting closes after a day. Then only the
    yes and no votes count.
-7. **Enactment.** Enacting the proposal checks every requirement again, since the game may
+6. **Enactment.** Enacting the proposal checks every requirement again, since the game may
    have changed since the trial. If the proposal didn't earn the requirements, or the code
    fails, the enactment does nothing, and rule 5 rejects the proposal. Each enactment
    changes the rules, so rule 5 checks the outcome of every open proposal afterward.
@@ -239,11 +237,9 @@ Rule 13 finds the requirements for enacting some code from the kernel's report o
 code does (see `(the effects of enacting $code)` in KERNEL.md). The kernel makes the report
 by running the code and undoing its changes. The code runs with limits that don't depend
 on time, so replays get the same answer. The kernel keeps the report while the game stays
-the same. The trial, the check
-for passing immediately and the check that the players could pass the proposal share one
-run of the code. The
-proposal's events change the game, so the author's vote and the announcement share a
-second run.
+the same. The trial and the check that the players could pass the proposal share one run
+of the code. The proposal's events change the game, so the author's vote and the
+announcement share a second run.
 
 If the code fails now, rule 13 can't find the code's requirements. Then the code needs
 what `(anything else)` needs. The proposal is still voted on, and enacting it reports the
@@ -334,14 +330,14 @@ Rule 10 defines authority:
 
 Rules 3 to 6 make proposals and decide them:
 
-- **Rule 3** makes proposals. Voting never opens on a proposal that passes immediately.
+- **Rule 3** makes proposals and opens voting on them.
 - **Rule 4** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
   once on each proposal. The buttons say `vote yes on (Proposal $n)` and `vote no on
   (Proposal $n)`.
 - **Rule 5** decides proposals. A proposal passes once `($prop would pass)`. A proposal
   can still pass if `($prop would pass if $undecided voted yes)`. Each proposal has a
   timer that decides it after a day.
-- **Rule 6** gives points only for a proposal with more than one yes voter.
+- **Rule 6** gives the author of each enacted proposal 3 points.
 
 ## Scenarios
 
@@ -370,8 +366,10 @@ can add moderators" in `tests/test_nomic.lua` enacts a rule like this.
 
 A moderator's proposal to censor a message only calls a guarded action with written-out
 arguments. So the proposal only needs moderator approval, and the moderator's own vote
-earns moderator approval. The proposal passes immediately, without a vote. Another
-player's censorship passes as soon as a moderator votes yes on it.
+earns moderator approval. The proposal passes as soon as the moderator proposes it.
+Another player's censorship passes as soon as a moderator votes yes on it. Rule 6 gives
+points for each enacted proposal, so the rule should also keep moderators from earning
+points by censoring.
 
 **Works.** A rogue moderator is cheap to deal with. Any other moderator can uncensor a
 message, and removing a moderator needs less than appointing one.

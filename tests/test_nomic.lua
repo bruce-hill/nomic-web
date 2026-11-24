@@ -2920,20 +2920,15 @@ test("players can add moderators", function()
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "no", "a majority isn't enough")
     approve(game, "erin")
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "yes", "a supermajority is")
-    -- A moderator's censorship passes immediately, even while another proposal is pending.
-    -- Voting never opens on the censorship. The moderator earns no points, since nobody
-    -- else voted yes.
+    -- A moderator's censorship passes as soon as the moderator proposes it, even while
+    -- another proposal is pending
     game:submit("dave", 'say "spam spam spam"', reply)
     local spam = "(Message " .. game.chat:latest() .. ")"
     game:submit("bob", "propose:\n    (greeting) means \"hi\"", reply)
-    local points = inspect(game, 'print ((Person "alice")\'s points)')
     marked = {}
     game:submit("alice", "propose:\n    censor " .. spam .. " (because \"spam\")", reply)
     expect(#marked > 0 and marked[#marked].censored, "a moderator's censorship passes as it's proposed")
-    expect(inspect(game, "print ((Proposal 4) was put to a vote)") == "no"
-        and latest(game) == "(Proposal 3)",
-        "voting never opens on a moderator's censorship, and it doesn't count as an open proposal")
-    expect(inspect(game, 'print ((Person "alice")\'s points)') == points, "a moderator's censorship earns no points")
+    expect(latest(game) == "(Proposal 3)", "a moderator's censorship doesn't stay open")
     -- Someone else's censorship passes once a moderator votes yes on the proposal.
     for _, name in ipairs({"carol", "dave", "erin"}) do approve(game, name) end
     marked = {}
@@ -2946,9 +2941,9 @@ end)
 
 test("a proposal's requirements are computed once for each state of the game", function()
     -- The game reuses the result of trying a proposal's code while the game stays the same.
-    -- Checking whether the author's vote would pass the proposal, checking that the players
-    -- could pass it, and announcing the proposal all use one result. The author's vote
-    -- comes after the proposal's events, so checking the vote's outcome works out the needs once more.
+    -- Trying the code and checking that the players could pass the proposal use one result.
+    -- The proposal's events change the game. So announcing the proposal and checking the
+    -- author's vote work out the needs once more.
     local Sandbox = require("sandbox")
     local work_out_effects, runs = Sandbox.work_out_effects, 0
     Sandbox.work_out_effects = function(...)

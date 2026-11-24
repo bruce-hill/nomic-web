@@ -1,7 +1,5 @@
-# Players get points when their proposals are enacted, if other players voted yes on the
-# proposals.
+# Players get points when their proposals are enacted
 (reward the author of $prop) means:
-    if ((length of (the "yes" voters on $prop)) > 1):
-        give (the author of $prop) 3 points (because "a successful proposal")
+    give (the author of $prop) 3 points (because "a successful proposal")
 
 after (proposal $prop was enacted) do (reward the author of $prop)

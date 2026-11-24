@@ -114,10 +114,9 @@ when $person says (propose: $code):
     $prop = (a new proposal of $code)
     $problem = (try enacting $code)
     if $problem: fail "Your proposal has a problem: $problem"
-    unless ($prop would pass if {$person} voted yes):
-        check that the players could pass $prop
-        voting on $prop opened
-        schedule (check the outcome of $prop at its deadline) in (how long proposals stay open)
+    check that the players could pass $prop
+    voting on $prop opened
+    schedule (check the outcome of $prop at its deadline) in (how long proposals stay open)
 
     $person made proposal $prop
     attach the author's approval to $prop
@@ -127,8 +126,6 @@ when $person says (propose: $code):
   result, if the game hasn't changed since the trial.
 - The author's approval comes last. The steps after an event run right away, and the vote's
   step decides the proposal. The proposal has to exist by then.
-- Voting never opens on a proposal that the author's approval passes, and the proposal has
-  no deadline.
 
 ### The author's approval (rule 4)
 
@@ -324,7 +321,7 @@ the vote's proposal.
   become names for tests. `(a new proposal of $code)` sets the author from the request. The
   rule analysis (`lib/rule_analysis.lua`) learns the new form of a mandate. The game's
   database keeps the proposals (see "Implementation notes").
-- Rule 3 proposes. Rule 4 votes. Rule 5 decides proposals. Rule 6 rewards proposals with more than one yes voter. Rule 8's panel shows
+- Rule 3 proposes. Rule 4 votes. Rule 5 decides proposals. Rule 6 rewards enacted proposals. Rule 8's panel shows
   "Vote yes" and "Vote no". Rule 9's guide explains voting. Rules 10 and 11 use the new
   mandates.
 - KERNEL.md, AUTHORITY.md, STATE_MACHINES.md (I16 and the authority invariants) and
