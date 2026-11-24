@@ -555,6 +555,15 @@ test("titles", function()
     }) do
         expect(summary(code, 40) == expected, "(" .. code .. ") is summed up as (" .. summary(code, 40) .. ")")
     end
+    -- Trimming takes time linear in the text's length, even with long runs of whitespace
+    local trimmed = require("views").trimmed
+    expect(trimmed(" \t a b \n") == "a b" and trimmed(" \n ") == "" and trimmed("") == "",
+        "trimming removes whitespace at the start and the end")
+    local spaces = string.rep(" ", 200000)
+    local started = os.clock()
+    trimmed("a" .. spaces .. "b")
+    summary(spaces .. "\n" .. string.rep('(Person "', 20000), 200000)
+    expect(os.clock() - started < 1, "trimming and summing up long text is quick")
     -- Each rule's title comes from its code.
     local game = game_with({"alice"})
     expect(string.match(game:titles()["(Rule 2)"] or "", "^Rule 2: ."), "rules have titles")

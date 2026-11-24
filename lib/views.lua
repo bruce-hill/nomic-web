@@ -10,19 +10,30 @@ local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
 local views = {}
 
 local CODE_WIDTH = 80         -- width in columns of the code that's passed to actions
+local MAX_PERSON = 1100       -- the most bytes in a person reference, like (Person "guest:alice")
+
+-- Text without whitespace at the start or the end. This function takes time linear in the
+-- text's length. A pattern like "^%s*(.-)%s*$" backtracks over each run of whitespace and
+-- takes quadratic time, outside the limits of the rules' code.
+function views.trimmed(text)
+    local first = string.find(text, "%S")
+    if not first then return "" end
+    local last = #text
+    while string.find(string.sub(text, last, last), "%s") do last = last - 1 end
+    return string.sub(text, first, last)
+end
 
 -- A short summary of some code, for a title. The summary is the code's first line that
 -- isn't blank, without a comment's "#". If the line starts a block, the summary has "…" in
 -- place of the block, like "when $p says (foo)…" for "when $p says (foo): do something".
 -- If the summary shows more than `limit` characters, this function cuts it short at a
--- word. Each pattern here matches in time linear in the code's length, since the rules can
--- call this function (see stdlib.lua).
+-- word. This function takes time linear in the code's length, since the rules can call it
+-- (see stdlib.lua).
 function views.summary(code, limit)
     local line = ""
     for each in string.gmatch(code, "[^\n]+") do
-        line = string.match(each, "^%s*(.*%S)")
-        if line then break end
-        line = ""
+        line = views.trimmed(each)
+        if line ~= "" then break end
     end
     local comment, block = string.match(line, "^#+%s*(.*)$"), nil
     if comment then
@@ -39,7 +50,9 @@ function views.summary(code, limit)
     -- person that fits.
     local i, shown, depth, quoted, cut, fits = 1, 0, 0, false, nil, 0
     while i <= #line do
-        local person_end = not quoted and select(2, string.find(line, '^%(Person "[^"\n]*"%)', i))
+        local person_end = not quoted and string.sub(line, i, i) == "("
+            and select(2, string.find(string.sub(line, i, i + MAX_PERSON), '^%(Person "[^"\n]*"%)'))
+        if person_end then person_end = person_end + i - 1 end
         local c, next_i = string.sub(line, i, i), i + 1
         if person_end then
             shown, next_i = shown + 1 + #string.match(string.sub(line, i + 9, person_end - 2), "[^:]*$"), person_end + 1
@@ -57,7 +70,7 @@ function views.summary(code, limit)
     local text = string.sub(line, 1, cut or fits)
     -- If the cut splits a character after the character's first byte, leave out that byte
     text = string.match(text, "^(.-)[\192-\255]?$")
-    return (string.match(text, "^%s*(.*%S)") or "") .. "…"
+    return views.trimmed(text) .. "…"
 end
 
 -- The text of some code that's passed to an action, like the block in (propose: ...).

@@ -93,8 +93,8 @@ end
 -- Table talk can show code in a fenced block. A fenced block starts with a line of ``` or
 -- ```nomsu. Text with a line like that isn't code.
 function PlayerSandbox:is_code(text)
-    text = string.match(text, "^%s*(.-)%s*$")
-    if string.find("\n" .. text, "\n%s*```") then return false end
+    text = views.trimmed(text)
+    if string.find("\n" .. text, "\n[^%S\n]*```") then return false end
     if string.find(text, "\n[ \t]+%S") or string.match(text, "^do%s*:") then return true end
     local ok, tree = pcall(self.nomsu.environment._1_parsed, text)
     if not ok then return false end

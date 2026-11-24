@@ -1,23 +1,22 @@
 -- General-purpose actions for text, lists and lengths of time, by stub. Nothing here is
 -- about the game, so the rules can use these actions without defining them. The rules'
 -- limits count these functions' instructions like the rules' own instructions. Each
--- pattern here matches in time linear in the text's length.
+-- function here takes time linear in the length of its text, since the limits don't count
+-- the time inside Lua's string functions.
 local Text = require("text")
 local views = require("views")
 
 local stdlib = {}
 
 -- Text without whitespace at the start or the end
-stdlib["1 with whitespace trimmed"] = function(text)
-    return string.match(Text(text), "^%s*(.*%S)") or ""
-end
+stdlib["1 with whitespace trimmed"] = function(text) return views.trimmed(Text(text)) end
 
 -- The first line of some text that isn't blank, without whitespace at the start or the
 -- end, or nil if every line is blank
 stdlib["the first nonblank line of"] = function(text)
     for line in string.gmatch(Text(text), "[^\n]+") do
-        local trimmed = string.match(line, "^%s*(.*%S)")
-        if trimmed then return trimmed end
+        local trimmed = views.trimmed(line)
+        if trimmed ~= "" then return trimmed end
     end
     return nil
 end
