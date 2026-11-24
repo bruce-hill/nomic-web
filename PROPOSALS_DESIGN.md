@@ -74,7 +74,6 @@ list of people:
 Requirements are written as they are now:
 
 ```nomsu
-(censor $message $why) needs ((moderator approval) or (majority approval))
 changing (the constitution) needs (supermajority approval)
 authorization (supermajority approval) includes (majority approval)
 ```
@@ -227,20 +226,11 @@ changing (anything else) needs (majority approval)
 changing (the constitution) needs (supermajority approval)
 
 the constitution has {
-    $person can vote, fewest approvals, $person is a moderator, handle $event
+    $person can vote, fewest approvals, handle $event
     the $vote voters on $prop, the people who can still vote on $prop
     attach the author's approval to $prop, vote yes on $prop, vote no on $prop
 }
 ```
-
-### Moderators (rule 11)
-
-```nomsu
-($votes include a yes from a moderator) means: ...
-(moderator approval) is when ($votes include a yes from a moderator)
-```
-
-A moderator's yes vote earns moderator approval at once.
 
 ## Why votes can't be forged
 

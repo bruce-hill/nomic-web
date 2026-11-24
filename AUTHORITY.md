@@ -1,12 +1,12 @@
 # Authority
 
 The rules say what mandate each change to the game needs. For example, changing the
-constitution needs supermajority approval, a moderator can censor a message without a
-vote, and any other rule change needs majority approval. The rules set these requirements,
-so players can change them. The rules enforce them too, with primitives that the kernel
-gives them: declarations, guards on actions, and a check that the kernel calls before each
-enactment (see KERNEL.md). Rule 10 declares the requirements, rule 12 checks enactments and
-rule 13 says what proposals need. Those actions are part of the constitution.
+constitution needs supermajority approval, and any other change needs majority approval.
+The rules set these requirements, so players can change them. The rules enforce them too,
+with primitives that the kernel gives them: declarations, guards on actions, and a check
+that the kernel calls before each enactment (see KERNEL.md). Rule 10 declares the
+requirements, rule 12 checks enactments and rule 13 says what proposals need. Those
+actions are part of the constitution.
 
 KERNEL.md lists the syntax, and STATE_MACHINES.md has the invariants of the authority
 system (I16 to I21). This document explains how the pieces fit together, and why.
@@ -104,8 +104,7 @@ always counts as changing the constitution.
 ## Requirements
 
 ```
-calling (action: censor $message $why) needs {"moderator approval", "majority approval"}
-changing (actions: censor $message $why, uncensor $message) needs {"supermajority approval"}
+changing "the constitution" needs {"supermajority approval"}
 calling "anything else" needs {"majority approval"}
 ```
 
@@ -122,9 +121,10 @@ requirement of its own. A definition's requirement is the requirement for changi
 the definition defines. A call has a requirement of its own if the call is to an action
 that needs something, with arguments that are written out. `censor (Message 123) (because
 "spam")` is an example. Nothing can be hidden in written-out arguments, so such a call only
-needs what the called action needs. This exception lets a moderator's censorship pass
-without a vote. Changing a definition that isn't an action, like a panel, a menu or what's
-done after an event, needs what `(anything else)` needs.
+needs what the called action needs. If the author's vote earns what the called action
+needs, the call passes on the author's vote alone (see scenario 2). Changing a definition
+that isn't an action, like a panel, a menu or what's done after an event, needs what
+`(anything else)` needs.
 
 A requirement on an ordinary action is only a gate. Suppose calling `(foo)` needs
 supermajority approval, and `foo` only does what any code can do. Then a majority can copy the
@@ -137,7 +137,7 @@ own actions, like `(censor $message $why)`, or from events that can only happen 
 changing "the constitution" needs {"supermajority approval"}
 the constitution has (
     actions:
-        $person can vote, fewest approvals, $person is a moderator, handle $event
+        $person can vote, fewest approvals, handle $event
         the $vote voters on $prop, the people who can still vote on $prop
         attach the author's approval to $prop, vote yes on $prop, vote no on $prop
         check the enactment, check the guarded call of $stub by $rule in $place $enacting
@@ -219,8 +219,7 @@ removing a power is cheap, and adding one isn't.
    guarded actions that the code calls, the requirement for changing each thing that the
    code changes, and the requirement of `(anything else)`.
 3. **Passing immediately.** If the author's vote would already earn what the code needs,
-   the proposal passes as soon as the author proposes it. Voting never opens on it. A
-   moderator's censorship works this way.
+   the proposal passes as soon as the author proposes it. Voting never opens on it.
 4. **The announcement.** Otherwise, voting opens on the proposal. If the players
    couldn't pass the proposal, proposing fails, and the author hears why. A player can
    have several open proposals. The announcement says what the proposal needs, like
@@ -304,7 +303,7 @@ everyone's karma, like for a scoreboard, takes one query per player.
 ### All of the game's data is in events
 
 Rules can't keep data in variables. The starting rules keep points, the winner,
-proposals, votes, and who's a moderator in events. Events that nothing protects work like
+proposals and votes in events. Events that nothing protects work like
 ordinary data, and any majority can make them happen. Events that can only happen in some
 actions are protected data. Events also give the data a history, and other rules can
 react to changes with `after`.
@@ -330,11 +329,8 @@ Rule 10 defines authority:
 - `(anything else)` needs majority approval. So changing an action without a requirement
   for changing needs majority approval too.
 - Changing the constitution needs supermajority approval.
-
-Rule 11 makes moderators. Who's a moderator comes from events. Making someone a moderator
-needs supermajority approval, and stopping someone from being a moderator needs majority
-approval. *Moderator approval* is enough to censor or uncensor a message. A moderator's yes
-vote earns moderator approval at once.
+- Censoring or uncensoring a message has no requirement of its own. So censoring needs
+  what `(anything else)` needs. That requirement is majority approval.
 
 Rules 3 to 6 make proposals and decide them:
 
@@ -345,8 +341,7 @@ Rules 3 to 6 make proposals and decide them:
 - **Rule 5** decides proposals. A proposal passes once `($prop would pass)`. A proposal
   can still pass if `($prop would pass if $undecided voted yes)`. Each proposal has a
   timer that decides it after a day.
-- **Rule 6** gives points only for a proposal with more than one yes voter. So a moderator
-  can't earn points by censoring.
+- **Rule 6** gives points only for a proposal with more than one yes voter.
 
 ## Scenarios
 
@@ -355,28 +350,31 @@ how easy it is to write rules, and to see what each rule can do. Each scenario e
 one of these verdicts: **works**, **blocked**, **allowed by design**, or **open**, for
 problems that the game doesn't handle yet.
 
-### 1. A moderator removes spam
+### 1. A player removes spam
 
-alice is a moderator, and proposes `censor (Message 123) (because "spam")`. The proposal
-only calls a guarded action with written-out arguments. So the proposal only needs
-*moderator approval*, which alice's own vote earns. The proposal passes
-immediately, without a vote, even while other proposals are open.
+alice proposes `censor (Message 123) (because "spam")`. The proposal needs majority
+approval, like any other change. The message is censored once a majority votes yes. Each
+censorship is a proposal, so everyone sees the censorship and its reason.
 
-bob isn't a moderator, and proposes the same thing. bob's proposal passes as soon as a
-moderator votes yes on it. Until then, bob's proposal is
-open like any other, and bob can't make another proposal.
+**Works.** The convenience case costs one line of typing and a vote.
 
-**Works.** The convenience case costs one line of typing.
+### 2. Players add moderators
 
-### 2. A rogue moderator
+A majority enacts a rule that makes moderators. Who's a moderator comes from the events
+`($person became a moderator)` and `($person stopped being a moderator)`. The rule
+defines the mandate *moderator approval*. A moderator's yes vote earns moderator approval
+at once. The rule declares that censoring or uncensoring a message needs moderator
+approval or majority approval. Making someone a moderator needs supermajority approval,
+and stopping someone from being a moderator needs majority approval. The test "players
+can add moderators" in `tests/test_nomic.lua` enacts a rule like this.
 
-alice starts censoring the people who criticize her. Each censorship is a proposal, so
-everyone sees the censorship and its reason. Any other moderator can uncensor a message. A
-majority can remove alice with `(Person "guest:alice") stopped being a moderator`.
+A moderator's proposal to censor a message only calls a guarded action with written-out
+arguments. So the proposal only needs moderator approval, and the moderator's own vote
+earns moderator approval. The proposal passes immediately, without a vote. Another
+player's censorship passes as soon as a moderator votes yes on it.
 
-**Allowed by design.** Moderators have exactly the power that the rules give them.
-Removing a moderator needs less than appointing one, so a rogue moderator is cheap to deal
-with.
+**Works.** A rogue moderator is cheap to deal with. Any other moderator can uncensor a
+message, and removing a moderator needs less than appointing one.
 
 ### 3. Fake accounts
 

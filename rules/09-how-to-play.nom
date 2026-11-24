@@ -1,8 +1,6 @@
 # Everyone can see how to play. A proposal that changes how the game is played can change
-# this guide too. Moderators also see how to moderate.
-panel "How to play" for $viewer:
-    show (how to play)
-    if ($viewer is a moderator): show (how to moderate)
+# this guide too.
+panel "How to play" for $viewer: show (how to play)
 
 (how to play) means:
     $open = (how long (how long proposals stay open) is)
@@ -31,14 +29,6 @@ panel "How to play" for $viewer:
         |The "Open proposals" panel lists every open proposal. Click a proposal
         .. to vote on it or discuss it in a thread of its own.
     )
-
-(how to moderate) means (
-    |*You're a moderator.* When you propose censoring a message, your proposal
-    .. passes immediately, without a vote. To censor a message, open the
-    .. message's menu, click "Propose censoring it", and say why. Another
-    .. player's proposal to censor or uncensor a message passes as soon as a
-    .. moderator votes yes on it.
-)
 
 # Clicking a rule, like (Rule 6), shows it
 menu "Rule" on (Rule $number) for $viewer: show rule $number

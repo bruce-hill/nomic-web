@@ -2823,10 +2823,12 @@ test("listeners run as their own rules", function()
     enact(game, "alice", [[
     authorize with {"supermajority approval"}
     ($p cheered) is an event
+    ($p became trusted) is an event
+    calling (action: $p became trusted) needs {"supermajority approval"}
     when $p says (cheer): $p cheered]])
-    enact(game, "alice", "    after ($p cheered) do ($p became a moderator)")
+    enact(game, "alice", "    after ($p cheered) do ($p became trusted)")
     game:submit("bob", "cheer", reply)
-    expect(inspect(game, 'print ((Person "bob") is a moderator)') == "no",
+    expect(inspect(game, 'print ((the last time ((Person "bob") became trusted)) == (nil))') == "yes",
         "a listener can't use the mandates of the rule that made the event happen")
     -- An error or a yield inside a coroutine would leave a rule on the stack of running rules
     expect(inspect(game, "$co = (coroutine: do nothing)"):match("^error"), "rules can't use coroutines")
@@ -2859,41 +2861,65 @@ test("authority in the starting rules", function()
     local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina"}
     local game = game_with(names)
     for _, name in ipairs(names) do game:submit(name, 'say "hi"', reply) end
-    local function announced_with(text)
-        for _, message in ipairs(announced) do
-            if string.find(message, text, 1, true) then return true end
-        end
-        return false
-    end
     announced = {}
     game:submit("alice", "propose:\n    (winning points) means 200", reply)
-    expect(announced_with("Changing `winning points` needs `majority approval`."), "a proposal says what it needs")
+    expect(has(announced, "Changing `winning points` needs `majority approval`."), "a proposal says what it needs")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, "print (winning points)") == "200",
         "a proposal passes once its yes votes meet the proposal's requirements")
-    -- Making someone a moderator needs a supermajority, since making a moderator is part of
-    -- the constitution.
+    -- Censoring a message needs what "anything else" needs. That requirement is majority
+    -- approval.
+    game:submit("dave", 'say "spam spam spam"', reply)
+    local spam = "(Message " .. game.chat:latest() .. ")"
+    announced, marked = {}, {}
+    game:submit("alice", "propose:\n    censor " .. spam .. " (because \"spam\")", reply)
+    expect(has(announced, "`anything else` needs `majority approval`."), "censoring needs majority approval")
+    for _, name in ipairs({"bob", "carol"}) do approve(game, name) end
+    expect(#marked == 0, "a censorship waits for majority approval")
+    approve(game, "dave")
+    expect(#marked > 0 and marked[#marked].censored, "a censorship passes with majority approval")
+end)
+
+-- A rule that makes moderators. Moderators can censor messages without a vote.
+local MODERATORS = [[
+    ($person became a moderator) is an event
+    ($person stopped being a moderator) is an event
+    ($person is a moderator) means:
+        if ((the last time ($person became a moderator)) == (nil)): return (no)
+        $stops = (
+            the number of times ($person stopped being a moderator) since
+            ..($person became a moderator)
+        )
+        return ($stops == 0)
+    ($votes include a yes from a moderator) means:
+        $voting = (set of $votes.yes)
+        for each time (?$p became a moderator):
+            if ($voting.$p and ($p is a moderator)): return (yes)
+        return (no)
+    mandate "moderator approval" is earned when
+    ..(action: $votes include a yes from a moderator)
+    calling (action: $person became a moderator) needs {"supermajority approval"}
+    calling (action: $person stopped being a moderator) needs {"majority approval"}
+    calling (action: censor $message $why) needs {"moderator approval", "majority approval"}
+    calling (action: uncensor $message) needs {"moderator approval", "majority approval"}
+    changing (actions: censor $message $why, uncensor $message) needs {"supermajority approval"}]]
+
+test("players can add moderators", function()
+    -- With seven active players, a majority is four and a supermajority is five
+    local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina"}
+    local game = game_with(names)
+    for _, name in ipairs(names) do game:submit(name, 'say "hi"', reply) end
+    enact(game, "alice", MODERATORS)
+    expect(inspect(game, 'print ((Person "alice") is a moderator)') == "no", "players can add moderators")
+    -- Making someone a moderator needs a supermajority
     announced = {}
     game:submit("alice", 'propose:\n    (Person "alice") became a moderator', reply)
-    expect(announced_with("`$person became a moderator` needs `supermajority approval`."),
+    expect(has(announced, "`$person became a moderator` needs `supermajority approval`."),
         "making someone a moderator needs a supermajority")
     for _, name in ipairs({"bob", "carol", "dave"}) do approve(game, name) end
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "no", "a majority isn't enough")
     approve(game, "erin")
     expect(inspect(game, 'print ((Person "alice") is a moderator)') == "yes", "a supermajority is")
-    -- Only moderators see how to moderate in the guide
-    local function guide(person)
-        for _, panel in ipairs(game:panels(person)) do
-            if panel.name == "How to play" then
-                local texts = {}
-                for _, part in ipairs(panel.parts or {}) do texts[#texts + 1] = part.text or "" end
-                return table.concat(texts, "\n")
-            end
-        end
-        return ""
-    end
-    expect(guide("alice"):find("You're a moderator.", 1, true) and not guide("bob"):find("moderator", 1, true),
-        "only moderators see how to moderate in the guide")
     -- A moderator's censorship passes immediately, even while another proposal is pending.
     -- Voting never opens on the censorship. The moderator earns no points, since nobody
     -- else voted yes.

@@ -186,7 +186,6 @@ the constitution has (
     actions:
         $person can vote
         fewest approvals
-        $person is a moderator
         handle $event
         the $vote voters on $prop
         the people who can still vote on $prop

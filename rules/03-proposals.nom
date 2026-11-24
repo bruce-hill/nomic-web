@@ -59,9 +59,8 @@ after (voting on $prop opened) do (start the thread about $prop)
 
 # Players can propose rule changes. The proposal's author votes yes on the proposal, and
 # everyone else can vote too (see rule 4). The proposal is enacted once the votes earn the
-# code's requirements (see rule 5). Sometimes the author's vote is enough, like when a
-# moderator censors a message. Then the proposal passes immediately. Voting never opens on
-# a proposal that passes immediately.
+# code's requirements (see rule 5). If the author's vote is enough, the proposal passes
+# immediately. Voting never opens on a proposal that passes immediately.
 when $person says (propose: $code):
     check that $person can propose $code
 

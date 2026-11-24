@@ -1,5 +1,5 @@
 # Players get points when their proposals are enacted, if other players voted yes on the
-# proposals. So a moderator can't get points by censoring.
+# proposals.
 (reward the author of $prop) means:
     if ((length of (the "yes" voters on $prop)) > 1):
         give (the author of $prop) 3 points (because "a successful proposal")
