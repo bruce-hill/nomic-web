@@ -63,10 +63,10 @@ when $person says (rescind $prop):
     return $thread
 
 # Players can propose rule changes. The proposal's author votes yes on the proposal, and
-# the rest of the proposal's electorate votes too (see rule 4). The proposal is enacted once the yes votes
-# earn the code's requirements (see rule 5). Sometimes the author's vote is enough, like
-# when a moderator censors a message. Then the proposal passes immediately. A proposal that
-# passes immediately has no thread.
+# the rest of the proposal's electorate votes too (see rule 4). The proposal is enacted
+# once the yes votes earn the code's requirements (see rule 5). Sometimes the author's
+# vote is enough, like when a moderator censors a message. Then the proposal passes
+# immediately. A proposal that passes immediately has no thread.
 when $person says (propose: $code):
     check that $person can propose $code
 
@@ -141,7 +141,7 @@ after ($author made proposal $prop) do (announce proposal $prop by $author)
     ..else: show code (the code of $prop)
 
 # Show a button that copies a proposal's code into the editor to start a new proposal
-(show amend button for $prop for $viewer) means:
+(show amend button for $prop) means:
     $code = (with (the code of $prop): indented)
     button "Amend" fills "propose:$(newline)$code"
 
@@ -166,16 +166,11 @@ after (proposal $prop was enacted) do (congratulate the author of $prop)
     $author = (the author of $prop)
     announce "🎉 Congratulations $author! Your proposal has been accepted!"
 
+after (proposal $prop was rejected) do (announce the rejection of $prop)
 after (proposal $prop timed out) do (announce the time out of $prop)
 
 after (enacting $prop failed with $problem) do
 ..(announce that enacting $prop failed with $problem)
-
-after {
-    proposal $prop was rejected
-    proposal $prop timed out
-    enacting $prop failed with $problem
-} do (announce the rejection of $prop)
 
 after (proposal $prop was rescinded) do (announce the rescinding of $prop)
 
@@ -191,6 +186,4 @@ after (proposal $prop was rescinded) do (announce the rescinding of $prop)
 
 (announce the rejection of $prop) means:
     $author = (the author of $prop)
-    post to (everyone):
-        show "🪊 Sorry $author, your proposal was rejected."
-        show amend button for $prop for (nil)
+    announce "🪊 Sorry $author, your proposal was rejected."

@@ -637,9 +637,8 @@ test("proposals time out", function()
         "a proposal stays open for a week")
     time = time + 2 * DAY
     game:run_due()
-    expect(has(announced, "⌛ Voting on (Proposal 1) ran out of time.")
-        and has(announced, "Sorry @\"alice\", your proposal was rejected.")
-        and latest(game) == nil, "a proposal is rejected when voting runs out")
+    expect(has(announced, "⌛ Voting on (Proposal 1) ran out of time.") and latest(game) == nil,
+        "a proposal is closed when voting runs out")
     expect(inspect(game, "print (greeting)") ~= "hey", "a proposal that runs out of time isn't enacted")
 end)
 
@@ -1802,9 +1801,8 @@ propose:
         and has(announced, "Too late!"), "everyone is told that enacting the proposal failed")
     expect(#failing:rules() == rules and string.find(inspect(failing, "print (sneaky)"), "error", 1, true)
         and inspect(failing, "print ((Person \"bob\")'s points)") == "10", "a failed enactment's changes are undone")
-    expect(not has(announced, "Congratulations") and has(announced, "your proposal was rejected")
-        and inspect(failing, "print ((Person \"alice\")'s points)") == "10",
-        "a proposal that fails to be enacted is rejected, and isn't rewarded")
+    expect(not has(announced, "Congratulations") and inspect(failing, "print ((Person \"alice\")'s points)") == "10",
+        "a proposal that fails to be enacted isn't rewarded")
     expect(latest(failing) == nil
         and inspect(failing, "print (the number of times ((?) voted (?) on (?)))") == "2",
         "the vote that approved the proposal still counted")

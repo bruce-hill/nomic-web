@@ -94,17 +94,13 @@
 # The needs for enacting the code of a report (see the kernel's (the effects of enacting
 # $code)). The needs come from the requirements as they are before the code runs. The
 # code needs what "anything else" needs, unless each statement has a requirement of its
-# own and each change has a requirement.
+# own. A change without a requirement needs nothing.
 (the needs of enactment report $report) means:
     $needs = (the needs of the calls in enactment report $report)
     $default = (the "requirement for changing" declared for "anything else")
-    $uncovered = (no)
-    for $what in $report.definitions:
-        if ($default == (nil)):
-            $uncovered = (yes)
-            do next
-
-        add {.what = "Changing `$what`", .mandates = $default} to $needs
+    if $default:
+        for $what in $report.definitions:
+            add {.what = "Changing `$what`", .mandates = $default} to $needs
 
     $constitution = (the parts of the constitution)
     $reaches = (the reach of each rule with mandates)
@@ -115,8 +111,8 @@
             ..$constitution
         )
 
-        if ($required == (nil)): $uncovered = (yes)
-        ..else: add {.what = "Changing $label", .mandates = $required} to $needs
+        if $required:
+            add {.what = "Changing $label", .mandates = $required} to $needs
 
         $protection =
         ..(the protection need for changing $stub labeled $label given $reaches)
@@ -125,10 +121,8 @@
 
     $anything_else = (the "requirement" declared for "anything else")
     if ($anything_else == (nil)): return $needs
-    if (
-        (not $uncovered) and
-        ..(each statement in enactment report $report has a requirement)
-    ): return $needs
+    if (each statement in enactment report $report has a requirement):
+        return $needs
 
     add {.what = "`anything else`", .mandates = $anything_else} to $needs
     return $needs
