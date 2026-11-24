@@ -2749,6 +2749,19 @@ test("events that can only happen in some actions", function()
     expect(karma("carol") == "1", "players still say what they said, whatever (roll a $n) means to the rules")
 end)
 
+test("long references", function()
+    -- Parsing a reference doesn't count against the limits, so long text isn't a reference
+    local game = game_with({"alice"})
+    local started = os.clock()
+    local printed = inspect(game, [[
+    $long = "($(with "x": rep 4000000))"
+    for $i in (1 to 20):
+        try: Person $long
+    print (Person $long)]])
+    expect(printed:match("A person's ID has to be some text, not text that's longer than 1024 bytes%.")
+        and os.clock() - started < 2, "a long text isn't parsed as a reference (got " .. printed:sub(1, 200) .. ")")
+end)
+
 test("code that runs during the check", function()
     -- Listeners can run while the rules check an enactment. Changing the report that the
     -- check sees doesn't change the report that the kernel compares the run with, and

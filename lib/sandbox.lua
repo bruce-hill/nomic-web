@@ -27,6 +27,7 @@ local MAX_TRIES = 2           -- the most uses of (try enacting) in one run (see
 local MAX_PANEL = 16 * 1024   -- the most bytes in one panel's contents for one person
 local MAX_COPY = 1e6          -- the most values in one copy of a value that leaves a sandbox
 local MAX_FIELD = 1024        -- the most bytes in a person's ID or in one field of a profile
+local MAX_REFERENCE = 4096    -- the most bytes in a reference, like (Person "guest:alice")
 local SUMMARY_LENGTH = 48     -- the most characters in a summary of code for a title
 local MESSAGE_COST = 100      -- the instructions that reading one message costs (see Sandbox:message)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
@@ -148,7 +149,9 @@ end
 -- The person with an ID. Each ID always gives the same object.
 function Sandbox:person(id)
     if not is_id(id) then
-        local given = type(id) == "string" and string.format("%q", id) or type(id)
+        local given = type(id) ~= "string" and type(id)
+            or #id > MAX_FIELD and "text that's longer than " .. MAX_FIELD .. " bytes"
+            or string.format("%q", id)
         error("A person's ID has to be some text, not " .. given .. ".", 0)
     end
     local people = self.people
@@ -1927,8 +1930,10 @@ end
 
 -- The stub and the list of arguments of a reference (see references.lua). The text has to
 -- be only the reference. A reference is a call of a clickable action, and each argument is
--- a number or quoted text. The result is nil if the text isn't a reference.
+-- a number or quoted text. The result is nil if the text isn't a reference. Parsing
+-- doesn't count against the limits, so text that's too long isn't a reference.
 function Sandbox:reference(text)
+    if type(text) ~= "string" or #text > MAX_REFERENCE then return nil end
     local ok, tree = pcall(self.nomsu.environment._1_parsed, text)
     if not ok or type(tree) ~= "table" or tree.type ~= "File" or #tree ~= 1 then return nil end
     local args = self:literal_args(tree[1])
