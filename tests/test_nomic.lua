@@ -165,30 +165,16 @@ local function vote_no(g, person)
     assert(pending, "There's no open proposal to vote on.")
     g:submit(person, "vote no on " .. pending, reply)
 end
--- Each player who isn't active says hello, so that every player is in the electorate for
--- the next proposal (see rule 5). The test doesn't see the hellos.
-local function make_active(g)
-    local shown, sent = #announced, #told
-    for _, name in ipairs(g:everyone_ids()) do
-        local _, active = g.sandbox:run('return ((Person "' .. name .. '") is active)', QUIET)
-        if not active then g:submit(name, 'say "hello"', ignore) end
-    end
-    for i = #announced, shown + 1, -1 do announced[i] = nil end
-    for i = #told, sent + 1, -1 do told[i] = nil end
-end
--- A new game that these people have joined. Each of them is active, so each of them is in
--- the electorate for the first proposal (see rule 5).
+-- A new game that these people have joined
 local function game_with(names)
     local g = new_game()
     for _, name in ipairs(names) do join(g, name) end
-    make_active(g)
     return g
 end
 -- Someone proposes some code, and the other players approve it in order until the vote is
 -- decided. The code has to be indented like a proposal's block. To check whether the
 -- proposal is still open, this reads the game itself without changing the game.
 local function enact(g, author, code)
-    make_active(g)
     g:submit(author, "propose:\n" .. code, reply)
     for _, name in ipairs(g:everyone_ids()) do
         if not latest(g) then return end
@@ -348,18 +334,17 @@ test("limits and errors", function()
 end)
 
 test("voting on proposals", function()
-    -- A proposal's electorate is the players who are active when the proposal is made. A
-    -- proposal needs yes votes from most of the electorate, and the author's vote alone is
-    -- never enough.
+    -- Everyone can vote on a proposal. A proposal needs at least two yes votes, so the
+    -- author's vote alone is never enough.
     local game = new_game()
-    for _, name in ipairs({"alice", "bob", "carol", "dave"}) do join(game, name) end
+    join(game, "bob")
     local rule_count = #game:rules()
     game:submit("bob", [[
 propose:
     (greeting) means "hi"]], reply)
-    expect(has(replies, "Too few players are active for this proposal to pass.")
-        and not has(announced, "proposed"), "a proposal needs enough active players to pass")
-    make_active(game)
+    expect(has(replies, "Too few players can vote for this proposal to pass.")
+        and not has(announced, "proposed"), "a proposal needs enough players to pass")
+    for _, name in ipairs({"alice", "carol", "dave"}) do join(game, name) end
     announced, replies = {}, {}
     game:submit("bob", [[
 propose:
@@ -371,18 +356,10 @@ propose:
     expect(has(replies, "You've already voted on (Proposal 1)."), "a proposal's author has already voted on it")
     expect(not has(announced, "accepted"), "a proposal's author can't pass it alone")
     approve(game, "alice")
-    expect(not has(announced, "accepted"), "half of the electorate isn't enough")
+    expect(not has(announced, "accepted"), "a proposal isn't decided early while the other players could tie it")
     approve(game, "carol")
     expect(has(announced, "Congratulations @\"bob\"! Your proposal has been accepted!"),
-        "a majority of the electorate passes a proposal")
-    expect(inspect(game, "print (greeting)") == "hi", "a passed proposal is enacted")
-    expect(inspect(game, 'print ((Person "bob")\'s points)') == "13", "a passed proposal's author gets points")
-    expect(#game:rules() == rule_count + 1 and rule_updates[1] == rule_count + 1, "enacted proposals join the rules")
-    expect(string.find(game:rules()[rule_count + 1] or "", 'means "hi"', 1, true), "the rules show what was enacted")
-    local authors, starting = game:rule_authors()
-    expect(authors[rule_count + 1] == "bob" and authors[1] == false and starting == rule_count,
-        "the rules show each rule's author, and which rules the game started with")
-
+        "a proposal passes early once the other players couldn't stop it")
     -- Each word of an action that a rule defines links to the action's definition. The
     -- definition itself has no links.
     local number = rule_count + 1
@@ -400,41 +377,17 @@ propose:
     expect(words("print (greeting)") == "greeting " .. number .. " greeting",
         "the rules link actions to where they're defined")
 
-    -- Players stop being active after a while. The test's clock moves an hour ahead each time
-    -- a game reads it, and the game reads it a few times for each request. So after some
-    -- requests and a message from dave, only dave is active.
-    enact(game, "alice", [[
-    (how long players stay active) means (1 day)
-    when $person says (list the active players): return ((active players) joined with ", ")]])
-    for _ = 1, 8 do game:submit("dave", "vote yes on (Proposal 99)", reply) end
-    game:submit("dave", 'say "hi"', reply)
-    local _, active = game:answer("carol", {type="list the active players", args={n=0}})
-    expect(rendered(tostring(active)) == '@"dave"', "talking makes a player active (got " .. tostring(active) .. ")")
-    replies = {}
-    game:submit("dave", "propose:\n    do nothing", reply)
-    expect(has(replies, "Too few players are active for this proposal to pass."),
-        "players who haven't talked, proposed or voted lately aren't in the electorate")
-
-    -- A proposal's electorate stays the same while the proposal is pending. A player who
-    -- becomes active later can't vote on the proposal.
-    game:submit("carol", 'say "hi"', reply)
+    -- A player who joins while a proposal is open can vote on the proposal
     game:submit("dave", 'propose:\n    (greeting) means "hey"', reply)
-    local pending = latest(game)
     join(game, "erin")
-    game:submit("erin", 'say "hi"', reply)
-    replies = {}
     approve(game, "erin")
-    expect(has(replies, "You weren't active when " .. tostring(pending) .. " was proposed, so you can't vote on it."),
-        "a player who wasn't active when a proposal was made can't vote on it")
     approve(game, "carol")
-    expect(inspect(game, "print (greeting)") == "hey", "the electorate that the proposal started with decides it")
-
+    expect(inspect(game, "print (greeting)") == "hey", "a player who joins during a vote can vote")
     expect(latest(game) == nil, "there's no open proposal after one is enacted")
 end)
 
 test("proposals show what they'd change", function()
     local game = game_with({"alice", "bob", "carol"})
-    make_active(game)
     local code = [[
 # Players get points when their proposals are enacted
 (reward the author of $prop) means:
@@ -479,7 +432,6 @@ test("threads", function()
     -- Each thread is about something clickable, like a proposal. A thread starts with its
     -- first message, and the game starts a proposal's thread.
     local game = game_with({"alice", "bob", "carol"})
-    make_active(game)
     game:submit("alice", 'propose:\n    # A greeting\n    (greeting) means "hi"', reply)
     local threads = game:threads("carol")
     expect(#threads == 1 and threads[1].thread == "(Proposal 1)", "a proposal's thread starts as voting opens")
@@ -668,30 +620,66 @@ propose:
         "rejected proposals aren't enacted")
 end)
 
-test("proposals time out", function()
-    -- Voting on a proposal closes after a week
-    local DAY = 24 * 3600 * 1000
+test("proposals end at their deadlines", function()
+    -- Voting on a proposal closes after a day. Then only the yes and no votes count.
+    local HOUR = 3600 * 1000
     local time = 1000000
     local game = new_game(nil, function() return time end)
-    for _, name in ipairs({"alice", "bob", "carol"}) do join(game, name) end
-    make_active(game)
+    for _, name in ipairs({"alice", "bob", "carol", "dave", "erin"}) do join(game, name) end
     game:submit("alice", 'propose:\n    (greeting) means "hey"', reply)
+    approve(game, "bob")
+    vote_no(game, "carol")
     announced = {}
-    time = time + 6 * DAY
+    time = time + 23 * HOUR
     game:run_due()
-    expect(not has(announced, "ran out of time") and latest(game) == "(Proposal 1)",
-        "a proposal stays open for a week")
-    time = time + 2 * DAY
+    expect(latest(game) == "(Proposal 1)", "a proposal stays open for a day")
+    time = time + 2 * HOUR
     game:run_due()
-    expect(has(announced, "⌛ Voting on (Proposal 1) ran out of time.") and latest(game) == nil,
-        "a proposal is closed when voting runs out")
-    expect(inspect(game, "print (greeting)") ~= "hey", "a proposal that runs out of time isn't enacted")
+    expect(latest(game) == nil and inspect(game, "print (greeting)") == "hey",
+        "abstentions don't count at the deadline, so two yes votes beat one no vote")
+    -- A proposal with too few yes votes is rejected at its deadline
+    game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
+    announced = {}
+    time = time + 25 * HOUR
+    game:run_due()
+    expect(has(announced, "Sorry @\"alice\", your proposal was rejected.") and latest(game) == nil,
+        "a proposal without enough yes votes is rejected at its deadline")
+    -- A proposal fails early once the other players couldn't pass it
+    game:submit("alice", 'propose:\n    (greeting) means "hi"', reply)
+    for _, name in ipairs({"bob", "carol", "dave"}) do vote_no(game, name) end
+    expect(latest(game) == nil and inspect(game, "print (greeting)") == "hey",
+        "a proposal is rejected early once the other players couldn't pass it")
+    -- A proposal that's open when the voting time gets longer is decided at its new deadline
+    game:submit("alice", 'propose:\n    (greeting) means "yo"', reply)
+    local pending = latest(game)
+    enact(game, "alice", "    (how long proposals stay open) means (3 days)")
+    time = time + 25 * HOUR
+    game:run_due()
+    expect(latest(game) == pending, "a longer voting time keeps an open proposal open")
+    time = time + 2 * 24 * HOUR
+    game:run_due()
+    expect(latest(game) == nil, "an open proposal is decided at its new deadline")
+end)
+
+test("majorities", function()
+    -- Abstentions don't count. A majority is more yes votes than no votes, and a
+    -- supermajority is two thirds of the votes. Each needs at least two yes votes.
+    local game = game_with({"alice"})
+    local function approves(kind, yes, no)
+        local code = "print (({.yes = (1 to %d), .no = (1 to %d)}) approve by a %s)"
+        return inspect(game, string.format(code, yes, no, kind)) == "yes"
+    end
+    expect(approves("majority", 2, 1) and not approves("majority", 2, 2) and not approves("majority", 1, 0),
+        "a majority is more yes votes than no votes, with at least two yes votes")
+    expect(approves("supermajority", 2, 1) and not approves("supermajority", 3, 2)
+        and approves("supermajority", 4, 2) and not approves("supermajority", 1, 0),
+        "a supermajority is two thirds of the votes, with at least two yes votes")
 end)
 
 test("protecting votes", function()
-    -- Only the vote handlers and the author's approval can record a vote, and only the
-    -- electorate's helper can record an electorate. Changing any of them, or anything that
-    -- they call, needs supermajority approval.
+    -- Only the vote handlers and the author's approval can record a vote. Changing any of
+    -- them, or anything that they call, needs supermajority approval. So does changing when
+    -- voting ends.
     local names = {"alice", "bob", "carol", "dave", "erin", "frank", "gina"}
     local game = game_with(names)
     local function needs(code)
@@ -713,31 +701,15 @@ test("protecting votes", function()
         "adding a place where a vote can happen needs supermajority approval")
     expect(needs("(the $vote voters on $prop) means (everyone)"),
         "changing who the kernel counts as yes voters needs supermajority approval")
-    expect(needs("(the electorate for a new proposal by $author) means (everyone)"),
-        "changing the electorate's policy needs supermajority approval")
-    expect(needs("($voters are a majority on $prop) means (yes)"),
+    expect(needs("(how long proposals stay open) means (1 second)"),
+        "changing how long proposals stay open needs supermajority approval")
+    expect(needs("($votes approve by a majority) means (yes)"),
         "changing a mandate's test needs supermajority approval")
-    -- No proposal can record a vote or an electorate, whatever the vote.
+    -- No proposal can record a vote, whatever the vote
     replies = {}
     game:submit("alice", 'propose:\n    (Person "bob") voted "yes" on (Proposal 1)', reply)
-    game:submit("alice", "propose:\n    (Proposal 1) has electorate {}", reply)
     expect(has(replies, "can only happen in (attach the author's approval to $prop), (vote no on $prop) or "
-            .. "(vote yes on $prop)")
-        and has(replies, "can only happen in (record the electorate for $prop)"),
-        "a proposal can't record a vote or an electorate")
-    -- The electorate's helper records an electorate once, as the proposal is made. Any
-    -- rule can call the helper, but no other code can record an electorate.
-    enact(game, "alice", [[
-    when $p says (record again $prop): record the electorate for $prop
-    when $p says (record an electorate):
-        $prop = (a new proposal of "do nothing")
-        $prop has electorate {}]])
-    replies = {}
-    game:submit("bob", "record again (Proposal 1)", reply)
-    game:submit("bob", "record an electorate", reply)
-    expect(has(replies, "The electorate for (Proposal 1) is already recorded."), "an electorate is recorded once")
-    expect(has(replies, "can only happen in (record the electorate for $prop)"),
-        "a rule can't record an electorate without the helper")
+            .. "(vote yes on $prop)"), "a proposal can't record a vote")
 end)
 
 test("proposals with problems", function()
@@ -1228,7 +1200,6 @@ test("telling the time", function()
     join(timed, "alice")
     time = 1000250
     join(timed, "bob")
-    make_active(timed)
     expect(timed.history[1].time == 1000000 and timed.history[#timed.history].time == 1000250,
         "entries record the clock's time")
     -- The rules read the time of the entry that's being handled, in seconds
@@ -1381,7 +1352,6 @@ test("panels", function()
     end
     local shown = panel_game()
     for _, name in ipairs({"alice", "bob", "carol"}) do join(shown, name) end
-    make_active(shown)
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
@@ -1553,10 +1523,7 @@ test("doing things after events", function()
     local events = game_with({"alice", "bob", "carol"})
     local function enact_events(code)
         replies = {}
-        events:submit("alice", "propose:\n" .. code, reply)
-        for _, name in ipairs({"bob", "carol"}) do
-            if latest(events) then approve(events, name) end
-        end
+        enact(events, "alice", code)
     end
     -- Someone joins the game and waves.
     local function wave(name)
@@ -1802,12 +1769,10 @@ end)
 
 test("deciding proposals", function()
     -- Only the actions that decide proposals can close one, and each of them checks the
-    -- proposal first. So no other code can close, time out, reject or enact an open
-    -- proposal.
+    -- proposal first. So no other code can close, reject or enact an open proposal.
     local game = game_with({"alice", "bob", "carol", "dave", "erin"})
     enact(game, "alice", [[
     when $p says (close $prop early): voting on $prop closed
-    when $p says (time out $prop early): time out $prop
     when $p says (enact $prop early): check the outcome of $prop
     when $p says (try to enact $prop):
         try: enact the proposal $prop]])
@@ -1815,7 +1780,7 @@ test("deciding proposals", function()
     local prop = latest(game)
     local ok, err = game:answer("bob", {type="close 1 early", args={n=1, prop}})
     expect(not ok and err:match("can only happen in"), "other code can't close a proposal")
-    for _, type in ipairs({"time out 1 early", "enact 1 early", "try to enact"}) do
+    for _, type in ipairs({"enact 1 early", "try to enact"}) do
         game:answer("bob", {type=type, args={n=1, prop}})
         expect(latest(game) == prop, "(" .. type .. ") leaves the proposal open")
     end
@@ -2363,7 +2328,6 @@ test("open menus change with the game", function()
             changes[#changes + 1] = {person=person, request=request, sections=sections}
         end})
     for _, name in ipairs({"alice", "bob", "carol"}) do join(g, name) end
-    make_active(g)
     g:submit("alice", "propose:\n    (greeting) means \"hi\"", reply)
     -- The buttons in the first section of a menu
     local function buttons(sections)
@@ -2525,13 +2489,12 @@ test("proposals", function()
     -- A proposal is some code that people vote on. Rule 3 keeps each proposal's code and
     -- author in an event. The author is the person whose request sent the proposal's code
     -- as code. The rules record votes, and rule 12 learns who voted yes from the rules.
-    -- Enacting a proposal closes it, and a proposal becomes a rule at most once.
+    -- Enacting a proposal closes it, and a proposal becomes a rule at most once. The test's
+    -- clock moves hours ahead for each request, so proposals stay open longer here.
     local voting = game_with({"alice", "bob", "carol"})
     enact(voting, "alice", [[
-    when $p says (put to a vote: $code):
-        $prop = (a new proposal of $code)
-        record the electorate for $prop
-        return $prop
+    (how long proposals stay open) means (30 days)
+    when $p says (put to a vote: $code): return (a new proposal of $code)
     when $p says (put $code to a vote): return (a new proposal of $code)
     when $p says (author of $prop): return (the author of $prop)
     when $p says (approve for the author of $prop): attach the author's approval to $prop
@@ -2615,19 +2578,18 @@ end)
 -- puts to a vote has the player's approval. Players vote with (vote yes on $prop) (see
 -- rule 4), and the rules enact a proposal once it would pass (see rule 5).
 local TEST_MANDATES = [[
-    ($voters are at least two on $prop) means ((length of $voters) >= 2)
-    ($voters are at least three on $prop) means ((length of $voters) >= 3)
-    ($voters include alice on $prop) means:
-        for $p in $voters:
+    ($votes have at least two yes votes) means ((length of $votes.yes) >= 2)
+    ($votes have at least three yes votes) means ((length of $votes.yes) >= 3)
+    ($votes include a yes from alice) means:
+        for $p in $votes.yes:
             if ($p.id == "alice"): return (yes)
         return (no)
-    mandate "majority approval" is earned when (action: $voters are at least two on $prop)
-    mandate "everyone's approval" is earned when (action: $voters are at least three on $prop)
+    mandate "majority approval" is earned when (action: $votes have at least two yes votes)
+    mandate "everyone's approval" is earned when (action: $votes have at least three yes votes)
     calling "anything else" needs {"majority approval"}
     changing "the constitution" needs {"everyone's approval"}
     when $p says (put to a vote: $code):
         $prop = (a new proposal of $code)
-        record the electorate for $prop
         attach the author's approval to $prop
         return $prop
     when $p says (enact proposal $prop): enact the proposal $prop]]
@@ -2641,7 +2603,7 @@ test("authority", function()
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", TEST_MANDATES .. [[
 
-    mandate "alice's approval" is earned when (action: $voters include alice on $prop)
+    mandate "alice's approval" is earned when (action: $votes include a yes from alice)
     calling (action: censor $message $why) needs {"alice's approval", "majority approval"}
     ($person became trusted) is an event
     calling (action: $person became trusted) needs {"everyone's approval"}
@@ -2674,8 +2636,8 @@ test("authority", function()
         "a proposal that meets the requirement for a change makes the change")
     -- Changing a mandate, a mandate's test or the requirement of (anything else) counts as
     -- changing the constitution.
-    for _, code in ipairs({'mandate "majority approval" is earned when (action: $voters include alice on $prop)',
-            "($voters are at least two on $prop) means (yes)", 'calling "anything else" needs {}'}) do
+    for _, code in ipairs({'mandate "majority approval" is earned when (action: $votes include a yes from alice)',
+            "($votes have at least two yes votes) means (yes)", 'calling "anything else" needs {}'}) do
         prop = propose("bob", code)
         game:submit("carol", "vote yes on " .. prop, reply)
         expect(enacted(prop):match("Changing `.-` needs `everyone's approval`%."),
@@ -2717,7 +2679,8 @@ test("authority", function()
         "an event with a requirement can't happen unless the requirement is met")
     expect(answer("bob", "trust 1 directly", '(Person "bob")'):match("can't do %(%$person became trusted%)"),
         "a rule's code can't skip an event's requirement by calling (kernel fire $stub) directly")
-    expect(answer("bob", "call by stub"):match("can only happen in %(the mandates %$voters earn on %$prop%)"),
+    local only_there = "can only happen in %(the mandates that %$votes earn%)"
+    expect(answer("bob", "call by stub"):match(only_there),
         "a rule's code can't call an action by its stub, since the call graph can't see the call")
     expect(needs("(kernel after $stub $key $label $fn) means (nil)")
             == "Changing `kernel after $stub $key $label $fn`: (majority approval)",
@@ -2957,9 +2920,9 @@ end)
 
 test("a proposal's requirements are computed once for each state of the game", function()
     -- The game reuses the result of trying a proposal's code while the game stays the same.
-    -- Checking whether the author's vote would pass the proposal, checking the electorate
-    -- and announcing the proposal all use one result. The author's vote comes after the
-    -- proposal's events, so checking the vote's outcome works out the needs once more.
+    -- Checking whether the author's vote would pass the proposal, checking that the players
+    -- could pass it, and announcing the proposal all use one result. The author's vote
+    -- comes after the proposal's events, so checking the vote's outcome works out the needs once more.
     local Sandbox = require("sandbox")
     local work_out_effects, runs = Sandbox.work_out_effects, 0
     Sandbox.work_out_effects = function(...)

@@ -6,13 +6,8 @@
 (action: $author proposed $code as $prop) can only happen in
 ..(action: a new proposal of $code)
 
-(action: $prop has electorate $people) can only happen in
-..(action: record the electorate for $prop)
-
 (action: proposal $prop was rejected) can only happen in
 ..(action: check the outcome of $prop)
-
-(action: proposal $prop timed out) can only happen in (action: time out $prop)
 
 (action: enacting $prop failed with $problem) can only happen in
 ..(action: check the outcome of $prop)
@@ -21,7 +16,7 @@
 ..(action: check the outcome of $prop)
 
 (action: voting on $prop closed) can only happen in
-..(actions: check the outcome of $prop, time out $prop, check the enactment)
+..(actions: check the outcome of $prop, check the enactment)
 
 # Only (enact the proposal $prop) can enact a proposal's code, so only an open proposal
 # can be enacted

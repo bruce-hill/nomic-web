@@ -29,7 +29,6 @@ when $person says (start a thread about $name):
     if ((the number of codepoints in $name) > $longest):
         fail "A thread's topic can be at most $longest codepoints."
 
-    unless ($person is active): $person stopped lurking
     $topic = (Topic $name)
     announce "🧵 $person started a thread about $topic."
     post (system message "$person started this thread.") to (everyone) in $topic

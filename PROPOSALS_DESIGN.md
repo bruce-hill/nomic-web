@@ -1,4 +1,4 @@
-# Design: proposals, votes and electorates
+# Design: proposals and votes
 
 This document describes how proposals are made, voted on and enacted. It replaced ballots
 with proposals that the kernel tracked. The design is implemented, except that rule 3 now
@@ -10,13 +10,13 @@ result.
 - There's one concept. A proposal is some sealed code that people vote on. The kernel
   tracks proposals. There are no referendums and no drafts.
 - Every input to a vote is passed as an argument or recorded in an event. No code works out
-  the current proposal or the electorate from context. The one exception is a mandate's
+  the current proposal from context. The one exception is a mandate's
   name in a requirement, like `(majority approval)`. In a requirement, a mandate's name
   checks the mandates being checked.
 - The kernel is small. It seals code, decides whether code's requirements are met, and
-  enacts code once. The rules own votes, electorates and deadlines.
-- Each electorate is fixed when its proposal is made. Players who come and go during a vote
-  don't change the vote.
+  enacts code once. The rules own votes and deadlines.
+- Everyone who can vote can vote on any open proposal until the proposal's deadline. Only
+  yes and no votes count.
 - Several proposals can be open at once, and a player can have several open proposals.
 
 ## The kernel
@@ -55,18 +55,19 @@ $prop = (a new proposal of $code)       # returns a reference, like (Proposal 3)
 
 ### Mandates
 
-A mandate is a name for a test of a proposal's yes voters. The test is an ordinary action.
-The test takes the yes voters and the proposal:
+A mandate is a name for a test of a proposal's votes. The test is an ordinary action.
+The test takes the proposal's votes. The votes format is {yes, no}, and each field is a
+list of people:
 
 ```nomsu
-($voters are a majority on $prop) means: ...
-(majority approval) is when ($voters are a majority on $prop)
+($votes approve by a majority) means: ...
+(majority approval) is when ($votes approve by a majority)
 ```
 
 - The kernel calls the test by its stub, so a new definition of the test takes effect.
   Each mandate is part of the constitution, and so is everything that the mandate calls.
   So the mandate's test is part of the constitution too.
-- A test takes exactly two arguments. The kernel checks this when the mandate is declared.
+- A test takes exactly one argument.
 
 ### Requirements
 
@@ -94,7 +95,6 @@ Each event's name says what each argument is.
 
 | Event | Where it can happen | Purpose |
 |---|---|---|
-| `($prop has electorate $people)` | `(record the electorate for $prop)` | The people who can vote on a proposal |
 | `($person voted $vote on $prop)` | `(vote yes on $prop)`, `(vote no on $prop)`, `(attach the author's approval to $prop)` | A vote. `$vote` is "yes" or "no". |
 | `($person made proposal $prop)` | anywhere | Announcements, and the list of open proposals |
 | `(voting on $prop opened)` | anywhere | Showing the vote on a proposal that didn't pass right away |
@@ -102,39 +102,10 @@ Each event's name says what each argument is.
 | `(proposal $prop was rejected)` | anywhere | An outcome |
 | `(proposal $prop was enacted)` | anywhere | Commentary and rewards |
 
-Only the electorate and the votes affect authority. Those two events are guarded with `can
-only happen in`. The other events only decide when the rules check a proposal. The kernel
+Only the votes affect authority. The vote event is guarded with `can only happen in`. The other events only decide when the rules check a proposal. The kernel
 checks the proposal again before it enacts the proposal.
 
 ## The rules
-
-### The electorate (rule 5)
-
-```nomsu
-(record the electorate for $prop) means:
-    if (the last time ($prop has electorate (?))):
-        fail "The electorate for $prop is already recorded."
-
-    unless ((now) == (the time $prop was made)):
-        fail "The electorate for a proposal is recorded when the proposal is made."
-
-    $prop has electorate (the electorate for a new proposal by (the author of $prop))
-
-(the electorate for a new proposal by $author) means:
-    ...the active players and the author, if they can vote
-
-(the electorate for $prop) means:
-    the last time ($prop has electorate ?$people)
-    return ($people or {})
-```
-
-- Any code can call `(record the electorate for $prop)`, but no caller can choose the
-  electorate or when it's recorded. The helper works out the electorate from the policy, and
-  only while the proposal is being made. It records the electorate only once.
-- `($person can vote)` applies when the electorate is recorded. After that, the electorate
-  never changes.
-- A proposal without a recorded electorate has an empty electorate, so it can't earn
-  majority approval.
 
 ### Proposing (rule 3)
 
@@ -142,13 +113,12 @@ checks the proposal again before it enacts the proposal.
 when $person says (propose: $code):
     check that $person can propose $code
     $prop = (a new proposal of $code)
-    record the electorate for $prop
     $problem = (try enacting $code)
     if $problem: fail "Your proposal has a problem: $problem"
     unless ($prop would pass if {$person} voted yes):
-        check that the electorate could pass $prop
+        check that the players could pass $prop
         voting on $prop opened
-        schedule (time out $prop) in (how long proposals stay open)
+        schedule (check the outcome of $prop at its deadline) in (how long proposals stay open)
 
     $person made proposal $prop
     attach the author's approval to $prop
@@ -188,11 +158,12 @@ when $person says (vote no on $prop):
 
 after ($person voted $vote on $prop) do (check the outcome of $prop)
 
-(the $vote voters on $prop) means ...the people in the electorate who voted $vote
+(the $vote voters on $prop) means ...the people who can vote and voted $vote
 ```
 
-- A person can vote on a proposal if the proposal is open, the person is in the electorate
-  for the proposal, and the person hasn't voted on the proposal yet. Each person votes once.
+- A person can vote on a proposal if the proposal is open, the person can vote, the person
+  hasn't voted on the proposal yet, and the proposal's deadline hasn't passed. Each person
+  votes once.
 - The buttons say "👍 Vote yes" and "👎 Vote no".
 
 ### Deciding (rule 5)
@@ -203,7 +174,7 @@ after ($person voted $vote on $prop) do (check the outcome of $prop)
     if ($prop would pass):
         proposal $prop was approved
     ..else:
-        unless ($prop would pass if (the (nil) voters on $prop) voted yes):
+        unless ($prop would pass if (the people who can still vote on $prop) voted yes):
             proposal $prop was rejected
 
 after (proposal $prop was approved) do (enact the approved proposal $prop)
@@ -222,18 +193,19 @@ after (proposal $prop was enacted) do (check the open proposals)
 (check the open proposals) means:
     for $other in (the open proposals): check the outcome of $other
 
-(time out $prop) means:
-    if ($prop is open):
-        announce "⌛ Voting on $prop ran out of time."
-        proposal $prop was rejected
+(the people who can still vote on $prop) means:
+    ...the people who can vote and haven't voted, until the deadline, and nobody after it
 ```
 
-- The undecided voters are the people in the electorate who haven't voted.
+- `($prop would pass)` counts everyone who can still vote as a no vote. So a proposal
+  passes early only if the remaining votes couldn't stop it. At the deadline, only the yes
+  and no votes count.
 - `(the open proposals)` is the proposals that people made and that the kernel hasn't
   closed.
 - Enacting or rejecting a proposal closes the proposal.
-- Each proposal has its own timer. A timer does nothing for a closed proposal, so deciding a
-  proposal doesn't cancel the proposal's timer.
+- Each proposal has its own timer, which checks the proposal's outcome at the deadline. If
+  a rule makes the deadline later, the timer waits again. A timer does nothing for a closed
+  proposal, so deciding a proposal doesn't cancel the proposal's timer.
 
 ### Authority (rule 10)
 
@@ -241,14 +213,14 @@ after (proposal $prop was enacted) do (check the open proposals)
 ($person can vote) means (yes)
 (fewest approvals) means 2
 
-($voters are a majority on $prop) means:
-    ...more than half of the electorate for $prop, and at least (fewest approvals)
+($votes approve by a majority) means:
+    ...more yes votes than no votes, and at least (fewest approvals) yes votes
 
-($voters are a supermajority on $prop) means:
-    ...two thirds of the electorate for $prop, and at least (fewest approvals)
+($votes approve by a supermajority) means:
+    ...two thirds of the votes, and at least (fewest approvals) yes votes
 
-(majority approval) is when ($voters are a majority on $prop)
-(supermajority approval) is when ($voters are a supermajority on $prop)
+(majority approval) is when ($votes approve by a majority)
+(supermajority approval) is when ($votes approve by a supermajority)
 authorization (supermajority approval) includes (majority approval)
 (anything else) needs (majority approval)
 changing (anything else) needs (majority approval)
@@ -256,7 +228,7 @@ changing (the constitution) needs (supermajority approval)
 
 the constitution has {
     $person can vote, fewest approvals, $person is a moderator, handle $event
-    the $vote voters on $prop, the electorate for $prop, record the electorate for $prop
+    the $vote voters on $prop, the people who can still vote on $prop
     attach the author's approval to $prop, vote yes on $prop, vote no on $prop
 }
 ```
@@ -264,12 +236,11 @@ the constitution has {
 ### Moderators (rule 11)
 
 ```nomsu
-($voters include a moderator on $prop) means: ...
-(moderator approval) is when ($voters include a moderator on $prop)
+($votes include a yes from a moderator) means: ...
+(moderator approval) is when ($votes include a yes from a moderator)
 ```
 
-A moderator votes only on proposals whose electorate includes the moderator. Someone who
-becomes a moderator during a vote can act alone instead of voting.
+A moderator's yes vote earns moderator approval at once.
 
 ## Why votes can't be forged
 
@@ -282,9 +253,7 @@ becomes a moderator during a vote can act alone instead of voting.
 | A rule attaches the author's approval twice | `(attach the author's approval to $prop)` fails if the author has voted. |
 | A rule enacts other code with someone's votes | The kernel seals each proposal's code, and votes belong to one proposal. |
 | A rule counts votes twice | `(enact $prop)` closes the proposal. A closed proposal takes no votes and can't be enacted. |
-| A rule picks a proposal's electorate | `(record the electorate for $prop)` works out the electorate from the policy, once, while the proposal is being made. The policy is part of the constitution. |
-| A rule waits for players to leave before it records an electorate | The electorate is recorded only at the time the proposal was made. |
-| A rule changes a pending proposal's electorate | The electorate is recorded only once, and only the helper can record it. |
+| A rule changes who can vote, or when voting ends | `($person can vote)` and `(the people who can still vote on $prop)` are part of the constitution. So the change needs supermajority approval. |
 
 The first three rows were tested at commit 167f4b1. The test used a 7-player game and a
 handler that's listed in the constitution:
@@ -303,7 +272,7 @@ handler that's listed in the constitution:
 ## Concurrent proposals
 
 The design keys everything by proposal, so several proposals can be open at once. Each
-proposal has its own electorate, votes, timer and open state. A vote decides only
+proposal has its own votes, timer and open state. A vote decides only
 the vote's proposal.
 
 ### Limits
@@ -335,14 +304,13 @@ the vote's proposal.
 - Two proposals can change the same action. If both pass, the proposal that's enacted later
   replaces the earlier change. A rule can warn voters when two open proposals change the
   same action, but the kernel doesn't prevent it.
-- A proposal keeps the electorate from the time the proposal was made. Changes to `($person
-  can vote)` by another proposal don't change an open proposal's electorate.
+- A change to `($person can vote)` applies to the votes on the open proposals too.
+- Players who join during a vote can vote on the open proposals.
 
 ## Decisions
 
 - The kernel numbers proposals. Players can't redefine the numbering.
-- `($person can vote)` applies when an electorate is recorded, and electorates never change.
-- Electorates can be a little stale, even for moderation.
+- `($person can vote)` applies whenever votes are counted.
 - A deadline is kept only in a timer.
 
 ## Known costs
@@ -366,8 +334,7 @@ the vote's proposal.
   become names for tests. `(a new proposal of $code)` sets the author from the request. The
   rule analysis (`lib/rule_analysis.lua`) learns the new form of a mandate. The game's
   database keeps the proposals (see "Implementation notes").
-- Rule 3 proposes. Rule 4 votes. Rule 5 records electorates and decides
-  proposals. Rule 6 rewards proposals with more than one yes voter. Rule 8's panel shows
+- Rule 3 proposes. Rule 4 votes. Rule 5 decides proposals. Rule 6 rewards proposals with more than one yes voter. Rule 8's panel shows
   "Vote yes" and "Vote no". Rule 9's guide explains voting. Rules 10 and 11 use the new
   mandates.
 - KERNEL.md, AUTHORITY.md, STATE_MACHINES.md (I16 and the authority invariants) and
@@ -383,10 +350,9 @@ the vote's proposal.
 
 - The kernel wraps the starting rules' actions, like the actions of rules that are enacted
   later. Before, only enacted rules' actions were wrapped. So `can only happen in` didn't
-  recognize a starting rule's helper, like `(record the electorate for $prop)`.
-- In a new game, nobody is active yet. So the first proposal's electorate is only its
-  author, and `(check that the electorate could pass $prop)` refuses the proposal. Players
-  become active by talking first.
+  recognize a starting rule's helper, like `(attach the author's approval to $prop)`.
+- In a game with one player, `(check that the players could pass $prop)` refuses every
+  proposal that needs a vote.
 - `(enact $prop)` closes the proposal while its code runs, so the code can't enact the
   proposal again. If enacting fails, the proposal is open again.
 - Making a proposal works out the code's needs twice. The proposal's events change the

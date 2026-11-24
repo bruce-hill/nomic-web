@@ -13,8 +13,8 @@
     if ($author's vote on $prop): fail "$author has already voted on $prop."
     $author voted "yes" on $prop
 
-# Players in a proposal's electorate vote yes or no on the proposal, like (vote yes on
-# (Proposal 15)). Each player votes once.
+# Players vote yes or no on a proposal, like (vote yes on (Proposal 15)). Each player votes
+# once, before the proposal's deadline.
 when $person says (vote yes on $prop):
     check that $person can vote on $prop
     $person voted "yes" on $prop
@@ -28,15 +28,9 @@ when $person says (vote no on $prop):
         fail "You can only vote on a proposal, like (Proposal 3)."
 
     unless ($prop is open): fail "$prop has been decided."
-    unless ((the electorate for $prop) has $person):
-        fail (the late voter message for $prop)
-
+    unless ($person can vote): fail "You can't vote on proposals."
     if ($person's vote on $prop): fail "You've already voted on $prop."
-
-(the late voter message for $prop) means (
-    |You weren't active when $prop was proposed, so you can't vote on it. You
-    .. can vote on the next proposal.
-)
+    if ((now) >= (the deadline for $prop)): fail "Voting on $prop has ended."
 
 # A person's vote on a proposal: "yes", "no" or nil
 ($person's vote on $prop) means:
@@ -50,12 +44,12 @@ when $person says (vote no on $prop):
     for each time (?$voter voted ?$vote on $prop): $votes.$voter = $vote
     return $votes
 
-# The people in a proposal's electorate who voted "yes" or "no". A nil vote gives the people
-# who haven't voted. Rule 12 uses (the "yes" voters on $prop) to decide whether a proposal
-# passes.
+# The people who can vote and voted "yes" or "no" on a proposal. A nil vote gives the
+# people who can vote and haven't voted. Rule 12 uses these voters to decide whether a
+# proposal passes.
 (the $vote voters on $prop) means:
     $votes = (the votes on $prop)
-    return ($p for $p in (the electorate for $prop) if ($votes.$p == $vote))
+    return ($p for $p in (everyone) if (($votes.$p == $vote) and ($p can vote)))
 
 # Each vote might decide the vote's proposal (see rule 5)
 after ($person voted $vote on $prop) do (check the outcome of $prop)
@@ -69,8 +63,8 @@ after ($person made proposal $prop) do (post the vote on $prop)
         post to (everyone): show the vote on $prop for (nil)
 
 # Players who haven't voted on an open proposal can vote with buttons. After a player
-# votes, the buttons are disabled and say how they voted. Players who aren't in the
-# proposal's electorate see why they can't vote.
+# votes, the buttons are disabled and say how they voted. People who can't vote see why
+# instead.
 (show the vote on $prop for $viewer) means:
     unless ($prop is open): return
     if ($viewer != (nil)):
@@ -81,8 +75,8 @@ after ($person made proposal $prop) do (post the vote on $prop)
             disabled button "👎 Vote no" because "You voted $vote."
             return
 
-        unless ((the electorate for $prop) has $viewer):
-            show (the late voter message for $prop)
+        unless ($viewer can vote):
+            show "You can't vote on proposals."
             return
 
     $id = ($prop as a reference to "Proposal")

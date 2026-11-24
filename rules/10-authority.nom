@@ -7,43 +7,37 @@
 # like (action: censor $message $why).
 
 # Everyone can vote on proposals, unless a rule says otherwise. For example, a rule could
-# let only citizens vote. A proposal's electorate only has people who can vote when the
-# proposal is made (see rule 5).
+# let only citizens vote. Only the votes of people who can vote count (see rule 4).
 ($person can vote) means (yes)
 
-# Whether at least some number of the voters are in a proposal's electorate. The number is
-# never less than (fewest approvals), so nobody can pass a proposal alone.
-(at least $needed of $voters on $prop) means:
-    if ($needed < (fewest approvals)): $needed = (fewest approvals)
-    $in_electorate = (set of (the electorate for $prop))
-    $count = 0
-    for $v in $voters:
-        if $in_electorate.$v: $count += 1
+# Abstentions don't count. A majority is more yes votes than no votes. A supermajority is
+# at least twice as many yes votes as no votes, which is two thirds of the votes. Each
+# test needs at least (fewest approvals) yes votes, so nobody can pass a proposal alone.
+($votes approve by a majority) means:
+    $yes = (length of $votes.yes)
+    if ($yes < (fewest approvals)): return (no)
+    return ($yes > (length of $votes.no))
 
-    return ($count >= $needed)
+($votes approve by a supermajority) means:
+    $yes = (length of $votes.yes)
+    if ($yes < (fewest approvals)): return (no)
+    return ($yes >= (2 * (length of $votes.no)))
 
 (fewest approvals) means 2
 
-# A majority is more than half of a proposal's electorate. A supermajority is two thirds of
-# the electorate.
-($voters are a majority on $prop) means:
-    $half = (floor ((length of (the electorate for $prop)) / 2))
-    return (at least ($half + 1) of $voters on $prop)
-
-($voters are a supermajority on $prop) means:
-    $two_thirds = (ceiling ((2 / 3) * (length of (the electorate for $prop))))
-    return (at least $two_thirds of $voters on $prop)
-
-# A mandate's test is an action that takes the yes voters and the proposal, like
-# mandate "majority approval" is earned when (action: $voters are a majority on $prop)
+# A mandate's test is an action that takes a proposal's votes, like
+# mandate "majority approval" is earned when (action: $votes approve by a majority).
+# The votes format is {.yes, .no} (see rule 12). More yes votes or fewer no votes must
+# never turn a test's yes into no. Otherwise, a proposal could pass early although it
+# would have failed at its deadline (see rule 5).
 (mandate $mandate is earned when $test) means:
     declare "mandate" for $mandate as $test
 
 mandate "majority approval" is earned when
-..(action: $voters are a majority on $prop)
+..(action: $votes approve by a majority)
 
 mandate "supermajority approval" is earned when
-..(action: $voters are a supermajority on $prop)
+..(action: $votes approve by a supermajority)
 
 # A requirement is a list of mandates. Holding any one of them meets the requirement, and
 # an empty list is met by anyone. An action's requirement applies when code calls the
@@ -179,13 +173,13 @@ calling "anything else" needs {"majority approval"}
 # so a call by stub anywhere else could get around the constitution's reach and the
 # protection of what a rule with mandates uses (see rule 12).
 (action: call the action $stub with $args) can only happen in
-..(action: the mandates $voters earn on $prop)
+..(action: the mandates that $votes earn)
 
 # The constitution says how authority works. Changing the constitution needs supermajority
 # approval. Changing anything that the constitution lists counts as changing the
 # constitution. Changing anything that the listed actions call counts too, and so does
 # changing a mandate's test. The listed actions decide who votes, how votes are recorded,
-# who voted yes and how enactments are checked.
+# when voting ends and how enactments are checked.
 changing "the constitution" needs {"supermajority approval"}
 
 the constitution has (
@@ -195,15 +189,14 @@ the constitution has (
         $person is a moderator
         handle $event
         the $vote voters on $prop
-        the electorate for $prop
-        record the electorate for $prop
+        the people who can still vote on $prop
         attach the author's approval to $prop
         vote yes on $prop
         vote no on $prop
         check the enactment
         a new proposal of $code
         check the outcome of $prop
-        time out $prop
+        check the outcome of $prop at its deadline
         enact the proposal $prop
         check the guarded call of $stub by $rule in $place $enacting
         calling $action needs $mandates

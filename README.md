@@ -78,9 +78,9 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   defined, it hides the action. Use a phrase, like `(the title of $prop)`, or a verb,
   like `(announce $message)`. For the same reason, clickable actions are
   capitalized, like `(Proposal $id)`.
-- **Changes need a mandate.** A proposal is some sealed code that the players in its
-  electorate vote on. The electorate is fixed when the proposal is made. The game enacts
-  the proposal once the yes voters earn the mandates that the code needs. For example,
+- **Changes need a mandate.** A proposal is some sealed code that players vote on for a
+  day. Only yes and no votes count. The game enacts the proposal once the votes earn the
+  mandates that the code needs. For example,
   changing a rule needs majority approval, and changing the constitution needs
   supermajority approval (see rules 10 and 11). A rule's code holds only the mandates that
   the rule asked for, like with `authorize with {"majority approval"}`. Rules 10, 12 and

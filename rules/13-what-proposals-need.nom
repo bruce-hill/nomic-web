@@ -2,7 +2,8 @@
 # 12
 
 # Whether a proposal would pass now, if some other people voted yes too. A proposal passes
-# when its yes voters earn everything that its code needs.
+# when its votes earn everything that its code needs, even if everyone else who can still
+# vote on it votes no (see rule 12).
 ($prop would pass) means ($prop would pass if {} voted yes)
 
 ($prop would pass if $others voted yes) means:
@@ -17,11 +18,7 @@
             $needs = {{.what = "`anything else`", .mandates = $anything_else}}
     ..else: $needs = (the needs of enactment report $report)
 
-    $voters = (the "yes" voters on $prop)
-    for $p in $others:
-        unless ($voters has $p): add $p to $voters
-
-    $earned = (the mandates $voters earn on $prop)
+    $earned = (the mandates that $prop would earn if $others voted yes)
     for $need in $needs:
         unless ($earned meet the need $need): return (no)
 

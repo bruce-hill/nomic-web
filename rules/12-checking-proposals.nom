@@ -1,21 +1,42 @@
 # The kernel asks the rules to check each enactment, with (check the enactment). This rule
-# checks that a proposal's yes voters earn everything that the proposal's code needs, with
+# checks that a proposal's votes earn everything that the proposal's code needs, with
 # the declarations of rule 10. This rule also says whether a proposal would pass now and
 # what a proposal needs. These actions are part of the constitution (see rule 10).
 
-# The mandates that some yes voters earn on a proposal, as a set. Each mandate's
-# test gets its own copy of the list of voters. A test that fails earns nothing.
-(the mandates $voters earn on $prop) means:
+# The mandates that some votes earn, as a set. The votes format is {.yes, .no}. Each field
+# is a list of people. Each mandate's test gets its own copy of the votes. A test that
+# fails earns nothing.
+(the mandates that $votes earn) means:
     $earned = {}
     for $mandate in (the keys declared as "mandate"):
         $test = (the "mandate" declared for $mandate)
-        $copy = ($v for $v in $voters)
+        $copy = {
+            .yes = ($p for $p in $votes.yes)
+            .no = ($p for $p in $votes.no)
+        }
+
         try:
-            if ((call the action $test with {$copy, $prop}) == (yes)):
+            if ((call the action $test with {$copy}) == (yes)):
                 $earned.$mandate = (yes)
         ..if it fails: do nothing
 
     return $earned
+
+# The mandates that a proposal earns for sure, if some other people voted yes too. The
+# mandates are earned even if everyone else who can still vote on the proposal votes no.
+(the mandates that $prop would earn if $others voted yes) means:
+    $yes = (the "yes" voters on $prop)
+    $voting_yes = (set of $yes)
+    for $p in $others:
+        unless $voting_yes.$p:
+            add $p to $yes
+            $voting_yes.$p = (yes)
+
+    $no = (the "no" voters on $prop)
+    for $p in (the people who can still vote on $prop):
+        unless $voting_yes.$p: add $p to $no
+
+    return (the mandates that {.yes = $yes, .no = $no} earn)
 
 # A need's mandates as code in a message. One mandate shows without parentheses, like
 # `majority approval`, and "(a) or (b)" keeps them.
@@ -236,7 +257,7 @@
 (the mandates earned for enactment report $report) means:
     $prop = $report.proposal
     if ($prop == (nil)): return {}
-    return (the mandates (the "yes" voters on $prop) earn on $prop)
+    return (the mandates that $prop would earn if {} voted yes)
 
 # The mandates that a report's code asks for with (authorize with ...), each one once
 (the mandates that enactment report $report asks for) means:

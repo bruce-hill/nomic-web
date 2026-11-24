@@ -12,12 +12,8 @@
 # The game can announce things to everyone:
 (announce $message) means: post (system message $message) to (everyone)
 
-# Rules can say what to do after someone who isn't active talks:
-($person stopped lurking) is an event
-
 # Players can send messages to everyone:
 when $person says (say $message):
-    unless ($person is active): $person stopped lurking
     post (chat message $message from $person) to (everyone)
 
 # Players can send private messages to some of the players. The sender sees the message

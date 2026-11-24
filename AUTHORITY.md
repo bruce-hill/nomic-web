@@ -15,15 +15,15 @@ system (I16 to I21). This document explains how the pieces fit together, and why
 
 - A **proposal** is some sealed code that people vote on. Rule 3 keeps each proposal in an
   event.
-- Each proposal has an **electorate**, which is fixed when the proposal is made. Only the
-  vote handlers can record a vote, and only the electorate's helper can record an
-  electorate.
-- A proposal's yes voters earn **mandates**, like *majority approval* or *supermajority
-  approval*. The rules define each mandate's test.
+- Everyone who can vote can vote on any open proposal until the proposal's deadline. Only
+  the vote handlers can record a vote.
+- A proposal's votes earn **mandates**, like *majority approval* or *supermajority
+  approval*. Abstentions don't count. The rules define each mandate's test.
 - The rules say what each action **needs**, and what **changing** each action needs.
   `(anything else)` covers everything that no other requirement covers.
-- A proposal passes once its yes voters earn everything that the proposal's code needs.
-  The proposal's announcement lists those requirements.
+- A proposal passes once its votes earn everything that the proposal's code needs, even
+  if everyone else votes no. At the deadline, only the votes count. The proposal's
+  announcement lists those requirements.
 - A rule's code holds only the mandates that the rule asked for with `authorize with`.
   The rule keeps those mandates for good, even as players come and go.
 - Rule 10's guard checks a guarded action against the mandates of the rule whose code
@@ -45,11 +45,10 @@ Rule 12 checks that enacted code is its proposal's code, with the proposal's aut
 proposal becomes a rule at most once: rule 12 records the event
 `(proposal $prop became rule $rule)`, and refuses a proposal that already has it.
 
-The rules keep the votes and the electorates in events. Those events are guarded with
-`can only happen in` (see rules 10 and 14):
+The rules keep the votes in events. The vote event is guarded with `can only happen in`
+(see rule 10):
 
 ```
-($prop has electorate $people) can only happen in (record the electorate for $prop)
 ($person voted $vote on $prop) can only happen in {
     vote yes on $prop, vote no on $prop, attach the author's approval to $prop
 }
@@ -60,21 +59,17 @@ The rules keep the votes and the electorates in events. Those events are guarded
   code that calls `(vote yes on $prop)` only sends a request, and the game ignores it.
 - `(attach the author's approval to $prop)` can only cast the author's one yes vote. Any
   code can call it, but the kernel sets the author only from the author's own request.
-- `(record the electorate for $prop)` works out the electorate from the policy, once,
-  while the proposal is being made. No caller can choose the electorate or when it's
-  recorded.
 
-The kernel learns who voted yes by calling the rules' action `(the "yes" voters on $prop)`.
+Rule 12 learns who voted by calling the rules' action `(the $vote voters on $prop)`.
 All of these actions are part of the constitution. So changing them, or anything that
 they call, needs the constitution's bar.
 
 A proposal is open until it's decided. A proposal is decided when it becomes a rule, is
-rejected, times out, or can't be enacted. The action that decides a proposal makes the
-decision's event happen and then closes the proposal, like `(proposal $prop timed out)` and
-then `(voting on $prop closed)`. Rule 14 limits these
-events to the actions that decide proposals, and each of those actions checks the
-proposal first. For example, `(time out $prop)` does nothing before the proposal's time
-is up. Any rule can run any action through a listener, so the actions can't trust their
+rejected, or can't be enacted. The action that decides a proposal makes the decision's
+event happen and then closes the proposal, like `(proposal $prop was rejected)` and then
+`(voting on $prop closed)`. Rule 14 limits these events to the actions that decide
+proposals, and each of those actions checks the proposal first. For example, `(check the
+outcome of $prop)` doesn't reject a proposal that could still pass. Any rule can run any action through a listener, so the actions can't trust their
 callers. Enacting a proposal closes it, so its votes only count once.
 
 The kernel's `(handle $event)` only handles the request that's being handled. So a rule
@@ -82,19 +77,25 @@ can't make up a request, like one from someone else, to vote.
 
 ## Mandates
 
-A mandate is a name for a test of a proposal's yes voters:
+A mandate is a name for a test of a proposal's votes:
 
 ```
-($voters are a supermajority on $prop) means:
-    $two_thirds = (ceiling ((2 / 3) * (length of (the electorate for $prop))))
-    return (at least $two_thirds of $voters on $prop)
+($votes approve by a supermajority) means:
+    $yes = (length of $votes.yes)
+    if ($yes < (fewest approvals)): return (no)
+    return ($yes >= (2 * (length of $votes.no)))
 
 mandate "supermajority approval" is earned when
-..(action: $voters are a supermajority on $prop)
+..(action: $votes approve by a supermajority)
 ```
 
-The test is an ordinary action with two arguments. Rule 12 calls the test with a
-proposal's yes voters and the proposal. Requirements name mandates by their names.
+The test is an ordinary action with one argument. Rule 12 calls the test with a
+proposal's votes. The votes format is {yes, no}, and each field is a list of people. Requirements name mandates by their names.
+
+Before the deadline, rule 12 counts everyone who can still vote as a no voter. So a
+proposal passes early only if the remaining votes couldn't stop it. A test must never turn
+from yes to no with more yes votes or fewer no votes. Otherwise, a proposal could pass
+early although it would have failed at its deadline.
 
 Defining a new mandate only needs what `(anything else)` needs. A new mandate gives
 nothing until some requirement accepts it. Changing an existing mandate, or its test,
@@ -137,7 +138,7 @@ changing "the constitution" needs {"supermajority approval"}
 the constitution has (
     actions:
         $person can vote, fewest approvals, $person is a moderator, handle $event
-        the $vote voters on $prop, the electorate for $prop, record the electorate for $prop
+        the $vote voters on $prop, the people who can still vote on $prop
         attach the author's approval to $prop, vote yes on $prop, vote no on $prop
         check the enactment, check the guarded call of $stub by $rule in $place $enacting
         ...
@@ -154,8 +155,9 @@ are the parts of the constitution:
 - everything that any of those call, and what those call, and so on.
 
 So changing something that the constitution depends on counts as changing the
-constitution. For example, `(record the electorate for $prop)` calls `(active players)`.
-Changing `(how long players stay active)` needs supermajority approval. Rule 12 finds
+constitution. For example, `(the people who can still vote on $prop)` calls `(how long
+proposals stay open)`. Changing `(how long proposals stay open)` needs supermajority
+approval. Rule 12 finds
 these dependencies with the kernel's call graph. So the list only needs to name the actions
 that players think of as the constitution.
 
@@ -210,7 +212,7 @@ removing a power is cheap, and adding one isn't.
 ## How a proposal goes
 
 1. **Making the proposal.** Proposing makes a proposal of the code. The kernel sets the
-   proposal's author, and rule 5 records the proposal's electorate.
+   proposal's author.
 2. **Trying the code.** `try enacting` runs the code and undoes its changes. The trial
    finds problems, like code that wouldn't work the same after a restart. The trial also
    notes the code's requirements. The code's requirements are the requirements of the
@@ -219,15 +221,16 @@ removing a power is cheap, and adding one isn't.
 3. **Passing immediately.** If the author's vote would already earn what the code needs,
    the proposal passes as soon as the author proposes it. Voting never opens on it. A
    moderator's censorship works this way.
-4. **The announcement.** Otherwise, voting opens on the proposal. If the electorate
+4. **The announcement.** Otherwise, voting opens on the proposal. If the players
    couldn't pass the proposal, proposing fails, and the author hears why. A player can
    have several open proposals. The announcement says what the proposal needs, like
    "Changing `winning points` needs `majority approval`."
 5. **The author's vote.** The author's yes vote comes last, after the proposal's events.
    Each vote can decide the proposal right away.
-6. **Voting.** The proposal passes once its yes voters earn what the proposal needs. The
-   proposal is rejected once it couldn't pass, even if everyone in the electorate who
-   hasn't voted voted yes. Voting closes after a week.
+6. **Voting.** The proposal passes once its votes earn what the proposal needs, even if
+   everyone who hasn't voted votes no. The proposal is rejected once it couldn't pass,
+   even if everyone who hasn't voted votes yes. Voting closes after a day. Then only the
+   yes and no votes count.
 7. **Enactment.** Enacting the proposal checks every requirement again, since the game may
    have changed since the trial. If the proposal didn't earn the requirements, or the code
    fails, the enactment does nothing, and rule 5 rejects the proposal. Each enactment
@@ -238,7 +241,8 @@ code does (see `(the effects of enacting $code)` in KERNEL.md). The kernel makes
 by running the code and undoing its changes. The code runs with limits that don't depend
 on time, so replays get the same answer. The kernel keeps the report while the game stays
 the same. The trial, the check
-for passing immediately and the check of the electorate share one run of the code. The
+for passing immediately and the check that the players could pass the proposal share one
+run of the code. The
 proposal's events change the game, so the author's vote and the announcement share a
 second run.
 
@@ -318,20 +322,19 @@ Rule 10 defines authority:
 
 - `($person can vote)` is yes for everyone. A rule can change who can vote, like only
   citizens.
-- `(at least $needed of $voters on $prop)` counts the voters in the proposal's electorate.
-  The count it needs is never less than `(fewest approvals)`, which is 2. So nobody can
+- Only yes and no votes count. Abstentions don't.
+- *Majority approval* is more yes votes than no votes. *Supermajority approval* is at
+  least twice as many yes votes as no votes, which is two thirds of the votes.
+- Both mandates need at least `(fewest approvals)` yes votes, which is 2. So nobody can
   pass a proposal alone.
-- *Majority approval* is more than half of the electorate. *Supermajority approval* is two
-  thirds of the electorate.
 - `(anything else)` needs majority approval. So changing an action without a requirement
   for changing needs majority approval too.
 - Changing the constitution needs supermajority approval.
 
 Rule 11 makes moderators. Who's a moderator comes from events. Making someone a moderator
 needs supermajority approval, and stopping someone from being a moderator needs majority
-approval. *Moderator approval* is enough to censor or uncensor a message. A moderator only
-counts on a proposal whose electorate includes the moderator. Someone who becomes a
-moderator during a vote can act alone instead.
+approval. *Moderator approval* is enough to censor or uncensor a message. A moderator's yes
+vote earns moderator approval at once.
 
 Rules 3 to 6 make proposals and decide them:
 
@@ -339,10 +342,9 @@ Rules 3 to 6 make proposals and decide them:
 - **Rule 4** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
   once on each proposal. The buttons say `vote yes on (Proposal $n)` and `vote no on
   (Proposal $n)`.
-- **Rule 5** records electorates and decides proposals. The electorate for a proposal is
-  the active players and the author, if they can vote. A proposal passes once `($prop
-  would pass)`. A proposal can still pass if `($prop would pass if $undecided voted yes)`.
-  Each proposal has a timer that rejects it after a week.
+- **Rule 5** decides proposals. A proposal passes once `($prop would pass)`. A proposal
+  can still pass if `($prop would pass if $undecided voted yes)`. Each proposal has a
+  timer that decides it after a day.
 - **Rule 6** gives points only for a proposal with more than one yes voter. So a moderator
   can't earn points by censoring.
 
@@ -361,7 +363,7 @@ only calls a guarded action with written-out arguments. So the proposal only nee
 immediately, without a vote, even while other proposals are open.
 
 bob isn't a moderator, and proposes the same thing. bob's proposal passes as soon as a
-moderator in the proposal's electorate votes yes on it. Until then, bob's proposal is
+moderator votes yes on it. Until then, bob's proposal is
 open like any other, and bob can't make another proposal.
 
 **Works.** The convenience case costs one line of typing.
@@ -381,7 +383,8 @@ with.
 carol makes twenty guest accounts and votes with all of them. Under the starting rules,
 everyone can vote, so the fake accounts count.
 
-**Open.** Authority is only as strong as the electorate. The live server logs people in
+**Open.** Authority is only as strong as the list of people who can vote. Accounts made
+during a vote can vote on it. The live server logs people in
 with the Recurse Center, but guests can pick any name. A community that allows guests
 should change `($person can vote)`, which needs a supermajority.
 
@@ -391,8 +394,7 @@ Proposal 10 gets four yes votes, which isn't supermajority approval, so it's rej
 Later, several players stop playing. A rule enacts the same code again.
 
 **Blocked.** Votes belong to a proposal. Rejecting proposal 10 closed it, and a closed
-proposal can't be enacted. Enacting the code without a proposal earns no mandates. Each
-electorate is also fixed when its proposal is made, so players who leave don't shrink it.
+proposal can't be enacted. Enacting the code without a proposal earns no mandates.
 
 ### 5. Calling the kernel's function directly
 
@@ -461,11 +463,11 @@ propose:
 
 Changing `($person can vote)` changes the constitution, so the proposal needs a
 supermajority. Making the citizens needs a supermajority too. After the proposal passes,
-each new proposal's electorate has only the active citizens. The proposals that are open
-keep their electorates, and the rules enacted earlier keep their mandates.
+only citizens' votes count, even on the proposals that are open. The rules enacted earlier
+keep their mandates.
 
-**Works.** Every electorate comes from `(record the electorate for $prop)`, which uses
-`($person can vote)`. So one change to who can vote changes every later vote together.
+**Works.** Every count of votes comes from `(the $vote voters on $prop)`, which uses
+`($person can vote)`. So one change to who can vote changes every vote together.
 
 ### 11. Packing the citizens
 
@@ -474,7 +476,7 @@ make their friends citizens until they had a supermajority, and then change the
 constitution.
 
 **Allowed by design, so be careful.** This is court packing, and the game can't tell it
-apart from growth. Whatever decides the electorate should need the constitution's bar, as
+apart from growth. Whatever decides who can vote should need the constitution's bar, as
 in scenario 10. Making a citizen is an event, not a definition, so the requirement on the
 event is what protects it.
 

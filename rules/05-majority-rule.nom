@@ -1,41 +1,9 @@
-# The people who can vote on a proposal. The electorate is recorded once, when the proposal
-# is made. So players who come and go during a vote don't change the vote. Only
-# (record the electorate for $prop) can record an electorate (see rule 10).
-($prop has electorate $people) is an event
-
-# Any code can call this action, but no caller can choose the electorate or when it's
-# recorded. The action records the electorate only once, while the proposal is being made.
-(record the electorate for $prop) means:
-    if (the last time ($prop has electorate (?))):
-        fail "The electorate for $prop is already recorded."
-
-    unless ((now) == (the time $prop was made)):
-        fail (
-            |The electorate for a proposal is recorded when the proposal is
-            .. made.
-        )
-
-    $prop has electorate
-    ..(the electorate for a new proposal by (the author of $prop))
-
-# The electorate for a new proposal is the active players and the proposal's author, if
-# they can vote (see rule 10)
-(the electorate for a new proposal by $author) means:
-    $people = (active players)
-    if (($author != (nil)) and (not ($people has $author))):
-        add $author to $people
-
-    return ($p for $p in $people if ($p can vote))
-
-# A proposal without a recorded electorate has an empty electorate
-(the electorate for $prop) means:
-    the last time ($prop has electorate ?$people)
-    return ($people or {})
-
-# Check whether a proposal passes or fails. A proposal passes once its yes votes would
-# earn the proposal's requirements (see rule 10). The game then enacts the proposal. The
-# kernel checks the proposal again (see rule 12). A proposal fails if enacting it fails,
-# or once the undecided voters couldn't pass it by voting yes.
+# Check whether a proposal passes or fails. A proposal passes once its votes would earn the
+# proposal's requirements, even if everyone who can still vote votes no (see rule 10). The
+# game then enacts the proposal. The kernel checks the proposal again (see rule 12). A
+# proposal fails if enacting it fails, or once its requirements couldn't be earned even if
+# everyone who can still vote votes yes. Nobody can vote after a proposal's deadline, so
+# the outcome at the deadline depends only on the votes.
 (check the outcome of $prop) means:
     unless ($prop is open): return
     if ($prop would pass):
@@ -48,7 +16,9 @@
         proposal $prop was enacted
         return
 
-    unless ($prop would pass if (the (nil) voters on $prop) voted yes):
+    unless (
+        $prop would pass if (the people who can still vote on $prop) voted yes
+    ):
         proposal $prop was rejected
         voting on $prop closed
 
@@ -58,27 +28,26 @@ after (proposal $prop was enacted) do (check the open proposals)
 (check the open proposals) means:
     for $other in (the open proposals): check the outcome of $other
 
-# Each proposal times out after a while. Any code can call (time out $prop), so the
-# action does nothing for a proposal that's decided or whose time isn't up.
-(how long proposals stay open) means (7 days)
+# Each proposal is decided by its deadline. Rule 3 schedules a check of the proposal's
+# outcome for the deadline.
+(how long proposals stay open) means (24 hours)
 
-(time out $prop) means:
-    unless ($prop is open): return
-    $deadline = ((the time $prop was made) + (how long proposals stay open))
-    if ((now) < $deadline): return
-    proposal $prop timed out
-    voting on $prop closed
+# A rule can change how long proposals stay open while a proposal is open. Then the check
+# waits again until the proposal's new deadline.
+(check the outcome of $prop at its deadline) means:
+    $wait = ((the deadline for $prop) - (now))
+    if (($prop is open) and ($wait > 0)):
+        schedule (check the outcome of $prop at its deadline) in $wait
+        return
 
-# Players are active if they've recently proposed, voted or stopped lurking
-(active players) means ($p for $p in (everyone) if ($p is active))
+    check the outcome of $prop
 
-($person is active) means:
-    if ((the last time ($person voted (?) on (?))) is recent): return (yes)
-    if ((the last time ($person stopped lurking)) is recent): return (yes)
-    return ((the last time ($person made proposal (?))) is recent)
+(the deadline for $prop) means
+..((the time $prop was made) + (how long proposals stay open))
 
-($time is recent) means:
-    if ($time == (nil)): return (no)
-    return ($time > ((now) - (how long players stay active)))
-
-(how long players stay active) means (7 days)
+# The people who haven't voted on a proposal and can still vote on it. Nobody can vote on
+# a proposal that's closed or past its deadline.
+(the people who can still vote on $prop) means:
+    unless ($prop is open): return {}
+    if ((now) >= (the deadline for $prop)): return {}
+    return (the (nil) voters on $prop)
