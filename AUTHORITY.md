@@ -64,7 +64,7 @@ The rules keep the votes and the electorates in events. Those events are guarded
   while the proposal is being made. No caller can choose the electorate or when it's
   recorded.
 
-The kernel learns who voted yes by calling the rules' action `(the yes voters on $prop)`.
+The kernel learns who voted yes by calling the rules' action `(the "yes" voters on $prop)`.
 All of these actions are part of the constitution. So changing them, or anything that
 they call, needs the constitution's bar.
 
@@ -137,7 +137,7 @@ changing "the constitution" needs {"supermajority approval"}
 the constitution has (
     actions:
         $person can vote, fewest approvals, $person is a moderator, handle $event
-        the yes voters on $prop, the electorate for $prop, record the electorate for $prop
+        the $vote voters on $prop, the electorate for $prop, record the electorate for $prop
         attach the author's approval to $prop, vote yes on $prop, vote no on $prop
         check the enactment, check the guarded call of $stub by $rule in $place $enacting
         ...

@@ -41,7 +41,7 @@
         proposal $prop was approved
         return
 
-    unless ($prop would pass if (the undecided voters on $prop) voted yes):
+    unless ($prop would pass if (the (nil) voters on $prop) voted yes):
         proposal $prop was rejected
         voting on $prop closed
 

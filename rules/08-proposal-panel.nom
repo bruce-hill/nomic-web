@@ -7,12 +7,12 @@ panel "Open proposals" for $viewer:
         show header "Author" "Discussion" "Votes"
         for $prop in $open:
             show row (the author of $prop) (the thread of $prop)
-            ..(votes on $prop)
+            ..(the vote tally text for $prop)
 
     button "Propose something" fills "propose:$(newline)    "
 
 # The votes on a proposal as text, like "2 yes, 1 no, 3 undecided"
-(votes on $prop) means:
+(the vote tally text for $prop) means:
     $counts = (vote counts on $prop)
     $no = "$counts.no no"
     return "$counts.yes yes, $no, $counts.undecided undecided"

@@ -212,11 +212,7 @@
         unless ($earned meet the need $need):
             fail "The code can't be enacted. $(describe the need $need)"
 
-    $held = {}
-    for $call in $report.calls:
-        if ($call.stub == (action: authorize with $mandates)):
-            for $m in $call.args.1: add mandate $m to $held if $earned has it
-
+    $held = (the mandates in $earned that enactment report $report asks for)
     for ($mandate = $yes) in $held: $report.rule holds mandate $mandate
     $prop = $report.proposal
     if $prop:
@@ -251,7 +247,17 @@
 (the mandates earned for enactment report $report) means:
     $prop = $report.proposal
     if ($prop == (nil)): return {}
-    return (the mandates (the yes voters on $prop) earn on $prop)
+    return (the mandates (the "yes" voters on $prop) earn on $prop)
+
+# The mandates in a set that a report's code asks for with (authorize with ...), and the
+# mandates in the set that those mandates include, as a set
+(the mandates in $earned that enactment report $report asks for) means:
+    $held = {}
+    for $call in $report.calls:
+        if ($call.stub != (action: authorize with $mandates)): do next
+        for $m in $call.args.1: add mandate $m to $held if $earned has it
+
+    return $held
 
 # Add a mandate and the mandates that it includes to a set, if they were earned
 (add mandate $mandate to $held if $earned has it) means:

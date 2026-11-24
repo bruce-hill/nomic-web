@@ -49,7 +49,7 @@ $prop = (a new proposal of $code)       # returns a reference, like (Proposal 3)
   can't be enacted. If the check or the code fails, the kernel undoes the code's changes,
   leaves the proposal open and raises the error, like `(enact $code)`.
 - `(close $prop)` closes a proposal without enacting it. A closed proposal takes no votes.
-- The kernel learns who voted yes by calling the rule action `(the yes voters on $prop)`.
+- The kernel learns who voted yes by calling the rule action `(the "yes" voters on $prop)`.
   The kernel calls `(handle $event)` in the same way. Both actions are part of the
   constitution.
 
@@ -188,7 +188,7 @@ when $person says (vote no on $prop):
 
 after ($person voted $vote on $prop) do (check the outcome of $prop)
 
-(the yes voters on $prop) means ...the people in the electorate who voted "yes"
+(the $vote voters on $prop) means ...the people in the electorate who voted $vote
 ```
 
 - A person can vote on a proposal if the proposal is open, the person is in the electorate
@@ -203,7 +203,7 @@ after ($person voted $vote on $prop) do (check the outcome of $prop)
     if ($prop would pass):
         proposal $prop was approved
     ..else:
-        unless ($prop would pass if (the undecided voters on $prop) voted yes):
+        unless ($prop would pass if (the (nil) voters on $prop) voted yes):
             proposal $prop was rejected
 
 after (proposal $prop was approved) do (enact the approved proposal $prop)
@@ -256,7 +256,7 @@ changing (the constitution) needs (supermajority approval)
 
 the constitution has {
     $person can vote, fewest approvals, $person is a moderator, handle $event
-    the yes voters on $prop, the electorate for $prop, record the electorate for $prop
+    the $vote voters on $prop, the electorate for $prop, record the electorate for $prop
     attach the author's approval to $prop, vote yes on $prop, vote no on $prop
 }
 ```
@@ -347,7 +347,7 @@ the vote's proposal.
 
 ## Known costs
 
-- The kernel depends on the rule action `(the yes voters on $prop)`. A bad definition that
+- The kernel depends on the rule action `(the "yes" voters on $prop)`. A bad definition that
   passes would stop every proposal from passing, including a fix. The constitution's bar
   makes this unlikely.
 - The rules decide when to check, reject and close proposals. Those rules aren't in the

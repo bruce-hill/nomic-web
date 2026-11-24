@@ -29,12 +29,14 @@ when $person says (vote no on $prop):
 
     unless ($prop is open): fail "$prop has been decided."
     unless ((the electorate for $prop) has $person):
-        fail (
-            |You weren't active when $prop was proposed, so you can't vote on
-            .. it. You can vote on the next proposal.
-        )
+        fail (the late voter message for $prop)
 
     if ($person's vote on $prop): fail "You've already voted on $prop."
+
+(the late voter message for $prop) means (
+    |You weren't active when $prop was proposed, so you can't vote on it. You
+    .. can vote on the next proposal.
+)
 
 # A person's vote on a proposal: "yes", "no" or nil
 ($person's vote on $prop) means:
@@ -48,16 +50,12 @@ when $person says (vote no on $prop):
     for each time (?$voter voted ?$vote on $prop): $votes.$voter = $vote
     return $votes
 
-# The people in a proposal's electorate who voted yes. The kernel uses this action to
-# decide whether a proposal passes.
-(the yes voters on $prop) means:
+# The people in a proposal's electorate who voted "yes" or "no". A nil vote gives the people
+# who haven't voted. Rule 12 uses (the "yes" voters on $prop) to decide whether a proposal
+# passes.
+(the $vote voters on $prop) means:
     $votes = (the votes on $prop)
-    return ($p for $p in (the electorate for $prop) if ($votes.$p == "yes"))
-
-# The people in a proposal's electorate who haven't voted
-(the undecided voters on $prop) means:
-    $votes = (the votes on $prop)
-    return ($p for $p in (the electorate for $prop) if ($votes.$p == (nil)))
+    return ($p for $p in (the electorate for $prop) if ($votes.$p == $vote))
 
 # Each vote might decide the vote's proposal (see rule 5)
 after ($person voted $vote on $prop) do (check the outcome of $prop)
@@ -84,11 +82,7 @@ after ($person made proposal $prop) do (post the vote on $prop)
             return
 
         unless ((the electorate for $prop) has $viewer):
-            show (
-                |You weren't active when $prop was proposed, so you can't vote
-                .. on it.
-            )
-
+            show (the late voter message for $prop)
             return
 
     $id = ($prop as a reference to "Proposal")
@@ -96,13 +90,8 @@ after ($person made proposal $prop) do (post the vote on $prop)
     button "👎 Vote no": vote no on (Proposal $id)
 
 # Count the votes of a proposal's electorate
-(vote counts on $prop) means:
-    $counts = ({} with default 0)
-    $votes = (the votes on $prop)
-    for $p in (the electorate for $prop):
-        when $votes.$p is:
-            "yes": $counts.yes += 1
-            "no": $counts.no += 1
-            else: $counts.undecided += 1
-
-    return $counts
+(vote counts on $prop) means {
+    .yes = (length of (the "yes" voters on $prop))
+    .no = (length of (the "no" voters on $prop))
+    .undecided = (length of (the (nil) voters on $prop))
+}

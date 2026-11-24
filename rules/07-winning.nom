@@ -20,11 +20,12 @@
             $p won the game
             return
 
-after ($player's points went from $old to $new because $why) do
-..(check for winner)
+# A change in points or a new rule might change who has won
+after {
+    $player's points went from $old to $new because $why
+    proposal $prop was enacted
+} do (check for winner)
 
-# A proposal might change who has won
-after (proposal $prop was enacted) do (check for winner)
 after ($player won the game) do (announce the winner)
 (announce the winner) means: announce (game over message)
 

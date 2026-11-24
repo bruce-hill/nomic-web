@@ -17,7 +17,7 @@
             $needs = {{.what = "`anything else`", .mandates = $anything_else}}
     ..else: $needs = (the needs of enactment report $report)
 
-    $voters = (the yes voters on $prop)
+    $voters = (the "yes" voters on $prop)
     for $p in $others:
         if (($p is a person) and (not ($voters has $p))): add $p to $voters
 
@@ -48,7 +48,9 @@
 # would fail. The code might also ask for mandates that nothing in the code needs.
 # Unneeded mandates only make the code's callees harder to change (see I20).
 (the authority warnings about $prop with report $report) means:
-    $held = (the mandates asked for in enactment report $report)
+    $held =
+    ..(the mandates in (every mandate) that enactment report $report asks for)
+
     $warnings = {}
     $guarded = (no)
     $calls = (the calls in code (the code of $prop))
@@ -68,17 +70,6 @@
     $asking = (the requirement text for {.mandates = $asked, .all = (yes)})
     add "It asks for $asking, but calls nothing that needs it." to $warnings
     return $warnings
-
-# The mandates that a report's code asks for with (authorize with ...), and the mandates
-# that those mandates include, as a set
-(the mandates asked for in enactment report $report) means:
-    $held = {}
-    for $call in $report.calls:
-        if ($call.stub != (action: authorize with $mandates)): do next
-        for $m in $call.args.1:
-            add mandate $m to $held if (every mandate) has it
-
-    return $held
 
 # A warning that a definition calls an action that needs a mandate that the rule wouldn't
 # hold, with the fix

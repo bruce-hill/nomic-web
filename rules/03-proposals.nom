@@ -10,9 +10,7 @@
     (the sender of the code $code) proposed $code as $prop
     return $prop
 
-($value is a proposal) means
-..((the last time ((?) proposed (?) as $value)) != (nil))
-
+($value is a proposal) means ((the time $value was made) != (nil))
 (the time $prop was made) means (the last time ((?) proposed (?) as $prop))
 
 (the code of $prop) means:
@@ -169,14 +167,17 @@ after (proposal $prop was enacted) do (congratulate the author of $prop)
     $author = (the author of $prop)
     announce "🎉 Congratulations $author! Your proposal has been accepted!"
 
-after (proposal $prop was rejected) do (announce the rejection of $prop)
 after (proposal $prop timed out) do (announce the time out of $prop)
-after (proposal $prop timed out) do (announce the rejection of $prop)
 
 after (enacting $prop failed with $problem) do
 ..(announce that enacting $prop failed with $problem)
 
-after (enacting $prop failed with $problem) do (announce the rejection of $prop)
+after {
+    proposal $prop was rejected
+    proposal $prop timed out
+    enacting $prop failed with $problem
+} do (announce the rejection of $prop)
+
 after (proposal $prop was rescinded) do (announce the rescinding of $prop)
 
 (announce the time out of $prop) means:

@@ -206,7 +206,7 @@ the constitution has (
         fewest approvals
         $person is a moderator
         handle $event
-        the yes voters on $prop
+        the $vote voters on $prop
         the electorate for $prop
         record the electorate for $prop
         attach the author's approval to $prop
