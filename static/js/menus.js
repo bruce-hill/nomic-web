@@ -1,6 +1,7 @@
 import {$, element} from "./dom.js";
 import {sendMenu, sendClosedMenu} from "./connection.js";
 import {widgetElements} from "./widgets.js";
+import {threadAddress} from "./threads.js";
 
 // Menus that the rules define for clicked things, like a message or a person (see
 // Game:open_menu). When a menu opens, the page asks the server for the menu by the
@@ -161,15 +162,23 @@ export function onHover(node, open) {
 }
 
 // The popup with a menu, beside `anchor`. `anchor` is the clicked or hovered element. The
-// buttons in the menu's sections close the popup. The buttons settle when hovering opens
-// the popup, since it can open under a pointer that's passing by.
-let menuPopup = null;
+// menu's sections come first, and a link to the reference's thread comes last (see
+// threads.js). The buttons in the menu's sections and the link close the popup. The
+// buttons settle when hovering opens the popup, since it can open under a pointer that's
+// passing by.
+let menuPopup = null, menuBox = null, discussLink = null;
 export function openMenu(reference, anchor, hover = false) {
   if (!menuPopup) {
-    menuPopup = popup("menu", "--menu-anchor", ".buttons button");
+    menuPopup = popup("menu", "--menu-anchor", ".buttons button, .discuss");
     menuPopup.node.setAttribute("aria-label", "Menu");
+    menuBox = element("div", "menu-box");
+    discussLink = element("a", "discuss", "💬 Discuss");
+    menuPopup.node.append(menuBox, discussLink);
   }
-  if (!isShownBeside(anchor)) fillMenu(menuPopup.node, reference, "There's nothing to do with this.", hover);
+  if (!isShownBeside(anchor)) {
+    fillMenu(menuBox, reference, "There's nothing to do with this.", hover);
+    discussLink.href = threadAddress(reference);
+  }
   menuPopup.show(anchor, hover);
   if (!hover) menuPopup.node.focus({preventScroll: true});
 }

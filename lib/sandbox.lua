@@ -81,7 +81,8 @@ end
 --            for some people. `parts` is the widgets of a view. `parts` is non-nil only
 --            for messages from the game that are views. When one message goes to many
 --            people, every recipient gets the same `parts` table. `thread` is the
---            message's thread, like "(Thread 3)", or nil for the general chat.
+--            reference that the message's thread is about, like "(Proposal 7)", or nil for
+--            the general chat.
 --   mark: fn(mark). The sandbox calls `mark` with each change that the code makes to a
 --         posted message. The mark format is {message, kind, value} (see the marks table
 --         in chat.lua).
@@ -386,8 +387,8 @@ function Sandbox.new(event_log, find_message, time)
     --         of the listeners that run after the event, in the order they were first
     --         added. Each listener is {key, label, fn} (see macros.listener_key).
     -- event_log: the record of every event that happened (see events.lua). The database of
-    --            the record also keeps the proposals, the rules, the threads, the timers
-    --            and people's profiles.
+    --            the record also keeps the proposals, the rules, the timers and
+    --            people's profiles.
     -- event_count: how many events of every kind have happened. This count is the number
     --              of the last event, and the rules can see events up to this number.
     -- building: the widgets of each view that the sandbox is computing, innermost last
@@ -459,10 +460,6 @@ function Sandbox.new(event_log, find_message, time)
         if limits and limits.instructions then limits.instructions = limits.instructions - cost end
         return self.setting_up and 0 or self.event_count
     end
-    -- Whether some value is the text of a reference, like "(Proposal 7)"
-    local function is_reference(value)
-        return type(value) == "string" and #value <= MAX_FIELD and string.match(value, "^%(.+%)$") ~= nil
-    end
     -- Everyone who has come to the game, sorted by ID, as people
     local function runtime_everyone()
         local list = {}
@@ -470,9 +467,10 @@ function Sandbox.new(event_log, find_message, time)
         return list
     end
     -- Post a message. `parts` is the widgets of a view (see Sandbox:collect), and it's
-    -- non-nil only for a message from the game that's a view. `thread` is a thread, like
-    -- "(Thread 3)", or nil for the general chat. If `thread` is nil, a person's message
-    -- goes in the thread that they sent the request from (see Sandbox:handle). This
+    -- non-nil only for a message from the game that's a view. `thread` is the reference
+    -- that the message's thread is about, like "(Proposal 7)", or nil for the general chat.
+    -- If `thread` is nil, a person's message goes in the thread that they sent the request
+    -- from (see Sandbox:handle). This
     -- function checks everything before posting anything, so a mistake posts nothing.
     local function post(message, recipients, parts, thread)
         local ids = self.people.ids
@@ -490,8 +488,8 @@ function Sandbox.new(event_log, find_message, time)
             error("Only a message from a person can be private.", 0)
         end
         if thread == nil and message.from ~= nil then thread = self.thread end
-        if thread ~= nil and not self:thread_number(thread) then
-            error("A message can only be posted in a thread, like (Thread 3), not " .. tostring(thread) .. ".", 0)
+        if thread ~= nil and not self:is_thread(thread) then
+            error("A thread has to be about something clickable, like (Proposal 7), not " .. tostring(thread) .. ".", 0)
         end
         -- A thread is for everyone, so a non-private message in a thread goes to everyone.
         -- People who come to the game later can read the message too (see Chat:recent).
@@ -583,20 +581,6 @@ function Sandbox.new(event_log, find_message, time)
         if not censored then why = nil end
         self.effects.mark({message=row.id, kind=censored and "censor" or "uncensor", value=why})
     end
-    local function new_thread(title, topic)
-        if topic ~= nil and not is_reference(topic) then
-            error("A thread's topic has to be a reference, like (Proposal 7).", 0)
-        end
-        if #title > MAX_FIELD then error("A thread's title has to be text, at most " .. MAX_FIELD .. " bytes.", 0) end
-        if not self.entry_number then
-            error("Threads can only be started while the game handles an entry.", 0)
-        end
-        -- The thread starts after the messages that the entry can read. The page sorts
-        -- threads by their latest messages. Until someone posts in the thread, the
-        -- thread's start takes the place of the thread's latest message (see Game:threads).
-        local n = self.event_log.threads:add(self.entry_number, self.last_message or 0, topic, title)
-        return references.thread(n)
-    end
     -- The actions that the kernel gives the rules, by stub (see kernel_md). Each action's
     -- pattern comes from the stub and the names of the function's parameters, like
     -- (post $message to $people).
@@ -615,8 +599,7 @@ function Sandbox.new(event_log, find_message, time)
         -- A rule, by its number, as text that the page shows as a link to the rule, like
         -- "$(Rule 6)"
         ["Rule"]=references.rule,
-        -- A thread or a proposal, by its number, as text, like "(Thread 3)"
-        ["Thread"]=references.thread,
+        -- A proposal, by its number, as text, like "(Proposal 7)"
         ["Proposal"]=references.proposal,
         ["now"]=function()
             if not self.now then error("The time is only known while the game handles something.", 0) end
@@ -649,8 +632,6 @@ function Sandbox.new(event_log, find_message, time)
         ["uncensor"]=function(message) censor(message, false, nil) end,
         ["post 1 to"]=function(message, people) post(message, people, nil, nil) end,
         ["post 1 to 2 in"]=function(message, people, thread) post(message, people, nil, thread) end,
-        ["new thread"]=function(title) return new_thread(Text(title), nil) end,
-        ["new thread 1 about"]=function(title, topic) return new_thread(Text(title), topic) end,
         ["show"]=function(text) add_part({kind="text", text=Text(text)}) end,
         ["show heading"]=function(text) add_part({kind="heading", text=Text(text)}) end,
         ["show code"]=function(code) add_part({kind="code", code=Text(code)}) end,
@@ -1546,11 +1527,11 @@ function Sandbox:statements(code)
 end
 
 -- A key for the parts of the game that the effects of enacting code can depend on (see
--- Sandbox:effects_of). The parts are the entry, the events, the rules, the threads, the
--- people, the time, and the messages that the rules can read.
+-- Sandbox:effects_of). The parts are the entry, the events, the rules, the people, the
+-- time, and the messages that the rules can read.
 function Sandbox:state_key()
     return table.concat({tostring(self.entry_number), self.event_count, self:rule_count(),
-        self.event_log.threads:count(), self:everyone_count(), tostring(self.now), self.last_message or 0}, " ")
+        self:everyone_count(), tostring(self.now), self.last_message or 0}, " ")
 end
 
 -- The report of what enacting some code would do now (see Sandbox:finish_enactment). If
@@ -1812,11 +1793,10 @@ function Sandbox.summary(code)
     return views.summary(code, SUMMARY_LENGTH)
 end
 
--- The number of a thread from the thread's reference, like 3 for "(Thread 3)" (see (new
--- thread $title) in kernel_md). The result is nil if the reference isn't a thread.
-function Sandbox:thread_number(thread)
-    local n = type(thread) == "string" and math.tointeger(tonumber(string.match(thread, "^%(Thread (%d+)%)$")))
-    return n and n >= 1 and n <= self.event_log.threads:count() and n or nil
+-- Whether some text can name a thread. Each thread is about a reference to a clickable
+-- action, like "(Proposal 7)" (see Sandbox:reference).
+function Sandbox:is_thread(thread)
+    return self:reference(thread) ~= nil
 end
 
 -- The changes that some code, like a proposal, would make to the rules if it were enacted

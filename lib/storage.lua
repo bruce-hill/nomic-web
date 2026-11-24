@@ -12,8 +12,6 @@
 --           forgets their events. Replaying the entries records the events again.
 --   rules: the rules in force (see rule_log.lua). The game forgets and remakes rules like
 --          events.
---   threads: every thread that the entries in effect started (see thread_log.lua). The
---            game forgets and remakes threads like events.
 --   timers and timer_dues: the timers and their due times (see timer_log.lua). The game
 --                          forgets and remakes them like events.
 --   profiles: each version of each person's profile (see profile_log.lua). The game

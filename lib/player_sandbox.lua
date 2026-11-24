@@ -28,7 +28,7 @@ function PlayerSandbox.new(game)
     -- rules read the message from that text with (Message $ref).
     self.nomsu = nomsu.Runtime{
         environment={Person=function(id) return self:person(id) end, Message=references.message,
-            Timestamp=references.timestamp, Rule=references.rule, Thread=references.thread,
+            Timestamp=references.timestamp, Rule=references.rule,
             Proposal=references.proposal},
         limits=Sandbox.LIVE_LIMITS,
     }

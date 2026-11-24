@@ -8,8 +8,9 @@
 --             message from the game. `private` says whether the message is private (see
 --             (psst $people $message)). `text` is the message's text. `parts` is the
 --             message's widgets as JSON. `parts` is non-NULL only for a view from the game
---             (see kernel_post_view in sandbox.lua). `thread` is the message's thread as a
---             reference, like "(Thread 3)", or NULL for a message in the general chat.
+--             (see kernel_post_view in sandbox.lua). `thread` is the reference that the
+--             message's thread is about, like "(Proposal 7)", or NULL for a message in the
+--             general chat.
 --   recipients: the people that each message was posted to, with one row for each person
 --   reverts: each time the game was put back as it was (see Game:revert). A row has the
 --            seq of the revert entry and the seq of the entry that the revert went back
@@ -100,6 +101,8 @@ function chat.open(db)
         .. " ORDER BY id DESC LIMIT ?2) ORDER BY id")
     self.select_threads = self:prepare("SELECT thread, MAX(id) FROM messages WHERE thread IS NOT NULL AND "
         .. readable .. " GROUP BY thread")
+    self.select_all_threads = self:prepare("SELECT DISTINCT thread FROM messages WHERE thread IS NOT NULL "
+        .. "ORDER BY thread")
     return self
 end
 
@@ -166,6 +169,14 @@ function Chat:threads(person)
     local last = {}
     for _, row in ipairs(self:rows(self.select_threads, person)) do last[row[1]] = row[2] end
     return last
+end
+
+-- Every thread that has a message, by the reference that the thread is about, in
+-- alphabetical order
+function Chat:all_threads()
+    local list = {}
+    for i, row in ipairs(self:rows(self.select_all_threads)) do list[i] = row[1] end
+    return list
 end
 
 -- The message with the number `id`, or nil if there's no such message. The message format

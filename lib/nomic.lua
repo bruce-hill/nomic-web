@@ -215,48 +215,33 @@ function Game:everyone_ids()
     return self.sandbox:everyone_ids()
 end
 
--- The threads, as the database keeps them (see thread_log.lua). The format is {started,
--- topic, title}.
-function Game:threads_data()
-    return self.event_log.threads:all()
-end
-
 -- The titles of references, by the references' text. The page shows each reference as
 -- its title. A rule's title is a summary of its code, like
--- "Rule 7: (winning points) means 100" (see Sandbox.summary). A thread has the title that
--- it was started with. The rules also give titles to the threads' topics, like a
--- proposal (see (title of $call $body) in kernel.nom). This function works out the titles
+-- "Rule 7: (winning points) means 100" (see Sandbox.summary). The rules also give titles
+-- to the references that threads are about, like a proposal (see (title of $call $body)
+-- in kernel.nom). This function works out the titles
 -- as of the last entry, so it doesn't read the clock.
 function Game:titles()
-    local titles, topics = {}, {}
+    local titles, threads = {}, self.chat:all_threads()
     for i, rule in ipairs(self.event_log.rules:all()) do
         local summary = Sandbox.summary(rule.code)
         titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or nil
     end
-    for i, data in ipairs(self:threads_data()) do
-        if data.title ~= "" then titles[references.thread(i)] = data.title end
-        if data.topic then topics[#topics + 1] = data.topic end
-    end
     local defined = Limits.run_unlimited(function()
-        return self.sandbox:titles(topics, self.last_time or 0, self.chat:latest())
+        return self.sandbox:titles(threads, self.last_time or 0, self.chat:latest())
     end)
     for reference, title in next, defined do titles[reference] = title end
     return titles
 end
 
--- The threads that people see (see (new thread $title) in KERNEL.md). The thread format
--- is {thread, title, topic, last, started}. `thread` is the thread's reference, like
--- "(Thread 3)". `topic` is the thread's topic, or nil. `started` is the number of the last
--- message before the thread was started. `last` is the number of the last message in the
--- thread that the person can read, or `started` if that number is larger. The page lists
--- the threads by `last`.
+-- The threads that a person can read (see (post $message to $people in $thread) in
+-- KERNEL.md). The thread format is {thread, last}. `thread` is the reference that the
+-- thread is about, like "(Proposal 7)". `last` is the number of the last message in the
+-- thread that the person can read. The page lists the threads by `last`.
 function Game:threads(person)
-    local last, list = self.chat:threads(person), {}
-    for i, data in ipairs(self:threads_data()) do
-        local thread = references.thread(i)
-        list[i] = {thread=thread, title=data.title ~= "" and data.title or "Thread " .. i, topic=data.topic,
-            last=math.max(last[thread] or 0, data.started or 0), started=data.started or 0}
-    end
+    local list = {}
+    for thread, last in next, self.chat:threads(person) do list[#list + 1] = {thread=thread, last=last} end
+    table.sort(list, function(a, b) return a.last > b.last end)
     return list
 end
 
@@ -358,10 +343,9 @@ end
 --         close the chat.
 --   rules_changed: fn(rules), called with the list of rules when a rule is enacted or the
 --                  game is put back as it was
---   threads_changed: fn(), optional, called when a thread is started, the titles change,
---                    or the game is put back as it was. At those times, people's lists of
---                    threads can change (see Game:threads). The titles can change too (see
---                    Game:titles).
+--   threads_changed: fn(), optional, called when the titles change or the game is put
+--                    back as it was. The titles can change (see Game:titles), and people's
+--                    lists of threads can change after a revert (see Game:threads).
 --   undone: fn(spans), optional, called when the game is put back as it was. `spans`
 --           says which entries are on timelines that were undone (see Chat:undone).
 --   marked: fn(messages), optional, called with the messages whose marks changed, as
@@ -547,7 +531,7 @@ function Game:handle_entry(entry, who)
         local printed, posted, posted_size, marks = Buffer.new(), {}, 0, {}
         local recorded = {}
         entry.recorded = recorded
-        local rule_count, thread_count = self.sandbox:rule_count(), self.event_log.threads:count()
+        local rule_count = self.sandbox:rule_count()
         local effects = {
             -- If the rules fail, Sandbox:handle undoes everything here along with the
             -- rules' work. The table that `failed` returns survives, because
@@ -601,11 +585,12 @@ function Game:handle_entry(entry, who)
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
             return false
         end
-        -- If the threads or titles changed, send the threads and titles before the
-        -- messages. Then the messages that mention threads and titled things show the
-        -- titles. A new rule or a new proposal changes the titles.
+        -- If the titles changed, send the threads and titles before the messages. Then the
+        -- messages that mention titled things show the titles. A new rule, a new proposal
+        -- or a new thread can change the titles. The page adds a new thread to its list
+        -- when the thread's first message comes.
         local titles = store.serialize(self:titles())
-        if titles ~= self.titles_sent or self.event_log.threads:count() ~= thread_count then
+        if titles ~= self.titles_sent then
             self.titles_sent = titles
             self.threads_changed()
         end
@@ -950,12 +935,12 @@ end
 -- after the reference is code or private table talk. Code doesn't reply to anything. The
 -- message of private table talk starts with the reference of the message that the talk
 -- replies to. The game shows code back to the person first with reply(code, "input").
--- Other people don't see the code. A person can submit text from a thread, like
--- "(Thread 3)". The messages of text from a thread go in that thread (see
+-- Other people don't see the code. A person can submit text from the thread about a
+-- reference, like "(Proposal 7)". The messages of text from a thread go in that thread (see
 -- Sandbox:handle).
 function Game:submit(person, code, reply, thread)
-    if thread ~= nil and not self.sandbox:thread_number(thread) then
-        reply("There's no thread " .. tostring(thread) .. ", so that wasn't sent.", "error")
+    if thread ~= nil and not self.sandbox:is_thread(thread) then
+        reply("There's no thread about " .. tostring(thread) .. ", so that wasn't sent.", "error")
         return
     end
     local said = string.match(code, "^%s*(.-)%s*$")

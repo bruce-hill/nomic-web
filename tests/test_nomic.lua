@@ -364,8 +364,7 @@ propose:
     game:submit("bob", [[
 propose:
     (greeting) means "hi"]], reply)
-    expect(has(announced, "@\"bob\" proposed (Proposal 1):") and has(announced, "Discuss it in (Thread 1)"),
-        "proposals are announced, with their numbers, and their threads")
+    expect(has(announced, "@\"bob\" proposed (Proposal 1):"), "proposals are announced, with their numbers")
     expect(inspect(game, "print (greeting)") ~= "hi", "proposals aren't enacted before the vote")
     replies = {}
     approve(game, "bob")
@@ -477,18 +476,13 @@ test("proposals show what they'd change", function()
 end)
 
 test("threads", function()
-    -- Proposing starts a thread for the proposal. The thread's title comes from the
-    -- proposal's first line.
+    -- Each thread is about something clickable, like a proposal. A thread starts with its
+    -- first message, and the game starts a proposal's thread.
     local game = game_with({"alice", "bob", "carol"})
     make_active(game)
     game:submit("alice", 'propose:\n    # A greeting\n    (greeting) means "hi"', reply)
     local threads = game:threads("carol")
-    expect(#threads == 1 and threads[1].thread == "(Thread 1)"
-        and threads[1].title == "Discussion for Proposal 1: A greeting"
-        and threads[1].topic == "(Proposal 1)",
-        "a proposal has a thread (got " .. tostring(threads[1] and threads[1].title) .. ")")
-    expect(inspect(game, "print (the thread of (Proposal 1))") == "(Thread 1)",
-        "the rules keep a proposal's thread")
+    expect(#threads == 1 and threads[1].thread == "(Proposal 1)", "a proposal's thread starts as voting opens")
     expect(game:titles()["(Proposal 1)"] == "Proposal 1: A greeting", "a proposal is titled with its first line")
     -- Table talk from a thread's page goes in the thread, not in the general chat.
     local function texts(person, thread)
@@ -496,29 +490,41 @@ test("threads", function()
         for i, message in ipairs(game:recent(person, thread)) do list[i] = message.text end
         return table.concat(list, "\n")
     end
-    game:submit("bob", "looks good", reply, "(Thread 1)")
-    game:submit("bob", "but why?", reply, "(Thread 1)")
-    expect(texts("carol", "(Thread 1)") == "looks good\nbut why?", "table talk from a thread goes in the thread")
+    game:submit("bob", "looks good", reply, "(Proposal 1)")
+    local first = game.chat:latest()
+    game:submit("bob", "but why?", reply, "(Proposal 1)")
+    expect(texts("carol", "(Proposal 1)") == "Voting on (Proposal 1) is open. Discuss it here.\nlooks good\nbut why?",
+        "table talk from a thread goes in the thread")
     expect(not string.find(texts("carol"), "looks good", 1, true), "table talk from a thread isn't in the general chat")
-    expect(game:threads("carol")[1].last > threads[1].last, "each thread says when someone last spoke in it")
+    threads = game:threads("carol")
+    expect(#threads == 1 and threads[1].thread == "(Proposal 1)" and threads[1].last > first,
+        "each thread says when someone last spoke in it")
+    game:submit("bob", "and this rule?", reply, "(Rule 1)")
+    expect(game:threads("carol")[1].thread == "(Rule 1)", "the most recently active thread comes first")
     -- Everyone can read a thread, even people who join later. Private messages in the
     -- thread are only for their recipients.
-    game:submit("bob", '(Person "alice"): just between us', reply, "(Thread 1)")
+    game:submit("bob", '(Person "alice"): just between us', reply, "(Proposal 1)")
     join(game, "dave")
-    expect(string.find(texts("dave", "(Thread 1)"), "looks good", 1, true)
-        and not string.find(texts("dave", "(Thread 1)"), "just between us", 1, true)
-        and string.find(texts("alice", "(Thread 1)"), "just between us", 1, true),
+    expect(string.find(texts("dave", "(Proposal 1)"), "looks good", 1, true)
+        and not string.find(texts("dave", "(Proposal 1)"), "just between us", 1, true)
+        and string.find(texts("alice", "(Proposal 1)"), "just between us", 1, true),
         "someone who joins later can read a thread, but not its private messages")
     expect(game:threads("dave")[1].last > 0, "someone who joins later sees when someone last spoke in a thread")
-    local said = game:recent("dave", "(Thread 1)")
+    local said = game:recent("dave", "(Proposal 1)")
     expect(game:menu("dave", "(Message " .. said[#said].id .. ")") ~= nil,
         "someone who joins later has menus for a thread's messages")
     replies = {}
-    game:submit("bob", "hi", reply, "(Thread 9)")
-    game:submit("bob", "hi", reply, "(Proposal 1)")
-    expect(#replies == 2 and has(replies, "error: There's no thread (Thread 9)"), "only a thread is a thread")
-    expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "(Thread 2)"'),
-        "can only be posted in a thread", 1, true), "the rules can only post in threads")
+    game:submit("bob", "hi", reply, "(Nothing 9)")
+    expect(has(replies, "error: There's no thread about (Nothing 9)"), "only something clickable has a thread")
+    expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "hello"'),
+        "has to be about something clickable", 1, true), "the rules can only post in threads about clickable things")
+    -- A proposal's outcome goes in the general chat and in the proposal's thread
+    vote_no(game, "bob")
+    vote_no(game, "carol")
+    local outcome = '🪊 Sorry (Person "alice"), your proposal was rejected.'
+    expect(string.find(texts("carol", "(Proposal 1)"), outcome, 1, true)
+        and string.find(texts("carol"), outcome, 1, true),
+        "a proposal's outcome is posted in the general chat and in the proposal's thread")
 end)
 
 test("titles", function()
@@ -1338,8 +1344,8 @@ test("panels", function()
     shown:submit("alice", "propose:\n    give (Person \"bob\") 5 points", reply)
     local row = part("bob", "Open proposals", "row")
     expect(part("bob", "Open proposals", "header").cells[1] == "Author" and row
-        and table.concat(row.cells, " | ") == '(Person "alice") | (Thread 1) | 1 yes, 0 no, 2 undecided',
-        "everyone sees the open proposals, with their authors, threads and votes")
+        and table.concat(row.cells, " | ") == '(Person "alice") | (Proposal 1) | 1 yes, 0 no, 2 undecided',
+        "everyone sees the open proposals, with their authors and votes")
     expect(part("bob", "Open proposals", "button").label == "Propose something"
         and part("alice", "Open proposals", "button").label == "Propose something",
         "everyone is offered to propose something")
@@ -2869,17 +2875,18 @@ test("authority in the starting rules", function()
     expect(guide("alice"):find("You're a moderator.", 1, true) and not guide("bob"):find("moderator", 1, true),
         "only moderators see how to moderate in the guide")
     -- A moderator's censorship passes immediately, even while another proposal is pending.
-    -- The censorship has no thread. The moderator earns no points, since nobody else voted
-    -- yes.
+    -- Voting never opens on the censorship. The moderator earns no points, since nobody
+    -- else voted yes.
     game:submit("dave", 'say "spam spam spam"', reply)
     local spam = "(Message " .. game.chat:latest() .. ")"
     game:submit("bob", "propose:\n    (greeting) means \"hi\"", reply)
-    local threads, points = #game:threads("bob"), inspect(game, 'print ((Person "alice")\'s points)')
+    local points = inspect(game, 'print ((Person "alice")\'s points)')
     marked = {}
     game:submit("alice", "propose:\n    censor " .. spam .. " (because \"spam\")", reply)
     expect(#marked > 0 and marked[#marked].censored, "a moderator's censorship passes as it's proposed")
-    expect(#game:threads("bob") == threads and latest(game) == "(Proposal 3)",
-        "a moderator's censorship has no thread, and doesn't count as an open proposal")
+    expect(inspect(game, "print ((Proposal 4) was put to a vote)") == "no"
+        and latest(game) == "(Proposal 3)",
+        "voting never opens on a moderator's censorship, and it doesn't count as an open proposal")
     expect(inspect(game, 'print ((Person "alice")\'s points)') == points, "a moderator's censorship earns no points")
     -- Someone else's censorship passes once a moderator votes yes on the proposal.
     for _, name in ipairs({"carol", "dave", "erin"}) do approve(game, name) end
@@ -2977,7 +2984,7 @@ test("reverting", function()
 end)
 
 test("reverting proposals", function()
-    -- A revert forgets the proposals and threads that the undone entries made, and opens the
+    -- A revert forgets the proposals that the undone entries made, and opens the
     -- proposals that they closed again. A later revert that puts the entries back makes and
     -- closes those proposals again.
     local game = game_with({"alice", "bob", "carol"})
@@ -2990,15 +2997,15 @@ test("reverting proposals", function()
     local function state()
         return inspect(game, "print ((Proposal 1) is open)") .. " "
             .. inspect(game, "print ((Proposal 2) is a proposal)") .. " "
-            .. tostring(latest(game)) .. " " .. #game:threads("bob")
+            .. tostring(latest(game))
     end
-    expect(state() == "no yes (Proposal 2) 2", "the second proposal is pending (got " .. state() .. ")")
+    expect(state() == "no yes (Proposal 2)", "the second proposal is pending (got " .. state() .. ")")
     game:revert("alice", proposed, "test")
-    expect(state() == "yes no (Proposal 1) 1",
-        "a revert forgets the proposals and threads that it undoes, and opens the proposals that it undoes "
+    expect(state() == "yes no (Proposal 1)",
+        "a revert forgets the proposals that it undoes, and opens the proposals that it undoes "
         .. "closing (got " .. state() .. ")")
     game:revert("alice", last, "undo")
-    expect(state() == "no yes (Proposal 2) 2", "a later revert puts the proposals back (got " .. state() .. ")")
+    expect(state() == "no yes (Proposal 2)", "a later revert puts the proposals back (got " .. state() .. ")")
     expect(latest(new_game(game.history)) == "(Proposal 2)",
         "replaying the reverts gives the same proposals")
 end)

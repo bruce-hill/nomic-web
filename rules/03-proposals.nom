@@ -45,18 +45,25 @@
 # Rules can say what to do after someone proposes something:
 ($person made proposal $prop) is an event
 
-# Each proposal that doesn't pass right away is discussed in a thread
-(proposal $prop is discussed in thread $thread) is an event
+# Each proposal that doesn't pass right away opens for voting. The proposal's thread
+# starts then. The thread gives the proposal a title (see the kernel's (title of $call
+# $body)).
+(voting on $prop opened) is an event
 
-(the thread of $prop) means:
-    the last time (proposal $prop is discussed in thread ?$thread)
-    return $thread
+($prop was put to a vote) means
+..((the last time (voting on $prop opened)) != (nil))
+
+after (voting on $prop opened) do (start the thread about $prop)
+
+(start the thread about $prop) means:
+    post to (everyone) in $prop:
+        show "Voting on $prop is open. Discuss it here."
 
 # Players can propose rule changes. The proposal's author votes yes on the proposal, and
 # the rest of the proposal's electorate votes too (see rule 4). The proposal is enacted
 # once the yes votes earn the code's requirements (see rule 5). Sometimes the author's
 # vote is enough, like when a moderator censors a message. Then the proposal passes
-# immediately. A proposal that passes immediately has no thread.
+# immediately. Voting never opens on a proposal that passes immediately.
 when $person says (propose: $code):
     check that $person can propose $code
 
@@ -68,11 +75,7 @@ when $person says (propose: $code):
     if $problem: fail "Your proposal has a problem: $problem"
     unless ($prop would pass if {$person} voted yes):
         check that the electorate could pass $prop
-        $title = (the title of $prop)
-        $discussion = "Discussion for $title"
-        proposal $prop is discussed in thread
-        ..(new thread $discussion about $prop)
-
+        voting on $prop opened
         schedule (time out $prop) in (how long proposals stay open)
 
     # The steps after an event run right away, and the author's vote might decide the
@@ -81,7 +84,7 @@ when $person says (propose: $code):
     attach the author's approval to $prop
 
 # A proposal's title is the proposal's number and a summary of the proposal's code, like the
-# code's first line. A thread's title comes from the thread's first proposal.
+# code's first line.
 (the title of $prop) means:
     $id = ($prop as a reference to "Proposal")
     $code = (the code of $prop)
@@ -103,18 +106,17 @@ title of (Proposal $id):
 
     return $open
 
-# The game announces each proposal in the chat, with the proposal's requirements and the
-# proposal's thread. The thread's page shows the proposal at the top. This rule comes
-# before rule 4, so the vote comes right after the announcement.
+# The game announces each proposal in the chat, with the proposal's requirements. The
+# proposal's menu links to the proposal's thread, and the thread's page shows the
+# proposal at the top. This rule comes before rule 4, so the vote comes right after the
+# announcement.
 after ($author made proposal $prop) do (announce proposal $prop by $author)
 
 (announce proposal $prop by $author) means:
-    $thread = (the thread of $prop)
     post to (everyone):
         show "📢 $author proposed $prop:"
         show changes (the code of $prop)
         show what $prop needs
-        if $thread: show "Discuss it in $thread"
 
 # Show a proposal's requirements, the way that a proposal's announcement shows them
 (show what $prop needs) means:
@@ -143,13 +145,21 @@ after ($author made proposal $prop) do (announce proposal $prop by $author)
             .. become active when they talk, vote or propose.
         )
 
+# The game announces a proposal's outcome in the general chat. If the proposal has a thread,
+# the game posts the outcome in the thread too.
+(announce $message as the outcome of $prop) means:
+    announce $message
+    if ($prop was put to a vote):
+        post (system message $message) to (everyone) in $prop
+
 # Rules can say what to do after a proposal is decided (see rule 5):
 (proposal $prop was enacted) is an event
 after (proposal $prop was enacted) do (congratulate the author of $prop)
 
 (congratulate the author of $prop) means:
     $author = (the author of $prop)
-    announce "🎉 Congratulations $author! Your proposal has been accepted!"
+    announce "🎉 Congratulations $author! Your proposal has been accepted!" as
+    ..the outcome of $prop
 
 after (proposal $prop was rejected) do (announce the rejection of $prop)
 after (proposal $prop timed out) do (announce the time out of $prop)
@@ -158,11 +168,13 @@ after (enacting $prop failed with $problem) do
 ..(announce that enacting $prop failed with $problem)
 
 (announce the time out of $prop) means:
-    announce "⌛ Voting on $prop ran out of time."
+    announce "⌛ Voting on $prop ran out of time." as the outcome of $prop
 
 (announce that enacting $prop failed with $problem) means:
     announce "⚠️ $prop was approved, but it couldn't be enacted: $problem"
+    ..as the outcome of $prop
 
 (announce the rejection of $prop) means:
     $author = (the author of $prop)
-    announce "🪊 Sorry $author, your proposal was rejected."
+    announce "🪊 Sorry $author, your proposal was rejected." as the outcome of
+    ..$prop

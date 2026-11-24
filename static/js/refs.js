@@ -79,14 +79,12 @@ export function quoted(msg) {
 // "Game", or "A message" if the log doesn't have the message.
 export const quoteWho = (msg) => !msg ? "A message" : msg.from ? fullNameOf(msg.from) : "Game";
 
-// The full names of some references, keyed by the references' text, like a proposal's or a
-// thread's title. `topics` has each thread's topic (see threads.js).
-const titles = new Map(), topics = new Map();
-export function setTitles(entries, threadTopics = []) {
+// The full names of some references, keyed by the references' text, like a proposal's
+// title
+const titles = new Map();
+export function setTitles(entries) {
   titles.clear();
   for (const [text, title] of entries) titles.set(text, title);
-  topics.clear();
-  for (const [thread, topic] of threadTopics) topics.set(thread, topic);
 }
 
 // A reference's full title, with the title's references as they're shown, like "Proposal
@@ -100,14 +98,13 @@ export function fullTitle(text) {
 
 // The emoji for each kind of reference that has a page or a menu. The emoji set the kinds
 // apart in running text.
-const EMOJI = {Proposal: "📝", Thread: "💬", Rule: "📜"};
+const EMOJI = {Proposal: "📝", Rule: "📜"};
 
 // A reference as plain text, the way the page shows it. A person shows as "@" and their
-// name, a message as a quote of it, and a time as the date and time. A thread with a
-// topic shows as the topic's discussion, like "💬 Proposal 15 discussion". Anything else
-// shows as the reference's text without parentheses, with the emoji of its kind, like "📝
-// Proposal 15". The full title shows where there's room, like in the list of threads (see
-// fullTitle).
+// name, a message as a quote of it, and a time as the date and time. Anything else shows
+// as the reference's text without parentheses, with the emoji of its kind, like "📝
+// Proposal 15". The full title shows where there's room, like when someone hovers over a
+// thread's name in the list of threads (see fullTitle).
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
   if (ref.kind === "Message") {
@@ -118,8 +115,7 @@ export function displayText(ref) {
     const date = new Date(ref.args[0] * 1000);
     if (!Number.isNaN(date.getTime())) return date.toLocaleString();
   }
-  const topic = ref.kind === "Thread" && topics.get(ref.text), about = topic && referenceAt(topic, 0);
-  const name = about ? `${about.text.slice(1, -1)} discussion` : ref.text.slice(1, -1);
+  const name = ref.text.slice(1, -1);
   return EMOJI[ref.kind] ? `${EMOJI[ref.kind]} ${name}` : name;
 }
 

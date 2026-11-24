@@ -4,7 +4,7 @@
   --whisper: #bb9af7;
   /* The pill color of each kind of reference (see nomsu.css). --pill-other is the color of
      the other kinds that the rules make. */
-  --pill-person: #7aa2f7; --pill-thread: #73daca; --pill-proposal: #bb9af7; --pill-rule: #9ece6a;
+  --pill-person: #7aa2f7; --pill-proposal: #bb9af7; --pill-rule: #9ece6a;
   --pill-other: #a9b1d6;
   /* Colors for elements raised over the page, like popups. Raised colors stand out from
      panels. */
@@ -107,7 +107,7 @@ button:disabled { opacity: .4; cursor: default; }
 /* Menus that the rules define (see js/menus.js). A message's ⋯ button opens one menu, and a
    person's profile has another menu at the bottom. */
 #menu { min-width: 180px; max-width: 320px; padding: 10px 12px; }
-#menu, .profile-menu { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+#menu, .menu-box, .profile-menu { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 #menu:not(:popover-open) { display: none; }
 .profile-menu:not(:empty) { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .menu-section { display: flex; flex-direction: column; gap: 6px; }

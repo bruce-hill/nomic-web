@@ -4,7 +4,6 @@ import {highlightNomsu} from "./nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
 import {referenceAt, referencesIn, quoted, quoteWho, displayText, fullTitle} from "./refs.js";
 import {openMenu, menuOnHover} from "./menus.js";
-import {threadAddress} from "./threads.js";
 
 // Light formatting for messages, including table talk. The formats are `code`, fenced code
 // blocks, *bold*, /italic/, _underline_, [links](https://example.com), bare links, and
@@ -46,12 +45,7 @@ function referenceNode(ref) {
   if (ref.kind === "Person" && typeof arg === "string") node = personNode(arg, ref.text);
   else if (ref.kind === "Message" && Number.isInteger(arg)) node = quoteNode(arg, ref.text);
   else if (ref.kind === "Timestamp" && typeof arg === "number") node = relativeTime(arg, ref.text);
-  else if (ref.kind === "Thread" && Number.isInteger(arg)) {
-    // A thread is a link to its page. The link shows the thread's title.
-    node = element("a", "ref-pill thread-link");
-    node.href = threadAddress(ref.text);
-    node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
-  } else {
+  else {
     // A span that acts like a button. A button's text can't be selected, so the reference in
     // a button couldn't be copied.
     node = element("span", "ref-pill");

@@ -52,9 +52,8 @@ local function numbered(name, what)
     end
 end
 
--- A rule, a thread or a proposal, by its number, as text
+-- A rule or a proposal, by its number, as text
 references.rule = numbered("Rule", "rule")
-references.thread = numbered("Thread", "thread")
 references.proposal = numbered("Proposal", "proposal")
 
 -- A call of an action with some arguments, as text, like "(Proposal 15)". `pattern` is the

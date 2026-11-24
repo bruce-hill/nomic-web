@@ -60,12 +60,12 @@ when $person says (vote no on $prop):
 # Each vote might decide the vote's proposal (see rule 5)
 after ($person voted $vote on $prop) do (check the outcome of $prop)
 
-# The game shows the vote on each proposal that has a thread after rule 3 announces the
-# proposal. A proposal that passes as soon as it's proposed has no thread.
+# The game shows the vote on each proposal that opens for voting after rule 3 announces
+# the proposal. Voting never opens on a proposal that passes as soon as it's proposed.
 after ($person made proposal $prop) do (post the vote on $prop)
 
 (post the vote on $prop) means:
-    if (the thread of $prop):
+    if ($prop was put to a vote):
         post to (everyone): show the vote on $prop for (nil)
 
 # Players who haven't voted on an open proposal can vote with buttons. After a player

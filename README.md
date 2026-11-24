@@ -45,7 +45,7 @@ logins to the login helper and all other requests to the server.
 
 The server saves everything that happens in the game in a SQLite database,
 `state/game.db`. The database has every entry of the game's history, every event, every
-proposal, the rules, the threads, the timers, people's profiles, and the chat. The
+proposal, the rules, the timers, people's profiles, and the chat. The
 database saves each entry together with what the entry did. On startup, the server runs
 the rules in the database, and replays nothing. After the server's code changes, the
 server replays the whole history once. Reverting the game forgets what the undone entries

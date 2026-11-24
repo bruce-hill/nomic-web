@@ -50,13 +50,6 @@
 (Timestamp $seconds) is clickable
 (Rule $number) is clickable
 
-# Threads are discussions apart from the general chat. Code can post messages in a thread,
-# like (post $message to $people in $thread). The page lists threads by the time of each
-# thread's last message or by the time that each thread started. Threads are numbered
-# from 1. Each thread has a title and can have a topic, like (Proposal 7). A thread's page
-# shows the topic's menu. A thread is a reference, like "(Thread 3)".
-(Thread $id) is clickable
-
 # Rules can define the title of a clickable action, like "Proposal 7: More points" for
 # (Proposal 7). Like a menu, the title's code computes the title from the clickable
 # action's arguments. The page shows the title.

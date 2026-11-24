@@ -217,9 +217,9 @@ removing a power is cheap, and adding one isn't.
    guarded actions that the code calls, the requirement for changing each thing that the
    code changes, and the requirement of `(anything else)`.
 3. **Passing immediately.** If the author's vote would already earn what the code needs,
-   the proposal passes as soon as the author proposes it. That proposal has no thread. A
+   the proposal passes as soon as the author proposes it. Voting never opens on it. A
    moderator's censorship works this way.
-4. **The announcement.** Otherwise, the proposal gets a thread. If the electorate
+4. **The announcement.** Otherwise, voting opens on the proposal. If the electorate
    couldn't pass the proposal, proposing fails, and the author hears why. A player can
    have several open proposals. The announcement says what the proposal needs, like
    "Changing `winning points` needs `majority approval`."
@@ -335,7 +335,7 @@ moderator during a vote can act alone instead.
 
 Rules 3 to 6 make proposals and decide them:
 
-- **Rule 3** makes proposals. A proposal that passes immediately has no thread.
+- **Rule 3** makes proposals. Voting never opens on a proposal that passes immediately.
 - **Rule 4** keeps votes as the event `($person voted $vote on $prop)`. Each person votes
   once on each proposal. The buttons say `vote yes on (Proposal $n)` and `vote no on
   (Proposal $n)`.
@@ -358,7 +358,7 @@ problems that the game doesn't handle yet.
 alice is a moderator, and proposes `censor (Message 123) (because "spam")`. The proposal
 only calls a guarded action with written-out arguments. So the proposal only needs
 *moderator approval*, which alice's own vote earns. The proposal passes
-immediately, with no thread, even while other proposals are open.
+immediately, without a vote, even while other proposals are open.
 
 bob isn't a moderator, and proposes the same thing. bob's proposal passes as soon as a
 moderator in the proposal's electorate votes yes on it. Until then, bob's proposal is

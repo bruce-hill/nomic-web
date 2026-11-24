@@ -16,12 +16,10 @@
 .thread-tab[aria-current=page] { color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
 .thread-tab.unseen { color: var(--text); font-weight: 600; }
 .thread-tab.unseen::after { content: " ●"; content: " ●" / " (new)"; color: var(--accent); font-size: 10px; }
-/* A thread's page starts with a card for the thread's topic, like a proposal and the vote
-   on it. A thread without a topic starts with the thread's title. The thread's feed comes
-   below. */
-#thread-head { max-width: 960px; margin: 0 auto 8px; padding: 0 16px; }
-#thread-head h2 { margin: 4px 0; font-size: 15px; }
-#thread-menu { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; font-size: 14px;
+/* A thread's page starts with a card for the menu of the thread's reference, like a
+   proposal and the vote on it. The thread's feed comes below. */
+#thread-menu { display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); max-width: 928px;
+               margin: 0 auto 8px; padding: 12px 14px; font-size: 14px;
                background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
 #thread-menu:empty { display: none; }
 #thread-menu .menu-section h3 { display: none; }
@@ -102,8 +100,8 @@ button.quote:hover { color: var(--text); }
 .ref-name { user-select: none; }
 time.relative > .when { user-select: none; }
 /* Other clickable references, like (Proposal 15), look like a person (see nomsu.css).
-   Each such reference acts like a button that opens its menu, or links to a thread's page
-   (see referenceNode in js/format.js). */
+   Each such reference acts like a button that opens its menu (see referenceNode in
+   js/format.js). */
 .ref-pill { cursor: pointer; }
 .ref-pill:hover { background: rgb(from var(--pill) r g b / .28); text-decoration: none; }
 .row.flash { animation: flash 1.5s ease-out; }

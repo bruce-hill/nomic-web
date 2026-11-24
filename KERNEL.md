@@ -30,18 +30,14 @@ People are everyone who has come to the game.
   (system message $text). A message from a person goes in a thread if the request being
   handled came from that thread's page (see Game:submit). Every other message goes in the
   general chat.
-- `(post $message to $people in $thread)`: Post a message in a thread (see below). A
+- `(post $message to $people in $thread)`: Post a message in a thread. A thread is a
+  discussion apart from the general chat. Each thread is about a reference to a clickable
+  action, like (Proposal 7), and `$thread` is that reference. Anything clickable has a
+  thread, and the thread starts with the first message in it. A thread's page shows the
+  reference's menu at the top and the thread's messages below. The menu of a reference
+  links to the reference's thread. The page lists threads by their last messages. A
   thread is for everyone. A non-private message in a thread goes to everyone, whatever
   people it's posted to. People who come to the game later can read the message too.
-- `(new thread $title)`, `(new thread $title about $topic)`: Start a thread, and return
-  it. A thread is a discussion apart from the general chat. Each thread has a page of its
-  own, with the thread's messages. The page lists threads by their latest activity. A
-  thread's latest activity is its last message, or its start if it has no messages.
-  Threads are numbered from 1. A thread is a reference, like "(Thread 3)", and the page
-  shows a thread reference as a link to the thread's page. A thread's topic is an optional
-  reference, like (Proposal 7). The thread's page shows the topic's menu at the top. The
-  list of threads shows each thread by its title, and the title never changes. Threads are
-  part of the game's data, and they stay for good.
 - `post to $people: ...`, `post to $people in $thread: ...`: Post a message from the game
   that's a view (see below). The game works out the view once, as the message is posted,
   so every recipient sees the same widgets. The message's text is the text of its widgets,
@@ -104,9 +100,8 @@ People are everyone who has come to the game.
   references.lua). The page shows a timestamp like "3 hours ago", and keeps it up to date.
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like
   "(Rule 6)". The page shows a rule reference as a link to the rule.
-- `(Thread $number)`, `(Proposal $number)`: A thread or a proposal as text, like
-  "(Thread 3)" or "(Proposal 7)". The text is a reference, and the page shows the
-  reference as a link.
+- `(Proposal $number)`: A proposal as text, like "(Proposal 7)". The text is a reference,
+  and the page shows the reference as a link.
 - `(this rule)`: A reference to the rule that contains the code. The kernel works out the
   rule as the code is compiled. `(this rule)` is an error in code that isn't a rule.
 - `(because $reason)`: A reason for an action, with the rule that took the action. The
@@ -201,7 +196,7 @@ the macro, so a change to one of them would be unseen. Rule 1 defines the player
   title. The page shows the title where there's room, like in the list of threads, and
   when someone hovers over the pill. The game works out titles like panels, so no change
   that the definition makes lasts. A new title definition replaces the old one. The game
-  works out the titles of thread topics.
+  works out the titles of the references that threads are about.
 - `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
   showing "Vote" on (Proposal $n)).
 - `($event is an event)`: Define ($event), like ($player voted $vote). When the event

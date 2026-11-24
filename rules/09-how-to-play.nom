@@ -27,8 +27,8 @@ panel "How to play" for $viewer:
         .. supermajority approval. Each proposal's announcement says what the
         .. proposal needs. Voting closes after $open.
         |
-        |The "Open proposals" panel lists every open proposal. Each proposal is
-        .. discussed in a thread of its own.
+        |The "Open proposals" panel lists every open proposal. Click a proposal
+        .. to vote on it or discuss it in a thread of its own.
     )
 
 (how to moderate) means (

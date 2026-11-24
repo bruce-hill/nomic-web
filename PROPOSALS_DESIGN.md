@@ -14,7 +14,7 @@ result.
   name in a requirement, like `(majority approval)`. In a requirement, a mandate's name
   checks the mandates being checked.
 - The kernel is small. It seals code, decides whether code's requirements are met, and
-  enacts code once. The rules own votes, electorates, threads and deadlines.
+  enacts code once. The rules own votes, electorates and deadlines.
 - Each electorate is fixed when its proposal is made. Players who come and go during a vote
   don't change the vote.
 - Several proposals can be open at once, and a player can have several open proposals.
@@ -97,7 +97,7 @@ Each event's name says what each argument is.
 | `($prop has electorate $people)` | `(record the electorate for $prop)` | The people who can vote on a proposal |
 | `($person voted $vote on $prop)` | `(vote yes on $prop)`, `(vote no on $prop)`, `(attach the author's approval to $prop)` | A vote. `$vote` is "yes" or "no". |
 | `($person made proposal $prop)` | anywhere | Announcements, and the list of open proposals |
-| `(proposal $prop is discussed in thread $thread)` | anywhere | A proposal's thread |
+| `(voting on $prop opened)` | anywhere | Showing the vote on a proposal that didn't pass right away |
 | `(proposal $prop was approved)` | anywhere | An outcome |
 | `(proposal $prop was rejected)` | anywhere | An outcome |
 | `(proposal $prop was enacted)` | anywhere | Commentary and rewards |
@@ -147,8 +147,7 @@ when $person says (propose: $code):
     if $problem: fail "Your proposal has a problem: $problem"
     unless ($prop would pass if {$person} voted yes):
         check that the electorate could pass $prop
-        $title = (the title of $prop)
-        proposal $prop is discussed in thread (new thread "Discussion for $title" about $prop)
+        voting on $prop opened
         schedule (time out $prop) in (how long proposals stay open)
 
     $person made proposal $prop
@@ -159,7 +158,8 @@ when $person says (propose: $code):
   result, if the game hasn't changed since the trial.
 - The author's approval comes last. The steps after an event run right away, and the vote's
   step decides the proposal. The proposal has to exist by then.
-- A proposal that the author's approval passes has no thread and no deadline.
+- Voting never opens on a proposal that the author's approval passes, and the proposal has
+  no deadline.
 
 ### The author's approval (rule 4)
 
@@ -303,7 +303,7 @@ handler that's listed in the constitution:
 ## Concurrent proposals
 
 The design keys everything by proposal, so several proposals can be open at once. Each
-proposal has its own electorate, votes, timer, thread and open state. A vote decides only
+proposal has its own electorate, votes, timer and open state. A vote decides only
 the vote's proposal.
 
 ### Limits

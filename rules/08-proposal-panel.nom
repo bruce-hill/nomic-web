@@ -1,13 +1,12 @@
-# Everyone can see the open proposals. Each proposal's thread shows the proposal's menu,
-# where players can vote.
+# Everyone can see the open proposals. Clicking a proposal opens the proposal's menu,
+# where players can vote. The menu links to the proposal's thread.
 panel "Open proposals" for $viewer:
     $open = (the open proposals)
     if ($open is empty): show "There are no open proposals right now."
     ..else:
-        show header "Author" "Discussion" "Votes"
+        show header "Author" "Proposal" "Votes"
         for $prop in $open:
-            show row (the author of $prop) (the thread of $prop)
-            ..(the vote tally text for $prop)
+            show row (the author of $prop) $prop (the vote tally text for $prop)
 
     button "Propose something" fills "propose:$(newline)    "
 
@@ -19,8 +18,7 @@ panel "Open proposals" for $viewer:
     return "$yes yes, $no no, $undecided undecided"
 
 # Clicking a proposal shows it with its requirements. While the proposal is open, players
-# can vote on it from its menu. The proposal's thread shows the menu at the top, so the menu
-# doesn't link to the thread.
+# can vote on it from its menu. The proposal's thread shows the menu at the top.
 menu "Proposal" on (Proposal $id) for $viewer:
     $prop = (Proposal $id)
     unless ($prop is a proposal): return
