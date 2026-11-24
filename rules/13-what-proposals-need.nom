@@ -59,7 +59,8 @@
 
 # Players can check some code before they propose it. The game replies to the player with
 # the code's problem, or the changes that the code would make and what the code would
-# need. Checking doesn't make a proposal.
+# need. Checking doesn't make a proposal. The Edit button puts the check in the player's
+# editor again, so that the player can change the proposal.
 when $person says (check proposal: $code):
     $problem = (try enacting $code)
     if $problem: deny "That proposal has a problem: $problem"
@@ -67,3 +68,5 @@ when $person says (check proposal: $code):
         show "Your proposal will look like:"
         show changes $code
         for $line in (what the code $code needs): show $line
+        $indented = (with $code: indented)
+        button "Edit" fills "check proposal:$(newline)$indented"

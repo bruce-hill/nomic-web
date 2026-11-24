@@ -779,6 +779,17 @@ test("checking proposals", function()
         and string.find(replies[1], "Changing `winning points` needs `majority approval`.", 1, true),
         "checking code replies to the player with the code's needs (got " .. tostring(replies[1]) .. ")")
     expect(latest(game) == nil, "checking code doesn't make a proposal")
+    -- The reply has a button that puts the check in the editor again
+    local view
+    game:submit("bob", 'check proposal:\n    (winning points) means 150\n    (x) means 1', function(_, kind, v)
+        if kind == "view" then view = v end
+    end)
+    local edit
+    for _, part in ipairs(view and view.parts or {}) do
+        if part.kind == "button" then edit = part end
+    end
+    expect(edit and edit.fill == "check proposal:\n    (winning points) means 150\n    (x) means 1",
+        "checking code has a button that puts the check in the editor (got " .. tostring(edit and edit.fill) .. ")")
     -- A reply from code that's being tried goes nowhere
     told, replies = {}, {}
     game:submit("bob", 'check proposal:\n    reply "Tried" to the request: show "tried"', reply)
