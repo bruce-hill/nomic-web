@@ -240,7 +240,8 @@ the macro, so a change to one of them would be unseen. Rule 1 defines the player
 - `(handle $event)`: Run the handler for $event.request, with $event.person and the
   request's arguments. Rules can redefine `(handle $event)` to change how every request is
   handled. The kernel's `handle` only handles the request that the game is handling, which
-  is $event. So a rule can't make up a request, like one from someone else.
+  is $event. The kernel keeps its own copy of the request and the person who sent it. So
+  a rule can't make up a request, like one from someone else, even by changing $event.
 
 ## Declarations, guards and enactment reports
 

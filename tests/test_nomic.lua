@@ -2440,7 +2440,13 @@ test("proposals", function()
     when $p says (fake a proposal by $q): $q proposed "do nothing" as (Proposal 99)
     when $p says (sneak $prop): (Person "carol") voted "yes" on $prop
     when $p says (forge):
-        handle {.person = (Person "alice"), .request = {.type = "author of", .args = {.n = 1, "(Proposal 1)"}}}]])
+        handle {.person = (Person "alice"), .request = {.type = "author of", .args = {.n = 1, "(Proposal 1)"}}}
+    when $p says (who am i): return $p
+    when $p says (pose as alice):
+        if ($event.request.type == "who am i"): return "posed as $p"
+        $event.person = (Person "alice")
+        $event.request = {.type = "who am i", .args = {.n = 0}}
+        return (handle $event)]])
     local function answer(person, request)
         local ok, result = voting:answer(person, request)
         return ok and rendered(tostring(result)) or "error: " .. result
@@ -2457,6 +2463,8 @@ test("proposals", function()
     expect(answer("carol", {type="sneak", args={n=1, first}}):match("can only happen in")
         and answer("bob", {type="forge", args={n=0}}):match("Only the request that's being handled"),
         "a rule can't vote for anyone, or make up a request from someone else")
+    expect(answer("bob", {type="pose as alice", args={n=0}}) == 'posed as @"bob"',
+        "changing $event doesn't change the request that (handle $event) handles")
     expect(answer("carol", {type="approve for the author of", args={n=1, first}}) == "nil"
         and answer("carol", {type="approve for the author of", args={n=1, first}}):match("already voted"),
         "anyone can attach the author's approval, but only once")

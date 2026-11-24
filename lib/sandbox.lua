@@ -657,7 +657,7 @@ function Sandbox.new(event_log, find_message, time)
         -- uses this person as a proposal's author, so nobody can make a proposal in
         -- someone else's name.
         ["the sender of the code"]=function(code)
-            local event = self.nomsu.environment.RUNTIME_ENV.event
+            local event = self.handling
             local request = event and event.request
             local quoted = type(request) == "table" and self.quoted[request.type]
             for i, is_code in ipairs(quoted or {}) do
@@ -745,9 +745,11 @@ function Sandbox.new(event_log, find_message, time)
             -- The rules can only handle the request that the sandbox is handling, from the
             -- person who sent the request. Otherwise a rule could make up a request, like a
             -- request from someone else.
-            if event ~= self.nomsu.environment.RUNTIME_ENV.event then
+            if event == nil or event ~= self.nomsu.environment.RUNTIME_ENV.event then
                 error("Only the request that's being handled can be handled.", 0)
             end
+            -- The rules can change $event, so the kernel uses its own copy of the request
+            event = self.handling
             local request = event.request
             local handler = type(request) == "table" and handlers[request.type]
             if not handler then
@@ -1121,8 +1123,7 @@ end
 function Sandbox:listener_failed(stub, listener, err)
     local what = self:failed_step(stub, listener)
     self.effects.print(what .. describe(err) .. "\n")
-    local event = self.nomsu.environment.RUNTIME_ENV.event
-    local id = event and self.people.ids[event.person]
+    local id = self.handling and self.people.ids[self.handling.person]
     if id then self.effects.message(id, what .. short(err)) end
 end
 
@@ -2062,7 +2063,12 @@ function Sandbox:handle(entry, effects, number)
     -- the number of the last of those messages (see Sandbox:message).
     self.last_message = entry.last_message or 0
     if not entry.alarm then
-        runtime.event = {person=self:person(entry.person), request=self:from_plain(entry.request)}
+        -- The kernel keeps its own copy of the entry's person and request in
+        -- self.handling. The rules can change $event, but (handle $event) and (the sender
+        -- of the code $code) use the kernel's copy.
+        local person = self:person(entry.person)
+        self.handling = {person=person, request=self:from_plain(entry.request)}
+        runtime.event = {person=person, request=self:from_plain(entry.request)}
     end
     -- While the sandbox handles the entry, the rules read its time as (now). The rules
     -- can't read any other time, so a replay of the entry gives the rules the same time.
@@ -2090,7 +2096,7 @@ function Sandbox:handle(entry, effects, number)
         -- way.
         if type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
     end
-    runtime.event = nil
+    runtime.event, self.handling = nil, nil
     self.now, self.last_message, self.thread, self.entry_number = nil, nil, nil, nil
     return ok, result, salvaged
 end
