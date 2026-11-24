@@ -155,7 +155,7 @@ when $person says (vote no on $prop):
 
 after ($person voted $vote on $prop) do (check the outcome of $prop)
 
-(the $vote voters on $prop) means ...the people who can vote and voted $vote
+(the $vote voters on $prop) means ...the undecided voters for $vote
 ```
 
 - A person can vote on a proposal if the proposal is open, the person can vote, the person
@@ -171,7 +171,7 @@ after ($person voted $vote on $prop) do (check the outcome of $prop)
     if ($prop would pass):
         proposal $prop was approved
     ..else:
-        unless ($prop would pass if (the people who can still vote on $prop) voted yes):
+        unless ($prop would pass if (the undecided voters for $prop) voted yes):
             proposal $prop was rejected
 
 after (proposal $prop was approved) do (enact the approved proposal $prop)
@@ -190,7 +190,7 @@ after (proposal $prop was enacted) do (check the open proposals)
 (check the open proposals) means:
     for $other in (the open proposals): check the outcome of $other
 
-(the people who can still vote on $prop) means:
+(the undecided voters for $prop) means:
     ...the people who can vote and haven't voted, until the deadline, and nobody after it
 ```
 
@@ -225,7 +225,7 @@ changing (the constitution) needs (supermajority approval)
 
 the constitution has {
     $person can vote, fewest approvals, handle $event
-    the $vote voters on $prop, the people who can still vote on $prop
+    the $vote voters on $prop, the undecided voters for $prop
     attach the author's approval to $prop, vote yes on $prop, vote no on $prop
 }
 ```
@@ -241,7 +241,7 @@ the constitution has {
 | A rule attaches the author's approval twice | `(attach the author's approval to $prop)` fails if the author has voted. |
 | A rule enacts other code with someone's votes | The kernel seals each proposal's code, and votes belong to one proposal. |
 | A rule counts votes twice | `(enact $prop)` closes the proposal. A closed proposal takes no votes and can't be enacted. |
-| A rule changes who can vote, or when voting ends | `($person can vote)` and `(the people who can still vote on $prop)` are part of the constitution. So the change needs supermajority approval. |
+| A rule changes who can vote, or when voting ends | `($person can vote)` and `(the undecided voters for $prop)` are part of the constitution. So the change needs supermajority approval. |
 
 The first three rows were tested at commit 167f4b1. The test used a 7-player game and a
 handler that's listed in the constitution:

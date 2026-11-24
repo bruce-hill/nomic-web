@@ -34,7 +34,7 @@
             $voting_yes.$p = (yes)
 
     $no = (the "no" voters on $prop)
-    for $p in (the people who can still vote on $prop):
+    for $p in (the undecided voters for $prop):
         unless $voting_yes.$p: add $p to $no
 
     return (the mandates that {.yes = $yes, .no = $no} earn)

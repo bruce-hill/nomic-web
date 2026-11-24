@@ -18,7 +18,7 @@
         return
 
     unless (
-        $prop would pass if (the people who can still vote on $prop) voted yes
+        $prop would pass if (the undecided voters for $prop) voted yes
     ):
         proposal $prop was rejected
         voting on $prop closed
@@ -50,7 +50,7 @@ after (proposal $prop was enacted) do (check the open proposals)
 
 # The people who haven't voted on a proposal and can still vote on it. Nobody can vote on
 # a proposal that's closed or past its deadline.
-(the people who can still vote on $prop) means:
+(the undecided voters for $prop) means:
     unless ($prop is open): return {}
     if ((now) >= (the deadline for $prop)): return {}
     return (the (nil) voters on $prop)

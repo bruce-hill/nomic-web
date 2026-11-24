@@ -146,7 +146,7 @@ changing "the constitution" needs {"supermajority approval"}
 the constitution has (
     actions:
         $person can vote, fewest approvals, handle $event
-        the $vote voters on $prop, the people who can still vote on $prop
+        the $vote voters on $prop, the undecided voters for $prop
         attach the author's approval to $prop, vote yes on $prop, vote no on $prop
         check the enactment, check the guarded call of $stub by $rule in $place $enacting
         ...
@@ -163,7 +163,7 @@ are the parts of the constitution:
 - everything that any of those call, and what those call, and so on.
 
 So changing something that the constitution depends on counts as changing the
-constitution. For example, `(the people who can still vote on $prop)` calls `(how long
+constitution. For example, `(the undecided voters for $prop)` calls `(how long
 proposals stay open)`. Changing `(how long proposals stay open)` needs supermajority
 approval. `(the parts of the constitution)` finds these dependencies with the kernel's
 call graph. So the list only needs to name the actions

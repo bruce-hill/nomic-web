@@ -142,7 +142,7 @@ after ($author made proposal $prop) do (announce proposal $prop by $author)
 # hears why instead.
 (check that the players could pass $prop) means:
     unless (
-        $prop would pass if (the people who can still vote on $prop) voted yes
+        $prop would pass if (the undecided voters for $prop) voted yes
     ): deny "Too few players can vote for this proposal to pass."
 
 # The game announces a proposal's outcome in the general chat and in the proposal's thread

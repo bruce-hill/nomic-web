@@ -209,7 +209,7 @@ the constitution has (
         fewest approvals
         handle $event
         the $vote voters on $prop
-        the people who can still vote on $prop
+        the undecided voters for $prop
         attach the author's approval to $prop
         vote yes on $prop
         vote no on $prop
