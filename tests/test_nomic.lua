@@ -487,7 +487,9 @@ test("threads", function()
     -- Table talk from a thread's page goes in the thread, not in the general chat.
     local function texts(person, thread)
         local list = {}
-        for i, message in ipairs(game:recent(person, thread)) do list[i] = message.text end
+        for _, message in ipairs(game:recent(person)) do
+            if message.thread == thread then list[#list + 1] = message.text end
+        end
         return table.concat(list, "\n")
     end
     game:submit("bob", "looks good", reply, "(Proposal 1)")
@@ -510,12 +512,19 @@ test("threads", function()
         and string.find(texts("alice", "(Proposal 1)"), "just between us", 1, true),
         "someone who joins later can read a thread, but not its private messages")
     expect(game:threads("dave")[1].last > 0, "someone who joins later sees when someone last spoke in a thread")
-    local said = game:recent("dave", "(Proposal 1)")
-    expect(game:menu("dave", "(Message " .. said[#said].id .. ")") ~= nil,
+    local in_thread
+    for _, message in ipairs(game:recent("dave")) do
+        if message.thread == "(Proposal 1)" then in_thread = message end
+    end
+    expect(game:menu("dave", "(Message " .. in_thread.id .. ")") ~= nil,
         "someone who joins later has menus for a thread's messages")
     replies = {}
     game:submit("bob", "hi", reply, "(Nothing 9)")
     expect(has(replies, "error: There's no thread about (Nothing 9)"), "only something clickable has a thread")
+    replies = {}
+    game:submit("bob", "hi", reply, "(Proposal 1 2)")
+    expect(has(replies, "error: There's no thread about (Proposal 1 2)"),
+        "a thread's reference has as many arguments as the clickable action")
     expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "hello"'),
         "has to be about something clickable", 1, true), "the rules can only post in threads about clickable things")
     -- A proposal's outcome goes in the general chat and in the proposal's thread
@@ -525,6 +534,17 @@ test("threads", function()
     expect(string.find(texts("carol", "(Proposal 1)"), outcome, 1, true)
         and string.find(texts("carol"), outcome, 1, true),
         "a proposal's outcome is posted in the general chat and in the proposal's thread")
+    -- Players can start a thread about any topic (see rule 15)
+    replies = {}
+    game:submit("carol", 'start a thread about ""', reply)
+    expect(has(replies, "error: A thread's topic can't be empty."), "a topic can't be empty")
+    game:submit("carol", 'start a thread about "' .. string.rep("🐱", 61) .. '"', reply)
+    expect(has(replies, "error: A thread's topic can be at most 60 codepoints."), "a topic can't be too long")
+    game:submit("carol", 'start a thread about "cat photos"', reply)
+    expect(game:threads("dave")[1].thread == '(Topic "cat photos")'
+        and string.find(texts("dave"), 'started a thread about (Topic "cat photos")', 1, true)
+        and game:titles()['(Topic "cat photos")'] == "cat photos",
+        "starting a thread about a topic announces the thread and puts it in everyone's list")
 end)
 
 test("titles", function()
@@ -544,6 +564,10 @@ test("titles", function()
     }) do
         expect(summary(code, 40) == expected, "(" .. code .. ") is summed up as (" .. summary(code, 40) .. ")")
     end
+    -- A summary counts codepoints. A person counts as "@" and the person's name.
+    local greeting = 'greet (Person "guest:ñandú") now'
+    expect(summary(greeting, 13) == 'greet (Person "guest:ñandú")…' and summary("ñandú ñandú", 5) == "ñandú…",
+        "a summary counts codepoints (got " .. summary(greeting, 13) .. ")")
     -- Trimming takes time linear in the text's length, even with long runs of whitespace
     local trimmed = require("views").trimmed
     expect(trimmed(" \t a b \n") == "a b" and trimmed(" \n ") == "" and trimmed("") == "",
@@ -565,6 +589,9 @@ test("stdlib", function()
         ['print ("  hi there $(newline)" with whitespace trimmed)']="hi there",
         ['print (the first nonblank line of "$(newline)  $(newline)  # Points  $(newline)more")']="# Points",
         ['print ((the first nonblank line of " $(newline) ") == (nil))']="yes",
+        ['print (the number of codepoints in "ab🐱")']="3",
+        ['print (the number of codepoints in "👍🏽")']="2",
+        ['print (the number of codepoints in "")']="0",
         ['print ("one two three" cut short to 9 bytes)']="one two",
         ['print ("one two" cut short to 7 bytes)']="one two",
         ['print ("ab😀" cut short to 4 bytes)']="ab",
@@ -573,8 +600,8 @@ test("stdlib", function()
         ['print ({"a"} joined in a phrase with "or")']="a",
         ['print ({"a", "b"} joined in a phrase with "or")']="a or b",
         ['print ({"a", "b", "c"} joined in a phrase with "and")']="a, b and c",
-        ['print (the summary of the code "# Points" in 48 characters)']="Points",
-        ['print (the summary of the code "one two three" in 9 characters)']="one two…",
+        ['print (the summary of the code "# Points" in 48 codepoints)']="Points",
+        ['print (the summary of the code "one two three" in 9 codepoints)']="one two…",
         ['print (2 days)']="172800",
         ['print (1 minute)']="60",
         ['print (how long 3661 is)']="1 hour, 1 minute, 1 second",
@@ -1328,7 +1355,7 @@ test("panels", function()
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play",
+    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Topics",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
@@ -1388,7 +1415,7 @@ test("panels", function()
         enact `(snuck) means 1`]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
-        == "Scoreboard, Game Over, Open proposals, How to play, Broken, Clock, Sneaky",
+        == "Scoreboard, Game Over, Open proposals, How to play, Topics, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
     expect(string.find(panel("carol", "Sneaky").error or "", "can't enact", 1, true), "panels can't enact anything")
@@ -1406,7 +1433,7 @@ test("panels", function()
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Clock",
+    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Topics, Clock",
         "panels can be removed")
 
     -- The game finds the definitions that later rules replaced, with their comments.

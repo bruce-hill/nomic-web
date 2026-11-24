@@ -124,13 +124,17 @@ doesn't guard the stdlib's actions. Nomsu's core library has more actions, like
 
 - `($text with whitespace trimmed)`: Text without whitespace at the start or the end.
 - `(the first nonblank line of $text)`: The first line that isn't blank, trimmed, or nil.
+- `(the number of codepoints in $text)`: The number of Unicode codepoints in some text,
+  like 1 for "🐱" and 2 for "👍🏽". Each byte that isn't part of valid UTF-8 counts as one
+  codepoint.
 - `($text cut short to $most bytes)`: Text cut short after the last word that fits. A
-  text with no word that fits is cut between two UTF-8 characters. Text that fits isn't
+  text with no word that fits is cut between two UTF-8 codepoints. Text that fits isn't
   changed.
-- `(the summary of the code $code in $most characters)`: A short summary of some Nomsu
+- `(the summary of the code $code in $most codepoints)`: A short summary of some Nomsu
   code, like "when $p says (foo)…". The summary is the code's first line that isn't
   blank, without a comment's "#", and with "…" in place of a block. A long summary is cut
-  short at a space outside parentheses and quotes. Rule titles use the same summary.
+  short at a space outside parentheses and quotes. A person counts as "@" and the
+  person's name. Rule titles use the same summary.
 - `($items joined in a phrase with $conjunction)`: Items as a phrase, like "a, b and c"
   or "a or b".
 - `($n seconds)`, `($n minutes)`, `($n hours)`, `($n days)`: Lengths of time in seconds,

@@ -138,8 +138,8 @@ messages of those entries are on the undone timeline too, until a later revert p
 entries back. `Chat:undone` gives the undone timeline as a list of `{after, before}`
 spans. The server sends the spans to a page after the recent messages when it connects,
 and again after each revert. `Game:recent` gives the last `MAX_RECENT` messages that a
-person was sent, oldest first. The server sends those messages to the person when they
-connect.
+person can read, oldest first. The messages come from the general chat and from every
+thread. The server sends those messages to the person when they connect.
 
 The `marks` table records changes to messages after they were posted. Each mark says that
 a message was censored or uncensored, and has the seq of the entry that made the change.
@@ -198,7 +198,6 @@ disk. A crash never saves part of an entry.
 | accepted | One of these: no valid session cookie; with `--guests`, an invalid name; a guest ID that someone online already has. | The server sends `rejected` and closes the connection with code 1008: **closed** |
 | accepted | otherwise, with no yield between the check and the next step | **playing**. The person is in `by_id` and `user_order`. If the person had an old connection, the new connection replaces the old one and keeps its place in `user_order`. The server sends `replaced` to the old connection and closes it (S2). A writer (S2) starts. `Game:set_profile` runs, protected like submissions (I5). The server queues `welcome`, with the number of the chat's last message as `last_message`. Next, the server queues `threads` with the titles, and then `rules`, `actions` and `panels`. Then the server sends `users` to everyone. Then the server queues the last messages to the person (`Game:recent`), and then `undone`. |
 | playing | a message of at most `max_message` bytes, in the JSON format `{code, thread}` | `Game:submit` runs (protected). `thread` is the reference that the thread is about, for the thread page that the person sent the message from, like "(Proposal 7)", or nil for the general chat. Replies go only to the player. Then the server queues `done` for the player: playing |
-| playing | `{history = thread}` | The server queues `history`, with the thread and the last messages to the person in that thread (`Game:recent`): playing |
 | playing | `{menu, request}` | `Game:open_menu` runs (protected) for the reference that the person clicked. The server queues `menu` with the same `request` and the menu's sections, or with the problem. The game works out the menu again with the person's panels. The server queues `menu` again when it changes (`menu_changed`): playing |
 | playing | `{closed_menu}` | `Game:close_menu` runs if `closed_menu` is the request that opened the open menu. Closing the connection also closes the menu: playing |
 | playing | `{revert, reason}` from an admin | `Game:revert` runs (protected), or the server replies with an `error`: playing |
@@ -262,13 +261,13 @@ shows in short form, with an emoji for the reference's kind, like "📝 Proposal
 Hovering over a reference shows its title (see `displayText` and `fullTitle` in refs.js).
 The list above the log has the general chat and the threads. The most recently active
 threads come first. A thread's latest activity is its last message. The list marks each
-thread that has a message newer than the last message that the person saw in the thread. The page remembers the last
-message that the person saw in each thread. The page asks for a thread's messages
-(`{history = thread}`) the first time it shows the thread, and again after connecting. The
-`history` reply has every non-private message in the thread, and the private messages to
-the person in the thread, even from before they came to the game. The `history` reply
-replaces the feed's contents. Until the `history` reply comes, a new message in the thread
-only moves the thread up the list. The page sends typed code from the thread that's
+thread that has a message newer than the last message that the person saw in the thread.
+The page remembers the last message that the person saw in each thread. On connecting,
+the person gets the last messages that they can read, from the general chat and from
+every thread (`Game:recent`). People can read every non-private message in a thread, and
+the private messages to them, even from before they came to the game. The page keeps a
+feed for each thread, and the page makes a thread's feed when the thread's first message
+comes or when the page shows the thread. The page sends typed code from the thread that's
 showing. The thread's feed shows the code that the person runs and notes about the
 connection. When a popup's menu closes, the page asks for the menu at the top of the
 thread's page again. The page asks again because the server keeps only one open menu for

@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS recipients (
     person TEXT
 );
 CREATE INDEX IF NOT EXISTS recipients_by_person ON recipients (person, message);
+CREATE INDEX IF NOT EXISTS messages_by_thread ON messages (thread, id) WHERE thread IS NOT NULL;
 CREATE TABLE IF NOT EXISTS reverts (
     seq INTEGER PRIMARY KEY,
     revert_to INTEGER NOT NULL
@@ -90,15 +91,11 @@ function chat.open(db)
     self.select_message = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
         .. "WHERE id = ?")
     self.select_recipients = self:prepare("SELECT person FROM recipients WHERE message = ? ORDER BY rowid")
-    self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
-        .. "WHERE id IN (SELECT message FROM recipients JOIN messages ON messages.id = message "
-        .. "WHERE person = ?1 AND thread IS NULL ORDER BY message DESC LIMIT ?2) ORDER BY id")
     -- (Everyone can read a non-private message in a thread, whoever the message was
     -- posted to.)
-    local readable = "(private = 0 OR id IN (SELECT message FROM recipients WHERE person = ?1))"
-    self.select_thread = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
-        .. "WHERE id IN (SELECT id FROM messages WHERE thread = ?3 AND " .. readable
-        .. " ORDER BY id DESC LIMIT ?2) ORDER BY id")
+    local readable = "(thread IS NOT NULL AND private = 0 OR id IN (SELECT message FROM recipients WHERE person = ?1))"
+    self.select_recent = self:prepare("SELECT id, seq, time, sender, private, text, parts, thread FROM messages "
+        .. "WHERE id IN (SELECT id FROM messages WHERE " .. readable .. " ORDER BY id DESC LIMIT ?2) ORDER BY id")
     self.select_threads = self:prepare("SELECT thread, MAX(id) FROM messages WHERE thread IS NOT NULL AND "
         .. readable .. " GROUP BY thread")
     self.select_all_threads = self:prepare("SELECT DISTINCT thread FROM messages WHERE thread IS NOT NULL "
@@ -148,15 +145,12 @@ end
 
 -- The most recent messages that a person can read in chronological order (max: `limit`).
 -- People can read general chat messages sent to the person, non-private messages in
--- threads, and private messages sent to the person. The messages come from `thread`, or
--- from the general chat if `thread` is nil. The message format is {id, seq, time, text,
--- from, private, parts, thread}. `private` is true or nil. `parts` is non-nil only for
--- messages with views.
-function Chat:recent(person, limit, thread)
+-- threads, and private messages sent to the person. The message format is {id, seq, time,
+-- text, from, private, parts, thread}. `private` is true or nil. `parts` is non-nil only
+-- for messages with views. `thread` is nil for a message in the general chat.
+function Chat:recent(person, limit)
     local list = {}
-    local rows = thread and self:rows(self.select_thread, person, limit, thread)
-        or self:rows(self.select_recent, person, limit)
-    for i, row in ipairs(rows) do
+    for i, row in ipairs(self:rows(self.select_recent, person, limit)) do
         list[i] = {id=row[1], seq=row[2], time=row[3], from=row[4], private=row[5] ~= 0 or nil, text=row[6],
             parts=row[7] and json.decode(row[7]), thread=row[8]}
     end

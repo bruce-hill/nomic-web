@@ -21,8 +21,21 @@ stdlib["the first nonblank line of"] = function(text)
     return nil
 end
 
+-- The number of Unicode codepoints in some text, like 1 for "🐱" and 2 for "👍🏽". Each
+-- byte that isn't part of valid UTF-8 counts as one codepoint.
+stdlib["the number of codepoints in"] = function(text)
+    text = Text(text)
+    local count, at = 0, 1
+    while at <= #text do
+        local length, bad = utf8.len(text, at)
+        if length then return count + length end
+        count, at = count + utf8.len(text, at, bad - 1) + 1, bad + 1
+    end
+    return count
+end
+
 -- Text cut short to at most some number of bytes. The text is cut after the last word that
--- fits, if a word fits. Otherwise the text is cut between two UTF-8 characters. Text that
+-- fits, if a word fits. Otherwise the text is cut between two UTF-8 codepoints. Text that
 -- fits isn't changed.
 stdlib["1 cut short to 2 bytes"] = function(text, most)
     text = Text(text)
@@ -44,9 +57,9 @@ stdlib["1 joined in a phrase with"] = function(items, conjunction)
 end
 
 -- A short summary of some Nomsu code, like "when $p says (foo)…" (see views.summary). The
--- summary shows at most some number of characters.
-stdlib["the summary of the code 1 in 2 characters"] = function(code, most)
-    if type(most) ~= "number" then error("The most characters has to be a number, like 48.", 0) end
+-- summary shows at most some number of codepoints.
+stdlib["the summary of the code 1 in 2 codepoints"] = function(code, most)
+    if type(most) ~= "number" then error("The most codepoints has to be a number, like 48.", 0) end
     return views.summary(Text(code), most)
 end
 

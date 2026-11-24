@@ -303,8 +303,6 @@ local function play(server, ws, id, profile)
     -- {code, thread} is code to run (see Game:submit). Only the sender sees the code and
     -- the code's errors. `thread` is the thread that the code came from, or nil for the
     -- general chat.
-    -- {history = thread} asks for the messages in a thread. The reply's format is
-    -- {type="history", thread, messages}.
     -- {menu, request} asks for the menu of something that the person clicked, by the
     -- thing's reference (see Game:open_menu). The server answers with the same request
     -- number. The server answers again whenever the menu changes, until
@@ -338,12 +336,6 @@ local function play(server, ws, id, profile)
             if not submitted then log("internal error:", tostring(problem)) end
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
-        elseif type(message) == "table" and type(message.history) == "string" then
-            local list = {}
-            for i, m in ipairs(game:recent(id, message.history)) do
-                list[i] = message_json(m.from and "chat" or "announce", m.text, m)
-            end
-            queue_json(conn, {type="history", thread=message.history, messages=list})
         elseif type(message) == "table" and type(message.menu) == "string" then
             local request = math.tointeger(message.request)
             local worked, sections, problem = xpcall(game.open_menu, debug.traceback, game, id, message.menu, request)

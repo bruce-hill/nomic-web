@@ -32,10 +32,6 @@ function sendJSON(message) {
 // table talk instead of showing it as input.
 export const send = (text, thread) => sendJSON({code: text, thread: thread || undefined});
 
-// Ask for the messages in a thread. The server answers with
-// {type: "history", thread, messages}.
-export const sendHistory = (thread) => sendJSON({history: thread});
-
 // Put the game back in its state after the entry with seq `after` (see Game:revert). Only
 // admins can revert the game.
 export const sendRevert = (after, reason) => sendJSON({revert: after, reason});

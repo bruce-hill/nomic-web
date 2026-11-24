@@ -245,13 +245,12 @@ function Game:threads(person)
     return list
 end
 
--- The most recent messages that a person can read in `thread`, in chronological order
--- (max: MAX_RECENT). If `thread` is nil, the messages are from the general chat. A person
--- sees these messages on connecting or on opening the thread. The message format is
--- {id, seq, time, text, from, private, parts, thread, censored} (see Chat:recent and
--- with_marks).
-function Game:recent(person, thread)
-    local list, ids = self.chat:recent(person, MAX_RECENT, thread), {}
+-- The most recent messages that a person can read, in chronological order (max:
+-- MAX_RECENT). The messages are from the general chat and from every thread. A person
+-- sees these messages on connecting. The message format is {id, seq, time, text, from,
+-- private, parts, thread, censored} (see Chat:recent and with_marks).
+function Game:recent(person)
+    local list, ids = self.chat:recent(person, MAX_RECENT), {}
     for i, message in ipairs(list) do ids[i] = message.id end
     local marks = self.chat:marks_of(ids)
     for _, message in ipairs(list) do with_marks(message, marks[message.id]) end
@@ -284,11 +283,8 @@ end
 -- Returns nil and the problem if the clicked thing has no menu. Menus can't change the
 -- game.
 function Game:menu(person, reference)
-    local stub, args = nil, nil
-    if type(reference) == "string" then stub, args = self.sandbox:reference(reference) end
-    local clickable = stub and self.sandbox.clickables[stub]
-    local _, arity = string.gsub(clickable and clickable.pattern or "", "%$", "")
-    if not clickable or #args ~= arity then return nil, "Only something clickable has a menu." end
+    local stub, args = self.sandbox:reference(reference)
+    if not stub then return nil, "Only something clickable has a menu." end
     if stub == "Message" then
         local message = math.tointeger(args[1]) and self.chat:message(math.tointeger(args[1]))
         if not message or not chat.was_sent(message, person) then return nil, "That isn't a message you were sent." end

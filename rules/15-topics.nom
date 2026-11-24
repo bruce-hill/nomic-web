@@ -1,0 +1,31 @@
+# Players can start a thread about any topic, like (Topic "cat photos"). A topic's menu
+# links to the topic's thread, like the menu of anything clickable.
+(Topic $name) is clickable
+title of (Topic $name): return $name
+
+menu "Topic" on (Topic $name) for $viewer:
+    show "A thread for talking about $name."
+
+# Starting a thread announces the thread in the general chat and posts the first message
+# in the thread. Then the thread is in everyone's list of threads.
+when $person says (start a thread about $name):
+    if ($name == ""):
+        fail (
+            |A thread's topic can't be empty. Type the topic between the quotes.
+        )
+
+    $longest = (longest topic)
+    if ((the number of codepoints in $name) > $longest):
+        fail "A thread's topic can be at most $longest codepoints."
+
+    unless ($person is active): $person stopped lurking
+    $topic = (Topic $name)
+    announce "🧵 $person started a thread about $topic."
+    post (system message "$person started this thread.") to (everyone) in $topic
+
+# The most Unicode codepoints in a thread's topic
+(longest topic) means 60
+
+panel "Topics" for $viewer:
+    show "Start a thread about anything, like cat photos."
+    button "Start a thread" fills `start a thread about ""`

@@ -10,16 +10,26 @@ import {widgetElements} from "./widgets.js";
 
 const log = $("log"), general = $("feed");
 
-// The log has a feed for the general chat and a feed for each thread whose messages the
-// page has (see threads.js). Each feed has three kinds of rows: messages from the game and
-// chat from people (addMessage), problems with code you ran, with the code (startRun,
-// addProblem, finishRun), and notes about the connection (addSystem).
+// The log has a feed for the general chat and a feed for each thread that the page has
+// messages for or is showing (see threads.js). Each feed has three kinds of rows: messages
+// from the game and chat from people (addMessage), problems with code you ran, with the
+// code (startRun, addProblem, finishRun), and notes about the connection (addSystem).
 const GROUP_SECONDS = 5 * 60;
 // The feeds by thread (see threads.js), with "" for the general chat. `shown` is the feed
 // that's showing. Your code's problems and notes about the connection go in that feed.
 const feeds = new Map([["", general]]);
 let shown = general;
-export const feedOf = (thread) => feeds.get(thread || "");
+// The feed of a thread, or of the general chat if `thread` is null. feedOf makes a
+// thread's feed if the page doesn't have it.
+function feedOf(thread) {
+  let feed = feeds.get(thread || "");
+  if (!feed) {
+    feed = element("div", "feed hidden");
+    log.append(feed);
+    feeds.set(thread, feed);
+  }
+  return feed;
+}
 // The last message's sender, time, and row in each feed. The next message from the same
 // sender joins the last message's group if it comes soon after and nothing else came
 // between.
@@ -152,12 +162,11 @@ function messageRow(msg, grouped) {
 
 // Show a message from the server (see messageRow) in the feed of its thread. The message
 // joins the previous message's group if both messages have the same sender, it comes soon
-// after, and nothing else came between them. If the page doesn't have the thread's
-// messages yet, it gets this message later with the others.
+// after, and nothing else came between them.
 export function addMessage(msg) {
   if (msg.id !== undefined) knownMessages.set(msg.id, msg);
   const feed = feedOf(msg.thread);
-  if (feed) changeLog(feed, () => appendMessage(feed, msg));
+  changeLog(feed, () => appendMessage(feed, msg));
 }
 
 function appendMessage(feed, msg) {
@@ -187,29 +196,9 @@ function withHeader(row) {
   return headed;
 }
 
-// Show the messages in a thread from the server (see Game:recent) in place of the thread
-// feed's old rows. showHistory makes the feed if the page doesn't have it.
-export function showHistory(thread, messages) {
-  let feed = feedOf(thread);
-  if (!feed) {
-    feed = element("div", "feed hidden");
-    feed.dataset.thread = thread;
-    log.append(feed);
-    feeds.set(thread, feed);
-  }
-  changeLog(feed, () => {
-    feed.replaceChildren();
-    lastGroups.delete(feed);
-    for (const msg of messages) {
-      if (msg.id !== undefined) knownMessages.set(msg.id, msg);
-      appendMessage(feed, msg);
-    }
-  });
-}
-
 // Show a thread's feed (see threads.js), or the general chat's
 export function showFeed(thread) {
-  shown = feedOf(thread) || general;
+  shown = feedOf(thread);
   for (const feed of feeds.values()) feed.classList.toggle("hidden", feed !== shown);
   log.scrollTop = log.scrollHeight;
 }

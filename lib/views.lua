@@ -26,7 +26,7 @@ end
 -- A short summary of some code, for a title. The summary is the code's first line that
 -- isn't blank, without a comment's "#". If the line starts a block, the summary has "…" in
 -- place of the block, like "when $p says (foo)…" for "when $p says (foo): do something".
--- If the summary shows more than `limit` characters, this function cuts it short at a
+-- If the summary shows more than `limit` codepoints, this function cuts it short at a
 -- word. This function takes time linear in the code's length, since the rules can call it
 -- (see stdlib.lua).
 function views.summary(code, limit)
@@ -42,12 +42,12 @@ function views.summary(code, limit)
         block = string.match(line, "^(.-):%s") or string.match(line, "^(.-):$")
         line = block or line
     end
-    -- The loop measures the line as the page shows it. Each character counts once,
-    -- and a person counts as "@" and the person's name, like "@alice" for
-    -- (Person "guest:alice"). The cut is at the last space that fits and isn't in
-    -- parentheses or quotes, so the cut doesn't split a reference like (because "no
-    -- reason"). If there's no such space, the cut is after the last whole character or
-    -- person that fits.
+    -- The loop measures the line in codepoints, as the page shows it. A person counts as
+    -- "@" and the person's name, like "@alice" for (Person "guest:alice"). Each byte that
+    -- isn't a UTF-8 continuation byte counts as one codepoint. The cut is at the last space
+    -- that fits and isn't in parentheses or quotes, so the cut doesn't split a reference
+    -- like (because "no reason"). If there's no such space, the cut is after the last
+    -- whole codepoint or person that fits.
     local i, shown, depth, quoted, cut, fits = 1, 0, 0, false, nil, 0
     while i <= #line do
         local person_end = not quoted and string.sub(line, i, i) == "("
@@ -55,7 +55,8 @@ function views.summary(code, limit)
         if person_end then person_end = person_end + i - 1 end
         local c, next_i = string.sub(line, i, i), i + 1
         if person_end then
-            shown, next_i = shown + 1 + #string.match(string.sub(line, i + 9, person_end - 2), "[^:]*$"), person_end + 1
+            local name = string.match(string.sub(line, i + 9, person_end - 2), "[^:]*$")
+            shown, next_i = shown + 1 + select(2, string.gsub(name, "[^\128-\191]", "")), person_end + 1
         else
             if c == '"' then quoted = not quoted
             elseif not quoted and c == "(" then depth = depth + 1
@@ -68,7 +69,7 @@ function views.summary(code, limit)
     end
     if i > #line then return block and line .. "…" or line end
     local text = string.sub(line, 1, cut or fits)
-    -- If the cut splits a character after the character's first byte, leave out that byte
+    -- If the cut splits a codepoint after the codepoint's first byte, leave out that byte
     text = string.match(text, "^(.-)[\192-\255]?$")
     return views.trimmed(text) .. "…"
 end

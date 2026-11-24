@@ -88,10 +88,10 @@ when $person says (propose: $code):
 (the title of $prop) means:
     $id = ($prop as a reference to "Proposal")
     $code = (the code of $prop)
-    $summary = (the summary of the code $code in (longest summary) characters)
+    $summary = (the summary of the code $code in (longest summary) codepoints)
     return ("Proposal $id: $summary" if ($summary != "") else "Proposal $id")
 
-# The most characters that a proposal's summary shows
+# The most Unicode codepoints that a proposal's summary shows
 (longest summary) means 48
 
 title of (Proposal $id):

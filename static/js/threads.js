@@ -1,6 +1,5 @@
 import {$, element, load, save} from "./dom.js";
-import {feedOf, showFeed, showHistory} from "./log.js";
-import {sendHistory} from "./connection.js";
+import {showFeed} from "./log.js";
 import {fillStandingMenu} from "./menus.js";
 import {showPage} from "./sidebar.js";
 import {setTitles, fullTitle, displayText, referenceAt} from "./refs.js";
@@ -51,10 +50,12 @@ function markSeen() {
   save("nomic-seen-threads", JSON.stringify(seen));
 }
 
-// The name of a thread, like "📝 Proposal 7"
+// The name of a thread, like "📝 Proposal 7". The threads can come before the clickable
+// actions that the rules define (see setClickables in refs.js). Until then, the reference's
+// kind is its first word.
 function threadName(reference) {
-  const ref = referenceAt(reference, 0);
-  return ref ? displayText(ref) : reference;
+  const ref = referenceAt(reference, 0) || {text: reference, kind: reference.slice(1).split(" ")[0], args: []};
+  return displayText(ref);
 }
 
 // The list above the log. The list has the general chat and then the threads, with the
@@ -77,17 +78,12 @@ function showThreadList() {
       t === thread, last.get(t) > (seen[t] || 0))));
 }
 
-// Show the thread that the address names, or the general chat. Ask for the thread's
-// messages if the page doesn't have them. Going to a thread shows the chat page if the
-// rules page is showing.
+// Show the thread that the address names, or the general chat. Going to a thread shows the
+// chat page if the rules page is showing.
 function showThread(going = true) {
   // The server checks that the thread is about something clickable (see Game:submit)
   try { thread = decodeURIComponent(location.hash.slice(1)); } catch { thread = ""; }
   if (!/^\(.+\)$/.test(thread)) thread = null;
-  if (thread && !feedOf(thread)) {
-    showHistory(thread, []);
-    sendHistory(thread);
-  }
   fillStandingMenu($("thread-menu"), thread);
   $("code").placeholder = thread ? "Say something in this thread, or run code" : "Say something or run code";
   showFeed(thread);
@@ -96,10 +92,9 @@ function showThread(going = true) {
   if (going) showPage("chat");
 }
 
-// After connecting, ask again for the messages of each thread that the page has, since it
-// could have missed some. Then show the thread that the address names.
+// After connecting, show the thread that the address names. The server sends the recent
+// messages of every thread with the general chat's (see Game:recent).
 export function threadsConnected() {
-  for (const feed of document.querySelectorAll(".feed[data-thread]")) sendHistory(feed.dataset.thread);
   // The server has no open menus for a new connection, so ask for the menu at the top again
   fillStandingMenu($("thread-menu"), null);
   showThread(false);
