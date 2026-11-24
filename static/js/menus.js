@@ -58,11 +58,15 @@ export function fillStandingMenu(box, reference) {
   box.replaceChildren();
 }
 
-// Show the server's answer to a request for a menu, or the menu's new contents after a change
+// Show the server's answer to a request for a menu, or the menu's new contents after a
+// change. The first answer says whether the menu's reference has a thread (`discuss`).
 export function showMenu(msg) {
   const menu = current;
   if (!menu || menu.request !== msg.request) return;
   if (!menu.box.isConnected) return void (current = null);
+  if (discussLink && menu.box === menuBox && msg.discuss !== undefined) {
+    discussLink.classList.toggle("hidden", !msg.discuss);
+  }
   const sections = Array.isArray(msg.sections) ? msg.sections : [];
   if (msg.error !== undefined && !menu.empty) menu.box.replaceChildren();
   else if (msg.error !== undefined) menu.box.replaceChildren(element("div", "problem", String(msg.error)));
@@ -162,10 +166,10 @@ export function onHover(node, open) {
 }
 
 // The popup with a menu, beside `anchor`. `anchor` is the clicked or hovered element. The
-// menu's sections come first, and a link to the reference's thread comes last (see
-// threads.js). The buttons in the menu's sections and the link close the popup. The
-// buttons settle when hovering opens the popup, since it can open under a pointer that's
-// passing by.
+// menu's sections come first. A link to the reference's thread comes last if the server
+// says that the reference has a thread (see showMenu and threads.js). The buttons in the
+// menu's sections and the link close the popup. The buttons settle when hovering opens the
+// popup, since it can open under a pointer that's passing by.
 let menuPopup = null, menuBox = null, discussLink = null;
 export function openMenu(reference, anchor, hover = false) {
   if (!menuPopup) {
@@ -178,6 +182,7 @@ export function openMenu(reference, anchor, hover = false) {
   if (!isShownBeside(anchor)) {
     fillMenu(menuBox, reference, "There's nothing to do with this.", hover);
     discussLink.href = threadAddress(reference);
+    discussLink.classList.add("hidden");
   }
   menuPopup.show(anchor, hover);
   if (!hover) menuPopup.node.focus({preventScroll: true});

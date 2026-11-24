@@ -59,9 +59,11 @@ function threadName(reference) {
 }
 
 // The list above the log. The list has the general chat and then the threads, with the
-// most recently active ones first. A thread that's showing is in the list even before it
-// has messages. The list marks the threads with unseen messages. The reference's title
-// shows when someone hovers over a thread's name.
+// most recently active ones first. Each thread shows as the title of its reference. A
+// thread without a title isn't listed, since the rules hid it (see Game:has_thread). A
+// thread that's showing is in the list even before it has messages. The list marks the
+// threads with unseen messages. The short name of the reference shows when someone
+// hovers over a thread's title.
 function showThreadList() {
   const tab = (label, title, address, current, unseen) => {
     const link = element("a", "thread-tab" + (unseen ? " unseen" : ""), label);
@@ -70,11 +72,11 @@ function showThreadList() {
     if (current) link.setAttribute("aria-current", "page");
     return link;
   };
-  const threads = [...last.keys()];
+  const threads = [...last.keys()].filter((t) => fullTitle(t) !== undefined || t === thread);
   if (thread && !last.has(thread)) threads.unshift(thread);
   threads.sort((a, b) => (last.get(b) || Infinity) - (last.get(a) || Infinity));
   $("thread-list").replaceChildren(tab("General", "The general chat", "", !thread, false),
-    ...threads.map((t) => tab(threadName(t), fullTitle(t) || threadName(t), threadAddress(t),
+    ...threads.map((t) => tab(fullTitle(t) || threadName(t), threadName(t), threadAddress(t),
       t === thread, last.get(t) > (seen[t] || 0))));
 }
 

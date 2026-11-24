@@ -286,7 +286,8 @@ local function play(server, ws, id, profile)
         admin=config.admins[id]})
     -- Send the threads and titles first, so the text that mentions a titled reference
     -- shows the reference's title
-    queue_json(conn, {type="threads", threads=game:threads(id), titles=game:titles()})
+    local titles = game:titles()
+    queue_json(conn, {type="threads", threads=game:threads(id, titles), titles=titles})
     local rules, actions = rule_messages()
     queue_json(conn, rules)
     queue_json(conn, actions)
@@ -343,7 +344,10 @@ local function play(server, ws, id, profile)
                 log("internal error:", tostring(sections))
                 sections, problem = nil, "That menu couldn't be worked out."
             end
-            queue_json(conn, {type="menu", request=request, sections=sections, error=problem})
+            -- `discuss` says whether the clicked thing has a thread (see Game:has_thread)
+            local checked, discuss = pcall(game.has_thread, game, message.menu)
+            queue_json(conn, {type="menu", request=request, sections=sections, error=problem,
+                discuss=checked and discuss})
         elseif type(message) == "table" and message.closed_menu ~= nil then
             game:close_menu(id, math.tointeger(message.closed_menu))
         elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then
@@ -427,7 +431,7 @@ game = Game.new({
     threads_changed=function()
         local titles = game:titles()
         for _, id in ipairs(user_order) do
-            queue_json(by_id[id], {type="threads", threads=game:threads(id), titles=titles})
+            queue_json(by_id[id], {type="threads", threads=game:threads(id, titles), titles=titles})
         end
     end,
     panels_changed=function(id, panels)

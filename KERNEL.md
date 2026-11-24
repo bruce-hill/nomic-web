@@ -32,11 +32,15 @@ People are everyone who has come to the game.
   general chat.
 - `(post $message to $people in $thread)`: Post a message in a thread. A thread is a
   discussion apart from the general chat. Each thread is about a reference to a clickable
-  action, like (Proposal 7), and `$thread` is that reference. Anything clickable has a
-  thread, and the thread starts with the first message in it. A thread's page shows the
-  reference's menu at the top and the thread's messages below. The menu of a reference
-  links to the reference's thread. The page lists threads by their last messages. A
-  thread is for everyone. A non-private message in a thread goes to everyone, whatever
+  action, like (Proposal 7), and `$thread` is that reference. Only a reference with a
+  title has a thread (see `title of $call: ...`). A rule's title comes from the kernel,
+  and the rules define the other titles. A thread starts with the first message in it. A
+  thread's page shows the reference's menu at the top and the thread's messages below. The
+  menu of a reference links to the reference's thread. The page lists threads by their
+  last messages, and shows each thread by the reference's title. A reference that loses
+  its title loses its thread. Then the page doesn't list the thread or show the thread's
+  messages, and people can't post in the thread. The rules can post in any thread, so
+  the rules have to check titles themselves. A thread is for everyone. A non-private message in a thread goes to everyone, whatever
   people it's posted to. People who come to the game later can read the message too.
 - `post to $people: ...`, `post to $people in $thread: ...`: Post a message from the game
   that's a view (see below). The game works out the view once, as the message is posted,
@@ -200,7 +204,9 @@ the macro, so a change to one of them would be unseen. Rule 1 defines the player
   title. The page shows the title where there's room, like in the list of threads, and
   when someone hovers over the pill. The game works out titles like panels, so no change
   that the definition makes lasts. A new title definition replaces the old one. The game
-  works out the titles of the references that threads are about.
+  works out the titles of the references that threads are about. Only a reference with a
+  title has a thread, so the rules decide which threads exist. For example, a rule can hide
+  a topic's thread by giving the topic no title.
 - `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
   showing "Vote" on (Proposal $n)).
 - `($event is an event)`: Define ($event), like ($player voted $vote). When the event

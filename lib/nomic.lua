@@ -215,42 +215,60 @@ function Game:everyone_ids()
     return self.sandbox:everyone_ids()
 end
 
--- The titles of references, by the references' text. The page shows each reference as
--- its title. A rule's title is a summary of its code, like
--- "Rule 7: (winning points) means 100" (see Sandbox.summary). The rules also give titles
--- to the references that threads are about, like a proposal (see (title of $call $body)
--- in kernel.nom). This function works out the titles
--- as of the last entry, so it doesn't read the clock.
-function Game:titles()
-    local titles, threads = {}, self.chat:all_threads()
+-- The titles of references, by the references' text. The page shows each reference's
+-- title. A rule's title is a summary of its code, like "Rule 7: (winning points) means
+-- 100" (see Sandbox.summary), or "Rule 7" if the summary is empty. The rules give titles to
+-- the references that threads are about, like a proposal (see (title of $call $body) in
+-- kernel.nom). Only a reference with a title has a thread (see Game:has_thread). The
+-- rules work out the titles of the references in `threads`. Without `threads`, the rules
+-- work out the titles of every thread that has a message. This function works out the
+-- titles as of the last entry, so it doesn't read the clock.
+function Game:titles(threads)
+    local titles = {}
     for i, rule in ipairs(self.event_log.rules:all()) do
         local summary = Sandbox.summary(rule.code)
-        titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or nil
+        titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or "Rule " .. i
     end
     local defined = Limits.run_unlimited(function()
-        return self.sandbox:titles(threads, self.last_time or 0, self.chat:latest())
+        return self.sandbox:titles(threads or self.chat:all_threads(), self.last_time or 0, self.chat:latest())
     end)
     for reference, title in next, defined do titles[reference] = title end
     return titles
 end
 
+-- Whether people can post in the thread about a reference. Only a reference with a title
+-- has a thread. So the rules decide which threads exist, and the rules can hide a thread by
+-- taking away the reference's title.
+function Game:has_thread(thread)
+    return self:titles({thread})[thread] ~= nil
+end
+
 -- The threads that a person can read (see (post $message to $people in $thread) in
 -- KERNEL.md). The thread format is {thread, last}. `thread` is the reference that the
 -- thread is about, like "(Proposal 7)". `last` is the number of the last message in the
--- thread that the person can read. The page lists the threads by `last`.
-function Game:threads(person)
+-- thread that the person can read. The page lists the threads by `last`. A thread without
+-- a title isn't listed (see Game:has_thread). `titles` is from Game:titles. If `titles` is
+-- nil, this function calls Game:titles.
+function Game:threads(person, titles)
+    titles = titles or self:titles()
     local list = {}
-    for thread, last in next, self.chat:threads(person) do list[#list + 1] = {thread=thread, last=last} end
+    for thread, last in next, self.chat:threads(person) do
+        if titles[thread] then list[#list + 1] = {thread=thread, last=last} end
+    end
     table.sort(list, function(a, b) return a.last > b.last end)
     return list
 end
 
 -- The most recent messages that a person can read, in chronological order (max:
--- MAX_RECENT). The messages are from the general chat and from every thread. A person
--- sees these messages on connecting. The message format is {id, seq, time, text, from,
--- private, parts, thread, censored} (see Chat:recent and with_marks).
+-- MAX_RECENT). The messages are from the general chat and from every thread that has a
+-- title (see Game:has_thread). A person sees these messages on connecting. The message
+-- format is {id, seq, time, text, from, private, parts, thread, censored} (see Chat:recent
+-- and with_marks).
 function Game:recent(person)
-    local list, ids = self.chat:recent(person, MAX_RECENT), {}
+    local titles, list, ids = self:titles(), {}, {}
+    for _, message in ipairs(self.chat:recent(person, MAX_RECENT)) do
+        if not message.thread or titles[message.thread] then list[#list + 1] = message end
+    end
     for i, message in ipairs(list) do ids[i] = message.id end
     local marks = self.chat:marks_of(ids)
     for _, message in ipairs(list) do with_marks(message, marks[message.id]) end
@@ -935,7 +953,7 @@ end
 -- reference, like "(Proposal 7)". The messages of text from a thread go in that thread (see
 -- Sandbox:handle).
 function Game:submit(person, code, reply, thread)
-    if thread ~= nil and not self.sandbox:is_thread(thread) then
+    if thread ~= nil and not self:has_thread(thread) then
         reply("There's no thread about " .. tostring(thread) .. ", so that wasn't sent.", "error")
         return
     end

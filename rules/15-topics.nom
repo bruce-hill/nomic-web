@@ -1,7 +1,18 @@
 # Players can start a thread about any topic, like (Topic "cat photos"). A topic's menu
-# links to the topic's thread, like the menu of anything clickable.
+# links to the topic's thread, like the menu of anything clickable. Only a reference with a
+# title has a thread (see the kernel's (title of $call $body)). So a topic that isn't
+# allowed has no title, and nobody can post in its thread or see the thread in the list.
 (Topic $name) is clickable
-title of (Topic $name): return $name
+
+title of (Topic $name):
+    if ($name is an allowed topic): return $name
+    ..else: return (nil)
+
+($name is an allowed topic) means
+..(1 <= (the number of codepoints in $name) <= (longest topic))
+
+# The most Unicode codepoints in a thread's topic
+(longest topic) means 60
 
 menu "Topic" on (Topic $name) for $viewer:
     show "A thread for talking about $name."
@@ -22,9 +33,6 @@ when $person says (start a thread about $name):
     $topic = (Topic $name)
     announce "🧵 $person started a thread about $topic."
     post (system message "$person started this thread.") to (everyone) in $topic
-
-# The most Unicode codepoints in a thread's topic
-(longest topic) means 60
 
 panel "Topics" for $viewer:
     show "Start a thread about anything, like cat photos."

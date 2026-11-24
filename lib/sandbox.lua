@@ -488,7 +488,11 @@ function Sandbox.new(event_log, find_message, time)
             error("Only a message from a person can be private.", 0)
         end
         if thread == nil and message.from ~= nil then thread = self.thread end
-        if thread ~= nil and not self:is_thread(thread) then
+        -- Only a reference with a title has a thread (see Game:has_thread). Game:submit checks
+        -- the title of a person's thread before the entry. Working out a title here would
+        -- run the rules inside the rules, so a thread that the rules name only has to be a
+        -- reference.
+        if thread ~= nil and not self:reference(thread) then
             error("A thread has to be about something clickable, like (Proposal 7), not " .. tostring(thread) .. ".", 0)
         end
         -- A thread is for everyone, so a non-private message in a thread goes to everyone.
@@ -1791,12 +1795,6 @@ end
 -- means 100"
 function Sandbox.summary(code)
     return views.summary(code, SUMMARY_LENGTH)
-end
-
--- Whether some text can name a thread. Each thread is about a reference to a clickable
--- action, like "(Proposal 7)" (see Sandbox:reference).
-function Sandbox:is_thread(thread)
-    return self:reference(thread) ~= nil
 end
 
 -- The changes that some code, like a proposal, would make to the rules if it were enacted

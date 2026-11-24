@@ -545,6 +545,36 @@ test("threads", function()
         and string.find(texts("dave"), 'started a thread about (Topic "cat photos")', 1, true)
         and game:titles()['(Topic "cat photos")'] == "cat photos",
         "starting a thread about a topic announces the thread and puts it in everyone's list")
+    -- Only a reference with a title has a thread. So the rules' checks on topics hold even
+    -- for a post from a thread's page.
+    replies = {}
+    local long = '(Topic "' .. string.rep("🐱", 61) .. '")'
+    for _, thread in ipairs({'(Topic "")', long, '(Person "alice")', "(Proposal 99)"}) do
+        game:submit("bob", "hi", reply, thread)
+        expect(has(replies, "error: There's no thread about " .. rendered(thread)),
+            "there's no thread about " .. thread)
+    end
+    -- A rule can hide a thread by taking away its reference's title. The thread leaves the
+    -- list, and nobody can post in it. Giving the title back brings the thread back.
+    local cats = '(Topic "cat photos")'
+    game:submit("bob", "so cute", reply, cats)
+    local function listed(person)
+        for _, t in ipairs(game:threads(person)) do
+            if t.thread == cats then return true end
+        end
+        return false
+    end
+    enact(game, "alice", [[
+    title of (Topic $name):
+        if ($name == "cat photos"): return (nil)
+        return $name]])
+    replies = {}
+    game:submit("bob", "still here?", reply, cats)
+    expect(not listed("dave") and texts("dave", cats) == "" and has(replies, "error: There's no thread about " .. cats),
+        "a thread whose reference has no title isn't listed, and nobody can post in it")
+    enact(game, "alice", "    title of (Topic $name): return $name")
+    expect(listed("dave") and string.find(texts("dave", cats), "so cute", 1, true),
+        "giving a reference its title back brings its thread back")
 end)
 
 test("titles", function()

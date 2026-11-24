@@ -249,9 +249,13 @@ problems, and a button that puts the code in the editor again. So the row comes 
 announcements that the code caused. Code that worked only shows through the announcements
 that it caused.
 
-Each thread is about a reference, like "(Proposal 7)". Each thread has a page, and the
-address names the page, like `#(Proposal%207)`. A reference's popup menu links to the
-reference's thread. The top of a thread's page shows the reference's menu. A feed of the
+Each thread is about a reference, like "(Proposal 7)". Only a reference with a title has
+a thread (`Game:has_thread`). `Game:submit` refuses a post in a thread without a title.
+`Game:threads` and `Game:recent` leave out the threads without titles and their
+messages. Each thread has a page, and the address names the page, like
+`#(Proposal%207)`. A reference's popup menu links to the reference's thread if the
+reference has a thread. The server says so in the `discuss` field of the first `menu`
+reply. The top of a thread's page shows the reference's menu. A feed of the
 thread's messages is below. The server sends the threads (`threads`, from `Game:threads`)
 and the titles of references (from `Game:titles`) when someone connects. When a title
 changes, the server sends the threads and titles to everyone again, before the messages
@@ -259,8 +263,8 @@ that mention the title. A thread starts with its first message, and the page add
 thread to its list when the thread's first message comes. In running text, a reference
 shows in short form, with an emoji for the reference's kind, like "📝 Proposal 7".
 Hovering over a reference shows its title (see `displayText` and `fullTitle` in refs.js).
-The list above the log has the general chat and the threads. The most recently active
-threads come first. A thread's latest activity is its last message. The list marks each
+The list above the log has the general chat and the threads. Each thread shows as its
+reference's title. The most recently active threads come first. A thread's latest activity is its last message. The list marks each
 thread that has a message newer than the last message that the person saw in the thread.
 The page remembers the last message that the person saw in each thread. On connecting,
 the person gets the last messages that they can read, from the general chat and from
