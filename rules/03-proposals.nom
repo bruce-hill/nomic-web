@@ -140,11 +140,6 @@ after ($author made proposal $prop) do (announce proposal $prop by $author)
     if ($prop is open): show changes (the code of $prop)
     ..else: show code (the code of $prop)
 
-# Show a button that copies a proposal's code into the editor to start a new proposal
-(show amend button for $prop) means:
-    $code = (with (the code of $prop): indented)
-    button "Amend" fills "propose:$(newline)$code"
-
 # Players can propose until the game is over
 (check that $person can propose $code) means:
     if (the game is over): fail "The game is over."

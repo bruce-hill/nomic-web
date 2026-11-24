@@ -27,4 +27,3 @@ menu "Proposal" on (Proposal $id) for $viewer:
     show proposal $prop
     show what $prop needs
     show the vote on $prop for $viewer
-    show amend button for $prop

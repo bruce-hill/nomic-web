@@ -458,16 +458,9 @@ test("proposals show what they'd change", function()
         "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[1].old) .. ")")
     expect(string.find(changes[1].old or "", "^# Players get points when their proposals are enacted"),
         "the replaced code includes the whole comment before a rule's first definition")
-    local menu = game:menu("bob", "(Proposal 1)")
-    local amend
-    for _, part in ipairs(menu and menu[1].parts or {}) do
-        if part.kind == "button" and part.label == "Amend" then amend = part end
-    end
-    expect(amend and amend.fill == "propose:\n    " .. string.gsub(code, "\n", "\n    "),
-        "a proposal's menu can copy it into the editor to propose again (got " .. tostring(amend and amend.fill) .. ")")
     vote_no(game, "bob")
     vote_no(game, "carol")
-    menu = game:menu("bob", "(Proposal 1)")
+    local menu = game:menu("bob", "(Proposal 1)")
     expect(menu and menu[1].parts[2].kind == "code", "a proposal that isn't open shows its code")
     -- The game finds the definition that a proposal replaces in a big rule without going
     -- over the game's limits.
@@ -527,15 +520,6 @@ test("threads", function()
     expect(#replies == 2 and has(replies, "error: There's no thread (Thread 9)"), "only a thread is a thread")
     expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "(Thread 2)"'),
         "can only be posted in a thread", 1, true), "the rules can only post in threads")
-
-    -- Each proposal's menu has an Amend button. The button starts a new proposal with the
-    -- proposal's code.
-    local amend
-    for _, part in ipairs(game:menu("alice", "(Proposal 1)")[1].parts) do
-        if part.kind == "button" and part.label == "Amend" then amend = part end
-    end
-    expect(amend and amend.fill == 'propose:\n    # A greeting\n    (greeting) means "hi"',
-        "a proposal's menu has an Amend button")
 end)
 
 test("titles", function()
@@ -1372,12 +1356,10 @@ test("panels", function()
     expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
         "a proposal's menu says who proposed it, and when")
     local buttons = menu_parts("bob", "button")
-    expect(#buttons == 3 and buttons[1].label == "👍 Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
+    expect(#buttons == 2 and buttons[1].label == "👍 Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
         and buttons[2].run == 'vote no on (Proposal 1)', "players who haven't voted can vote with buttons")
-    expect(buttons[3].label == "Amend" and buttons[3].fill == 'propose:\n    give (Person "bob") 5 points',
-        "players can amend an open proposal")
     local texts, voted = menu_parts("alice", "text"), menu_parts("alice", "button")
-    expect(#voted == 3 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted yes."
+    expect(#voted == 2 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted yes."
         and texts[#texts].text == "You voted *yes*.",
         "players who have voted see how they voted, and the disabled buttons say why")
     shown:submit("bob", buttons[1].run, reply)
@@ -2335,12 +2317,12 @@ test("open menus change with the game", function()
         return table.concat(labels, ", ")
     end
     local menu = g:open_menu("bob", "(Proposal 1)", 7)
-    expect(buttons(menu) == "👍 Vote yes, 👎 Vote no, Amend", "an open menu shows its current contents")
+    expect(buttons(menu) == "👍 Vote yes, 👎 Vote no", "an open menu shows its current contents")
     g:show_panels()
     expect(#changes == 0, "a menu that hasn't changed isn't sent again")
     approve(g, "carol")
     expect(#changes == 1 and changes[1].person == "bob" and changes[1].request == 7
-        and buttons(changes[1].sections) == "Amend", "an open menu is sent again when it changes")
+        and buttons(changes[1].sections) == "", "an open menu is sent again when it changes")
     g:close_menu("bob", 6)
     g:submit("alice", "propose:\n    (greeting) means \"bye\"", reply)
     expect(#changes == 1,
