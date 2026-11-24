@@ -181,6 +181,13 @@ function change(w) {
       markRanges(come.node, newText[come.i], ranges[1]);
     }
   }
+  // Each line starts with its sign from the diff format. The signs are hidden, but copies
+  // of the lines include them. markRanges needs the lines without signs.
+  for (const row of rows) {
+    const sign = element("span", "sign", {del: "-", ins: "+"}[row.kind] || " ");
+    sign.setAttribute("aria-hidden", "true");
+    row.node.prepend(sign);
+  }
   node.append(note, ...rows.map((row) => row.node));
   return node;
 }

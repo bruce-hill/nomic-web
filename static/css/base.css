@@ -143,6 +143,7 @@ pre.code.changes .line.ins::before { content: "" / "Added: "; }
 pre.code.changes mark { color: inherit; border-radius: 2px; }
 pre.code.changes .line.del mark { background: color-mix(in srgb, var(--error) 40%, transparent); }
 pre.code.changes .line.ins mark { background: color-mix(in srgb, var(--result) 40%, transparent); }
+pre.code.changes .sign { font-size: 0; }
 pre.code.changes .change-note { font: 11px/1.6 var(--sans); color: var(--muted); }
 /* A rule's view (see ruleView in js/rules.js). The view has the rule's origin, the rule's
    code, and a button that goes to the rule. */
