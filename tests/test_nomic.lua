@@ -432,6 +432,11 @@ test("proposals show what they'd change", function()
     end
     expect(last and last.code == "(target) means 2" and last.old == "(target) means 1",
         "the definition that a proposal replaces in a big rule is shown (got " .. tostring(last and last.old) .. ")")
+    -- A statement that only runs once is marked with `once`. A definition and a declaration
+    -- aren't.
+    local added = game.sandbox:changes('(shout) means "hey"\n($p shouted) is an event\ndo nothing')
+    expect(#added == 3 and not added[1].once and not added[2].once and added[3].once,
+        "only a statement that runs once is marked as running once")
 end)
 
 test("threads", function()
@@ -2941,6 +2946,14 @@ test("authority in the starting rules", function()
     expect(#marked == 0, "a censorship waits for majority approval")
     approve(game, "dave")
     expect(#marked > 0 and marked[#marked].censored, "a censorship passes with majority approval")
+    -- Changes that need the same mandates share one line
+    announced = {}
+    game:submit("alice", "propose:\n    (winning points) means 300\n    (bonus points) means 5\n"
+        .. "    ($person can vote) means (yes)", reply)
+    expect(has(announced, "Changing `bonus points` and `winning points` needs `majority approval`."),
+        "changes that need the same mandates share one line")
+    expect(has(announced, "Changing `$person can vote` needs `supermajority approval`."),
+        "a change that needs other mandates has a line of its own")
 end)
 
 -- A rule that makes moderators. Moderators can censor messages without a vote.

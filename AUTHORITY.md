@@ -237,7 +237,8 @@ removing a power is cheap, and adding one isn't.
 3. **The announcement.** Voting opens on the proposal. If the players couldn't pass the
    proposal, proposing fails, and the author hears why. A player can
    have several open proposals. The announcement says what the proposal needs, like
-   "Changing `winning points` needs `majority approval`."
+   "Changing `bonus points` and `winning points` needs `majority approval`." Changes that
+   need the same mandates share one line.
 4. **The author's vote.** The author's yes vote comes last, after the proposal's events.
    Each vote can decide the proposal right away.
 5. **Voting.** The proposal passes once its votes earn what the proposal needs, even if

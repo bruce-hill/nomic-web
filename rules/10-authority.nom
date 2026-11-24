@@ -143,10 +143,11 @@ guard calls of (action: authorize with $mandates)
     for $m in ($mandates or {}): $held.$m = (yes)
     return $held
 
-# A need is a requirement for enacting some code. The need format is {.what, .mandates,
-# .all, .note}. `.what` is the code that needs the requirement, like "Changing `winning
-# points`". With `.all`, the need is met by holding all of the mandates instead of one of
-# them. `.note` is a sentence that explains the need, or nil.
+# A need is a requirement for enacting some code. The need format is {.what, .changing,
+# .mandates, .all, .note}. `.what` is the code that needs the requirement, like "Changing
+# `winning points`". `.changing` is the changed code alone, like "`winning points`", for a
+# need for changing something. With `.all`, the need is met by holding all of the mandates
+# instead of one of them. `.note` is a sentence that explains the need, or nil.
 ($held meet the need $need) means:
     if $need.all:
         for $m in $need.mandates:

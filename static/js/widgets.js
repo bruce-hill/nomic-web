@@ -90,9 +90,11 @@ function diff(a, b) {
   return out;
 }
 
+// A line of code. A blank line holds a line break, so the line keeps its height and a copy
+// of the line is empty.
 const codeLine = (html, kind) => {
   const line = element("div", kind ? `line ${kind}` : "line");
-  line.innerHTML = html || " ";
+  line.innerHTML = html || "<br>";
   return line;
 };
 
@@ -145,28 +147,36 @@ function markRanges(line, text, ranges) {
   }
 }
 
+// The note before a change that replaces nothing. Code that only runs once has its own note.
+const addedNote = (w) => w.once ? "Runs once, as the code is enacted:" : "Adds:";
+
 // A part of some code, shown as its change to the rules (see Sandbox:changes). The change
 // shows the lines that the part replaces, the new lines, and the rule that has the
 // replaced lines. `amends` says whether the part is a new version of that rule. A new
-// part shows only its lines. Consecutive changes form one block of code, so change() keeps
-// the blank lines before a part.
-function change(w) {
+// part shows its lines as added lines. A note says which kind of change the lines are. A
+// new part after another new part with the same note has no note of its own. `prev` is the
+// change before this one in the same block of code, if there is one. Consecutive changes
+// form one block of code, so change() keeps the blank lines before a part.
+function change(w, prev) {
   if (!isText(w.code)) return null;
   const node = element("div", "change"), sep = w.code.match(/^\s*/)[0], code = w.code.slice(sep.length);
   const blank = Math.max(0, sep.split("\n").length - 2);
   for (let i = 0; i < blank; i++) node.append(codeLine(""));
-  const lines = highlightedLines(code);
-  if (!isText(w.old)) {
-    node.append(...lines.map((html) => codeLine(html)));
-    return node;
+  const lines = highlightedLines(code), newText = code.split("\n");
+  const old = isText(w.old) ? highlightedLines(w.old) : [], oldText = isText(w.old) ? w.old.split("\n") : [];
+  let text, rows;
+  if (isText(w.old)) {
+    text = Number.isInteger(w.rule) ? (w.amends ? `Changes (Rule ${w.rule}):` : `Replaces what's in (Rule ${w.rule}):`)
+      : "Replaces:";
+    rows = diff(oldText, newText).map(([kind, i]) => ({kind, i}));
+  } else {
+    const continues = prev && prev.kind === "change" && !isText(prev.old) && addedNote(prev) === addedNote(w);
+    text = continues ? null : addedNote(w);
+    rows = newText.map((_, i) => ({kind: "ins", i}));
   }
-  const note = element("div", "change-note");
-  const replaces = Number.isInteger(w.rule) ? (w.amends ? `Changes (Rule ${w.rule}):` : `Replaces what's in (Rule ${w.rule}):`)
-    : "Replaces:";
-  note.append(...formatInline(replaces));
-  const old = highlightedLines(w.old), oldText = w.old.split("\n"), newText = code.split("\n");
-  const rows = diff(oldText, newText).map(([kind, i]) =>
-    ({kind, i, node: codeLine(kind === "del" ? old[i] : lines[i], kind === "same" ? null : kind)}));
+  for (const row of rows) {
+    row.node = codeLine(row.kind === "del" ? old[row.i] : lines[row.i], row.kind === "same" ? null : row.kind);
+  }
   // A run of removed lines followed by added lines counts as changed lines. Compare the
   // removed and added lines in pairs, word by word.
   for (let k = 0; k < rows.length; k++) {
@@ -188,7 +198,12 @@ function change(w) {
     sign.setAttribute("aria-hidden", "true");
     row.node.prepend(sign);
   }
-  node.append(note, ...rows.map((row) => row.node));
+  if (text) {
+    const note = element("div", "change-note");
+    note.append(...formatInline(text));
+    node.append(note);
+  }
+  node.append(...rows.map((row) => row.node));
   return node;
 }
 
@@ -236,7 +251,7 @@ export function widgetElements(parts) {
   let group = null;
   for (const w of Array.isArray(parts) ? parts : []) {
     const kind = w && typeof w === "object" && Object.hasOwn(WIDGETS, w.kind) ? WIDGETS[w.kind] : null;
-    const node = kind && kind.show(w);
+    const node = kind && kind.show(w, group && group.kind === kind.group ? group.last : undefined);
     if (!node) {
       group = null;
       out.push(element("div", "problem", "This shows something that this page can't show."));
@@ -252,6 +267,7 @@ export function widgetElements(parts) {
       out.push(group.node);
     }
     group.node.append(node);
+    group.last = w;
   }
   return out;
 }

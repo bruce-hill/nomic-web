@@ -60,5 +60,5 @@ return function(sandbox, code, log)
         if result[2] then log("trying some code failed: " .. tostring(result[2])) end
         return result[1]
     end
-    sandbox.effects_kept = {code=code, key=key, report=result.report}
+    sandbox:keep_effects(key, code, result.report)
 end

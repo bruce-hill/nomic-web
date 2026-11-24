@@ -27,15 +27,35 @@
 # What a proposal's code needs now, as lines of text (see (what the code $code needs))
 (what $prop needs) means (what the code (the code of $prop) needs)
 
-# What some code would need now to pass as a proposal, as lines of text. Each need is one
-# line, like "Changing `winning points` needs `majority approval`."
+# What some code would need now to pass as a proposal, as lines of text (see (describe the
+# needs $needs))
 (what the code $code needs) means:
     $report = (the effects of enacting $code)
     if $report.problem: return {"It can't be enacted now: $report.problem"}
-    return (
-        (describe the need $need) for $need in
-        ..(the needs of enactment report $report)
-    )
+    return (describe the needs (the needs of enactment report $report))
+
+# Some needs as lines of text, like "Changing `a` and `b` needs `majority approval`." The
+# needs for changing things share one line if they need the same mandates and have no
+# notes. Each other need has a line of its own. A line stays where its first need is.
+(describe the needs $needs) means:
+    $lines = {}
+    $shared = {}
+    for $need in $needs:
+        $code = (the requirement code for $need)
+        if ($need.changing and ($need.note == (nil))):
+            if $shared.$code: add $need.changing to $shared.$code.changing
+            ..else:
+                $shared.$code = {.changing = {$need.changing}, .code = $code}
+                add $shared.$code to $lines
+        ..else: add {.text = (describe the need $need)} to $lines
+
+    return ((the text of the need line $line) for $line in $lines)
+
+# A line of (describe the needs $needs) as text
+(the text of the need line $line) means:
+    if $line.text: return $line.text
+    $changing = ($line.changing joined in a phrase with "and")
+    return "Changing $changing needs $line.code."
 
 # Players can check some code before they propose it. The game replies to the player with
 # the code's problem, or the changes that the code would make and what the code would

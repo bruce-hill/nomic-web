@@ -1459,6 +1459,8 @@ local version_closer = {__close=function(running)
     table.sort(version.declared)
     for _, key in ipairs(version.declared) do sandbox.owners[key] = running.number end
     if version.kind == "once" and (#version.declared > 0 or running.lasting) then version.kind = "lasting" end
+    local enactment = sandbox.enactment
+    if version.kind == "once" and enactment then enactment.once[references.rule(running.number)] = true end
 end}
 function Sandbox:run_rule(planned, enactment)
     local number = planned.number
@@ -1682,20 +1684,28 @@ end
 -- the code fails, this function returns nil and the problem. The code runs in a
 -- transaction that's always rolled back, so nothing the code does lasts. The code's limits
 -- don't depend on time, so a replay computes the same answer. The code's work doesn't
--- count against the limits of the code that asks, either. The sandbox keeps the answer
--- while the game stays the same (see Sandbox:state_key). A trial of the same code keeps its
--- answer the same way (see trial.lua). Replays don't try code, so they compute the answer
--- here.
+-- count against the limits of the code that asks, either. The sandbox keeps the answer for
+-- each code while the game stays the same (see Sandbox:keep_effects). A trial of some code
+-- keeps its answer the same way (see trial.lua). Replays don't try code, so they compute
+-- the answer here.
 -- If `counted` is set, the work counts against the running code's limits, like the work of
 -- enacting the code (see Sandbox:enact). Counted work doesn't use a kept answer, since a
 -- replay doesn't try code and might not have the answer that the live game kept. Then the
 -- work would cost something different in the replay (I1).
 function Sandbox:effects_of(code, counted)
     local key, kept = self:state_key(), self.effects_kept
-    if not counted and kept and kept.code == code and kept.key == key then return kept.report, kept.problem end
+    local answer = not counted and kept and kept.key == key and kept.answers[code]
+    if answer then return answer.report, answer.problem end
     local report, problem = self:work_out_effects(code, counted)
-    self.effects_kept = {code=code, key=key, report=report, problem=problem}
+    self:keep_effects(key, code, report, problem)
     return report, problem
+end
+
+-- Keep the report of some code's effects, or the code's problem, while the game's state key
+-- stays `key` (see Sandbox:state_key). The sandbox keeps one answer for each code.
+function Sandbox:keep_effects(key, code, report, problem)
+    if not (self.effects_kept and self.effects_kept.key == key) then self.effects_kept = {key=key, answers={}} end
+    self.effects_kept.answers[code] = {report=report, problem=problem}
 end
 
 function Sandbox:work_out_effects(code, counted)
@@ -1767,18 +1777,19 @@ function Sandbox:start_enactment(plan)
         if not rules[planned.number] then order[#order + 1] = references.rule(planned.number) end
         rules[planned.number] = true
     end
-    local enactment = {rules=rules, order=order, calls={}, declared={}, definitions={}, outer=self.enactment}
+    local enactment = {rules=rules, order=order, calls={}, declared={}, definitions={}, once={},
+        outer=self.enactment}
     if not self.setting_up then enactment.before = true end
     self.enactment = enactment
     return enactment
 end
 
 -- Finish noting what some code does after it has run (see Sandbox:start_enactment). The
--- enactment's report is {rules, changed, declared, definitions, calls, statements,
+-- enactment's report is {rules, once, changed, declared, definitions, calls, statements,
 -- patterns}. `rules` has the references of the rules that the code will be, like
--- {"(Rule 12)", "(Rule 13)"}, in the order of the code's statements.
--- `changed` has the
--- stubs of the actions that the code changed. `declared` has the declarations that the
+-- {"(Rule 12)", "(Rule 13)"}, in the order of the code's statements. `once` has the
+-- references of the rules whose statements only run once, in the same order. `changed`
+-- has the stubs of the actions that the code changed. `declared` has the declarations that the
 -- code made, as {kind, key, value}. `definitions` has the other definitions that the code
 -- changed, like 'panel "Scoreboard"'. `calls` has the guarded calls that the code made, as
 -- {stub, place, args} (see Sandbox:guard). `statements` has the code's statements (see
@@ -1800,7 +1811,11 @@ function Sandbox:finish_enactment(enactment, code)
         for _, declared in ipairs(enactment.declared) do
             patterns[declared.key] = analysis.event_pattern(self, declared.key)
         end
-        enactment.report = {rules=enactment.order, changed=changed, declared=enactment.declared,
+        local once = {}
+        for _, rule in ipairs(enactment.order) do
+            if enactment.once[rule] then once[#once + 1] = rule end
+        end
+        enactment.report = {rules=enactment.order, once=once, changed=changed, declared=enactment.declared,
             definitions=definitions, calls=enactment.calls, statements=self:statements(code), patterns=patterns}
     end)
 end
@@ -1949,18 +1964,22 @@ end
 -- The changes that some code, like a proposal, would make to the rules if it were enacted
 -- now. The changes are the widgets that (show changes $code) shows. Each statement in the
 -- code gives one change (see Sandbox:plan). The change format is {kind="change", code,
--- old, rule, amends}. `code` is the statement and the text between it and the previous
--- statement. `old` is the code of the rules that the statement would replace, or nil.
--- `rule` is the number of the first of those rules. `amends` is true if the statement
--- would be a new version of that rule. Code that can't be parsed gives one change that
--- replaces nothing.
+-- old, rule, amends, once}. `code` is the statement and the text between it and the
+-- previous statement. `old` is the code of the rules that the statement would replace, or
+-- nil. `rule` is the number of the first of those rules. `amends` is true if the statement
+-- would be a new version of that rule. `once` is true for a statement that would only run
+-- once, as the code is enacted (see Sandbox:effects_of). Code that can't be parsed gives
+-- one change that replaces nothing.
 function Sandbox:changes(code)
     local statements = analysis.split(self, code)
     if not statements or #statements == 0 then return {{kind="change", code=code}} end
     local plan, changes, stop = self:plan(code), {}, 0
+    local report, once = self:effects_of(code), {}
+    for _, rule in ipairs(report and report.once or {}) do once[rule] = true end
     for i, statement in ipairs(statements) do
         local change = {kind="change", code=string.sub(code, stop + 1, statement[2])}
         local number, old, seen = plan[i].number, {}, {}
+        change.once = once[references.rule(number)]
         if self.rules[number] then
             change.rule, change.amends, seen[number] = number, true, true
             old[1] = self:rule_code(number)

@@ -94,7 +94,7 @@ People are everyone who has come to the game.
 - `(the effects of enacting $code)`: What enacting some code would
   do now, as a report (see "Enactment reports" below). The kernel runs the code and then
   undoes the code's changes. If the code fails, the report is {.problem}. The kernel keeps
-  the report while the game stays the same, so asking again costs nothing.
+  the report for each code while the game stays the same, so asking again costs nothing.
 - `(try enacting $code)`: Run some code in the game, and then undo the code's changes.
   Return the problem with the code, or nil if it has no problem. One possible problem is
   that the code calls an action that nothing defines. A run can try code twice.
@@ -172,7 +172,8 @@ order. These are the widgets:
 - `(show changes $code)`: Some code, like a proposal, shown as the changes that the code
   would make to the rules if the code were enacted now. Each statement that changes a rule
   shows the rule's old code. Each statement that replaces definitions in other rules shows
-  those rules' code. The rest of the code shows as new.
+  those rules' code. The rest of the code shows as new. The page marks the statements that
+  only run once (see "Enactment reports" below).
 - `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, with headings or
   with cells (as text). Consecutive rows form one table, and a header starts a new table.
 - `button $label: ...`: A button that runs its body as if the person who clicks it typed
@@ -332,12 +333,15 @@ rules/12-checking-proposals.nom and rules/13-what-proposals-need.nom).
 
 ### Enactment reports
 
-A report says what enacting some code does. The report format is {.rules, .changed,
-.declared, .definitions, .calls, .statements, .patterns, .proposal, .author}.
+A report says what enacting some code does. The report format is {.rules, .once,
+.changed, .declared, .definitions, .calls, .statements, .patterns, .proposal, .author}.
 
 - `.rules` has the references of the rules that the code will be, in the order of the
   code's statements, like {"(Rule 15)", "(Rule 7)"}. A rule that the code changes keeps
   its number.
+- `.once` has the references of the rules whose statements only run once, in the same
+  order. A statement that defines something, declares something or keeps acting doesn't
+  count.
 - `.changed` has the stubs of the actions that the code changes, in sorted order.
 - `.declared` has the code's declarations, as {.kind, .key, .value}.
 - `.definitions` has the other definitions that the code changes, like 'panel

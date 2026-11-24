@@ -124,8 +124,11 @@
     $anything_else = (the "requirement" declared for "anything else")
     if $anything_else:
         for $what in $report.definitions:
-            add {.what = "Changing `$what`", .mandates = $anything_else} to
-            ..$needs
+            add {
+                .what = "Changing `$what`"
+                .changing = "`$what`"
+                .mandates = $anything_else
+            } to $needs
 
     $constitution = (the parts of the constitution)
     $reaches = (the reach of each rule with mandates)
@@ -137,7 +140,11 @@
         )
 
         if $required:
-            add {.what = "Changing $label", .mandates = $required} to $needs
+            add {
+                .what = "Changing $label"
+                .changing = $label
+                .mandates = $required
+            } to $needs
 
         $protection =
         ..(the protection need for changing $stub labeled $label given $reaches)
