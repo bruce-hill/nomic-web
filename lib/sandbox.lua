@@ -582,6 +582,8 @@ function Sandbox.new(event_log, find_message, time)
     -- pattern comes from the stub and the names of the function's parameters, like
     -- (post $message to $people).
     local actions = {
+        -- The text that the rules print goes to the server's log
+        ["print"]=function(...) self.effects.print(Text(...) .. "\n") end,
         -- Code refers to people by their IDs, never by their names. People's names can
         -- change. The page lets people type @alice for (Person "guest:alice").
         ["Person"]=function(id) return self:person(self:referred(id, "Person")) end,
@@ -838,6 +840,7 @@ function Sandbox.new(event_log, find_message, time)
         end,
         -- Declaring an event again keeps its listeners and the times it happened.
         event=function(stub, fn)
+            self:may_define("Events")
             if debug.getinfo(fn, "u").nparams > events.MAX_ARGUMENTS then
                 error("An event can have at most " .. events.MAX_ARGUMENTS .. " arguments.", 0)
             end
@@ -1028,6 +1031,21 @@ function Sandbox.new(event_log, find_message, time)
     runtime.ask = nil
     runtime.exit = nil
     runtime.quit = nil
+    -- Rule 1 defines the players' (say $message) in place of Nomsu's (say), which writes to
+    -- the server's output
+    runtime.say = nil
+    runtime.say_1_inline = nil
+    -- The globals that the rules can't replace, with their values (see
+    -- Sandbox:check_variables). These are the kernel's internals, Nomsu's own actions and
+    -- Lua's functions. Compiled macros call some of them by another name, like kernel_fire
+    -- and at_1_fail for (fail $msg). The call graph only sees the macro's stub, so
+    -- replacing one of these globals would change the constitution unseen. Rules can
+    -- redefine the kernel's actions and the stdlib's actions, since the call graph sees the
+    -- calls of those actions.
+    self.base = {}
+    for name, value in next, runtime do self.base[name] = value end
+    for stub in pairs(actions) do self.base[Text.as_lua_id(stub)] = nil end
+    for stub in pairs(stdlib) do self.base[Text.as_lua_id(stub)] = nil end
     -- The rules' declarations, by kind and then by key (see (declare $kind for $key as
     -- $value)). `registry_order` has each kind's keys in the order they were first
     -- declared.
@@ -1054,6 +1072,11 @@ function Sandbox.new(event_log, find_message, time)
         self.last_message = rule.last_message
         local ok, err = self:run(rule.code, SILENT)
         if not ok then self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err) end
+    end
+    for name, value in pairs(self.base) do
+        if rawget(self.nomsu.environment.RUNTIME_ENV, name) ~= value then
+            self.problems[#self.problems + 1] = self:base_problem(name)
+        end
     end
     -- The rules' actions are wrapped like the actions of a rule that's enacted later (see
     -- Sandbox:enact). So the kernel knows which definition's code is running (see
@@ -1996,11 +2019,20 @@ function Sandbox:check_variables()
     local runtime = self.nomsu.environment.RUNTIME_ENV
     for _, name in ipairs(changedkeys(runtime)) do
         local value = rawget(runtime, name)
+        if self.base[name] ~= nil and value ~= self.base[name] then error(self:base_problem(name), 0) end
         if value ~= nil and type(value) ~= "function" then
             error("Rules can't keep data in variables, like $" .. Text.from_lua_id(name) .. ". To remember "
                 .. "something, make an event happen, and ask about it with (the last time ...).", 0)
         end
     end
+end
+
+-- The problem with a rule that replaces one of the kernel's internals, one of Nomsu's own
+-- actions or one of Lua's functions (see self.base)
+function Sandbox:base_problem(name)
+    local pattern = analysis.event_pattern(self, Text.from_lua_id(name))
+    return "Rules can't redefine (" .. pattern .. "), since the kernel or Nomsu needs it. "
+        .. "Give the action another name."
 end
 
 -- Have the rules handle an entry from the history. `number` is the entry's number in the

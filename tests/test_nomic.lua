@@ -1052,6 +1052,35 @@ test("replacing an action with data", function()
         "a proposal can't replace a kernel action with data")
 end)
 
+test("replacing the kernel's internals and Nomsu's actions", function()
+    -- Compiled macros call some globals by another name, like at_1_fail for (fail $msg) and
+    -- kernel_last_time for (the last time ...). The call graph can't see those calls, so
+    -- rules can't replace those globals, or any of Nomsu's actions or Lua's functions.
+    local game = game_with({"alice", "bob", "carol"})
+    for pattern, code in pairs({
+        ["at $source fail $msg"]="(at $source fail $msg) means (nil)",
+        ["kernel last time $stub $mask $values $set"]="(kernel last time $stub $mask $values $set) means (nil)",
+        ["kernel fire $stub"]="(kernel fire $stub) means (nil)",
+        ["tostring"]="(tostring) means (nil)",
+    }) do
+        replies = {}
+        game:submit("alice", "propose:\n    " .. code, reply)
+        expect(has(replies, "Rules can't redefine (" .. pattern .. "), since the kernel or Nomsu needs it."),
+            "a proposal can't redefine (" .. pattern .. ")")
+    end
+    -- Rules can still redefine the kernel's actions and the stdlib's actions, since the call
+    -- graph sees their calls.
+    enact(game, "alice", "    ($text with whitespace trimmed) means \"trimmed\"")
+    expect(inspect(game, 'print (" x " with whitespace trimmed)') == "trimmed",
+        "rules can redefine the stdlib's actions")
+    -- Only a rule can declare an event, as the rule is enacted
+    enact(game, "alice", "    when $p says (declare zap): kernel event \"zap\" (func $x $x)")
+    replies = {}
+    game:submit("bob", "declare zap", reply)
+    expect(has(replies, "Events can only be defined by a rule, as it's enacted."),
+        "a request can't declare an event")
+end)
+
 test("trials that fail", function()
     -- When a trial fails in the kernel, the game treats the failure as a problem with the
     -- tried code. The game undoes that trial like any other.
@@ -1383,7 +1412,7 @@ test("panels", function()
 
     -- Players can edit the definitions that are still in force. A definition's editable
     -- code includes its comments. A comment with a blank line after it stays on its own.
-    enact(shown, "alice", "    # About e\n    (e) means 1\n    print \"hi\"\n    # About d\n    (d) means 2\n"
+    enact(shown, "alice", "    # About k\n    (k) means 1\n    print \"hi\"\n    # About d\n    (d) means 2\n"
         .. "    # Two\n    # lines\n    (d) means 3\n    # Alone\n\n    (h) means 4")
     number = #shown:rules()
     local editable = {}
@@ -1391,7 +1420,7 @@ test("panels", function()
         editable[#editable + 1] = string.sub(shown:rules()[number], range[1] + 1, range[2])
     end
     editable = table.concat(editable, ", ")
-    expect(editable == "# About e\n(e) means 1, # Two\n# lines\n(d) means 3, (h) means 4",
+    expect(editable == "# About k\n(k) means 1, # Two\n# lines\n(d) means 3, (h) means 4",
         "definitions in force can be edited, and code that isn't a definition can't (got " .. editable .. ")")
 
     -- The game lists the definition in force for each panel by the panel's name, so players
@@ -2333,8 +2362,8 @@ test("the record of events", function()
     when $person says (note a function):
         ({.f = (func $x $x)}) was noted
     ($text was quoted) is an event
-    when $person says (quote $text): $text was quoted
-    when $person says (quote a huge text): (with "x": rep 70000) was quoted
+    when $person says (echo $text): $text was quoted
+    when $person says (echo a huge text): (with "x": rep 70000) was quoted
     when $person says (note and fail):
         {.n = 7} was noted
         fail "No."
@@ -2357,17 +2386,17 @@ test("the record of events", function()
     -- A long argument is kept apart from the event's row, by its hash. Rules see the text
     -- and can match it like any other text.
     local long = string.rep("x", 2000)
-    local ok = recording:answer("bob", {type="quote", args={n=1, long}})
+    local ok = recording:answer("bob", {type="echo", args={n=1, long}})
     expect(ok and inspect(recording, 'print (the number of times ("' .. long .. '" was quoted))') == "1"
             and inspect(recording, 'print (the number of times ("short" was quoted))') == "0",
         "an event's argument can be long, and a query can match it")
-    recording:answer("bob", {type="quote", args={n=1, long}})
+    recording:answer("bob", {type="echo", args={n=1, long}})
     local kept = 0
     for _ in recording.sandbox.event_log.db:urows("SELECT hash FROM texts WHERE kept = ?", "s" .. long) do
         kept = kept + 1
     end
     expect(kept == 1, "the record keeps a long argument once, apart from the events")
-    local _, err = recording:answer("bob", {type="quote a huge text", args={n=0}})
+    local _, err = recording:answer("bob", {type="echo a huge text", args={n=0}})
     expect(tostring(err):match("at most 65536 bytes"), "an event's argument can't be too long")
     recording:submit("bob", "note and fail", reply)
     time = 8000
@@ -2992,7 +3021,7 @@ test("messages' menus and hiding", function()
     enact(game, "alice", [[
     authorize with {"majority approval"}
     ($message was kept) is an event
-    when $person says (quote $ref):
+    when $person says (cite $ref):
         $msg = (Message $ref)
         unless ($msg is a message): return "not a message"
         return "$msg.from said '$msg.text' at $msg.time, privately: $msg.private"
@@ -3007,15 +3036,15 @@ test("messages' menus and hiding", function()
         local ok, result = game:answer(person, request)
         return ok and rendered(result) or "error: " .. result
     end
-    local quoted = answer("bob", {type="quote", args={n=1, hello}})
+    local quoted = answer("bob", {type="cite", args={n=1, hello}})
     expect(quoted:match("^@\"alice\" said 'hello there' at %d+, privately: no$")
-        and answer("bob", {type="quote", args={n=1, id}}) == quoted,
+        and answer("bob", {type="cite", args={n=1, id}}) == quoted,
         "the rules can read a message in a request, as its text or its number")
     local next_id = "(Message " .. (game.chat:latest() + 1) .. ")"
-    expect(answer("bob", {type="quote", args={n=1, next_id}}) == "not a message",
+    expect(answer("bob", {type="cite", args={n=1, next_id}}) == "not a message",
         "the rules can't read messages from after the request")
-    expect(answer("bob", {type="quote", args={n=1, "(Message 0)"}}) == "not a message", "messages count from 1")
-    expect(answer("bob", {type="quote", args={n=1, "(Proposal 1)"}}):match("not a message"),
+    expect(answer("bob", {type="cite", args={n=1, "(Message 0)"}}) == "not a message", "messages count from 1")
+    expect(answer("bob", {type="cite", args={n=1, "(Proposal 1)"}}):match("not a message"),
         "a reference to something else isn't a message")
     expect(answer("bob", {type="proposal number", args={n=1, "(Proposal 15)"}}) == "15"
         and answer("bob", {type="proposal number", args={n=1, hello}}):match("isn't a reference to Proposal"),
@@ -3029,7 +3058,7 @@ test("messages' menus and hiding", function()
         and #marked == marks, "a request that changes too many messages fails, and changes none of them")
     expect(not pcall(game.sandbox.menu, game.sandbox, "Message", {999}, "bob", 0, game.chat:latest()),
         "there's no menu for a message that isn't there")
-    game:submit("bob", "$said = (quote " .. hello .. ")\nsay $said", reply)
+    game:submit("bob", "$said = (cite " .. hello .. ")\nsay $said", reply)
     expect(string.find(rendered(last_said(game, "carol")), "@\"alice\" said 'hello there'", 1, true),
         "people's code can name messages")
 

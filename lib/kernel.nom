@@ -1,6 +1,3 @@
-# The text that the rules print goes to the server's log
-(print (etc)) means: say (etc)
-
 # Views are the widgets that panels, menus and messages from the game show (see
 # views.lua). A view's code adds widgets to the view in order.
 (panel $name for $viewer $body) compiles to:

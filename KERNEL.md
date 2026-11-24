@@ -171,6 +171,13 @@ widgets, so views can share widgets. Code outside a view can't add widgets.
 
 ## What rules define
 
+Rules can redefine the kernel's actions and the stdlib's actions. Rules can't redefine
+the kernel's internals, like `(kernel fire $stub $...)`, Nomsu's own actions, like
+`(fail $msg)` and `(set of $list)`, or Lua's functions. Compiled macros call some of those
+by another name, like `(at $source fail $msg)` for `(fail $msg)`. The call graph only sees
+the macro, so a change to one of them would be unseen. Rule 1 defines the players'
+`(say $message)` in place of Nomsu's `(say)`.
+
 - `panel $name for $viewer: ...`: Define a panel. Everyone who has come to the game sees
   the panel. The panel is a view, and the game works it out for each viewer. A new panel
   with an existing panel's name replaces the old one, in its place.

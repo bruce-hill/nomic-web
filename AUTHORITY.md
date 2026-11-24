@@ -408,8 +408,8 @@ event happen without writing the event as a call.
 **Blocked.** The kernel calls the event's guard before `(kernel fire $stub $...)` records
 the event, and the guard checks what the event needs against the mandates of the rule
 whose code calls it. The kernel guards `(censor $message $why)` the same way. dave
-can't quietly replace `(kernel fire $stub $...)` either. Replacing it is changing an action,
-and the change needs authority like any other.
+can't replace `(kernel fire $stub $...)` either, since rules can't redefine the kernel's
+internals (see KERNEL.md).
 
 ### 6. Passing a power along through a new rule
 
