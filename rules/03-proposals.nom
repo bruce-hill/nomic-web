@@ -39,8 +39,8 @@
     unless ($prop is a proposal): return (no)
     return ((the last time (voting on $prop closed)) == (nil))
 
-# Enacting a proposal enacts its code with its author (see rule 12). The proposal becomes
-# a rule before its code runs, so the code can't enact the proposal again.
+# Enacting a proposal enacts its code with its author (see rule 12). Code that's being
+# enacted can't enact anything, so the code can't enact the proposal again.
 (enact the proposal $prop) means:
     unless ($prop is open): fail "$prop isn't open."
     enact (the code of $prop) by (the author of $prop) for $prop

@@ -1609,7 +1609,10 @@ function Sandbox:run_as_next_rule(code, run, checks)
     self:finished()
     if ran then ran, problem = pcall(self.finish_enactment, self, enactment, code) end
     if ran and checks then ran, problem = pcall(checks) end
-    if not ran then return nil, problem end
+    if not ran then
+        self.enactment = enactment.outer
+        return nil, problem
+    end
     return enactment.report
 end
 

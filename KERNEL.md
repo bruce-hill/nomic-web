@@ -73,11 +73,12 @@ People are everyone who has come to the game.
   game keeps a censored message's text, and the rules can still read it.
 - `(enact $code)`: Run some code (as text) in this sandbox, which makes it one of the
   rules. The rules' `(check the enactment)` checks the code first (see below). If the
-  check or the code fails, the enactment does nothing.
+  check or the code fails, the enactment does nothing. Code that's being enacted or tried
+  can't enact anything.
 - `(enact $code by $author for $prop)`: Enact some code with an author, for a proposal.
   The kernel passes the author and the proposal to the rules' check in the report, and
   the page shows the author with the rule. Rule 3 keeps proposals in events, and rule 12
-  checks that the code and the author are the proposal's. Rule 10 lets only rule 3's
+  checks that the code and the author are the proposal's. Rule 14 lets only rule 3's
   `(enact the proposal $prop)` call this action, so only an open proposal is enacted.
 - `(the sender of the code $code)`: The person who sent the request that's being handled,
   if the request has the same code as a code argument, like `$code` in (propose: $code).
