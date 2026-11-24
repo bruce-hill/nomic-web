@@ -93,6 +93,7 @@ async function request() {
   $("draft-preview").replaceChildren();
   $("draft-preview").classList.add("hidden");
   $("draft-status").textContent = "Asking the language model for a draft.";
+  $("draft-status").classList.add("working");
   let answer = {};
   try {
     // A text/plain body keeps the request simple for CORS (see --page-origin in draft.lua)
@@ -108,6 +109,7 @@ async function request() {
   if (number !== requests) return;
   $("draft-submit").disabled = false;
   $("draft-status").textContent = "";
+  $("draft-status").classList.remove("working");
   if (!answer.code) {
     $("draft-error").textContent = answer.error || "The drafting helper didn't send a draft. Try again.";
     return;
@@ -161,6 +163,7 @@ export function initDraft() {
     controller = null;
     $("draft-submit").disabled = false;
     $("draft-status").textContent = "";
+    $("draft-status").classList.remove("working");
   });
   $("draft-cancel").addEventListener("click", () => $("draft").close());
 }
