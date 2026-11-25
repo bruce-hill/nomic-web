@@ -129,6 +129,9 @@
     if $setter: return (Lua "kernel_last_time($call, $setter)")
     return (Lua "kernel_last_time($call)")
 
+(never has ($event)) parses as ((the last time $event) == (nil))
+(at least once ($event)) parses as ((the last time $event) != (nil))
+
 (the number of times $event) compiles to:
     $example = "an event, like (the number of times ($$player voted $$vote))"
     $call = (match query (nomsu environment) $event $example).call

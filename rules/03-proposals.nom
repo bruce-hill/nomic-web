@@ -39,9 +39,9 @@
 # A proposal was decided, so nobody can vote on it any more
 (voting on $prop closed) is an event
 
-($prop is open) means:
-    unless ($prop is a proposal): return (no)
-    return ((the last time (voting on $prop closed)) == (nil))
+($prop is open) means (
+    ($prop is a proposal) and (never has (voting on $prop closed))
+)
 
 # Enacting a proposal enacts its code with its author (see (check the enactment)). Code
 # that's being enacted can't enact anything, so the code can't enact the proposal again.

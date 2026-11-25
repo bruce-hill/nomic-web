@@ -259,7 +259,7 @@
     if ($report.author != (the author of $prop)):
         deny "That isn't the author of $prop."
 
-    if (the last time (proposal $prop became rules (?))):
+    if (at least once (proposal $prop became rules (?))):
         deny "$prop has already been enacted."
 
 # The mandates that a report's proposal earned. Code without a proposal earns nothing.
