@@ -197,10 +197,11 @@ panel "Scoreboard" for $viewer:
 ```
 
 Use `(because "a reason")` to give a reason that links to the rule, like
-`give $author 3 points (because "a successful proposal")`. Most proposals need majority approval, and the
-game works that out by itself. An action whose code calls an action with a requirement
-needs a mandate for it. Grant one with `grant {"majority approval"} to (action: ...)`.
-Every grant needs supermajority approval.]]
+`give $author 3 points (because "a successful proposal")`. Most proposals need majority
+approval, and the game works that out by itself from the checks of the events that the
+proposal makes happen. Changing a protected definition, like the vote counter, needs
+supermajority approval. Each top-level statement can define only one thing, and only the
+thing that its syntax shows, so don't define things inside an `if` or a loop.]]
 
 -- The messages for the language model, in the format of the chat completions API. `docs`
 -- is the documentation about writing rules, as Markdown. `enactments` lists the code that

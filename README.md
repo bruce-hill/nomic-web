@@ -99,14 +99,20 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   defined, it hides the action. Use a phrase, like `(the title of $prop)`, or a verb,
   like `(announce $message)`. For the same reason, clickable actions are
   capitalized, like `(Proposal $id)`.
-- **Changes need a mandate.** A proposal is some sealed code that players vote on for a
-  day. The proposal's votes earn mandates, like majority approval. The game enacts the
-  proposal once the votes earn everything that the code needs. Most code needs majority
-  approval. Rules can require mandates for calling actions, and grant mandates to
-  actions, like `grant {"recording votes"} to (action: vote yes on $prop)`. The
-  constitution is every action with a grant and everything that it uses. Changing the
-  constitution needs supermajority approval. rules/05-authority.nom defines
-  all of this, and `AUTHORITY.md` explains the design.
+- **Every change is an event with checks.** Define an event with
+  `($player waved at $someone) is an event with checks: ...`. The kernel runs the checks
+  before each time the event happens, and a check stops the event with `(deny $reason)` or
+  `($subject lacks $reason)`. An event that anyone can make happen says
+  `with checks: do nothing`.
+- **Proposals need approval.** A proposal is some sealed code that players vote on for a
+  day. The proposal's code runs with `(the proposal being enacted)`, and the checks of its
+  events ask for approval, like `(require majority approval)`. The kernel records a
+  definition event before each statement that defines something, so every change to a
+  definition needs approval. Changing a protected definition, like the vote counter,
+  needs a supermajority. A proposal's dry run shows what it still needs and what it would
+  do. rules/05-authority.nom defines all of this, and `AUTHORITY.md` explains the design.
+- **A statement defines one thing, in its syntax.** A statement can't define several
+  things, and it can't define something inside an `if` or a loop.
 - **Only rules define things.** A rule defines actions, the actions that players can say,
   the code that runs after events, and panels, as the game enacts it. Code that handles a
   request can't define any of these. An action that request-handling code defines with

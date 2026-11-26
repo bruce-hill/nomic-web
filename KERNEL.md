@@ -72,30 +72,37 @@ People are everyone who has come to the game.
   as an action named (message $id).
 - `($value is a message)`: Whether a value is a message.
 - `($person was sent $message)`: Whether a message was posted to a person.
-- `(censor $message $why)`, `(uncensor $message)`: Censoring a message shows the reason in
-  place of the message's text. Uncensoring the message shows the text again. `$why` is
-  text, or a reason from `(because $reason)`, like (censor (Message 42) (because "spam")).
-  A reason from `(because $reason)` also shows the rule that censored the message. The
-  game keeps a censored message's text, and the rules can still read it.
-- `(enact $code)`: Run some code (as text) in this sandbox, which makes each of the code's
-  top-level statements a rule (see "Rules are statements" below). The rules' `(check the
-  enactment)` checks the code first (see below). If the check or the code fails, the
-  enactment does nothing. Code that's being enacted or tried can't enact anything.
-- `(enact $code by $author for $prop)`: Enact some code with an author, for a proposal.
-  The kernel passes the author and the proposal to the rules' check in the report, and
-  the page shows the author and the proposal with the code's rules. The starting rules
-  keep proposals in events, and `(enact the proposal $prop)` calls this action.
-- `(the sender of the code $code)`: The person who sent the request that's being handled,
-  if the request has the same code as a code argument, like `$code` in (propose: $code).
-  Otherwise, nil. Rules can use this action to make sure that a proposal's author sent
-  the proposal's code.
-- `(the effects of enacting $code)`: What enacting some code would
-  do now, as a report (see "Enactment reports" below). The kernel runs the code and then
-  undoes the code's changes. If the code fails, the report is {.problem}. The kernel keeps
-  the report for each code while the game stays the same, so asking again costs nothing.
-- `(try enacting $code)`: Run some code in the game, and then undo the code's changes.
-  Return the problem with the code, or nil if it has no problem. One possible problem is
-  that the code calls an action that nothing defines. A run can try code twice.
+- `(enact the proposal $prop)`: Enact a proposal's code. The kernel reads the author and
+  the code from the proposal's event, ($author proposed $code). The code runs with the
+  proposal being enacted, and each of the code's top-level statements becomes a rule (see
+  "Rules are statements" below). Then the kernel records (proposal $prop was enacted). If
+  the code fails, the enactment does nothing, and the proposal stays open. Enacting also
+  fails if the rules wouldn't define the same things after a restart. A proposal is
+  enacted only once. Code that's being enacted or tried can't enact anything, and neither
+  can a panel.
+- `(the effects of enacting the proposal $prop)`: The proposal's dry run. The kernel runs
+  the proposal's code like an enactment, records (proposal $prop was enacted), and then
+  undoes everything. The report format is {.lacks, .events}, or {.problem} if the code
+  fails. `.lacks` lists the reasons that the proposal lacks, in order, without duplicates.
+  The proposal's own lacks count as met, so the dry run takes the path that the real run
+  takes once the proposal has them. `.events` lists the events that the dry run recorded,
+  in order, as {.handle, .text}. `.text` is the event as code, like
+  `(Person "carol") became a moderator`. A dry run doesn't count against the limits of the
+  code that asks for it, and it has fixed limits of its own. The kernel keeps the report
+  while the game stays the same. A dry run can't start while code is being enacted.
+- `(try enacting the proposal $prop)`: Run a proposal's code like its dry run, and make
+  the slower checks too. Return the problem, or nil if there's no problem. The checks find
+  calls of actions that nothing defines, and code that wouldn't define the same things
+  after a restart. The history records each try's result for replays. A run can try
+  twice, and code that's being enacted or tried can't try anything.
+- `(the proposal being enacted)`: The proposal whose code is running, or nil. It's set for
+  the whole run of the code, including the actions that the code calls and the listeners
+  that its events fire, and in the proposal's dry run. A timer that the proposal
+  schedules runs later without it.
+- `(the result of $action with its changes undone)`: Do an action, and then undo
+  everything that the action did. The result is the action's result as plain data, so a
+  person in it is the person's reference. Like a failed request, the undone work still
+  counts against the limits, and the history keeps the results of its tries.
 - `(now)`: The time of the entry that the game is handling, in seconds since 1970. While a
   timer goes off, `(now)` is the timer's own due time.
 - `(schedule $action in $delay)`, `(schedule $action every $interval)`: Do an action
@@ -109,15 +116,16 @@ People are everyone who has come to the game.
   references.lua). The page shows a timestamp like "3 hours ago", and keeps it up to date.
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like
   "(Rule 6)". The page shows a rule reference as a link to the rule.
-- `(Proposal $number)`: A proposal as text, like "(Proposal 7)". The text is a reference,
-  and the page shows the reference as a link.
 - `(this rule)`: A reference to the rule that contains the code. The rule is the top-level
   statement that contains the code. The kernel works out the rule as the code is compiled.
-  `(this rule)` is an error in code that isn't a rule.
-- `(because $reason)`: A reason for an action, with the rule that took the action. The
-  reason format is {.text = $reason, .rule = (this rule)}, like {.text = "a successful
-  proposal", .rule = "(Rule 6)"}. Rules pass reasons along, like (give $author 3 points
-  (because "a successful proposal")).
+  Only code in a definition has a rule, so `(this rule)` is an error in a proposal's
+  one-time code: "Only code in a definition has a rule."
+- `(because $reason)`: A reason for an action, with the rule that took the action. In a
+  definition, the reason format is {.text = $reason, .rule = (this rule)}, like {.text =
+  "a successful proposal", .rule = "(Rule 6)"}. In code that isn't in a definition, like
+  a proposal's one-time code, the format is {.text, .proposal}, with the proposal being
+  enacted. Rules pass reasons along, like (give $author 3 points (because "a successful
+  proposal")).
 - `(deny $reason)`: Refuse something that someone tried to do, like (deny "You've
   already voted."). A denial fails like `(fail $msg)`, and the person sees the reason. A
   failure from `(fail $msg)` or a bug in the rules goes in the server's log with the code
@@ -173,7 +181,7 @@ order. These are the widgets:
   would make to the rules if the code were enacted now. Each statement that changes a rule
   shows the rule's old code. Each statement that replaces definitions in other rules shows
   those rules' code. The rest of the code shows as new. The page marks the statements that
-  only run once (see "Enactment reports" below).
+  only run once (see "Rules are statements" below).
 - `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, with headings or
   with cells (as text). Consecutive rows form one table, and a header starts a new table.
 - `button $label: ...`: A button that runs its body as if the person who clicks it typed
@@ -247,21 +255,33 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   defined the $kind $name as $code), ($action with $arguments was scheduled for $due
   every $interval), ($timer was cancelled), ($message was hidden $why), ($message was
   shown again) and ($sender sent $content to $audience in $thread). A rule can't define
-  one of them with another number of arguments. Only the kernel defines (proposal $prop
+  one of them with another number of arguments. When the kernel records ($message was
+  hidden $why) or ($message was shown again), it marks the message in the chat. A hidden
+  message shows the reason in place of its text. An event keeps a message as its
+  reference, like "(Message 12)". Only the kernel defines (proposal $prop
   was enacted), ($timer went off at $time) and ($person set their profile to $profile),
-  since only the kernel records them.
+  since only the kernel records them. The rules can't make those events happen either.
+  The rules also define `(the $kind $name is protected)`, which the kernel calls (see
+  `($subject lacks $reason)`), and they can't define it with another number of
+  arguments.
 - `($subject lacks $reason)`: Stop an event because a subject, like a person, doesn't
   have something yet, like `$moderator lacks "moderator powers"`. A lack is a denial (see
   `(deny $reason)`). The message is "You lack $reason." for the person whose request the
   game is handling, and "$subject lacks $reason." for anyone else. The reason is a noun
-  phrase that people read.
+  phrase that people read. In the dry run of a proposal, a lack whose subject is the
+  proposal is recorded in the report, and the code goes on. A lack for another subject
+  fails the dry run as usual. In code that a listener runs, a lack for a proposal counts
+  only if every listener whose action is running is protected. The kernel asks
+  `(the "listener" $key is protected)` about each one, with keys like
+  "1 voted 2 on: decide <- 3". Otherwise the lack is an error: "Only a protected listener
+  can say that a proposal lacks something."
 - `(the person who is saying $pattern)`, `($person is saying $pattern)`: The person who
   sent the request that the game is handling, if the request matches the pattern, like
   (vote yes on $prop). The result is nil otherwise, and the second action is then false.
   The pattern's stub has to equal the request's type. `(?)` matches any argument. Any
   other argument has to equal the request's argument, and a code argument, like $code in
   (propose: $code), is compared as text. Nobody is saying anything in an action after an
-  event, or in a timer.
+  event, in a timer, or while a proposal is being enacted.
 - `(after $event do $action)`, `(after {$event, ...} do $action)`: Do an action after an
   event, or after each event in a list, like (after ($person voted $vote on $prop) do
   (check the outcome of $prop)). Each of the action's arguments has to be one of the
@@ -314,10 +334,10 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 
 ## Rules are statements
 
-Each top-level statement of enacted code is a rule, like a definition, a listener, a panel
-or a declaration. A rule's code includes the comment just before the statement, unless a
-blank line comes between them. A comment on its own is a note, and a note is a rule too.
-The starting files in rules/*.nom are enacted in order, and their statements are numbered
+Each top-level statement of enacted code is a rule, like a definition, a listener or a
+panel. A rule's code includes the comment just before the statement, unless a blank line
+comes between them. A comment on its own is a note, and a note is a rule too. The
+starting files in rules/*.nom are enacted in order, and their statements are numbered
 from 1. A rule's number is never used again.
 
 A statement that defines the same things as a rule in force is a new version of that
@@ -325,30 +345,52 @@ rule. The rule keeps its number, and the page shows the rule's older versions. A
 statement that removes a definition, like `remove panel "Scoreboard"`, is a version that
 repeals the rule. Any other statement is a new rule. A new rule replaces the definitions
 that it shares with other rules, and a rule is in force while it defines anything. A
-statement that only does something, like
-`give (Person "guest:alice") 1 point`, runs once and isn't in force afterward.
+statement that only does something, like `give (Person "guest:alice") 1 points`, runs
+once and isn't in force afterward.
 
-`(this rule)` and the reasons from `(because $reason)` name the rule of the statement that
-contains the code.
+### Definition events
 
-## The call graph and enactment reports
+If the rules define ($definer defined the $kind $name as $code), the kernel records it
+before each statement that adds, changes or removes a definition. `$definer` is the
+proposal being enacted, or nil for the starting rules. `$code` is the statement's code
+with the comment before it, or nil for a removal. The kinds and names come from the
+statement's syntax:
+
+| Statement | `$kind` | `$name` |
+|---|---|---|
+| `(foo $x baz) means …`, `compiles to`, `parses as`, and state predicates | "action" | The stub, like "foo 1 baz" |
+| `… is an event with checks: …` | "event" | The stub |
+| `when $p says (…): …` | "handler" | The request type's stub |
+| `after (…) do (…)`, `stop doing (…) after (…)` | "listener" | The event's stub and the listener's key, like "1 voted 2 on: decide <- 3" |
+| `panel $name for $viewer: …`, `remove panel $name` | "panel" | The panel's name |
+| `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Message: Reply" |
+| `title of (…): …` | "title" | The clickable stub |
+| `(…) is clickable` | "clickable" | The stub |
+
+- A statement can define only one thing. Variants of one action, like
+  `(give $n {points, point})`, are one thing, with an event for each variant.
+- The kernel runs the statement after the event, and then checks that the statement
+  changed only what its syntax showed. A difference is an error: "This statement defined
+  something that its syntax didn't show." So a definition inside a top-level `if` or a
+  loop is refused.
+- The kernel records the starting rules' events without their checks, when a new game
+  starts. It doesn't record the events while the rules run again.
+
+## The call graph
 
 The kernel doesn't decide who can do what. The rules decide, with events' checks and
 these primitives. AUTHORITY.md describes how the starting rules use them (see
 rules/05-authority.nom).
 
-- `(check the enactment)`: The kernel calls this action of the rules before it enacts any
-  code. The action gets the report of the enactment from `(the enactment being checked)`.
-  The report is nil outside the check, so no other code can give the check a report. The
-  check sees the game as it is before the code runs. If the check fails, nothing is
-  enacted. Nothing can be enacted during the check. Then the kernel enacts the code. If
-  the code does something that its report didn't say, the enactment fails. The check gets
-  a copy of the report, so changing the copy doesn't change the report that the kernel
-  compares the code with.
-- `(everything that $stubs calls)`, `(the calls in rule $rule)`, `(the calls in code
-  $code)`: The call graph. The first is some actions and everything that they call,
-  directly or not. The second is the actions that the code of a rule's latest version
-  calls. The third is the
+- `(everything that $definitions calls)`, `(the calls in rule $rule)`, `(the calls in code
+  $code)`: The call graph. The first is some definitions and everything that they call,
+  directly or not, as a sorted list of keys like "action decide 1" and "handler vote yes
+  on". The keys have the kinds and names in "Definition events". A call of a stub reaches
+  the action or the event that defines the stub now, and a listener calls its action. An
+  event's checks are the event's calls. The pattern in a query, like
+  `(the last time ($p voted (?)))`, isn't a call, and a call of a helper that a definition
+  defines locally isn't a call of the global action. The result includes the roots. The
+  second is the actions that the code of a rule's latest version calls. The third is the
   calls of each definition in some code, by the definition's stub, with the code's own
   calls under "".
 - `(the action pattern for $stub)`: An action as people write it, like "censor $message
@@ -356,26 +398,3 @@ rules/05-authority.nom).
 - `(call the action $stub with $args)`: Call an action by its stub, with a list of
   arguments. The call graph can't see these calls. So rules that limit what other rules
   can do should limit where this action can happen too.
-
-### Enactment reports
-
-A report says what enacting some code does. The report format is {.rules, .once,
-.changed, .definitions, .calls, .statements, .patterns, .proposal, .author}.
-
-- `.rules` has the references of the rules that the code will be, in the order of the
-  code's statements, like {"(Rule 15)", "(Rule 7)"}. A rule that the code changes keeps
-  its number.
-- `.once` has the references of the rules whose statements only run once, in the same
-  order. A statement that defines something or keeps acting doesn't count.
-- `.changed` has the stubs of the actions that the code changes, in sorted order.
-- `.definitions` has the other definitions that the code changes, like 'panel
-  "Scoreboard"' or "after ($person waved) do (welcome $person)".
-- `.calls` has the events that the code makes happen as it runs, as {.stub, .place,
-  .args}. `.place` is the action whose code made the event happen, or nil for the code's
-  top level.
-- `.statements` has the code's statements, as {.defines, .stub, .written_out}. A
-  statement that's a call has the call's stub. `.written_out` is yes if the call's
-  arguments are all written out, like `censor (Message 7) (because "spam")`.
-- `.patterns` has the pattern of each action that the code changes, as the action is after
-  the code runs.
-- `.proposal` and `.author` are non-nil only for a proposal that's being enacted.

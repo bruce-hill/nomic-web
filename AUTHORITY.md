@@ -1,131 +1,91 @@
 # Authority
 
-The rules say what each change to the game needs. rules/05-authority.nom defines the
-authority system with the kernel's declarations, guards and `(check the enactment)` (see
-KERNEL.md). The rules set every requirement, so players can change them.
+The rules say what each change to the game needs. Every change to the game is an event,
+and each event has checks that the rules write (see KERNEL.md). rules/05-authority.nom
+defines approval and protection with plain predicates. The kernel knows nothing about
+votes or approval, so players can change all of it.
 
 ## Summary
 
-- A **mandate** is a name, like *majority approval* or *recording votes*.
-- A proposal's votes **earn** some mandates. `(the mandates that $votes earn)` decides
-  which ones, like *majority approval* and *supermajority approval*.
-- Rules **grant** mandates to actions, like
-  `grant {"recording votes"} to (action: vote yes on $prop)`. A granted mandate doesn't
-  have to be one that votes earn.
-- An action can **need** mandates, like
-  `calling (action: censor $message $why) needs {"majority approval"}`. Holding any one of
-  the mandates is enough.
-- An action's code can call an action that needs a mandate only if the calling action
-  holds the mandate. A proposal's own code can call the action only if the proposal's
-  votes earn the mandate.
-- The **constitution** is every action with a grant, and everything that those actions
-  use. Changing the constitution needs supermajority approval. So does every grant and
-  every requirement.
-- Any other code needs majority approval, which is `(the default requirement)`.
+- A proposal's code runs with the proposal being enacted. An event's checks can ask for
+  `(the proposal being enacted)` and look at its votes.
+- `(require majority approval)` and `(require supermajority approval)` pass only for a
+  proposal that is being enacted and has the votes. A proposal that could still get the
+  votes lacks them, like `$prop lacks "majority approval"`. A proposal that can't get the
+  votes any more fails.
+- The kernel records `($definer defined the $kind $name as $code)` before each statement
+  that adds, changes or removes a definition. The event's checks need a supermajority for
+  a protected definition and a majority for anything else.
+- Every proposal needs at least a majority. A protected listener on
+  `(proposal $prop was enacted)` requires majority approval, and every dry run records
+  that event.
+- A proposal passes once its dry run has no problem and lacks nothing. It fails once its
+  dry run has a problem, or once voting on it ends.
+- Only a person's own request makes a proposal in the person's name or casts the person's
+  vote. The checks ask `($person is saying $pattern)`.
 
-## Mandates
+## Approval
 
-`(the mandates that $votes earn)` returns the set of mandates that some votes earn. The
-votes format is {.yes, .no}, and each field is a list of people. More yes votes or fewer no
-votes must never lose a mandate. Otherwise, a proposal could pass early and still fail at
-its deadline.
+A proposal has majority approval when it has more yes votes than no votes, even if
+everyone who hasn't voted votes no. A proposal has supermajority approval when its yes
+votes are more than twice its no votes, counted the same way. The "can still get" forms
+count the people who haven't voted as yes votes. Once voting ends, only the votes count.
 
-To let votes earn another mandate, redefine `(the mandates that $votes earn)` with one more
-line, like
-`if ($votes include a yes from a moderator): $earned."moderator approval" = (yes)`.
+## The dry run
 
-A mandate that no vote earns is a power that only grants give. *Running proposals* is one.
-No proposal's own code can call an action that needs only such mandates.
+`(the dry run of $prop)` runs the proposal's code and undoes it (see
+`(the effects of enacting the proposal $prop)` in KERNEL.md). The proposal's own lacks
+count as met, so the dry run takes the path that the real run takes once the proposal
+has the votes. The report lists the proposal's lacks and the events that its code made
+happen. The proposal's announcement, its menu and the reply to `check proposal:` show the
+report. Voters approve everything that a proposal causes, including the work of the
+helpers that its code calls.
 
-## Requirements and grants
+The dry run is a forecast. The real run happens later, and code can branch on the votes or
+the time. Votes and other changes to the game also change the dry run, so the game runs it
+again after each vote.
 
-`calling $actions needs $mandates` declares a requirement and a guard for each action. The
-kernel calls the guard, `(check the call of $stub by $rule in $place $enacting)`, before
-each call of the action. `$place` is the action whose code makes the call. The guard lets
-the call through if `$place` holds one of the mandates.
+## Protection
 
-`grant $mandates to $actions` gives each action some mandates. A new grant for an action
-replaces the action's old grant. The grant applies to anything that the action's own code
-calls. It doesn't pass to the actions that it calls. A listener's action runs in its own
-place. So a listener can't use the mandates of the action that made the event happen.
+`(the $kind $name is protected)` is true for each definition that a protected definition
+reaches in the call graph (see `(everything that $definitions calls)` in KERNEL.md). The
+protected definitions are the ways into the game's decisions:
 
-## What a proposal needs
+- the requests that propose, check proposals and vote,
+- the listener that decides proposals after each vote,
+- the listener that requires a majority for every proposal, and
+- the definition event, whose checks decide what each change needs.
 
-`(the needs of enactment report $report)` works out what some code needs from the kernel's
-report of a trial run. A need is satisfied by any one of its mandates.
+So the vote counter, `(check that $person can propose $code)`, `(decide $prop)`, the
+approval predicates and the protection predicate itself are protected. Changing them
+needs a supermajority, and the definition event's old checks decide that. An event's
+checks are the event's calls. A query names an event without calling it, so a query
+doesn't reach the event's checks.
 
-- The code needs `(the default requirement)`, unless each statement is a call with its
-  arguments written out and a requirement of its own. So a proposal like
-  `censor (Message 42) (because "spam")` needs only what censoring needs.
-- Each call of an action with a requirement at the code's top level needs the
-  requirement.
-- Changing a part of the constitution needs
-  `(the requirement for changing the constitution)`.
-- Declaring a grant or a requirement needs the same, even with a plain
-  `(declare $kind for $key as $value)`.
+## Lacks
 
-A proposal passes once its votes earn every need, even if everyone who hasn't voted votes
-no. A proposal fails once its votes couldn't earn every need, even if everyone who hasn't
-voted votes yes. At the deadline, only the votes count. The proposal's announcement lists
-its needs, and `check proposal:` shows the needs of some code.
+Only a protected listener can say that a proposal lacks something. A proposal's code
+chooses the actions and events that it calls, and their checks can say that the proposal
+lacks something. A listener runs because of an event, so the proposal doesn't choose it.
+In code that a listener runs, the kernel asks `(the "listener" $key is protected)` about
+each listener on its stack. If any answer isn't true, a lack for a proposal is an error,
+and the listener's caller swallows the error. So a majority can't add a requirement to a
+proposal that doesn't call the majority's code.
 
-`(check the enactment)` checks the needs again before the kernel enacts any code. Code
-with a proposal has to be the proposal's own code, with the proposal's author, while the
-proposal is open. Code without a proposal earns nothing. So a rule that enacts code
-without a vote can't change anything that needs a mandate.
+## Hiding messages
 
-## The constitution
-
-The starting rules grant *running proposals* to the actions that decide how proposals
-pass: `(check the enactment)`, the guard, `(a new proposal of $code)`, the vote handlers,
-`(decide $prop)`, `(decide $prop at its deadline)`, and the two declarations. Making a
-proposal, recording a vote, deciding a proposal, and enacting a proposal's code need
-*running proposals*. So no other action can vote for someone or enact a proposal early,
-and no proposal's own code can either.
-
-These actions and everything that they use are the constitution. Examples are
-`(how long proposals stay open)`, `(the mandates that $votes earn)` and
-`(the default requirement)`. Changing any of them needs supermajority approval. Each new
-grant adds to the constitution.
-
-## Recipes
-
-**Only the vote handlers record votes.** Require a new mandate for the vote event, and
-grant it to the vote handlers and to `(a new proposal of $code)`. The last one records the
-author's vote, and it still needs *running proposals* to make the proposal.
-
-```nomsu
-calling (action: $person voted $vote on $prop) needs {"recording votes"}
-grant {"recording votes"} to (actions: vote yes on $prop, vote no on $prop)
-grant {"running proposals", "recording votes"} to (action: a new proposal of $code)
-```
-
-**Moderators.** Let a moderator's yes vote earn *moderator approval*. Require it, or
-majority approval, for `censor` and `uncensor`. A moderator's proposal to censor a message
-then passes as it's proposed.
-
-**Protected data.** Keep the data in an event, and require a mandate that no vote earns,
-like `calling (action: $player's karma became $karma) needs {"changing karma"}`. Grant the
-mandate to the actions that may change the data, like `(roll a $n)`.
-
-**Only citizens vote.** Change which people `(the votes on $prop if the undecided vote
-$vote)` counts. That action is part of the constitution, so the change needs supermajority
-approval.
+`($message was hidden $why)` and `($message was shown again)` need majority approval.
+The kernel writes the chat's marks when it records one of these events.
+`($message is hidden)` is true from the first event until the second.
 
 ## Known gaps
 
-The rules don't protect everything, and players can fix the gaps with proposals.
-
-- Listeners, panels and menus need only the default requirement. So a majority can stop
-  the game from deciding a proposal after each vote. The proposal is still decided at its
-  deadline.
-- The call graph can't see calls by stub, like `(call the action $stub with $args)`. A
-  granted action that calls an action by stub doesn't make that action part of the
-  constitution.
-- Every part of the constitution needs the same mandates to change. A grant of a weak
-  mandate, like majority approval, still makes the granted action need supermajority
-  approval to change.
-
-tests/authority-rules/ has an earlier, larger design. That design kept a rule's mandates
-in events and had separate declarations for changes, the constitution and the places where
-events can happen. tests/test_authority.lua uses it to test more of the kernel.
+- Any rule can post a message as a player. Part 4 of GUARDED_EVENTS_PLAN.md closes this.
+- Any rule can schedule or cancel timers. A majority can cancel the timers that decide
+  proposals at their deadlines. Part 2 makes that cancellation need a supermajority.
+- A majority can add a `deny` or a proposal's lack to the checks of an unprotected event,
+  like a change in points. The denial or the lack applies to every proposal that makes
+  the event happen. A proposal that only changes definitions isn't affected.
+- `(enact the proposal $prop)` can be called by any rule. A proposal whose code needs no
+  approval, like one that only gives points, can be enacted that way without a vote.
+- `(call the action $stub with $args)` is invisible to the call graph.

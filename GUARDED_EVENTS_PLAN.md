@@ -44,6 +44,22 @@ pass first. Part 1a only touches the kernel and the kernel's tests. So at the en
 1a, every test file except tests/test_nomic.lua passes, and that is the baseline for part
 1b.
 
+## Progress
+
+Parts 1a and 1b are done. These changes to the design came up while building them:
+
+- Every proposal needs at least a majority. A protected listener on
+  `(proposal $prop was enacted)` requires majority approval, since a proposal whose code
+  makes only unchecked events happen would otherwise pass on its author's vote.
+- The rules can't make the kernel's own events happen, as well as not defining them.
+- `check proposal:` makes a proposal and undoes it with the kernel's
+  `(the result of $action with its changes undone)`, so its reply can show the dry run.
+  The proposal event's checks accept a `check proposal:` request too.
+- The pattern in a query, like `(the last time ($p won the game))`, isn't a call in the
+  call graph. Otherwise everything that queries an event would reach the event's checks.
+- A dry run and a trial start with an empty stack of listeners.
+- An event keeps a message as its reference, like "(Message 12)".
+
 ## Decisions
 
 The user made these decisions:
