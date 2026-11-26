@@ -29,8 +29,18 @@ when $person says (psst $people $message):
     post (private message "$($people joined with ", "): $message" from $person)
     ..to $audience
 
-# Anyone can enact any code at once, without a vote
-when $person says (enact the code: $code): enact $code
+# Anyone can enact any code at once, without a vote. The code is a proposal, and the kernel
+# enacts the proposal's code.
+($author proposed $code) is an event called (Proposal $n) with checks: do nothing
+
+when $person says (enact the code: $code):
+    enact the proposal ($person proposed $code)
+
+# Anyone can try some code as a proposal, and hear the problem with enacting it
+when $person says (try the code: $code):
+    $problem = (try enacting the proposal ($person proposed $code))
+    $result = ("Problem: $problem" if $problem else "No problem.")
+    post (system message $result) to $person
 
 # Each person has some points, so the tests have some data to change. People start with no
 # points.

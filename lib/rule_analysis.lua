@@ -132,11 +132,13 @@ end
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
     ["1 is an event"]=true, ["1 is an event with checks"]=true, ["1 is an event called 2 with checks"]=true,
     ["1 is true from 2 until"]=true}
+-- The kind of definition that each defining action makes, if the kind isn't "action"
+local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
+    ["1 is an event called 2 with checks"]="event"}
 
 -- The stubs of statements that keep acting after their rule is enacted, though the
--- statements aren't definitions. A statement that schedules a repeating task and a
--- statement that makes something clickable both keep acting.
-local LASTING = {["schedule 1 every"]=true, ["1 is clickable"]=true}
+-- statements aren't definitions, like a statement that schedules a repeating task
+local LASTING = {["schedule 1 every"]=true}
 
 -- The stub of the statement that defines a section of a menu, like
 -- (menu "Vote" on (Proposal $n) for $viewer: ...)
@@ -190,14 +192,27 @@ function analysis.calls_by_definition(sandbox, code)
         if t.type == "Action" then into[t:get_stub()] = true end
         for _, child in ipairs(t) do collect(child, into) end
     end
+    -- The stubs of the actions that a tree defines inside itself. Those definitions are
+    -- local, so a call of one of them isn't a call of the global action.
+    local function locals(t, into)
+        if type(t) ~= "table" then return end
+        if t.type == "Action" and DEFINERS[t:get_stub()] then
+            for _, action in ipairs(defined_by(t)) do into[action:get_stub()] = true end
+        end
+        for _, child in ipairs(t) do locals(child, into) end
+    end
     local function walk(t, into)
         if type(t) ~= "table" then return end
         local stub = t.type == "Action" and t:get_stub()
         if stub and DEFINERS[stub] then
-            local defined, calls = defined_by(t), {}
+            local defined, calls, own = defined_by(t), {}, {}
             for _, arg in ipairs(t) do
-                if type(arg) == "table" and arg ~= defined.tree then collect(arg, calls) end
+                if type(arg) == "table" and arg ~= defined.tree then
+                    collect(arg, calls)
+                    locals(arg, own)
+                end
             end
+            for name in next, own do calls[name] = nil end
             for _, action in ipairs(defined) do
                 local key = action:get_stub()
                 found[key] = found[key] or {}
@@ -232,21 +247,24 @@ local function listener_keys(events, call)
     if type(call) ~= "table" or call.type ~= "Action" then return keys end
     for _, event in ipairs(events) do
         local key = type(event) == "table" and event.type == "Action" and macros.listener_key(event, call)
-        if key then keys[#keys + 1] = "listener " .. event:get_stub() .. " " .. key end
+        if key then keys[#keys + 1] = "listener " .. event:get_stub() .. ": " .. key end
     end
     return keys
 end
 
--- The keys that a top-level statement defines, from the statement's syntax alone. The keys
--- are like "action greet 1", "player action approve", "panel Scoreboard", "menu Message
--- Reply", "title Proposal" and "listener 1 voted tally <- 2" (see macros.listener_key). A
--- definition defines an action (see DEFINERS), a panel, a section of a menu, a title, or
--- a listener for events. The first result is empty for a statement that isn't a
--- definition. The second result is true for a statement that removes a panel, a section
--- of a menu or a listener.
--- Its key is the key of the definition that it removes.
+-- The keys that a top-level statement defines, from the statement's syntax alone. Each key
+-- is a kind and a name, like "action greet 1", "event 1 waved", "handler approve", "panel
+-- Scoreboard", "menu Message: Reply", "title Proposal", "clickable Topic" and "listener 1
+-- voted: tally <- 2" (see macros.listener_key). A definition defines an action (see
+-- DEFINERS), an event, a request's handler, a panel, a section of a menu, a title, a
+-- clickable action, or a listener for events. The first result is empty for a statement
+-- that isn't a definition. The second result is true for a statement that removes a
+-- panel, a section of a menu or a listener. Its key is the key of the definition that it
+-- removes. The third result is true for a statement that defines several things, like a
+-- listener for a list of events. Variants of one action, like (give $n {points, point}),
+-- are one thing.
 local function keys_of(statement)
-    local keys, removes = {}, false
+    local keys, removes, several = {}, false, false
     if type(statement) ~= "table" or statement.type ~= "Action" then return keys end
     local stub = statement:get_stub()
     if stub == "remove panel" then
@@ -256,19 +274,20 @@ local function keys_of(statement)
     elseif stub == "stop showing 1 on" then
         local call, name = statement[5], plain_text(statement[3])
         if name and type(call) == "table" and call.type == "Action" then
-            keys[1] = "menu " .. call:get_stub() .. " " .. name
+            keys[1] = "menu " .. call:get_stub() .. ": " .. name
         end
         removes = true
     elseif stub == "stop doing 1 after" then
         keys = listener_keys(statement[5], statement[3])
-        removes = true
+        removes, several = true, #keys > 1
     elseif DEFINERS[stub] then
         -- (when $player says ...) defines an action that players can do. A function with
         -- the same name doesn't replace a player's action.
-        local players = string.match(stub, "^when ")
-        for _, action in ipairs(defined_by(statement)) do
-            keys[#keys + 1] = (players and "player action " or "action ") .. action:get_stub()
-        end
+        local kind = DEFINED_KINDS[stub] or "action"
+        for _, action in ipairs(defined_by(statement)) do keys[#keys + 1] = kind .. " " .. action:get_stub() end
+    elseif stub == "1 is clickable" then
+        local call = statement[1]
+        if type(call) == "table" and call.type == "Action" then keys[1] = "clickable " .. call:get_stub() end
     elseif stub == "panel 1 for" then
         local name = plain_text(statement[2])
         if name then keys[1] = "panel " .. name end
@@ -278,30 +297,32 @@ local function keys_of(statement)
     elseif stub == MENU_STUB then
         local call, name = statement[4], plain_text(statement[2])
         if name and type(call) == "table" and call.type == "Action" then
-            keys[1] = "menu " .. call:get_stub() .. " " .. name
+            keys[1] = "menu " .. call:get_stub() .. ": " .. name
         end
     elseif stub == "after 1 do" then
         keys = listener_keys(statement[2], statement[4])
+        several = #keys > 1
     end
     table.sort(keys)
     local unique = {}
     for _, key in ipairs(keys) do
         if unique[#unique] ~= key then unique[#unique + 1] = key end
     end
-    return unique, removes
+    return unique, removes, several
 end
 
 -- The top-level statements of some code. Each statement becomes a rule (see
 -- Sandbox:plan). The statement format is {start, stop, text, keys, comment, lasting,
--- removes}.
+-- removes, several}.
 -- `start` and `stop` are byte offsets, counting from 0, and `stop` is just past the
 -- statement's end. `text` is the statement's code. The statement includes the comment just
 -- before it, unless a blank line comes between the comment and the statement. `keys` is
 -- the sorted list of the keys that the statement defines (see keys_of). `comment` is
 -- whether the statement is only a comment. A comment on its own is a note. `lasting` is
 -- whether the statement keeps acting though it isn't a definition (see LASTING). `removes`
--- is whether the statement removes the definitions of its keys (see keys_of). The result
--- is nil if the code can't be parsed.
+-- is whether the statement removes the definitions of its keys, and `several` is whether
+-- the statement defines several things (see keys_of). The result is nil if the code can't
+-- be parsed.
 function analysis.split(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     if not ok then return nil end
@@ -317,10 +338,10 @@ function analysis.split(sandbox, code)
             or string.find(string.sub(code, node.source.stop, tree[i + 1].source.start - 1), "\n%s*\n"))
         if not comment or alone then
             local start, stop = tree[first].source.start - 1, node.source.stop - 1
-            local keys, removes = {}, false
-            if not comment then keys, removes = keys_of(node) end
+            local keys, removes, several = {}, false, false
+            if not comment then keys, removes, several = keys_of(node) end
             statements[#statements + 1] = {start, stop, text=string.sub(code, start + 1, stop), keys=keys,
-                comment=comment, removes=removes == true,
+                comment=comment, removes=removes == true, several=several == true,
                 lasting=type(node) == "table" and node.type == "Action" and LASTING[node:get_stub()] == true}
             first = i + 1
         end

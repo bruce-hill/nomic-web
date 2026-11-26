@@ -169,21 +169,21 @@ end
 
 -- How a check matches the request that the game is handling, in (the person who is saying
 -- $pattern). The pattern looks like (vote yes on $prop). (?) matches any argument, and
--- any other argument has to equal the request's argument. A block of just a variable,
--- like $code in (propose: $code), is the variable. The result is Lua code for the
+-- any other argument has to equal the request's argument. A block with one thing in it,
+-- like $code in (propose: $code), is that thing. The result is Lua code for the
 -- request's type, a mask and the values, like the call of macros.match_query.
 function macros.saying_query(env, pattern)
     check_action(env, pattern, "a request, like (vote yes on $prop)")
     local args = pattern:get_args()
     local mask, values = {}, LuaCode("{n = ", tostring(#args))
     for i, arg in ipairs(args) do
+        if arg.type == "Block" and #arg == 1 then arg = arg[1] end
         if arg.type == "Action" and arg:get_stub() == "?" then
             if #arg:get_args() > 0 then
                 env.at_1_fail(arg, "Compile error: A request's arguments can't be captured. Use (?) for any argument.")
             end
             mask[i] = "_"
         else
-            if arg.type == "Block" and #arg == 1 and arg[1].type == "Var" then arg = arg[1] end
             mask[i] = "="
             values:add(", [", tostring(i), "] = ", env:compile(arg))
         end

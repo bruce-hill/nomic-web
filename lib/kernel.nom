@@ -72,17 +72,24 @@
 
 # The rule that some code is in, as a reference to the rule, like "(Rule 6)". Each
 # top-level statement is a rule. The kernel finds the rule when Nomsu compiles the code. So
-# (this rule) gives the rule of the statement that (this rule) is written in.
+# (this rule) gives the rule of the statement that (this rule) is written in. Only code in
+# a definition has a rule, so a proposal's one-time code can't use (this rule).
 (this rule) compiles to:
-    $rule = (rule of (this tree) "(this rule)")
+    $rule = (definition rule of (this tree))
+    unless $rule:
+        at (this tree) fail "Compile error: Only code in a definition has a rule."
+
     return (Lua (quote $rule))
 
 # The reason for an action, with the rule that took the action. For example,
 # (because "a successful proposal") in (Rule 6) gives
-# {.text = "a successful proposal", .rule = "(Rule 6)"}.
+# {.text = "a successful proposal", .rule = "(Rule 6)"}. Code that isn't in a definition,
+# like a proposal's one-time code, gives the proposal being enacted in place of the rule,
+# like {.text = "spam", .proposal = "(Proposal 4)"}.
 (because $reason) compiles to:
-    $rule = (rule of (this tree) "(because $$reason)")
-    return (Lua "{text=$($reason as lua), rule=$(quote $rule)}")
+    $rule = (definition rule of (this tree))
+    if $rule: return (Lua "{text=$($reason as lua), rule=$(quote $rule)}")
+    return (Lua "kernel_because($($reason as lua))")
 
 # Refuse something that someone tried to do, like (deny "You've already voted."). A
 # denial fails like (fail $msg), with the title "Denied". The server's log keeps only the
@@ -297,8 +304,7 @@
 
     return $lua
 
-# The stub of an action, as text, like "censor" for (action: censor $message $why). Rules
-# use stubs to name actions in declarations (see (declare $kind for $key as $value)).
+# The stub of an action, as text, like "censor" for (action: censor $message $why)
 (action $call) compiles to:
     $tree = ($call.1 if (($call.type == "Block") and ((length of $call) == 1)) else $call)
     return (Lua (stub of $tree "an action, like (action: censor $$message $$why)"))
@@ -307,6 +313,6 @@
 # (actions: vote yes on $prop, vote no on $prop)
 (actions $calls) compiles to: return (Lua (stubs of $calls))
 
-# A proposal is a reference, like "(Proposal 3)". The starting rules keep proposals in
-# events.
-(Proposal $id) is clickable
+# The kernel records this event after it enacts a proposal's code (see
+# (enact the proposal $prop)). Only the kernel records it, so it has no checks.
+(proposal $prop was enacted) is an event

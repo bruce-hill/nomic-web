@@ -119,6 +119,8 @@ function events.open(db)
         .. "JOIN stubs s ON s.id = e.stub WHERE e.sequence = ?")
     self.select_by_ordinal = self:prepare("SELECT sequence FROM events "
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ?")
+    self.select_arguments = self:prepare("SELECT " .. ARGUMENTS .. " FROM events WHERE sequence = ?")
+    self.delete_all = self:prepare("DELETE FROM events")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
     self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
@@ -237,6 +239,16 @@ function EventLog:by_sequence(sequence)
     if row then return row[1], row[2], row[3] end
 end
 
+-- The decoded arguments of the event with a sequence number. person(id) gives the person
+-- with each ID.
+function EventLog:arguments(sequence, person)
+    local row = self:rows(self.select_arguments, sequence)[1] or {}
+    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
+    local args = {}
+    for i = 1, MAX_ARGUMENTS do args[i] = decode(row[i], person, text) end
+    return table.unpack(args, 1, MAX_ARGUMENTS)
+end
+
 -- The sequence number of the time of an event with an ordinal, or nil
 function EventLog:by_ordinal(stub, ordinal)
     local row = self:rows(self.select_by_ordinal, stub, ordinal)[1]
@@ -326,7 +338,8 @@ end
 -- things again. With 0 for `entry`, the starting files are forgotten too, so that a new
 -- game can start (see Sandbox.start).
 function EventLog:forget_after(entry)
-    self:rows(self.delete_after, entry)
+    -- The starting rules' events have no entry (see Sandbox.start)
+    if entry == 0 then self:rows(self.delete_all) else self:rows(self.delete_after, entry) end
     self.timers:forget_after(entry)
     self.profiles:forget_after(entry)
     if entry == 0 then self.enactments:forget_all() else self.enactments:forget_after(entry) end

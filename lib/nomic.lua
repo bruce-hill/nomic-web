@@ -116,10 +116,10 @@ end
 local Game = {}
 Game.__index = Game
 
--- Try running some code in the game, and then undo the code's work (see trial.lua).
--- Returns the problem with the code, or nil if there isn't one.
-function Game:trial(code)
-    return trial(self.sandbox, code, self.log)
+-- Try enacting a proposal in the game, and then undo the code's work (see trial.lua).
+-- Returns the problem with enacting the proposal, or nil if there isn't one.
+function Game:trial(prop)
+    return trial(self.sandbox, prop, self.log)
 end
 
 -- Whether two lists have the same things, in the same order
@@ -590,7 +590,7 @@ function Game:handle_entry(entry, who, reply)
             end,
             reply=function(view) replies[#replies + 1] = view end,
             send=ignore,
-            try=function(code) return self:trial(code) end,
+            try=function(prop) return self:trial(prop) end,
         }
         local saved, sent, run_ok, result, output = pcall(self.commit, self, entry, function()
             local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)

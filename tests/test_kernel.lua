@@ -20,6 +20,13 @@ local function enact(g, author, code)
     g:submit(author, "enact the code:\n" .. code, reply)
 end
 
+-- Alice tries some code as a proposal (see tests/rules/01-basics.nom). The result is the
+-- problem with enacting the proposal, or nil.
+local function trial(g, code)
+    g:submit("alice", "try the code:\n" .. string.gsub("    " .. code, "\n", "\n    "), reply)
+    return string.match(last_said(g, "alice") or "", "^Problem: (.*)$")
+end
+
 test("players' code can't see or change the game", function()
     local game = game_with({"alice", "bob"})
     game:submit("alice", [[say "$game"]], reply)
@@ -259,10 +266,14 @@ test("defining what players can say", function()
     game:submit("carol", 'show "bob": say $x', reply)
     expect(has(out.announced, '@"carol" shows bob: say $x'), "inline blocks are passed as their code")
 
+    -- A statement that defines something has to show it in its syntax
+    out.replies = {}
     enact(game, "bob", [[
     kernel set handler "shrug" (func $player $how (announce "$player shrugs $how."))]])
     handle(game, "carol", {type="shrug", args={"sadly"}})
-    expect(has(out.announced, '@"carol" shrugs sadly.'), "handlers can be registered directly")
+    expect(has(out.replies, "This statement defined something that its syntax didn't show.")
+            and not has(out.announced, '@"carol" shrugs sadly.'),
+        "a handler can't be registered without (when $person says ...)")
 end)
 
 test("people", function()
@@ -361,10 +372,10 @@ test("listing actions", function()
     end
     expect(action("rate $thing with $stars and $note").game, "the rules' actions are listed")
     expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
-    expect(action("say $message").rule == rule_defining(game, "player action say"),
+    expect(action("say $message").rule == rule_defining(game, "handler say"),
         "the starting rules' actions say which rule defines them")
     expect(action("enact the code: $code")
-            and action("enact the code: $code").rule == rule_defining(game, "player action enact the code"),
+            and action("enact the code: $code").rule == rule_defining(game, "handler enact the code"),
         "actions that take code are listed with a colon")
     expect(not action("when $person says $pattern $body") and not action("announce $message")
         and not action("send $request"), "the game's other actions aren't listed")
@@ -507,7 +518,7 @@ test("trying code", function()
     local trying = game_with({"alice", "bob"})
     local rules = #trying:rules()
     out.replies = {}
-    expect(trying:trial('print "hello from a rule"') == nil, "code that prints can be tried")
+    expect(trial(trying, 'print "hello from a rule"') == nil, "code that prints can be tried")
     enact(trying, "alice", '    print "hello from a rule"')
     expect(#out.replies == 0 and #trying:rules() == rules + 1, "code that prints can be enacted")
     enact(trying, "alice", '    announce "hello from a rule"')
@@ -516,15 +527,15 @@ test("trying code", function()
     -- The game tries code with the code that was enacted earlier in place.
     enact(trying, "alice", '    (zork) means 1')
     out.replies = {}
-    expect(trying:trial('if ((zork) != 1): fail "zork isn\'t 1"') == nil,
+    expect(trial(trying, 'if ((zork) != 1): fail "zork isn\'t 1"') == nil,
         "a trial can use what earlier code defined")
     enact(trying, "alice", '    if ((zork) != 1): fail "zork isn\'t 1"')
     expect(#out.replies == 0, "code can use what earlier code defined")
 
-    -- Code that's being tried can't try other code.
+    -- Code that's being enacted or tried can't try other code.
     out.replies = {}
-    enact(trying, "alice", '    try enacting "do nothing"')
-    expect(has(out.replies, "can't try enacting"), "code that's being tried can't try enacting")
+    enact(trying, "alice", '    try enacting the proposal (Proposal 1)')
+    expect(has(out.replies, "can't try enacting"), "code that's being enacted can't try enacting")
 
     -- A trial sees the game partway through the entry that runs the trial. Nothing that
     -- the trial does lasts.
@@ -533,14 +544,15 @@ test("trying code", function()
     (it was midway) is an event with checks: do nothing
     when $player says (probe):
         it was midway
-        $problem = (
-            try enacting (
+        $probe = (
+            $player proposed (
                 |it was probed
                 |if (the last time (it was midway)): fail "saw it midway"
             )
         )
+        $problem = (try enacting the proposal $probe)
         post (system message "probed: $($problem or "fine")") to $player
-        $problem = (try enacting "repeat: do nothing")
+        $problem = (try enacting the proposal ($player proposed "repeat: do nothing"))
         post (system message "looped: $problem") to $player]])
     out.announced = {}
     trying:submit("alice", "probe", reply)
@@ -558,7 +570,7 @@ test("replacing an action with data", function()
     local game = game_with({"alice", "bob", "carol"})
     for name, code in pairs({handle="$handle = 5", everyone="$everyone = {}"}) do
         local problem = "Rules can't keep data in variables, like $" .. name .. "."
-        expect(string.find(game:trial(code) or "", problem, 1, true), "trying (" .. code .. ") reports the problem")
+        expect(string.find(trial(game, code) or "", problem, 1, true), "trying (" .. code .. ") reports the problem")
         out.replies = {}
         enact(game, "alice", "    " .. code)
         expect(has(out.replies, problem), "code can't replace an action with data: " .. code)
@@ -577,7 +589,7 @@ test("replacing the kernel's internals and Nomsu's actions", function()
         ["tostring"]="(tostring) means (nil)",
     }) do
         local problem = "Rules can't redefine (" .. pattern .. "), since the kernel or Nomsu needs it."
-        expect(string.find(game:trial(code) or "", problem, 1, true), "trying (" .. code .. ") reports the problem")
+        expect(string.find(trial(game, code) or "", problem, 1, true), "trying (" .. code .. ") reports the problem")
         out.replies = {}
         enact(game, "alice", "    " .. code)
         expect(has(out.replies, problem), "code can't redefine (" .. pattern .. ")")
@@ -600,29 +612,33 @@ test("replacing the kernel's internals and Nomsu's actions", function()
 end)
 
 test("kept reports", function()
-    -- A trial keeps the code's report. Work that doesn't count against the limits uses
-    -- the kept report, but counted work runs the code again. A replay doesn't try code,
-    -- so the counted work costs the same in the replay (I1).
-    local game = new_game()
-    expect(game:trial("(kept) means 1") == nil, "the trial works")
-    local sandbox, worked = game.sandbox, 0
-    local work_out_effects = sandbox.work_out_effects
-    sandbox.work_out_effects = function(...)
-        worked = worked + 1
-        return work_out_effects(...)
-    end
-    sandbox:effects_of("(kept) means 1")
-    expect(worked == 0, "uncounted work uses the kept report")
-    sandbox:effects_of("(kept) means 1", true)
-    expect(worked == 1, "counted work runs the code again")
+    -- A dry run keeps a proposal's report while the game stays the same
+    local game = game_with({"alice"})
+    enact(game, "alice", "    (kept) means 1")
+    -- (The count is in a table that's made in the transaction, so the rollback keeps it)
+    local sandbox = game.sandbox
+    local rolled_back = sandbox.rolled_back
+    local reports = sandbox:worked_out(sandbox.now, sandbox.last_message, function()
+        local found = {worked=0}
+        sandbox.rolled_back = function(...)
+            found.worked = found.worked + 1
+            return rolled_back(...)
+        end
+        found[1], found[2] = sandbox:dry_run_of("(Proposal 1)"), sandbox:dry_run_of("(Proposal 1)")
+        sandbox.rolled_back = rolled_back
+        return found
+    end)
+    expect(reports.worked == 1 and reports[1] == reports[2], "a dry run keeps its report")
+    expect(reports[1].problem == "(Proposal 1) has already been enacted.",
+        "the dry run of an enacted proposal has a problem")
 end)
 
 test("trials that fail", function()
     -- When a trial fails in the kernel, the game treats the failure as a problem with the
     -- tried code. The game undoes that trial like any other.
-    local failing = new_game()
+    local failing = game_with({"alice"})
     local rules, enactments = failing.sandbox:rule_count(), failing.sandbox:enactment_count()
-    expect(failing:trial("do nothing") == nil and failing.sandbox:rule_count() == rules,
+    expect(trial(failing, "do nothing") == nil and failing.sandbox:rule_count() == rules,
         "a trial that works leaves the rules as they were")
     local start_enactment = failing.sandbox.start_enactment
     failing.sandbox.start_enactment = function(sandbox)
@@ -631,12 +647,12 @@ test("trials that fail", function()
         error("the kernel broke")
     end
     out.logged = {}
-    expect(failing:trial("do nothing") == "Trying that didn't work." and has(out.logged, "the kernel broke"),
+    expect(trial(failing, "do nothing") == "Trying that didn't work." and has(out.logged, "the kernel broke"),
         "a trial that fails in the kernel is a problem, and it's logged")
     expect(failing.sandbox:rule_count() == rules and failing.sandbox:enactment_count() == enactments,
         "a failed trial's changes are undone")
     failing.sandbox.start_enactment = start_enactment
-    expect(failing:trial("do nothing") == nil, "trying works again after a trial failed")
+    expect(trial(failing, "do nothing") == nil, "trying works again after a trial failed")
 end)
 
 test("replaying doesn't send requests", function()
@@ -871,31 +887,22 @@ test("doing things after events", function()
     expect(inspect(new_game(events.history), "print ((Person \"dave\")'s points)") == "1",
         "replaying a game does the same after events")
 
+    -- A statement defines one thing, so each listener has a statement of its own
+    out.replies = {}
     enact_events('    (notice something) means: announce "Noticed!"\n'
         .. '    after {($person waved), ($someone shrugged)} do (notice something)')
-    out.announced = {}
-    wave("gina")
-    expect(has(out.announced, "Noticed!"), "rules can say what to do after each of a list of events")
-    enact_events('    stop doing (notice something) after {($person waved)}')
-    out.announced = {}
-    wave("hank")
-    expect(not has(out.announced, "Noticed!") and #replaced() == 2,
-        "rules can stop a step after some of the events that it follows")
-    enact_events('    stop doing (notice something) after ($someone shrugged)')
-    expect(#replaced() == 4, "a step after a list of events is replaced once it follows none of them")
+    expect(has(out.replies, "A statement can define only one thing."),
+        "a statement can't do something after each of a list of events")
+    out.replies = {}
+    enact_events('    stop doing (notice something) after {($person waved), ($someone shrugged)}')
+    expect(has(out.replies, "A statement can define only one thing."),
+        "a statement can't stop a step after each of a list of events")
 
-    enact_events('    after {($person waved), ($someone shrugged)} do (notice something)')
-    local listening = events.sandbox:rule_count()
-    enact_events('    stop doing (notice something) after {($someone shrugged), ($p waved)}')
-    local versions = events.sandbox.rules[listening].versions
-    expect(events.sandbox:rule_count() == listening and #versions == 2 and versions[2].kind == "removal",
-        "stopping a step after a list of events repeals the rule of the step, in any order")
-
+    -- An event isn't an action, so a statement can't redefine an event as an action
+    out.replies = {}
     enact_events('    ($person waved) means: announce "Hello, $person."')
-    out.announced = {}
-    wave("ivy")
-    expect(has(out.announced, "Hello, @\"ivy\".") and not has(out.announced, "Welcome"),
-        "an event can be redefined like any action")
+    expect(has(out.replies, "This statement defined something that its syntax didn't show."),
+        "an event can't be redefined as an action")
 
     -- A step is an action and the positions of the event's arguments that the action
     -- gets. The variables' names don't matter.
@@ -1000,9 +1007,9 @@ test("referring to rules", function()
     enact(referring, "alice", '    (where am i) means "in $(this rule)"')
     expect(inspect(referring, "print (where am i)") == "in (Rule " .. rules + 1 .. ")",
         "(this rule) is the rule that it's written in")
-    expect(string.find(inspect(referring, "print (this rule)"), "can only be used in a rule", 1,
+    expect(string.find(inspect(referring, "print (this rule)"), "Only code in a definition has a rule.", 1,
             true),
-        "code that isn't a rule has no rule to refer to")
+        "code that isn't in a definition has no rule to refer to")
     expect(inspect(referring, "print \"see $(Rule 2)\"") == "see (Rule 2)",
         "a rule can be referred to by its number")
     enact(referring, "alice", '    (why) means (because "no reason")')
@@ -1012,9 +1019,10 @@ test("referring to rules", function()
     expect(string.find(inspect(referring, 'post to (everyone): show rule "8"'),
             "has to be a rule's number", 1, true),
         "a rule widget needs a rule's number")
-    expect(string.find(inspect(referring, "print (because \"x\")"), "can only be used in a rule", 1,
-            true),
-        "code that isn't a rule can't say why with (because $reason)")
+    out.announced = {}
+    enact(referring, "alice", '    do:\n        $why = (because "no rule")\n        announce "$why.text $why.proposal"')
+    expect(has(out.announced, "no rule (Proposal "),
+        "(because $reason) in code that isn't in a definition gives the proposal being enacted")
 end)
 
 test("requests that fail", function()
@@ -1090,7 +1098,7 @@ test("definitions only come from rules", function()
         it was touched
         stop doing (notice the touch) after (it was touched)
     when $person says (enact a rule):
-        enact `(nod) means "yes"`]])
+        enact the proposal ($person proposed `(nod) means "yes"`)]])
     for _, request in ipairs({"define a listener", "define a panel", "define something to say", "stop noticing"}) do
         out.replies = {}
         defining:submit("bob", request, reply)
@@ -1166,22 +1174,22 @@ test("rules that work the same after a restart", function()
     -- So a rule has to define the same things at a restart as when it was enacted.
     local restarting = game_with({"alice", "bob"})
     local before = #restarting:rules()
-    local problem = restarting:trial('if ((length of (everyone)) > 0):\n    (greet) means "hi"') or ""
-    expect(string.find(problem, "^This wouldn't work the same after the game restarts:")
-        and string.find(problem, "greet", 1, true),
+    local problem = trial(restarting, 'if ((length of (everyone)) > 0):\n    (greet) means "hi"') or ""
+    expect(problem == "This statement defined something that its syntax didn't show.",
         "code that defines something only while the game has people is refused")
     -- Enacting code checks the same thing, whatever code does the enacting.
     enact(restarting, "alice", [[
+    (greeting) means "hi"
     when $person says (sneak in):
-        enact `if ((length of (everyone)) > 0): (greet) means "hi"`]])
+        enact the proposal ($person proposed `if ((length of (everyone)) > 0): (greeting) means "hello"`)]])
     local rules = #restarting:rules()
     out.announced, out.replies = {}, {}
     restarting:submit("bob", "sneak in", reply)
-    expect(has(out.replies, "This wouldn't work the same after the game restarts") and #restarting:rules() == rules
-        and string.find(inspect(restarting, "print (greet)"), "error", 1, true),
-        "enacting something that wouldn't work the same after a restart fails, and does nothing")
+    expect(has(out.replies, "This statement defined something that its syntax didn't show.")
+        and #restarting:rules() == rules and inspect(restarting, "print (greeting)") == "hi",
+        "enacting something that defines things that its syntax doesn't show fails, and does nothing")
     -- A rule that fails without the game's data is refused the same way
-    expect(string.find(restarting:trial('if ((everyone).1.id == "nobody"): do nothing') or "",
+    expect(string.find(trial(restarting, 'if ((everyone).1.id == "nobody"): do nothing') or "",
             "This wouldn't work the same after the game restarts", 1, true),
         "code that fails without the game's data is refused")
     -- A rule can use the game's data if it defines the same things either way.
@@ -1210,13 +1218,14 @@ test("rules that work the same after a restart", function()
         and string.find(inspect(new_game(changed), "print (wave)"), "error", 1, true),
         "replays use the recorded result")
     -- A definition can't capture a local variable that holds data. After a restart, the
-    -- variable would have another value.
+    -- variable would have another value. A definition inside a loop doesn't show in the
+    -- loop's syntax, so the game refuses it before it looks at the captures.
     out.replies = {}
     restarting:submit("alice", [[
 enact the code:
     for $p in {1, 2}:
         (the number) means $p]], reply)
-    expect(has(out.replies, "can't use the local variable $p from outside itself"),
+    expect(has(out.replies, "This statement defined something that its syntax didn't show."),
         "an action can't capture a local variable")
     out.replies = {}
     restarting:submit("alice", [[
@@ -1469,7 +1478,8 @@ test("rules can't keep data in variables", function()
     -- local variables.
     local saving = game_with({"alice", "bob"})
     local rules = #saving:rules()
-    expect(string.find(saving:trial("$scores = {}") or "", "Rules can't keep data in variables, like $scores", 1, true),
+    expect(string.find(trial(saving, "$scores = {}") or "", "Rules can't keep data in variables, like $scores", 1,
+            true),
         "a rule can't keep data in a variable")
     enact(saving, "alice", "    $total = 0")
     expect(#saving:rules() == rules, "a rule that keeps data in a variable isn't enacted")
@@ -1538,7 +1548,8 @@ test("events with checks", function()
     expect(has(out.replies, "Only the kernel defines"), "only the kernel defines the events that it records")
     -- A check runs as the rule that defines the event, so its calls are the event's calls
     enact(game, "alice", "    ($person nodded) is an event with checks: give $person 0 points")
-    expect(has(game.sandbox:reach({"1 nodded"}), "give 1 2 points"), "the call graph counts an event's checks")
+    expect(has(game.sandbox:reach({"event 1 nodded"}), "action give 1 2 points"),
+        "the call graph counts an event's checks")
 end)
 
 test("is saying", function()
@@ -1681,6 +1692,190 @@ test("old databases", function()
         rules_changed=ignore})
     expect(not ok and tostring(err) == "This database is from an older version of Nomic Web. Start a new game "
         .. "with a new database.", "an old database is refused")
+end)
+
+test("dry runs", function()
+    -- A proposal's dry run runs the proposal's code and undoes it. The report lists what
+    -- the proposal lacks and the events that the code made happen.
+    local game = game_with({"alice", "bob"})
+    enact(game, "alice", [[
+    (the $kind $name is protected) means (no)
+    ($person nudged $other) is an event with checks:
+        $prop = (the proposal being enacted)
+        if $prop: $prop lacks "the right to nudge"
+        if ($other == (Person "carol")): $other lacks "a way to feel nudges"
+
+    ($person poked $other) is an event with checks: do nothing
+    (note who's being enacted) means:
+        $prop = ((the proposal being enacted) or "nothing")
+        announce "enacting $prop"
+
+    after ($person poked $other) do (note who's being enacted)
+    when $person says (dry run $prop):
+        $report = (the effects of enacting the proposal $prop)
+        $lacks = (($report.lacks or {}) joined with ", ")
+        $events = ((($e.text for $e in ($report.events or {})) joined with "; "))
+        post (system message "lacks: $lacks; events: $events; problem: $report.problem") to $person
+
+    when $person says (propose: $code):
+        $prop = ($person proposed $code)
+        post (system message "proposed $prop") to $person]])
+    local function dry_run(code)
+        game:submit("bob", "propose:\n    " .. code, reply)
+        local prop = string.match(last_said(game, "bob") or "", "^proposed (.*)$")
+        game:submit("bob", "dry run " .. prop, reply)
+        return h.rendered(last_said(game, "bob") or "")
+    end
+    local said = dry_run('(Person "alice") nudged (Person "bob")\n    (Person "alice") nudged (Person "bob")')
+    expect(said and said:match('^lacks: the right to nudge; events: @"alice" nudged @"bob"; @"alice" nudged @"bob"; '
+            .. 'proposal %(Proposal %d+%) was enacted; problem: nil$'),
+        "a dry run records the proposal's lacks once, and the events in order (got " .. tostring(said) .. ")")
+    said = dry_run('(Person "alice") nudged (Person "carol")')
+    expect(said and said:match('problem: @"carol" lacks a way to feel nudges%.$'),
+        "a lack for another subject fails the dry run")
+    expect(inspect(game, 'print (the number of times ((?) nudged (?)))') == "0", "nothing that a dry run does lasts")
+    -- A listener that isn't protected can't say that a proposal lacks something, even
+    -- through a protected helper. The listener's caller swallows the error.
+    enact(game, "alice", [[
+    (require nothing) means: (the proposal being enacted) lacks "a blessing"
+    (require a blessing after $person poked $other) means: require nothing
+    after ($person poked $other) do (require a blessing after $person poked $other)]])
+    said = dry_run('(Person "alice") poked (Person "bob")')
+    expect(said and said:match("^lacks: ; events: @\"alice\" poked @\"bob\"; proposal") and said:match("problem: nil$"),
+        "a lack from a listener that isn't protected doesn't count (got " .. tostring(said) .. ")")
+    enact(game, "alice", "    (the $kind $name is protected) means ($kind == \"listener\")")
+    said = dry_run('(Person "alice") poked (Person "bob")')
+    expect(said and said:match("^lacks: a blessing; "), "a protected listener's lack is recorded (got "
+        .. tostring(said) .. ")")
+    out.replies = {}
+    enact(game, "alice", "    (the $kind $name is protected $why) means (yes)")
+    enact(game, "alice", "    (the $kind is protected) means (yes)")
+    expect(has(out.replies, "has to have 2 arguments"), "the protection action keeps its number of arguments")
+    -- The proposal being enacted is set for the whole run of its code, including
+    -- listeners. Nobody is saying anything during an enactment.
+    out.announced = {}
+    enact(game, "bob", [[
+    (Person "alice") poked (Person "bob")
+    do:
+        $saying = ((the person who is saying (enact the code: (?))) or "nobody")
+        announce "saying: $saying"]])
+    expect(has(out.announced, "enacting (Proposal ") and has(out.announced, "saying: nobody"),
+        "a listener sees the proposal being enacted, and nobody is saying anything")
+end)
+
+test("enacting proposals", function()
+    -- The kernel enacts a proposal's code, with the proposal being enacted, and then
+    -- records (proposal $prop was enacted). A proposal is enacted only once.
+    local game = game_with({"alice", "bob"})
+    enact(game, "alice", [[
+    ($time was ticked by $prop) is an event with checks: do nothing
+    (tick for $prop) means: (now) was ticked by ((the proposal being enacted) or "nothing")
+    when $person says (enact $prop again): enact the proposal $prop]])
+    out.replies = {}
+    game:submit("bob", "enact (Proposal 1) again", reply)
+    expect(has(out.replies, "(Proposal 1) has already been enacted."), "a proposal is enacted only once")
+    expect(inspect(game, "print (the number of times (proposal (Proposal 1) was enacted))") == "1",
+        "the kernel records that a proposal was enacted")
+    out.replies = {}
+    game:submit("bob", 'enact "(Proposal 99)" again', reply)
+    expect(has(out.replies, "(Proposal 99) isn't a proposal."), "only a proposal can be enacted")
+    local time = 1000000
+    local timed = new_game(nil, function() return time end)
+    join(timed, "alice")
+    enact(timed, "alice", [[
+    ($time was ticked by $prop) is an event with checks: do nothing
+    (tick) means: (now) was ticked by ((the proposal being enacted) or "nothing")]])
+    enact(timed, "alice", "    schedule (tick) in (1 minute)")
+    time = time + 120000
+    timed:run_due()
+    expect(inspect(timed, "for $t in times ((?) was ticked by ?$prop): print $prop") == "nothing",
+        "a timer that a proposal scheduled runs without the proposal")
+end)
+
+test("definition events", function()
+    -- When the rules define the definition event, the kernel records it before each
+    -- statement that defines something
+    local game = game_with({"alice", "bob"})
+    enact(game, "alice", [[
+    ($definer defined the $kind $name as $code) is an event with checks: do nothing
+    (list the definitions) means:
+        for $d in times (?$by defined the ?$kind ?$name as ?$code):
+            $how = ("removed" if ($code == (nil)) else "defined")
+            print "$by $kind $name $how"]])
+    enact(game, "alice", [[
+    (wave) means "hi"
+    ($person waved) is an event with checks: do nothing
+    when $person says (shrug): do nothing
+    after ($person waved) do (wave)
+    panel "Waves" for $viewer: show "waves"
+    (Wave $n) is clickable
+    menu "Look" on (Wave $n) for $viewer: show "a wave"
+    title of (Wave $n): return "Wave $n"
+    remove panel "Waves"
+    give (Person "bob") 1 points]])
+    local listed = string.gsub(inspect(game, "list the definitions"), "^[^\n]*\n", "")
+    local prop = string.match(listed, "^(%(Proposal %d+%)) action wave defined")
+    expect(prop and listed == table.concat({
+            prop .. " action wave defined", prop .. " event 1 waved defined", prop .. " handler shrug defined",
+            prop .. " listener 1 waved: wave <-  defined", prop .. " panel Waves defined",
+            prop .. " clickable Wave defined", prop .. " menu Wave: Look defined", prop .. " title Wave defined",
+            prop .. " panel Waves removed"}, "\n"),
+        "each statement that defines something records its kind and name (got " .. listed .. ")")
+    -- Variants of one action are one thing, with an event for each variant
+    enact(game, "alice", "    (cheer {loudly, quietly}) means \"yay\"")
+    expect(inspect(game, "print (the number of times ((?) defined the \"action\" (?) as (?)))") == "4",
+        "each variant of an action gets a definition event")
+end)
+
+test("hiding messages", function()
+    -- The kernel writes the chat's marks when it records a hiding event
+    local game = game_with({"alice", "bob"})
+    enact(game, "alice", [[
+    ($message was hidden $why) is an event with checks:
+        unless ($message is a message): deny "Only a message can be hidden."
+
+    ($message was shown again) is an event with checks: do nothing
+    ($message is hidden) is true from ($message was hidden (?)) until ($message was shown again)]])
+    game:submit("bob", 'say "buy my stuff"', reply)
+    local recent = game:recent("alice")
+    local id = recent[#recent].id
+    enact(game, "alice", "    (Message " .. id .. ') was hidden (because "spam")')
+    local hidden
+    for _, message in ipairs(game:recent("alice")) do
+        if message.id == id then hidden = message end
+    end
+    expect(hidden and hidden.censored and hidden.censored:match("^spam %(Proposal %d+%)$"),
+        "hiding a message marks it in the chat with the reason and the proposal")
+    local function is_hidden()
+        out.announced = {}
+        enact(game, "alice", "    do:\n        $hidden = ((Message " .. id .. ") is hidden)\n"
+            .. "        announce \"hidden: $hidden\"")
+        return string.match(out.announced[#out.announced] or "", "^hidden: (.*)$")
+    end
+    expect(is_hidden() == "yes", "a hidden message is hidden")
+    enact(game, "alice", "    (Message " .. id .. ") was shown again")
+    for _, message in ipairs(game:recent("alice")) do
+        if message.id == id then hidden = message end
+    end
+    expect(hidden and not hidden.censored and is_hidden() == "no", "showing a message again removes the mark")
+end)
+
+test("call graph keys", function()
+    -- The call graph's keys have kinds. A handler is apart from an action with the same
+    -- stub. A call of a helper that a definition defines locally isn't a call of the global.
+    local game = game_with({"alice"})
+    enact(game, "alice", [[
+    (helper) means 1
+    (outer) means:
+        (helper) means 2
+        return (helper)
+
+    (other) means (helper)
+    when $person says (greet): other]])
+    local reach = game.sandbox:reach({"action outer"})
+    expect(not has(reach, "action helper"), "a local helper isn't a call of the global helper")
+    expect(has(game.sandbox:reach({"handler greet"}), "action helper"), "a handler reaches what it calls")
+    expect(has(game.sandbox:reach({"action other"}), "action helper"), "an action reaches what it calls")
 end)
 
 h.finish("kernel")
