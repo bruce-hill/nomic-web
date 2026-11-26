@@ -157,10 +157,8 @@ after (proposal $prop was rejected) do (announce the rejection of $prop)
 # a proposal and then undoes it, so nothing lasts. The Edit button puts the check in the
 # player's editor again.
 when $person says (check proposal: $code):
-    $report = (
-        the result of (check $code as a proposal by $person) with its changes
-        ..undone
-    )
+    $report =
+    ..(what (check $code as a proposal by $person) would return if it ran)
 
     if $report.problem: deny "That proposal has a problem: $report.problem"
     reply "Your proposal" to the request:

@@ -91,10 +91,11 @@
     if $rule: return (Lua "{text=$($reason as lua), rule=$(quote $rule)}")
     return (Lua "kernel_because($($reason as lua))")
 
-# The result of an action, with everything else that the action did undone, like
-# (the result of (check $code as a proposal by $person) with its changes undone). The
-# result is plain data, so a person in it is the person's reference.
-(the result of $action with its changes undone) compiles to:
+# What an action would return if it ran, like
+# (what (check $code as a proposal by $person) would return if it ran). The kernel runs
+# the action and then undoes everything that it did. The result is plain data, so a person
+# in it is the person's reference.
+(what $action would return if it ran) compiles to:
     return (Lua "kernel_undone(function() return $($action as lua expr) end)")
 
 # Refuse something that someone tried to do, like (deny "You've already voted."). A

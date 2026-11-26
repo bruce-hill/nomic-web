@@ -53,7 +53,7 @@ Parts 1a, 1b and 2 are done. These changes to the design came up while building 
   makes only unchecked events happen would otherwise pass on its author's vote.
 - The rules can't make the kernel's own events happen, as well as not defining them.
 - `check proposal:` makes a proposal and undoes it with the kernel's
-  `(the result of $action with its changes undone)`, so its reply can show the dry run.
+  `(what $action would return if it ran)`, so its reply can show the dry run.
   The proposal event's checks accept a `check proposal:` request too.
 - The pattern in a query, like `(the last time ($p won the game))`, isn't a call in the
   call graph. Otherwise everything that queries an event would reach the event's checks.

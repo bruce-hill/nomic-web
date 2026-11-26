@@ -101,10 +101,10 @@ People are everyone who has come to the game.
   the whole run of the code, including the actions that the code calls and the listeners
   that its events fire, and in the proposal's dry run. A timer that the proposal
   schedules runs later without it.
-- `(the result of $action with its changes undone)`: Do an action, and then undo
-  everything that the action did. The result is the action's result as plain data, so a
-  person in it is the person's reference. Like a failed request, the undone work still
-  counts against the limits, and the history keeps the results of its tries.
+- `(what $action would return if it ran)`: Do an action, and then undo everything that
+  the action did. The result is the action's result as plain data, so a person in it is
+  the person's reference. Like a failed request, the undone work still counts against the
+  limits, and the history keeps the results of its tries.
 - `(now)`: The time of the entry that the game is handling, in seconds since 1970. While a
   timer goes off, `(now)` is the timer's own due time.
 - `(schedule $action in $delay)`, `(schedule $action every $interval)`: Do an action
