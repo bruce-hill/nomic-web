@@ -81,22 +81,3 @@ proposal that doesn't call the majority's code.
 `($message was hidden $why)` and `($message was shown again)` need majority approval.
 `($message is hidden)` is true from the first event until the second. The rules'
 `(what $player sees of $message)` shows the reason in place of a hidden message.
-
-## Messages
-
-A message is the event ($sender sent $content to $audience in $thread). Its checks need
-the sender's own `say` or `psst` request with the same content, so no rule can speak for a
-player. A message from the game has no sender, and any rule can send one.
-
-## Known gaps
-
-- During a player's `psst` request, the request's handler can send the same content to
-  another audience. The message's checks compare the content, but not the audience.
-- Any rule can schedule a timer. Cancelling a timer needs a proposal's approval, and
-  cancelling a timer whose action is protected needs a supermajority.
-- A majority can add a `deny` or a proposal's lack to the checks of an unprotected event,
-  like a change in points. The denial or the lack applies to every proposal that makes
-  the event happen. A proposal that only changes definitions isn't affected.
-- `(enact the proposal $prop)` can be called by any rule. A proposal whose code needs no
-  approval, like one that only gives points, can be enacted that way without a vote.
-- `(call the action $stub with $args)` is invisible to the call graph.

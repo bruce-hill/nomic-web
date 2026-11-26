@@ -1,0 +1,56 @@
+# Invariants
+
+The code and the tests cite these invariants by number. Code that breaks one is a bug.
+
+Game code never yields, so the only concurrency is between the connections' coroutines.
+
+- **I1**: Replaying the effective entries of `game.history` in a new sandbox gives the
+  same data as the live game. A revert `{revert_to=N}` forgets the data after entry N and
+  replays from there. The tests replay every game that they make (see tests/harness.lua).
+- **I2**: The game adds an entry to the history and saves it in one transaction. If saving
+  fails, the entry never happened.
+- **I3**: Every person in `by_id` has a connection that is reading, and appears once in
+  `user_order`.
+- **I4**: A client shows each announcement once.
+- **I5**: Each person has a profile entry in the history before their first request.
+- **I6**: A player's sandbox never sees or changes the game. It can only use Nomsu and the
+  request-sending actions that `(when $player says ...)` rules define.
+- **I7**: Panels and menus can't change the game. The sandbox works them out in a
+  transaction that it always rolls back.
+- **I8**: Each definition is a rule, and each rule is a definition event. Code that fails
+  as it's enacted has done nothing, including its definition events.
+- **I9**: A loop over a table visits the positive whole number keys in order, and then
+  the other keys in the order they were added.
+- **I10**: Rules can only tell the time from the history. `(now)` is the time of the
+  entry that's being handled, and an entry is never earlier than the entry before it.
+- **I11**: Everything that's defined comes from a definition event, as a proposal is
+  enacted or as the starting rules run. Code that a request or a panel runs can't define
+  anything. A definition can't capture a local variable that holds data.
+- **I12**: Rules keep no data in variables. The game's data is events (I13), and a rule
+  that leaves data in a variable isn't enacted. An event's arguments hold only strings,
+  numbers, booleans, plain tables and people.
+- **I13**: The `events` table has one row for each time an event happened. The row is the
+  only record of the event, and rules only get copies of it. `kernel_fire` adds the row in
+  a savepoint of the sandbox's transaction, so a rollback removes it. Rules see only the
+  events up to the sandbox's `event_count`, and see none while the rules run again.
+- **I14**: Timers go off in the history. An alarm entry runs each due timer once, in order
+  of due time, and records ($timer went off at $time). While a timer runs, `(now)` is its
+  due time. A recurring timer goes off at most once every 10 minutes.
+- **I15**: Messages are events, and the rules read the same messages in every replay.
+- **I16**: A proposal is an event, `($author proposed $code)`, and its code is sealed.
+  Nobody can propose or vote in someone else's name. The kernel enacts only proposals, and
+  only once.
+- **I17**: The game handles a request only while it's the one being handled, and only as
+  from the person who sent it. Rules can't reach the handlers.
+- **I18**: The kernel records `($definer defined the $kind $name as $code)` before each
+  statement that defines something. A statement defines one thing, and only what its
+  syntax shows.
+- **I19**: The kernel runs an event's checks before every time the event happens, except
+  while the rules run again. A failed check stops the event.
+- **I20**: A proposal's dry run runs its code with the proposal being enacted, and then
+  rolls everything back. The proposal's own lacks count as met. A lack for another subject
+  fails the dry run. In a listener's code, a lack for a proposal counts only if every
+  running listener is protected.
+- **I21**: Only the kernel records (proposal $prop was enacted) and its other own events.
+  `(the proposal being enacted)` is set only while the kernel enacts, tries or dry-runs a
+  proposal.

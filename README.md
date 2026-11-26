@@ -62,18 +62,9 @@ limits.
 
 ## The game's history
 
-The server saves everything that happens in the game in a SQLite database,
-`state/game.db`. The database has every entry of the game's history, every event, every
-proposal, the rules, the timers, people's profiles, and the chat. The
-database saves each entry together with what the entry did. On startup, the server runs
-the rules in the database, and replays nothing. After the server's code changes, the
-server replays the whole history once. Reverting the game forgets what the undone entries
-did, including their chat messages, and the page drops those messages. To start a fresh game, stop the server and
-run `make clean`. `make clean` deletes the database.
-
-Each entry's random numbers come from the game's secret and the entry's number. The
-database makes the secret when it makes the game. So a replay gives the same random
-numbers, and nobody can predict them without the secret.
+The server saves the game in a SQLite database, `state/game.db`. After the server's code
+changes, the server replays the whole history once. To start a fresh game, stop the server
+and run `make clean`, which deletes the database.
 
 ## Writing rules
 
@@ -86,7 +77,7 @@ An event says what happened, like `$player's points went from 10 to 13 because $
 Rules query events with `(the last time ...)`. For example, a player's points are what they last went to. When the
 server restarts, it runs every rule in the database again, and the rest of the game's data
 is already in the database. Several of the points below keep the game the same
-after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
+after a restart. `INVARIANTS.md` has the invariants behind these points, and
 `KERNEL.md` lists everything that the kernel gives the rules.
 
 - **Rules can't keep data in variables.** The game doesn't enact a rule that leaves data

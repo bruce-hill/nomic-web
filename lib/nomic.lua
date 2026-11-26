@@ -1,6 +1,5 @@
 -- A game of Nomic, played with Nomsu. The game keeps its history and handles people who
--- come to the game, send it code, or put it back as it was (see
--- STATE_MACHINES.md).
+-- come to the game, send it code, or put it back as it was.
 --
 -- The rules run in the game's sandbox (see sandbox.lua). Code that's tried, like a
 -- proposal, also runs in the game's sandbox, in a transaction that's undone (see
