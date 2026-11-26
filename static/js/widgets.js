@@ -235,6 +235,16 @@ const WIDGETS = {
     return tr;
   }},
   button: {group: "buttons", show: button},
+  // A collapsed section, with its summary and its own widgets
+  details: {show: (w) => {
+    if (!isText(w.summary) || !Array.isArray(w.parts)) return null;
+    const node = element("details", "details"), summary = element("summary");
+    summary.append(...formatInline(w.summary));
+    const body = element("div", "widgets");
+    body.append(...widgetElements(w.parts));
+    node.append(summary, body);
+    return node;
+  }},
 };
 
 // The elements that grouped widgets go in

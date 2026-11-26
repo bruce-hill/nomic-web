@@ -188,6 +188,9 @@ order. These are the widgets:
   shows the rule's old code. Each statement that replaces definitions in other rules shows
   those rules' code. The rest of the code shows as new. The page marks the statements that
   only run once (see "Rules are statements" below).
+- `show details $summary: ...`: A collapsed section, like (show details "What it would do":
+  show "..."). The view shows the summary, and the section's widgets show when someone
+  opens it. A message's text has only the summary.
 - `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, with headings or
   with cells (as text). Consecutive rows form one table, and a header starts a new table.
 - `button $label: ...`: A button that runs its body as if the person who clicks it typed

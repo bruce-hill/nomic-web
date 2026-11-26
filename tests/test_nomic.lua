@@ -799,6 +799,10 @@ test("views in messages, and buttons", function()
         "a proposal is announced with its code, and buttons to vote on it")
     expect(string.find(announcement.text, '```nomsu\n(greeting) means "hi"\n```', 1, true),
         "a message's text includes its widgets' text")
+    local details = of_kind(announcement.parts, "details")[1]
+    expect(details and details.summary:match("^Enacting it would make %d+ events happen%.$")
+            and #of_kind(details.parts, "code") > 0 and not string.find(announcement.text, "was enacted", 1, true),
+        "a proposal's announcement keeps the dry run's events in a collapsed section, outside the message's text")
     game:submit("bob", buttons[1].run, reply)
     expect(inspect(game, "print (greeting)") == "hi", "the buttons in a message vote")
     game:submit("bob", "hello", reply)

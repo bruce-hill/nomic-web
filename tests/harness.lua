@@ -143,9 +143,24 @@ function harness.join(g, name)
 end
 
 -- Input that the game shows back to a player goes in `out.inputs`, not in `out.replies`.
-function harness.reply(text, kind)
-    if kind == "input" then out.inputs[#out.inputs + 1] = text
-    else out.replies[#out.replies + 1] = kind .. ": " .. rendered(text) end
+-- A reply that's a view keeps the text in its collapsed sections too, after its own text,
+-- so tests can read what the sections show.
+function harness.reply(text, kind, view)
+    if kind == "input" then
+        out.inputs[#out.inputs + 1] = text
+        return
+    end
+    local lines = {text}
+    local function add_details(parts)
+        for _, part in ipairs(parts or {}) do
+            if part.kind == "details" then
+                lines[#lines + 1] = require("views").text_of(part.parts)
+                add_details(part.parts)
+            end
+        end
+    end
+    add_details(view and view.parts)
+    out.replies[#out.replies + 1] = kind .. ": " .. rendered(table.concat(lines, "\n"))
 end
 
 -- The game handles a request as if someone's code sent it. If the request fails, the

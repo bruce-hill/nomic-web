@@ -720,6 +720,11 @@ function Sandbox.new(event_log, time, starting)
             self.effects.reply(reply)
         end,
         add_part=add_part,
+        -- Show a collapsed section with a summary. fn() adds the section's widgets (see
+        -- (show details $summary $body)).
+        show_details=function(summary, fn)
+            add_part({kind="details", summary=Text(summary), parts=self:collect(fn)})
+        end,
         button_code=function(templates, values) return views.button_code(self, templates, values) end,
         -- Send a request (plain data) to the game, and return the game's answer. A player's
         -- action sends a request (see (when $person says ...)). In the game's own

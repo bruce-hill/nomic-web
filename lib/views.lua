@@ -89,6 +89,7 @@ local WIDGETS = {
     header={cells="cells"}, row={cells="cells"}, rule={number="rule"},
     change={code="text", old="text?", rule="rule?", amends="yes or no?"},
     button={label="text", run="text?", fill="text?", disabled="yes or no?", reason="text?"},
+    details={summary="text", parts="widgets"},
 }
 
 -- A copy of a widget with only its fields (see WIDGETS). This function raises an
@@ -99,7 +100,10 @@ function views.widget(part)
     local copy = {kind=part.kind}
     for field, kind in pairs(fields) do
         local value = part[field]
-        if kind == "cells" and type(value) == "table" then
+        if kind == "widgets" and type(value) == "table" then
+            copy[field] = {}
+            for i, widget in ipairs(value) do copy[field][i] = views.widget(widget) end
+        elseif kind == "cells" and type(value) == "table" then
             copy[field] = {}
             for i, cell in ipairs(value) do
                 if type(cell) ~= "string" then error("A table's cells have to be text.", 0) end
@@ -115,7 +119,7 @@ function views.widget(part)
             or (kind == "rule?" and value == nil) then
             copy[field] = value
         else
-            local should = ({cells="a list of text", ["yes or no?"]="yes or no",
+            local should = ({cells="a list of text", widgets="a list of widgets", ["yes or no?"]="yes or no",
                 rule="a rule's number", ["rule?"]="a rule's number"})[kind] or "text"
             error("A widget's " .. field .. " has to be " .. should .. ", not " .. type(value) .. ".", 0)
         end
@@ -137,6 +141,8 @@ function views.text_of(parts)
     local lines = {}
     for i, part in ipairs(parts) do
         if part.kind == "text" or part.kind == "heading" then lines[#lines + 1] = part.text end
+        -- A collapsed section's text is its summary, so a message's text stays short
+        if part.kind == "details" then lines[#lines + 1] = part.summary end
         if part.kind == "code" then lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```" end
         if part.kind == "change" and (parts[i - 1] or {}).kind == "change" then
             lines[#lines] = string.sub(lines[#lines], 1, -5) .. part.code .. "\n```"

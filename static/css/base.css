@@ -115,6 +115,9 @@ button:disabled { opacity: .4; cursor: default; }
                    letter-spacing: .04em; }
 /* Widgets (see js/widgets.js). Panels, menus, and messages from the game show widgets. */
 .widgets { display: flex; flex-direction: column; gap: 6px; }
+/* A collapsed section of a view (see the details widget in js/widgets.js) */
+.widgets details.details > summary { cursor: pointer; color: var(--muted); }
+.widgets details.details[open] > summary { margin-bottom: 6px; }
 :is(.widgets, .panel-body, .menu-section) .heading { font-weight: 600; }
 :is(.widgets, .panel-body, .menu-section) pre.code { margin: 0; padding: 6px 8px; font-size: 12px; background: var(--panel);
                                                      border: 1px solid var(--border); border-radius: 4px; }

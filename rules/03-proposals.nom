@@ -110,8 +110,9 @@ after ($author proposed $code) do (announce the proposal by $author)
         $needs = ($lacks joined in a phrase with "and")
         show "This needs $needs."
 
-    show "Enacting it would make these events happen:"
-    for $event in $report.events: show code $event.text
+    $events = (quantity (length of $report.events) "event")
+    show details "Enacting it would make $events happen.":
+        for $event in $report.events: show code $event.text
 
 # What a dry run's report lacks, for people to read. A supermajority is also a majority, so
 # "majority approval" isn't shown next to "supermajority approval".

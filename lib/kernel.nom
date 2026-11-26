@@ -32,6 +32,12 @@
         )
     )
 
+# A collapsed section of a view, like (show details "What it would do": show "..."). The
+# view shows the summary, and the section's widgets show when someone opens the section.
+(show details $summary $body) compiles to:
+    $fn = (\(func \$body) as lua)
+    return (Lua "kernel_show_details($($summary as lua expr), $fn)")
+
 # The game writes out the code that a button runs when it shows the button (see
 # views.lua).
 (button $label $body) compiles to:
