@@ -2,8 +2,8 @@
 -- `test`, checks them with `expect`, and calls `finish` at the end.
 --
 -- When a test ends, the harness replays every game that the test made with `new_game`. A
--- replayed game has to have the same data as the live game (I1). So each test checks
--- replays without saying so.
+-- replayed game has to have the same data as the live game (the replay invariant). So
+-- each test checks replays without saying so.
 package.path = "lib/?.lua;" .. package.path
 local Game = require("nomic")
 local store = require("store")

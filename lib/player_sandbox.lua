@@ -2,8 +2,8 @@
 -- defining actions. The sandbox also has the kernel's references, like (Person $id), and
 -- the actions that players can use in the game's sandbox. Those actions send the same
 -- requests in a person's sandbox as in the game's sandbox, but a person's sandbox has
--- nothing else of the game (I6). Otherwise, a person's sandbox is like the game's sandbox
--- (see sandbox.lua).
+-- nothing else of the game (the player-sandbox invariant). Otherwise, a person's sandbox
+-- is like the game's sandbox (see sandbox.lua).
 local nomsu = require("nomsu")
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode

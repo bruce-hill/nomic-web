@@ -8,7 +8,7 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 
 - `README.md`: how to run the game, and the rules for writing rules.
 - `KERNEL.md`: everything that the kernel gives the rules.
-- `INVARIANTS.md`: the invariants (I1 to I21) that the code and the tests cite.
+- `INVARIANTS.md`: the invariants that the code and the tests cite.
 - `AUTHORITY.md`: approval, protection, and what each change to the game needs.
 - `rules/*.nom`: the starting rules. Each definition is a rule, numbered in order across
   the files by its definition event. A file's number only orders the files.
@@ -20,7 +20,7 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
   starting rules in `tests/rules/`, so a change to `rules/*.nom` can't break it.
   `tests/test_nomic.lua` tests the game's own starting rules. `tests/harness.lua` has the
   helpers that both use. When a test ends, the harness replays each game that the test
-  made and checks that the replay has the same data (I1).
+  made and checks that the replay has the same data (the replay invariant).
 
 ## Commands
 
@@ -37,12 +37,14 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 
 ## Invariants that are easy to break
 
-- Replaying the history has to give the same game (I1). The rules can't read a clock, so
-  `(now)` is the entry's time. Instruction counts have to be the same in a replay, so the
-  kernel's own work runs in `Limits.run_unlimited`.
-- Rules can't keep data in variables. The game's data is in events (I12). Events are never
-  pruned or compacted, since rules can query all of the history.
-- Everything that's defined comes from a rule as the rule is enacted (I11).
+- Replaying the history has to give the same game (the replay invariant). The rules can't
+  read a clock, so `(now)` is the entry's time. Instruction counts have to be the same in
+  a replay, so the kernel's own work runs in `Limits.run_unlimited`.
+- Rules can't keep data in variables. The game's data is in events (the no-rule-variables
+  invariant). Events are never pruned or compacted, since rules can query all of the
+  history.
+- Everything that's defined comes from a rule as the rule is enacted (the
+  definition-events invariant).
 
 ## Design principles
 

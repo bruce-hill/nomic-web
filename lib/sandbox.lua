@@ -282,11 +282,11 @@ local compiled, compiled_count = {children={}}, 0
 
 -- Wrap Nomsu's run(env, code) so that Nomsu code compiles with a budget of its own, a
 -- copy of the run's limits. So the run's instruction count is the same when the compiled
--- code comes from the cache (I1). While `self.compiling` is set, the compiled code comes
--- from the cache when the cache has it. `self.compiling` is the node of the code that ran
--- last. The cache relies on Sandbox.new running the same code in the same order every
--- time. Then the code that ran before and the clickable calls decide how the next code
--- compiles. clickable_call adds the calls that compiling makes clickable to
+-- code comes from the cache (the replay invariant). While `self.compiling` is set, the
+-- compiled code comes from the cache when the cache has it. `self.compiling` is the node
+-- of the code that ran last. The cache relies on Sandbox.new running the same code in the
+-- same order every time. Then the code that ran before and the clickable calls decide how
+-- the next code compiles. clickable_call adds the calls that compiling makes clickable to
 -- `self.recording`. `clickable` makes a call clickable again when the compiled code comes
 -- from the cache.
 local function compiling_run(self, run, clickable, clickables)
@@ -629,8 +629,8 @@ function Sandbox.new(event_log, time, starting)
         ["the calls in rule"]=function(rule)
             local number = tonumber(rule) or tonumber(string.match(tostring(rule), "^%(Rule (%d+)%)$"))
             local found, list = {}, {}
-            -- The calls are cached only sometimes, so parsing them can't count against the
-            -- limits of the running code (I1)
+            -- The calls are cached only sometimes, so parsing them can't count against
+            -- the limits of the running code (the replay invariant)
             local calls_in = Limits.run_unlimited(self.calls_in, self, number and self:rule_code(number) or "")
             for _, calls in next, calls_in do
                 for called in next, calls do found[called] = true end
@@ -703,9 +703,9 @@ function Sandbox.new(event_log, time, starting)
         -- Send a view with a title back to the person whose request the game is handling.
         -- fn() adds the view's widgets (see Sandbox:collect). If the view has no widgets,
         -- this function sends nothing. The sandbox checks the limits itself, so a replay
-        -- fails in the same places as the first run (I1). A replay doesn't run the code
-        -- that the first run tried (see Sandbox:try_enacting). So a reply from code that's
-        -- being tried doesn't count, and goes nowhere.
+        -- fails in the same places as the first run (the replay invariant). A replay
+        -- doesn't run the code that the first run tried (see Sandbox:try_enacting). So a
+        -- reply from code that's being tried doesn't count, and goes nowhere.
         reply_view=function(title, fn)
             if self.effects == SILENT then return end
             local handling = self.handling
@@ -1094,7 +1094,8 @@ function Sandbox.new(event_log, time, starting)
     root.run = compiling_run(self, root.run, clickable, clickables)
     self.nomsu.environment.run = root.run
     self.compiling = compiled
-    -- Random numbers that rules use have to come out the same in every replay (I1)
+    -- Random numbers that rules use have to come out the same in every replay (the replay
+    -- invariant)
     self.enacting = 1
     assert(self.nomsu:run("seed random with 1"))
     -- The kernel is the game's own code, so the limits don't apply to it. Loading the
@@ -1116,8 +1117,8 @@ function Sandbox.new(event_log, time, starting)
     -- (try $action if it fails with $msg $fallback) gives the rules an error as only its
     -- message, like "Too late!". The rules can keep the message, like in an event.
     -- Nomsu's whole error text names chunks of code by the order that they ran in, and a
-    -- replay runs fewer chunks, so the whole text would differ in a replay (I1). An error
-    -- that isn't text, like going over a limit, stays as it is.
+    -- replay runs fewer chunks, so the whole text would differ in a replay (the replay
+    -- invariant). An error that isn't text, like going over a limit, stays as it is.
     runtime.enhance_error = function(err)
         if type(err) ~= "string" then return enhance_error(err) end
         return Limits.run_unlimited(short, err)
@@ -1350,13 +1351,14 @@ function Sandbox:undone(fn)
 end
 
 -- Enact a proposal's code. The kernel reads the proposal's author and code from the
--- proposal's event, ($author proposed $code). Enacting runs the code and makes each of the
--- code's top-level statements a rule (see Sandbox:plan). While the code runs, the proposal
--- is the proposal being enacted. Then the kernel records (proposal $prop was enacted). If
--- the code fails or doesn't compile, it has done nothing, and none of its statements are
--- rules. So the rules show everything that's in force (I8). The caller gets the error. If
--- the caller catches the error, it carries on, and the steps that led to the enactment
--- still count, like the vote that approved the code. The proposal stays open.
+-- proposal's event, ($author proposed $code). Enacting runs the code and makes each of
+-- the code's top-level statements a rule (see Sandbox:plan). While the code runs, the
+-- proposal is the proposal being enacted. Then the kernel records (proposal $prop was
+-- enacted). If the code fails or doesn't compile, it has done nothing, and none of its
+-- statements are rules. So the rules show everything that's in force (the
+-- definitions-are-rules invariant). The caller gets the error. If the caller catches the
+-- error, it carries on, and the steps that led to the enactment still count, like the
+-- vote that approved the code. The proposal stays open.
 function Sandbox:enact_proposal(prop)
     if self.viewing then error("A panel can't enact anything.", 0) end
     if self.setting_up then error("A rule can't enact anything while the rules run again.", 0) end
@@ -1922,10 +1924,10 @@ function Sandbox:changed_stubs()
     return changed
 end
 
--- Every definition in the game has to come from a rule as it's enacted, or from a starting
--- rule. Definitions include actions, listeners, panels and the rest. Then running the rules
--- again defines everything again (I11). The game's database keeps the game's rules and
--- data, and the data can't hold functions.
+-- Every definition in the game has to come from a rule as it's enacted, or from a
+-- starting rule. Definitions include actions, listeners, panels and the rest. Then
+-- running the rules again defines everything again (the definition-events invariant). The
+-- game's database keeps the game's rules and data, and the data can't hold functions.
 --
 -- Nomsu code can only define a global, like an action, at the top level of the code that
 -- Nomsu runs. That code is a rule. A definition inside a function, like a request's
@@ -2108,12 +2110,12 @@ function Sandbox:view_panel(panel, viewer)
     return {name=panel.name, parts=result}
 end
 
--- The panels that some people see, by ID. `ids` lists the people's IDs. Each person's view
--- is a list of panels (see Sandbox:view_panel). Panels run in the game's sandbox in a
--- transaction that's always rolled back. So nothing that a panel does lasts (I7). A panel's
--- result does last, because it's made in the transaction (see
--- vendor/lua/CHANGES-FROM-LUA.md). Panels read `time` as (now). Panels aren't part of any
--- entry, so a replay of the history doesn't compute panels.
+-- The panels that some people see, by ID. `ids` lists the people's IDs. Each person's
+-- view is a list of panels (see Sandbox:view_panel). Panels run in the game's sandbox in
+-- a transaction that's always rolled back. So nothing that a panel does lasts (the
+-- rolled-back-views invariant). A panel's result does last, because it's made in the
+-- transaction (see vendor/lua/CHANGES-FROM-LUA.md). Panels read `time` as (now). Panels
+-- aren't part of any entry, so a replay of the history doesn't compute panels.
 local VIEWED = {}
 -- The result of fn(). fn runs the same way that panels run, in a transaction that's always
 -- rolled back.
@@ -2362,14 +2364,15 @@ function Sandbox:clickable_list()
     return list
 end
 
--- Fail if a rule has made a variable that holds data, like $scores. The game keeps its data
--- in events (see I12). A rule remembers something by making an event happen. Each change to
--- Nomsu's globals is checked in the transaction that makes it (see changedkeys in
--- vendor/lua/CHANGES-FROM-LUA.md). So this check only looks at the globals that the
--- innermost transaction changed, and every other global already passed the check. A
--- changed global has to hold a function, or nothing. A variable has the same name in
--- Nomsu's globals as an action with one word, like $handle and (handle $event). So this
--- check also stops a rule from replacing an action with data.
+-- Fail if a rule has made a variable that holds data, like $scores. The game keeps its
+-- data in events (see the no-rule-variables invariant). A rule remembers something by
+-- making an event happen. Each change to Nomsu's globals is checked in the transaction
+-- that makes it (see changedkeys in vendor/lua/CHANGES-FROM-LUA.md). So this check only
+-- looks at the globals that the innermost transaction changed, and every other global
+-- already passed the check. A changed global has to hold a function, or nothing. A
+-- variable has the same name in Nomsu's globals as an action with one word, like $handle
+-- and (handle $event). So this check also stops a rule from replacing an action with
+-- data.
 function Sandbox:check_variables()
     local runtime = self.nomsu.environment.RUNTIME_ENV
     for _, name in ipairs(changedkeys(runtime)) do

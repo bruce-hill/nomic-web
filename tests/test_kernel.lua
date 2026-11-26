@@ -1073,10 +1073,10 @@ test("requests that fail", function()
 end)
 
 test("definitions only come from rules", function()
-    -- Every definition comes from a rule as the rule is enacted (I11). So a request can't
-    -- define anything, and a request that tries does nothing. An action that a request's
-    -- code defines is local to that code, like a variable, so the game can't keep the
-    -- action.
+    -- Every definition comes from a rule as the rule is enacted (the definition-events
+    -- invariant). So a request can't define anything, and a request that tries does
+    -- nothing. An action that a request's code defines is local to that code, like a
+    -- variable, so the game can't keep the action.
     local defining = game_with({"alice", "bob"})
     enact(defining, "alice", [[
     (it was touched) is an event with checks: do nothing
