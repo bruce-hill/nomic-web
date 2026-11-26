@@ -47,8 +47,6 @@ local sql = require("sql")
 local store = require("store")
 local game_info = require("game_info")
 local enactment_log = require("enactment_log")
-local timer_log = require("timer_log")
-local profile_log = require("profile_log")
 
 local events = {}
 
@@ -104,12 +102,12 @@ local check = sql.check
 
 -- The record of events in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the record's table and indexes if the database doesn't have them yet.
--- The record's `enactments`, `timers`, `profiles` and `info` are kept in the same database
--- (see enactment_log.lua, timer_log.lua, profile_log.lua and game_info.lua). They join the record's transactions.
+-- The record's `enactments` and `info` are kept in the same database (see
+-- enactment_log.lua and game_info.lua). They join the record's transactions.
 function events.open(db)
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
-    local self = setmetatable({db=db, statements={}, enactments=enactment_log.open(db),
-        timers=timer_log.open(db), profiles=profile_log.open(db), info=game_info.open(db)}, EventLog)
+    local self = setmetatable({db=db, statements={}, enactments=enactment_log.open(db), info=game_info.open(db)},
+        EventLog)
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
     self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, ordinal, " .. ARGUMENTS
         .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?), ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
@@ -121,6 +119,20 @@ function events.open(db)
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ?")
     self.select_arguments = self:prepare("SELECT " .. ARGUMENTS .. " FROM events WHERE sequence = ?")
     self.delete_all = self:prepare("DELETE FROM events")
+    self.select_latest_second = self:prepare("SELECT a2 FROM events WHERE stub = (SELECT id FROM stubs WHERE stub = ?) "
+        .. "AND a1 = ? AND sequence <= ? ORDER BY sequence DESC LIMIT 1")
+    self.select_firsts = self:prepare("SELECT a1 FROM events WHERE stub = (SELECT id FROM stubs WHERE stub = ?) "
+        .. "AND sequence <= ? GROUP BY a1 ORDER BY MIN(sequence)")
+    -- The timers that are still scheduled (see EventLog:pending). ?1 is the scheduling
+    -- event's stub, ?2 the stub of the event that a timer went off, and ?3 the stub of the
+    -- event that a timer was cancelled. A timer's handle is ?4, the ordinal, and ?5, as
+    -- the record keeps the handle.
+    local handle = "?4 || s.ordinal || ?5"
+    self.select_pending = self:prepare("SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3, s.a4, "
+        .. "(SELECT MAX(o.a2) FROM events o WHERE o.stub = (SELECT id FROM stubs WHERE stub = ?2) "
+        .. "AND o.a1 = " .. handle .. ") FROM events s WHERE s.stub = (SELECT id FROM stubs WHERE stub = ?1) "
+        .. "AND NOT EXISTS (SELECT 1 FROM events c WHERE c.stub = (SELECT id FROM stubs WHERE stub = ?3) "
+        .. "AND c.a1 = " .. handle .. ") ORDER BY s.sequence")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
     self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
@@ -249,6 +261,44 @@ function EventLog:arguments(sequence, person)
     return table.unpack(args, 1, MAX_ARGUMENTS)
 end
 
+-- The second argument of the last event with a stub whose first argument is a person, up
+-- to number `upto`, or nil. id is the person's ID. person(id) gives the person with each
+-- ID. A person's profile is the second argument of their last profile event.
+function EventLog:latest_second(stub, id, upto, person)
+    local row = self:rows(self.select_latest_second, stub, "p" .. id, upto)[1]
+    if not row then return nil end
+    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
+    return decode(row[1], person, text)
+end
+
+-- The IDs of the people who are the first argument of an event with a stub, up to number
+-- `upto`, in the order of each person's first time. Everyone who has come to the game is
+-- the first argument of a profile event.
+function EventLog:firsts(stub, upto)
+    local ids = {}
+    for i, row in ipairs(self:rows(self.select_firsts, stub, upto)) do ids[i] = string.sub(row[1], 2) end
+    return ids
+end
+
+-- The timers that are still scheduled, in the order that they were scheduled. A timer is
+-- an event with the stub `scheduled`, whose arguments are the action, the action's
+-- arguments, the first due time and the interval. A timer that was cancelled isn't
+-- scheduled, and neither is a timer without an interval that went off. `went_off` and
+-- `cancelled` are the stubs of those events. A timer's handle is `before`, the ordinal
+-- and `after`, like "(Timer " and ")". The format is {sequence, ordinal, entry, action,
+-- args, due, interval, last}. `last` is the time that the timer last went off, or nil.
+-- person(id) gives the person with each ID.
+function EventLog:pending(scheduled, went_off, cancelled, before, after, person)
+    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
+    local timers = {}
+    for _, row in ipairs(self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after)) do
+        local timer = {sequence=row[1], ordinal=row[2], entry=row[3], action=decode(row[4], person, text),
+            args=decode(row[5], person, text), due=row[6], interval=row[7], last=row[8]}
+        if timer.interval ~= nil or timer.last == nil then timers[#timers + 1] = timer end
+    end
+    return timers
+end
+
 -- The sequence number of the time of an event with an ordinal, or nil
 function EventLog:by_ordinal(stub, ordinal)
     local row = self:rows(self.select_by_ordinal, stub, ordinal)[1]
@@ -333,26 +383,20 @@ function EventLog:latest()
     return self:rows(self.select_latest)[1][1]
 end
 
--- Forget what the history entries after entry `entry` did: their events, and their
--- enactments, timers and profiles. Replaying the entries does the same
--- things again. With 0 for `entry`, the starting files are forgotten too, so that a new
--- game can start (see Sandbox.start).
+-- Forget what the history entries after entry `entry` did: their events and their
+-- enactments. Replaying the entries does the same things again. With 0 for `entry`, the
+-- starting files are forgotten too, so that a new game can start (see Sandbox.start).
 function EventLog:forget_after(entry)
     -- The starting rules' events have no entry (see Sandbox.start)
     if entry == 0 then self:rows(self.delete_all) else self:rows(self.delete_after, entry) end
-    self.timers:forget_after(entry)
-    self.profiles:forget_after(entry)
     if entry == 0 then self.enactments:forget_all() else self.enactments:forget_after(entry) end
 end
 
--- Finalize the record's statements, and the statements of the enactments, the
--- timers, the profiles and the game's facts. If the record owns its
--- database, close the database too (see events.in_memory).
+-- Finalize the record's statements, and the statements of the enactments and the game's
+-- facts. If the record owns its database, close the database too (see events.in_memory).
 function EventLog:close()
     self:finalize()
     self.enactments:finalize()
-    self.timers:finalize()
-    self.profiles:finalize()
     self.info:finalize()
     if self.owns_db then self.db:close() end
 end

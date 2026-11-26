@@ -6,16 +6,13 @@
 --            entry's position in the history. A row also has the entry as plain data (see
 --            store.lua).
 --   events: every event that happened in the entries that are in effect (see events.lua).
---           This table is the only record of those events. The game adds an entry's
+--           This table is the only record of those events. Timers and people's profiles
+--           are events too (see timers.lua and Sandbox:profile). The game adds an entry's
 --           events as they happen, in the transaction that saves the entry (see
 --           Game:commit). When the game replays entries, like after a revert, it first
 --           forgets their events. Replaying the entries records the events again.
 --   enactments: the code that became rules (see enactment_log.lua). The game forgets and
 --               remakes enactments like events.
---   timers and timer_dues: the timers and their due times (see timer_log.lua). The game
---                          forgets and remakes them like events.
---   profiles: each version of each person's profile (see profile_log.lua). The game
---             forgets and remakes them like events.
 --   messages, recipients, reverts and marks: the chat (see chat.lua). The game writes the
 --                                            chat in the same transactions as the entries.
 --   game_info: facts about the game's data, like the number of entries that the data

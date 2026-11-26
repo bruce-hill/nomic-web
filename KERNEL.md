@@ -20,7 +20,9 @@ People are everyone who has come to the game.
   the rest of the person's profile (see Game:set_profile), but can't change them. As text,
   a person is a reference (see references.lua), like '(Person "guest:alice")'. The page
   shows a person reference as the person's name.
-- `(everyone)`: Everyone who has come to the game, sorted by ID.
+- `(everyone)`: Everyone who has come to the game, in the order that they came. A person
+  has come to the game once the kernel has recorded ($person set their profile to
+  $profile) for them.
 - `($value is a person)`: Whether a value is a person.
 - `(post $message to $people)`: Show a message in the chat of each of some people, or of
   one person. A message is plain data. The message format is {.text, .from, .private}.
@@ -110,8 +112,20 @@ People are everyone who has come to the game.
   second form does it again and again, at most once every 10 minutes. A repeating action
   keeps its schedule. If it missed some times, like while the server was down, it's done
   once. The kernel works out the action's arguments when it's scheduled, and the
-  arguments have to be data.
-- `(cancel scheduled $action)`: Cancel the timers that do an action.
+  arguments have to be data. Scheduling makes ($action with $arguments was scheduled for
+  $due every $interval) happen, and returns the timer's handle, like "(Timer 3)". The
+  rules define that event and its checks. `$due` and `$interval` are milliseconds, and
+  `$interval` is nil for a timer that goes off once. The kernel records ($timer went off at
+  $time) each time a timer runs, with the alarm entry's time in milliseconds. A timer runs
+  the latest definition of its action, with no proposal and no request.
+- `(cancel $timer)`: Cancel a timer, by its handle. Cancelling makes ($timer was cancelled)
+  happen, so the rules' checks for that event decide who can cancel. Only a pending timer
+  can be cancelled: "(Timer 3) isn't pending." While the rules run again, cancelling does
+  nothing.
+- `($timer is pending)`: Whether a timer is still scheduled. A timer isn't pending once
+  it's cancelled, or once it went off if it goes off only once. To cancel every timer for
+  an action, a rule can go through the times of the scheduling event with
+  `for $timer in times`.
 - `(Timestamp $seconds)`: A time (like (now)) as text. The text is a reference (see
   references.lua). The page shows a timestamp like "3 hours ago", and keeps it up to date.
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like

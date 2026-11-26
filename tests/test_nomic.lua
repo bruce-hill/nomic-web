@@ -410,6 +410,19 @@ test("authority", function()
     expect(inspect(game, "print (the number of times ((?) defined the \"listener\" (?) as (nil)))") == "1",
         "a proposal that removes the listener passes")
 
+    -- Cancelling the timer that decides a proposal needs a supermajority, since the timer's
+    -- action is protected
+    game:submit("alice", "propose:\n    (greeting) means 2", reply)
+    local deciding = inspect(game, "print (the last time ((?) with (?) was scheduled for (?) every (?)))")
+    expect(deciding:match("^%(Timer %d+%)$") and needs("cancel " .. deciding, "supermajority approval"),
+        "cancelling a timer that decides a proposal needs a supermajority (got " .. deciding .. ")")
+    approve(game, "bob")
+    -- Everyone is listed in the order that they came to the game
+    join(game, "aaron")
+    expect(inspect(game, "print (everyone)") == '[@"alice", @"bob", @"carol", @"aaron"]'
+            or inspect(game, "print (everyone)") == '{@"alice", @"bob", @"carol", @"aaron"}',
+        "everyone is listed in the order that they came (got " .. inspect(game, "print (everyone)") .. ")")
+
     -- A proposal that can't get majority approval any more is rejected before its deadline
     out.announced = {}
     game:submit("alice", "propose:\n    (winning points) means 70", reply)

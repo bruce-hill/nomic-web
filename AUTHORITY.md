@@ -81,8 +81,8 @@ The kernel writes the chat's marks when it records one of these events.
 ## Known gaps
 
 - Any rule can post a message as a player. Part 4 of GUARDED_EVENTS_PLAN.md closes this.
-- Any rule can schedule or cancel timers. A majority can cancel the timers that decide
-  proposals at their deadlines. Part 2 makes that cancellation need a supermajority.
+- Any rule can schedule a timer. Cancelling a timer needs a proposal's approval, and
+  cancelling a timer whose action is protected needs a supermajority.
 - A majority can add a `deny` or a proposal's lack to the checks of an unprotected event,
   like a change in points. The denial or the lack applies to every proposal that makes
   the event happen. A proposal that only changes definitions isn't affected.

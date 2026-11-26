@@ -15,12 +15,13 @@ local function expect(cond, what)
     end
 end
 
--- The events that are saved, as {sequence, time, stub}, in order
+-- The events that are saved, as {sequence, time, stub}, in order. People's profiles are
+-- events too, and this list leaves them out.
 local function saved_events(storage)
     local list = {}
     for sequence, time, stub in storage.db:urows("SELECT sequence, time, stubs.stub FROM events "
             .. "JOIN stubs ON stubs.id = events.stub ORDER BY sequence") do
-        list[#list + 1] = {sequence=sequence, time=time, stub=stub}
+        if stub ~= "1 set their profile to" then list[#list + 1] = {sequence=sequence, time=time, stub=stub} end
     end
     return list
 end
@@ -83,7 +84,7 @@ expect(#entries == #game.history and #replayed.history == #game.history
 local rows = saved_events(storage)
 local POINTS = "1 's points went from 2 to"
 -- The enactment records the proposal, the two changes in points, and the enactment
-expect(#rows == 4 and game.sandbox.event_count == 4 and rows[1].time == entries[4].time
+expect(#rows == 4 and game.sandbox.event_count == 6 and rows[1].time == entries[4].time
     and rows[4].time == entries[4].time and rows[1].stub == "1 proposed" and rows[2].stub == POINTS
     and rows[3].stub == POINTS and rows[4].stub == "proposal 1 was enacted",
     "the game's events are saved with their entries")
@@ -108,7 +109,7 @@ expect(spans_text(storage.chat:undone()) == "2-" .. first_revert,
     "a revert puts the messages of the entries it undoes on a timeline that was undone")
 expect(told_undone and spans_text(told_undone) == "2-" .. first_revert, "the server is told what was undone")
 local undone = saved_events(storage)
-expect(#undone == 0 and game.sandbox.event_count == 0,
+expect(#undone == 0 and game.sandbox.event_count == 2,
     "a revert forgets the events of the entries it undoes")
 game:revert("alice", last, "undo")
 expect(spans_text(storage.chat:undone()) == last .. "-" .. #game.history,

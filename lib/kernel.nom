@@ -233,7 +233,8 @@
 
 # The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
 # timing to kernel_schedule (see timers.schedule). The code evaluates the call's arguments
-# when the (schedule ...) statement runs, not when the call happens.
+# when the (schedule ...) statement runs, not when the call happens. The result is the
+# timer's handle, like "(Timer 3)".
 (schedule $call in $delay) compiles to:
     unless ($call is "Action" syntax tree):
         at $call fail (
@@ -260,13 +261,12 @@
     with $lua: add "}, nil, " ($interval as lua) ")"
     return $lua
 
-(cancel scheduled $call) compiles to:
-    unless ($call is "Action" syntax tree):
-        at $call fail (
-            |Compile error: This needs an action that was scheduled, like (cancel scheduled (tick)).
-        )
+# The kernel records this event each time a timer goes off (see timers.lua). $time is the
+# time of the alarm entry that ran the timer, in milliseconds since 1970.
+($timer went off at $time) is an event
 
-    return (Lua "kernel_cancel($(quote $call.stub))")
+# The kernel records this event when it handles a profile entry (see Game:set_profile)
+($person set their profile to $profile) is an event
 
 # Stop doing an action after some events, like
 # (stop doing (check the outcome of $prop) after ($person voted $vote on $prop))

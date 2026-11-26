@@ -31,7 +31,8 @@ when $person says (psst $people $message):
 
 # Anyone can enact any code at once, without a vote. The code is a proposal, and the kernel
 # enacts the proposal's code.
-($author proposed $code) is an event called (Proposal $n) with checks: do nothing
+($author proposed $code) is an event called (Proposal $n) with checks:
+    do nothing
 
 when $person says (enact the code: $code):
     enact the proposal ($person proposed $code)
@@ -41,6 +42,12 @@ when $person says (try the code: $code):
     $problem = (try enacting the proposal ($person proposed $code))
     $result = ("Problem: $problem" if $problem else "No problem.")
     post (system message $result) to $person
+
+# Rules can schedule timers. Any code can schedule or cancel a timer.
+($action with $arguments was scheduled for $due every $interval) is an event
+..called (Timer $n) with checks: do nothing
+
+($timer was cancelled) is an event with checks: do nothing
 
 # Each person has some points, so the tests have some data to change. People start with no
 # points.

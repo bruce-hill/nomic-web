@@ -102,7 +102,7 @@ function store.serialize(value)
 end
 
 -- Conversion of the rules' tables to Lua source, and back, with the same shape (see I1,
--- and the table arguments in events.lua and timer_log.lua). The tables can share tables,
+-- and the table arguments in events.lua). The tables can share tables,
 -- have cycles, and have people in them.
 --   store.serialize_args(value, id_of, name) gives the text. id_of(v) is the ID of the
 --   person v, or nil if v isn't a person. The text has each person's ID in place of the

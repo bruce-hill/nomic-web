@@ -52,7 +52,7 @@ local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 
 local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true}
 -- The stubs of the events that the kernel reads (see KERNEL_SHAPED)
 local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
-local HIDDEN, SHOWN = "1 was hidden", "1 was shown again"
+local HIDDEN, SHOWN, PROFILED = "1 was hidden", "1 was shown again", "1 set their profile to"
 -- The rules' action that says whether a definition is protected, and its number of
 -- arguments (see Sandbox:unprotected_listener)
 local PROTECTED, PROTECTED_ARGUMENTS = "the 1 2 is protected", 2
@@ -745,6 +745,10 @@ function Sandbox.new(event_log, find_message, time)
             end
             remove_named(self.panels, name)
         end,
+        -- Cancel a timer, by its handle, and ask whether a timer is still scheduled (see
+        -- timers.lua)
+        ["cancel"]=function(timer) self:cancel(timer) end,
+        ["1 is pending"]=function(timer) return self:is_pending(timer) end,
         -- Enact a proposal's code (see Sandbox:enact_proposal)
         ["enact the proposal"]=function(prop) self:enact_proposal(prop) end,
         -- What enacting a proposal would do now, as a report (see Sandbox:dry_run_of).
@@ -1090,8 +1094,7 @@ function Sandbox.new(event_log, find_message, time)
             end
             self.nomsu.environment.RUNTIME_ENV.at_1_fail(source, "Denied: " .. message)
         end,
-        schedule=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
-        cancel=function(stub) self:cancel(stub) end,
+        schedule=function(stub, args, delay, interval) return self:schedule(stub, args, delay, interval) end,
         -- The sandbox runs these functions as the rules' code (see Sandbox:handle and
         -- Sandbox:view_panel).
         run_timers=function() self:run_timers() end,
@@ -1582,25 +1585,32 @@ function Sandbox:label(stub)
     return "(" .. analysis.event_pattern(self, stub) .. ")"
 end
 
--- A person's profile, or nil if the person hasn't come to the game (see profile_log.lua).
--- While the rules run again (see Sandbox.new), nobody has a profile. So a rule that runs
--- again defines the same things whoever has come to the game since.
+-- A person's profile, or nil if the person hasn't come to the game. A person's profile is
+-- the profile in their last ($person set their profile to $profile) event. While the rules
+-- run again (see Sandbox.new), nobody has a profile. So a rule that runs again defines the
+-- same things whoever has come to the game since.
 function Sandbox:profile(id)
-    if self.setting_up then return nil end
-    return self.event_log.profiles:get(id)
+    if self.setting_up or type(id) ~= "string" then return nil end
+    return self.event_log:latest_second(PROFILED, id, self.event_count, function(other) return self:person(other) end)
 end
 
--- The sorted IDs of everyone who has come to the game. It doesn't say who's online. While
--- the rules run again, the list is empty, like Sandbox:profile.
+-- The IDs of everyone who has come to the game, in the order that they came. It doesn't
+-- say who's online. While the rules run again, the list is empty, like Sandbox:profile.
 function Sandbox:everyone_ids()
     if self.setting_up then return {} end
-    return self.event_log.profiles:ids()
+    return self.event_log:firsts(PROFILED, self.event_count)
 end
 
 -- The number of people who have come to the game
 function Sandbox:everyone_count()
-    if self.setting_up then return 0 end
-    return self.event_log.profiles:count()
+    return #self:everyone_ids()
+end
+
+-- Everyone's profile, by their ID
+function Sandbox:profiles()
+    local profiles = {}
+    for _, id in ipairs(self:everyone_ids()) do profiles[id] = self:profile(id) end
+    return profiles
 end
 
 -- The number of rules, including the rules that aren't in force any more. Rules are
@@ -2563,7 +2573,8 @@ end
 -- Have the rules handle an entry from the history. `number` is the entry's number in the
 -- history. Return whether the rules handled the entry, and then the answer or the error.
 -- The answer is a plain copy of the result of (handle $event). An entry with a profile
--- instead of a request changes the person's profile, and the rules don't handle the entry.
+-- instead of a request records ($person set their profile to $profile), and the rules
+-- don't handle the entry.
 -- A person's first profile is how they come to the game. An alarm entry runs the timers
 -- that are due.
 --
@@ -2578,14 +2589,19 @@ end
 -- of the restart checks (see Sandbox:check_restart).
 local FAILED = {}
 function Sandbox:handle(entry, effects, number)
-    if entry.profile then
-        self.event_log.profiles:set(entry.person, number, entry.profile)
-        return true
-    end
     local runtime = self.nomsu.environment.RUNTIME_ENV
     -- No rule's code is running before the entry, even after a failure that left a rule on
     -- the stacks (see Sandbox:running)
     self.rule_stack, self.definition_stack, self.listener_stack, self.timing = {}, {}, {}, 0
+    if entry.profile then
+        -- The kernel records the profile as an event. A failure is the kernel's own error.
+        self.now, self.entry_number, self.last_message = entry.time, number, entry.last_message or 0
+        local ok, err = self:run(function() self:record_own(PROFILED, self:person(entry.person), entry.profile) end,
+            effects or SILENT)
+        self.now, self.entry_number, self.last_message = nil, nil, nil
+        if not ok then error(err, 0) end
+        return true
+    end
     -- The rules can read the messages that were posted before the entry. The entry keeps
     -- the number of the last of those messages (see Sandbox:message).
     self.last_message = entry.last_message or 0
@@ -2650,8 +2666,8 @@ function Sandbox:replay(history, indices)
 end
 
 -- Timers (see timers.lua)
-Sandbox.schedule, Sandbox.cancel, Sandbox.next_due, Sandbox.run_timers =
-    timers.schedule, timers.cancel, timers.next_due, timers.run
+Sandbox.schedule, Sandbox.cancel, Sandbox.is_pending, Sandbox.next_due, Sandbox.run_timers =
+    timers.schedule, timers.cancel, timers.is_pending, timers.next_due, timers.run
 
 -- Values that the game, people's sandboxes, and trials of code use
 Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MAX_FIELD

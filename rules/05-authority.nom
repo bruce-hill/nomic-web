@@ -77,3 +77,15 @@
 # (proposal $prop was enacted), so this protected listener's lack counts in every dry run.
 (require majority approval for $prop) means: require majority approval
 after (proposal $prop was enacted) do (require majority approval for $prop)
+
+# Any code can schedule a timer, like (schedule (decide $prop at its deadline) in (1 day)).
+# $due and $interval are milliseconds, and $interval is nil for a timer that goes off once.
+($action with $arguments was scheduled for $due every $interval) is an event
+..called (Timer $n) with checks: do nothing
+
+# Cancelling a timer needs a proposal's approval. Cancelling a timer whose action is
+# protected, like the timer that decides a proposal at its deadline, needs a supermajority.
+($timer was cancelled) is an event with checks:
+    $timer is the time (?$action with (?) was scheduled for (?) every (?))
+    if (the "action" $action is protected): require supermajority approval
+    ..else: require majority approval

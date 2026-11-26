@@ -867,7 +867,7 @@ end
 -- Each person's profile, like the person's username, by the person's ID (see
 -- profile_log.lua)
 function Game:profiles()
-    return self.event_log.profiles:all()
+    return self.sandbox:profiles()
 end
 
 -- Set a person's profile, like the person's username. The rules can read a profile's

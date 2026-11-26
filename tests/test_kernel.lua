@@ -1261,14 +1261,19 @@ test("timers", function()
     (tick) means: (now) was ticked
     (ding $what) means: "$what at $(now)" was dinged
     (fail on time) means: fail "Late!"
-    (stop ticking) means: cancel scheduled (tick)
+    (cancel the timers for $action) means:
+        for $timer in times ($action with (?) was scheduled for (?) every (?)):
+            if ($timer is pending): cancel $timer
+    (stop ticking) means: cancel the timers for "tick"
     schedule (tick) every (10 minutes)
     when $person says (ding later):
-        schedule (ding "hello") in (50 minutes)
+        $timer = (schedule (ding "hello") in (50 minutes))
+        announce "scheduled $timer"
         schedule (fail on time) in (20 minutes)
     when $person says (stop):
         stop ticking
-        cancel scheduled (count $list)
+        cancel the timers for "count"
+    when $person says (call off $timer): cancel $timer
     when $person says (too often):
         schedule (tick) every (9 minutes)
     when $person says (nothing):
@@ -1295,7 +1300,11 @@ test("timers", function()
     -- Before a request, the game runs the timers that are due, so the history stays in
     -- order.
     time = start + math.floor(4.5 * TICK)
+    out.announced = {}
     timed:submit("bob", "ding later", reply)
+    local ding = string.match(out.announced[#out.announced] or "", "^scheduled (%(Timer %d+%))$")
+    expect(ding and inspect(timed, "print (" .. ding .. " is pending)") == "yes",
+        "scheduling gives the timer's handle, and the timer is pending")
     expect(timed.history[#timed.history - 1].alarm and data("ticked"):match("%d+$") == seconds(start + 4 * TICK),
         "timers that are due go off before a request")
     time = start + math.floor(9.5 * TICK)
@@ -1303,6 +1312,10 @@ test("timers", function()
     timed:run_due()
     expect(data("dinged") == "hello at " .. seconds(math.floor(start + 9.5 * TICK)),
         "a timer can run once, with arguments")
+    expect(inspect(timed, "print (" .. ding .. " is pending)") == "no", "a timer that went off once isn't pending")
+    out.replies = {}
+    timed:submit("bob", "call off " .. ding, reply)
+    expect(has(out.replies, ding .. " isn't pending."), "only a pending timer can be cancelled")
     expect(has(out.logged, "Doing (fail on time) on time failed") and has(out.logged, "Late!") and data("dinged") ~= "",
         "a timer that fails is logged, and the other timers still run")
     -- After the server has been down, a timer that missed many runs runs only once.

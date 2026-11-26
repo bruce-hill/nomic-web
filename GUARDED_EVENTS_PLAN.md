@@ -46,7 +46,7 @@ pass first. Part 1a only touches the kernel and the kernel's tests. So at the en
 
 ## Progress
 
-Parts 1a and 1b are done. These changes to the design came up while building them:
+Parts 1a, 1b and 2 are done. These changes to the design came up while building them:
 
 - Every proposal needs at least a majority. A protected listener on
   `(proposal $prop was enacted)` requires majority approval, since a proposal whose code
@@ -59,6 +59,10 @@ Parts 1a and 1b are done. These changes to the design came up while building the
   call graph. Otherwise everything that queries an event would reach the event's checks.
 - A dry run and a trial start with an empty stack of listeners.
 - An event keeps a message as its reference, like "(Message 12)".
+- The kernel works out the pending timers with a query of the events, in place of a heap
+  in memory. So a rollback or a revert needs no work to put the timers back.
+- `($timer went off at $time)` keeps the alarm entry's time in milliseconds.
+- Cancelling a timer does nothing while the rules run again, like scheduling.
 
 ## Decisions
 
