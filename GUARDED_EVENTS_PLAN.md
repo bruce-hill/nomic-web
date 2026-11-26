@@ -46,7 +46,7 @@ pass first. Part 1a only touches the kernel and the kernel's tests. So at the en
 
 ## Progress
 
-Parts 1a, 1b and 2 are done. These changes to the design came up while building them:
+Parts 1a, 1b, 2 and 3 are done, apart from part 3's compiled cache. These changes to the design came up while building them:
 
 - Every proposal needs at least a majority. A protected listener on
   `(proposal $prop was enacted)` requires majority approval, since a proposal whose code
@@ -63,6 +63,15 @@ Parts 1a, 1b and 2 are done. These changes to the design came up while building 
   in memory. So a rollback or a revert needs no work to put the timers back.
 - `($timer went off at $time)` keeps the alarm entry's time in milliseconds.
 - Cancelling a timer does nothing while the rules run again, like scheduling.
+- A restart runs the code of every definition event in order, not only the latest
+  definition of each kind and name. So each body sees the macros of its time. A removal
+  removes its definition directly.
+- A new game runs its starting rules once, records their definition events, and then
+  makes its sandbox from the events. So each definition compiles with its rule's number.
+- The rules page keeps its data format. A rule's versions are the earlier rules with the
+  same kind and name, and an enactment is the rules that one proposal defined.
+- The compiled cache isn't built yet. It only makes restarts faster, and keeping compiled
+  Lua would also have to keep what compiling does, like making calls clickable.
 
 ## Decisions
 

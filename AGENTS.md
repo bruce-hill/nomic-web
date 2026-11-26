@@ -10,8 +10,8 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `KERNEL.md`: everything that the kernel gives the rules.
 - `STATE_MACHINES.md`: the invariants (I1 to I21) and the state machines that keep them.
 - `AUTHORITY.md`: approval, protection, and what each change to the game needs.
-- `rules/*.nom`: the starting rules. Each top-level statement is a rule, numbered in order
-  across the files. A file's number only orders the files.
+- `rules/*.nom`: the starting rules. Each definition is a rule, numbered in order across
+  the files by its definition event. A file's number only orders the files.
 - `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game.
 - `lib/stdlib.lua`: general-purpose actions for text, lists and time that the rules can use.
 - `draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The

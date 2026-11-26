@@ -556,7 +556,7 @@ function Game:handle_entry(entry, who, reply)
         local printed, posted, posted_size, marks, replies = Buffer.new(), {}, 0, {}, {}
         local recorded = {}
         entry.recorded = recorded
-        local enactment_count = self.sandbox:enactment_count()
+        local rule_count = self.sandbox:rule_count()
         local effects = {
             -- If the rules fail, Sandbox:handle undoes everything here along with the
             -- rules' work. The table that `failed` returns survives, because
@@ -596,7 +596,6 @@ function Game:handle_entry(entry, who, reply)
             local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)
             if handled then
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
-                if #self.sandbox.handled_checks > 0 then entry.checked = self.sandbox.handled_checks end
                 self.chat:mark(#self.history + 1, marks)
                 return merged(posted), true, answer, printed:flush()
             end
@@ -632,7 +631,7 @@ function Game:handle_entry(entry, who, reply)
             self.marked(self:marks(ids))
         end
         if output ~= "" then self.log("the game printed, handling " .. who .. ": " .. output) end
-        if self.sandbox:enactment_count() ~= enactment_count then self.rules_changed(self:rules()) end
+        if self.sandbox:rule_count() ~= rule_count then self.rules_changed(self:rules()) end
         self:changed()
         if not run_ok and is_denial(result) then
             self.log("the rules denied " .. who .. ": " .. short(result))
@@ -749,40 +748,70 @@ function Game:panels(person)
     return view
 end
 
--- The code of each rule's latest version, in order of the rules' numbers. The list
--- includes the rules that aren't in force any more (see Sandbox:rule_in_force).
+-- The code of each rule, in order of the rules' numbers. The list includes the rules that
+-- aren't in force any more (see Sandbox:rule_in_force). A removal's code is "".
 function Game:rules()
     return self.sandbox:rule_texts()
 end
 
--- Each rule, for the rules page, by number. The format is {versions, in_force}.
--- `versions` lists the rule's versions in the order they were enacted. The version format
--- is {code, kind, enactment}. `kind` is the version's kind (see Sandbox:run_rule).
--- `enactment` is the number of the version's enactment (see Game:enactments).
+-- Each rule, for the rules page, by number. Each rule is a definition event (see
+-- Sandbox.rules). The format is {versions, in_force}. `versions` lists the rules that
+-- defined the same thing up to this rule, in order, ending with this rule. The version
+-- format is {code, kind, enactment}. `kind` is "definition", or "removal" for a rule that
+-- removed a definition. `enactment` is the number of the version's enactment (see
+-- Game:enactments).
 function Game:rule_list()
-    local sandbox, list = self.sandbox, {}
+    local sandbox, list, history, enactments = self.sandbox, {}, {}, self:enactment_numbers()
     for number, rule in ipairs(sandbox.rules) do
-        local versions = {}
-        for i, version in ipairs(rule.versions) do
-            versions[i] = {code=version.code, kind=version.kind, enactment=version.enactment}
-        end
+        local versions = history[rule.key] or {}
+        versions = {table.unpack(versions)}
+        versions[#versions + 1] = {code=rule.code or "", kind=rule.code and "definition" or "removal",
+            enactment=enactments[number]}
+        history[rule.key] = versions
         list[number] = {versions=versions, in_force=sandbox:rule_in_force(number)}
     end
     return list
 end
 
--- Each enactment, by number (see enactment_log.lua). The format is {author, proposal,
--- time, rules}. `author` is the ID of the person who proposed the code, or false.
--- `proposal` is the proposal's reference, or false. `time` is the time of the history
--- entry that enacted the code, in milliseconds since 1970, or false for a starting file.
--- `rules` lists the enactment's rules in the order of the code's statements, as {number,
--- version}.
+-- The groups of rules that came from the same proposal, or from the starting rules, in
+-- the order that the rules were defined. The format is {list, numbers}. `list` has each
+-- group as {definer, time, rules}. `rules` lists the group's rules as {number, version}.
+-- `numbers` has each rule's group number, by the rule's number.
+function Game:enactment_groups()
+    local sandbox, list, numbers, versions = self.sandbox, {}, {}, {}
+    for number, rule in ipairs(sandbox.rules) do
+        versions[rule.key] = (versions[rule.key] or 0) + 1
+        local last = list[#list]
+        if not last or last.definer ~= rule.definer then
+            last = {definer=rule.definer, time=rule.time, rules={}}
+            list[#list + 1] = last
+        end
+        last.rules[#last.rules + 1] = {number, versions[rule.key]}
+        numbers[number] = #list
+    end
+    return list, numbers
+end
+
+-- Each rule's enactment number, by the rule's number (see Game:enactments)
+function Game:enactment_numbers()
+    local _, numbers = self:enactment_groups()
+    return numbers
+end
+
+-- Each enactment: the rules that one proposal defined, or the starting rules. The format
+-- is {author, proposal, time, rules}. `author` is the ID of the person who proposed the
+-- code, or false. `proposal` is the proposal's reference, or false. `time` is the time
+-- that the proposal was enacted, in milliseconds since 1970, or false for the starting
+-- rules. `rules` lists the enactment's rules in order, as {number, version}.
 function Game:enactments()
     local list = {}
-    for i, enactment in ipairs(self.event_log.enactments:all()) do
-        local entry = enactment.enacted_in_entry and self.history[enactment.enacted_in_entry]
-        list[i] = {author=enactment.author or false, proposal=enactment.proposal or false,
-            time=entry and entry.time or false, rules=self.sandbox.enactment_rules[i] or {}}
+    for i, group in ipairs((self:enactment_groups())) do
+        local author = false
+        if group.definer then
+            local ok, person = pcall(self.sandbox.proposal_of, self.sandbox, group.definer)
+            author = ok and self.sandbox.people.ids[person] or false
+        end
+        list[i] = {author=author, proposal=group.definer or false, time=group.time or false, rules=group.rules}
     end
     return list
 end
@@ -809,7 +838,7 @@ function Game:events()
         local after = {}
         for i, listener in ipairs(listeners) do after[i] = {rule=listener.rule or false, label=listener.label} end
         list[#list + 1] = {pattern=analysis.event_pattern(sandbox, stub),
-            rule=sandbox.owners["action " .. stub] or false, listeners=after}
+            rule=sandbox.owners["event " .. stub] or false, listeners=after}
     end
     table.sort(list, function(a, b) return a.pattern < b.pattern end)
     return list
@@ -854,8 +883,8 @@ end
 -- put back.
 function Game:rule_info()
     local sandbox, cached = self.sandbox, self.rule_info_cache
-    if not (cached and cached.sandbox == sandbox and cached.count == sandbox:enactment_count()) then
-        cached = {sandbox=sandbox, count=sandbox:enactment_count(), info={rules=self:rule_list(),
+    if not (cached and cached.sandbox == sandbox and cached.count == sandbox:rule_count()) then
+        cached = {sandbox=sandbox, count=sandbox:rule_count(), info={rules=self:rule_list(),
             enactments=self:enactments(), links=self:rule_links(), events=self:events(), commands=self:commands(),
             panels=self:panel_definitions(), actions=self:actions(), rule_actions=self:rule_actions(),
             clickables=sandbox:clickable_list()}}

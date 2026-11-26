@@ -78,8 +78,7 @@ People are everyone who has come to the game.
   the code from the proposal's event, ($author proposed $code). The code runs with the
   proposal being enacted, and each of the code's top-level statements becomes a rule (see
   "Rules are statements" below). Then the kernel records (proposal $prop was enacted). If
-  the code fails, the enactment does nothing, and the proposal stays open. Enacting also
-  fails if the rules wouldn't define the same things after a restart. A proposal is
+  the code fails, the enactment does nothing, and the proposal stays open. A proposal is
   enacted only once. Code that's being enacted or tried can't enact anything, and neither
   can a panel.
 - `(the effects of enacting the proposal $prop)`: The proposal's dry run. The kernel runs
@@ -348,24 +347,29 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 
 ## Rules are statements
 
-Each top-level statement of enacted code is a rule, like a definition, a listener or a
-panel. A rule's code includes the comment just before the statement, unless a blank line
-comes between them. A comment on its own is a note, and a note is a rule too. The
-starting files in rules/*.nom are enacted in order, and their statements are numbered
-from 1. A rule's number is never used again.
+Each definition is a rule. A rule is a definition event, ($definer defined the $kind $name
+as $code), called (Rule $n), so the rules are numbered by their events (see "Definition
+events" below). A rule's code includes the comment just before the statement, unless a
+blank line comes between them. A comment on its own isn't a rule, and neither is a
+statement that only does something, like `give (Person "guest:alice") 1 points`. That
+statement runs once, as the code is enacted. The starting files in rules/*.nom run in
+order, and their definitions are the first rules.
 
-A statement that defines the same things as a rule in force is a new version of that
-rule. The rule keeps its number, and the page shows the rule's older versions. A
-statement that removes a definition, like `remove panel "Scoreboard"`, is a version that
-repeals the rule. Any other statement is a new rule. A new rule replaces the definitions
-that it shares with other rules, and a rule is in force while it defines anything. A
-statement that only does something, like `give (Person "guest:alice") 1 points`, runs
-once and isn't in force afterward.
+A definition of something that's already defined is a new rule, and the page shows the
+older rules as its earlier versions. A removal, like `remove panel "Scoreboard"`, is a
+rule that repeals the definition. A rule is in force while it's the latest definition of
+its kind and name, unless it's a removal.
+
+The game starts again by running the code of each definition event, in order. So each
+definition's code compiles with the macros of its time, and the game defines the same
+things after a restart. Code that ran once doesn't run again. A revert forgets the
+definition events of the entries that it undoes, so it forgets their rules.
 
 ### Definition events
 
-If the rules define ($definer defined the $kind $name as $code), the kernel records it
-before each statement that adds, changes or removes a definition. `$definer` is the
+The rules define ($definer defined the $kind $name as $code), called (Rule $n), with its
+checks. The kernel records it before each statement that adds, changes or removes a
+definition, and only the kernel can make it happen. `$definer` is the
 proposal being enacted, or nil for the starting rules. `$code` is the statement's code
 with the comment before it, or nil for a removal. The kinds and names come from the
 statement's syntax:

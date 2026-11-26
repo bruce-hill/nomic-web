@@ -77,7 +77,6 @@ local DATA = {
     "SELECT e.sequence, e.entry, e.time, s.stub, e.a1, e.a2, e.a3, e.a4, e.a5, e.a6, e.a7, e.a8 "
         .. "FROM events e JOIN stubs s ON s.id = e.stub ORDER BY e.sequence",
     "SELECT * FROM texts ORDER BY hash",
-    "SELECT * FROM enactments ORDER BY number",
 }
 function harness.fingerprint(g)
     local lines = {}

@@ -14,6 +14,7 @@ local short, describe = errors.short, errors.describe
 -- problems that the code would have once the proposal has what it lacks.
 local function problem_with(sandbox, prop)
     sandbox.limits = LIVE_LIMITS
+    -- (The second result is the proposal's author, or the problem if there's no proposal)
     local ok, author, code = pcall(sandbox.proposal_of, sandbox, prop)
     if not ok then return {short(author), describe(author)} end
     local calls = {}
@@ -26,15 +27,8 @@ local function problem_with(sandbox, prop)
         -- Calling an action that isn't defined is a mistake, like code that doesn't compile
         local problem = analysis.problem_with_calls(sandbox, calls, code)
         if problem then error(problem, 0) end
-        -- The code has to work the same after a restart, like enacted code (see
-        -- Sandbox:enact_proposal). The rollback undoes all of this, so the code can be added
-        -- to the enactments here. The kernel wraps the rules' actions, like enacted rules'
-        -- actions.
+        -- The kernel wraps the rules' actions, like enacted rules' actions
         sandbox:wrap_actions()
-        sandbox.event_log.enactments:add(sandbox:enactment_count() + 1, sandbox.entry_number or 0, code,
-            sandbox.people.ids[author], tostring(prop), sandbox.last_message or 0)
-        local restart = sandbox:restart_problem()
-        if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
     end
     sandbox.dry_run, sandbox.proposal = {prop=prop, lacks={}, seen={}, events={}}, prop
     sandbox.listener_stack = {}

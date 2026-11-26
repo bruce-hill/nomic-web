@@ -106,18 +106,31 @@ local function log(...)
     io.stderr:write(os.date("[%H:%M:%S] draft: "), table.concat({...}, " "), "\n")
 end
 
--- Every enactment in the game's database, in order (see enactment_log.lua). The format is
--- {number, code, author, proposal}. In draft.sh's sandbox, the helper can read the
--- database only while the game server runs. SQLite needs the -wal and -shm files that the
--- server keeps beside the database, and the helper can't make them.
-local function read_enactments()
+-- The rules in force in the game's database, in order. Each rule is a definition event
+-- (see Sandbox.rules), and a rule is in force while it's the latest definition of its kind
+-- and name. The format is {number, code, proposal}. `proposal` is nil for a starting rule.
+-- The events keep text with "s" before it, and long text by its hash (see events.lua).
+-- Variants of one action have the same code, and the list has the code once. In
+-- draft.sh's sandbox, the helper can read the database only while the game server runs.
+-- SQLite needs the -wal and -shm files that the server keeps beside the database, and the
+-- helper can't make them.
+local RULES_IN_FORCE = [[
+SELECT e.ordinal, e.a1, COALESCE(t.kept, e.a4) FROM events e
+JOIN stubs s ON s.id = e.stub
+LEFT JOIN texts t ON e.a4 = 'h' || t.hash
+WHERE s.stub = '1 defined the 2 3 as' AND e.a4 IS NOT NULL
+AND e.sequence = (SELECT MAX(o.sequence) FROM events o WHERE o.stub = e.stub AND o.a2 IS e.a2 AND o.a3 IS e.a3)
+ORDER BY e.sequence]]
+local function read_rules()
     local db = sqlite3.open(config.database, sqlite3.OPEN_READONLY)
     if not db then error("The game's database couldn't be opened.", 0) end
     local list = {}
     local ok, problem = pcall(function()
-        for number, code, author, proposal in db:urows(
-            "SELECT number, code, author, proposal FROM enactments ORDER BY number") do
-            list[#list + 1] = {number=number, code=code, author=author, proposal=proposal}
+        for number, definer, code in db:urows(RULES_IN_FORCE) do
+            code = string.sub(code, 2)
+            if not (list[#list] and list[#list].code == code) then
+                list[#list + 1] = {number=number, code=code, proposal=definer and string.sub(definer, 2) or nil}
+            end
         end
     end)
     local message = not ok and db:errmsg()
@@ -136,7 +149,7 @@ end
 -- and the problem.
 local function ask_model(request, pass)
     local body = json.encode({model=secrets.LLM_MODEL, max_tokens=config.max_tokens, stream=true,
-        messages=drafting.messages(docs, read_enactments(), request)})
+        messages=drafting.messages(docs, read_rules(), request)})
     local http = http_request.new_from_uri(completions_url)
     http.headers:upsert(":method", "POST")
     http.headers:upsert("content-type", "application/json")

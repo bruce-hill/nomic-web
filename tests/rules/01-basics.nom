@@ -43,6 +43,10 @@ when $person says (try the code: $code):
     $result = ("Problem: $problem" if $problem else "No problem.")
     post (system message $result) to $person
 
+# Each definition is a rule. Any code can define anything, without a vote.
+($definer defined the $kind $name as $code) is an event called (Rule $n) with
+..checks: do nothing
+
 # Rules can schedule timers. Any code can schedule or cancel a timer.
 ($action with $arguments was scheduled for $due every $interval) is an event
 ..called (Timer $n) with checks: do nothing

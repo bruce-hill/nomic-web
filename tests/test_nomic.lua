@@ -650,11 +650,10 @@ test("panels", function()
     expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Topics, Clock",
         "panels can be removed")
 
-    -- Each top-level statement is a rule. A statement that defines the same things as a
-    -- rule in force is a new version of that rule. A removal is a version that repeals the
-    -- rule.
+    -- Each definition is a rule. A definition of something that's already defined is a new
+    -- version, with a rule of its own. A removal is a version that repeals the definition.
     local function versions(key)
-        local rule = shown.sandbox.rules[rule_defining(shown, key)]
+        local rule = shown:rule_list()[rule_defining(shown, key)]
         local list = {}
         for i, version in ipairs(rule.versions) do list[i] = version.kind .. ": " .. version.code end
         return table.concat(list, " | ")
@@ -662,8 +661,7 @@ test("panels", function()
     expect(string.find(versions("panel Scoreboard"), "^definition: # Everyone can always see the scoreboard.*"
         .. " | definition: panel \"Scoreboard\" for %$viewer:"),
         "a redefined panel is a new version of the panel's rule (got " .. versions("panel Scoreboard") .. ")")
-    expect(versions("panel Broken")
-            == 'definition: panel "Broken" for $viewer: fail "oops" | removal: remove panel "Broken"'
+    expect(versions("panel Broken") == 'definition: panel "Broken" for $viewer: fail "oops" | removal: '
         and not shown.sandbox:rule_in_force(rule_defining(shown, "panel Broken")),
         "removing a panel repeals the panel's rule (got " .. versions("panel Broken") .. ")")
     local function in_force(g)
@@ -677,26 +675,26 @@ test("panels", function()
     local count = #shown:rules()
     enact(shown, "alice", "    (a) means 1\n    (a) means 2\n    {a, b} means 3\n"
         .. "    (b) means 4\n    (c) means 5")
-    expect(#shown:rules() == count + 4 and shown.sandbox.rules[count + 1].versions[2].code == "(a) means 2"
+    expect(#shown:rules() == count + 6 and shown:rule_list()[count + 2].versions[2].code == "(a) means 2"
         and not shown.sandbox:rule_in_force(count + 1),
-        "a rule is replaced once everything that it defines is redefined by another rule")
+        "each definition is a rule, and a redefinition replaces it")
     expect(string.match(in_force(shown), "{a, b} means 3, %(b%) means 4, %(c%) means 5$"),
-        "a rule stays in force while it defines anything (got " .. in_force(shown) .. ")")
+        "the latest definition of each thing is in force (got " .. in_force(shown) .. ")")
 
-    -- A rule's code includes the comment just before the statement. A comment with a blank
-    -- line after it is a note of its own. A statement that isn't a definition ran once.
+    -- A rule's code includes the comment just before the statement. A comment on its own
+    -- and a statement that isn't a definition aren't rules.
     count = #shown:rules()
     enact(shown, "alice", "    # About k\n    (k) means 1\n    print \"hi\"\n    # About d\n    (d) means 2\n"
         .. "    # Two\n    # lines\n    (d) means 3\n    # Alone\n\n    (h) means 4")
-    local made = {}
+    local made, list = {}, shown:rule_list()
     for i = count + 1, #shown:rules() do
-        local rule = shown.sandbox.rules[i]
+        local rule = list[i]
         made[#made + 1] = rule.versions[#rule.versions].kind .. " " .. #rule.versions .. ": " .. shown:rules()[i]
     end
     made = table.concat(made, ", ")
-    expect(made == 'definition 1: # About k\n(k) means 1, once 1: print "hi", '
-        .. "definition 2: # Two\n# lines\n(d) means 3, note 1: # Alone, definition 1: (h) means 4",
-        "each statement is a rule with its comment (got " .. made .. ")")
+    expect(made == "definition 1: # About k\n(k) means 1, definition 1: # About d\n(d) means 2, "
+        .. "definition 2: # Two\n# lines\n(d) means 3, definition 1: (h) means 4",
+        "each definition is a rule with its comment (got " .. made .. ")")
 
     -- The game lists the definition in force for each panel by the panel's name, so players
     -- can edit the definition.
@@ -705,20 +703,20 @@ test("panels", function()
     expect(panels.Scoreboard and string.find(panels.Scoreboard, '^panel "Scoreboard" for $viewer:')
         and not panels.Broken, "panels' definitions in force can be edited, and removed panels' definitions can't")
 
-    -- A changed definition is a new version of the rule that first defined it
+    -- A changed definition is a new rule, with the older rules as its earlier versions
     local points = rule_defining(shown, "action starting points")
     enact(shown, "alice", "    # Tweaks\n    (starting points) means 20\n    (f) means 6")
     enact(shown, "alice", "    # More\n    (starting points) means 30\n    give (Person \"alice\") 1 point")
-    expect(rule_defining(shown, "action starting points") == points
-        and shown:rules()[points] == "# More\n(starting points) means 30"
-        and #shown.sandbox.rules[points].versions == 3,
-        "a changed definition keeps its rule's number (got " .. shown:rules()[points] .. ")")
+    local latest_points = rule_defining(shown, "action starting points")
+    expect(latest_points > points and shown:rules()[latest_points] == "# More\n(starting points) means 30"
+        and #shown:rule_list()[latest_points].versions == 3 and not shown.sandbox:rule_in_force(points),
+        "a changed definition is a new rule with the older versions (got " .. shown:rules()[latest_points] .. ")")
+    -- Code that runs once isn't a rule, and neither is a statement that schedules a timer
+    count = #shown:rules()
     enact(shown, "alice", "    (nap) means (do nothing)\n    schedule (nap) every (1 day)\n"
         .. "    give (Person \"alice\") 1 point")
-    local last = #shown:rules()
-    expect(not shown.sandbox:rule_in_force(last) and shown.sandbox:rule_in_force(last - 1)
-        and shown.sandbox.rules[last - 1].versions[1].kind == "lasting",
-        "code that ran once isn't in force, and code that keeps running is")
+    expect(#shown:rules() == count + 1 and shown.sandbox:rule_in_force(count + 1),
+        "only definitions are rules")
 end)
 
 test("winning", function()
@@ -952,12 +950,14 @@ test("reverting", function()
     propose("bob", "    (be sneaky) means: do nothing")
     expect(has(out.replies, "Broken!"), "a rule can stop anyone from proposing")
     broken:set_profile("erin", {username="erin"})
-    local enactments = broken.sandbox:enactment_count()
-    local proposing = rule_defining(broken, "action check that 1 can propose")
+    local rule_count = broken.sandbox:rule_count()
+    local function proposing()
+        return broken.sandbox:rule_code(rule_defining(broken, "action check that 1 can propose"))
+    end
     out.announced, out.rule_updates = {}, {}
     broken:revert("alice", before, "proposals were broken")
-    expect(broken.sandbox:enactment_count() == enactments - 1 and #out.rule_updates == 1
-        and not string.find(broken:rules()[proposing], "Broken!", 1, true),
+    expect(broken.sandbox:rule_count() == rule_count - 1 and #out.rule_updates == 1
+        and not string.find(proposing(), "Broken!", 1, true),
         "reverting removes the versions of rules enacted after the revert's target entry")
     expect(has(out.announced,
         "@\"alice\" put the game back as it was after entry " .. before .. ": proposals were broken"),
@@ -974,7 +974,7 @@ test("reverting", function()
     out.logged = {}
     broken:revert("alice", fixed_at, "oops")
     expect(inspect(broken, "print ((Person \"alice\")'s points)") == "13"
-        and string.find(broken:rules()[proposing], "Broken!", 1, true) and #broken:rules() == rules - 1,
+        and string.find(proposing(), "Broken!", 1, true) and #broken:rules() == rules,
         "a later revert can undo an earlier one")
     expect(has(out.logged, "after entry " .. before .. " finished"),
         "a revert replays from before an earlier revert that went further back")

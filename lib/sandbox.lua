@@ -123,12 +123,6 @@ local default_rules = starting_rules(HERE .. "../rules")
 --   try: fn(prop, n). `try` returns the problem with enacting the proposal for the run's
 --        nth try, or nil if there's no problem. The entry records each try's result for
 --        replays.
---   checked: fn(n). This effect is optional. A restart check tests that the rules would
---            define the same things after a restart (see Sandbox:enact_proposal).
---            `checked` returns the result of the run's nth restart check, as the entry
---            recorded it. The result is the problem, or false if there was no problem.
---            `checked` returns nil if the entry didn't record a result. Then the sandbox
---            runs the check.
 local function ignore() end
 
 -- Effects that do nothing. The `try` effect fails with the error `why`.
@@ -143,8 +137,7 @@ local VIEWING = inert("A panel can't try enacting anything.")
 -- results as the first run.
 local function replaying(entry)
     return {print=ignore, message=ignore, mark=ignore, reply=ignore, send=ignore,
-        try=function(_, n) return entry.recorded[n] or nil end,
-        checked=function(n) return entry.checked and entry.checked[n] end}
+        try=function(_, n) return entry.recorded[n] or nil end}
 end
 
 local Sandbox = {}
@@ -347,7 +340,7 @@ local function compiling_run(self, run, clickable, clickables)
             local stubs = {}
             for stub in pairs(clickables) do stubs[#stubs + 1] = stub end
             table.sort(stubs)
-            key = table.concat(stubs, "\0") .. "\0\0" .. text
+            key = table.concat(stubs, "\0") .. "\0\0" .. tostring(self.current_rule) .. "\0" .. text
         end
         local node = parent and parent.children[key]
         if node and node.lua then
@@ -393,27 +386,25 @@ local function compiling_run(self, run, clickable, clickables)
 end
 
 -- A sandbox for the game. The sandbox records events in `event_log` (see events.lua). The
--- sandbox runs the code of the enactments that the log's database keeps, in order (see
--- enactment_log.lua). Each top-level statement of the code runs as a rule of its own (see
--- Sandbox:plan). The game starts again this way (see Game:rebuild), and Sandbox.start
--- starts a new game this way. Rules that run while `time` is given read `time` as (now). A
+-- sandbox runs the code of the definition events that the log keeps, in order (see
+-- Sandbox:load_definitions). The game starts again this way (see Game:rebuild).
+-- `starting` is a list of the starting rules' code, or nil. A new game runs the starting
+-- rules this way once (see Sandbox.start). Rules that run while `time` is given read `time` as (now). A
 -- rule that fails doesn't stop the other rules, and self.problems lists the failed rule's
 -- problem. While the rules run in Sandbox.new, the sandbox doesn't record events, and the
 -- rules see no events. Each rule reads the messages that its enactment could read. find_message
 -- finds the messages (see Sandbox:message). So each rule does the same as it did when it
 -- was enacted.
-function Sandbox.new(event_log, find_message, time)
+function Sandbox.new(event_log, find_message, time, starting)
     -- rule_numbers: each rule's number, by the text of the rule's code
-    -- rules: each rule, by number. The format is {versions}. `versions` lists the rule's
-    --        versions in the order they were enacted. The version format is {code, keys,
-    --        kind, enactment}. `keys` is the sorted list of the keys that the code defines
-    --        (see analysis.split).
-    --        `kind` is "definition", "removal", "note", "lasting" or "once" (see
-    --        Sandbox:run_rule).
-    --        `enactment` is the number of the enactment that the version is from.
-    -- owners: the number of the rule that defines each key now, by key
-    -- enactment_rules: the rules of each enactment, by the enactment's number, as a list
-    --                  of {number, version}
+    -- rules: each rule, by number. A rule is a definition event, ($definer defined the
+    --        $kind $name as $code), called (Rule $n). The format is {key, code, definer,
+    --        time}. `key` is the kind and the name, like "action wave" (see
+    --        analysis.split). `code` is nil for a removal. `definer` is the proposal that
+    --        made the definition, or nil for a starting rule. `time` is the event's time in
+    --        milliseconds, or nil for a starting rule.
+    -- owners: the number of the rule that defined each key last, by key
+    -- current_rule: the number of the rule whose statement the kernel is running, or nil
     -- player_actions: the actions that players can use, by stub. Each action is the
     --                 function that (when $player says ...) defined.
     -- quoted: which arguments of each player action are code, like (propose: $code), by
@@ -458,7 +449,7 @@ function Sandbox.new(event_log, find_message, time)
     local known = new_people(function(id) return self:profile(id) end)
     local clickables = {}
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
-    self = setmetatable({rule_numbers={}, rules={}, owners={}, enactment_rules={}, player_actions={},
+    self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
         events={}, event_checks={}, event_names={}, named_events={}, listener_stack={}, timing=0,
         statement_defines={},
@@ -943,6 +934,10 @@ function Sandbox.new(event_log, find_message, time)
                     .. KERNEL_SHAPED[stub] .. " arguments, so the event has to have " .. KERNEL_SHAPED[stub]
                     .. " arguments.", 0)
             end
+            if stub == DEFINED and name ~= "Rule" then
+                error("The kernel numbers the rules by (" .. string.gsub(stub, "%f[%w]%d+%f[%W]", "$")
+                    .. "), so the event has to be called (Rule $n).", 0)
+            end
             local old_name = self.event_names[stub]
             if self.events[stub] and (old_name and old_name.stub) ~= name then
                 error("An event keeps the name that it was first defined with.", 0)
@@ -1114,11 +1109,13 @@ function Sandbox.new(event_log, find_message, time)
     local compile_helpers = {
         -- A reference to the rule of the definition that contains a syntax tree, or nil if
         -- the tree isn't in a definition, like a proposal's one-time code (see
-        -- Sandbox:run_rule)
+        -- Sandbox:run_rule). The rule is the definition's event. A new game's first run of
+        -- its starting rules has no events yet, so its rules are "(Rule 0)" (see
+        -- Sandbox.start).
         definition_rule_of=function(tree)
             local text = self.nomsu.environment.SOURCES[tree.source.filename]
-            local number = self.rule_numbers[text]
-            return number and self.statement_defines[text] and references.rule(number) or nil
+            if not self.statement_defines[text] then return nil end
+            return self.current_rule and references.rule(self.current_rule) or "(Rule 0)"
         end,
         -- The Lua code that a button runs (see views.button_lua)
         button_code_for=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
@@ -1281,17 +1278,19 @@ function Sandbox.new(event_log, find_message, time)
     -- definition's code is running. Each entry is an action's stub, a request type for a
     -- request's handler, or false (see Sandbox:attributed).
     self.definition_stack = {}
-    local enactments = self.event_log.enactments:all()
-    if #enactments == 0 then error("The game's database has no rules.", 0) end
-    self.problems, self.now, self.setting_up = {}, time, true
+    self.problems, self.now, self.setting_up, self.last_message = {}, time, true, 0
     -- The rules' random numbers are the same each time that the rules run again
     self.nomsu.environment.RANDOM.seed(1)
-    for number, enactment in ipairs(enactments) do
-        self.last_message = enactment.last_message
-        for _, planned in ipairs(self:plan(enactment.code)) do
-            local ok, err = self:run(function() self:run_rule(planned, number) end, SILENT)
-            if not ok then self.problems[#self.problems + 1] = "rule " .. planned.number .. ": " .. describe(err) end
+    if starting then
+        -- A new game's first run of its starting rules (see Sandbox.start)
+        for _, code in ipairs(starting) do
+            for _, planned in ipairs(self:plan(code)) do
+                local ok, err = self:run(function() self:run_rule(planned) end, SILENT)
+                if not ok then self.problems[#self.problems + 1] = describe(err) end
+            end
         end
+    else
+        self:load_definitions()
     end
     for name, value in pairs(self.base) do
         if rawget(self.nomsu.environment.RUNTIME_ENV, name) ~= value then
@@ -1307,24 +1306,89 @@ function Sandbox.new(event_log, find_message, time)
     return self
 end
 
--- A sandbox for a new game. The game's database forgets its enactments, and keeps the
--- starting rules instead (see Sandbox.new). `rules` is a list of the starting rules' code
--- (see Sandbox.starting_rules). The default is the starting rules in rules/*.nom. A
--- starting rule that fails is the kernel's error. Then the kernel records the starting
--- rules' definitions (see Sandbox:record_definitions).
+-- A sandbox for a new game. `rules` is a list of the starting rules' code (see
+-- Sandbox.starting_rules). The default is the starting rules in rules/*.nom. A starting rule
+-- that fails is the kernel's error. The kernel runs the starting rules once, so they define
+-- the definition event (see KERNEL_SHAPED). Then the kernel records the starting rules'
+-- definition events, without their checks (see Sandbox:record_definitions). Then the
+-- kernel makes the game's sandbox from the definition events, like a restart. So each
+-- definition's code compiles with its rule.
 function Sandbox.start(event_log, find_message, rules)
-    event_log.enactments:forget_all()
     rules = rules or default_rules
-    for number, code in ipairs(rules) do event_log.enactments:add(number, nil, code, nil, nil, 0) end
-    local sandbox = Sandbox.new(event_log, find_message)
-    if #sandbox.problems > 0 then error("A starting rule failed: " .. sandbox.problems[1], 0) end
-    local ok, err = sandbox:run(function()
+    local first = Sandbox.new(event_log, find_message, nil, rules)
+    if #first.problems > 0 then error("A starting rule failed: " .. first.problems[1], 0) end
+    if not first.events[DEFINED] then
+        error("The starting rules have to define ($definer defined the $kind $name as $code).", 0)
+    end
+    local ok, err = first:run(function()
         for _, code in ipairs(rules) do
-            for _, statement in ipairs(analysis.split(sandbox, code) or {}) do sandbox:record_definitions(statement) end
+            for _, statement in ipairs(analysis.split(first, code) or {}) do first:record_definitions(statement) end
         end
     end, SILENT)
     if not ok then error("Recording the starting rules failed: " .. describe(err), 0) end
+    local sandbox = Sandbox.new(event_log, find_message)
+    if #sandbox.problems > 0 then error("A starting rule failed: " .. sandbox.problems[1], 0) end
     return sandbox
+end
+
+-- Run the code of each definition event, in order, like the rules were defined in the
+-- first place. So each definition's code compiles with the macros of its time. A removal
+-- removes its definition (see Sandbox:remove_definition). Variants of one action have an
+-- event each with the same code, and the code runs once. The rules see no events and
+-- nobody's profile while they run again, so they define the same things as before. A
+-- definition that fails goes in self.problems.
+function Sandbox:load_definitions()
+    local function person(id) return self:person(id) end
+    local function id_of(value) return self.people.ids[value] end
+    local next_time = self.event_log:each(DEFINED, "????", {n=4}, id_of, person, self.event_log:latest(), false)
+    local last_code, last_definer
+    while true do
+        local sequence, number, definer, kind, name, code = next_time()
+        if not sequence then break end
+        local _, _, time = self.event_log:by_sequence(sequence)
+        self:note_rule(number, kind, name, code, definer, time)
+        if code == nil then
+            self:remove_definition(kind, name)
+        elseif code ~= last_code or definer ~= last_definer then
+            self.rule_numbers[code], self.statement_defines[code], self.current_rule = number, true, number
+            local ok, err = self:run(function()
+                self:running(number)
+                local done, problem = pcall(self.nomsu.environment.run, self.nomsu.environment, code)
+                self:finished()
+                if not done then error(problem, 0) end
+            end, SILENT)
+            self.current_rule = nil
+            if not ok then self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err) end
+        end
+        last_code, last_definer = code, definer
+    end
+end
+
+-- Note a rule (see self.rules). A rule is the latest one for its key.
+function Sandbox:note_rule(number, kind, name, code, definer, time)
+    local key = kind .. " " .. name
+    self.rules[number] = {key=key, code=code, definer=definer, time=time}
+    self.owners[key] = number
+end
+
+-- Remove a definition, like a statement that removes it (see analysis.split). Only panels,
+-- sections of menus and listeners can be removed.
+function Sandbox:remove_definition(kind, name)
+    if kind == "panel" then
+        remove_named(self.panels, name)
+    elseif kind == "menu" then
+        local stub, section = string.match(name, "^(.-): (.*)$")
+        local clickable = stub and self.clickables[stub]
+        if clickable then remove_named(clickable.sections, section) end
+    elseif kind == "listener" then
+        local event, key = string.match(name, "^(.-): (.*)$")
+        for i, listener in ipairs(event and self.events[event] or {}) do
+            if listener.key == key then
+                table.remove(self.events[event], i)
+                break
+            end
+        end
+    end
 end
 
 -- The start of the text that reports a listener's failure, like 'Doing (check the outcome
@@ -1354,8 +1418,8 @@ end
 --     instructions in a table, and the rollback undoes that table too. So this function
 --     lowers the limit by the number of instructions that the rollback gave back. The
 --     limit is the run's own copy of the limits (see Sandbox:run).
---   - The results of fn's tries and restart checks stay recorded, because a replay asks
---     for the results in order.
+--   - The results of fn's tries stay recorded, because a replay asks for the results in
+--     order.
 -- If fn went over a limit, the limit's error passes through this function. Nomsu's (try)
 -- doesn't catch that kind of error. If the lowered limit is below the instructions that the
 -- run has used, Nomsu stops the code at its next check.
@@ -1366,47 +1430,42 @@ function Sandbox:atomically(fn, ...)
         if not worked then
             -- This error table is made inside the transaction, so it survives the rollback.
             error({UNDONE, problem, Limits.remaining_instructions(),
-                self.tries, {table.unpack(self.tried, 1, self.tries)},
-                self.checks, {table.unpack(self.checked, 1, self.checks)}}, 0)
+                self.tries, {table.unpack(self.tried, 1, self.tries)}}, 0)
         end
     end, ...)
     if ok then return end
     if type(err) ~= "table" or err[1] ~= UNDONE then error(err, 0) end
-    local problem, remaining, tries, tried, checks, checked = err[2], err[3], err[4], err[5], err[6], err[7]
+    local problem, remaining, tries, tried = err[2], err[3], err[4], err[5]
     local limits = self.nomsu.limits
     if limits and limits.instructions and remaining ~= math.huge then
         limits.instructions = limits.instructions - (Limits.remaining_instructions() - remaining)
     end
-    self.tries, self.checks = tries, checks
+    self.tries = tries
     for i = 1, tries do self.tried[i] = tried[i] end
-    for i = 1, checks do self.checked[i] = checked[i] end
     error(problem, 0)
 end
 
 -- Call fn(), and then undo everything that fn did, like a rolled-back transaction (see
 -- Sandbox:atomically). Return fn's result as plain data (see Sandbox:plain). If fn fails,
 -- this function raises fn's error after the rollback. Like Sandbox:atomically, the
--- rollback keeps fn's instructions counted and keeps the results of fn's tries and
--- restart checks.
+-- rollback keeps fn's instructions counted and keeps the results of fn's tries.
 local KEPT_RESULT = {}
 function Sandbox:undone(fn)
     local ok, err = pcall(self.transaction, self, function()
         local worked, result = pcall(fn)
         if worked then worked, result = pcall(self.plain, self, result) end
         error({KEPT_RESULT, worked, result, Limits.remaining_instructions(),
-            self.tries, {table.unpack(self.tried, 1, self.tries)},
-            self.checks, {table.unpack(self.checked, 1, self.checks)}}, 0)
+            self.tries, {table.unpack(self.tried, 1, self.tries)}}, 0)
     end)
     assert(not ok)
     if type(err) ~= "table" or err[1] ~= KEPT_RESULT then error(err, 0) end
-    local worked, result, remaining, tries, tried, checks, checked = table.unpack(err, 2, 8)
+    local worked, result, remaining, tries, tried = table.unpack(err, 2, 6)
     local limits = self.nomsu.limits
     if limits and limits.instructions and remaining ~= math.huge then
         limits.instructions = limits.instructions - (Limits.remaining_instructions() - remaining)
     end
-    self.tries, self.checks = tries, checks
+    self.tries = tries
     for i = 1, tries do self.tried[i] = tried[i] end
-    for i = 1, checks do self.checked[i] = checked[i] end
     if not worked then error(result, 0) end
     return self:from_plain(result)
 end
@@ -1419,11 +1478,6 @@ end
 -- rules. So the rules show everything that's in force (I8). The caller gets the error. If
 -- the caller catches the error, it carries on, and the steps that led to the enactment
 -- still count, like the vote that approved the code. The proposal stays open.
---
--- Enacting also fails if running the rules again wouldn't define the same things (see
--- Sandbox:restart_problem). The server runs the rules again when it starts. The check runs
--- the rules again in a copy of the game, outside the limits of the running code. So the
--- check costs as much as starting the game.
 function Sandbox:enact_proposal(prop)
     if self.viewing then error("A panel can't enact anything.", 0) end
     if self.setting_up then error("A rule can't enact anything while the rules run again.", 0) end
@@ -1433,7 +1487,7 @@ function Sandbox:enact_proposal(prop)
     if self.enactment or self.proposal then
         error("Nothing can be enacted while other code is being enacted or tried.", 0)
     end
-    local author, code = self:proposal_of(prop)
+    local _, code = self:proposal_of(prop)
     if self:was_enacted(prop) then error(tostring(prop) .. " has already been enacted.", 0) end
     self:atomically(function()
         self.proposal = prop
@@ -1445,10 +1499,6 @@ function Sandbox:enact_proposal(prop)
         if not enacted then error(err, 0) end
         self:wrap_actions()
         self.enacting = self.enacting - 1
-        self.event_log.enactments:add(self:enactment_count() + 1, self.entry_number, code,
-            self.people.ids[author] or nil, tostring(prop), self.last_message or 0)
-        local restart = self:check_restart()
-        if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
         self:record_own(ENACTED, prop)
         self.proposal = nil
     end)
@@ -1458,9 +1508,10 @@ end
 -- those events happen.
 function Sandbox:record_own(stub, ...)
     self.recording_own = true
-    local ok, err = pcall(self.fire, stub, ...)
+    local ok, result = pcall(self.fire, stub, ...)
     self.recording_own = nil
-    if not ok then error(err, 0) end
+    if not ok then error(result, 0) end
+    return result
 end
 
 -- The author and the code of a proposal, from the proposal's event (see KERNEL_SHAPED). This
@@ -1537,48 +1588,6 @@ function Sandbox:unprotected_listener()
     end
 end
 
--- The source of the code for each definition in a sandbox. Each key names a definition,
--- like "action wave", "panel 1 Scoreboard" or "menu message 1 Reply". Two sandboxes that
--- define the same things with the same code give the same table (see
--- Sandbox:restart_problem). Nomsu names a function's source like
--- "@<anonymous file #12>[280:349]". The numbers in brackets give the function's place in a
--- rule. The number after "#" counts up in each process, so the table leaves that number
--- out. The table can't compare compiled code, because Nomsu sometimes compiles the same
--- rule to different bytecode.
-function Sandbox:definitions()
-    local defined = {}
-    local function add(what, fn)
-        if type(fn) ~= "function" then return end
-        fn = self.wrapped[fn] or fn
-        local info = debug.getinfo(fn, "Su")
-        defined[what] = string.gsub(info.source, "<anonymous file #%d+>", "<anonymous file>")
-            .. " " .. info.linedefined .. "-" .. info.lastlinedefined .. " " .. info.nparams .. " " .. info.nups
-    end
-    for name, value in next, self.nomsu.environment.RUNTIME_ENV do
-        add("action " .. Text.from_lua_id(name), value)
-    end
-    for i, panel in ipairs(self.panels) do add("panel " .. i .. " " .. panel.name, panel.fn) end
-    for stub, clickable in next, self.clickables or {} do
-        defined["clickable " .. stub] = clickable.pattern
-        add("title " .. stub, clickable.title)
-        for i, section in ipairs(clickable.sections) do
-            add("menu " .. stub .. " " .. i .. " " .. section.name, section.fn)
-        end
-    end
-    for stub, listeners in next, self.events do
-        defined["event " .. stub] = "declared"
-        for i, listener in ipairs(listeners) do
-            local what = "after " .. stub .. " " .. i .. " " .. listener.key
-            defined[what] = listener.label .. " " .. tostring(listener.rule)
-        end
-    end
-    for stub, checks in next, self.event_checks do add("checks " .. stub, checks.fn) end
-    for stub, name in next, self.event_names do defined["name " .. stub] = name.pattern end
-    for kind, handler in next, self.handlers do add("handler " .. kind, handler) end
-    for stub, fn in next, self.player_actions do add("player action " .. stub, fn) end
-    return defined
-end
-
 -- An action as people write it, like "(censor $message $why)", from the action's stub, like
 -- "censor"
 function Sandbox:label(stub)
@@ -1614,123 +1623,63 @@ function Sandbox:profiles()
 end
 
 -- The number of rules, including the rules that aren't in force any more. Rules are
--- numbered from 1, and a number is never used again.
+-- numbered from 1 (see self.rules).
 function Sandbox:rule_count()
     return #self.rules
 end
 
--- The number of enactments (see enactment_log.lua)
-function Sandbox:enactment_count()
-    return self.event_log.enactments:count()
-end
-
--- The code of the rule with a number, as the rule's latest version, or nil if there's no
--- such rule
+-- The code of the rule with a number, or nil if there's no such rule or the rule is a
+-- removal
 function Sandbox:rule_code(number)
     local rule = self.rules[number]
-    return rule and rule.versions[#rule.versions].code
+    return rule and rule.code
 end
 
--- The code of every rule's latest version, in order of the rules' numbers
+-- The code of every rule, in order of the rules' numbers. A removal's code is "".
 function Sandbox:rule_texts()
     local texts = {}
-    for number = 1, #self.rules do texts[number] = self:rule_code(number) end
+    for number = 1, #self.rules do texts[number] = self:rule_code(number) or "" end
     return texts
 end
 
--- Whether the rule with a number is in force. A note is always in force. A statement that
--- ran once isn't, and neither is a statement that removed a definition. A definition is
--- in force while the rule defines any of its keys. A lasting statement without keys, like
--- (schedule ... every ...), is in force for good.
+-- Whether the rule with a number is in force. A rule is in force while it's the latest
+-- definition of its key, unless it's a removal.
 function Sandbox:rule_in_force(number)
     local rule = self.rules[number]
-    if not rule then return false end
-    local version = rule.versions[#rule.versions]
-    if version.kind == "note" then return true end
-    if version.kind == "once" or version.kind == "removal" then return false end
-    if #version.keys == 0 then return true end
-    for _, key in ipairs(version.keys) do
-        if self.owners[key] == number then return true end
-    end
-    return false
+    return rule ~= nil and rule.code ~= nil and self.owners[rule.key] == number
 end
 
--- The rules that some code would become if it were enacted now, in the order of the code's
--- statements. The format is {text, keys, comment, lasting, number}, like analysis.split.
--- `number` is the rule's number. A statement amends a rule in force if the statement
--- defines the same keys as the rule's latest version. Then the rule keeps its number and
--- gets a new version. Otherwise, the statement is a new rule with the next number. The new
--- rule replaces the definitions of the keys that it shares with other rules. Code that
--- can't be parsed is one new rule, and running it fails.
+-- The statements of some code, in order (see analysis.split). Code that can't be parsed
+-- is one statement that defines nothing, and running it fails.
 function Sandbox:plan(code)
-    local statements = analysis.split(self, code)
-    if not statements then return {{text=code, keys={}, number=#self.rules + 1}} end
-    local owners, keys_of, last = {}, {}, #self.rules
-    local function same(a, b)
-        if #a ~= #b then return false end
-        for i = 1, #a do
-            if a[i] ~= b[i] then return false end
-        end
-        return true
-    end
-    for _, statement in ipairs(statements) do
-        local candidate = statement.keys[1] and (owners[statement.keys[1]] or self.owners[statement.keys[1]])
-        local rule = candidate and self.rules[candidate]
-        local keys = keys_of[candidate] or rule and rule.versions[#rule.versions].keys
-        if keys and same(keys, statement.keys) then
-            statement.number = candidate
-        else
-            last = last + 1
-            statement.number = last
-        end
-        keys_of[statement.number] = statement.keys
-        for _, key in ipairs(statement.keys) do owners[key] = statement.number end
-    end
-    return statements
+    return analysis.split(self, code) or {{text=code, keys={}}}
 end
 
--- Run a statement as a new version of its rule. `planned` is the statement, as
--- Sandbox:plan gives it, and `enactment` is the number of the statement's enactment. The
--- version's kind is "note" for a comment, "removal" for a statement that removes a
--- definition, "definition" for another statement with keys, and "lasting" for a statement
--- that keeps acting (see analysis.split). A removal amends the rule
--- of the definition that it removes, if that rule defines only what's removed.
--- Otherwise, the statement ran once, and the kind is "once". The statement runs in the
--- running code's limits, and its errors pass through.
-local version_closer = {__close=function(running)
-    local sandbox, version = running.sandbox, running.sandbox.version
-    sandbox:finished()
-    sandbox.version = running.outer
-    if version.kind == "once" and running.lasting then version.kind = "lasting" end
-    local enactment = sandbox.enactment
-    if version.kind == "once" and enactment then enactment.once[references.rule(running.number)] = true end
+-- Run a statement. A statement that defines something is a rule. The kernel records the
+-- statement's definition events first, so the statement's rule is known as it compiles
+-- (see Sandbox:record_definitions). The statement runs in the running code's limits, and
+-- its errors pass through.
+local rule_closer = {__close=function(running)
+    running.sandbox:finished()
+    running.sandbox.current_rule = running.outer
 end}
-function Sandbox:run_rule(planned, enactment)
-    local number = planned.number
-    local rule = self.rules[number] or {versions={}}
-    self.rules[number] = rule
-    local version = {code=planned.text, keys=planned.keys, enactment=enactment,
-        kind=planned.comment and "note" or planned.removes and "removal" or #planned.keys > 0 and "definition"
-            or "once"}
-    rule.versions[#rule.versions + 1] = version
-    local list = self.enactment_rules[enactment] or {}
-    self.enactment_rules[enactment] = list
-    list[#list + 1] = {number, #rule.versions}
-    for _, key in ipairs(planned.keys) do self.owners[key] = number end
-    self.rule_numbers[planned.text] = number
+function Sandbox:run_rule(planned)
     self.statement_defines[planned.text] = #planned.keys > 0
-    local _ <close> = setmetatable({sandbox=self, outer=self.version, number=number, lasting=planned.lasting},
-        version_closer)
-    self.version = version
-    self:running(number)
+    local number
+    if not self.setting_up then
+        if planned.several then error("A statement can define only one thing.", 0) end
+        number = self:record_definitions(planned)
+        if number then self.rule_numbers[planned.text] = number end
+    end
+    local _ <close> = setmetatable({sandbox=self, outer=self.current_rule}, rule_closer)
+    self.current_rule = number
+    self:running(number or false)
     if self.setting_up then
         self.nomsu.environment:run(planned.text)
         return
     end
-    if planned.several then error("A statement can define only one thing.", 0) end
-    self:record_definitions(planned)
     -- The statement runs in a transaction of its own, so the kernel can see what it changed
-    -- (see Sandbox:statement_changes)
+    -- (see Sandbox:changed_definitions)
     self:transaction(function()
         self.statement_changes = {}
         self.nomsu.environment:run(planned.text)
@@ -1747,22 +1696,29 @@ function Sandbox:run_rule(planned, enactment)
 end
 
 -- Record that a statement adds, changes or removes a definition, before the statement
--- runs. The event is ($definer defined the $kind $name as $code). The kernel records it
--- only if the rules define the event (see KERNEL_SHAPED). `$definer` is the proposal being
+-- runs, and return the number of the statement's first rule. The event is ($definer defined
+-- the $kind $name as $code), called (Rule $n). Each event is a rule (see self.rules). The
+-- kernel records it only if the rules define the event (see KERNEL_SHAPED), and only the
+-- kernel records it. `$definer` is the proposal being
 -- enacted, or nil for the starting rules. `$code` is the statement's code with the comment
 -- before it, or nil for a removal. A statement defines one thing. Variants of one action,
 -- like (give $n {points, point}), give one event each. The starting rules have no definer,
 -- and the kernel records their events without their checks (see Sandbox.start).
 function Sandbox:record_definitions(planned)
-    if not self.events[DEFINED] then return end
+    if not self.events[DEFINED] then return nil end
+    local first
     for _, key in ipairs(planned.keys) do
         local kind, name = string.match(key, "^(%S+) (.*)$")
         local code = not planned.removes and planned.text or nil
         self.unchecked = self.proposal == nil
-        local ok, err = pcall(self.fire, DEFINED, self.proposal, kind, name, code)
+        local ok, rule = pcall(self.record_own, self, DEFINED, self.proposal, kind, name, code)
         self.unchecked = nil
-        if not ok then error(err, 0) end
+        if not ok then error(rule, 0) end
+        local number = tonumber(string.match(tostring(rule), "^%(Rule (%d+)%)$"))
+        if number then self:note_rule(number, kind, name, code, self.proposal, self.now) end
+        first = first or number
     end
+    return first
 end
 
 -- The keys of the definitions that the running statement changed (see Sandbox:run_rule
@@ -1959,7 +1915,7 @@ function Sandbox:guard(stub, ...)
     local own = self.recording_own
     self.recording_own = nil
     if self.setting_up then return end
-    if KERNEL_ONLY[stub] and not own then
+    if (KERNEL_ONLY[stub] or stub == DEFINED) and not own then
         error("Only the kernel records (" .. analysis.event_pattern(self, stub) .. ").", 0)
     end
     if self.unchecked then return end
@@ -2024,8 +1980,8 @@ end
 -- Sandbox:dry_run_of). The parts are the entry, the events, the rules, the people, the
 -- time, and the messages that the rules can read.
 function Sandbox:state_key()
-    return table.concat({tostring(self.entry_number), self.event_count, self:enactment_count(),
-        self:everyone_count(), tostring(self.now), self.last_message or 0}, " ")
+    return table.concat({tostring(self.entry_number), self.event_count, tostring(self.now),
+        self.last_message or 0}, " ")
 end
 
 -- The dry run of a proposal: what enacting the proposal would do now. The report format is
@@ -2078,11 +2034,11 @@ end
 -- makes more checks after the code has run, and fails with the problem.
 -- Sandbox:enact_proposal, Sandbox:dry_run_of and trial.lua run code this way.
 function Sandbox:run_as_enactment(code, run, checks)
-    local plan, number = self:plan(code), self:enactment_count() + 1
+    local plan = self:plan(code)
     self.enacting = self.enacting + 1
-    local enactment = self:start_enactment(plan)
+    local enactment = self:start_enactment()
     local ran, problem = run(function()
-        for _, planned in ipairs(plan) do self:run_rule(planned, number) end
+        for _, planned in ipairs(plan) do self:run_rule(planned) end
     end)
     if ran then ran, problem = pcall(self.finish_enactment, self, enactment) end
     if ran and checks then ran, problem = pcall(checks) end
@@ -2108,31 +2064,21 @@ function Sandbox:rolled_back(fn, ...)
     return err[2], table.unpack(err[3], 1, err[3].n)
 end
 
--- Start noting what some code does as it's enacted or tried (see Sandbox:guard). `plan`
--- has the rules that the code will be (see Sandbox:plan). `rules` has the rules' numbers as
--- a set, and `order` has the rules' references in the order of the code's statements,
--- each one once.
-function Sandbox:start_enactment(plan)
-    local rules, order = {}, {}
-    for _, planned in ipairs(plan) do
-        if not rules[planned.number] then order[#order + 1] = references.rule(planned.number) end
-        rules[planned.number] = true
-    end
-    local enactment = {rules=rules, order=order, definitions={}, once={}, outer=self.enactment}
+-- Start noting what some code does as it's enacted or tried (see
+-- Sandbox:finish_enactment)
+function Sandbox:start_enactment()
+    local enactment = {definitions={}, outer=self.enactment}
     if not self.setting_up then enactment.before = true end
     self.enactment = enactment
     return enactment
 end
 
 -- Finish noting what some code does after it has run (see Sandbox:start_enactment). The
--- enactment's report is {rules, once, changed, definitions, patterns}. `rules` has the
--- references of the rules that the code will be, like {"(Rule 12)", "(Rule 13)"}, in the
--- order of the code's statements. `once` has the references of the rules whose statements
--- only run once, in the same order. `changed` has the stubs of the actions that the code
--- changed. `definitions` has the other definitions that the code changed, like 'panel
--- "Scoreboard"'. `patterns` has the pattern of each action that the code changed, as the
--- action is after the code runs, like "hide $message". This work is the kernel's, so it
--- doesn't count against the code's limits.
+-- enactment's report is {changed, definitions, patterns}. `changed` has the stubs of the
+-- actions that the code changed. `definitions` has the other definitions that the code
+-- changed, like 'panel "Scoreboard"'. `patterns` has the pattern of each action that the
+-- code changed, as the action is after the code runs, like "hide $message". This work is
+-- the kernel's, so it doesn't count against the code's limits.
 function Sandbox:finish_enactment(enactment)
     self.enactment = enactment.outer
     if self.setting_up then return end
@@ -2144,12 +2090,7 @@ function Sandbox:finish_enactment(enactment)
         table.sort(definitions)
         local patterns = {}
         for _, stub in ipairs(changed) do patterns[stub] = analysis.event_pattern(self, stub) end
-        local once = {}
-        for _, rule in ipairs(enactment.order) do
-            if enactment.once[rule] then once[#once + 1] = rule end
-        end
-        enactment.report = {rules=enactment.order, once=once, changed=changed, definitions=definitions,
-            patterns=patterns}
+        enactment.report = {changed=changed, definitions=definitions, patterns=patterns}
     end)
 end
 
@@ -2247,41 +2188,6 @@ function Sandbox.check_captures(_, what, fn)
     end
 end
 
--- Check that running the rules again would define the same things (see Sandbox:enact_proposal).
--- Return the problem, or nil if there's no problem. self.checked keeps the result of each
--- check in a run, and the entry records the results. So a replay finds the same results
--- without running the checks again. Each check costs as much as starting the game.
-function Sandbox:check_restart()
-    self.checks = self.checks + 1
-    local recorded = self.effects.checked and self.effects.checked(self.checks)
-    local problem
-    if recorded ~= nil then
-        problem = recorded or nil
-    else
-        problem = Limits.run_unlimited(self.restart_problem, self)
-    end
-    self.checked[self.checks] = problem or false
-    return problem
-end
-
--- Nil if running the sandbox's rules again defines the same things that the sandbox has
--- now. Otherwise, the difference as text (see I8 in STATE_MACHINES.md). A rule might
--- choose the rule's definitions based on the game's data, or a rule might fail without
--- the game's data. Such a rule could define something else when the server starts again,
--- because starting runs the rules from the start (see Sandbox.new).
-function Sandbox:restart_problem()
-    local restored = Sandbox.new(self.event_log, self.find_message, self.now)
-    if #restored.problems > 0 then return restored.problems[1] end
-    local a, b = self:definitions(), restored:definitions()
-    for what, code in next, a do
-        if b[what] ~= code then return what .. " wouldn't be defined the same way" end
-    end
-    for what in next, b do
-        if a[what] == nil then return what .. " would be defined, but isn't now" end
-    end
-    return nil
-end
-
 -- Try enacting a proposal, and return the problem, or nil if there's no problem (see
 -- trial.lua). self.tried keeps the result of each try in a run. The entry records the
 -- results for replays (see Sandbox:handle). A run can try MAX_TRIES times.
@@ -2308,27 +2214,24 @@ end
 -- old, rule, amends, once}. `code` is the statement and the text between it and the
 -- previous statement. `old` is the code of the rules that the statement would replace, or
 -- nil. `rule` is the number of the first of those rules. `amends` is true if the statement
--- would be a new version of that rule. `once` is true for a statement that would only run
--- once, as the code is enacted (see analysis.split). Code that can't be parsed gives
--- one change that replaces nothing.
+-- would be a new version of that rule, since it defines the same thing. `once` is true for
+-- a statement that would only run once, as the code is enacted (see analysis.split). Code
+-- that can't be parsed gives one change that replaces nothing.
 function Sandbox:changes(code)
     local statements = analysis.split(self, code)
     if not statements or #statements == 0 then return {{kind="change", code=code}} end
-    local plan, changes, stop = self:plan(code), {}, 0
-    for i, statement in ipairs(statements) do
+    local changes, stop = {}, 0
+    for _, statement in ipairs(statements) do
         local change = {kind="change", code=string.sub(code, stop + 1, statement[2])}
-        local number, old, seen = plan[i].number, {}, {}
+        local old, seen = {}, {}
         change.once = not statement.comment and #statement.keys == 0 and not statement.lasting or nil
-        if self.rules[number] then
-            change.rule, change.amends, seen[number] = number, true, true
-            old[1] = self:rule_code(number)
-        end
         for _, key in ipairs(statement.keys) do
             local owner = self.owners[key]
-            if owner and not seen[owner] then
-                seen[owner] = true
-                change.rule = change.rule or owner
-                old[#old + 1] = self:rule_code(owner)
+            local text = owner and self:rule_code(owner)
+            if text and not seen[text] then
+                seen[text] = true
+                change.rule, change.amends = change.rule or owner, true
+                old[#old + 1] = text
             end
         end
         if #old > 0 then change.old = table.concat(old, "\n\n") end
@@ -2346,7 +2249,7 @@ end
 -- HACK: this function relies on Nomsu's Runtime:run copying the result only when the
 -- runtime is sealed.
 function Sandbox:run(code, effects)
-    self.effects, self.tries, self.tried, self.checks, self.checked = effects, 0, {}, 0, {}
+    self.effects, self.tries, self.tried = effects, 0, {}
     -- Each run gets its own copy of the limits. Sandbox:atomically can lower the copy.
     if self.limits then
         local limits = {}
@@ -2585,8 +2488,7 @@ end
 -- Some data has to get out of a failed entry, like the text that the code printed. So this
 -- function calls effects.failed() before the rollback, and returns the result third. The
 -- result has to be a new table, or the rollback undoes it too. If the entry worked,
--- self.handled_tries has the results of the tries, and self.handled_checks has the results
--- of the restart checks (see Sandbox:check_restart).
+-- self.handled_tries has the results of the tries.
 local FAILED = {}
 function Sandbox:handle(entry, effects, number)
     local runtime = self.nomsu.environment.RUNTIME_ENV
@@ -2630,7 +2532,7 @@ function Sandbox:handle(entry, effects, number)
             if not kept then ran, answer = false, problem end
         end
         if not ran then error({FAILED, answer, effects and effects.failed and effects.failed()}, 0) end
-        self.handled_tries, self.handled_checks = self.tried, self.checked
+        self.handled_tries = self.tried
         return answer
     end)
     local salvaged

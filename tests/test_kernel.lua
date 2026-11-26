@@ -414,9 +414,9 @@ test("replaying history", function()
     expect(live_state == "hi 13" and loaded_state == live_state,
         "replaying history restores the game (live " .. live_state .. ", replayed " .. loaded_state .. ")")
     expect(#loaded:rules() == count, "replaying history restores the list of rules")
-    expect(string.find(loaded:rules()[1], "The starting rules of the kernel's tests", 1, true)
-        and loaded:rules()[count - 1] == '(greeting) means "hi"',
-        "the rules are the starting rules, then the enacted ones")
+    expect(string.find(loaded:rules()[1], "(system message $text) means", 1, true)
+        and loaded:rules()[count] == '(greeting) means "hi"',
+        "the rules are the starting rules' definitions, then the enacted ones, and code that ran once isn't a rule")
 end)
 
 test("answers", function()
@@ -520,7 +520,8 @@ test("trying code", function()
     out.replies = {}
     expect(trial(trying, 'print "hello from a rule"') == nil, "code that prints can be tried")
     enact(trying, "alice", '    print "hello from a rule"')
-    expect(#out.replies == 0 and #trying:rules() == rules + 1, "code that prints can be enacted")
+    expect(#out.replies == 0 and #trying:rules() == rules,
+        "code that prints can be enacted, and code that runs once isn't a rule")
     enact(trying, "alice", '    announce "hello from a rule"')
     expect(has(out.announced, "hello from a rule"), "enacted code's announcements are delivered")
 
@@ -637,19 +638,18 @@ test("trials that fail", function()
     -- When a trial fails in the kernel, the game treats the failure as a problem with the
     -- tried code. The game undoes that trial like any other.
     local failing = game_with({"alice"})
-    local rules, enactments = failing.sandbox:rule_count(), failing.sandbox:enactment_count()
+    local rules = failing.sandbox:rule_count()
     expect(trial(failing, "do nothing") == nil and failing.sandbox:rule_count() == rules,
         "a trial that works leaves the rules as they were")
     local start_enactment = failing.sandbox.start_enactment
     failing.sandbox.start_enactment = function(sandbox)
-        sandbox.event_log.enactments:add(sandbox:enactment_count() + 1, 0, "half done", nil, nil, 0)
-        sandbox.rules[#sandbox.rules + 1] = {versions={{code="half done", keys={}, declared={}, kind="once"}}}
+        sandbox.rules[#sandbox.rules + 1] = {key="action half done", code="half done"}
         error("the kernel broke")
     end
     out.logged = {}
     expect(trial(failing, "do nothing") == "Trying that didn't work." and has(out.logged, "the kernel broke"),
         "a trial that fails in the kernel is a problem, and it's logged")
-    expect(failing.sandbox:rule_count() == rules and failing.sandbox:enactment_count() == enactments,
+    expect(failing.sandbox:rule_count() == rules,
         "a failed trial's changes are undone")
     failing.sandbox.start_enactment = start_enactment
     expect(trial(failing, "do nothing") == nil, "trying works again after a trial failed")
@@ -868,22 +868,18 @@ test("doing things after events", function()
     enact_events('    (look up) means: do nothing\n    after (the sky fell) do (look up)')
     expect(has(out.replies, "(the sky fell) isn't an event."), "rules can only do things after events")
 
-    -- The first lines of the rules that aren't in force any more, other than code that
-    -- ran once
-    local function replaced()
-        local struck = {}
-        for i, rule in ipairs(events:rules()) do
-            local kind = events.sandbox.rules[i].versions[#events.sandbox.rules[i].versions].kind
-            if not events.sandbox:rule_in_force(i) and kind ~= "once" then
-                struck[#struck + 1] = string.match(rule, "^[^\n]*")
-            end
-        end
-        return struck
+    -- Each definition is a rule. A removal is a rule that isn't in force, and so is the
+    -- rule that it removed. Defining an event again makes a new rule for the event.
+    local sandbox = events.sandbox
+    local removal = sandbox.owners["listener 1 waved: give a starting point to <- 1"]
+    local event_rule = sandbox.owners["event 1 waved"]
+    local older_event
+    for number = 1, event_rule - 1 do
+        if sandbox.rules[number].key == "event 1 waved" then older_event = number end
     end
-    local struck = replaced()
-    expect(#struck == 1 and struck[1] == "stop doing (give a starting point to $p) after ($p waved)",
-        "stopping a step repeals the step's rule, and declaring an event again amends the event's rule (got "
-        .. table.concat(struck, ", ") .. ")")
+    expect(removal and sandbox.rules[removal].code == nil and not sandbox:rule_in_force(removal)
+            and sandbox:rule_in_force(event_rule) and older_event and not sandbox:rule_in_force(older_event),
+        "stopping a step is a rule that isn't in force, and defining an event again makes a new rule")
     expect(inspect(new_game(events.history), "print ((Person \"dave\")'s points)") == "1",
         "replaying a game does the same after events")
 
@@ -1170,8 +1166,8 @@ print ($rolls joined with ",")]])
 end)
 
 test("rules that work the same after a restart", function()
-    -- A game restarts by running all of its rules again from the start.
-    -- So a rule has to define the same things at a restart as when it was enacted.
+    -- A game restarts by running the code of each definition event again, in order. So a
+    -- statement has to define only what its syntax shows.
     local restarting = game_with({"alice", "bob"})
     local before = #restarting:rules()
     local problem = trial(restarting, 'if ((length of (everyone)) > 0):\n    (greet) means "hi"') or ""
@@ -1188,35 +1184,18 @@ test("rules that work the same after a restart", function()
     expect(has(out.replies, "This statement defined something that its syntax didn't show.")
         and #restarting:rules() == rules and inspect(restarting, "print (greeting)") == "hi",
         "enacting something that defines things that its syntax doesn't show fails, and does nothing")
-    -- A rule that fails without the game's data is refused the same way
-    expect(string.find(trial(restarting, 'if ((everyone).1.id == "nobody"): do nothing') or "",
-            "This wouldn't work the same after the game restarts", 1, true),
-        "code that fails without the game's data is refused")
-    -- A rule can use the game's data if it defines the same things either way.
+    -- Code that runs once doesn't run again at a restart, so it can use the game's data.
+    -- A restart runs only the definitions.
+    expect(trial(restarting, 'if ((everyone).1.id == "nobody"): do nothing') == nil,
+        "code that runs once can use the game's data")
     enact(restarting, "alice", "    give (Person \"bob\") 5 points\n    (wave) means \"hello\"")
-    expect(#restarting:rules() == rules + 2 and inspect(restarting, "print (wave)") == "hello",
-        "a rule that defines the same things either way is enacted")
+    expect(#restarting:rules() == rules + 1 and inspect(restarting, "print (wave)") == "hello",
+        "code that uses the game's data and then defines something is enacted")
     expect(before < rules, "the rules grew")
-    -- The game records each check's result with its entry. Replays use the recorded
-    -- result instead of checking again. Here, a changed record shows that replays use it.
-    local entry
-    for _, e in ipairs(restarting.history) do
-        if e.checked then entry = e end
-    end
-    expect(entry and entry.checked[1] == false, "a check's result is recorded with its entry")
-    local changed = {}
-    for i, e in ipairs(restarting.history) do changed[i] = e end
-    for i, e in ipairs(changed) do
-        if e == entry then
-            local copy = {}
-            for k, v in pairs(e) do copy[k] = v end
-            copy.checked = {"a recorded problem"}
-            changed[i] = copy
-        end
-    end
-    expect(inspect(new_game(restarting.history), "print (wave)") == "hello"
-        and string.find(inspect(new_game(changed), "print (wave)"), "error", 1, true),
-        "replays use the recorded result")
+    local restarted = new_game(restarting.history, nil, true)
+    expect(inspect(restarted, "print (wave)") == "hello" and #restarted:rules() == #restarting:rules()
+            and inspect(restarted, "print ((Person \"bob\")'s points)") == "5",
+        "a restart gives the same definitions, and doesn't run code that ran once")
     -- A definition can't capture a local variable that holds data. After a restart, the
     -- variable would have another value. A definition inside a loop doesn't show in the
     -- loop's syntax, so the game refuses it before it looks at the captures.
@@ -1806,15 +1785,15 @@ test("enacting proposals", function()
 end)
 
 test("definition events", function()
-    -- When the rules define the definition event, the kernel records it before each
-    -- statement that defines something
+    -- The kernel records the definition event before each statement that defines
+    -- something. Each definition event is a rule.
     local game = game_with({"alice", "bob"})
     enact(game, "alice", [[
-    ($definer defined the $kind $name as $code) is an event with checks: do nothing
-    (list the definitions) means:
-        for $d in times (?$by defined the ?$kind ?$name as ?$code):
+    (list the definitions of $prop) means:
+        for $d in times ($prop defined the ?$kind ?$name as ?$code):
             $how = ("removed" if ($code == (nil)) else "defined")
-            print "$by $kind $name $how"]])
+            print "$d $kind $name $how"
+    (the last proposal) means (the last time ((?) proposed (?)))]])
     enact(game, "alice", [[
     (wave) means "hi"
     ($person waved) is an event with checks: do nothing
@@ -1826,17 +1805,18 @@ test("definition events", function()
     title of (Wave $n): return "Wave $n"
     remove panel "Waves"
     give (Person "bob") 1 points]])
-    local listed = string.gsub(inspect(game, "list the definitions"), "^[^\n]*\n", "")
-    local prop = string.match(listed, "^(%(Proposal %d+%)) action wave defined")
-    expect(prop and listed == table.concat({
-            prop .. " action wave defined", prop .. " event 1 waved defined", prop .. " handler shrug defined",
-            prop .. " listener 1 waved: wave <-  defined", prop .. " panel Waves defined",
-            prop .. " clickable Wave defined", prop .. " menu Wave: Look defined", prop .. " title Wave defined",
-            prop .. " panel Waves removed"}, "\n"),
+    local listed = string.gsub(inspect(game, "list the definitions of (the last proposal)"), "%(Rule %d+%) ", "")
+    expect(listed == table.concat({"action wave defined", "event 1 waved defined", "handler shrug defined",
+            "listener 1 waved: wave <-  defined", "panel Waves defined", "clickable Wave defined",
+            "menu Wave: Look defined", "title Wave defined", "panel Waves removed"}, "\n"),
         "each statement that defines something records its kind and name (got " .. listed .. ")")
+    local first = string.match(inspect(game, "list the definitions of (the last proposal)"), "^%(Rule (%d+)%)")
+    expect(first and game.sandbox:rule_code(tonumber(first)) == '(wave) means "hi"',
+        "each definition event is a rule, numbered by the event")
     -- Variants of one action are one thing, with an event for each variant
     enact(game, "alice", "    (cheer {loudly, quietly}) means \"yay\"")
-    expect(inspect(game, "print (the number of times ((?) defined the \"action\" (?) as (?)))") == "4",
+    expect(inspect(game, "print (the number of times ((the last proposal) defined the \"action\" (?) as (?)))")
+            == "2",
         "each variant of an action gets a definition event")
 end)
 

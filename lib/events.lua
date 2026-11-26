@@ -46,7 +46,6 @@ local digest = require("openssl.digest")
 local sql = require("sql")
 local store = require("store")
 local game_info = require("game_info")
-local enactment_log = require("enactment_log")
 
 local events = {}
 
@@ -102,12 +101,11 @@ local check = sql.check
 
 -- The record of events in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the record's table and indexes if the database doesn't have them yet.
--- The record's `enactments` and `info` are kept in the same database (see
--- enactment_log.lua and game_info.lua). They join the record's transactions.
+-- The record's `info` is kept in the same database (see game_info.lua). It joins the
+-- record's transactions.
 function events.open(db)
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
-    local self = setmetatable({db=db, statements={}, enactments=enactment_log.open(db), info=game_info.open(db)},
-        EventLog)
+    local self = setmetatable({db=db, statements={}, info=game_info.open(db)}, EventLog)
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
     self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, ordinal, " .. ARGUMENTS
         .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?), ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
@@ -383,20 +381,18 @@ function EventLog:latest()
     return self:rows(self.select_latest)[1][1]
 end
 
--- Forget what the history entries after entry `entry` did: their events and their
--- enactments. Replaying the entries does the same things again. With 0 for `entry`, the
--- starting files are forgotten too, so that a new game can start (see Sandbox.start).
+-- Forget the events of the history entries after entry `entry`. Replaying the entries
+-- records the events again. With 0 for `entry`, the starting rules' events are forgotten
+-- too, so that a new game can start (see Sandbox.start).
 function EventLog:forget_after(entry)
     -- The starting rules' events have no entry (see Sandbox.start)
     if entry == 0 then self:rows(self.delete_all) else self:rows(self.delete_after, entry) end
-    if entry == 0 then self.enactments:forget_all() else self.enactments:forget_after(entry) end
 end
 
--- Finalize the record's statements, and the statements of the enactments and the game's
--- facts. If the record owns its database, close the database too (see events.in_memory).
+-- Finalize the record's statements, and the statements of the game's facts. If the record
+-- owns its database, close the database too (see events.in_memory).
 function EventLog:close()
     self:finalize()
-    self.enactments:finalize()
     self.info:finalize()
     if self.owns_db then self.db:close() end
 end

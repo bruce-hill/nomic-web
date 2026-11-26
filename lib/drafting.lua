@@ -204,20 +204,18 @@ supermajority approval. Each top-level statement can define only one thing, and 
 thing that its syntax shows, so don't define things inside an `if` or a loop.]]
 
 -- The messages for the language model, in the format of the chat completions API. `docs`
--- is the documentation about writing rules, as Markdown. `enactments` lists the code that
--- the game has enacted, in order, in the format {number, code, author, proposal}.
--- `author` and `proposal` are nil for a starting file. `request` comes from
--- drafting.request.
-function drafting.messages(docs, enactments, request)
-    local system = {INSTRUCTIONS, "# The documentation", docs, "# The enactments",
-        "These are the pieces of code that the game has enacted, in order. A later enactment "
-        .. "amends the rules of earlier enactments."}
-    for _, enactment in ipairs(enactments) do
-        local heading = "## Enactment " .. enactment.number
-        if enactment.proposal then heading = heading .. ", " .. enactment.proposal end
-        if enactment.author then heading = heading .. ", by " .. enactment.author end
-        if not enactment.proposal then heading = heading .. " (a starting file)" end
-        system[#system + 1] = heading .. "\n```nomsu\n" .. enactment.code .. "\n```"
+-- is the documentation about writing rules, as Markdown. `rules` lists the rules in force,
+-- in the order that they were defined, in the format {number, code, proposal}. `proposal`
+-- is nil for a starting rule. `request` comes from drafting.request.
+function drafting.messages(docs, rules, request)
+    local system = {INSTRUCTIONS, "# The documentation", docs, "# The rules",
+        "These are the rules in force, in the order that they were defined. Each rule is one "
+        .. "definition."}
+    for _, rule in ipairs(rules) do
+        local heading = "## Rule " .. rule.number
+        if rule.proposal then heading = heading .. ", from " .. rule.proposal
+        else heading = heading .. " (a starting rule)" end
+        system[#system + 1] = heading .. "\n```nomsu\n" .. rule.code .. "\n```"
     end
     local user = {"The player asks for this proposal:\n\n" .. request.description}
     if request.code then

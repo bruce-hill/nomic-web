@@ -44,13 +44,13 @@ expect(limiter:start("a", 24 * 3600 + 3602), "the daily limits pass after a day"
 local readme = "# Game\n\n## Writing rules\nRules are code.\n\n## Admins\nNone.\n"
 expect(drafting.writing_rules(readme) == "## Writing rules\nRules are code.\n", "finds the README's section")
 local messages = drafting.messages("DOCS", {
-    {number=1, code="(a) means 1"},
-    {number=2, code="(a) means 2", author="rc:1", proposal="(Proposal 3)"},
+    {number=1, code="(b) means 1"},
+    {number=2, code="(a) means 2", proposal="(Proposal 3)"},
 }, {description="Make a 3.", code="(a) means 4", problems={"It broke."}})
 local system, user = messages[1].content, messages[2].content
 expect(messages[1].role == "system" and messages[2].role == "user", "a system message and a user message")
-expect(string.find(system, "DOCS", 1, true) and string.find(system, "## Enactment 1 (a starting file)", 1, true)
-    and string.find(system, "## Enactment 2, (Proposal 3), by rc:1", 1, true), "the prompt has the docs and rules")
+expect(string.find(system, "DOCS", 1, true) and string.find(system, "## Rule 1 (a starting rule)", 1, true)
+    and string.find(system, "## Rule 2, from (Proposal 3)", 1, true), "the prompt has the docs and rules")
 expect(string.find(user, "Make a 3.", 1, true) and string.find(user, "(a) means 4", 1, true)
     and string.find(user, "- It broke.", 1, true), "the request has the description, draft and problems")
 

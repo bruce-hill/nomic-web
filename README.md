@@ -45,7 +45,7 @@ logins to the login helper and all other requests to the server.
 
 Players can ask a language model to draft a proposal from a description. The editor's
 "AI-assisted Draft" button opens the request. The drafting helper (`draft.lua`) sends the
-description, the documentation on writing rules, and every enactment of the game to an
+description, the documentation on writing rules, and the game's rules in force to an
 API that's compatible with OpenAI's chat completions. The dialog shows the model's answer
 as the answer streams in. The page puts the draft in the editor after `propose:` and checks the draft with `check proposal:`. A failed check has a button
 that asks for a fixed draft. The game knows nothing about the helper, and no rule can call
@@ -78,8 +78,10 @@ numbers, and nobody can predict them without the secret.
 
 ## Writing rules
 
-Rules are Nomsu code. Each top-level statement is a rule, like one definition. A proposal
-that defines the same thing as a rule changes that rule, and the rule keeps its number.
+Rules are Nomsu code. Each top-level statement that defines something is a rule, with a
+number of its own. A proposal that defines the same thing again makes a new rule, and the
+older rule is an earlier version of it. A statement that only does something runs once
+and isn't a rule.
 `KERNEL.md` says how statements become rules. The game's state is in the game's events.
 An event says what happened, like `$player's points went from 10 to 13 because $why`.
 Rules query events with `(the last time ...)`. For example, a player's points are what they last went to. When the

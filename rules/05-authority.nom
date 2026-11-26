@@ -68,7 +68,8 @@
 # definition. Changing a protected definition needs a supermajority, and changing anything
 # else needs a majority. The starting rules' definitions have no definer, and the kernel
 # records them without these checks.
-($definer defined the $kind $name as $code) is an event with checks:
+($definer defined the $kind $name as $code) is an event called (Rule $n) with
+..checks:
     if (the $kind $name is protected): require supermajority approval
     ..else: require majority approval
 
