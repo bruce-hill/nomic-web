@@ -390,8 +390,9 @@ function Game.new(opts)
     -- The menu that each person has open, by their ID (see Game:open_menu)
     self.menus = {}
     self.event_log = opts.event_log or events.in_memory()
-    -- The messages that each person was shown, by their IDs (see Game:refresh_chat)
-    self.chat_shown = {}
+    -- The messages that each person was shown, by their IDs, and whether people might see
+    -- some of them differently now (see Game:refresh_chat)
+    self.chat_shown, self.chat_stale = {}, false
     -- The database usually has the game's data as it was after the whole history (see
     -- game_info.lua). Then the game replays nothing. The game replays the whole history if
     -- the data was made with other code, or if the database has data from entries that
@@ -548,7 +549,10 @@ function Game:handle_entry(entry, who, reply)
             self.titles_sent = titles
             self.threads_changed()
         end
-        if run_ok then self:tell_new_messages(before) end
+        if run_ok then
+            self:tell_new_messages(before)
+            if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
+        end
         for _, notice in ipairs(run_ok and notices or {}) do self.tell(notice.to, {text=notice.text}) end
         if run_ok and reply then
             for _, view in ipairs(replies) do reply(view_text(view.parts), "view", view) end
@@ -651,9 +655,15 @@ function Game:show_panels()
     for _, id in ipairs(self.online()) do
         if joined[id] and self.shown_at[id] ~= self.changes then ids[#ids + 1] = id end
     end
+    -- Working out people's recent messages again is slow, so the game does it only when an
+    -- entry might have changed what people see of older messages (see
+    -- Sandbox:changed_what_people_see)
+    if self.chat_stale then
+        self.chat_stale = false
+        self:refresh_chat(self.online())
+    end
     if #ids == 0 then return end
     local views = Limits.run_unlimited(function() return self.sandbox:view(ids, self:now()) end)
-    self:refresh_chat(ids)
     for _, id in ipairs(ids) do
         local view = views[id]
         self.shown_at[id] = self.changes

@@ -132,8 +132,11 @@ back, like panels (I7). After each entry, the game works out the new messages fo
 people who are online, and tells each person what they see (`Game:tell_new_messages`).
 `Game:recent` gives the last `MAX_RECENT` messages that a person sees, oldest first, and
 the server sends them when the person connects. The game keeps what it showed each person
-(`chat_shown`). When the game works out people's panels, and after a revert, it works out
-each person's recent messages again (`Game:refresh_chat`). It sends a `marked` update for a
+(`chat_shown`). After a revert, and when the game works out people's panels after an entry
+that hid a message, showed one again or changed a definition, it works out each person's
+recent messages again (`Game:refresh_chat`, `Sandbox:changed_what_people_see`). A rule
+that makes what people see depend on other events changes open pages only when the
+person connects again. It sends a `marked` update for a
 message that the person now sees differently, like a hidden message, and a `removed`
 update for the messages that the person doesn't see any more. The page drops the removed
 messages and takes the next message with one of their numbers as new.

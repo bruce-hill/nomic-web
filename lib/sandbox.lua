@@ -53,6 +53,10 @@ local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["
 -- The stubs of the events that the kernel reads (see KERNEL_SHAPED)
 local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
 local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
+-- The events after which people might see older messages differently: hiding a message,
+-- showing it again, and changing a definition, like the rules' (what $player sees of
+-- $message) (see Sandbox:changed_what_people_see)
+local SEEING = {"1 was hidden", "1 was shown again", DEFINED}
 -- The rules' action that says what a person sees of a message (see Sandbox:seen)
 local SEES = "what 1 sees of"
 -- The rules' action that says whether a definition is protected, and its number of
@@ -2365,6 +2369,20 @@ function Sandbox:recent_messages(viewer, limit)
         if problem then problems[#problems + 1] = problem end
     end
     return list, problems
+end
+
+-- Whether people might see the older messages differently since the event numbered
+-- `after`, because one of the events in SEEING happened. A rule could make what people see
+-- depend on other events too. Then the pages that are open don't show the change until the
+-- person connects again.
+function Sandbox:changed_what_people_see(after)
+    local function id_of(value) return self.people.ids[value] end
+    for _, stub in ipairs(SEEING) do
+        if self.events[stub] and self.event_log:last(stub, "", {n=0}, id_of, nil, after, self.event_count) then
+            return true
+        end
+    end
+    return false
 end
 
 -- The threads that have messages for everyone, with the number of each thread's last

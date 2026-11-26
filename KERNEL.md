@@ -38,9 +38,11 @@ People are everyone who has come to the game.
   sees, nil if they don't see the message, or {.hidden = $reason} for a message that's
   hidden. If the action fails, or the rules don't define it, each person in the audience
   and the sender sees the content, and the game logs the failure. The game works out each
-  new message for the people who are online after each entry. When it works out people's
-  panels, it also works out each person's recent messages again, and tells them about the
-  messages that changed or that they don't see any more, like after a revert.
+  new message for the people who are online after each entry. After a revert, or an entry
+  that hid a message, showed one again or changed a definition, the game works out each
+  person's recent messages again. It tells them about the messages that changed or that
+  they don't see any more. Other events don't change older messages on open pages until
+  the person connects again.
 - Threads: A thread is a discussion apart from the general chat. Each thread is about a
   reference to a clickable action, like (Proposal 7). Only a reference with a title has a
   thread (see `title of $call: ...`). A rule's title comes from the kernel, and the rules
