@@ -1,12 +1,14 @@
-# Each player has some points. Rules can say what to do after someone's points change.
-# $why is the reason for the change, or nil. Rules give reasons with (because $reason).
-# The reason format is {.text, .rule} in a definition, like {.text = "a successful
-# proposal", .rule = "(Rule 63)"}, and {.text, .proposal} in a proposal's one-time code.
-# Any code can change points, so the event has no checks.
+# Player point counts are tracked as events. If a point change has a $why reason, it will
+# be included in the point change message. The $why format is a table with:
+# {
+#     .text: a textual description
+#     .rule: the rule that granted the points (optional)
+#     .proposal: the proposal that granted the points (optional)
+# }
 ($player's points went from $old to $new because $why) is an event with checks:
     do nothing
 
-# A player's points are what they last went to, or the starting points
+# A player's points are tracked by the last time they changed (or the starting value).
 ($player's points) means:
     the last time ($player's points went from (?) to ?$points because (?))
     return ($points or (starting points))
@@ -19,20 +21,6 @@
 (give $player $n {points, point} $why) means:
     $old = ($player's points)
     $player's points went from $old to ($old + $n) because $why
-
-# The text of the reason for a change in points, like " for a successful proposal". The
-# text is empty when there's no reason.
-(points reason $why) means:
-    if ($why == (nil)): return ""
-    return " for $why.text"
-
-# A link to the rule or the proposal that changed someone's points, like " (Rule 63)". The
-# link is empty when there's no reason.
-(points link $why) means:
-    if ($why == (nil)): return ""
-    $source = ($why.rule or $why.proposal)
-    if ($source == (nil)): return ""
-    return " $source"
 
 # The game announces each change in someone's points, with the reason and the rule that
 # made the change, like "🧮 @alice gained +3 points for a successful proposal, new score:
@@ -47,9 +35,12 @@ after ($player's points went from $old to $new because $why) do
         "gained +$(quantity $delta "point")" if ($delta > 0) else
         .."lost $(quantity -$delta "point")"
     )
-
-    $score = "new score: $(quantity $new "point")$(points link $why)"
-    announce "🧮 $player $change$(points reason $why), $score"
+    $message = "🧮 $player $change"
+    if $why: $message = "$message for $why.text"
+    $message = "$message, new score: $(quantity $new "point")"
+    if ($why and ($why.rule or $why.proposal)):
+        $message = "$message $($why.rule or $why.proposal)"
+    announce $message
 
 # Everyone can always see the scoreboard
 panel "Scoreboard" for $viewer:
