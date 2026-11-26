@@ -145,7 +145,8 @@ export function stepOverReference(e) {
 export function showTypedReference() {
   const {start, lineStart, before} = lineBeforeCursor();
   if (start !== code.selectionEnd || !before.endsWith(")")) return;
-  for (let open = before.lastIndexOf("("); open >= 0; open = before.lastIndexOf("(", open - 1)) {
+  // (lastIndexOf treats a negative start as 0, so the loop stops after the "(" at 0)
+  for (let open = before.lastIndexOf("("); open >= 0; open = open > 0 ? before.lastIndexOf("(", open - 1) : -1) {
     const ref = referenceAt(code.value, lineStart + open);
     if (!ref || lineStart + open + ref.length !== start) continue;
     const shown = forEditor(ref.text);
