@@ -1096,7 +1096,7 @@ test("messages' menus and hiding", function()
     game:submit("alice", "take down " .. hello, reply)
     expect(has(out.replies, "Only a proposal with majority approval can do this.") and shown("bob").censored == nil,
         "a rule can't hide a message without a proposal")
-    local fill = button("carol", hello, "Hide", "Propose hiding it").fill
+    local fill = button("carol", hello, "Hide", "Hide message").fill
     expect(fill == "propose:\n    " .. hello .. ' was hidden (because "")',
         "a message's menu fills in a proposal to hide it")
     enact(game, "carol", (fill:gsub('^propose:\n', ""):gsub('""', '"violates the no cussing rule"')))
