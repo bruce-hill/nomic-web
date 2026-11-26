@@ -7,8 +7,12 @@ after (proposal $prop was enacted) do (reward the author of $prop)
 # The points that a player needs to pass to win
 (winning points) means 100
 
-# Someone won the game. Rules can say what to do after this event.
-($player won the game) is an event
+# Someone won the game. Rules can say what to do after this event. A player wins once
+# they have more than the winning points, unless the game is already over.
+($player won the game) is an event with checks:
+    if (the game is over): deny "The game is already over."
+    unless (($player's points) > (winning points)):
+        deny "$player doesn't have more than the winning points."
 
 # The winner is the last player who won the game, or nil if nobody has won
 (the winner) means:
@@ -17,8 +21,6 @@ after (proposal $prop was enacted) do (reward the author of $prop)
 
 (the game is over) means ((the winner) != (nil))
 
-# A player wins once they have more than the winning points, unless the game is already
-# over
 (check whether $player won) means:
     if (the game is over): return
     if (($player's points) > (winning points)): $player won the game

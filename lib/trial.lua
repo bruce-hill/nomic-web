@@ -37,6 +37,7 @@ local function problem_with(sandbox, prop)
         if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
     end
     sandbox.dry_run, sandbox.proposal = {prop=prop, lacks={}, seen={}, events={}}, prop
+    sandbox.listener_stack = {}
     local report, err = sandbox:run_as_enactment(code, run, checks)
     if not report then return {short(err), describe(err)} end
     return {}

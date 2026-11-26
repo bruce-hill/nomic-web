@@ -1858,6 +1858,13 @@ test("hiding messages", function()
         if message.id == id then hidden = message end
     end
     expect(hidden and not hidden.censored and is_hidden() == "no", "showing a message again removes the mark")
+    -- An entry can only change so many messages
+    enact(game, "alice", "    when $person says (hide everything):\n        repeat 300 times: (Message " .. id
+        .. ') was hidden "spam"')
+    local marks = #out.marked
+    local ok, problem = game:answer("bob", {type="hide everything", args={n=0}})
+    expect(not ok and tostring(problem):match("too many changes to messages") and #out.marked == marks,
+        "a request that changes too many messages fails, and changes none of them")
 end)
 
 test("call graph keys", function()
@@ -1876,6 +1883,52 @@ test("call graph keys", function()
     expect(not has(reach, "action helper"), "a local helper isn't a call of the global helper")
     expect(has(game.sandbox:reach({"handler greet"}), "action helper"), "a handler reaches what it calls")
     expect(has(game.sandbox:reach({"action other"}), "action helper"), "an action reaches what it calls")
+end)
+
+test("enactments that fail", function()
+    -- Enactments can fail many times, and the game undoes each failed enactment's changes
+    local many = game_with({"alice", "bob"})
+    enact(many, "alice", [[
+    (it broke) is an event with checks: do nothing
+    (it half broke) is an event with checks: do nothing
+    when $person says (break things):
+        repeat 5 times:
+            try:
+                enact the proposal (
+                    $person proposed (
+                        |it half broke
+                        |fail "no"
+                    )
+                )
+            ..if it fails:
+                it broke]])
+    many:submit("bob", "break things", reply)
+    expect(inspect(many, "print (the number of times (it broke))") == "5"
+        and inspect(many, "print (the number of times (it half broke))") == "0",
+        "enactments can fail many times, and each failed enactment is undone")
+    -- A failed enactment's work counts against the limits, even though the game undoes the
+    -- enactment. Otherwise, code could do unlimited work by failing. The three enactments
+    -- together do more than the limit's work, so they go over the limit before they finish.
+    -- Code can't catch the error from going over the limit.
+    local burning = game_with({"alice", "bob"})
+    enact(burning, "alice", [[
+    (it burned) is an event with checks: do nothing
+    when $person says (burn):
+        repeat 3 times:
+            try:
+                enact the proposal (
+                    $person proposed (
+                        |repeat 600000 times: do nothing
+                        |fail "no"
+                    )
+                )
+            ..if it fails:
+                it burned]])
+    out.replies = {}
+    burning:submit("bob", "burn", reply)
+    expect(has(out.replies, "instructions limit") and inspect(burning,
+        "print (the number of times (it burned))") == "0",
+        "the work of failed enactments counts against the limits")
 end)
 
 h.finish("kernel")

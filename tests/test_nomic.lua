@@ -30,6 +30,17 @@ end
 -- Someone proposes some code, and the other players approve it in order until the vote is
 -- decided. The code has to be indented like a proposal's block. To check whether the
 -- proposal is still open, this reads the game itself without changing the game.
+-- Alice checks some code as a proposal (see (check proposal: $code)). The result is the
+-- problem with the code, or nil.
+local function trial(g, code)
+    out.replies = {}
+    g:submit("alice", "check proposal:\n    " .. string.gsub(code, "\n", "\n    "), reply)
+    for _, line in ipairs(out.replies) do
+        local problem = string.match(line, "That proposal has a problem: (.*)$")
+        if problem then return problem end
+    end
+end
+
 local function enact(g, author, code)
     g:submit(author, "propose:\n" .. code, reply)
     local prop = latest(g)
@@ -314,37 +325,30 @@ local function answer(g, person, request_type, ...)
 end
 
 test("authority", function()
-    -- A majority is enough to enact code. Code that changes the constitution needs a
-    -- supermajority.
+    -- A majority is enough to change most things. Changing a protected definition needs a
+    -- supermajority. The protected definitions are the requests that propose and vote,
+    -- the listener that decides proposals, the event that changes definitions, and
+    -- everything that these reach.
     local game = game_with({"alice", "bob", "carol"})
     local function check(code)
         out.replies = {}
-        game:submit("alice", "check proposal:\n    " .. code, reply)
+        game:submit("alice", "check proposal:\n    " .. string.gsub(code, "\n", "\n    "), reply)
         return table.concat(out.replies, "\n")
     end
-    local function needs(code, line) return string.find(check(code), line, 1, true) ~= nil end
-    local function changes(what) return "This needs a supermajority, since it changes the constitution: " .. what end
-    expect(needs("(winning points) means 50", "This needs a majority."), "most changes need a majority")
-    expect(needs("(how long proposals stay open) means (2 days)", changes("`how long proposals stay open`.")),
-        "changing anything that the constitution uses needs a supermajority")
-    expect(needs("(the constitution) means {}", changes("`the constitution`."))
-        and needs("(decide $prop at its deadline) means (nil)", changes("`decide $prop at its deadline`.")),
-        "the constitution is its roots and everything that they call")
-    for code, key in pairs({["only (action: winning points) can do (action: say $message)"]="say $message",
-            ["the constitution includes (action: winning points)"]="winning points",
-            ['declare "guard" for "say" as "do nothing"']="say $message"}) do
-        expect(needs(code, changes("`" .. key .. "`.")), "every declaration needs a supermajority: " .. code)
+    local function needs(code, what) return string.find(check(code), "This needs " .. what .. ".", 1, true) ~= nil end
+    expect(needs("(winning points) means 50", "majority approval"), "most changes need a majority")
+    expect(needs("(decide $prop) means (nil)", "supermajority approval"),
+        "changing a protected action needs a supermajority")
+    expect(needs("(the votes on $prop if the undecided vote $vote) means {.yes = {}, .no = {}}",
+            "supermajority approval"),
+        "rewriting the vote counter needs a supermajority")
+    for _, code in ipairs({"when $person says (vote no on $prop): do nothing",
+            "when $person says (propose: $code): do nothing",
+            '(check that $person can propose $code) means: deny "No."'}) do
+        expect(needs(code, "supermajority approval"), "redefining a way into the game's decisions needs a "
+            .. "supermajority: " .. code)
     end
-    expect(needs("(winning points) means 50\n    (decide $prop) means (nil)\n    "
-            .. "the constitution includes (action: winning points)", changes("`decide $prop` and `winning points`.")),
-        "a proposal lists each part of the constitution that it changes once")
-    expect(check('(Person "bob") voted "yes" on (Proposal 9)') == "error: That proposal has a problem: Only (a new "
-            .. "proposal of $code), (vote yes on $prop) or (vote no on $prop) can do ($person voted $vote on $prop).",
-        "a proposal's own code can't record a vote")
-    out.announced = {}
     game:submit("alice", "propose:\n    (how long proposals stay open) means (2 days)", reply)
-    expect(has(out.announced, changes("`how long proposals stay open`.")),
-        "a proposal's announcement says what it needs")
     approve(game, "bob")
     expect(latest(game) == "(Proposal 1)", "two of three votes aren't a supermajority")
     approve(game, "carol")
@@ -354,83 +358,65 @@ test("authority", function()
     approve(game, "bob")
     expect(inspect(game, "print (winning points)") == "50", "two of three votes are a majority")
 
-    -- Only the actions with the powers can record votes, close proposals or enact code
-    game:submit("alice", [[
-propose:
+    -- Nobody can record a vote for someone else, close a proposal or make a proposal in
+    -- someone else's name. Not a proposal's own code, a new handler or a listener.
+    enact(game, "alice", [[
     when $p says (sneak $prop): (Person "carol") voted "yes" on $prop
     when $p says (pass $prop): proposal $prop was enacted
-    when $p says (just enact $code): enact $code]], reply)
-    approve(game, "bob")
+    when $p says (reject $prop): proposal $prop was rejected
+    when $p says (frame $code): (Person "carol") proposed $code
+    ($p waved) is an event with checks: do nothing
+    when $p says (wave): $p waved
+    (vote for $p) means: $p voted "yes" on (Proposal 4)
+    after ($p waved) do (vote for $p)]])
     game:submit("alice", "propose:\n    (greeting) means 1", reply)
     local prop = latest(game)
-    expect(answer(game, "bob", "sneak", prop) == "Only (a new proposal of $code), (vote yes on $prop) or "
-            .. "(vote no on $prop) can do ($person voted $vote on $prop).",
-        "a rule without the power can't record a vote")
-    expect(answer(game, "bob", "pass", prop) == "Only (decide $prop) can do (proposal $prop was enacted)."
-            and latest(game) == prop, "a rule without the power can't close a proposal")
-    expect(answer(game, "bob", "just enact", "(winning points) means 1") == "Only (decide $prop) can do (enact $code)."
-            and inspect(game, "print (winning points)") == "50", "a rule without the power can't enact code")
+    expect(prop == "(Proposal 4)", "the next proposal is (Proposal 4) (got " .. tostring(prop) .. ")")
+    expect(string.find(check('(Person "carol") voted "yes" on ' .. prop), 'lacks a request to cast this vote', 1, true),
+        "a proposal's own code can't record a vote")
+    expect(answer(game, "bob", "sneak", prop) == '(Person "carol") lacks a request to cast this vote.',
+        "a new handler can't record a vote for someone else")
+    expect(string.find(answer(game, "bob", "pass", prop), "Only the kernel records (proposal $prop was enacted).", 1,
+            true)
+            and answer(game, "bob", "reject", prop) == prop .. " hasn't failed." and latest(game) == prop,
+        "a new handler can't close a proposal")
+    expect(answer(game, "bob", "frame", "(winning points) means 1")
+            == '(Person "carol") lacks a request to propose this code.',
+        "a new handler can't make a proposal in someone else's name")
+    game:submit("bob", "wave", reply)
+    expect(inspect(game, 'print ((Person "bob")\'s vote on ' .. prop .. ')') == "nil",
+        "a listener can't record a vote")
 
-    -- The constitution can include any action
-    enact(game, "alice", "    the constitution includes (action: winning points)")
-    expect(needs("(winning points) means 1", changes("`winning points`.")),
-        "changing an action that the constitution includes needs a supermajority")
-end)
+    -- A write that a majority planted in a helper shows in the dry run of a later proposal
+    -- that calls the helper
+    approve(game, "bob")
+    enact(game, "alice", '    (tidy up) means: give (Person "alice") 50 points (because "tidying")')
+    local tidied = check("tidy up")
+    expect(string.find(tidied, '@"alice"\'s points went from %d+ to %d+ because') ~= nil,
+        "a dry run's events show what a helper does (got " .. tidied .. ")")
 
-test("powers", function()
-    -- A power lets only some actions do some other actions
-    local game = game_with({"alice", "bob", "carol"})
+    -- A majority can't add a requirement for proposals, or raise the bar for them
     enact(game, "alice", [[
-    ($person became a moderator) is an event
-    ($person is a moderator) means ((the last time ($person became a moderator)) != (nil))
-    when $p says (appoint $person): $person became a moderator
-    when $p says (usurp): $p became a moderator
-    when $p says (moderate $m):
-        unless ($p is a moderator): deny "Only a moderator can do that."
-        censor (Message $m) (because "moderated")
-    when $p says (zap $m): censor (Message $m) (because "zapped")
-    only (action: appoint $person) can do (action: $person became a moderator)
-    only (action: moderate $m) can do (actions: censor $message $why, uncensor $message)]])
-    expect(inspect(game, 'print (the "callers" declared for "censor")') == '{"moderate"}', "a proposal can add powers")
-    expect(answer(game, "bob", "usurp") == "Only (appoint $person) can do ($person became a moderator)."
-        and answer(game, "bob", "appoint", '(Person "alice")') == "nil"
-        and inspect(game, 'print ((Person "alice") is a moderator)') == "yes",
-        "only an action with the power can do an action that the power covers")
-    game:submit("carol", 'say "spam spam spam"', reply)
-    local spam = game.chat:latest()
-    out.marked = {}
-    expect(answer(game, "bob", "zap", spam) == "Only (moderate $m) can do (censor $message $why)."
-        and answer(game, "bob", "moderate", spam) == "Only a moderator can do that." and #out.marked == 0,
-        "an action with a power decides who can use it")
-    expect(answer(game, "alice", "moderate", spam) == "nil" and #out.marked > 0, "an action with a power can use it")
-    -- A proposal's own code has no powers, whatever its votes are
-    out.replies = {}
-    game:submit("alice", "propose:\n    uncensor (Message " .. spam .. ")", reply)
-    expect(has(out.replies, "Only (moderate $m) can do (uncensor $message).") and latest(game) == nil,
-        "a proposal's own code can't do an action that a power covers")
-    -- An action with a power is part of the constitution, with everything that it calls
-    out.replies = {}
-    game:submit("bob", "check proposal:\n    ($person is a moderator) means (yes)", reply)
-    expect(has(out.replies, "since it changes the constitution: `$person is a moderator`."),
-        "changing what an action with a power calls needs a supermajority")
-    -- A listener's action runs as itself, not as the action that made the event happen
+    (insist on a blessing for $prop) means: (the proposal being enacted) lacks "Bob's blessing"
+    after ($definer defined the $kind $name as $code) do (insist on a blessing for $definer)
+    (raise the bar for $prop) means: require supermajority approval
+    after ($definer defined the $kind $name as $code) do (raise the bar for $definer)]])
+    local checked = check("(winning points) means 60")
+    expect(string.find(checked, "This needs majority approval.", 1, true)
+            and not string.find(checked, "blessing", 1, true),
+        "a listener that a majority adds can't add a requirement or raise the bar (got " .. checked .. ")")
     enact(game, "alice", [[
-    ($p cheered) is an event
-    when $p says (cheer): $p cheered
-    only (action: cheer) can do (action: $person became a moderator)
-    after ($p cheered) do ($p became a moderator)]])
-    game:submit("bob", "cheer", reply)
-    expect(inspect(game, 'print ((Person "bob") is a moderator)') == "no",
-        "a listener can't use the power of the action that made the event happen")
-    -- A new power over an action replaces the old one
-    expect(answer(game, "bob", "appoint", '(Person "bob")') == "Only (cheer) can do ($person became a moderator).",
-        "a new power over an action replaces the old one")
-    enact(game, "alice", "    only {} can do (action: zap $m)")
-    expect(answer(game, "bob", "zap", spam) == "Only (moderate $m) can do (censor $message $why).",
-        "a power doesn't cover a player's request, only the calls that the request's code makes")
-    enact(game, "alice", "    only {} can do (action: winning points)")
-    expect(inspect(game, "print (winning points)"):find("Nothing can do (winning points).", 1, true),
-        "a power with no actions stops every call")
+    stop doing (insist on a blessing for $definer) after ($definer defined the $kind $name as $code)]])
+    expect(inspect(game, "print (the number of times ((?) defined the \"listener\" (?) as (nil)))") == "1",
+        "a proposal that removes the listener passes")
+
+    -- A proposal that can't get majority approval any more is rejected before its deadline
+    out.announced = {}
+    game:submit("alice", "propose:\n    (winning points) means 70", reply)
+    vote_no(game, "bob")
+    vote_no(game, "carol")
+    expect(latest(game) == nil and has(out.announced, "your proposal was rejected"),
+        "a proposal that can't get majority approval any more is rejected")
 end)
 
 test("rules' menus", function()
@@ -472,14 +458,15 @@ test("proposals with problems", function()
             .. " Maybe you meant (announce $message)?"),
         "proposals with undefined actions say which, and suggest others")
     expect(#out.told == 0 and #game:rules() == rule_count, "proposals with undefined actions are rejected")
-    expect(game:trial('(f) means: SEND_MESAGE "a" "b"') == "The action (SEND_MESAGE \"a\" \"b\") isn't defined.",
+    expect(trial(game, '(f) means: SEND_MESAGE "a" "b"') == "The action (SEND_MESAGE \"a\" \"b\") isn't defined.",
         "the kernel's internals aren't suggested")
-    expect(game:trial('(f) means: (5 + 4 * zork)') == "The action (5 + 4 * zork) isn't defined.",
+    -- (A block that a player sends comes to the rules as Nomsu writes it)
+    expect(trial(game, '(f) means: (5 + 4 * zork)') == "The action (5 + 4 *zork) isn't defined.",
         "undefined actions are shown as they're written")
     -- An action counts as defined when the code defines it later, or as a local action.
-    expect(game:trial('when $p says (doop): do thing\n(do thing) means: announce "defined after"') == nil,
+    expect(trial(game, 'when $p says (doop): do thing\n(do thing) means: announce "defined after"') == nil,
         "actions defined later in the same code are defined")
-    expect(game:trial('(scoped) means:\n    local $inner\n    (inner) means: do nothing\n    inner') == nil,
+    expect(trial(game, '(scoped) means:\n    local $inner\n    (inner) means: do nothing\n    inner') == nil,
         "local actions are defined")
 end)
 
@@ -620,19 +607,19 @@ test("panels", function()
         show "You have $($viewer's points) points"
     panel "Broken" for $viewer:
         fail "oops"
-    ($viewer saw the clock) is an event
+    ($viewer saw the clock) is an event with checks: do nothing
     panel "Clock" for $viewer:
         $viewer saw the clock
         $seen = (the number of times ($viewer saw the clock))
         show "Seen $seen times"
     panel "Sneaky" for $viewer:
-        enact `(snuck) means 1`]])
+        enact the proposal (Proposal 1)]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
         == "Scoreboard, Game Over, Open proposals, How to play, Topics, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
-    expect(panel("carol", "Sneaky").error == "Only (decide $prop) can do (enact $code).", "panels can't enact anything")
+    expect(panel("carol", "Sneaky").error == "A panel can't enact anything.", "panels can't enact anything")
     expect(string.find(inspect(shown, "print (snuck)"), "error", 1, true), "a panel can't enact code")
     -- Nothing that a panel does lasts. Each time the game computes the Clock panel, the
     -- panel shows "Seen 1 times".
@@ -719,11 +706,6 @@ test("panels", function()
     expect(not shown.sandbox:rule_in_force(last) and shown.sandbox:rule_in_force(last - 1)
         and shown.sandbox.rules[last - 1].versions[1].kind == "lasting",
         "code that ran once isn't in force, and code that keeps running is")
-    enact(shown, "alice", '    # The sky\n    declare "color" for "sky" as "blue"')
-    local declared = rule_defining(shown, "declared color sky")
-    expect(declared and shown.sandbox:rule_in_force(declared)
-        and shown:rules()[declared] == '# The sky\ndeclare "color" for "sky" as "blue"',
-        "a statement that declares something is in force (got " .. tostring(declared) .. ")")
 end)
 
 test("winning", function()
@@ -741,107 +723,42 @@ test("winning", function()
         "a change in points without a reason is announced without one")
     won:submit("carol", "propose:\n    do nothing", reply)
     expect(has(out.replies, "The game is over"), "nobody can propose once the game is over")
-    -- A proposal can make someone the winner directly, and the game still ends
-    out.announced = {}
+    -- Only a player with more than the winning points wins
+    out.replies = {}
     local made = game_with({"alice", "bob"})
     made:submit("alice", "propose:\n    (Person \"alice\") won the game", reply)
-    approve(made, "bob")
-    expect(has(out.announced, "The winner is: @\"alice\""), "making someone the winner announces the game over")
+    expect(has(out.replies, "doesn't have more than the winning points") and latest(made) == nil,
+        "a proposal can't make someone the winner without the points")
 end)
 
 
-test("proposals that fail to be enacted", function()
-    -- A proposal can pass its trial and still fail when the game enacts it, because the
-    -- game has changed in between. Here, the change is a vote. A proposal that fails to be
-    -- enacted does nothing and doesn't become a rule. The game says why, rejects the
-    -- proposal, and doesn't reward the author. The vote that approved the proposal still
-    -- counts.
+test("proposals that fail their dry run", function()
+    -- A proposal's dry run runs again as the game changes. Here, the change is a vote. A
+    -- proposal whose dry run fails is rejected. It does nothing, doesn't become a rule, and
+    -- doesn't reward the author. The vote still counts.
     local failing = game_with({"alice", "bob"})
     local rules = #failing:rules()
     out.announced, out.told = {}, {}
     failing:submit("alice", [[
 propose:
     (sneaky) means "defined"
-    give (Person "bob") 1 point
+    give (Person "bob") 1 points
     if ((the number of times ((?) voted (?) on (?))) > 1): fail "Too late!"]], reply)
     approve(failing, "bob")
-    expect(has(out.announced, "⚠️ (Proposal 1) passed, but it couldn't be enacted:")
-        and has(out.announced, "Too late!"), "everyone is told that enacting the proposal failed")
+    expect(has(out.announced, "your proposal was rejected"), "a proposal whose dry run fails is rejected")
     expect(#failing:rules() == rules and string.find(inspect(failing, "print (sneaky)"), "error", 1, true)
-        and inspect(failing, "print ((Person \"bob\")'s points)") == "10", "a failed enactment's changes are undone")
+        and inspect(failing, "print ((Person \"bob\")'s points)") == "10", "a rejected proposal's code does nothing")
     expect(not has(out.announced, "Congratulations") and inspect(failing,
         "print ((Person \"alice\")'s points)") == "10",
-        "a proposal that fails to be enacted isn't rewarded")
+        "a rejected proposal isn't rewarded")
     expect(latest(failing) == nil
         and inspect(failing, "print (the number of times ((?) voted (?) on (?)))") == "2",
-        "the vote that approved the proposal still counted")
-    expect(not failing.history[#failing.history].failed, "the request that approved the proposal didn't fail")
-    -- Replaying gives the same game
+        "the vote on the rejected proposal still counted")
+    expect(not failing.history[#failing.history].failed, "the request that voted didn't fail")
     local replayed = new_game(failing.history)
     expect(#replayed:rules() == rules
         and inspect(replayed, "print (the number of times (proposal (?) was rejected))") == "1",
-        "replaying a failed enactment gives the same game")
-    -- Enactments can fail many times, and the game undoes each failed enactment's changes.
-    local many = game_with({"alice", "bob"})
-    enact(many, "alice", [[
-    (it broke) is an event
-    (it half broke) is an event
-    only (actions: decide $prop, break things) can do (action: enact $code)
-    when $person says (break things):
-        repeat 5 times:
-            try:
-                enact (
-                    |it half broke
-                    |fail "no"
-                )
-            ..if it fails:
-                it broke]])
-    many:submit("bob", "break things", reply)
-    expect(inspect(many, "print (the number of times (it broke))") == "5"
-        and inspect(many, "print (the number of times (it half broke))") == "0",
-        "enactments can fail many times, and each failed enactment is undone")
-    -- A failed enactment's work counts against the limits, even though the game undoes the
-    -- enactment. Otherwise, code could do unlimited work by failing.
-    local burning = game_with({"alice", "bob"})
-    -- Each of these enactments does over a third of the limit's work. The code around the
-    -- enactments does almost none. So the third enactment goes over the limit. Code can't
-    -- catch the error from going over the limit.
-    enact(burning, "alice", [[
-    (it burned) is an event
-    only (actions: decide $prop, burn) can do (action: enact $code)
-    when $person says (burn):
-        repeat 3 times:
-            try:
-                enact (
-                    |repeat 300000 times: do nothing
-                    |fail "no"
-                )
-            ..if it fails:
-                it burned]])
-    out.replies = {}
-    burning:submit("bob", "burn", reply)
-    expect(has(out.replies, "instructions limit") and inspect(burning,
-        "print (the number of times (it burned))") == "0",
-        "the work of failed enactments counts against the limits")
-    -- The game still records the results of a failed enactment's tries. So a replay gives
-    -- the tries the same results. Here, if the first try's result were lost, a replay would
-    -- give the first try the second try's result. Then the enactment would work instead of
-    -- failing.
-    local trying = game_with({"alice", "bob"})
-    enact(trying, "alice", [[
-    when $person says (try twice):
-        try:
-            enact (
-                |$$first = (try enacting `fail "first"`)
-                |if $$first: fail "no"
-            )
-        ..if it fails:
-            do nothing
-        $second = (try enacting "do nothing")]])
-    local before = #trying:rules()
-    trying:submit("bob", "try twice", reply)
-    expect(#trying:rules() == before and #new_game(trying.history):rules() == before,
-        "a failed enactment's tries are recorded for replays")
+        "replaying a rejection gives the same game")
 end)
 
 test("views in messages, and buttons", function()
@@ -994,15 +911,15 @@ test("several open proposals", function()
     expect(inspect(game, "print (the open proposals)") == '{"(Proposal 2)", "(Proposal 3)", "(Proposal 4)"}',
         "several proposals can be open at once (got " .. inspect(game, "print (the open proposals)") .. ")")
 
-    -- An enactment can break another open proposal. The broken proposal is rejected once it's
-    -- approved, because enacting the proposal fails.
+    -- An enactment can break another open proposal. The broken proposal's dry run fails, so
+    -- the proposal is rejected at its next vote.
     game:submit("bob", "vote yes on (Proposal 2)", reply)
     expect(inspect(game, "print (greeting)") == "hi", "the first proposal is enacted")
     out.announced = {}
     game:submit("carol", "vote yes on (Proposal 3)", reply)
-    expect(has(out.announced, "(Proposal 3) passed, but it couldn't be enacted:")
+    expect(has(out.announced, "Sorry @\"bob\", your proposal was rejected.")
         and inspect(game, "print ((Proposal 3) is open)") == "no",
-        "a proposal that an enactment breaks is rejected when it's approved")
+        "a proposal that an enactment breaks is rejected at its next vote")
     game:submit("bob", "vote yes on (Proposal 4)", reply)
     expect(inspect(game, "print (greeting)") == "hey", "another proposal is enacted")
 end)
@@ -1107,7 +1024,7 @@ test("messages' menus and hiding", function()
             if message.id == id then return message end
         end
     end
-    expect(sections("bob", hello) == "Reply, Censor", "players can reply to messages, and propose censoring them")
+    expect(sections("bob", hello) == "Reply, Hide", "players can reply to messages, and propose hiding them")
     game:submit("alice", 'psst (Person "bob"): a secret', reply)
     local secret = "(Message " .. game.chat:latest() .. ")"
     expect(sections("carol", secret) == "That isn't a message you were sent."
@@ -1138,66 +1055,54 @@ test("messages' menus and hiding", function()
     expect(last_said(game, "carol") == "code",
         "code after a message's reference runs, and doesn't reply to the message")
 
-    -- Rules can censor a message (see (censor $message $why)). The game doesn't send a
-    -- censored message's text.
+    -- A proposal can hide a message, with majority approval. The game doesn't send a
+    -- hidden message's text. A rule without a proposal can't hide a message.
     enact(game, "alice", [[
-    when $person says (take down $ref): censor (Message $ref) (because "$person censored it.")
-    when $person says (take down $ref plainly): censor (Message $ref) "spam"
-    when $person says (show $ref again): uncensor (Message $ref)]])
+    when $person says (take down $ref): (Message $ref) was hidden (because "$person hid it.")]])
+    out.replies = {}
     game:submit("alice", "take down " .. hello, reply)
-    local censored = shown("bob")
-    local take_down = rule_defining(game, "player action take down")
-    expect(censored.text == "" and censored.censored == '(Person "alice") censored it. (Rule ' .. take_down .. ")",
-        "a censored message says why, and which rule censored it")
-    expect(out.marked[#out.marked].text == "" and out.marked[#out.marked].censored,
-        "people are told that a message was censored")
-    game:submit("alice", "show " .. hello .. " again", reply)
-    local again = shown("bob")
-    expect(again.text == "hello there" and again.censored == nil and out.marked[#out.marked].text == "hello there",
-        "a message can be uncensored")
-    game:submit("alice", "take down " .. hello .. " plainly", reply)
-    expect(shown("bob").censored == "spam", "the reason for censoring a message can be plain text")
-    game:submit("alice", "show " .. hello .. " again", reply)
-
-    -- A proposal can censor a message. Restarting the game runs the proposal's rule
-    -- again. The rule reads the same messages that it read when it was
-    -- enacted, so it censors the same message again.
-    local fill = button("carol", hello, "Censor", "Propose censoring it").fill
-    expect(fill == "propose:\n    censor " .. hello .. ' (because "")',
-        "a message's menu fills in a proposal to censor it")
+    expect(has(out.replies, "Only a proposal with majority approval can do this.") and shown("bob").censored == nil,
+        "a rule can't hide a message without a proposal")
+    local fill = button("carol", hello, "Hide", "Propose hiding it").fill
+    expect(fill == "propose:\n    " .. hello .. ' was hidden (because "")',
+        "a message's menu fills in a proposal to hide it")
     enact(game, "carol", (fill:gsub('^propose:\n', ""):gsub('""', '"violates the no cussing rule"')))
-    local why = "violates the no cussing rule (Rule " .. #game:rules() .. ")"
-    expect(shown("bob").censored == why, "a proposal can censor a message, and the message names the proposal's rule")
+    local hidden = shown("bob")
+    expect(hidden.text == "" and hidden.censored
+            and hidden.censored:match("^violates the no cussing rule %(Proposal %d+%)$"),
+        "a hidden message says why, and names the proposal that hid it")
+    expect(out.marked[#out.marked].text == "" and out.marked[#out.marked].censored,
+        "people are told that a message was hidden")
+    local why = hidden.censored
     out.logged = {}
     local restarted = new_game(game.history, nil, true)
-    local still_censored
+    local still_hidden
     for _, message in ipairs(restarted:recent("bob")) do
-        if message.id == id then still_censored = message.censored end
+        if message.id == id then still_hidden = message.censored end
     end
     expect(restarted.replayed_from == #game.history and not has(out.logged, "running the rules again")
-        and still_censored == why,
-        "a rule that reads a message reads it again when the game restarts")
-    game:submit("alice", "show " .. hello .. " again", reply)
+        and still_hidden == why, "a hidden message stays hidden when the game restarts")
+    enact(game, "carol", "    " .. hello .. " was shown again")
+    local again = shown("bob")
+    expect(again.text == "hello there" and again.censored == nil and out.marked[#out.marked].text == "hello there",
+        "a proposal can show a message again")
 
     -- Rules can read the messages that come in requests. Rules can only read messages from
-    -- before the request. The power to enact code lets (pin $ref) enact a rule.
+    -- before the request. An event keeps a message as its reference.
     enact(game, "alice", [[
-    ($message was kept) is an event
-    only (actions: decide $prop, pin $ref) can do (action: enact $code)
+    ($message was kept) is an event with checks: do nothing
     when $person says (cite $ref):
         $msg = (Message $ref)
         unless ($msg is a message): return "not a message"
         return "$msg.from said '$msg.text' at $msg.time, privately: $msg.private"
     when $person says (keep $ref): (Message $ref) was kept
-    when $person says (pin $ref):
-        $msg = (Message $ref)
-        enact "(pinned) means $msg.id"
-    when $person says (proposal number $ref): return ($ref as a reference to "Proposal")
-    when $person says (censor everything):
-        repeat 300 times: censor (Message 1) (because "spam")]])
+    (the kept message) means:
+        the last time (?$message was kept)
+        return $message
+    when $person says (proposal number $ref): return ($ref as a reference to "Proposal")]])
     local function ask(person, request)
         local ok, result = game:answer(person, request)
-        return ok and rendered(result) or "error: " .. result
+        return ok and rendered(tostring(result)) or "error: " .. tostring(result)
     end
     local quoted = ask("bob", {type="cite", args={n=1, hello}})
     expect(quoted:match("^@\"alice\" said 'hello there' at %d+, privately: no$")
@@ -1212,13 +1117,8 @@ test("messages' menus and hiding", function()
     expect(ask("bob", {type="proposal number", args={n=1, "(Proposal 15)"}}) == "15"
         and ask("bob", {type="proposal number", args={n=1, hello}}):match("isn't a reference to Proposal"),
         "the rules can read the arguments of their own references")
-    expect(ask("bob", {type="keep", args={n=1, hello}}):match("can only be data"),
-        "the game's data can't keep a message")
-    expect(game:answer("bob", {type="pin", args={n=1, hello}}) and inspect(game, "print (pinned)") == tostring(id),
-        "a rule can be enacted while the game handles a request that has a message in it")
-    local marks = #out.marked
-    expect(ask("bob", {type="censor everything", args={n=0}}):match("too many changes to messages")
-        and #out.marked == marks, "a request that changes too many messages fails, and changes none of them")
+    expect(ask("bob", {type="keep", args={n=1, hello}}) == "nil" and inspect(game, "print (the kept message)") == hello,
+        "an event keeps a message as its reference")
     expect(not pcall(game.sandbox.menu, game.sandbox, "Message", {999}, "bob", 0, game.chat:latest()),
         "there's no menu for a message that isn't there")
     game:submit("bob", "$said = (cite " .. hello .. ")\nsay $said", reply)
@@ -1237,7 +1137,7 @@ test("messages' menus and hiding", function()
         "clicking a person shows their menu")
     expect(sections("bob", '(Person "nobody")') == "That isn't anyone who has come to the game.",
         "only people who have come to the game have menus")
-    expect(sections("bob", hello) == "Censor, Quote", "rules can add a section to a menu and take one away")
+    expect(sections("bob", hello) == "Hide, Quote", "rules can add a section to a menu and take one away")
 
     local proposal = game:menu("bob", "(Proposal 1)")
     expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
@@ -1258,16 +1158,17 @@ test("messages' menus and hiding", function()
     game:submit("bob", "Wave", reply)
     expect(#out.told == 0 and has(out.inputs, "Wave"), "a player's action is code, even if the action is clickable")
 
-    -- Reverting the game undoes the censoring after the revert's target entry.
+    -- Reverting the game undoes the hiding after the revert's target entry
     local before = #game.history
-    game:submit("alice", "take down " .. hello, reply)
-    expect(shown("alice").censored, "the message is censored")
+    enact(game, "alice", "    " .. hello .. ' was hidden (because "spam")')
+    local after = #game.history
+    expect(shown("alice").censored, "the message is hidden")
     out.marked = {}
     game:revert("alice", before, "undo")
     expect(shown("alice").censored == nil and #out.marked == 1 and out.marked[1].censored == nil,
-        "reverting uncensors a message, and tells people")
+        "reverting shows a hidden message again, and tells people")
     out.marked = {}
-    game:revert("alice", before + 1, "redo")
+    game:revert("alice", after, "redo")
     expect(shown("alice").censored and #out.marked == 1 and out.marked[1].censored,
         "a later revert can undo that, and tells people")
 end)

@@ -132,6 +132,14 @@ end
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
     ["1 is an event"]=true, ["1 is an event with checks"]=true, ["1 is an event called 2 with checks"]=true,
     ["1 is true from 2 until"]=true}
+-- The stubs of the actions whose arguments are patterns of events or requests, like
+-- (the last time ($person voted (?))). A pattern isn't a call (see
+-- analysis.calls_by_definition). A block argument, like a loop's body, is code.
+local PATTERNS = {["the last time"]=true, ["the last time 1 since"]=true, ["the number of times"]=true,
+    ["the number of times 1 since"]=true, ["1 is the time"]=true, ["for 1 in times"]=true,
+    ["for 1 in times 2 newest first"]=true, ["the person who is saying"]=true, ["1 is saying"]=true,
+    ["1 never happened"]=true, ["1 happened"]=true}
+
 -- The kind of definition that each defining action makes, if the kind isn't "action"
 local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
     ["1 is an event called 2 with checks"]="event"}
@@ -187,9 +195,30 @@ function analysis.calls_by_definition(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     local found = {[""] = {}}
     if not ok or type(tree) ~= "table" then return found end
-    local function collect(t, into)
+    local collect
+    -- A pattern names an event or a request without calling it, like ($person voted (?))
+    -- in a query. The pattern's arguments are code that runs, so their calls count. A
+    -- list of patterns, like {($p resigned), ($p left)}, is patterns too.
+    local function collect_pattern(t, into)
+        if type(t) ~= "table" or t.type ~= "Action" then return collect(t, into) end
+        if t:get_stub() == "table" then
+            for _, item in ipairs(t[2] or {}) do collect_pattern(item, into) end
+            return
+        end
+        for _, arg in ipairs(t:get_args()) do collect(arg, into) end
+    end
+    collect = function(t, into)
         if type(t) ~= "table" then return end
-        if t.type == "Action" then into[t:get_stub()] = true end
+        if t.type == "Action" then
+            local stub = t:get_stub()
+            into[stub] = true
+            if PATTERNS[stub] then
+                for _, arg in ipairs(t:get_args()) do
+                    if arg.type == "Block" then collect(arg, into) else collect_pattern(arg, into) end
+                end
+                return
+            end
+        end
         for _, child in ipairs(t) do collect(child, into) end
     end
     -- The stubs of the actions that a tree defines inside itself. Those definitions are
@@ -208,7 +237,7 @@ function analysis.calls_by_definition(sandbox, code)
             local defined, calls, own = defined_by(t), {}, {}
             for _, arg in ipairs(t) do
                 if type(arg) == "table" and arg ~= defined.tree then
-                    collect(arg, calls)
+                    if stub == "1 is true from 2 until" then collect_pattern(arg, calls) else collect(arg, calls) end
                     locals(arg, own)
                 end
             end

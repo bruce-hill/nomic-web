@@ -82,8 +82,10 @@ expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed:everyone_ids() == 2, "a saved game replays as it was")
 local rows = saved_events(storage)
 local POINTS = "1 's points went from 2 to"
-expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[4].time
-    and rows[2].time == entries[4].time and rows[1].stub == POINTS and rows[2].stub == POINTS,
+-- The enactment records the proposal, the two changes in points, and the enactment
+expect(#rows == 4 and game.sandbox.event_count == 4 and rows[1].time == entries[4].time
+    and rows[4].time == entries[4].time and rows[1].stub == "1 proposed" and rows[2].stub == POINTS
+    and rows[3].stub == POINTS and rows[4].stub == "proposal 1 was enacted",
     "the game's events are saved with their entries")
 
 -- A revert forgets the events of the entries that the revert undoes. A later revert that

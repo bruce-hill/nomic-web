@@ -1,8 +1,10 @@
 # Each player has some points. Rules can say what to do after someone's points change.
 # $why is the reason for the change, or nil. Rules give reasons with (because $reason).
-# The reason format is {.text, .rule}, like {.text = "a successful proposal", .rule =
-# "(Rule 63)"}.
-($player's points went from $old to $new because $why) is an event
+# The reason format is {.text, .rule} in a definition, like {.text = "a successful
+# proposal", .rule = "(Rule 63)"}, and {.text, .proposal} in a proposal's one-time code.
+# Any code can change points, so the event has no checks.
+($player's points went from $old to $new because $why) is an event with checks:
+    do nothing
 
 # A player's points are what they last went to, or the starting points
 ($player's points) means:
@@ -24,11 +26,13 @@
     if ($why == (nil)): return ""
     return " for $why.text"
 
-# A link to the rule that changed someone's points, like " (Rule 63)". The link is empty
-# when there's no reason.
+# A link to the rule or the proposal that changed someone's points, like " (Rule 63)". The
+# link is empty when there's no reason.
 (points link $why) means:
     if ($why == (nil)): return ""
-    return " $why.rule"
+    $source = ($why.rule or $why.proposal)
+    if ($source == (nil)): return ""
+    return " $source"
 
 # The game announces each change in someone's points, with the reason and the rule that
 # made the change, like "🧮 @alice gained +3 points for a successful proposal, new score:

@@ -22,7 +22,7 @@ menu "Proposal" on (Proposal $id) for $viewer:
     $prop = (Proposal $id)
     unless ($prop is a proposal): return
     show proposal $prop
-    show what the code (the code of $prop) needs
+    if ($prop is open): show what $prop needs
     show the vote on $prop for $viewer
 
 # Clicking a rule, like (Rule 6), shows it
@@ -53,11 +53,11 @@ panel "How to play" for $viewer: show (how to play)
         |Everyone votes on your proposal with the "👍 Vote yes" and "👎 Vote no"
         .. buttons. A proposal passes once more than half of the players vote
         .. yes. Otherwise, voting closes after $open, and the proposal passes if
-        .. more than half of the votes are yes votes. Changing the constitution,
-        .. the rules about voting, needs more than two thirds in place of half.
-        .. Each proposal's announcement says what the proposal needs.
-        .. To see what a proposal would change and need before you propose it,
-        .. use `check proposal:` in place of `propose:`.
+        .. more than half of the votes are yes votes. Changing the rules about
+        .. proposing and voting needs more than two thirds in place of half.
+        .. Each proposal's announcement says what the proposal needs. To see
+        .. what a proposal would change and need before you propose it, use
+        .. `check proposal:` in place of `propose:`.
         |
         |You get 3 points for each proposal that passes. The first player with
         .. more than $winning points wins.

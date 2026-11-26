@@ -1062,6 +1062,8 @@ function Sandbox.new(event_log, find_message, time)
         is_saying=function(person, stub, mask, values)
             return person ~= nil and self:saying(stub, mask, values) == person
         end,
+        -- Run an action, and then undo everything that it did (see Sandbox:undone)
+        undone=function(fn) return self:undone(fn) end,
         -- The reason for an action in code that isn't in a definition, like a proposal's
         -- one-time code (see (because $reason))
         because=function(reason) return {text=reason, proposal=self.proposal} end,
@@ -1378,6 +1380,34 @@ function Sandbox:atomically(fn, ...)
     error(problem, 0)
 end
 
+-- Call fn(), and then undo everything that fn did, like a rolled-back transaction (see
+-- Sandbox:atomically). Return fn's result as plain data (see Sandbox:plain). If fn fails,
+-- this function raises fn's error after the rollback. Like Sandbox:atomically, the
+-- rollback keeps fn's instructions counted and keeps the results of fn's tries and
+-- restart checks.
+local KEPT_RESULT = {}
+function Sandbox:undone(fn)
+    local ok, err = pcall(self.transaction, self, function()
+        local worked, result = pcall(fn)
+        if worked then worked, result = pcall(self.plain, self, result) end
+        error({KEPT_RESULT, worked, result, Limits.remaining_instructions(),
+            self.tries, {table.unpack(self.tried, 1, self.tries)},
+            self.checks, {table.unpack(self.checked, 1, self.checks)}}, 0)
+    end)
+    assert(not ok)
+    if type(err) ~= "table" or err[1] ~= KEPT_RESULT then error(err, 0) end
+    local worked, result, remaining, tries, tried, checks, checked = table.unpack(err, 2, 8)
+    local limits = self.nomsu.limits
+    if limits and limits.instructions and remaining ~= math.huge then
+        limits.instructions = limits.instructions - (Limits.remaining_instructions() - remaining)
+    end
+    self.tries, self.checks = tries, checks
+    for i = 1, tries do self.tried[i] = tried[i] end
+    for i = 1, checks do self.checked[i] = checked[i] end
+    if not worked then error(result, 0) end
+    return self:from_plain(result)
+end
+
 -- Enact a proposal's code. The kernel reads the proposal's author and code from the
 -- proposal's event, ($author proposed $code). Enacting runs the code and makes each of the
 -- code's top-level statements a rule (see Sandbox:plan). While the code runs, the proposal
@@ -1416,9 +1446,18 @@ function Sandbox:enact_proposal(prop)
             self.people.ids[author] or nil, tostring(prop), self.last_message or 0)
         local restart = self:check_restart()
         if restart then error("This wouldn't work the same after the game restarts: " .. restart, 0) end
-        self.fire(ENACTED, prop)
+        self:record_own(ENACTED, prop)
         self.proposal = nil
     end)
+end
+
+-- Record one of the events that only the kernel records (see KERNEL_ONLY). Rules can't make
+-- those events happen.
+function Sandbox:record_own(stub, ...)
+    self.recording_own = true
+    local ok, err = pcall(self.fire, stub, ...)
+    self.recording_own = nil
+    if not ok then error(err, 0) end
 end
 
 -- The author and the code of a proposal, from the proposal's event (see KERNEL_SHAPED). This
@@ -1906,7 +1945,14 @@ end
 -- while the rules run again, or for the starting rules' definitions (see
 -- Sandbox:record_definitions).
 function Sandbox:guard(stub, ...)
-    if self.setting_up or self.unchecked then return end
+    -- The kernel's permission covers only this event, and not the events of its listeners
+    local own = self.recording_own
+    self.recording_own = nil
+    if self.setting_up then return end
+    if KERNEL_ONLY[stub] and not own then
+        error("Only the kernel records (" .. analysis.event_pattern(self, stub) .. ").", 0)
+    end
+    if self.unchecked then return end
     local checks = self.event_checks[stub]
     if not checks then return end
     self:running(checks.rule or false, stub)
@@ -1998,10 +2044,12 @@ function Sandbox:dry_run_of(prop)
             local ok, problem = self:run(function()
                 local _, code = self:proposal_of(prop)
                 if self:was_enacted(prop) then error(tostring(prop) .. " has already been enacted.", 0) end
+                -- The dry run's own code isn't run by the listeners that asked for it
                 self.dry_run, self.proposal = {prop=prop, lacks={}, seen={}, events={}}, prop
+                self.listener_stack = {}
                 local enacted, err = self:run_as_enactment(code, function(fn) return run_in_limits(self.nomsu, fn) end)
                 if not enacted then error(err, 0) end
-                self.fire(ENACTED, prop)
+                self:record_own(ENACTED, prop)
             end, SILENT)
             if not ok then return {problem=short(problem)} end
             return {lacks=self.dry_run.lacks, events=self.dry_run.events}

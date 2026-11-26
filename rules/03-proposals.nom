@@ -1,31 +1,33 @@
 # A proposal is some code that players vote on, like (Proposal 3). Proposals are numbered
 # from 1. Events never change, so the code that's enacted is the code that people voted
-# on.
-($author proposed $code as $prop) is an event
+# on. Only the author's own request makes a proposal, so nobody can propose in someone
+# else's name. A check of some code makes a proposal too, and then undoes it (see (check
+# $code as a proposal by $person)).
+($author proposed $code) is an event called (Proposal $n) with checks:
+    unless ($author is asking to propose $code):
+        $author lacks "a request to propose this code"
 
-# Create a proposal with some code and the next number, and return the proposal. The
-# author votes yes on the proposal. Only (propose: $code) can do this action, so the
-# author is the person who sent the code (see rules/05-authority.nom).
-(create a proposal with $code from $author) means:
-    $prop = (Proposal ((the number of times ((?) proposed (?) as (?))) + 1))
-    $author proposed $code as $prop
-    $author voted "yes" on $prop
-    return $prop
+($author is asking to propose $code) means (
+    ($author is saying (propose: $code)) or
+    ..($author is saying (check proposal: $code))
+)
 
-($value is a proposal) means ((the time $value was made) != (nil))
-(the time $prop was made) means (the last time ((?) proposed (?) as $prop))
+($value is a proposal) means ($value is the time ((?) proposed (?)))
+(the time $prop was made) means (the time of $prop)
 
 (the code of $prop) means:
-    the last time ((?) proposed ?$code as $prop)
+    $prop is the time ((?) proposed ?$code)
     return $code
 
 (the author of $prop) means:
-    the last time (?$author proposed (?) as $prop)
+    $prop is the time (?$author proposed (?))
     return $author
 
-# A proposal is open until it's enacted or rejected
-(proposal $prop was enacted) is an event
-(proposal $prop was rejected) is an event
+# A proposal is open until it's enacted or rejected. The kernel records (proposal $prop
+# was enacted) after it enacts a proposal's code.
+(proposal $prop was rejected) is an event with checks:
+    unless ($prop is open): deny "$prop has been decided."
+    unless ($prop has failed): deny "$prop hasn't failed."
 
 ($prop is open) means (
     all of:
@@ -37,23 +39,31 @@
 # The open proposals, in the order that they were made
 (the open proposals) means:
     $open = {}
-    for each time ((?) proposed (?) as ?$prop):
+    for $prop in times ((?) proposed (?)):
         if ($prop is open): add $prop to $open
 
     return $open
 
-# Players can propose changes to the rules. Everyone votes on the proposal (see
-# rules/04-voting.nom).
+# Players can propose changes to the rules. Everyone votes on the proposal, and the author
+# votes yes (see rules/04-voting.nom).
 when $person says (propose: $code):
     check that $person can propose $code
-    $problem = (try enacting $code)
+    $prop = ($person proposed $code)
+    $problem = (try enacting the proposal $prop)
     if $problem: deny "Your proposal has a problem: $problem"
-    $prop = (create a proposal with $code from $person)
+    $person voted "yes" on $prop
     schedule (decide $prop at its deadline) in (how long proposals stay open)
 
 # Players can propose until the game is over
 (check that $person can propose $code) means:
     if (the game is over): deny "The game is over."
+
+# What enacting a proposal would do now (see KERNEL.md). The report format is {.lacks,
+# .events} or {.problem}.
+(the dry run of $prop) means (the effects of enacting the proposal $prop)
+
+# What a proposal still needs, like {"majority approval"}
+(what $prop lacks) means ((the dry run of $prop).lacks or {})
 
 # A proposal's title is its number and the first line of its code, like "Proposal 7:
 # (winning points) means 150". A proposal's thread needs the title.
@@ -65,21 +75,53 @@ title of (Proposal $id):
     return "Proposal $id: $summary"
 
 # Each proposal gets a thread for discussing it
-after ($author proposed $code as $prop) do (start the thread about $prop)
+after ($author proposed $code) do (start the thread about $author's proposal)
 
-(start the thread about $prop) means:
+(start the thread about $author's proposal) means:
+    $prop = (the last time ($author proposed (?)))
     post to (everyone) in $prop:
         show "Voting on $prop is open. Discuss it here."
 
-# The game announces each proposal in the chat, with buttons to vote on it
-after ($author proposed $code as $prop) do (announce proposal $prop by $author)
+# The game announces each proposal in the chat, with what the proposal needs, what it
+# would do, and buttons to vote on it
+after ($author proposed $code) do (announce the proposal by $author)
 
-(announce proposal $prop by $author) means:
+(announce the proposal by $author) means:
+    $prop = (the last time ($author proposed (?)))
     post to (everyone):
         show "📢 $author proposed $prop:"
         show changes (the code of $prop)
-        show what the code (the code of $prop) needs
+        show what $prop needs
         show the vote on $prop for (nil)
+
+# Show what a proposal needs and the events that enacting it would make happen. Voters
+# approve everything that a proposal causes, including the work of the helpers that its
+# code calls.
+(show what $prop needs) means: show the dry run report (the dry run of $prop)
+
+(show the dry run report $report) means:
+    if $report.problem:
+        show "This has a problem: $report.problem"
+        return
+
+    $lacks = (the lacks to show in $report)
+    if ($lacks is empty): show "This needs nothing more."
+    ..else:
+        $needs = ($lacks joined in a phrase with "and")
+        show "This needs $needs."
+
+    show "Enacting it would make these events happen:"
+    for $event in $report.events: show code $event.text
+
+# What a dry run's report lacks, for people to read. A supermajority is also a majority, so
+# "majority approval" isn't shown next to "supermajority approval".
+(the lacks to show in $report) means:
+    $lacks = {}
+    $super = ($report.lacks contains "supermajority approval")
+    for $lack in $report.lacks:
+        unless ($super and ($lack == "majority approval")): add $lack to $lacks
+
+    return $lacks
 
 # Show a proposal with its author and the time it was proposed. While the proposal is
 # open, this shows the changes that the proposal would make to the rules. After that, this
@@ -111,14 +153,28 @@ after (proposal $prop was enacted) do (congratulate the author of $prop)
 after (proposal $prop was rejected) do (announce the rejection of $prop)
 
 # Players can check some code before they propose it. The game shows the player the code's
-# problem, or the changes that the code would make. Checking doesn't make a proposal. The
-# Edit button puts the check in the player's editor again.
+# problem, or the changes that the code would make and what it would need. Checking makes
+# a proposal and then undoes it, so nothing lasts. The Edit button puts the check in the
+# player's editor again.
 when $person says (check proposal: $code):
-    $problem = (try enacting $code)
-    if $problem: deny "That proposal has a problem: $problem"
+    $report = (
+        the result of (check $code as a proposal by $person) with its changes
+        ..undone
+    )
+
+    if $report.problem: deny "That proposal has a problem: $report.problem"
     reply "Your proposal" to the request:
         show "Your proposal will look like:"
         show changes $code
-        show what the code $code needs
+        show the dry run report $report
         $indented = (with $code: indented)
         button "Edit" fills "check proposal:$(newline)$indented"
+
+# Make a proposal of some code, try it, and give its dry run's report with the trial's
+# problem (see (check proposal: $code))
+(check $code as a proposal by $person) means:
+    $prop = ($person proposed $code)
+    $problem = (try enacting the proposal $prop)
+    $report = (the dry run of $prop)
+    if $problem: return {.problem = $problem}
+    return $report

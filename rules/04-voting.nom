@@ -1,15 +1,30 @@
-# A vote on a proposal is "yes" or "no"
-($person voted $vote on $prop) is an event
+# A vote on a proposal is "yes" or "no". Only a person's own request casts their vote, so
+# nobody can vote for someone else. Proposing something casts the author's yes vote.
+($person voted $vote on $prop) is an event with checks:
+    check that $person can vote on $prop
+    unless ($person is asking to vote $vote on $prop):
+        $person lacks "a request to cast this vote"
+
+($person is asking to vote $vote on $prop) means:
+    if ($vote == "yes"):
+        return (
+            ($person is saying (vote yes on $prop)) or
+            ..($person is proposing $prop)
+        )
+
+    if ($vote == "no"): return ($person is saying (vote no on $prop))
+    return (no)
+
+($person is proposing $prop) means (
+    ($person == (the author of $prop)) and
+    ..($person is saying (propose: the code of $prop))
+)
 
 # Players vote yes on a proposal, like (vote yes on (Proposal 15))
-when $person says (vote yes on $prop):
-    check that $person can vote on $prop
-    $person voted "yes" on $prop
+when $person says (vote yes on $prop): $person voted "yes" on $prop
 
 # Players vote no on a proposal, like (vote no on (Proposal 15))
-when $person says (vote no on $prop):
-    check that $person can vote on $prop
-    $person voted "no" on $prop
+when $person says (vote no on $prop): $person voted "no" on $prop
 
 # Each player votes once on an open proposal, before the proposal's deadline
 (check that $person can vote on $prop) means:
@@ -32,8 +47,7 @@ when $person says (vote no on $prop):
 # Voting on a proposal ends a day after the proposal is made
 (how long proposals stay open) means (24 hours)
 
-# A majority can change how long proposals stay open, but voting never ends sooner than
-# this (see (the actions that a majority can change))
+# Voting never ends sooner than this, however long proposals stay open
 (the shortest time that proposals stay open) means (1 hour)
 
 (the deadline for $prop) means:
@@ -51,7 +65,7 @@ when $person says (vote no on $prop):
 (the votes on $prop if the undecided vote $vote) means:
     $votes = {.yes = {}, .no = {}}
     $voted = {}
-    for each time (?$person voted ?$their_vote on $prop):
+    for $time in times (?$person voted ?$their_vote on $prop):
         add $person to $votes.$their_vote
         $voted.$person = (yes)
 
@@ -61,36 +75,30 @@ when $person says (vote no on $prop):
 
     return $votes
 
-# A proposal passes once its votes are enough to enact its code, even if everyone who
-# hasn't voted votes no (see rules/05-authority.nom)
-($prop has passed) means (
-    (the votes on $prop if the undecided vote "no") are enough to enact
-    ..(the code of $prop)
-)
+# A proposal passes once its dry run has no problem and lacks nothing. The dry run's
+# checks ask whether the proposal has the votes that its changes need (see
+# rules/05-authority.nom).
+($prop has passed) means:
+    $report = (the dry run of $prop)
+    return ((not $report.problem) and ($report.lacks is empty))
 
-# A proposal fails once its votes couldn't be enough to enact its code, even if everyone
-# who hasn't voted votes yes
-($prop has failed) means (
-    not (
-        (the votes on $prop if the undecided vote "yes") are enough to enact
-        ..(the code of $prop)
-    )
-)
+# A proposal fails once its dry run has a problem, like a proposal that can't get the
+# votes that it needs any more, or once voting on it has ended
+($prop has failed) means
+..(((the dry run of $prop).problem != (nil)) or (voting on $prop has ended))
 
-# A proposal that passes is enacted. If enacting the proposal fails, the proposal is
-# rejected.
+# A proposal that passes is enacted. If enacting the proposal fails, the proposal stays
+# open, and its dry run has the same problem. Then the proposal is rejected.
 (decide $prop) means:
     unless ($prop is open): return
     if ($prop has passed):
-        try: enact (the code of $prop) by (the author of $prop) for $prop
+        try: enact the proposal $prop
         ..if it fails with $problem:
             announce "⚠️ $prop passed, but it couldn't be enacted: $problem"
             ..as the outcome of $prop
 
             proposal $prop was rejected
-            return
 
-        proposal $prop was enacted
         return
 
     if ($prop has failed): proposal $prop was rejected
