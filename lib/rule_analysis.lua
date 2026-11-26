@@ -139,6 +139,9 @@ local PATTERNS = {["the last time"]=true, ["the last time 1 since"]=true, ["the 
     ["the number of times 1 since"]=true, ["1 is the time"]=true, ["for 1 in times"]=true,
     ["for 1 in times 2 newest first"]=true, ["the person who is saying"]=true, ["1 is saying"]=true,
     ["1 never happened"]=true, ["1 happened"]=true}
+-- The first argument of these patterns' actions is code that runs, like (the author of $p)
+-- in ((the author of $p) is the time ...). So that argument's calls count.
+local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
 
 -- The kind of definition that each defining action makes, if the kind isn't "action"
 local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
@@ -213,8 +216,12 @@ function analysis.calls_by_definition(sandbox, code)
             local stub = t:get_stub()
             into[stub] = true
             if PATTERNS[stub] then
-                for _, arg in ipairs(t:get_args()) do
-                    if arg.type == "Block" then collect(arg, into) else collect_pattern(arg, into) end
+                for i, arg in ipairs(t:get_args()) do
+                    if arg.type == "Block" or (i == 1 and SUBJECTS[stub]) then
+                        collect(arg, into)
+                    else
+                        collect_pattern(arg, into)
+                    end
                 end
                 return
             end

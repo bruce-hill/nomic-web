@@ -26,7 +26,7 @@ function references.person(id)
     return '(Person "' .. id .. '")'
 end
 
--- A message in the chat, by its number (see chat.lua), as text
+-- A message in the chat, by its number (see Sandbox:handle_of), as text
 function references.message(id)
     local whole = math.tointeger(id)
     if not whole or whole < 1 then error("A message's ID has to be a whole number, at least 1.", 0) end

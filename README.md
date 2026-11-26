@@ -166,8 +166,9 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   `(Proposal 15)`. A reference means the same in table talk as in code. The page shows
   references as pills. Clicking a pill opens a menu that rules define with `menu "Vote" on
   (Proposal $n) for $viewer: ...`. In people's code, a clickable call returns its text, so
-  a request has the text. Rules read the text with `(Message $ref)`, `(Person $ref)` or
-  `($ref as a reference to "Proposal")`. Clickable actions are capitalized, like types, so
+  a request has the text. A message's reference is the handle of the message's event, so
+  rules read a message with `($ref is the time ((?) sent ?$content to (?) in (?)))`. Rules
+  read other references with `(Person $ref)` or `($ref as a reference to "Proposal")`. Clickable actions are capitalized, like types, so
   they don't clash with variables. For example, Nomsu would give the variable `$message`
   the same Lua name as an action named `(message $ref)`.
 - **Time comes from the history.** `(now)` is the time of the entry that the game is
@@ -181,7 +182,7 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   successful proposal")` links the announcement of the points to the rule that gave them.
 - **Rules can schedule actions.** Examples are
   `schedule (close the vote $p) in (10 minutes)`, `schedule (tick) every (1 hour)` and
-  `cancel scheduled (tick)`. The game keeps a scheduled action's arguments as data. A
+  `cancel (Timer 3)`. `schedule` returns the timer's handle, like (Timer 3). The game keeps a scheduled action's arguments as data. A
   recurring timer goes off at most once every 10 minutes, and it goes off once for the
   times that it missed. The stdlib's `($n seconds)`, `($n minutes)`, `($n hours)` and
   `($n days)` are lengths of time in seconds.

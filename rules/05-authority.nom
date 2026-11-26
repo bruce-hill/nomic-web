@@ -45,16 +45,28 @@
 
     $prop lacks "supermajority approval"
 
-# A definition is protected if a protected definition reaches it. The kernel asks this
-# about each listener that says a proposal lacks something (see KERNEL.md).
-(the $kind $name is protected) means
-..((everything that (the protected definitions) calls) contains "$kind $name")
+# A definition is protected if a protected definition reaches it. An action and an event
+# with the same name are one definition, so redefining a protected action as an event is
+# a change to a protected definition. The kernel asks this about each listener that says a
+# proposal lacks something (see KERNEL.md).
+(the $kind $name is protected) means:
+    $protected = (everything that (the protected definitions) calls)
+    for $same_kind in (the kinds that share names with $kind):
+        if ($protected contains "$same_kind $name"): return (yes)
 
-# The ways into the game's decisions: the requests that propose and vote, the listener
-# that decides proposals, and the event that changes definitions. Everything that these
-# reach is protected too, like (check that $person can propose $code) and the vote
-# counter.
+    return (no)
+
+# Actions and events share names, because code calls both of them the same way
+(the kinds that share names with $kind) means:
+    if (($kind == "action") or ($kind == "event")): return {"action", "event"}
+    return {$kind}
+
+# The ways into the game's decisions: the requests that propose and vote, the action that
+# handles every request, the listener that decides proposals, and the event that changes
+# definitions. Everything that these reach is protected too, like
+# (check that $person can propose $code) and the vote counter.
 (the protected definitions) means {
+    "action handle"
     "handler propose"
     "handler check proposal"
     "handler vote yes on"
@@ -76,7 +88,12 @@
 # Every proposal needs at least a majority, even a proposal whose code needs no approval,
 # like one that only gives someone points. A proposal's dry run records
 # (proposal $prop was enacted), so this protected listener's lack counts in every dry run.
-(require majority approval for $prop) means: require majority approval
+# A listener's denial doesn't stop the event, so this listener only says what the proposal
+# lacks. A proposal that can't get majority approval any more fails (see ($prop has
+# failed)).
+(require majority approval for $prop) means:
+    unless ($prop has majority approval): $prop lacks "majority approval"
+
 after (proposal $prop was enacted) do (require majority approval for $prop)
 
 # Any code can schedule a timer, like (schedule (decide $prop at its deadline) in (1 day)).

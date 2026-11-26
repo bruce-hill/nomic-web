@@ -31,7 +31,7 @@ them.
 | I9 | The rules' behavior doesn't depend on where a table's keys are in memory. A loop over a table visits the positive whole number keys in order, and then the other keys in the order they were added. So the order is the same every time the history is replayed. | The fork of Lua (vendor/lua/CHANGES-FROM-LUA.md) |
 | I10 | The rules can only tell the time from the history. `(now)` is the time of the entry that's being handled, in seconds since 1970. The sandbox computes `(now)` from the entry's whole milliseconds, so a replay gives the rules the same times. An entry is never earlier than the entry before it, whatever the system's clock does. | `Game:now` (lib/nomic.lua), `Sandbox:handle` |
 | I11 | Everything that's defined comes from a definition event, as a proposal is enacted or as the starting rules run. Definitions include actions, events, the actions that players can say, the code that runs after events, panels, menus, titles and clickable actions. A restart runs the code of each definition event again, in order, so it defines everything again. Code that a request or a panel runs can't define anything. An action that such code defines is local to it, and the kernel's functions for other definitions fail. A definition also can't capture a local variable that holds data, like a loop's variable. | `Sandbox:may_define`, `Sandbox:check_new_actions`, `Sandbox:changed_definitions`, and Nomsu. Nomsu only defines global actions at the top level of the code that it runs. |
-| I12 | The rules keep no data in variables. The game's data consists of events (I13). Proposals, definitions, timers and people's profiles are events too. The database keeps each event with the number of the entry that made it, and a revert forgets them after the revert's target (I1). A revert keeps people's profiles, because the game replays the profile entries that the revert undoes, and the replay records the profile events again. While the rules run again, the rules see no events and nobody's profile. The starting files have no entry, so only replaying the whole history forgets them. Then the game runs the starting files in rules/*.nom again. The sandbox works out the rules from the definition events each time that it runs them (see `Sandbox:load_definitions`). The game doesn't enact a rule that leaves data in a variable, and trying it reports the problem (see lib/trial.lua). An event's arguments can hold only strings, numbers, booleans, plain tables, people and messages. Plain tables can be shared and can have cycles. Panels can't break this invariant, since they can't change the game (I7). | `Sandbox:check_variables`, `store.serialize_args`, lib/events.lua |
+| I12 | The rules keep no data in variables. The game's data consists of events (I13). Proposals, definitions, timers and people's profiles are events too. The database keeps each event with the number of the entry that made it, and a revert forgets them after the revert's target (I1). A revert keeps people's profiles, because the game replays the profile entries that the revert undoes, and the replay records the profile events again. While the rules run again, the rules see no events and nobody's profile. The starting files have no entry, so only replaying the whole history forgets them. Then the game runs the starting files in rules/*.nom again. The sandbox works out the rules from the definition events each time that it runs them (see `Sandbox:load_definitions`). The game doesn't enact a rule that leaves data in a variable, and trying it reports the problem (see lib/trial.lua). An event's arguments can hold only strings, numbers, booleans, plain tables and people. An event keeps a message as the message's handle, like "(Message 12)". Plain tables can be shared and can have cycles. Panels can't break this invariant, since they can't change the game (I7). | `Sandbox:check_variables`, `store.serialize_args`, lib/events.lua |
 | I13 | The database's `events` table has a row for each time an event happened. The row is the only record of the event. The row has the event's arguments as they were then, one to a column, with the event's sequence number, ordinal and time. The ordinal is the number in the handle of the time (see `kernel_fire`). An event with a name, like (Proposal $n), numbers its own times from 1, and any other event's handle is (Event $n) with the sequence number. A handle only refers to a row that the rules can see. A revert forgets rows, so their numbers are used again. A long argument is kept once in the `texts` table, by the SHA-256 hash of the argument, and the row has the hash. A query matches a long argument by its hash. Later changes to the arguments don't change the row. Rules only get copies of the row, so they can't change the past. `kernel_fire` adds the row as the event happens, in a savepoint that joins the sandbox's transaction (`EventLog:transaction`). So if the code that made the event happen fails, the row is rolled back with the code's other changes. The game saves an entry together with its events (H1). Rules only see the events up to the sandbox's `event_count`. Each row also has the number of its entry. While a new sandbox runs the rules, the rules see no events, so the rules run the same way whenever the game starts. Replaying entries after a revert, or after the code changes, first forgets the events of those entries, and then records the events again. | `kernel_fire` (lib/sandbox.lua), lib/events.lua, `Game:commit`, `Game:rebuild` |
 | I14 | Timers go off in the history. A timer is the event ($action with $arguments was scheduled for $due every $interval). A timer is pending until it's cancelled, or until it goes off if it goes off once. The kernel works out the pending timers and their next due times from the events, so a rollback or a revert puts the timers back with the events. An alarm entry runs each timer that's due by the entry's time once, in order of due time, and records ($timer went off at $time). Only the timers that earlier entries scheduled run, so an alarm entry always ends. While a timer runs, `(now)` is the timer's own due time. A recurring timer keeps its schedule: after it runs, it's due at the first of its times after the alarm's time. A request first lets the due timers go off, so the history stays in order of time. A recurring timer goes off at most once every 10 minutes. | `timers.run`, `timers.pending`, `Game:run_due`, `run_timers_when_due` (server.lua) |
 | I15 | The rules read the same messages every time the history is replayed. Messages are events, so the rules read them with queries, like any event, and see only the messages up to the sandbox's `event_count` (I13). A message's handle, like "(Message 42)", is text, and a request can carry it. While the rules run again, they see no messages. | `kernel_fire`, `Sandbox:seen`, lib/events.lua |
@@ -71,14 +71,15 @@ there would leave the sandbox changed without a history entry that explains the 
 ## G2: A sandbox (`Sandbox`, lib/sandbox.lua)
 
 These fields of a sandbox change: `effects`, `tries`, `tried`, `nomsu.limits`,
-`RUNTIME_ENV.event`, `now`, `entry_number`, `handled_tries`, `panels`, `views` and
-`viewing`. The rules, proposals, timers and profiles are in the database instead
+`RUNTIME_ENV.event`, `now`, `entry_number`, `handled_tries`, `panels`, `building`,
+`viewing`, `proposal`, `dry_run`, `enactment` and `listener_stack`. The rules, proposals, timers and profiles are in the database instead
 (I12).
 `tries` and `tried` hold the results of this run's tries. `Sandbox:atomically` keeps
-`tries` and `tried` when it undoes other changes. `nomsu.limits` is each run's own copy of
+`tries`, `tried` and a dry run's lacks when it undoes other changes. `nomsu.limits` is each run's own copy of
 `limits`. `Sandbox:atomically` lowers `nomsu.limits` by the work that it undoes.
 `RUNTIME_ENV.event` and `now` are set only while the sandbox handles an event. `viewing`
-is set only while the sandbox works out a panel, and `enact` fails while `viewing` is set.
+is set only while the sandbox works out a panel, and `enact the proposal` fails while
+`viewing` is set.
 Enacting code does everything or nothing (`Sandbox:atomically`). Each body that runs after
 an event also does everything or nothing.
 
@@ -92,7 +93,7 @@ an event also does everything or nothing.
 |---|---|---|
 | new | `Sandbox.new` loads the kernel (lib/kernel.nom), calls `seal()`, and runs the rules that the database keeps. `Sandbox.start` puts the starting rules (rules/) in the database first. | **ready** |
 | ready | `run(code, effects)` | **running**, with those effects and `tries = 0` |
-| running | `enact` | running, with one more rule (I8). If the code failed, `enact` raises the code's error. |
+| running | `enact the proposal` | running, with a rule for each of the proposal's definitions (I8). If the code failed, `enact the proposal` raises the code's error. |
 | running | `try enacting`, while `tries <= MAX_TRIES` | running: calls `effects.try` |
 | running | `try enacting`, after `MAX_TRIES` | the run fails |
 | running | the run finishes or fails | **ready**. `effects` still points to the last run's effects, and nothing calls them between runs. |
@@ -164,16 +165,16 @@ The database is one SQLite file in write-ahead-log mode. The `journal` table has
 each entry of `game.history`. Each row has the entry's sequence number and time, and the
 entry as plain data (`store.serialize`). The sequence number is the entry's position in
 the history. The `events` table is the record of events (I13). The game writes events as
-they happen, in the same transaction as their entry (see `Game:commit`). The game writes
-the chat's `messages` and `recipients` tables (G4) in that transaction too, along with the
-tables of the game's data (I12). The `game_info` table has the game's secret, the version
+they happen, in the same transaction as their entry (see `Game:commit`). Messages are
+events too (I13). The `stubs` and `texts` tables keep the events' stubs and long
+arguments (see lib/events.lua). The `game_info` table has the game's secret, the version
 of the code that made the data, and the head (see lib/game_info.lua).
 
 | From | Event | To |
 |---|---|---|
 | (start) | `Storage.open` finds rows numbered 1 to N, with none missing | **open**, with the N entries |
 | (start) | a row is missing, or a row doesn't load | error: the server doesn't start, so no history is silently lost |
-| open | `append` succeeds | open, with one more row in `journal`. The same transaction adds a row in `events` for each event of the entry, and a row in `messages` for each message that the entry posted. |
+| open | `append` succeeds | open, with one more row in `journal`. The same transaction adds a row in `events` for each event of the entry, including each message that the entry posted. |
 | open | `append` fails, like when the disk is full | open, without any of the rows. The error propagates, and the entry never happened (G1). |
 
 A crash of the machine can lose the last few rows, because a commit doesn't wait for the

@@ -83,12 +83,16 @@ when $person says (vote no on $prop): $person voted "no" on $prop
     return ((not $report.problem) and ($report.lacks is empty))
 
 # A proposal fails once its dry run has a problem, like a proposal that can't get the
-# votes that it needs any more, or once voting on it has ended
-($prop has failed) means
-..(((the dry run of $prop).problem != (nil)) or (voting on $prop has ended))
+# votes that it needs any more. A proposal also fails once it can't get majority approval
+# any more, or once voting on it has ended. Every proposal needs majority approval (see
+# rules/05-authority.nom).
+($prop has failed) means:
+    if ((the dry run of $prop).problem != (nil)): return (yes)
+    unless ($prop can still get majority approval): return (yes)
+    return (voting on $prop has ended)
 
-# A proposal that passes is enacted. If enacting the proposal fails, the proposal stays
-# open, and its dry run has the same problem. Then the proposal is rejected.
+# A proposal that passes is enacted. If enacting the proposal fails, the proposal is
+# rejected (see (proposal $prop was rejected)).
 (decide $prop) means:
     unless ($prop is open): return
     if ($prop has passed):

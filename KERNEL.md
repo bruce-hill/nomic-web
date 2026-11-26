@@ -261,7 +261,11 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 - `($event is an event called (Name $n) with checks: ...)`: Define an event whose times
   have their own numbers, from 1. Each time's handle is the name with its number, like
   "(Proposal 7)". The name is clickable, and the rules can give it a title with
-  `title of`. An event keeps the name that it was first defined with.
+  `title of`. An event keeps the name that it was first defined with. The definition
+  event has to be called (Rule $n), so its handles number the rules. No other event can
+  be called (Rule $n), (Person $n), (Timestamp $n) or (Event $n).
+- `(Event $n)`: The handle of the time that an event without a name happened, by the
+  event's sequence number, like "(Event 12)".
 - The kernel reads some events by their stubs: ($author proposed $code), ($definer
   defined the $kind $name as $code), ($action with $arguments was scheduled for $due
   every $interval), ($timer was cancelled), ($message was hidden $why), ($message was
@@ -319,7 +323,10 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   reverse chronological order. Both include the event that's happening now, if there is
   one.
 - `($reference is the time $event)`: Whether a reference is the handle of a time of the
-  event, with arguments that match. The query also sets the captured variables.
+  event, with arguments that match. The query also sets the captured variables. The
+  reference is code that runs, so the call graph counts its calls.
+- `($event happened)`, `($event never happened)`: Whether an event has happened, like
+  `((proposal $prop was enacted) never happened)`.
 - `(the time of $handle)`: When a time happened, in seconds since 1970, like (now).
 - `(the number of times $event)`, `(the number of times $event since $other)`: Count the
   times an event has happened. The second counts only the times since the last time of
@@ -403,11 +410,14 @@ rules/05-authority.nom).
   event's checks are the event's calls. The pattern in a query, like
   `(the last time ($p voted (?)))`, isn't a call, and a call of a helper that a definition
   defines locally isn't a call of the global action. The result includes the roots. The
-  second is the actions that the code of a rule's latest version calls. The third is the
-  calls of each definition in some code, by the definition's stub, with the code's own
-  calls under "".
+  second is the actions that a rule's own code calls, as a sorted list of stubs. The
+  third is the calls of each definition in some code, by the definition's stub, with the
+  code's own calls under "".
 - `(the action pattern for $stub)`: An action as people write it, like "censor $message
   $why".
+- `(action: $call)`, `(actions: $calls)`: The stub of an action, like "censor" for
+  `(action: censor $message $why)`, or a list of stubs, like {"vote yes on", "vote no
+  on"} for `(actions: vote yes on $prop, vote no on $prop)`.
 - `(call the action $stub with $args)`: Call an action by its stub, with a list of
   arguments. The call graph can't see these calls. So rules that limit what other rules
   can do should limit where this action can happen too.

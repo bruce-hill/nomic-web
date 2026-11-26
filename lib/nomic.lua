@@ -399,7 +399,7 @@ function Game.new(opts)
     -- the history doesn't have.
     local info = self.event_log.info
     if info:get("version") and info:get("format") ~= code_version.format then
-        error("This database is from an older version of Nomic Web. Start a new game with a new database.", 0)
+        error(events.OLD_DATABASE, 0)
     end
     local head = math.tointeger(tonumber(info:get("head") or "")) or 0
     if opts.replay or info:get("version") ~= code_version.hash or head > #self.history then head = 0 end
@@ -602,7 +602,7 @@ function Game:answer(person, request, thread, reply)
     self:run_due()
     local kind = type(request) == "table" and tostring(request.type) or type(request)
     -- The rules can read the messages that were posted before this request (see
-    -- Sandbox:message)
+    -- Sandbox:message_handles)
     local entry = {person=person, request=request, time=self:now(), thread=thread}
     local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request", reply)
     if not saved then return false, "The game couldn't save that, so it didn't happen." end
@@ -849,7 +849,7 @@ function Game:rule_info()
 end
 
 -- Each person's profile, like the person's username, by the person's ID (see
--- profile_log.lua)
+-- Sandbox:profiles)
 function Game:profiles()
     return self.sandbox:profiles()
 end
@@ -871,7 +871,11 @@ function Game:set_profile(person, profile)
     if current and store.serialize(current) == store.serialize(profile) then return end
     self:run_due()
     local entry = {person=person, profile=profile, time=self:now()}
+    local before = self.sandbox.event_count
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
+    -- The listeners of ($person set their profile to $profile) can send messages
+    self:tell_new_messages(before)
+    if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
     self:changed()
 end
 

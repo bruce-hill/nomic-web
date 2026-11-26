@@ -62,6 +62,9 @@ local SEES = "what 1 sees of"
 -- The rules' action that says whether a definition is protected, and its number of
 -- arguments (see Sandbox:unprotected_listener)
 local PROTECTED, PROTECTED_ARGUMENTS = "the 1 2 is protected", 2
+-- The stubs of the kernel's own references (see references.lua). Only the definition event
+-- can be called (Rule $n), and no event can have another of these names.
+local KERNEL_REFERENCES = {Person=true, Timestamp=true, Rule=true, Event=true}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 
 -- A copy of a report, with a copy of each table in it. So code that changes the copy can't
@@ -550,6 +553,8 @@ function Sandbox.new(event_log, time, starting)
         -- A rule, by its number, as text that the page shows as a link to the rule, like
         -- "$(Rule 6)"
         ["Rule"]=references.rule,
+        -- A time that an unnamed event happened, by the event's number, like "(Event 12)"
+        ["Event"]=references.event,
         ["now"]=function()
             if not self.now then error("The time is only known while the game handles something.", 0) end
             return seconds(self.now)
@@ -812,6 +817,9 @@ function Sandbox.new(event_log, time, starting)
             if stub == DEFINED and name ~= "Rule" then
                 error("The kernel numbers the rules by (" .. string.gsub(stub, "%f[%w]%d+%f[%W]", "$")
                     .. "), so the event has to be called (Rule $n).", 0)
+            end
+            if KERNEL_REFERENCES[name] and not (stub == DEFINED and name == "Rule") then
+                error("The kernel's references already use (" .. name .. " $n), so pick another name.", 0)
             end
             local old_name = self.event_names[stub]
             if self.events[stub] and (old_name and old_name.stub) ~= name then
@@ -1289,13 +1297,15 @@ function Sandbox:transaction(fn, ...)
 end
 
 -- Call fn(...) in a transaction (see Sandbox:transaction). If fn fails, the rollback undoes
--- all of fn's work, and this function raises fn's error. The rollback keeps two things:
+-- all of fn's work, and this function raises fn's error. The rollback keeps three things:
 --   - fn's work still counts against the run's limit on instructions. Nomsu counts
 --     instructions in a table, and the rollback undoes that table too. So this function
 --     lowers the limit by the number of instructions that the rollback gave back. The
 --     limit is the run's own copy of the limits (see Sandbox:run).
 --   - The results of fn's tries stay recorded, because a replay asks for the results in
 --     order.
+--   - In a dry run, the proposal's lacks stay recorded. In the real run, each lack is a
+--     denial, so the dry run's report has to list it (see Sandbox:dry_run_of).
 -- If fn went over a limit, the limit's error passes through this function. Nomsu's (try)
 -- doesn't catch that kind of error. If the lowered limit is below the instructions that the
 -- run has used, Nomsu stops the code at its next check.
@@ -1305,43 +1315,56 @@ function Sandbox:atomically(fn, ...)
         local worked, problem = pcall(fn, ...)
         if not worked then
             -- This error table is made inside the transaction, so it survives the rollback.
-            error({UNDONE, problem, Limits.remaining_instructions(),
-                self.tries, {table.unpack(self.tried, 1, self.tries)}}, 0)
+            error({UNDONE, problem, self:kept_by_rollback()}, 0)
         end
     end, ...)
     if ok then return end
     if type(err) ~= "table" or err[1] ~= UNDONE then error(err, 0) end
-    local problem, remaining, tries, tried = err[2], err[3], err[4], err[5]
+    self:keep_after_rollback(err[3])
+    error(err[2], 0)
+end
+
+-- The work that a rollback keeps, from inside the transaction (see Sandbox:atomically). The
+-- format is {remaining, tries, tried, lacks}. `lacks` is non-nil only in a dry run.
+function Sandbox:kept_by_rollback()
+    local lacks = self.dry_run and {table.unpack(self.dry_run.lacks)}
+    return {Limits.remaining_instructions(), self.tries, {table.unpack(self.tried, 1, self.tries)}, lacks}
+end
+
+-- Put back the work that a rollback keeps (see Sandbox:kept_by_rollback)
+function Sandbox:keep_after_rollback(kept)
+    local remaining, tries, tried, lacks = table.unpack(kept, 1, 4)
     local limits = self.nomsu.limits
     if limits and limits.instructions and remaining ~= math.huge then
         limits.instructions = limits.instructions - (Limits.remaining_instructions() - remaining)
     end
     self.tries = tries
     for i = 1, tries do self.tried[i] = tried[i] end
-    error(problem, 0)
+    local dry_run = self.dry_run
+    for _, text in ipairs(lacks or {}) do
+        if not dry_run.seen[text] then
+            dry_run.seen[text] = true
+            table.insert(dry_run.lacks, text)
+        end
+    end
 end
 
 -- Call fn(), and then undo everything that fn did, like a rolled-back transaction (see
 -- Sandbox:atomically). Return fn's result as plain data (see Sandbox:plain). If fn fails,
 -- this function raises fn's error after the rollback. Like Sandbox:atomically, the
--- rollback keeps fn's instructions counted and keeps the results of fn's tries.
+-- rollback keeps fn's instructions counted, the results of fn's tries, and a dry run's
+-- lacks.
 local KEPT_RESULT = {}
 function Sandbox:undone(fn)
     local ok, err = pcall(self.transaction, self, function()
         local worked, result = pcall(fn)
         if worked then worked, result = pcall(self.plain, self, result) end
-        error({KEPT_RESULT, worked, result, Limits.remaining_instructions(),
-            self.tries, {table.unpack(self.tried, 1, self.tries)}}, 0)
+        error({KEPT_RESULT, worked, result, self:kept_by_rollback()}, 0)
     end)
     assert(not ok)
     if type(err) ~= "table" or err[1] ~= KEPT_RESULT then error(err, 0) end
-    local worked, result, remaining, tries, tried = table.unpack(err, 2, 6)
-    local limits = self.nomsu.limits
-    if limits and limits.instructions and remaining ~= math.huge then
-        limits.instructions = limits.instructions - (Limits.remaining_instructions() - remaining)
-    end
-    self.tries = tries
-    for i = 1, tries do self.tried[i] = tried[i] end
+    local worked, result = err[2], err[3]
+    self:keep_after_rollback(err[4])
     if not worked then error(result, 0) end
     return self:from_plain(result)
 end
@@ -1560,10 +1583,7 @@ function Sandbox:record_definitions(planned)
     for _, key in ipairs(planned.keys) do
         local kind, name = string.match(key, "^(%S+) (.*)$")
         local code = not planned.removes and planned.text or nil
-        self.unchecked = self.proposal == nil
-        local ok, rule = pcall(self.record_own, self, DEFINED, self.proposal, kind, name, code)
-        self.unchecked = nil
-        if not ok then error(rule, 0) end
+        local rule = self:record_own(DEFINED, self.proposal, kind, name, code)
         local number = tonumber(string.match(tostring(rule), "^%(Rule (%d+)%)$"))
         if number then self:note_rule(number, kind, name, code, self.proposal, self.now) end
         first = first or number
@@ -1758,8 +1778,8 @@ end
 -- Run an event's checks, before the event happens (see kernel_fire). The checks run as the
 -- rule that defines the event, in the place of the event's stub. So the calls that the
 -- checks make are checked too. The checks stop the event by failing. Checks don't run
--- while the rules run again, or for the starting rules' definitions (see
--- Sandbox:record_definitions).
+-- while the rules run again. The starting rules' definition events are recorded without
+-- the definition event (see Sandbox:record_starting_rules).
 function Sandbox:guard(stub, ...)
     -- The kernel's permission covers only this event, and not the events of its listeners
     local own = self.recording_own
@@ -1768,7 +1788,6 @@ function Sandbox:guard(stub, ...)
     if (KERNEL_ONLY[stub] or stub == DEFINED) and not own then
         error("Only the kernel records (" .. analysis.event_pattern(self, stub) .. ").", 0)
     end
-    if self.unchecked then return end
     local checks = self.event_checks[stub]
     if not checks then return end
     self:running(checks.rule or false, stub)
@@ -1875,11 +1894,11 @@ end
 -- Sandbox:state_key). A dry run can't start while code is being enacted or tried, or
 -- during another dry run.
 function Sandbox:dry_run_of(prop)
-    local key, kept = self:state_key(), self.dry_runs
-    if kept and kept.key == key and kept.reports[prop] then return kept.reports[prop] end
     if self.enactment or self.proposal then
         error("A dry run can't start while code is being enacted or tried.", 0)
     end
+    local key, kept = self:state_key(), self.dry_runs
+    if kept and kept.key == key and kept.reports[prop] then return kept.reports[prop] end
     local report = Limits.run_unlimited(function()
         local _, result = self:rolled_back(function()
             self.limits = REPLAYED_LIMITS
@@ -1891,6 +1910,8 @@ function Sandbox:dry_run_of(prop)
                 self.listener_stack = {}
                 local enacted, err = self:run_as_enactment(code, function(fn) return run_in_limits(self.nomsu, fn) end)
                 if not enacted then error(err, 0) end
+                -- The listeners run after the enactment, like in Sandbox:enact_proposal
+                self.enacting = self.enacting - 1
                 self:record_own(ENACTED, prop)
             end, SILENT)
             if not ok then return {problem=short(problem)} end
@@ -2009,8 +2030,8 @@ end
 -- A definition can't capture a local variable that holds data. Examples are ($x -> ...)
 -- inside a (with ...) block, and a listener's argument. A restart runs the rules again, and
 -- the variable could get other values then. Comparing the definitions can't detect the
--- new values (see Sandbox:restart_problem). Data that a definition needs goes in events,
--- and the database keeps the events.
+-- new values. Data that a definition needs goes in events, and the database keeps the
+-- events.
 -- This function also checks each function that the definition captures, like a listener's
 -- function that checks an event's arguments.
 local function captured_data(fn, seen)
@@ -2390,10 +2411,11 @@ function Sandbox:threads()
     return self.event_log:threads(SENT, self.event_count)
 end
 
--- The number of the last message, or 0
+-- The number of the last message, or 0. A message's number is the message event's
+-- ordinal (see Sandbox:handle_of).
 function Sandbox:latest_message()
-    local last = self:message_handles(nil, true)[1]
-    return last and tonumber(string.match(last, "(%d+)%)$")) or 0
+    if not self.events[SENT] or self.setting_up then return 0 end
+    return self.event_log:next_ordinal(SENT) - 1
 end
 
 -- The handles of the messages that the rules can see, in chronological order or newest

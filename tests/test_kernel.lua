@@ -306,6 +306,14 @@ test("people", function()
     game:set_profile("alice", {username="Alice Aardvark"})
     expect(inspect(game, 'print ((Person "alice").username)') == "Alice Aardvark",
         "people can change their names, and stay the same person")
+    -- A message that a profile's listener sends reaches the people who are online
+    enact(game, "alice", [[
+    (greet the renamed $person) means: announce "Hello, $person.username."
+    after ($person set their profile to $profile) do (greet the renamed $person)]])
+    out.told = {}
+    game:set_profile("alice", {username="Alice A."})
+    expect(has(out.told, "dave: Hello, Alice A."), "a profile's listener can send messages (got "
+        .. table.concat(out.told, " | ") .. ")")
 end)
 
 test("table talk and code", function()
@@ -1679,6 +1687,12 @@ test("old databases", function()
         rules_changed=ignore})
     expect(not ok and tostring(err) == "This database is from an older version of Nomic Web. Start a new game "
         .. "with a new database.", "an old database is refused")
+    -- A record of events from before the events had ordinals is refused the same way
+    local db = require("lsqlite3").open_memory()
+    db:exec("CREATE TABLE events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, stub INTEGER)")
+    ok, err = pcall(require("events").open, db)
+    expect(not ok and tostring(err) == require("events").OLD_DATABASE, "an old record of events is refused (got "
+        .. tostring(err) .. ")")
 end)
 
 test("dry runs", function()
@@ -1721,6 +1735,9 @@ test("dry runs", function()
     expect(said and said:match('problem: @"carol" lacks a way to feel nudges%.$'),
         "a lack for another subject fails the dry run")
     expect(inspect(game, 'print (the number of times ((?) nudged (?)))') == "0", "nothing that a dry run does lasts")
+    said = dry_run('$x = (what ((Person "alice") nudged (Person "bob")) would return if it ran)')
+    expect(said and said:match("^lacks: the right to nudge; "),
+        "a dry run keeps a lack from code that's undone (got " .. tostring(said) .. ")")
     -- A listener that isn't protected can't say that a proposal lacks something, even
     -- through a protected helper. The listener's caller swallows the error.
     enact(game, "alice", [[
@@ -1861,11 +1878,17 @@ test("call graph keys", function()
         return (helper)
 
     (other) means (helper)
-    when $person says (greet): other]])
+    when $person says (greet): other
+    ($p was poked) is an event with checks: do nothing
+    (the poked one) means (Person "alice")
+    (was the poked one poked $t) means ((the poked one) is the time ((?) was poked))]])
     local reach = game.sandbox:reach({"action outer"})
     expect(not has(reach, "action helper"), "a local helper isn't a call of the global helper")
     expect(has(game.sandbox:reach({"handler greet"}), "action helper"), "a handler reaches what it calls")
     expect(has(game.sandbox:reach({"action other"}), "action helper"), "an action reaches what it calls")
+    reach = game.sandbox:reach({"action was the poked one poked"})
+    expect(has(reach, "action the poked one") and not has(reach, "event 1 was poked"),
+        "a query's subject is a call, and the query's pattern isn't")
 end)
 
 test("enactments that fail", function()
@@ -1921,6 +1944,17 @@ test("starting rules only define things", function()
     local ok, err = pcall(Game.new, {rules=rules, tell=ignore, record=ignore, rules_changed=ignore})
     expect(not ok and string.find(tostring(err), "A starting rule can only define things", 1, true),
         "a starting rule that runs code once is refused")
+end)
+
+test("event references", function()
+    -- A call of (Event $n) gives the reference to an unnamed event's time. No event can
+    -- take the name of the kernel's own references.
+    local game = game_with({"alice"})
+    expect(inspect(game, "print (Event 1)") == "(Event 1)", "(Event $n) gives the reference")
+    out.replies = {}
+    enact(game, "alice", "    ($p waved) is an event called (Event $n) with checks: do nothing")
+    expect(has(out.replies, "The kernel's references already use (Event $n), so pick another name."),
+        "an event can't be called (Event $n) (got " .. table.concat(out.replies, " | ") .. ")")
 end)
 
 h.finish("kernel")

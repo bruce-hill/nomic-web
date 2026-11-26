@@ -49,6 +49,9 @@ local game_info = require("game_info")
 
 local events = {}
 
+-- The error for a database whose data has an older format (see Game.new)
+events.OLD_DATABASE = "This database is from an older version of Nomic Web. Start a new game with a new database."
+
 local MAX_ARGUMENTS = 8         -- arguments that an event can have
 local MAX_KEPT = 64 * 1024      -- bytes of an argument as it's kept, like text or a table
 local INLINE = 256              -- bytes of an argument that an event's row keeps itself
@@ -104,6 +107,10 @@ local check = sql.check
 -- The record's `info` is kept in the same database (see game_info.lua). It joins the
 -- record's transactions.
 function events.open(db)
+    -- An older record of events has no ordinals, so the new indexes can't be made
+    local columns = {}
+    for column in db:nrows("PRAGMA table_info(events)") do columns[column.name] = true end
+    if next(columns) and not columns.ordinal then error(events.OLD_DATABASE, 0) end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
     local self = setmetatable({db=db, statements={}, info=game_info.open(db)}, EventLog)
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
@@ -129,13 +136,17 @@ function events.open(db)
     -- The timers that are still scheduled (see EventLog:pending). ?1 is the scheduling
     -- event's stub, ?2 the stub of the event that a timer went off, and ?3 the stub of the
     -- event that a timer was cancelled. A timer's handle is ?4, the ordinal, and ?5, as
-    -- the record keeps the handle.
+    -- the record keeps the handle. A timer without an interval (a4) that went off isn't
+    -- pending.
     local handle = "?4 || s.ordinal || ?5"
-    self.select_pending = self:prepare("SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3, s.a4, "
-        .. "(SELECT MAX(o.a2) FROM events o WHERE o.stub = (SELECT id FROM stubs WHERE stub = ?2) "
-        .. "AND o.a1 = " .. handle .. ") FROM events s WHERE s.stub = (SELECT id FROM stubs WHERE stub = ?1) "
+    local went_off = "SELECT %s FROM events o WHERE o.stub = (SELECT id FROM stubs WHERE stub = ?2) AND o.a1 = "
+        .. handle
+    self.select_pending = self:prepare("SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3, s.a4, ("
+        .. string.format(went_off, "MAX(o.a2)") .. ") FROM events s "
+        .. "WHERE s.stub = (SELECT id FROM stubs WHERE stub = ?1) "
         .. "AND NOT EXISTS (SELECT 1 FROM events c WHERE c.stub = (SELECT id FROM stubs WHERE stub = ?3) "
-        .. "AND c.a1 = " .. handle .. ") ORDER BY s.sequence")
+        .. "AND c.a1 = " .. handle .. ") "
+        .. "AND (s.a4 IS NOT NULL OR NOT EXISTS (" .. string.format(went_off, "1") .. ")) ORDER BY s.sequence")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
     self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
@@ -306,9 +317,8 @@ function EventLog:pending(scheduled, went_off, cancelled, before, after, person)
     local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local timers = {}
     for _, row in ipairs(self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after)) do
-        local timer = {sequence=row[1], ordinal=row[2], entry=row[3], action=decode(row[4], person, text),
+        timers[#timers + 1] = {sequence=row[1], ordinal=row[2], entry=row[3], action=decode(row[4], person, text),
             args=decode(row[5], person, text), due=row[6], interval=row[7], last=row[8]}
-        if timer.interval ~= nil or timer.last == nil then timers[#timers + 1] = timer end
     end
     return timers
 end

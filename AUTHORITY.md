@@ -17,10 +17,12 @@ votes or approval, so players can change all of it.
   that adds, changes or removes a definition. The event's checks need a supermajority for
   a protected definition and a majority for anything else.
 - Every proposal needs at least a majority. A protected listener on
-  `(proposal $prop was enacted)` requires majority approval, and every dry run records
-  that event.
+  `(proposal $prop was enacted)` says that a proposal without majority approval lacks it,
+  and every dry run records that event. A listener's denial doesn't stop the event, so
+  `($prop has failed)` checks whether the proposal can still get majority approval.
 - A proposal passes once its dry run has no problem and lacks nothing. It fails once its
-  dry run has a problem, or once voting on it ends.
+  dry run has a problem, once it can't get majority approval any more, or once voting on
+  it ends. A proposal whose enactment fails is rejected.
 - Only a person's own request makes a proposal in the person's name or casts the person's
   vote. The checks ask `($person is saying $pattern)`.
 
@@ -51,6 +53,7 @@ again after each vote.
 reaches in the call graph (see `(everything that $definitions calls)` in KERNEL.md). The
 protected definitions are the ways into the game's decisions:
 
+- the action that handles every request, `(handle $event)`,
 - the requests that propose, check proposals and vote,
 - the listener that decides proposals after each vote,
 - the listener that requires a majority for every proposal, and
@@ -60,7 +63,8 @@ So the vote counter, `(check that $person can propose $code)`, `(decide $prop)`,
 approval predicates and the protection predicate itself are protected. Changing them
 needs a supermajority, and the definition event's old checks decide that. An event's
 checks are the event's calls. A query names an event without calling it, so a query
-doesn't reach the event's checks.
+doesn't reach the event's checks. An action and an event with the same name are one
+definition. So redefining a protected action as an event needs a supermajority too.
 
 ## Lacks
 

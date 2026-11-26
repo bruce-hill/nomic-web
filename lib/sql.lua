@@ -1,5 +1,5 @@
 -- Code that the parts of the game's SQLite database share (see storage.lua, events.lua
--- and chat.lua). This module checks SQLite's result codes and keeps prepared statements.
+-- and game_info.lua). This module checks SQLite's result codes and keeps prepared statements.
 -- Each part prepares statements when it opens and finalizes them when it closes.
 local sqlite3 = require("lsqlite3")
 

@@ -339,6 +339,10 @@ test("authority", function()
     expect(needs("(winning points) means 50", "majority approval"), "most changes need a majority")
     expect(needs("(decide $prop) means (nil)", "supermajority approval"),
         "changing a protected action needs a supermajority")
+    expect(needs("(decide $prop) is an event with checks: do nothing", "supermajority approval"),
+        "redefining a protected action as an event needs a supermajority")
+    expect(needs("(handle $event) means: deny \"Nope.\"", "supermajority approval"),
+        "changing the action that handles every request needs a supermajority")
     expect(needs("(the votes on $prop if the undecided vote $vote) means {.yes = {}, .no = {}}",
             "supermajority approval"),
         "rewriting the vote counter needs a supermajority")
@@ -430,6 +434,15 @@ test("authority", function()
     vote_no(game, "carol")
     expect(latest(game) == nil and has(out.announced, "your proposal was rejected"),
         "a proposal that can't get majority approval any more is rejected")
+
+    -- A proposal whose code only does something, like announcing, also needs a majority
+    out.announced = {}
+    game:submit("alice", 'propose:\n    announce "Hello."', reply)
+    vote_no(game, "bob")
+    vote_no(game, "carol")
+    expect(latest(game) == nil and has(out.announced, "your proposal was rejected")
+            and not has(out.announced, "your proposal was enacted"),
+        "a proposal that only announces something is rejected without majority approval")
 end)
 
 test("rules' menus", function()

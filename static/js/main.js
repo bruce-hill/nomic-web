@@ -7,6 +7,7 @@ import {setClickables} from "./refs.js";
 import {addMessage, startRun, addProblem, addReply, addSystem, finishRun, removeMessages, markMessage, forgetMessages}
   from "./log.js";
 import {initThreads, threadsConnected, setThreads, threadMessage} from "./threads.js";
+import {knownMessages} from "./messages.js";
 import {showMenu} from "./menus.js";
 import {showRules, initRules} from "./rules.js";
 import {showPanels, setPanelDefinitions} from "./panels.js";
@@ -93,9 +94,14 @@ function join(name) {
       updateHint();
     } else if (msg.type === "message") {
       if (msg.id !== undefined) {
-        // Since the page showed a message, the message might have been hidden or shown again
-        if (msg.id <= lastMessage) return markMessage(msg);
-        lastMessage = msg.id;
+        // The server sends a known message again after a reconnect. Since the page showed
+        // the message, the message might have been hidden or shown again. A revert lets a
+        // new message take an old message's number, so a message with another event
+        // number or time replaces the old message.
+        const known = knownMessages.get(msg.id);
+        if (known && known.seq === msg.seq && known.time === msg.time) return markMessage(msg);
+        if (known) removeMessages([msg.id]);
+        lastMessage = Math.max(lastMessage, msg.id);
       }
       if (msg.kind === "chat" || msg.kind === "announce") addMessage(msg);
       else if (msg.kind === "input") startRun(msg);

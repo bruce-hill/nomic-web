@@ -24,10 +24,16 @@
     return $author
 
 # A proposal is open until it's enacted or rejected. The kernel records (proposal $prop
-# was enacted) after it enacts a proposal's code.
+# was enacted) after it enacts a proposal's code. A proposal can be rejected once it has
+# failed, or once it can't be enacted.
 (proposal $prop was rejected) is an event with checks:
     unless ($prop is open): deny "$prop has been decided."
-    unless ($prop has failed): deny "$prop hasn't failed."
+    unless (($prop has failed) or ($prop can't be enacted)):
+        deny "$prop hasn't failed."
+
+# Trying a proposal's code makes slower checks than the proposal's dry run (see
+# KERNEL.md). So a proposal can pass its dry run, and then fail when it's enacted.
+($prop can't be enacted) means ((try enacting the proposal $prop) != (nil))
 
 ($prop is open) means (
     all of:
