@@ -419,8 +419,11 @@ function Game.new(opts)
     -- the data was made with other code, or if the database has data from entries that
     -- the history doesn't have.
     local info = self.event_log.info
+    if info:get("version") and info:get("format") ~= code_version.format then
+        error("This database is from an older version of Nomic Web. Start a new game with a new database.", 0)
+    end
     local head = math.tointeger(tonumber(info:get("head") or "")) or 0
-    if opts.replay or info:get("version") ~= code_version or head > #self.history then head = 0 end
+    if opts.replay or info:get("version") ~= code_version.hash or head > #self.history then head = 0 end
     self:rebuild(trusted_entry(self.history, head))
     return self
 end
@@ -480,7 +483,8 @@ function Game:rebuild(from)
     local failures = self.sandbox:replay(self.history, indices)
     self.sandbox:work_out_calls()
     self.event_log.info:set("head", #self.history)
-    self.event_log.info:set("version", code_version)
+    self.event_log.info:set("version", code_version.hash)
+    self.event_log.info:set("format", code_version.format)
     self.log("Replaying " .. #indices .. " entries after entry " .. from .. " finished with " .. #failures
         .. " failures")
 end

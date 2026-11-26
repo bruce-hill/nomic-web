@@ -136,7 +136,7 @@ People are everyone who has come to the game.
 lib/stdlib.lua has general-purpose actions for text, lists and lengths of time. Nothing in
 the stdlib is about the game. The stdlib gives the rules these actions so the rules don't
 have to define them. The rules' limits count the stdlib's instructions, and the kernel
-doesn't guard the stdlib's actions. Nomsu's core library has more actions, like
+doesn't check the stdlib's actions. Nomsu's core library has more actions, like
 `(set of $list)`, `(keys in $table)`, `($list sorted)` and `($list is empty)`.
 
 - `($text with whitespace trimmed)`: Text without whitespace at the start or the end.
@@ -206,7 +206,8 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   wherever text contains the call. Clicking the pill opens the call's menu. Unless
   something defines the action, a call of the action returns the call's text, like
   "(Proposal 15)". So a request has the text, and the rules look up the text (see
-  `($text as a reference to $name)`). People, messages and timestamps are clickable.
+  `($text as a reference to $name)`). People, messages, timestamps, rules and
+  the times of events, like (Event 12), are clickable.
 - `menu $name on $call for $viewer: ...`: Make a call clickable, and define a section of
   its menu. Like a panel, the section is a view for one person. The section also gets the
   call's arguments. For a person reference, the argument is the person. For a message
@@ -223,11 +224,44 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   a topic's thread by giving the topic no title.
 - `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
   showing "Vote" on (Proposal $n)).
-- `($event is an event)`: Define ($event), like ($player voted $vote). When the event
-  happens, the game runs the code that rules say to run after the event, in order.
-  Declaring the event again keeps that code. An event has at most 8 arguments, and each
-  argument is at most 64 KB, as text or as a table (see events.lua). The game keeps a long
-  argument once, by its hash, however many events have it.
+- `($event is an event with checks: ...)`: Define ($event), like ($player voted $vote),
+  with the checks that the kernel runs each time before the event happens. The checks are
+  a block whose variables are the event's own variables. A check stops the event by
+  failing, like with `(deny $reason)` or `($subject lacks $reason)`. The checks run as the
+  rule that defines the event, in the place of the event's stub. So the call graph counts
+  the checks' calls as the event's calls. Checks don't run while the rules run again. An
+  event without any checks says `with checks: do nothing`. A definition without checks is
+  a compile error. Defining the event again replaces its checks, and keeps its listeners
+  and the times it happened. An event has at most 8 arguments, and each argument is at
+  most 64 KB, as text or as a table (see events.lua). The game keeps a long argument once,
+  by its hash, however many events have it.
+- Making an event happen returns the handle of the time it happened. A handle is a
+  reference, like "(Event 12)". The number is the event's sequence number among all
+  events. A handle grants nothing. The handle's event can be trusted, because the checks
+  ran when the event happened.
+- `($event is an event called (Name $n) with checks: ...)`: Define an event whose times
+  have their own numbers, from 1. Each time's handle is the name with its number, like
+  "(Proposal 7)". The name is clickable, and the rules can give it a title with
+  `title of`. An event keeps the name that it was first defined with.
+- The kernel reads some events by their stubs: ($author proposed $code), ($definer
+  defined the $kind $name as $code), ($action with $arguments was scheduled for $due
+  every $interval), ($timer was cancelled), ($message was hidden $why), ($message was
+  shown again) and ($sender sent $content to $audience in $thread). A rule can't define
+  one of them with another number of arguments. Only the kernel defines (proposal $prop
+  was enacted), ($timer went off at $time) and ($person set their profile to $profile),
+  since only the kernel records them.
+- `($subject lacks $reason)`: Stop an event because a subject, like a person, doesn't
+  have something yet, like `$moderator lacks "moderator powers"`. A lack is a denial (see
+  `(deny $reason)`). The message is "You lack $reason." for the person whose request the
+  game is handling, and "$subject lacks $reason." for anyone else. The reason is a noun
+  phrase that people read.
+- `(the person who is saying $pattern)`, `($person is saying $pattern)`: The person who
+  sent the request that the game is handling, if the request matches the pattern, like
+  (vote yes on $prop). The result is nil otherwise, and the second action is then false.
+  The pattern's stub has to equal the request's type. `(?)` matches any argument. Any
+  other argument has to equal the request's argument, and a code argument, like $code in
+  (propose: $code), is compared as text. Nobody is saying anything in an action after an
+  event, or in a timer.
 - `(after $event do $action)`, `(after {$event, ...} do $action)`: Do an action after an
   event, or after each event in a list, like (after ($person voted $vote on $prop) do
   (check the outcome of $prop)). Each of the action's arguments has to be one of the
@@ -244,22 +278,34 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   data, and the kernel calls the action by its stub when the event happens. To do
   something only for some arguments, the action checks its arguments.
 - The action runs as the rule that declared the listener, in the place of the action.
-  So guards check the listener's rule, and not the rule whose code made the event happen.
 - `(stop doing $action after $event)`, `(stop doing $action after {$event, ...})`: Stop
   doing an action after an event, or after each event in a list.
-- `(the last time $event)`: The time when an event last happened, like (now), or nil if
-  the event hasn't happened.
-- `for each time $event: ...`, `for each time $event newest first: ...`, `(the number of
-  times $event)`, `(the number of times $event since $other)`: Run the body for each time
-  an event has happened, or count the times. `for each time` goes in chronological order,
-  and `newest first` goes in reverse chronological order. Both include the event that's
-  happening now, if there is one. `(the number of times $event since $other)` only counts
-  the times since the last time $other happened, if $other has happened. The event is a
-  pattern, like ($person made proposal ?$prop). In a pattern, (?) matches
-  any argument, and ?$var captures an argument in $var. $var is nil if nothing matches.
-  Every other argument, like $person or 0, has to equal the event's argument. Captured
-  arguments are copies of the event's arguments, so changing a captured argument doesn't
-  change the past.
+- `(the last time $event)`: The handle of the last time that an event happened, or nil
+  if the event hasn't happened. The query also sets the captured variables.
+- `(the last time $event since $other)`: The same, counting only the times after the last
+  time of $other. $other can be a list of events, like {($p resigned), ($p was removed)}.
+  If $other never happened, every time counts.
+- `for $handle in times $event: ...`, `for $handle in times $event newest first: ...`:
+  Run the body for each time an event has happened, with the time's handle and the
+  captured variables. The first goes in chronological order, and `newest first` goes in
+  reverse chronological order. Both include the event that's happening now, if there is
+  one.
+- `($reference is the time $event)`: Whether a reference is the handle of a time of the
+  event, with arguments that match. The query also sets the captured variables.
+- `(the time of $handle)`: When a time happened, in seconds since 1970, like (now).
+- `(the number of times $event)`, `(the number of times $event since $other)`: Count the
+  times an event has happened. The second counts only the times since the last time of
+  $other, like the since form of `(the last time $event)`.
+- The event in a query is a pattern, like ($person made proposal ?$prop). In a pattern,
+  (?) matches any argument, and ?$var captures an argument in $var. $var is nil if
+  nothing matches. Every other argument, like $person or 0, has to equal the event's
+  argument. Captured arguments are copies of the event's arguments, so changing a
+  captured argument doesn't change the past.
+- `($action is true from $start until $end)`: Define an action that's true from one
+  event until another, like `($message is hidden) is true from ($message was hidden (?))
+  until ($message was shown again)`. The action is
+  `((the last time $start since $end) != (nil))`. $end can be a list of events. The
+  events can only use the action's variables, and any other variable is a compile error.
 - `(handle $event)`: Run the handler for $event.request, with $event.person and the
   request's arguments. Rules can redefine `(handle $event)` to change how every request is
   handled. The kernel's `handle` only handles the request that the game is handling, which
@@ -279,36 +325,18 @@ rule. The rule keeps its number, and the page shows the rule's older versions. A
 statement that removes a definition, like `remove panel "Scoreboard"`, is a version that
 repeals the rule. Any other statement is a new rule. A new rule replaces the definitions
 that it shares with other rules, and a rule is in force while it defines anything. A
-statement that declares something, like `calling "anything else" needs {}`, is in force
-while no later rule declares the same things. A statement that only does something, like
+statement that only does something, like
 `give (Person "guest:alice") 1 point`, runs once and isn't in force afterward.
 
 `(this rule)` and the reasons from `(because $reason)` name the rule of the statement that
 contains the code.
 
-## Declarations, guards and enactment reports
+## The call graph and enactment reports
 
-The kernel doesn't decide who can do what. The rules decide, with these primitives.
-AUTHORITY.md describes how the starting rules use them (see rules/05-authority.nom).
+The kernel doesn't decide who can do what. The rules decide, with events' checks and
+these primitives. AUTHORITY.md describes how the starting rules use them (see
+rules/05-authority.nom).
 
-- `(action: censor $message $why)`, `(actions: vote yes on $prop, vote no on $prop)`: The
-  stub of an action, like "censor", or a list of stubs. Rules name actions by their stubs
-  in declarations.
-- `(declare $kind for $key as $value)`: Declare something about a key, like
-  `declare "requirement" for "censor" as {"majority approval"}`. The kind and the key are
-  text, and the value is plain data. Declaring is defining, so only a rule can declare,
-  as the rule is enacted. Declaring the same kind and key again replaces the value.
-- `(the $kind declared for $key)`, `(the keys declared as $kind)`: A declaration's value,
-  or nil, and the keys of a kind of declaration, in the order they were first declared.
-- Guards: a declaration of the kind "guard" for an action's stub names the stub of
-  another action, the guard. The kernel calls the guard before each call of the action,
-  including calls of the kernel's own actions and events. The kernel passes the action's
-  stub, the rule whose code calls the action (like "(Rule 6)", or nil), the action whose
-  code calls it (or nil), and whether the caller is the code that's being enacted or
-  tried. A guard stops the call by failing. Guards don't run while the rules run again,
-  and a guard's own calls aren't guarded. The kernel wraps each function that a rule
-  defines, to keep track of which rule's code is running. Lua's stack can't tell, since a
-  tail call like `(return (censor ...))` leaves out the caller.
 - `(check the enactment)`: The kernel calls this action of the rules before it enacts any
   code. The action gets the report of the enactment from `(the enactment being checked)`.
   The report is nil outside the check, so no other code can give the check a report. The
@@ -332,24 +360,22 @@ AUTHORITY.md describes how the starting rules use them (see rules/05-authority.n
 ### Enactment reports
 
 A report says what enacting some code does. The report format is {.rules, .once,
-.changed, .declared, .definitions, .calls, .statements, .patterns, .proposal, .author}.
+.changed, .definitions, .calls, .statements, .patterns, .proposal, .author}.
 
 - `.rules` has the references of the rules that the code will be, in the order of the
   code's statements, like {"(Rule 15)", "(Rule 7)"}. A rule that the code changes keeps
   its number.
 - `.once` has the references of the rules whose statements only run once, in the same
-  order. A statement that defines something, declares something or keeps acting doesn't
-  count.
+  order. A statement that defines something or keeps acting doesn't count.
 - `.changed` has the stubs of the actions that the code changes, in sorted order.
-- `.declared` has the code's declarations, as {.kind, .key, .value}.
 - `.definitions` has the other definitions that the code changes, like 'panel
   "Scoreboard"' or "after ($person waved) do (welcome $person)".
-- `.calls` has the guarded calls that the code makes as it runs, as {.stub, .place,
-  .args}. `.place` is the action whose code made the call, or nil for the code's top
-  level.
+- `.calls` has the events that the code makes happen as it runs, as {.stub, .place,
+  .args}. `.place` is the action whose code made the event happen, or nil for the code's
+  top level.
 - `.statements` has the code's statements, as {.defines, .stub, .written_out}. A
   statement that's a call has the call's stub. `.written_out` is yes if the call's
   arguments are all written out, like `censor (Message 7) (because "spam")`.
-- `.patterns` has the pattern of each action that the code changes or declares
-  something for, as the action is after the code runs.
+- `.patterns` has the pattern of each action that the code changes, as the action is after
+  the code runs.
 - `.proposal` and `.author` are non-nil only for a proposal that's being enacted.

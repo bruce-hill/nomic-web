@@ -5,11 +5,14 @@
 --   events: one row for each time an event happened. A row has the event's sequence
 --           number. The sequence numbers count every event in the game. A row also has
 --           the number of the history entry that the event happened in (`entry`), and the
---           event's time in milliseconds since 1970, like an entry's time. A row also
---           has the number of the event's stub from `stubs`, and the event's arguments,
---           one to a column (a1 to a8). Each argument position has an index with the
---           stub, so a query that matches any argument can use an index. Every row and
---           every index has the stub, so the table keeps the stub as a number.
+--           event's time in milliseconds since 1970, like an entry's time. A row also has
+--           the number of the event's stub from `stubs`, and the event's arguments, one
+--           to a column (a1 to a8). Each argument position has an index with the stub, so
+--           a query that matches any argument can use an index. Every row and every index
+--           has the stub, so the table keeps the stub as a number. A row's `ordinal` is
+--           the number in the time's handle (see kernel_fire in sandbox.lua). An event
+--           with a name, like (Proposal $n), numbers its own times from 1. Any other
+--           event's ordinal is its sequence number.
 --   texts: each long argument, by the SHA-256 hash of the argument as it's kept, in hex.
 --          An argument that's kept as more than INLINE bytes goes in this table, and the
 --          event's row keeps "h" and the hash. So the rows and their indexes stay small,
@@ -61,8 +64,9 @@ local ARGUMENTS = table.concat(COLUMNS, ", ")
 
 local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub TEXT NOT NULL UNIQUE)",
     "CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, "
-    .. "stub INTEGER NOT NULL, " .. table.concat(COLUMNS, ", ") .. ")",
+    .. "stub INTEGER NOT NULL, " .. table.concat(COLUMNS, ", ") .. ", ordinal INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)",
+    "CREATE INDEX IF NOT EXISTS events_by_ordinal ON events (stub, ordinal)",
     "CREATE INDEX IF NOT EXISTS events_by_entry ON events (entry)",
     "CREATE TABLE IF NOT EXISTS texts (hash TEXT PRIMARY KEY, kept TEXT NOT NULL) WITHOUT ROWID"}
 for i = 1, MAX_ARGUMENTS do
@@ -70,7 +74,8 @@ for i = 1, MAX_ARGUMENTS do
 end
 
 -- The kinds of queries, as SQL that where() completes
-local SELECTED = "SELECT sequence, time, " .. ARGUMENTS .. " FROM events WHERE "
+local SELECTED = "SELECT sequence, time, " .. ARGUMENTS .. ", ordinal FROM events WHERE "
+local ORDINAL = 3 + MAX_ARGUMENTS   -- the column of a selected row's ordinal
 local QUERIES = {
     last=SELECTED .. "%s ORDER BY sequence DESC LIMIT 1",
     count="SELECT COUNT(*) FROM events WHERE %s",
@@ -106,8 +111,14 @@ function events.open(db)
     local self = setmetatable({db=db, statements={}, enactments=enactment_log.open(db),
         timers=timer_log.open(db), profiles=profile_log.open(db), info=game_info.open(db)}, EventLog)
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
-    self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, " .. ARGUMENTS
-        .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?)" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
+    self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, ordinal, " .. ARGUMENTS
+        .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?), ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
+    self.select_next_ordinal = self:prepare("SELECT COALESCE(MAX(ordinal), 0) + 1 FROM events "
+        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?)")
+    self.select_by_sequence = self:prepare("SELECT s.stub, e.ordinal, e.time FROM events e "
+        .. "JOIN stubs s ON s.id = e.stub WHERE e.sequence = ?")
+    self.select_by_ordinal = self:prepare("SELECT sequence FROM events "
+        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ?")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
     self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
@@ -199,19 +210,37 @@ local function decode(kept, person, text)
 end
 
 -- Record that an event happened. The record keeps the event's sequence number, the number
--- of the history entry that it happened in, its time, its stub, and n arguments (...).
--- `entry` is nil for an event that happens outside an entry, like in a panel. A panel's
--- changes are always undone.
-function EventLog:add(sequence, entry, time, stub, id_of, n, ...)
+-- of the history entry that it happened in, its time, its stub, its ordinal, and n
+-- arguments (...). `entry` is nil for an event that happens outside an entry, like in a
+-- panel. A panel's changes are always undone.
+function EventLog:add(sequence, entry, time, stub, ordinal, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
-    local values = {sequence, entry, time, stub}
+    local values = {sequence, entry, time, stub, ordinal}
     for i = 1, n do
         local kept, long = encode((select(i, ...)), id_of)
         if long then self:rows(self.insert_text, string.sub(kept, 2), long) end
-        values[4 + i] = kept
+        values[5 + i] = kept
     end
     self:rows(self.insert_stub, stub)
-    self:rows(self.insert, table.unpack(values, 1, 4 + MAX_ARGUMENTS))
+    self:rows(self.insert, table.unpack(values, 1, 5 + MAX_ARGUMENTS))
+end
+
+-- The ordinal of the next time of an event with a name (see the events table)
+function EventLog:next_ordinal(stub)
+    return self:rows(self.select_next_ordinal, stub)[1][1]
+end
+
+-- The stub, ordinal and time of the event with a sequence number, or nothing if there's
+-- no such event
+function EventLog:by_sequence(sequence)
+    local row = self:rows(self.select_by_sequence, sequence)[1]
+    if row then return row[1], row[2], row[3] end
+end
+
+-- The sequence number of the time of an event with an ordinal, or nil
+function EventLog:by_ordinal(stub, ordinal)
+    local row = self:rows(self.select_by_ordinal, stub, ordinal)[1]
+    return row and row[1]
 end
 
 -- The statement and parameters for a query of some kind (see QUERIES). The query picks
@@ -250,12 +279,13 @@ local function captured(self, row, mask, person)
     return table.unpack(args, 1, #mask)
 end
 
--- The last of the query's events up to number `upto`. Returns the event's sequence
--- number, time and captured arguments, or nothing if there's no such event.
-function EventLog:last(stub, mask, values, id_of, person, upto)
-    local row = self:rows(query(self, "last", stub, mask, values, id_of, 0, upto))[1]
+-- The last of the query's events after number `after` and up to number `upto`. Returns
+-- the event's sequence number, ordinal and captured arguments, or nothing if there's no
+-- such event.
+function EventLog:last(stub, mask, values, id_of, person, after, upto)
+    local row = self:rows(query(self, "last", stub, mask, values, id_of, after, upto))[1]
     if not row then return end
-    return row[1], row[2], captured(self, row, mask, person)
+    return row[1], row[ORDINAL], captured(self, row, mask, person)
 end
 
 -- How many of the query's events there are, after number `after` and up to `upto`
@@ -264,7 +294,8 @@ function EventLog:count(stub, mask, values, id_of, after, upto)
 end
 
 -- An iterator over the query's events up to number `upto`, in chronological order or
--- newest first. The iterator gives each event's sequence number and captured arguments.
+-- newest first. The iterator gives each event's sequence number, ordinal and captured
+-- arguments.
 -- The iterator reads the events a page at a time. So the loop's body can query the events
 -- too, or add more events. The iterator doesn't visit the added events.
 function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
@@ -281,7 +312,7 @@ function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
             if #page == 0 then return nil end
         end
         local row = page[i]
-        return row[1], captured(self, row, mask, person)
+        return row[1], row[ORDINAL], captured(self, row, mask, person)
     end
 end
 

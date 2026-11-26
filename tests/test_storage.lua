@@ -3,6 +3,9 @@
 package.path = "lib/?.lua;" .. package.path
 local Storage = require("storage")
 local Game = require("nomic")
+-- The games in these tests play the kernel's test rules, so they don't depend on the
+-- game's own starting rules (see tests/test_kernel.lua)
+local RULES = require("sandbox").starting_rules("tests/rules")
 
 local failures = 0
 local function expect(cond, what)
@@ -61,15 +64,15 @@ local function ignore() end
 -- A game that replays a copy of some entries. The game adds entries to its history, so
 -- the game gets a copy.
 local function new_game(from, record)
-    return Game.new({history={table.unpack(from)}, tell=ignore, rules_changed=ignore, record=record})
+    return Game.new({rules=RULES, history={table.unpack(from)}, tell=ignore, rules_changed=ignore, record=record})
 end
 storage = Storage.open(path)
 local game
-game = Game.new({tell=ignore, rules_changed=ignore, event_log=storage.events,
+game = Game.new({rules=RULES, tell=ignore, rules_changed=ignore, event_log=storage.events,
     chat=storage.chat, record=function(entry) storage:append(#game.history, entry) end})
 for _, name in ipairs({"alice", "bob"}) do game:set_profile(name, {username=name}) end
 game:submit("bob", 'say "hi"', ignore)
-game:answer("alice", {type="propose", args={n=1, "do nothing"}})
+game:submit("alice", 'enact the code:\n    give (Person "alice") 2 points\n    give (Person "bob") 3 points', ignore)
 game:submit("alice", 'say "hello"', ignore)
 storage:close()
 storage = Storage.open(path)
@@ -78,8 +81,9 @@ local replayed = new_game(entries, ignore)
 expect(#entries == #game.history and #replayed.history == #game.history
     and #replayed:everyone_ids() == 2, "a saved game replays as it was")
 local rows = saved_events(storage)
+local POINTS = "1 's points went from 2 to"
 expect(#rows == 2 and game.sandbox.event_count == 2 and rows[1].time == entries[4].time
-    and rows[2].time == entries[4].time and rows[1].stub == "1 proposed 2 as" and rows[2].stub == "1 voted 2 on",
+    and rows[2].time == entries[4].time and rows[1].stub == POINTS and rows[2].stub == POINTS,
     "the game's events are saved with their entries")
 
 -- A revert forgets the events of the entries that the revert undoes. A later revert that
@@ -88,7 +92,7 @@ storage:close()
 storage = Storage.open(path)
 local last = #storage:history()
 local told_undone
-game = Game.new({history=storage:history(), tell=ignore, rules_changed=ignore, event_log=storage.events,
+game = Game.new({rules=RULES, history=storage:history(), tell=ignore, rules_changed=ignore, event_log=storage.events,
     chat=storage.chat, record=function(entry) storage:append(#game.history, entry) end,
     undone=function(spans) told_undone = spans end})
 game:revert("alice", 2, "test")
@@ -121,7 +125,7 @@ do
     local long_path = path .. "-long"
     local long = Storage.open(long_path)
     local function options(extra)
-        local opts = {tell=ignore, rules_changed=ignore, history=long:history(),
+        local opts = {rules=RULES, tell=ignore, rules_changed=ignore, history=long:history(),
             record=function(entry) long:append(#long:history(), entry) end,
             event_log=long.events,
             chat=long.chat}

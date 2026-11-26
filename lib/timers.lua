@@ -85,12 +85,16 @@ function timers.run(sandbox)
         end
         sandbox.now = due
         local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(next_timer.action))
+        -- While the timer's action runs, no request is being said (see Sandbox:saying)
         local ok, err = pcall(sandbox.atomically, sandbox, function()
             if type(fn) ~= "function" then error("The action isn't defined anymore.", 0) end
             -- Each run reads its own copy of the arguments from the database, so the
             -- action's changes to its arguments don't affect the next run
             local args = next_timer.args
-            fn(table.unpack(args, 1, args.n))
+            sandbox.timing = sandbox.timing + 1
+            local done, problem = pcall(fn, table.unpack(args, 1, args.n))
+            sandbox.timing = sandbox.timing - 1
+            if not done then error(problem, 0) end
         end)
         sandbox.now = now
         if not ok then

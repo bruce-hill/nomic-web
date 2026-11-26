@@ -125,8 +125,9 @@ after a restart. `STATE_MACHINES.md` has the invariants behind these points, and
   happen. The server's log shows the code around a failure, but only the reason for a
   denial.
 - **The past is frozen, and rules query the past with patterns.**
-  `(the last time $event)`, `(the number of times $event)`, `for each time $event: ...`
-  and `for each time $event newest first: ...` look back at the times an event happened.
+  `(the last time $event)`, `(the number of times $event)`, `for $handle in times $event:
+  ...` and `for $handle in times $event newest first: ...` look back at the times an event
+  happened. A handle refers to one time, like "(Event 12)".
   In a pattern, `(?)` matches any argument, and `?$x` captures an argument in `$x`. Every
   other argument has to be equal to the event's argument. For example,
   `(the last time ($person made proposal ?$prop))` is the last time that `$person` made a

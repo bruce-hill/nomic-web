@@ -123,12 +123,13 @@ These are the ideas that proposals get wrong most often. The documentation below
 details, and the starting rules show each idea in use.
 
 Events keep the game's data. Rules can't keep data in variables, so `$scores = {}` at the
-top level of a rule is refused. To remember something, declare an event and make the event
+top level of a rule is refused. To remember something, define an event and make the event
 happen. Then look the value up with a pattern. In a pattern, `(?)` matches anything, and
 `?$x` captures an argument in `$x`.
 
 ```nomsu
-($player's points went from $old to $new because $why) is an event
+# The checks run before each time the event happens. This event has no checks.
+($player's points went from $old to $new because $why) is an event with checks: do nothing
 
 ($player's points) means:
     the last time ($player's points went from (?) to ?$points because (?))
@@ -140,8 +141,9 @@ happen. Then look the value up with a pattern. In a pattern, `(?)` matches anyth
     $player's points went from $old to ($old + $n) because $why
 ```
 
-`for each time (?$voter voted ?$vote on $prop): ...` visits every time that an event
-happened, and `(the number of times ($person proposed (?) as (?)))` counts them. Give each
+`for $vote in times (?$voter voted ?$vote on $prop): ...` visits every time that an event
+happened, with the time's handle in `$vote`, and `(the number of times ($person proposed (?)))`
+counts them. Give each
 value that rules will look up an argument of its own, since patterns only match text,
 numbers, booleans, people and nil.
 

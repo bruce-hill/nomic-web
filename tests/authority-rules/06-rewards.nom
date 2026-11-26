@@ -1,6 +1,0 @@
-# A proposal's author gets points for a successful proposal
-(reward the author of $prop) means:
-    give (the author of $prop) 3 points (because "a successful proposal")
-
-# Players get points when their proposals are enacted
-after (proposal $prop was enacted) do (reward the author of $prop)

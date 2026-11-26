@@ -58,6 +58,9 @@
 (Timestamp $seconds) is clickable
 (Rule $number) is clickable
 
+# A time that an event happened, by the event's number among all events (see kernel_fire)
+(Event $number) is clickable
+
 # Rules can define the title of a clickable action, like "Proposal 7: More points" for
 # (Proposal 7). Like a menu, the title's code computes the title from the clickable
 # action's arguments. The page shows the title.
@@ -89,17 +92,51 @@
     $source = (quote (this tree).source)
     return (Lua "at_1_fail($source, 'Denied: ' .. $($reason as lua expr))")
 
-($event is an event) compiles to:
-    unless ($event is "Action" syntax tree):
-        at $event fail "Compile error: An event has to be an action."
+# An event, with the checks that the kernel runs each time before the event happens, like
+# (($player waved at $someone) is an event with checks: do nothing). The checks' variables
+# are the event's own variables. A check stops the event by failing, like with (deny
+# $reason) or ($subject lacks $reason). Making the event happen gives a handle to the time
+# that it happened, like "(Event 12)".
+($event is an event with checks $checks) compiles to:
+    $params = (with $event: get args)
+    $checks_lua = (\(func \$params \$checks) as lua)
+    return (event lua $event (nil) $checks_lua)
 
-    $stub = (with $event: get stub)
-    $names = ((with ($arg as lua): text) for $arg in (with $event: get args))
-    $params = ($names joined with ", ")
-    $id = (with $stub: as lua id)
-    $quoted = (quote $stub)
-    $fired = ("$quoted, $params" if ($params != "") else $quoted)
-    return (Lua "$id = kernel_event($quoted, function($params) kernel_fire($fired) end);")
+# An event whose times have their own numbers, from 1, like (($author proposed $code) is
+# an event called (Proposal $n) with checks: ...). Each time's handle is the name with its
+# number, like "(Proposal 7)". The name is clickable.
+($event is an event called $name with checks $checks) compiles to:
+    $params = (with $event: get args)
+    $checks_lua = (\(func \$params \$checks) as lua)
+    return (event lua $event $name $checks_lua)
+
+# Only the kernel defines events without checks, like the events that only the kernel
+# records
+($event is an event) compiles to: return (event lua $event (nil) (nil))
+
+# Stop an event because a subject, like a person or a proposal, doesn't have something
+# yet, like ($moderator lacks "moderator powers"). A lack is a denial (see (deny
+# $reason)). The message is "You lack $reason." for the person whose request the game is
+# handling, and "$subject lacks $reason." for anyone else.
+($subject lacks $reason) compiles to:
+    $source = (quote (this tree).source)
+    return (Lua "kernel_lacks($source, $($subject as lua expr), $($reason as lua expr))")
+
+# The person who sent the request that the game is handling, if the request matches a
+# pattern, like (the person who is saying (vote yes on $prop)). Otherwise the result is
+# nil. The pattern's stub has to be the request's type. (?) matches any argument. Any
+# other argument has to equal the request's argument, and a code argument, like $code in
+# (propose: $code), is compared as text. The result is nil in an action after an event, in
+# a timer, and while a proposal is being enacted.
+(the person who is saying $pattern) compiles to:
+    $query = (saying query $pattern)
+    return (Lua "kernel_saying($query)")
+
+# Whether a person sent the request that the game is handling, and the request matches a
+# pattern (see (the person who is saying $pattern))
+($person is saying $pattern) compiles to:
+    $query = (saying query $pattern)
+    return (Lua "kernel_is_saying($($person as lua expr), $query)")
 
 # Do an action after some events, like
 # (after ($person voted $vote on $prop) do (check the outcome of $prop)). Each of the
@@ -119,15 +156,36 @@
     with $lua: concat add $statements (newline)
     return $lua
 
-# Queries of the events (see kernel_macros.lua), like
-# (the last time ($person submitted proposal (?) with ID ?$id))
+# Queries of the events (see kernel_macros.lua), like (the last time ($person submitted
+# proposal (?) with ID ?$id)). The result is the handle of the last time, like "(Event
+# 12)", or nil. The query also sets the captured variables.
 (the last time $event) compiles to:
     $example = "an event, like (the last time ($$player voted $$vote))"
     $query = (match query (nomsu environment) $event $example)
     $call = $query.call
-    $setter = $query.setter
-    if $setter: return (Lua "kernel_last_time($call, $setter)")
-    return (Lua "kernel_last_time($call)")
+    $setter = ($query.setter or "nil")
+    return (Lua "kernel_last_time($call, $setter)")
+
+# The last time since another event, like (the last time ($person became a moderator)
+# since ($person resigned)). The other event can be a list of events. If the other events
+# never happened, every time counts.
+(the last time $event since $other) compiles to:
+    $example = "an event, like (the last time ($$p became a moderator) since ($$p resigned))"
+    $query = (match query (nomsu environment) $event $example)
+    $call = $query.call
+    $setter = ($query.setter or "nil")
+    $since = (since query (nomsu environment) $other $example)
+    return (Lua "kernel_last_time($call, $setter, $since)")
+
+# Whether a handle is a time that an event happened, with arguments that match, like
+# ($vote is the time (?$voter voted "yes" on $prop)). The query also sets the captured
+# variables.
+($reference is the time $event) compiles to:
+    $example = "an event, like ($$handle is the time (?$$voter voted (?) on $$prop))"
+    $query = (match query (nomsu environment) $event $example)
+    $call = $query.call
+    $setter = ($query.setter or "nil")
+    return (Lua "kernel_is_the_time($($reference as lua expr), $call, $setter)")
 
 (($event) never happened) parses as ((the last time $event) == (nil))
 (($event) happened) parses as ((the last time $event) != (nil))
@@ -140,14 +198,25 @@
 (the number of times $event since $other) compiles to:
     $example = "an event, like (the number of times ($$p voted (?)) since (proposal (?) was enacted))"
     $call = (match query (nomsu environment) $event $example).call
-    $since = (match query (nomsu environment) $other $example).call
-    return (Lua "kernel_count_times($call, kernel_last_sequence($since))")
+    $since = (since query (nomsu environment) $other $example)
+    return (Lua "kernel_count_times($call, $since)")
 
-(for each time $event $body) compiles to
-..(each time loop (nomsu environment) $event $body (no))
+# Do something for each time that an event happened, in chronological order, like (for
+# $vote in times (?$voter voted "yes" on $prop): ...). $vote is the time's handle, and the
+# captured variables are local to the loop.
+(for $handle in times $event $body) compiles to
+..(times loop (nomsu environment) $handle $event $body (no))
 
-(for each time $event newest first $body) compiles to
-..(each time loop (nomsu environment) $event $body (yes))
+(for $handle in times $event newest first $body) compiles to
+..(times loop (nomsu environment) $handle $event $body (yes))
+
+# An action that's true from one event until another, like (($message is hidden) is true
+# from ($message was hidden (?)) until ($message was shown again)). The action is true if
+# the first event happened since the last time of the second event. The second event can
+# be a list of events. The events can only use the action's variables.
+($predicate is true from $start until $stop) compiles to:
+    check state predicate (nomsu environment) $predicate $start $stop
+    return (\(\$predicate means ((the last time \$start since \$stop) != (nil))) as lua)
 
 # The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
 # timing to kernel_schedule (see timers.schedule). The code evaluates the call's arguments
@@ -198,34 +267,6 @@
     $lua = (Lua "")
     with $lua: concat add $statements (newline)
     return $lua
-
-# Do a check before each call of an action, like
-# (before $caller calls (enact $code) do (check that $caller can decide proposals)). The
-# action can be an event, an action of the kernel or an action that a rule defines. $caller
-# is the action whose code makes the call, as a stub like "decide". $caller is nil for a
-# rule's own code. Each of the check's arguments is $caller or one of the action's
-# variables. Rules define the check like any other action, and the check stops the call by
-# failing. The kernel calls the check by its stub. Doing the same check with the same
-# arguments before the same action again changes nothing.
-(before $caller calls $action do $call) compiles to:
-    unless ($action is "Action" syntax tree):
-        at $action fail (
-            |Compile error: This needs an action, like (before $$caller calls (enact $$code) do (check $$caller)).
-        )
-
-    $check = (listener of $action $call "before an action" $caller)
-    return (Lua "kernel_before($check);")
-
-# Stop doing a check before an action, like
-# (stop doing (check that $caller can decide proposals) before $caller calls (enact $code))
-(stop doing $call before $caller calls $action) compiles to:
-    unless ($action is "Action" syntax tree):
-        at $action fail (
-            |Compile error: This needs an action, like (stop doing (check $$caller) before $$caller calls (enact $$code)).
-        )
-
-    $check = (listener of $action $call "before an action" $caller)
-    return (Lua "kernel_stop_doing_before($check);")
 
 (when $person says $pattern $body) compiles to:
     $params = {$person}

@@ -40,6 +40,16 @@ local MAX_REFERENCE = 4096    -- the most bytes in a reference, like (Person "gu
 local SUMMARY_LENGTH = 48     -- the most codepoints in a summary of code for a title
 local MESSAGE_COST = 100      -- the instructions that reading one message costs (see Sandbox:message)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
+
+-- The events that the kernel reads or records, by stub, with their numbers of arguments.
+-- The rules define most of them, with their own checks. A rule can't define one of them
+-- with another number of arguments, since the kernel reads the arguments by position.
+local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 was scheduled for 3 every"]=4,
+    ["1 was cancelled"]=1, ["1 was hidden"]=2, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
+    ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2}
+-- The events that only the kernel records, so only the kernel defines them (see
+-- kernel.nom)
+local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true}
 local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 
 -- A copy of a report, with a copy of each table in it. So code that changes the copy can't
@@ -410,11 +420,21 @@ function Sandbox.new(event_log, find_message, time)
     -- messages: `objects` has each message that the rules have read, by number. `rows`
     --           has each message's row from the chat, by the message (see
     --           Sandbox:message). Both tables are weak, like the tables in `people`.
-    -- last_message: the number of the last message that the rules can read now
-    -- events: the events that ($event is an event) declared, by stub. Each event has a list
-    --         of the listeners that run after the event, in the order they were first
-    --         added. Each listener is {key, label, fn} (see macros.listener_key).
-    -- event_log: the record of every event that happened (see events.lua). The database of
+    -- last_message: the number of the last message that the rules can read now events:
+    -- the events that ($event is an event with checks ...) defined, by stub. Each
+    --         event has a list of the listeners that run after the event, in the order
+    --         they were first added. Each listener is {key, label, fn} (see
+    --         macros.listener_key).
+    -- event_checks: the checks of each event, by stub. The format is {fn, rule}. `rule`
+    -- is
+    --               the number of the rule that defines the event (see Sandbox:guard).
+    -- event_names: the name of each event that has one, by the event's stub. The format
+    -- is
+    --              {stub, pattern}, like {"Proposal", "Proposal $"}.
+    -- named_events: the stub of each event with a name, by the name's stub listening: how
+    -- many listeners' actions are running (see kernel_fire) timing: how many timers'
+    -- actions are running (see timers.run) event_log: the record of every event that
+    -- happened (see events.lua). The database of
     --            the record also keeps the proposals, the rules, the timers and
     --            people's profiles.
     -- event_count: how many events of every kind have happened. This count is the number
@@ -429,7 +449,8 @@ function Sandbox.new(event_log, find_message, time)
     local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
     self = setmetatable({rule_numbers={}, rules={}, owners={}, enactment_rules={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
-        events={}, event_log=event_log, event_count=event_log:latest(), people=known, enacting=0,
+        events={}, event_checks={}, event_names={}, named_events={}, listening=0, timing=0,
+        event_log=event_log, event_count=event_log:latest(), people=known, enacting=0,
         building={}, find_message=find_message}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
@@ -478,14 +499,18 @@ function Sandbox.new(event_log, find_message, time)
         end
         return clickables[stub]
     end
+    -- Charge some instructions against the limits of the code that's running
+    local function charge(cost)
+        local limits = self.nomsu.limits
+        if limits and limits.instructions then limits.instructions = limits.instructions - cost end
+    end
     -- Charge a query of the events against the limits of the code that runs it (see
     -- Sandbox:atomically). The result is the number of the last event that the query can
     -- see. A query sees only the events that have happened by now. While the rules run in
     -- Sandbox.new, a query sees no events.
     local function query(stub, cost)
         check_is_event(stub)
-        local limits = self.nomsu.limits
-        if limits and limits.instructions then limits.instructions = limits.instructions - cost end
+        charge(cost)
         return self.setting_up and 0 or self.event_count
     end
     -- Everyone who has come to the game, sorted by ID, as people
@@ -542,20 +567,27 @@ function Sandbox.new(event_log, find_message, time)
             self.effects.message(id, message.text, ids[message.from], message.private == true, parts, thread)
         end
     end
-    -- Make an event happen. The event log keeps the event before any listener runs, so the
-    -- listeners run after the event has happened. The log keeps the event's number, time
-    -- and arguments (see events.lua). The number counts events of every kind. Each listener
-    -- gets the original arguments. Each listener runs atomically, so a listener that fails
-    -- does nothing. Each listener runs even if an earlier listener failed. While the rules
-    -- run in Sandbox.new, the log doesn't keep events, because the log already has the
-    -- events that happened when the rules were enacted.
+    -- Make an event happen, and return the handle of the time that it happened. First,
+    -- the kernel runs the event's checks (see Sandbox:guard). The event log keeps the
+    -- event before any listener runs, so the listeners run after the event has happened.
+    -- The log keeps the event's number, ordinal, time and arguments (see events.lua). The
+    -- number counts events of every kind. The handle is the event's name with the
+    -- ordinal, like "(Proposal 7)", or "(Event 12)" with the number for an event without
+    -- a name. Each listener gets the original arguments. Each listener runs atomically,
+    -- so a listener that fails does nothing. Each listener runs even if an earlier
+    -- listener failed. While the rules run in Sandbox.new, the log doesn't keep events,
+    -- because the log already has the events that happened when the rules were enacted.
+    -- Then there's no handle.
     local function fire(stub, ...)
         check_is_event(stub)
         self:guard(stub, ...)
+        local handle
         if not self.setting_up then
-            self.event_log:add(self.event_count + 1, self.entry_number, self.now, stub, id_of,
-                select("#", ...), ...)
-            self.event_count = self.event_count + 1
+            local sequence = self.event_count + 1
+            local ordinal = self.event_names[stub] and self.event_log:next_ordinal(stub) or sequence
+            self.event_log:add(sequence, self.entry_number, self.now, stub, ordinal, id_of, select("#", ...), ...)
+            self.event_count = sequence
+            handle = self:handle_of(stub, sequence, ordinal)
         end
         -- Each listener calls its action by the action's stub, with the event's arguments in
         -- the listener's positions. The action runs as the listener's rule, in the place of
@@ -568,7 +600,9 @@ function Sandbox.new(event_log, find_message, time)
             local mapped = {}
             for i, position in ipairs(listener.positions) do mapped[i] = args[position] end
             self:running(listener.rule, listener.action)
+            self.listening = self.listening + 1
             local done = table.pack(pcall(fn, table.unpack(mapped, 1, #listener.positions)))
+            self.listening = self.listening - 1
             self:finished()
             if not done[1] then error(done[2], 0) end
         end
@@ -579,6 +613,7 @@ function Sandbox.new(event_log, find_message, time)
                 self:listener_failed(stub, listener, err)
             end
         end
+        return handle
     end
     -- The handler for each type of request. Rules set the handlers with (when $player says
     -- ...).
@@ -642,6 +677,14 @@ function Sandbox.new(event_log, find_message, time)
             return self:message(self:referred(id, "Message"))
         end,
         ["1 is a message"]=function(value) return messages.rows[value] ~= nil end,
+        -- When an event happened, in seconds since 1970, by the handle of the time (see
+        -- kernel_fire)
+        ["the time of"]=function(handle)
+            charge(QUERY_COST)
+            local sequence, _, when = self:occurrence(handle)
+            if not sequence then error("That isn't a time that an event happened, like (Event 12).", 0) end
+            return seconds(when)
+        end,
         ["1 as a reference to"]=function(text, name)
             local stub, args = self:reference(text)
             if stub ~= name then
@@ -862,13 +905,44 @@ function Sandbox.new(event_log, find_message, time)
                 remove_named(clickables[stub].sections, name)
             end
         end,
-        -- Declaring an event again keeps its listeners and the times it happened.
-        event=function(stub, fn)
-            self:may_define("Events")
-            if debug.getinfo(fn, "u").nparams > events.MAX_ARGUMENTS then
+        -- Define an event with its checks (see (... is an event with checks ...)).
+        -- `checks` is nil only for the kernel's own events. `name` and `pattern` are the
+        -- stub and pattern of the event's name, like "Proposal" and "Proposal $", or nil.
+        -- Defining an event again replaces its checks, and keeps its listeners and the
+        -- times it happened. An event keeps its name, since the handles of its times use
+        -- the name.
+        event=function(stub, fn, checks, name, pattern)
+            self:may_define("Events", checks)
+            local count = debug.getinfo(fn, "u").nparams
+            if count > events.MAX_ARGUMENTS then
                 error("An event can have at most " .. events.MAX_ARGUMENTS .. " arguments.", 0)
             end
+            if KERNEL_ONLY[stub] and not self.loading_kernel then
+                error("Only the kernel defines (" .. analysis.event_pattern(self, stub) .. "), since only the "
+                    .. "kernel records it.", 0)
+            end
+            if KERNEL_SHAPED[stub] and count ~= KERNEL_SHAPED[stub] then
+                error("The kernel reads (" .. string.gsub(stub, "%f[%w]%d+%f[%W]", "$") .. ") with "
+                    .. KERNEL_SHAPED[stub] .. " arguments, so the event has to have " .. KERNEL_SHAPED[stub]
+                    .. " arguments.", 0)
+            end
+            local old_name = self.event_names[stub]
+            if self.events[stub] and (old_name and old_name.stub) ~= name then
+                error("An event keeps the name that it was first defined with.", 0)
+            end
+            if name and self.named_events[name] and self.named_events[name] ~= stub then
+                error("Another event is already called (" .. pattern .. ").", 0)
+            end
+            if name and not old_name then
+                self.event_names[stub], self.named_events[name] = {stub=name, pattern=pattern}, stub
+                clickable(name, pattern)
+                local runtime, id = self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(name)
+                if rawget(runtime, id) == nil then
+                    runtime[id] = function(...) return references.call(pattern, {...}) end
+                end
+            end
             self.events[stub] = self.events[stub] or {}
+            self.event_checks[stub] = checks and {fn=checks, rule=analysis.rule_of(self, checks)} or nil
             return fn
         end,
         fire=fire,
@@ -907,61 +981,43 @@ function Sandbox.new(event_log, find_message, time)
             end
             error("(" .. tostring(label) .. ") isn't done after (" .. analysis.event_pattern(self, stub) .. ").", 0)
         end,
-        -- Do a check before each call of an action, with the call's arguments in some
-        -- positions (see macros.listener_of and Sandbox:guard). Position 0 is the caller.
-        -- A check is plain data like a listener, and the check's rule is the rule whose code adds it. Each change
-        -- makes a new list of the action's checks. So the action counts as changed (see
-        -- Sandbox:changed_stubs).
-        before=function(stub, action, positions, label)
-            self:may_define("What's done before an action")
-            if type(stub) ~= "string" or type(action) ~= "string" or type(positions) ~= "table"
-                or type(label) ~= "string" then
-                error("What's done before an action needs two actions, positions and a label.", 0)
-            end
-            if type(rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))) ~= "function" then
-                error("(" .. stub .. ") isn't an action, so nothing can be done before it.", 0)
-            end
-            local key = action .. " <- " .. table.concat(positions, " ")
-            local rule = analysis.rule_of(self, debug.getinfo(2, "f").func)
-            local checks = {table.unpack(self.guards[stub] or {})}
-            local at = #checks + 1
-            for i, check in ipairs(checks) do
-                if check.key == key then at = i end
-            end
-            checks[at] = {key=key, action=action, positions=positions, label=label, rule=rule}
-            self.guards[stub] = checks
-            changed_definition("before ", stub, " do (" .. label .. ")")
-        end,
-        stop_doing_before=function(stub, action, positions, label)
-            self:may_define("What's done before an action")
-            local key = action .. " <- " .. table.concat(positions, " ")
-            local checks = {table.unpack(self.guards[stub] or {})}
-            for i, check in ipairs(checks) do
-                if check.key == key then
-                    table.remove(checks, i)
-                    self.guards[stub] = #checks > 0 and checks or nil
-                    changed_definition("before ", stub, " do (" .. check.label .. ")")
-                    return
-                end
-            end
-            error("(" .. tostring(label) .. ") isn't done before (" .. analysis.event_pattern(self, stub) .. ").", 0)
-        end,
         -- The queries of the events. Each query gets an event's stub, a mask and values.
         -- The event's arguments have to match the mask and values (see events.lua and
         -- kernel_macros.lua).
-        -- The last time that an event happened, in seconds since 1970 like (now), or nil
-        -- if the event hasn't happened. If `set` is given, set(...) gets the captured
-        -- arguments of the last event, or nils if the event hasn't happened.
-        last_time=function(stub, mask, values, set)
+        -- The handle of the last time that an event happened (see kernel_fire), or nil if
+        -- the event hasn't happened. Only the times after the event numbered `after`
+        -- count. If `set` is given, set(...) gets the captured arguments of the last
+        -- time, or nils if the event hasn't happened.
+        last_time=function(stub, mask, values, set, after)
             local upto = query(stub, QUERY_COST)
-            local found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, upto))
+            local found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, after or 0, upto))
             if set then set(table.unpack(found, 3, 2 + #mask)) end
-            return found[2] and seconds(found[2])
+            return found[1] and self:handle_of(stub, found[1], found[2])
         end,
         -- The number of the last time an event happened, or 0 if it hasn't
         last_sequence=function(stub, mask, values)
             local upto = query(stub, QUERY_COST)
-            return (self.event_log:last(stub, mask, values, id_of, person_with_id, upto)) or 0
+            return (self.event_log:last(stub, mask, values, id_of, person_with_id, 0, upto)) or 0
+        end,
+        -- The greatest of some event numbers (see macros.since_query)
+        latest=function(...)
+            local latest = 0
+            for i = 1, select("#", ...) do latest = math.max(latest, (select(i, ...))) end
+            return latest
+        end,
+        -- Whether a handle is a time that an event happened, with arguments that match.
+        -- If `set` is given, set(...) gets the captured arguments, or nils if the handle
+        -- doesn't match.
+        is_the_time=function(handle, stub, mask, values, set)
+            local upto = query(stub, QUERY_COST)
+            local sequence, found_stub = self:occurrence(handle)
+            local found = {}
+            if sequence and found_stub == stub and sequence <= upto then
+                found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, sequence - 1,
+                    sequence))
+            end
+            if set then set(table.unpack(found, 3, 2 + #mask)) end
+            return found[1] ~= nil
         end,
         -- How many times an event has happened. If `since` is given, the count includes
         -- only events after the event numbered `since`.
@@ -970,14 +1026,33 @@ function Sandbox.new(event_log, find_message, time)
             return self.event_log:count(stub, mask, values, id_of, since or 0, upto)
         end,
         -- An iterator over the times an event has happened, oldest first or newest first.
-        -- The iterator gives each event's number and captured arguments.
+        -- The iterator gives each time's handle and captured arguments.
         each_time=function(stub, mask, values, newest_first)
             local upto = query(stub, QUERY_COST)
             local next_time = self.event_log:each(stub, mask, values, id_of, person_with_id, upto, newest_first)
             return function()
                 query(stub, VISIT_COST)
-                return next_time()
+                local found = table.pack(next_time())
+                if found[1] == nil then return nil end
+                return self:handle_of(stub, found[1], found[2]), table.unpack(found, 3, found.n)
             end
+        end,
+        -- The person whose request matches a pattern, and whether a person's request does
+        -- (see Sandbox:saying)
+        saying=function(stub, mask, values) return self:saying(stub, mask, values) end,
+        is_saying=function(person, stub, mask, values)
+            return person ~= nil and self:saying(stub, mask, values) == person
+        end,
+        -- Stop an event because a subject lacks something (see ($subject lacks $reason)).
+        -- `source` is the place in the code, for the error.
+        lacks=function(source, subject, reason)
+            local message
+            if self.handling and subject == self.handling.person then
+                message = "You lack " .. Text(reason) .. "."
+            else
+                message = Text(subject) .. " lacks " .. Text(reason) .. "."
+            end
+            self.nomsu.environment.RUNTIME_ENV.at_1_fail(source, "Denied: " .. message)
         end,
         schedule=function(stub, args, delay, interval) self:schedule(stub, args, delay, interval) end,
         cancel=function(stub) self:cancel(stub) end,
@@ -1039,8 +1114,8 @@ function Sandbox.new(event_log, find_message, time)
         end,
         -- The Lua code for the kernel's macros (see kernel_macros.lua)
         events_in=macros.events_in,
-        listener_of=function(event, call, when, caller)
-            return macros.listener_of(self.nomsu.environment, event, call, when, caller)
+        listener_of=function(event, call, when)
+            return macros.listener_of(self.nomsu.environment, event, call, when)
         end,
         -- While code is tried, the actions that the code names count as calls. So the trial
         -- reports a name that isn't an action (see analysis.with_calls_gathered).
@@ -1053,21 +1128,48 @@ function Sandbox.new(event_log, find_message, time)
                 self.named)
         end,
         match_query=macros.match_query,
-        each_time_loop=macros.each_time_loop,
+        since_query=macros.since_query,
+        times_loop=macros.times_loop,
+        check_state_predicate=macros.check_state_predicate,
+        saying_query=function(pattern) return macros.saying_query(self.nomsu.environment, pattern) end,
     }
+    -- The Lua code that defines an event (see (... is an event with checks ...)). `name`
+    -- is the event's name, like (Proposal $n), or nil. `checks` is the Lua code of the
+    -- function that runs the checks. Only the kernel defines events without checks.
+    compile_helpers.event_lua = function(event, name, checks)
+        local env = self.nomsu.environment
+        if type(event) ~= "table" or event.type ~= "Action" then
+            env.at_1_fail(event, "Compile error: An event has to be an action.")
+        end
+        if checks == nil and not self.loading_kernel then
+            env.at_1_fail(event, "Compile error: An event needs checks, like `with checks: do nothing`.")
+        end
+        local names = {}
+        for i, arg in ipairs(event:get_args()) do
+            if arg.type ~= "Var" then
+                env.at_1_fail(arg, "Compile error: Each of an event's arguments has to be a variable.")
+            end
+            names[i] = env:compile(arg):text()
+        end
+        local stub, params = event:get_stub(), table.concat(names, ", ")
+        local quoted = Text.as_lua(stub)
+        local lua = LuaCode(Text.as_lua_id(stub), " = kernel_event(", quoted, ", function(", params,
+            ") return kernel_fire(", quoted, #names > 0 and ", " or "", params, ") end, ")
+        lua:add(checks or "nil")
+        if name ~= nil then
+            local args = type(name) == "table" and name.type == "Action" and name:get_args() or {}
+            if #args ~= 1 or args[1].type ~= "Var" then
+                env.at_1_fail(name, "Compile error: An event's name has one variable for the number, "
+                    .. "like (Proposal $n).")
+            end
+            lua:add(", ", compile_helpers.clickable_call(name, true))
+        end
+        lua:add(");")
+        return lua
+    end
     local environment = {}
     for name, fn in pairs(internals) do environment["kernel_" .. name] = fn end
-    -- The kernel does the rules' checks before each of its actions, like before the rules'
-    -- actions (see Sandbox:guard). `guarded` has the original function of each wrapper.
-    local guarded = {}
-    for stub, fn in pairs(actions) do
-        local wrapper = function(...)
-            self:guard(stub, ...)
-            return fn(...)
-        end
-        environment[Text.as_lua_id(stub)], guarded[wrapper] = wrapper, fn
-    end
-    -- The stdlib's actions only work out values, so no checks are done before them
+    for stub, fn in pairs(actions) do environment[Text.as_lua_id(stub)] = fn end
     for stub, fn in pairs(stdlib) do environment[Text.as_lua_id(stub)] = fn end
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
@@ -1090,9 +1192,9 @@ function Sandbox.new(event_log, find_message, time)
     assert(self.nomsu:run("seed random with 1"))
     -- The kernel is the game's own code, so the limits don't apply to it. Loading the
     -- kernel does the same work every time.
-    self.nomsu.limits = nil
+    self.nomsu.limits, self.loading_kernel = nil, true
     assert(self.nomsu:run("use \"kernel\""))
-    self.nomsu.limits = REPLAYED_LIMITS
+    self.nomsu.limits, self.loading_kernel = REPLAYED_LIMITS, nil
     self.nomsu:seal()
     -- The rules can't exit, and they can't ask for the server's input. Asking for input
     -- would stop the game while the server waits.
@@ -1131,17 +1233,11 @@ function Sandbox.new(event_log, find_message, time)
     for name, value in next, runtime do self.base[name] = value end
     for stub in pairs(actions) do self.base[Text.as_lua_id(stub)] = nil end
     for stub in pairs(stdlib) do self.base[Text.as_lua_id(stub)] = nil end
-    -- `guards` has the checks that are done before each action, by the action's stub (see
-    -- (before $caller calls $action do $call)). The check format is {key, action,
-    -- positions, label, rule}, like a listener's. `guarding` has the stubs of the actions
-    -- whose checks are running (see Sandbox:guard).
-    self.guards, self.guarding = {}, {}
     -- `rule_stack` lists the rules whose code is running, with the innermost last (see
     -- Sandbox:calling_rule). `wrapped` has the original function of each of the kernel's
     -- wrappers (see Sandbox:attributed). `calls` has the calls in each chunk of code, by
     -- the chunk's text (see analysis.calls_by_definition).
     self.rule_stack, self.wrapped, self.calls = {}, setmetatable({}, {__mode="k"}), {}
-    for wrapper, fn in pairs(guarded) do self.wrapped[wrapper] = fn end
     -- The functions in Nomsu's globals that Sandbox:wrap_actions has looked at.
     self.looked_at = setmetatable({}, {__mode="k"})
     -- `definition_stack` goes with `rule_stack`. `definition_stack` says which
@@ -1347,13 +1443,10 @@ function Sandbox:definitions()
             defined[what] = listener.label .. " " .. tostring(listener.rule)
         end
     end
+    for stub, checks in next, self.event_checks do add("checks " .. stub, checks.fn) end
+    for stub, name in next, self.event_names do defined["name " .. stub] = name.pattern end
     for kind, handler in next, self.handlers do add("handler " .. kind, handler) end
     for stub, fn in next, self.player_actions do add("player action " .. stub, fn) end
-    for stub, checks in next, self.guards do
-        for i, check in ipairs(checks) do
-            defined["before " .. stub .. " " .. i .. " " .. check.key] = check.label .. " " .. tostring(check.rule)
-        end
-    end
     return defined
 end
 
@@ -1519,11 +1612,11 @@ function Sandbox:work_out_calls()
 end
 
 -- The current calls of an action's definition, as a set of stubs. The calls come from the
--- Nomsu code that defines the action, like a rule or the kernel. A function written in Lua
--- has no calls here. An action also calls the checks that are done before it.
+-- Nomsu code that defines the action, like a rule or the kernel. A function written in
+-- Lua has no calls here. An event's calls are the calls in the event's checks (see
+-- analysis.calls_by_definition).
 function Sandbox:calls_of(key)
     local calls = {}
-    for _, check in ipairs(self.guards[key] or {}) do calls[check.action] = true end
     local fn = self.player_actions[key] or rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(key))
     if type(fn) ~= "function" then return calls end
     fn = self.wrapped[fn] or fn
@@ -1564,7 +1657,7 @@ function Sandbox:wrap_actions()
             self.looked_at[fn] = true
             local stub, rule = Text.from_lua_id(name), analysis.rule_of(self, fn)
             if rule and not self.events[stub] and self.player_actions[stub] ~= fn then
-                runtime[name] = self:attributed(fn, rule, stub, true)
+                runtime[name] = self:attributed(fn, rule, stub)
             end
         end
     end
@@ -1582,17 +1675,15 @@ end
 -- Wrap a function that rule `number` defines. While the function runs, the kernel knows
 -- which rule's code is running (see Sandbox:calling_rule). The kernel also knows which
 -- definition's code is running, from `defines`. `defines` is an action's stub, or a
--- request type for a request's handler. If `guarded` is set, the wrapper does the action's
--- checks before the function runs (see Sandbox:guard).
+-- request type for a request's handler.
 local popper = {__close=function(running)
     table.remove(running.sandbox.rule_stack)
     table.remove(running.sandbox.definition_stack)
 end}
-function Sandbox:attributed(fn, number, defines, guarded)
+function Sandbox:attributed(fn, number, defines)
     -- The kernel's own functions don't belong to a rule, so this function doesn't wrap them.
     if number == nil then return fn end
     local wrapper = function(...)
-        if guarded then self:guard(defines, ...) end
         self:running(number, defines)
         local _ <close> = setmetatable({sandbox=self}, popper)
         return fn(...)
@@ -1615,49 +1706,74 @@ function Sandbox:finished()
     table.remove(self.definition_stack)
 end
 
--- Do the checks that the rules added before an action, before the action runs (see
--- (before $caller calls $action do $call)). The kernel calls each check by its stub, with
--- the call's arguments in the check's positions. Position 0 is the caller: the stub of the
--- action whose code makes the call, or nil for a rule's own code. A check runs as its own
--- rule, in the place of its own action. So the calls that a check makes are checked too,
--- with the check as the caller. A check can't call the action that it's checking, even
--- through other actions. A check stops the call by failing. The kernel also notes each
--- checked call by the code that's being enacted or tried (see Sandbox:finish_enactment).
--- Checks aren't done while the rules run again.
+-- Run an event's checks, before the event happens (see kernel_fire). The checks run as
+-- the rule that defines the event, in the place of the event's stub. So the calls that
+-- the checks make are checked too. The checks stop the event by failing. The kernel also
+-- notes each event that the code that's being enacted or tried makes happen (see
+-- Sandbox:finish_enactment). Checks don't run while the rules run again.
 function Sandbox:guard(stub, ...)
-    local checks = self.guards[stub]
-    if not checks or self.setting_up then return end
-    if self.guarding[stub] then
-        error("(" .. analysis.event_pattern(self, stub) .. ") can't be called by one of its own checks.", 0)
-    end
+    if self.setting_up then return end
     local enactment = self.enactment
-    local caller = self.definition_stack[#self.definition_stack] or nil
     if enactment ~= nil and enactment.rules[self:calling_rule()] == true then
         local ok, args = pcall(self.plain, self, table.pack(...))
+        local caller = self.definition_stack[#self.definition_stack] or nil
         table.insert(enactment.calls, {stub=stub, place=caller, args=ok and args or nil})
     end
-    local args = table.pack(...)
-    args[0] = caller
-    self.guarding[stub] = true
-    local ok, err = pcall(function()
-        for _, check in ipairs(checks) do
-            -- A check that isn't an action stops every call, so removing a check's action
-            -- can't let calls through
-            local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(check.action))
-            if type(fn) ~= "function" or not check.rule then
-                error("(" .. analysis.event_pattern(self, stub) .. ") can't be called, since (" .. check.label
-                    .. ") isn't an action.", 0)
-            end
-            local mapped = {}
-            for i, position in ipairs(check.positions) do mapped[i] = args[position] end
-            self:running(check.rule, check.action)
-            local done, problem = pcall(fn, table.unpack(mapped, 1, #check.positions))
-            self:finished()
-            if not done then error(problem, 0) end
-        end
-    end)
-    self.guarding[stub] = nil
+    local checks = self.event_checks[stub]
+    if not checks then return end
+    self:running(checks.rule or false, stub)
+    local ok, err = pcall(checks.fn, ...)
+    self:finished()
     if not ok then error(err, 0) end
+end
+
+-- The handle of the time that an event happened, from the event's stub, sequence number
+-- and ordinal (see kernel_fire)
+function Sandbox:handle_of(stub, sequence, ordinal)
+    local name = self.event_names[stub]
+    if name then return references.call(name.pattern, {ordinal}) end
+    return references.event(sequence)
+end
+
+-- The sequence number, stub and time of the time that a handle refers to (see
+-- kernel_fire), or nil if the handle isn't the handle of a time that the rules can see.
+-- The time is in milliseconds since 1970.
+function Sandbox:occurrence(handle)
+    local name, args = self:reference(handle)
+    if not name then return nil end
+    local sequence
+    if name == "Event" then
+        sequence = math.tointeger(args[1])
+    elseif self.named_events[name] then
+        sequence = self.event_log:by_ordinal(self.named_events[name], args[1])
+    end
+    local upto = self.setting_up and 0 or self.event_count
+    if not sequence or sequence < 1 or sequence > upto then return nil end
+    local stub, _, time = self.event_log:by_sequence(sequence)
+    if not stub or (name == "Event") ~= (self.event_names[stub] == nil) then return nil end
+    return sequence, stub, time
+end
+
+-- The person who sent the request that the game is handling, if the request matches a
+-- pattern (see (the person who is saying $pattern)). `stub` is the request's type. `mask`
+-- and `values` are like a query's (see macros.saying_query). The result is nil in an
+-- action after an event and in a timer, since the code that's running then isn't the
+-- request's handler.
+function Sandbox:saying(stub, mask, values)
+    local handling = self.handling
+    if not handling or self.listening > 0 or self.timing > 0 then return nil end
+    local request = handling.request
+    if type(request) ~= "table" or request.type ~= stub then return nil end
+    local args = type(request.args) == "table" and request.args or {}
+    local quoted = self.quoted[stub] or {}
+    for i = 1, #mask do
+        if string.sub(mask, i, i) == "=" then
+            local wanted, given = values[i], args[i]
+            if quoted[i] then wanted, given = tostring(wanted), tostring(given) end
+            if wanted ~= given then return nil end
+        end
+    end
+    return handling.person
 end
 
 -- The statements of some code, for a report (see Sandbox:finish_enactment). Comments
@@ -1851,7 +1967,7 @@ end
 -- Sandbox:enact. So the innermost transaction's writes are the code's changes (see
 -- changedkeys in vendor/lua/CHANGES-FROM-LUA.md). An action is changed when its function
 -- in Nomsu's globals changes, or when the kernel's record of the action changes, like the
--- action's handler or the checks that are done before the action.
+-- action's handler or an event's checks.
 function Sandbox:changed_stubs()
     local changed = {}
     -- A variable has the same name in Nomsu's globals as an action with one word, like
@@ -1860,7 +1976,7 @@ function Sandbox:changed_stubs()
     for _, name in ipairs(changedkeys(self.nomsu.environment.RUNTIME_ENV)) do
         changed[Text.from_lua_id(name)] = true
     end
-    for _, kept in ipairs({self.events, self.handlers, self.player_actions, self.guards}) do
+    for _, kept in ipairs({self.events, self.event_checks, self.handlers, self.player_actions}) do
         for _, stub in ipairs(changedkeys(kept)) do changed[stub] = true end
     end
     return changed
@@ -2282,7 +2398,7 @@ function Sandbox:handle(entry, effects, number)
     local runtime = self.nomsu.environment.RUNTIME_ENV
     -- No rule's code is running before the entry, even after a failure that left a rule on
     -- the stacks (see Sandbox:running)
-    self.rule_stack, self.definition_stack, self.guarding = {}, {}, {}
+    self.rule_stack, self.definition_stack, self.listening, self.timing = {}, {}, 0, 0
     -- The rules can read the messages that were posted before the entry. The entry keeps
     -- the number of the last of those messages (see Sandbox:message).
     self.last_message = entry.last_message or 0

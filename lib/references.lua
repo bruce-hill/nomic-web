@@ -56,6 +56,10 @@ end
 references.rule = numbered("Rule", "rule")
 references.proposal = numbered("Proposal", "proposal")
 
+-- A time that an event happened, by the event's number among all events, as text, like
+-- "(Event 12)" (see kernel_fire in sandbox.lua)
+references.event = numbered("Event", "event")
+
 -- A call of an action with some arguments, as text, like "(Proposal 15)". `pattern` is the
 -- action's pattern with "$" for each argument, like "Proposal $". Each argument has to be
 -- a number or text that can be quoted.

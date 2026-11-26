@@ -6,6 +6,8 @@
 --             predict them without the secret. Nothing else reads the secret.
 --     version: the version of the code that made the game's data (see code_version.lua).
 --              The game replays the whole history when the code's version changes.
+--     format: the format of the game's data (see code_version.lua). The game refuses a
+--             database whose data has another format.
 --     head: the number of entries of the history that the game's data includes. The game
 --           saves the head together with each entry and the entry's data, so the head is
 --           usually the number of entries in the history. A game that starts with a

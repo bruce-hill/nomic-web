@@ -37,11 +37,9 @@ end
 -- matter: (arrest $y) after ($x bribed $y) has the same key. The label is the call as
 -- it's written, like "arrest $b". The third result is the list of positions. If one of the
 -- call's arguments isn't one of the event's variables, the result is nil and that
--- argument. `caller` is the variable for the caller in (before $caller calls ...), or nil.
--- That variable has the position 0.
-function macros.listener_key(event, call, caller)
+-- argument.
+function macros.listener_key(event, call)
     local positions = {}
-    if caller then positions[caller:as_var()] = 0 end
     for i, arg in ipairs(event:get_args()) do
         if arg.type == "Var" and not positions[arg:as_var()] then positions[arg:as_var()] = i end
     end
@@ -57,21 +55,11 @@ end
 -- kernel_after: the event's stub, the action's stub, the positions of the event's
 -- arguments that the action gets, and the listener's label (see macros.listener_key). Each
 -- of the event's arguments has to be a different variable. The call has to be an action
--- that a rule or the kernel defines, not a compile rule like (if ...). A check that's done
--- before an action has the same format, with the action in place of the event. `when` is
--- "after an event" or "before an action", for the compile errors. `caller` is the variable
--- for the caller in (before $caller calls ...), or nil. The check gets the caller for that
--- variable.
-function macros.listener_of(env, event, call, when, caller)
+-- that a rule or the kernel defines, not a compile rule like (if ...). `when` is "after an
+-- event", for the compile errors.
+function macros.listener_of(env, event, call, when)
     local what = string.match(when, "(%a+)$")
     local seen = {}
-    if caller then
-        if type(caller) ~= "table" or caller.type ~= "Var" then
-            env.at_1_fail(caller, "Compile error: This needs a variable for the caller, like "
-                .. "(before $caller calls (enact $code) do (check $caller)).")
-        end
-        seen[caller:as_var()] = true
-    end
     for _, arg in ipairs(event:get_args()) do
         if arg.type ~= "Var" or seen[arg:as_var()] then
             env.at_1_fail(arg, "Compile error: Each of the " .. what .. "'s arguments has to be a different variable. "
@@ -84,10 +72,10 @@ function macros.listener_of(env, event, call, when, caller)
         env.at_1_fail(call, "Compile error: What's done " .. when .. " has to be an action that a rule defines, "
             .. "not (" .. call:get_stub() .. "). To do several things, define an action that does them.")
     end
-    local key, label, positions = macros.listener_key(event, call, caller)
+    local key, label, positions = macros.listener_key(event, call)
     if not key then
         env.at_1_fail(label, "Compile error: Each argument of the action has to be one of the " .. what
-            .. "'s variables" .. (caller and ", or the caller's variable." or "."))
+            .. "'s variables.")
     end
     return Text.as_lua(event:get_stub()) .. ", " .. Text.as_lua(call:get_stub()) .. ", {"
         .. table.concat(positions, ", ") .. "}, " .. Text.as_lua(label)
@@ -138,24 +126,105 @@ function macros.match_query(env, event, example)
     return query
 end
 
--- The Lua code for (for each time $event $body). The code loops over the times that an
--- event happened, in chronological order or newest first. The loop puts the captured
--- arguments in variables that are local to the loop.
-function macros.each_time_loop(env, event, body, newest_first)
-    local query = macros.match_query(env, event, "an event, like (for each time ($player voted $vote)"
+-- The Lua code for (for $handle in times $event $body). The code loops over the times
+-- that an event happened, in chronological order or newest first. The loop puts each
+-- time's handle in `handle`, and the captured arguments in variables that are local to
+-- the loop.
+function macros.times_loop(env, handle, event, body, newest_first)
+    if type(handle) ~= "table" or handle.type ~= "Var" then
+        env.at_1_fail(handle, "Compile error: This needs a variable for each time's handle, like "
+            .. "(for $vote in times (?$voter voted (?)): ...).")
+    end
+    local query = macros.match_query(env, event, "an event, like (for $vote in times ($player voted $vote)"
         .. (newest_first and " newest first" or "") .. ": ...)")
-    local params, captured, names = {"_sequence"}, {}, {}
+    local var = env:compile(handle):text()
+    local params, captured, names = {var}, {}, {}
     for i = 1, #event:get_args() do params[i + 1] = "_event_arg_" .. i end
-    for i, var in pairs(query.captures) do captured[#captured + 1], names[#names + 1] = var, "_event_arg_" .. i end
+    for i, name in pairs(query.captures) do captured[#captured + 1], names[#names + 1] = name, "_event_arg_" .. i end
     local lua = LuaCode("for ", table.concat(params, ", "), " in kernel_each_time(", query.call, ", ",
         tostring(newest_first), ") do")
     if #captured > 0 then lua:add("\n    local ", table.concat(captured, ", "), " = ", table.concat(names, ", ")) end
     -- (do next) and (do next $var) go to the end of the loop's body
-    local labels = {"::continue::"}
-    for i, var in ipairs(captured) do labels[i + 1] = "::continue_" .. var .. "::" end
+    local labels = {"::continue::", "::continue_" .. var .. "::"}
+    for _, name in ipairs(captured) do labels[#labels + 1] = "::continue_" .. name .. "::" end
     lua:add("\n    ", env:compile(body), "\n    ", table.concat(labels, " "), "\nend")
-    lua:remove_free_vars(captured)
+    lua:remove_free_vars({var, table.unpack(captured)})
     return lua
+end
+
+-- The Lua code for the events that the last time of an event has to come after, in (the
+-- last time $event since $other). `other` is an event or a list of events (see
+-- macros.events_in). The code gives the number of the last time that any of the events
+-- happened, or 0.
+function macros.since_query(env, other, example)
+    local calls = {}
+    for i, event in ipairs(macros.events_in(env, other, example)) do
+        calls[i] = LuaCode("kernel_last_sequence(", macros.match_query(env, event, example).call, ")")
+    end
+    local lua = LuaCode("kernel_latest(")
+    for i, call in ipairs(calls) do lua:add(i > 1 and ", " or "", call) end
+    lua:add(")")
+    return lua
+end
+
+-- How a check matches the request that the game is handling, in (the person who is saying
+-- $pattern). The pattern looks like (vote yes on $prop). (?) matches any argument, and
+-- any other argument has to equal the request's argument. A block of just a variable,
+-- like $code in (propose: $code), is the variable. The result is Lua code for the
+-- request's type, a mask and the values, like the call of macros.match_query.
+function macros.saying_query(env, pattern)
+    check_action(env, pattern, "a request, like (vote yes on $prop)")
+    local args = pattern:get_args()
+    local mask, values = {}, LuaCode("{n = ", tostring(#args))
+    for i, arg in ipairs(args) do
+        if arg.type == "Action" and arg:get_stub() == "?" then
+            if #arg:get_args() > 0 then
+                env.at_1_fail(arg, "Compile error: A request's arguments can't be captured. Use (?) for any argument.")
+            end
+            mask[i] = "_"
+        else
+            if arg.type == "Block" and #arg == 1 and arg[1].type == "Var" then arg = arg[1] end
+            mask[i] = "="
+            values:add(", [", tostring(i), "] = ", env:compile(arg))
+        end
+    end
+    values:add("}")
+    return LuaCode(pattern:get_stub():as_lua(), ", ", Text.as_lua(table.concat(mask)), ", ", values)
+end
+
+-- The variables in a syntax tree, as a list of the variables' trees
+local function variables_in(tree, found)
+    found = found or {}
+    if type(tree) ~= "table" then return found end
+    if tree.type == "Var" then
+        found[#found + 1] = tree
+        return found
+    end
+    for _, child in ipairs(tree) do variables_in(child, found) end
+    return found
+end
+
+-- Fail unless the events of a state predicate, like ($message is hidden) is true from
+-- ($message was hidden (?)) until ($message was shown again), use only the predicate's
+-- own variables. Any other variable in an event would have to equal a variable that
+-- nothing sets.
+function macros.check_state_predicate(env, predicate, start, stop)
+    check_action(env, predicate, "an action, like ($message is hidden)")
+    local own = {}
+    for _, arg in ipairs(predicate:get_args()) do
+        if arg.type ~= "Var" then
+            env.at_1_fail(arg, "Compile error: Each of the action's arguments has to be a variable.")
+        end
+        own[arg:as_var()] = true
+    end
+    for _, events in ipairs({start, stop}) do
+        for _, var in ipairs(variables_in(events)) do
+            if not own[var:as_var()] then
+                env.at_1_fail(var, "Compile error: The events can only use the action's variables. "
+                    .. "Use (?) for any other argument.")
+            end
+        end
+    end
 end
 
 -- The stub of an action, as Lua code for the stub's text. For example, the stub of

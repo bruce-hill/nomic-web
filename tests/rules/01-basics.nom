@@ -34,7 +34,7 @@ when $person says (enact the code: $code): enact $code
 
 # Each person has some points, so the tests have some data to change. People start with no
 # points.
-($person's points went from $old to $new) is an event
+($person's points went from $old to $new) is an event with checks: do nothing
 
 ($person's points) means:
     the last time ($person's points went from (?) to ?$points)

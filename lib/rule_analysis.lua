@@ -126,8 +126,12 @@ end
 
 -- The stubs of the actions that define other actions. For example, ((greeting) means "hi")
 -- defines (greeting).
+-- An event's checks are part of the event's definition, so the event calls what the
+-- checks call. A state predicate, like (($message is hidden) is true from ($message was
+-- hidden (?)) until ($message was shown again)), defines an action.
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
-    ["1 is an event"]=true}
+    ["1 is an event"]=true, ["1 is an event with checks"]=true, ["1 is an event called 2 with checks"]=true,
+    ["1 is true from 2 until"]=true}
 
 -- The stubs of statements that keep acting after their rule is enacted, though the
 -- statements aren't definitions. A statement that schedules a repeating task and a
@@ -217,10 +221,8 @@ local function plain_text(tree)
 end
 
 -- The keys of the listeners that do a call after some events (see keys_of). The events
--- are one event or a list of events, like {(a), (b)}. With the kind "check ", the keys are
--- the key of the check that does a call before an action. `caller` is the variable for
--- the caller in (before $caller calls ...).
-local function listener_keys(events, call, kind, caller)
+-- are one event or a list of events, like {(a), (b)}.
+local function listener_keys(events, call)
     local keys = {}
     if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
         events = events[2] or {}
@@ -229,23 +231,22 @@ local function listener_keys(events, call, kind, caller)
     end
     if type(call) ~= "table" or call.type ~= "Action" then return keys end
     for _, event in ipairs(events) do
-        local key = type(event) == "table" and event.type == "Action" and macros.listener_key(event, call, caller)
-        if key then keys[#keys + 1] = (kind or "listener ") .. event:get_stub() .. " " .. key end
+        local key = type(event) == "table" and event.type == "Action" and macros.listener_key(event, call)
+        if key then keys[#keys + 1] = "listener " .. event:get_stub() .. " " .. key end
     end
     return keys
 end
 
 -- The keys that a top-level statement defines, from the statement's syntax alone. The keys
 -- are like "action greet 1", "player action approve", "panel Scoreboard", "menu Message
--- Reply", "title Proposal", "listener 1 voted tally <- 2" and "check enact check <- 0"
--- (see macros.listener_key). A definition defines an action (see DEFINERS), a
--- panel, a section of a menu, a title, a listener for events, or a check before an action.
--- The first result is empty for a statement that isn't a definition. The second result is
--- true for a statement that removes a panel, a section of a menu, a listener or a check.
+-- Reply", "title Proposal" and "listener 1 voted tally <- 2" (see macros.listener_key). A
+-- definition defines an action (see DEFINERS), a panel, a section of a menu, a title, or
+-- a listener for events. The first result is empty for a statement that isn't a
+-- definition. The second result is true for a statement that removes a panel, a section
+-- of a menu or a listener.
 -- Its key is the key of the definition that it removes.
 local function keys_of(statement)
     local keys, removes = {}, false
-    local function var(tree) return type(tree) == "table" and tree.type == "Var" and tree or nil end
     if type(statement) ~= "table" or statement.type ~= "Action" then return keys end
     local stub = statement:get_stub()
     if stub == "remove panel" then
@@ -281,11 +282,6 @@ local function keys_of(statement)
         end
     elseif stub == "after 1 do" then
         keys = listener_keys(statement[2], statement[4])
-    elseif stub == "stop doing 1 before 2 calls" then
-        keys = listener_keys(statement[7], statement[3], "check ", var(statement[5]))
-        removes = true
-    elseif stub == "before 1 calls 2 do" then
-        keys = listener_keys(statement[4], statement[6], "check ", var(statement[2]))
     end
     table.sort(keys)
     local unique = {}
