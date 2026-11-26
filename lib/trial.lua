@@ -27,8 +27,6 @@ local function problem_with(sandbox, prop)
         -- Calling an action that isn't defined is a mistake, like code that doesn't compile
         local problem = analysis.problem_with_calls(sandbox, calls, code)
         if problem then error(problem, 0) end
-        -- The kernel wraps the rules' actions, like enacted rules' actions
-        sandbox:wrap_actions()
     end
     sandbox.dry_run, sandbox.proposal = {prop=prop, lacks={}, seen={}, events={}}, prop
     sandbox.listener_stack = {}

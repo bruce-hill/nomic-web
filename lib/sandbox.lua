@@ -384,8 +384,7 @@ function Sandbox.new(event_log, time, starting)
     --         event has a list of the listeners that run after the event, in the order
     --         they were first added. Each listener is {key, label, fn} (see
     --         macros.listener_key).
-    -- event_checks: the checks of each event, by stub. The format is {fn, rule}. `rule` is
-    --               the number of the rule that defines the event (see Sandbox:guard).
+    -- event_checks: the function that checks each event, by stub (see Sandbox:guard)
     -- event_names: the name of each event that has one, by the event's stub. The format is
     --              {stub, pattern}, like {"Proposal", "Proposal $"}.
     -- named_events: the stub of each event with a name, by the name's stub
@@ -491,8 +490,8 @@ function Sandbox.new(event_log, time, starting)
             end
         end
         -- Each listener calls its action by the action's stub, with the event's arguments in
-        -- the listener's positions. The action runs as the listener's rule, in the place of
-        -- the action, and not as the code that made the event happen (see Sandbox:guard).
+        -- the listener's positions. The listener is on the stack of listeners while the
+        -- action runs (see Sandbox:unprotected_listener).
         local args = table.pack(...)
         local function run(listener)
             local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(listener.action))
@@ -500,11 +499,9 @@ function Sandbox.new(event_log, time, starting)
             if not listener.rule then error("(" .. listener.label .. ") isn't done by any rule.", 0) end
             local mapped = {}
             for i, position in ipairs(listener.positions) do mapped[i] = args[position] end
-            self:running(listener.rule, listener.action)
             table.insert(self.listener_stack, stub .. ": " .. listener.key)
             local done = table.pack(pcall(fn, table.unpack(mapped, 1, #listener.positions)))
             table.remove(self.listener_stack)
-            self:finished()
             if not done[1] then error(done[2], 0) end
         end
         for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
@@ -741,7 +738,7 @@ function Sandbox.new(event_log, time, starting)
         -- The handler for a type of request (see (when $person says ...))
         set_handler=function(type, handler)
             self:may_define("What players can say", handler)
-            handlers[type] = self:attributed(handler, analysis.rule_of(self, handler), type)
+            handlers[type] = handler
         end,
         player_action=function(stub, fn, quoted)
             self:may_define("What players can say", fn)
@@ -837,7 +834,7 @@ function Sandbox.new(event_log, time, starting)
                 end
             end
             self.events[stub] = self.events[stub] or {}
-            self.event_checks[stub] = checks and {fn=checks, rule=analysis.rule_of(self, checks)} or nil
+            self.event_checks[stub] = checks
             return fn
         end,
         fire=fire,
@@ -1125,9 +1122,9 @@ function Sandbox.new(event_log, time, starting)
         if type(err) ~= "string" then return enhance_error(err) end
         return Limits.run_unlimited(short, err)
     end
-    -- An error or a yield inside a coroutine would leave a rule on the stack of the rules
-    -- whose code is running (see Sandbox:attributed). Then other code would run as that
-    -- rule. So the rules can't use coroutines.
+    -- An error or a yield inside a coroutine would leave a listener on the stack of the
+    -- listeners that are running (see fire). Then other code would run as that listener.
+    -- So the rules can't use coroutines.
     for _, name in ipairs({"yield", "resume", "coroutine_status_of", "coroutine_wrap", "coroutine_from",
             "coroutine_values"}) do
         runtime[name] = nil
@@ -1143,17 +1140,9 @@ function Sandbox.new(event_log, time, starting)
     for name, value in next, runtime do self.base[name] = value end
     for stub in pairs(actions) do self.base[Text.as_lua_id(stub)] = nil end
     for stub in pairs(stdlib) do self.base[Text.as_lua_id(stub)] = nil end
-    -- `rule_stack` lists the rules whose code is running, with the innermost last (see
-    -- Sandbox:calling_rule). `wrapped` has the original function of each of the kernel's
-    -- wrappers (see Sandbox:attributed). `calls` has the calls in each chunk of code, by
-    -- the chunk's text (see analysis.calls_by_definition).
-    self.rule_stack, self.wrapped, self.calls = {}, setmetatable({}, {__mode="k"}), {}
-    -- The functions in Nomsu's globals that Sandbox:wrap_actions has looked at.
-    self.looked_at = setmetatable({}, {__mode="k"})
-    -- `definition_stack` goes with `rule_stack`. `definition_stack` says which
-    -- definition's code is running. Each entry is an action's stub, a request type for a
-    -- request's handler, or false (see Sandbox:attributed).
-    self.definition_stack = {}
+    -- `calls` has the calls in each chunk of code, by the chunk's text (see
+    -- analysis.calls_by_definition).
+    self.calls = {}
     self.problems, self.now, self.setting_up = {}, time, true
     -- The rules' random numbers are the same each time that the rules run again
     self.nomsu.environment.RANDOM.seed(1)
@@ -1164,10 +1153,6 @@ function Sandbox.new(event_log, time, starting)
             self.problems[#self.problems + 1] = self:base_problem(name)
         end
     end
-    -- The rules' actions are wrapped like the actions of a rule that's enacted later (see
-    -- Sandbox:enact_proposal). So the kernel knows which definition's code is running (see
-    -- Sandbox:guard).
-    self:wrap_actions()
     self.enacting, self.now, self.setting_up = 0, nil, nil
     self.compiling = nil
     return self
@@ -1235,12 +1220,7 @@ function Sandbox:load_definitions()
             self:remove_definition(kind, name)
         elseif code ~= last_code or definer ~= last_definer then
             self.rule_numbers[code], self.statement_defines[code], self.current_rule = number, true, number
-            local ok, err = self:run(function()
-                self:running(number)
-                local done, problem = pcall(self.nomsu.environment.run, self.nomsu.environment, code)
-                self:finished()
-                if not done then error(problem, 0) end
-            end, SILENT)
+            local ok, err = self:run(function() self.nomsu.environment:run(code) end, SILENT)
             self.current_rule = nil
             if not ok then self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err) end
         end
@@ -1396,7 +1376,6 @@ function Sandbox:enact_proposal(prop)
                 self:check_variables()
             end)
         if not enacted then error(err, 0) end
-        self:wrap_actions()
         self.enacting = self.enacting - 1
         self:record_own(ENACTED, prop)
         self.proposal = nil
@@ -1539,10 +1518,7 @@ end
 -- statement's definition events first, so the statement's rule is known as it compiles
 -- (see Sandbox:record_definitions). The statement runs in the running code's limits, and
 -- its errors pass through.
-local rule_closer = {__close=function(running)
-    running.sandbox:finished()
-    running.sandbox.current_rule = running.outer
-end}
+local rule_closer = {__close=function(running) running.sandbox.current_rule = running.outer end}
 function Sandbox:run_rule(planned)
     self.statement_defines[planned.text] = #planned.keys > 0
     if planned.several then error("A statement can define only one thing.", 0) end
@@ -1550,7 +1526,6 @@ function Sandbox:run_rule(planned)
     if number then self.rule_numbers[planned.text] = number end
     local _ <close> = setmetatable({sandbox=self, outer=self.current_rule}, rule_closer)
     self.current_rule = number
-    self:running(number or false)
     -- The statement runs in a transaction of its own, so the kernel can see what it changed
     -- (see Sandbox:changed_definitions)
     self:transaction(function()
@@ -1668,7 +1643,6 @@ function Sandbox:calls_of(stub)
     local calls = {}
     local fn = self.player_actions[stub] or rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     if type(fn) ~= "function" then return calls end
-    fn = self.wrapped[fn] or fn
     local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
     local code = chunk and self.nomsu.environment.SOURCES[chunk]
     if type(code) ~= "string" then return calls end
@@ -1716,68 +1690,9 @@ function Sandbox:reach(roots)
     end)
 end
 
--- Wrap each action that a rule defines (see Sandbox:attributed). Events aren't wrapped,
--- because the kernel's code runs events (see kernel_fire). Player actions aren't wrapped
--- either, because a player action only sends a request.
-function Sandbox:wrap_actions()
-    local runtime = self.nomsu.environment.RUNTIME_ENV
-    for name, fn in next, runtime do
-        if type(fn) == "function" and not self.wrapped[fn] and not self.looked_at[fn] then
-            self.looked_at[fn] = true
-            local stub, rule = Text.from_lua_id(name), analysis.rule_of(self, fn)
-            if rule and not self.events[stub] and self.player_actions[stub] ~= fn then
-                runtime[name] = self:attributed(fn, rule, stub)
-            end
-        end
-    end
-end
-
--- The number of the rule whose code is running, if a rule's code is running. The kernel
--- wraps each function that a rule defines to keep track (see Sandbox:attributed). The
--- kernel also keeps track of a rule's own code as the rule is enacted. Lua's stack can't
--- tell which rule's code is running, since a tail call like (return (censor ...)) leaves
--- out the caller.
-function Sandbox:calling_rule()
-    return self.rule_stack[#self.rule_stack]
-end
-
--- Wrap a function that rule `number` defines. While the function runs, the kernel knows
--- which rule's code is running (see Sandbox:calling_rule). The kernel also knows which
--- definition's code is running, from `defines`. `defines` is an action's stub, or a
--- request type for a request's handler.
-local popper = {__close=function(running)
-    table.remove(running.sandbox.rule_stack)
-    table.remove(running.sandbox.definition_stack)
-end}
-function Sandbox:attributed(fn, number, defines)
-    -- The kernel's own functions don't belong to a rule, so this function doesn't wrap them.
-    if number == nil then return fn end
-    local wrapper = function(...)
-        self:running(number, defines)
-        local _ <close> = setmetatable({sandbox=self}, popper)
-        return fn(...)
-    end
-    self.wrapped[wrapper] = fn
-    return wrapper
-end
-
--- Some code of rule `number` starts to run. `defines` says which definition the code is in
--- (see Sandbox:attributed). `defines` is false for a rule's own code as the rule is
--- enacted.
-function Sandbox:running(number, defines)
-    table.insert(self.rule_stack, number)
-    table.insert(self.definition_stack, defines or false)
-end
-
--- Some code of a rule finishes running (see Sandbox:running).
-function Sandbox:finished()
-    table.remove(self.rule_stack)
-    table.remove(self.definition_stack)
-end
-
--- Run an event's checks, before the event happens (see kernel_fire). The checks run as the
--- rule that defines the event, in the place of the event's stub. So the calls that the
--- checks make are checked too. The checks stop the event by failing. Checks don't run
+-- Run an event's checks, before the event happens (see kernel_fire). The call graph counts
+-- the checks' calls as the event's calls (see analysis.calls_by_definition). The checks
+-- stop the event by failing. Checks don't run
 -- while the rules run again. The starting rules' definition events are recorded without
 -- the definition event (see Sandbox:record_starting_rules).
 function Sandbox:guard(stub, ...)
@@ -1789,11 +1704,7 @@ function Sandbox:guard(stub, ...)
         error("Only the kernel records (" .. analysis.event_pattern(self, stub) .. ").", 0)
     end
     local checks = self.event_checks[stub]
-    if not checks then return end
-    self:running(checks.rule or false, stub)
-    local ok, err = pcall(checks.fn, ...)
-    self:finished()
-    if not ok then error(err, 0) end
+    if checks then checks(...) end
 end
 
 -- Fail unless a message's arguments are what the page can show (see Sandbox:seen). The
@@ -2062,7 +1973,7 @@ function Sandbox:check_new_actions()
             self:check_captures("(" .. analysis.event_pattern(self, Text.from_lua_id(name)) .. ")", value)
         end
         if Text.from_lua_id(name) == PROTECTED and type(value) == "function"
-            and debug.getinfo(self.wrapped[value] or value, "u").nparams ~= PROTECTED_ARGUMENTS then
+            and debug.getinfo(value, "u").nparams ~= PROTECTED_ARGUMENTS then
             error("The kernel calls (the $kind $name is protected) with 2 arguments, so the action has to have "
                 .. "2 arguments.", 0)
         end
@@ -2498,9 +2409,9 @@ end
 local FAILED = {}
 function Sandbox:handle(entry, effects, number)
     local runtime = self.nomsu.environment.RUNTIME_ENV
-    -- No rule's code is running before the entry, even after a failure that left a rule on
-    -- the stacks (see Sandbox:running)
-    self.rule_stack, self.definition_stack, self.listener_stack, self.timing = {}, {}, {}, 0
+    -- No listener is running before the entry, even after a failure that left a listener on
+    -- the stack (see fire)
+    self.listener_stack, self.timing = {}, 0
     if entry.profile then
         -- The kernel records the profile as an event. A failure is the kernel's own error.
         self.now, self.entry_number = entry.time, number

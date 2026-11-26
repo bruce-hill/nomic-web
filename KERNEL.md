@@ -246,8 +246,7 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 - `($event is an event with checks: ...)`: Define ($event), like ($player voted $vote),
   with the checks that the kernel runs each time before the event happens. The checks are
   a block whose variables are the event's own variables. A check stops the event by
-  failing, like with `(deny $reason)` or `($subject lacks $reason)`. The checks run as the
-  rule that defines the event, in the place of the event's stub. So the call graph counts
+  failing, like with `(deny $reason)` or `($subject lacks $reason)`. The call graph counts
   the checks' calls as the event's calls. Checks don't run while the rules run again. An
   event without any checks says `with checks: do nothing`. A definition without checks is
   a compile error. Defining the event again replaces its checks, and keeps its listeners
@@ -309,7 +308,8 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 - Each of the event's arguments in `after` is a different variable. A listener is plain
   data, and the kernel calls the action by its stub when the event happens. To do
   something only for some arguments, the action checks its arguments.
-- The action runs as the rule that declared the listener, in the place of the action.
+- Nobody is saying anything while the action runs. If the action fails, the action's work
+  is undone, and the event still happens.
 - `(stop doing $action after $event)`, `(stop doing $action after {$event, ...})`: Stop
   doing an action after an event, or after each event in a list.
 - `(the last time $event)`: The handle of the last time that an event happened, or nil

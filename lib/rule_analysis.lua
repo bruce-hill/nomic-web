@@ -11,11 +11,6 @@ local macros = require("kernel_macros")
 
 local analysis = {}
 
--- The function that a rule defined, if the kernel wrapped that function (see
--- Sandbox:attributed). Otherwise, the result is `fn` itself.
-local function unwrapped(sandbox, fn)
-    return sandbox.wrapped and sandbox.wrapped[fn] or fn
-end
 
 -- The usage pattern of an action that a function defines, like "greet $who nicely". The
 -- pattern comes from the action's stub, like "greet 1 nicely", and the names of the
@@ -45,7 +40,7 @@ end
 
 -- The usage pattern of an event, like "$player voted $vote"
 function analysis.event_pattern(sandbox, stub)
-    local fn = unwrapped(sandbox, rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub)))
+    local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     if type(fn) == "function" then return action_pattern(stub, fn, 0) end
     return (string.gsub(stub, "%f[%w]%d+%f[%W]", "$"))
 end
@@ -62,7 +57,7 @@ end
 -- result is nil if nothing defines the action.
 local function definition_of(sandbox, stub)
     local env = sandbox.nomsu.environment
-    local fn = rawget(env.COMPILE_RULES, stub) or unwrapped(sandbox, rawget(env.RUNTIME_ENV, Text.as_lua_id(stub)))
+    local fn = rawget(env.COMPILE_RULES, stub) or rawget(env.RUNTIME_ENV, Text.as_lua_id(stub))
     return type(fn) == "function" and fn or nil
 end
 
@@ -78,7 +73,6 @@ end
 -- code of each chunk that it ran, by the chunk's name, like "<anonymous file #3>". A
 -- function's debug info names the function's chunk.
 function analysis.rule_of(sandbox, fn)
-    fn = unwrapped(sandbox, fn)
     local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
     return chunk and sandbox.rule_numbers[sandbox.nomsu.environment.SOURCES[chunk]]
 end
@@ -101,7 +95,7 @@ function analysis.each_action(sandbox, visit)
         visit(stub, fn, action_pattern(stub, origin or fn, skip, is_player_action and sandbox.quoted[stub]), origin)
     end
     for name, fn in pairs(env.RUNTIME_ENV) do
-        if type(name) == "string" then add(Text.from_lua_id(name), unwrapped(sandbox, fn), 0) end
+        if type(name) == "string" then add(Text.from_lua_id(name), fn, 0) end
     end
     for stub, rule in pairs(env.COMPILE_RULES) do add(stub, rule, 2) end
 end
