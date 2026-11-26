@@ -1,10 +1,10 @@
-# Check whether a proposal passes or fails. A proposal passes once its votes would earn the
-# proposal's requirements, even if everyone who can still vote votes no (see
-# rules/10-authority.nom). The game then enacts the proposal. The kernel checks the
-# proposal again (see (check the enactment)). A proposal fails if enacting it fails, or
-# once its requirements couldn't be earned even if everyone who can still vote votes yes.
-# Nobody can vote after a proposal's deadline, so the outcome at the deadline depends only
-# on the votes.
+# Check whether a proposal passes or fails. A proposal passes once its votes would earn
+# the proposal's requirements, even if everyone who can still vote votes no (see
+# tests/authority-rules/10-authority.nom). The game then enacts the proposal. The kernel
+# checks the proposal again (see (check the enactment)). A proposal fails if enacting it
+# fails, or once its requirements couldn't be earned even if everyone who can still vote
+# votes yes. Nobody can vote after a proposal's deadline, so the outcome at the deadline
+# depends only on the votes.
 (check the outcome of $prop) means:
     unless ($prop is open): return
     if ($prop would pass):

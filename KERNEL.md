@@ -84,13 +84,11 @@ People are everyone who has come to the game.
 - `(enact $code by $author for $prop)`: Enact some code with an author, for a proposal.
   The kernel passes the author and the proposal to the rules' check in the report, and
   the page shows the author and the proposal with the code's rules. The starting rules
-  keep proposals in events, and `(check the enactment)` checks that the code and the
-  author are the proposal's. Only the starting rules' `(enact the proposal $prop)` can
-  call this action, so only an open proposal is enacted.
+  keep proposals in events, and `(enact the proposal $prop)` calls this action.
 - `(the sender of the code $code)`: The person who sent the request that's being handled,
   if the request has the same code as a code argument, like `$code` in (propose: $code).
-  Otherwise, nil. The starting rules make this person a proposal's author, so no rule can
-  make someone the author of code that they never sent.
+  Otherwise, nil. Rules can use this action to make sure that a proposal's author sent
+  the proposal's code.
 - `(the effects of enacting $code)`: What enacting some code would
   do now, as a report (see "Enactment reports" below). The kernel runs the code and then
   undoes the code's changes. If the code fails, the report is {.problem}. The kernel keeps
@@ -285,15 +283,13 @@ statement that declares something, like `calling "anything else" needs {}`, is i
 while no later rule declares the same things. A statement that only does something, like
 `give (Person "guest:alice") 1 point`, runs once and isn't in force afterward.
 
-Each version of a rule holds only the mandates that its own code asked for (see
-rules/10-authority.nom). `(this rule)` and the reasons from `(because $reason)` name the
-rule of the statement that contains the code.
+`(this rule)` and the reasons from `(because $reason)` name the rule of the statement that
+contains the code.
 
 ## Declarations, guards and enactment reports
 
 The kernel doesn't decide who can do what. The rules decide, with these primitives.
-AUTHORITY.md describes how the starting rules use them (see rules/10-authority.nom,
-rules/12-checking-proposals.nom and rules/13-what-proposals-need.nom).
+AUTHORITY.md describes how the starting rules use them (see rules/05-authority.nom).
 
 - `(action: censor $message $why)`, `(actions: vote yes on $prop, vote no on $prop)`: The
   stub of an action, like "censor", or a list of stubs. Rules name actions by their stubs
@@ -330,8 +326,8 @@ rules/12-checking-proposals.nom and rules/13-what-proposals-need.nom).
 - `(the action pattern for $stub)`: An action as people write it, like "censor $message
   $why".
 - `(call the action $stub with $args)`: Call an action by its stub, with a list of
-  arguments. The call graph can't see these calls, so rules/10-authority.nom lets only
-  the mandates' tests use this action.
+  arguments. The call graph can't see these calls. So rules that limit what other rules
+  can do should limit where this action can happen too.
 
 ### Enactment reports
 

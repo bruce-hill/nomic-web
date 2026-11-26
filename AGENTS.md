@@ -9,7 +9,7 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `README.md`: how to run the game, and the rules for writing rules.
 - `KERNEL.md`: everything that the kernel gives the rules.
 - `STATE_MACHINES.md`: the invariants (I1 to I21) and the state machines that keep them.
-- `AUTHORITY.md`: proposals, votes, mandates, and what each change to the game needs.
+- `AUTHORITY.md`: mandates, requirements, grants, and what each change to the game needs.
 - `rules/*.nom`: the starting rules. Each top-level statement is a rule, numbered in order
   across the files. A file's number only orders the files.
 - `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game.
@@ -43,7 +43,6 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - Rules can't keep data in variables. The game's data is in events (I12). Events are never
   pruned or compacted, since rules can query all of the history.
 - Everything that's defined comes from a rule as the rule is enacted (I11).
-- A rule's mandates are fixed when the rule is enacted (I18).
 
 ## Design principles
 

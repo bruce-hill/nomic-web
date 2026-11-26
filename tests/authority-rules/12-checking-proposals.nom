@@ -56,11 +56,11 @@
 (the action code label for $stub) means:
     return "`$(the action pattern for $stub)`"
 
-# The parts of the constitution, as a set. The constitution includes the actions
-# that it lists, each mandate and the mandate's test, "anything else" and "the
-# constitution". Everything that the listed actions and the tests call is part of the
-# constitution too. So changing anything that the constitution depends on counts as
-# changing the constitution.
+# The parts of the constitution, as a set. The constitution includes the actions that it
+# lists, each mandate and the mandate's test, "anything else" and "the constitution".
+# Everything that the listed actions and the tests call is part of the constitution too.
+# So changing anything that the constitution depends on counts as changing the
+# constitution.
 (the parts of the constitution) means:
     $roots = (the keys declared as "part of the constitution")
     for $mandate in (the keys declared as "mandate"):
@@ -72,10 +72,10 @@
     $parts."the constitution" = (yes)
     return $parts
 
-# The actions and other names that a report's code changes, sorted. Changing a
-# declaration changes the declaration's key. Changing what the constitution lists changes
-# "the constitution". Changing where an event can happen also changes each action that's
-# named, before or after.
+# The actions and other names that a report's code changes, sorted. Changing a declaration
+# changes the declaration's key. Changing what the constitution lists changes "the
+# constitution". Changing where an event can happen also changes each action that's named,
+# before or after.
 (the changes in enactment report $report) means:
     $changed = (set of $report.changed)
     for $declaration in $report.declared:
@@ -116,9 +116,9 @@
     return (yes)
 
 # The needs for enacting the code of a report (see the kernel's (the effects of enacting
-# $code)). The needs come from the requirements as they are before the code runs. The
-# code needs what "anything else" needs, unless each statement has a requirement of its
-# own. A change without a requirement needs nothing.
+# $code)). The needs come from the requirements as they are before the code runs. The code
+# needs what "anything else" needs, unless each statement has a requirement of its own. A
+# change without a requirement needs nothing.
 (the needs of enactment report $report) means:
     $needs = (the needs of the calls in enactment report $report)
     $anything_else = (the "requirement" declared for "anything else")
@@ -220,8 +220,8 @@
     }
 
 # The kernel calls this action before it enacts some code. The code's proposal has to meet
-# every need. Each of the code's rules then holds each mandate that the code asks for. Code
-# without a proposal earns nothing.
+# every need. Each of the code's rules then holds each mandate that the code asks for.
+# Code without a proposal earns nothing.
 (check the enactment) means:
     $report = (the enactment being checked)
     if ($report == (nil)): return
@@ -259,7 +259,7 @@
     if ($report.author != (the author of $prop)):
         deny "That isn't the author of $prop."
 
-    if (at least once (proposal $prop became rules (?))):
+    if ((proposal $prop became rules (?)) happened):
         deny "$prop has already been enacted."
 
 # The mandates that a report's proposal earned. Code without a proposal earns nothing.

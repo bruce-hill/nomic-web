@@ -2,9 +2,9 @@
 # AUTHORITY.md). A mandate is something that a proposal's yes voters earn, like "majority
 # approval". Each mandate names a test of the yes voters. Code asks for mandates with
 # (authorize with ...). The code's proposal has to earn them, and each of the code's rules
-# keeps them. A rule's code can do anything that the rule's mandates allow. The rules about
-# authority keep their declarations with (declare $kind for $key as $value), and they name
-# actions by their stubs, like (action: censor $message $why).
+# keeps them. A rule's code can do anything that the rule's mandates allow. The rules
+# about authority keep their declarations with (declare $kind for $key as $value), and
+# they name actions by their stubs, like (action: censor $message $why).
 
 # Everyone can vote on proposals, unless a rule says otherwise. For example, a rule could
 # let only citizens vote. Only the votes of people who can vote count (see (the $vote
@@ -22,11 +22,11 @@
     $no = (length of $votes.no)
     return (($yes > 0) and ($yes >= (2 * $no)))
 
-# A mandate's test is an action that takes a proposal's votes, like
-# mandate "majority approval" is earned when (action: $votes approve by a majority).
-# The votes format is {.yes, .no} (see (the mandates that $votes earn)). More yes votes or
-# fewer no votes must never turn a test's yes into no. Otherwise, a proposal could pass
-# early although it would have failed at its deadline (see (check the outcome of $prop)).
+# A mandate's test is an action that takes a proposal's votes, like mandate "majority
+# approval" is earned when (action: $votes approve by a majority). The votes format is
+# {.yes, .no} (see (the mandates that $votes earn)). More yes votes or fewer no votes must
+# never turn a test's yes into no. Otherwise, a proposal could pass early although it
+# would have failed at its deadline (see (check the outcome of $prop)).
 (mandate $mandate is earned when $test) means:
     declare "mandate" for $mandate as $test
 
@@ -47,9 +47,9 @@ mandate "supermajority approval" is earned when
     declare "requirement" for $action as $mandates
     if ($action != "anything else"): guard calls of $action
 
-# The requirement for changing some actions, like
-# changing (actions: winning points) needs {"majority approval"}. The requirement for
-# changing "the constitution" applies to changing the constitution.
+# The requirement for changing some actions, like changing (actions: winning points) needs
+# {"majority approval"}. The requirement for changing "the constitution" applies to
+# changing the constitution.
 (changing $actions needs $mandates) means:
     for $action in ($actions as a list of actions):
         declare "requirement for changing" for $action as $mandates
@@ -64,18 +64,18 @@ mandate "supermajority approval" is earned when
     declare "guard" for $action as
     ..(action: check the guarded call of $stub by $rule in $place $enacting)
 
-# Limits an event to some actions, like
-# (action: $player's karma became $karma) can only happen in (action: roll a $n). The
-# event can then only happen in those actions' code or in local actions inside that code,
-# whatever anyone votes for. Rules use this limit to keep data that only some code may
-# change (see AUTHORITY.md). The event can't happen at the top level of a rule while the
-# rule is enacted.
+# Limits an event to some actions, like (action: $player's karma became $karma) can only
+# happen in (action: roll a $n). The event can then only happen in those actions' code or
+# in local actions inside that code, whatever anyone votes for. Rules use this limit to
+# keep data that only some code may change (see AUTHORITY.md). The event can't happen at
+# the top level of a rule while the rule is enacted.
 ($event can only happen in $actions) means:
     declare "places" for $event as ($actions as a list of actions)
     guard calls of $event
 
-# Code asks for mandates at its top level, like (authorize with {"majority approval"}). The
-# code's proposal has to earn all of the mandates. Each of the code's rules holds them.
+# Code asks for mandates at its top level, like (authorize with {"majority approval"}).
+# The code's proposal has to earn all of the mandates. Each of the code's rules holds
+# them.
 (authorize with $mandates) means (nil)
 
 # The kernel checks that (authorize with ...) is only at the top level of code that's
@@ -119,8 +119,8 @@ guard calls of (action: authorize with $mandates)
     deny "$who can't do $label: it holds $holding, and that needs $needing."
 
 # The mandates of a version of a rule, as a list. A rule's mandates are fixed when each
-# version of the rule is enacted (see (check the enactment)). A new version of a rule holds
-# the mandates that its own code asked for, and none of the old version's mandates.
+# version of the rule is enacted (see (check the enactment)). A new version of a rule
+# holds the mandates that its own code asked for, and none of the old version's mandates.
 ($rule holds mandates $mandates) is an event
 
 # Only (check the enactment) can give a rule mandates

@@ -1,0 +1,42 @@
+# A proposal's author gets points for a successful proposal
+(reward the author of $prop) means:
+    give (the author of $prop) 3 points (because "a successful proposal")
+
+after (proposal $prop was enacted) do (reward the author of $prop)
+
+# The points that a player needs to pass to win
+(winning points) means 100
+
+# Someone won the game. Rules can say what to do after this event.
+($player won the game) is an event
+
+# The winner is the last player who won the game, or nil if nobody has won
+(the winner) means:
+    the last time (?$winner won the game)
+    return $winner
+
+(the game is over) means ((the winner) != (nil))
+
+# A player wins once they have more than the winning points, unless the game is already
+# over
+(check whether $player won) means:
+    if (the game is over): return
+    if (($player's points) > (winning points)): $player won the game
+
+after ($player's points went from $old to $new because $why) do
+..(check whether $player won)
+
+# The message that says who won
+(game over message) means (
+    |
+    |🪦 *GAME OVER!* 🪦
+    |
+    |The winner is: $(the winner) 🏆
+)
+
+after ($player won the game) do (announce the winner)
+(announce the winner) means: announce (game over message)
+
+# Once someone wins, everyone sees who won
+panel "Game Over" for $viewer:
+    if (the game is over): show (game over message)

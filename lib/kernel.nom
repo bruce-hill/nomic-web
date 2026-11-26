@@ -112,7 +112,7 @@
     $example = "an event, like (after ($$player voted $$vote on $$prop) do (check the outcome of $$prop))"
     $statements = {}
     for $event in (events in (nomsu environment) $events $example):
-        $listener = (listener of $event $call)
+        $listener = (listener of $event $call "after an event")
         add (Lua "kernel_after($listener);") to $statements
 
     $lua = (Lua "")
@@ -129,8 +129,8 @@
     if $setter: return (Lua "kernel_last_time($call, $setter)")
     return (Lua "kernel_last_time($call)")
 
-(never has ($event)) parses as ((the last time $event) == (nil))
-(at least once ($event)) parses as ((the last time $event) != (nil))
+(($event) never happened) parses as ((the last time $event) == (nil))
+(($event) happened) parses as ((the last time $event) != (nil))
 
 (the number of times $event) compiles to:
     $example = "an event, like (the number of times ($$player voted $$vote))"
@@ -192,12 +192,40 @@
     $example = "an event, like (stop doing (check the outcome of $$prop) after ($$player voted $$vote on $$prop))"
     $statements = {}
     for $event in (events in (nomsu environment) $events $example):
-        $listener = (listener of $event $call)
+        $listener = (listener of $event $call "after an event")
         add (Lua "kernel_stop_doing($listener);") to $statements
 
     $lua = (Lua "")
     with $lua: concat add $statements (newline)
     return $lua
+
+# Do a check before each call of an action, like
+# (before $caller calls (enact $code) do (check that $caller can decide proposals)). The
+# action can be an event, an action of the kernel or an action that a rule defines. $caller
+# is the action whose code makes the call, as a stub like "decide". $caller is nil for a
+# rule's own code. Each of the check's arguments is $caller or one of the action's
+# variables. Rules define the check like any other action, and the check stops the call by
+# failing. The kernel calls the check by its stub. Doing the same check with the same
+# arguments before the same action again changes nothing.
+(before $caller calls $action do $call) compiles to:
+    unless ($action is "Action" syntax tree):
+        at $action fail (
+            |Compile error: This needs an action, like (before $$caller calls (enact $$code) do (check $$caller)).
+        )
+
+    $check = (listener of $action $call "before an action" $caller)
+    return (Lua "kernel_before($check);")
+
+# Stop doing a check before an action, like
+# (stop doing (check that $caller can decide proposals) before $caller calls (enact $code))
+(stop doing $call before $caller calls $action) compiles to:
+    unless ($action is "Action" syntax tree):
+        at $action fail (
+            |Compile error: This needs an action, like (stop doing (check $$caller) before $$caller calls (enact $$code)).
+        )
+
+    $check = (listener of $action $call "before an action" $caller)
+    return (Lua "kernel_stop_doing_before($check);")
 
 (when $person says $pattern $body) compiles to:
     $params = {$person}

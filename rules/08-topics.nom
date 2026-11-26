@@ -1,7 +1,5 @@
-# Players can start a thread about any topic, like (Topic "cat photos"). A topic's menu
-# links to the topic's thread, like the menu of anything clickable. Only a reference with a
-# title has a thread (see the kernel's (title of $call $body)). So a topic that isn't
-# allowed has no title, and nobody can post in its thread or see the thread in the list.
+# Players can start a thread about any topic, like (Topic "cat photos"). Only a reference
+# with a title has a thread, so a topic that isn't allowed has no thread.
 (Topic $name) is clickable
 
 # A topic's title is the topic itself. A topic that isn't allowed has no title.
@@ -16,12 +14,8 @@ title of (Topic $name):
 # The most Unicode codepoints in a thread's topic
 (longest topic) means 60
 
-# Clicking a topic says what its thread is for
-menu "Topic" on (Topic $name) for $viewer:
-    show "A thread for talking about $name."
-
 # Starting a thread announces the thread in the general chat and posts the first message
-# in the thread. Then the thread is in everyone's list of threads.
+# in the thread.
 when $person says (start a thread about $name):
     if ($name == ""):
         deny (

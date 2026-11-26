@@ -37,9 +37,11 @@ end
 -- matter: (arrest $y) after ($x bribed $y) has the same key. The label is the call as
 -- it's written, like "arrest $b". The third result is the list of positions. If one of the
 -- call's arguments isn't one of the event's variables, the result is nil and that
--- argument.
-function macros.listener_key(event, call)
+-- argument. `caller` is the variable for the caller in (before $caller calls ...), or nil.
+-- That variable has the position 0.
+function macros.listener_key(event, call, caller)
     local positions = {}
+    if caller then positions[caller:as_var()] = 0 end
     for i, arg in ipairs(event:get_args()) do
         if arg.type == "Var" and not positions[arg:as_var()] then positions[arg:as_var()] = i end
     end
@@ -55,24 +57,37 @@ end
 -- kernel_after: the event's stub, the action's stub, the positions of the event's
 -- arguments that the action gets, and the listener's label (see macros.listener_key). Each
 -- of the event's arguments has to be a different variable. The call has to be an action
--- that a rule or the kernel defines, not a compile rule like (if ...).
-function macros.listener_of(env, event, call)
+-- that a rule or the kernel defines, not a compile rule like (if ...). A check that's done
+-- before an action has the same format, with the action in place of the event. `when` is
+-- "after an event" or "before an action", for the compile errors. `caller` is the variable
+-- for the caller in (before $caller calls ...), or nil. The check gets the caller for that
+-- variable.
+function macros.listener_of(env, event, call, when, caller)
+    local what = string.match(when, "(%a+)$")
     local seen = {}
+    if caller then
+        if type(caller) ~= "table" or caller.type ~= "Var" then
+            env.at_1_fail(caller, "Compile error: This needs a variable for the caller, like "
+                .. "(before $caller calls (enact $code) do (check $caller)).")
+        end
+        seen[caller:as_var()] = true
+    end
     for _, arg in ipairs(event:get_args()) do
         if arg.type ~= "Var" or seen[arg:as_var()] then
-            env.at_1_fail(arg, "Compile error: Each of the event's arguments has to be a different variable. "
+            env.at_1_fail(arg, "Compile error: Each of the " .. what .. "'s arguments has to be a different variable. "
                 .. "To do something only for some arguments, check the arguments in the action.")
         end
         seen[arg:as_var()] = true
     end
     check_action(env, call, "an action to do, like (check the outcome of $prop)")
     if env.COMPILE_RULES[call:get_stub()] then
-        env.at_1_fail(call, "Compile error: What's done after an event has to be an action that a rule defines, "
+        env.at_1_fail(call, "Compile error: What's done " .. when .. " has to be an action that a rule defines, "
             .. "not (" .. call:get_stub() .. "). To do several things, define an action that does them.")
     end
-    local key, label, positions = macros.listener_key(event, call)
+    local key, label, positions = macros.listener_key(event, call, caller)
     if not key then
-        env.at_1_fail(label, "Compile error: Each argument of the action has to be one of the event's variables.")
+        env.at_1_fail(label, "Compile error: Each argument of the action has to be one of the " .. what
+            .. "'s variables" .. (caller and ", or the caller's variable." or "."))
     end
     return Text.as_lua(event:get_stub()) .. ", " .. Text.as_lua(call:get_stub()) .. ", {"
         .. table.concat(positions, ", ") .. "}, " .. Text.as_lua(label)
@@ -144,21 +159,25 @@ function macros.each_time_loop(env, event, body, newest_first)
 end
 
 -- The stub of an action, as Lua code for the stub's text. For example, the stub of
--- (censor $message $why) is "censor".
-function macros.stub_of(env, tree, example)
+-- (censor $message $why) is "censor". If `named` is a list, the action's syntax tree is
+-- added to it.
+function macros.stub_of(env, tree, example, named)
     check_action(env, tree, example)
+    if named then named[#named + 1] = tree end
     return Text.as_lua(tree:get_stub())
 end
 
 -- The stubs of the actions in a block, as Lua code for a list of the stubs' text. For
 -- example, (actions: vote yes on $prop, vote no on $prop) gives
--- {"vote yes on", "vote no on"}.
-function macros.stubs_of(env, block, example)
+-- {"vote yes on", "vote no on"}. If `named` is a list, each action's syntax tree is added
+-- to it.
+function macros.stubs_of(env, block, example, named)
     local list = block.type == "Block" and block or {block}
     local stubs = {}
     for _, call in ipairs(list) do
         if call.type ~= "Comment" then
             check_action(env, call, example)
+            if named then named[#named + 1] = call end
             stubs[#stubs + 1] = Text.as_lua(call:get_stub())
         end
     end

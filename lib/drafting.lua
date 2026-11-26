@@ -130,17 +130,18 @@ happen. Then look the value up with a pattern. In a pattern, `(?)` matches anyth
 ```nomsu
 ($player's points went from $old to $new because $why) is an event
 
-($someone's points) means:
-    the last time ($someone's points went from (?) to ?$points because (?))
+($player's points) means:
+    the last time ($player's points went from (?) to ?$points because (?))
     return ($points or (starting points))
 
 # Make the event happen by calling it like an action
-(set $player's points to $n $why) means:
-    $player's points went from ($player's points) to $n because $why
+(give $player $n {points, point} $why) means:
+    $old = ($player's points)
+    $player's points went from $old to ($old + $n) because $why
 ```
 
 `for each time (?$voter voted ?$vote on $prop): ...` visits every time that an event
-happened, and `(the number of times ($person made proposal (?)))` counts them. Give each
+happened, and `(the number of times ($person proposed (?) as (?)))` counts them. Give each
 value that rules will look up an argument of its own, since patterns only match text,
 numbers, booleans, people and nil.
 
@@ -164,7 +165,7 @@ has to be one call of an action, not code like `(if ...)`. To do several things,
 small action that does them.
 
 ```nomsu
-after ($player's points went from $old to $new because $why) do (check for winner)
+after ($player's points went from $old to $new because $why) do (check whether $player won)
 after (proposal $prop was enacted) do (reward the author of $prop)
 ```
 
@@ -194,10 +195,10 @@ panel "Scoreboard" for $viewer:
 ```
 
 Use `(because "a reason")` to give a reason that links to the rule, like
-`give $author 3 points (because "a successful proposal")`. Most changes need majority
-approval, and the game works that out by itself. A rule whose code calls an action with a
-requirement, like `censor`, has to hold a mandate for it. Ask for one at the top level of
-the proposal with `authorize with {"majority approval"}`.]]
+`give $author 3 points (because "a successful proposal")`. Most proposals need majority approval, and the
+game works that out by itself. An action whose code calls an action with a requirement
+needs a mandate for it. Grant one with `grant {"majority approval"} to (action: ...)`.
+Every grant needs supermajority approval.]]
 
 -- The messages for the language model, in the format of the chat completions API. `docs`
 -- is the documentation about writing rules, as Markdown. `enactments` lists the code that

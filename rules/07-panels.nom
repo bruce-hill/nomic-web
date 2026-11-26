@@ -1,0 +1,67 @@
+# Everyone can see the open proposals. Clicking a proposal opens the proposal's menu,
+# where players can vote.
+panel "Open proposals" for $viewer:
+    $open = (the open proposals)
+    if ($open is empty): show "There are no open proposals right now."
+    ..else:
+        show header "Author" "Proposal" "Votes"
+        for $prop in $open:
+            show row (the author of $prop) $prop (the vote tally text for $prop)
+
+    button "Propose something" fills "propose:$(newline)    "
+
+# The votes on a proposal as text, like "2 yes, 1 no"
+(the vote tally text for $prop) means:
+    $yes = (the number of "yes" votes on $prop)
+    $no = (the number of "no" votes on $prop)
+    return "$yes yes, $no no"
+
+# Clicking a proposal shows it. While the proposal is open, players can vote on it from
+# its menu.
+menu "Proposal" on (Proposal $id) for $viewer:
+    $prop = (Proposal $id)
+    unless ($prop is a proposal): return
+    show proposal $prop
+    show what the code (the code of $prop) needs
+    show the vote on $prop for $viewer
+
+# Clicking a rule, like (Rule 6), shows it
+menu "Rule" on (Rule $number) for $viewer: show rule $number
+
+# Everyone can see how to play. A proposal that changes how the game is played can change
+# this guide too.
+panel "How to play" for $viewer: show (how to play)
+
+# The guide that the "How to play" panel shows
+(how to play) means:
+    $open = (how long (how long proposals stay open) is)
+    $winning = (winning points)
+    return (
+        |Nomic is a game where /any/ of the rules can be changed. You can see
+        .. the rules on the Rules page.
+        |
+        |Plain text is sent as chat messages (use `@alice: hi` for a DM). Code
+        .. written in [Nomsu](https://nomsu.bruce-hill.com) is run on the
+        .. server.
+        |
+        |To change the rules, use Nomsu code to make a proposal:
+        |```nomsu
+        |propose:
+        |    when $$player says (wave at $$someone):
+        |        post (system message "$$player waves at you") to $$someone
+        |```
+        |Everyone votes on your proposal with the "👍 Vote yes" and "👎 Vote no"
+        .. buttons. A proposal passes once more than half of the players vote
+        .. yes. Otherwise, voting closes after $open, and the proposal passes if
+        .. more than half of the votes are yes votes. Changing the constitution,
+        .. the rules about voting, needs more than two thirds in place of half.
+        .. Each proposal's announcement says what the proposal needs.
+        .. To see what a proposal would change and need before you propose it,
+        .. use `check proposal:` in place of `propose:`.
+        |
+        |You get 3 points for each proposal that passes. The first player with
+        .. more than $winning points wins.
+        |
+        |The "Open proposals" panel lists every open proposal. Click a proposal
+        .. to vote on it or discuss it in a thread of its own.
+    )

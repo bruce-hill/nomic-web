@@ -1,86 +1,125 @@
-# A vote on a proposal. A vote is "yes" or "no". Only (vote yes on $prop), (vote no on
-# $prop) and (attach the author's approval to $prop) can record a vote, so no other code
-# can vote for anyone. rules/10-authority.nom sets that limit, and those actions are part
-# of the constitution.
+# A vote on a proposal is "yes" or "no"
 ($person voted $vote on $prop) is an event
 
-# Each proposal starts with a yes vote from the proposal's author. Any code can call this
-# action, but the action only votes for the author, and only once. A proposal's author
-# comes only from the author's own request (see (a new proposal of $code)).
-(attach the author's approval to $prop) means:
-    unless ($prop is open): deny "$prop isn't open."
-    $author = (the author of $prop)
-    if ($author == (nil)): deny "$prop has no author."
-    if ($author's vote on $prop): deny "$author has already voted on $prop."
-    $author voted "yes" on $prop
-
-# Players vote yes on a proposal, like (vote yes on (Proposal 15)). Each player votes once,
-# before the proposal's deadline.
+# Players vote yes on a proposal, like (vote yes on (Proposal 15))
 when $person says (vote yes on $prop):
     check that $person can vote on $prop
     $person voted "yes" on $prop
 
-# Players vote no on a proposal, like (vote no on (Proposal 15)). Each player votes once,
-# before the proposal's deadline.
+# Players vote no on a proposal, like (vote no on (Proposal 15))
 when $person says (vote no on $prop):
     check that $person can vote on $prop
     $person voted "no" on $prop
 
-# A person can vote on an open proposal once, before the proposal's deadline
+# Each player votes once on an open proposal, before the proposal's deadline
 (check that $person can vote on $prop) means:
     unless ($prop is a proposal):
         deny "You can only vote on a proposal, like (Proposal 3)."
 
     unless ($prop is open): deny "$prop has been decided."
-    unless ($person can vote): deny "You can't vote on proposals."
     if ($person's vote on $prop): deny "You've already voted on $prop."
-    if ((now) >= (the deadline for $prop)): deny "Voting on $prop has ended."
+    if (voting on $prop has ended): deny "Voting on $prop has ended."
 
 # A person's vote on a proposal: "yes", "no" or nil
 ($person's vote on $prop) means:
     the last time ($person voted ?$vote on $prop)
     return $vote
 
-# The votes on a proposal, by voter. Each vote is "yes" or "no". This action looks at the
-# proposal's votes once, so it costs the same however many people can vote.
-(the votes on $prop) means:
-    $votes = {}
-    for each time (?$voter voted ?$vote on $prop): $votes.$voter = $vote
+# The number of "yes" votes or "no" votes on a proposal
+(the number of $vote votes on $prop) means
+..(the number of times ((?) voted $vote on $prop))
+
+# Voting on a proposal ends a day after the proposal is made
+(how long proposals stay open) means (24 hours)
+
+# A majority can change how long proposals stay open, but voting never ends sooner than
+# this (see (the actions that a majority can change))
+(the shortest time that proposals stay open) means (1 hour)
+
+(the deadline for $prop) means:
+    $open = (how long proposals stay open)
+    $shortest = (the shortest time that proposals stay open)
+    return (
+        (the time $prop was made) +
+        ..($shortest if ($open < $shortest) else $open)
+    )
+
+(voting on $prop has ended) means ((now) >= (the deadline for $prop))
+
+# The votes on a proposal, if everyone who can still vote votes $vote. The votes format is
+# {.yes, .no}. Each field is a list of people.
+(the votes on $prop if the undecided vote $vote) means:
+    $votes = {.yes = {}, .no = {}}
+    $voted = {}
+    for each time (?$person voted ?$their_vote on $prop):
+        add $person to $votes.$their_vote
+        $voted.$person = (yes)
+
+    unless (voting on $prop has ended):
+        for $person in (everyone):
+            unless $voted.$person: add $person to $votes.$vote
+
     return $votes
 
-# The people who can vote and voted "yes" or "no" on a proposal. A nil vote gives the
-# people who can vote and haven't voted. (the mandates that $prop would earn if $others
-# voted yes) uses these voters to decide whether a proposal passes.
-(the $vote voters on $prop) means:
-    $votes = (the votes on $prop)
-    return ($p for $p in (everyone) if (($votes.$p == $vote) and ($p can vote)))
+# A proposal passes once its votes are enough to enact its code, even if everyone who
+# hasn't voted votes no (see rules/05-authority.nom)
+($prop has passed) means (
+    (the votes on $prop if the undecided vote "no") are enough to enact
+    ..(the code of $prop)
+)
 
-# Each vote might decide the vote's proposal (see (check the outcome of $prop))
-after ($person voted $vote on $prop) do (check the outcome of $prop)
+# A proposal fails once its votes couldn't be enough to enact its code, even if everyone
+# who hasn't voted votes yes
+($prop has failed) means (
+    not (
+        (the votes on $prop if the undecided vote "yes") are enough to enact
+        ..(the code of $prop)
+    )
+)
 
-# The game shows the vote on each proposal after the game announces the proposal (see
-# (announce proposal $prop by $author))
-after ($person made proposal $prop) do (post the vote on $prop)
+# A proposal that passes is enacted. If enacting the proposal fails, the proposal is
+# rejected.
+(decide $prop) means:
+    unless ($prop is open): return
+    if ($prop has passed):
+        try: enact (the code of $prop) by (the author of $prop) for $prop
+        ..if it fails with $problem:
+            announce "⚠️ $prop passed, but it couldn't be enacted: $problem"
+            ..as the outcome of $prop
 
-(post the vote on $prop) means:
-    post to (everyone): show the vote on $prop for (nil)
+            proposal $prop was rejected
+            return
+
+        proposal $prop was enacted
+        return
+
+    if ($prop has failed): proposal $prop was rejected
+
+# Each vote might decide the vote's proposal
+after ($person voted $vote on $prop) do (decide $prop)
+
+# Each proposal is decided at its deadline, if not sooner. A rule can change how long
+# proposals stay open while a proposal is open. Then the game waits for the new deadline.
+(decide $prop at its deadline) means:
+    unless ($prop is open): return
+    unless (voting on $prop has ended):
+        schedule (decide $prop at its deadline) in
+        ..((the deadline for $prop) - (now))
+
+        return
+
+    decide $prop
 
 # Players who haven't voted on an open proposal can vote with buttons. After a player
-# votes, the buttons are disabled and say how they voted. People who can't vote see why
-# instead.
+# votes, the buttons are disabled and say how they voted.
 (show the vote on $prop for $viewer) means:
     unless ($prop is open): return
-    if ($viewer != (nil)):
-        $vote = ($viewer's vote on $prop)
-        if $vote:
-            show "You voted *$vote*."
-            disabled button "👍 Vote yes" because "You voted $vote."
-            disabled button "👎 Vote no" because "You voted $vote."
-            return
-
-        unless ($viewer can vote):
-            show "You can't vote on proposals."
-            return
+    $vote = (($viewer's vote on $prop) if $viewer else (nil))
+    if $vote:
+        show "You voted *$vote*."
+        disabled button "👍 Vote yes" because "You voted $vote."
+        disabled button "👎 Vote no" because "You voted $vote."
+        return
 
     $id = ($prop as a reference to "Proposal")
     button "👍 Vote yes": vote yes on (Proposal $id)

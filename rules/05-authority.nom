@@ -1,0 +1,133 @@
+# Authority says who can change the game (see AUTHORITY.md). Votes approve a proposal's
+# code. Checks let only some actions run proposals. The constitution is the code that
+# proposals rely on, and changing it takes more votes.
+
+# A majority is more yes votes than no votes. The votes format is {.yes, .no}. Each field
+# is a list of people.
+($votes approve by a majority) means
+..((length of $votes.yes) > (length of $votes.no))
+
+# A supermajority is more than two thirds of the votes
+($votes approve by a supermajority) means
+..((length of $votes.yes) > (2 * (length of $votes.no)))
+
+# A majority is enough to enact code. Code that changes the constitution needs a
+# supermajority. More yes votes or fewer no votes must never turn enough votes into too
+# few. Otherwise, a proposal could pass early that would fail at its deadline.
+($votes are enough to enact $code) means:
+    if ($code changes the constitution):
+        return ($votes approve by a supermajority)
+
+    return ($votes approve by a majority)
+
+# The constitution is the actions that run proposals and everything that they call, as a
+# list of actions. An action calls the checks that are done before it. The constitution
+# leaves out the actions that a majority can change.
+(the constitution) means:
+    $exempt = (set of (the actions that a majority can change))
+    $constitution = {}
+    for $action in (everything that (the roots of the constitution) calls):
+        unless $exempt.$action: add $action to $constitution
+
+    return $constitution
+
+# The actions that a majority can change, though the constitution calls them, like
+# (actions: the president). An action in this list still can't do anything that a check
+# stops. The actions that it calls stay in the constitution.
+(the actions that a majority can change) means
+..(actions: how long proposals stay open)
+
+# To add an action to the constitution, add the action to this list
+(the roots of the constitution) means (
+    actions:
+        handle $event
+        propose $code
+        vote yes on $prop
+        vote no on $prop
+        decide $prop
+        decide $prop at its deadline
+)
+
+# The parts of the constitution that some code changes, as a sorted list of patterns like
+# "decide $prop". Adding a check before an action changes the action. Code that fails
+# changes nothing.
+(the changes to the constitution in $code) means:
+    $report = (the effects of enacting $code)
+    if $report.problem: return {}
+    $constitution = (set of (the constitution))
+    $changes = {}
+    for $action in $report.changed:
+        if $constitution.$action: add $report.patterns.$action to $changes
+
+    return $changes
+
+($code changes the constitution) means
+..(not ((the changes to the constitution in $code) is empty))
+
+# Show the votes that some code needs to pass as a proposal
+(show what the code $code needs) means:
+    $changes = (the changes to the constitution in $code)
+    if ($changes is empty):
+        show "This needs a majority."
+        return
+
+    $parts = (("`$c`" for $c in $changes) joined in a phrase with "and")
+    show (
+        |This needs a supermajority, since it changes the constitution: $parts.
+    )
+
+# Only (propose: $code) takes a proposal from a player. So a proposal's author is the
+# person who sent the proposal's code. $caller is the action whose code makes the call,
+# like "decide". A rule's own code isn't in an action. So a proposal's code can't do any
+# of these things, whatever the proposal's votes are.
+(check that $caller can take proposals) means:
+    unless ($caller == (action: propose $code)):
+        deny "Only (propose: $$code) can make a proposal."
+
+before $caller calls (create a proposal with $code from $author) do
+..(check that $caller can take proposals)
+
+# Only (create a proposal with $code from $author) records proposals. So proposals are
+# numbered in order, and each author votes yes.
+(check that $caller can record proposals) means:
+    unless ($caller == (action: create a proposal with $code from $author)):
+        deny (
+            |Only (create a proposal with $$code from $$author) can record a
+            .. proposal.
+        )
+
+before $caller calls ($author proposed $code as $prop) do
+..(check that $caller can record proposals)
+
+# Only the actions that players vote with record votes. So nobody can vote for someone
+# else.
+(check that $caller can record votes) means:
+    unless ((the actions that record votes) has $caller):
+        deny "Only the actions that players vote with can record a vote."
+
+(the actions that record votes) means (
+    actions:
+        create a proposal with $code from $author
+        vote yes on $prop
+        vote no on $prop
+)
+
+before $caller calls ($person voted $vote on $prop) do
+..(check that $caller can record votes)
+
+# Only (decide $prop) closes proposals and enacts code. So the rules only change when a
+# proposal passes.
+(check that $caller can decide proposals) means:
+    unless ($caller == (action: decide $prop)):
+        deny "Only (decide $$prop) can enact code or close a proposal."
+
+before $caller calls (proposal $prop was enacted) do
+..(check that $caller can decide proposals)
+
+before $caller calls (proposal $prop was rejected) do
+..(check that $caller can decide proposals)
+
+before $caller calls (enact $code) do (check that $caller can decide proposals)
+
+before $caller calls (enact $code by $author for $prop) do
+..(check that $caller can decide proposals)

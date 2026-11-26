@@ -20,11 +20,7 @@ when $person says (say $message):
     post (chat message $message from $person) to (everyone)
 
 # Players can send private messages to some of the players. The sender sees the message
-# too. A private message starts with the names of the people it's for. Table talk like
-# `(Person "guest:alice"): let's make a plot` is sent with this action. On the page, people
-# can type @alice in place of (Person "guest:alice"). Table talk like
-# `psst {(Person "guest:alice"), (Person "guest:bob")}: let's make a plot` is sent with this
-# action too.
+# too. On the page, `@alice: let's make a plot` sends a private message to alice.
 when $person says (psst $people $message):
     $people = ({$people} if ($people is a person) else $people)
     $text = "$($people joined with ", "): $message"
@@ -37,18 +33,14 @@ when $person says (psst $people $message):
     for $p in $people: add $p to $audience
     return $audience
 
-# Clicking a message opens the message's menu. From the menu, players can reply to the
-# message.
-# A request has a message as text, like "(Message 42)". (Message $ref) turns that text into
-# the message.
-# A reply is table talk that starts with the message that it replies to. The page shows
-# the original message above the reply. The Reply button puts the message in the editor to
-# start a reply.
+# Clicking a message opens the message's menu. The Reply button puts the message in the
+# editor to start a reply.
 menu "Reply" on (Message $message) for $viewer: button "Reply" fills "$message "
 
-# Players can propose censoring a message. In place of its text, a censored message shows
-# the reason and the rule that censored it.
+# Players can propose censoring a message. A censored message shows the reason in place of
+# its text.
 menu "Censor" on (Message $message) for $viewer:
     button "Propose censoring it" fills (
-        |propose:$(newline)    censor $message (because "")
+        |propose:
+        |    censor $message (because "")
     )

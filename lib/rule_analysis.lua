@@ -217,8 +217,10 @@ local function plain_text(tree)
 end
 
 -- The keys of the listeners that do a call after some events (see keys_of). The events
--- are one event or a list of events, like {(a), (b)}.
-local function listener_keys(events, call)
+-- are one event or a list of events, like {(a), (b)}. With the kind "check ", the keys are
+-- the key of the check that does a call before an action. `caller` is the variable for
+-- the caller in (before $caller calls ...).
+local function listener_keys(events, call, kind, caller)
     local keys = {}
     if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
         events = events[2] or {}
@@ -227,21 +229,23 @@ local function listener_keys(events, call)
     end
     if type(call) ~= "table" or call.type ~= "Action" then return keys end
     for _, event in ipairs(events) do
-        local key = type(event) == "table" and event.type == "Action" and macros.listener_key(event, call)
-        if key then keys[#keys + 1] = "listener " .. event:get_stub() .. " " .. key end
+        local key = type(event) == "table" and event.type == "Action" and macros.listener_key(event, call, caller)
+        if key then keys[#keys + 1] = (kind or "listener ") .. event:get_stub() .. " " .. key end
     end
     return keys
 end
 
 -- The keys that a top-level statement defines, from the statement's syntax alone. The keys
 -- are like "action greet 1", "player action approve", "panel Scoreboard", "menu Message
--- Reply", "title Proposal" and "listener 1 voted tally <- 2" (see macros.listener_key). A
--- definition defines an action (see DEFINERS), a panel, a section of a menu, a title, or a
--- listener for events. The first result is empty for a statement that isn't a definition.
--- The second result is true for a statement that removes a panel, a section of a menu, or
--- a listener. Its key is the key of the definition that it removes.
+-- Reply", "title Proposal", "listener 1 voted tally <- 2" and "check enact check <- 0"
+-- (see macros.listener_key). A definition defines an action (see DEFINERS), a
+-- panel, a section of a menu, a title, a listener for events, or a check before an action.
+-- The first result is empty for a statement that isn't a definition. The second result is
+-- true for a statement that removes a panel, a section of a menu, a listener or a check.
+-- Its key is the key of the definition that it removes.
 local function keys_of(statement)
     local keys, removes = {}, false
+    local function var(tree) return type(tree) == "table" and tree.type == "Var" and tree or nil end
     if type(statement) ~= "table" or statement.type ~= "Action" then return keys end
     local stub = statement:get_stub()
     if stub == "remove panel" then
@@ -277,6 +281,11 @@ local function keys_of(statement)
         end
     elseif stub == "after 1 do" then
         keys = listener_keys(statement[2], statement[4])
+    elseif stub == "stop doing 1 before 2 calls" then
+        keys = listener_keys(statement[7], statement[3], "check ", var(statement[5]))
+        removes = true
+    elseif stub == "before 1 calls 2 do" then
+        keys = listener_keys(statement[4], statement[6], "check ", var(statement[2]))
     end
     table.sort(keys)
     local unique = {}
@@ -368,7 +377,8 @@ end
 
 -- Call fn and return fn's results. While fn runs, this function adds a syntax tree to
 -- `calls` for each action that the sandbox compiles into a function call. Actions that a
--- compile rule compiles aren't added.
+-- compile rule compiles aren't added. Actions that the code names are added, like
+-- (action: decide $prop).
 -- HACK: This function wraps Nomsu's compile function and relies on two of Nomsu's
 -- internals. Nomsu compiles nested code with self:compile, and a call's LuaCode starts
 -- with the function's name and "(". If Nomsu changes either one, the tests of undefined
@@ -384,8 +394,9 @@ function analysis.with_calls_gathered(sandbox, calls, fn)
         end
         return lua
     end
+    sandbox.named = calls
     local results = table.pack(pcall(fn))
-    env.compile = compile
+    env.compile, sandbox.named = compile, nil
     if not results[1] then error(results[2], 0) end
     return table.unpack(results, 2, results.n)
 end
