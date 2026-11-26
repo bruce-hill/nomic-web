@@ -351,13 +351,12 @@ end
 -- A sandbox for the game. The sandbox records events in `event_log` (see events.lua). The
 -- sandbox runs the code of the definition events that the log keeps, in order (see
 -- Sandbox:load_definitions). The game starts again this way (see Game:rebuild).
--- `starting` is a list of the starting rules' code, or nil. A new game runs the starting
--- rules this way once (see Sandbox.start). Rules that run while `time` is given read `time` as (now). A
--- rule that fails doesn't stop the other rules, and self.problems lists the failed rule's
--- problem. While the rules run in Sandbox.new, the sandbox doesn't record events, and the
--- rules see no events. Each rule reads the messages that its enactment could read. find_message
--- finds the messages (see Sandbox:message). So each rule does the same as it did when it
--- was enacted.
+-- `starting` is a list of the starting rules' code, or nil. For a new game, the kernel
+-- records the starting rules' definition events first (see Sandbox.start). Rules that run
+-- while `time` is given read `time` as (now). A rule that fails doesn't stop the other
+-- rules, and self.problems lists the failed rule's problem. While the rules run in
+-- Sandbox.new, the sandbox doesn't record events, and the rules see no events and nobody's
+-- profile. So each rule defines the same things as when it was enacted.
 function Sandbox.new(event_log, time, starting)
     -- rule_numbers: each rule's number, by the text of the rule's code
     -- rules: each rule, by number. A rule is a definition event, ($definer defined the
@@ -980,13 +979,11 @@ function Sandbox.new(event_log, time, starting)
     local compile_helpers = {
         -- A reference to the rule of the definition that contains a syntax tree, or nil if
         -- the tree isn't in a definition, like a proposal's one-time code (see
-        -- Sandbox:run_rule). The rule is the definition's event. A new game's first run of
-        -- its starting rules has no events yet, so its rules are "(Rule 0)" (see
-        -- Sandbox.start).
+        -- Sandbox:run_rule). The rule is the definition's event.
         definition_rule_of=function(tree)
             local text = self.nomsu.environment.SOURCES[tree.source.filename]
-            if not self.statement_defines[text] then return nil end
-            return self.current_rule and references.rule(self.current_rule) or "(Rule 0)"
+            if not self.statement_defines[text] or not self.current_rule then return nil end
+            return references.rule(self.current_rule)
         end,
         -- The Lua code that a button runs (see views.button_lua)
         button_code_for=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
@@ -1152,17 +1149,8 @@ function Sandbox.new(event_log, time, starting)
     self.problems, self.now, self.setting_up = {}, time, true
     -- The rules' random numbers are the same each time that the rules run again
     self.nomsu.environment.RANDOM.seed(1)
-    if starting then
-        -- A new game's first run of its starting rules (see Sandbox.start)
-        for _, code in ipairs(starting) do
-            for _, planned in ipairs(self:plan(code)) do
-                local ok, err = self:run(function() self:run_rule(planned) end, SILENT)
-                if not ok then self.problems[#self.problems + 1] = describe(err) end
-            end
-        end
-    else
-        self:load_definitions()
-    end
+    if starting then self:record_starting_rules(starting) end
+    self:load_definitions()
     for name, value in pairs(self.base) do
         if rawget(self.nomsu.environment.RUNTIME_ENV, name) ~= value then
             self.problems[#self.problems + 1] = self:base_problem(name)
@@ -1178,28 +1166,45 @@ function Sandbox.new(event_log, time, starting)
 end
 
 -- A sandbox for a new game. `rules` is a list of the starting rules' code (see
--- Sandbox.starting_rules). The default is the starting rules in rules/*.nom. A starting rule
--- that fails is the kernel's error. The kernel runs the starting rules once, so they define
--- the definition event (see KERNEL_SHAPED). Then the kernel records the starting rules'
--- definition events, without their checks (see Sandbox:record_definitions). Then the
--- kernel makes the game's sandbox from the definition events, like a restart. So each
--- definition's code compiles with its rule.
+-- Sandbox.starting_rules). The default is the starting rules in rules/*.nom. The kernel
+-- records the starting rules' definition events, and then runs their code like a restart
+-- (see Sandbox.new). So each definition's code compiles with its rule. A starting rule that
+-- fails is the kernel's error. The starting rules have to define the definition event.
 function Sandbox.start(event_log, rules)
-    rules = rules or default_rules
-    local first = Sandbox.new(event_log, nil, rules)
-    if #first.problems > 0 then error("A starting rule failed: " .. first.problems[1], 0) end
-    if not first.events[DEFINED] then
-        error("The starting rules have to define ($definer defined the $kind $name as $code).", 0)
-    end
-    local ok, err = first:run(function()
-        for _, code in ipairs(rules) do
-            for _, statement in ipairs(analysis.split(first, code) or {}) do first:record_definitions(statement) end
-        end
-    end, SILENT)
-    if not ok then error("Recording the starting rules failed: " .. describe(err), 0) end
-    local sandbox = Sandbox.new(event_log)
+    local sandbox = Sandbox.new(event_log, nil, rules or default_rules)
     if #sandbox.problems > 0 then error("A starting rule failed: " .. sandbox.problems[1], 0) end
+    if not sandbox.events[DEFINED] then
+        error("The starting rules have to define ($definer defined the $kind $name as $code), "
+            .. "called (Rule $n).", 0)
+    end
     return sandbox
+end
+
+-- Record the definition events of the starting rules (see Sandbox.start), as if the kernel
+-- made them happen, with no definer, no entry and no time. The starting rules aren't
+-- running yet, so the definition event isn't defined, and its checks and listeners don't
+-- run. The events are called (Rule $n), so their handles number the rules from 1. A
+-- starting rule can only define things, since only definitions run again (see
+-- Sandbox:load_definitions). Each variant of an action has an event, like any statement.
+function Sandbox:record_starting_rules(rules)
+    local function id_of(value) return self.people.ids[value] end
+    for _, code in ipairs(rules) do
+        local statements = analysis.split(self, code)
+        if not statements then error("A starting rule can't be parsed: " .. code, 0) end
+        for _, statement in ipairs(statements) do
+            if not statement.comment and #statement.keys == 0 then
+                error("A starting rule can only define things, so this statement can't be a starting rule: "
+                    .. statement.text, 0)
+            end
+            for _, key in ipairs(statement.keys) do
+                local kind, name = string.match(key, "^(%S+) (.*)$")
+                local sequence = self.event_count + 1
+                self.event_log:add(sequence, nil, nil, DEFINED, self.event_log:next_ordinal(DEFINED), id_of, 4,
+                    nil, kind, name, not statement.removes and statement.text or nil)
+                self.event_count = sequence
+            end
+        end
+    end
 end
 
 -- Run the code of each definition event, in order, like the rules were defined in the
@@ -1517,19 +1522,12 @@ local rule_closer = {__close=function(running)
 end}
 function Sandbox:run_rule(planned)
     self.statement_defines[planned.text] = #planned.keys > 0
-    local number
-    if not self.setting_up then
-        if planned.several then error("A statement can define only one thing.", 0) end
-        number = self:record_definitions(planned)
-        if number then self.rule_numbers[planned.text] = number end
-    end
+    if planned.several then error("A statement can define only one thing.", 0) end
+    local number = self:record_definitions(planned)
+    if number then self.rule_numbers[planned.text] = number end
     local _ <close> = setmetatable({sandbox=self, outer=self.current_rule}, rule_closer)
     self.current_rule = number
     self:running(number or false)
-    if self.setting_up then
-        self.nomsu.environment:run(planned.text)
-        return
-    end
     -- The statement runs in a transaction of its own, so the kernel can see what it changed
     -- (see Sandbox:changed_definitions)
     self:transaction(function()

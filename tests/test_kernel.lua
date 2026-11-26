@@ -1914,4 +1914,13 @@ test("enactments that fail", function()
         "the work of failed enactments counts against the limits")
 end)
 
+test("starting rules only define things", function()
+    -- Only definitions run again at a restart, so a starting rule can't run code once
+    local rules = {table.unpack(h.rules)}
+    rules[#rules + 1] = '(nap) means (do nothing)\nprint "hi"'
+    local ok, err = pcall(Game.new, {rules=rules, tell=ignore, record=ignore, rules_changed=ignore})
+    expect(not ok and string.find(tostring(err), "A starting rule can only define things", 1, true),
+        "a starting rule that runs code once is refused")
+end)
+
 h.finish("kernel")
