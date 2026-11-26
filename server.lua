@@ -176,7 +176,8 @@ end
 -- game. A reply's kind is "input", "error" or "view", and only the person who ran the
 -- code gets the reply. A reply that's a view has a `title` and `parts`. A message from
 -- the game has the kind "chat" if someone said the message (see Game.new's tell). A
--- message from the game has an id and a seq. The id is the message's number in the chat.
+-- message from the game has an id and a seq. The id is the message's number, like 12 for
+-- (Message 12). A notice from the kernel has no id.
 -- A client that reconnects uses the ids to skip the messages that the client already
 -- has. The seq is the position in the game's history of the entry that posted the
 -- message. Older messages can be censored (see Game:recent). A message from the game
@@ -296,7 +297,7 @@ local function play(server, ws, id, profile)
     -- failed submission.
     local ok, err = xpcall(game.set_profile, debug.traceback, game, id, profile)
     if not ok then log("internal error:", tostring(err)) end
-    queue_json(conn, {type="welcome", id=id, name=profile.username, last_message=game.chat:latest(),
+    queue_json(conn, {type="welcome", id=id, name=profile.username, last_message=game.sandbox:latest_message(),
         admin=config.admins[id], draft_url=config.draft_url})
     -- Send the threads and titles first, so the text that mentions a titled reference
     -- shows the reference's title
@@ -310,9 +311,6 @@ local function play(server, ws, id, profile)
     -- messages
     broadcast_users()
     for _, message in ipairs(game:recent(id)) do tell(id, message) end
-    -- Send the undone spans after the messages. The page folds away the messages that
-    -- were undone.
-    queue_json(conn, {type="undone", spans=game.chat:undone()})
 
     -- The client sends five kinds of messages.
     -- {code, thread} is code to run (see Game:submit). Only the sender sees the code and
@@ -435,8 +433,11 @@ game = Game.new({
     -- By now, the entry is the last entry of game.history
     record=function(entry) storage:append(#game.history, entry) end,
     event_log=storage.events,
-    chat=storage.chat,
-    undone=function(spans) broadcast({type="undone", spans=spans}) end,
+    -- The page drops the messages that a person doesn't see any more, like the messages
+    -- of the entries that a revert undid
+    removed=function(id, ids)
+        if by_id[id] then queue_json(by_id[id], {type="removed", ids=ids}) end
+    end,
     marked=marked,
     rules_changed=function()
         local rules, actions = rule_messages()

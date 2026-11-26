@@ -2,32 +2,41 @@
 # people talk, enact code without a vote, and have points. The kernel's tests don't depend
 # on the game's own starting rules.
 
-# A message from the game, to post (see KERNEL.md). A message from the game has no sender.
-(system message $text) means {.text = "$text"}
+# A message is an event. Only a person's own request sends a message from them. A message
+# from the game has no sender. $audience is "everyone" or a list of people.
+($sender sent $content to $audience in $thread) is an event called (Message $n)
+..with checks:
+    if ($sender == (nil)): return
+    unless ($sender is posting $content to $audience):
+        $sender lacks "a request to send this message"
 
-# A chat message from a person, to post
-(chat message $text from $person) means {.text = "$text", .from = $person}
+($sender is posting $content to $audience) means (
+    any of:
+        ($audience == "everyone") and ($sender is saying (say $content))
+        $sender is saying (psst (?) $content)
+)
 
-# A private chat message from a person, to post
-(private message $text from $person) means {
-    .text = "$text"
-    .from = $person
-    .private = (yes)
-}
+($value is a message) means ($value is the time ((?) sent (?) to (?) in (?)))
+(announce $message) means: (nil) sent $message to "everyone" in (nil)
 
-(announce $message) means: post (system message $message) to (everyone)
+# A message from the game to one person
+(tell $person $message) means: (nil) sent $message to {$person} in (nil)
+
+# The sender and the audience of a message see it
+(what $player sees of $message) means:
+    $message is the time (?$sender sent ?$content to ?$audience in (?))
+    if (($audience == "everyone") or ($player == $sender)): return $content
+    if ($audience contains $player): return $content
+    return (nil)
 
 # Table talk is sent with this action
 when $person says (say $message):
-    post (chat message $message from $person) to (everyone)
+    $person sent $message to "everyone" in (the thread of the request)
 
 # Private table talk is sent with this action. The sender sees the message too.
 when $person says (psst $people $message):
     $people = ({$people} if ($people is a person) else $people)
-    $audience = {$person}
-    for $p in $people: add $p to $audience
-    post (private message "$($people joined with ", "): $message" from $person)
-    ..to $audience
+    $person sent $message to $people in (the thread of the request)
 
 # Anyone can enact any code at once, without a vote. The code is a proposal, and the kernel
 # enacts the proposal's code.
@@ -41,7 +50,7 @@ when $person says (enact the code: $code):
 when $person says (try the code: $code):
     $problem = (try enacting the proposal ($person proposed $code))
     $result = ("Problem: $problem" if $problem else "No problem.")
-    post (system message $result) to $person
+    tell $person $result
 
 # Each definition is a rule. Any code can define anything, without a vote.
 ($definer defined the $kind $name as $code) is an event called (Rule $n) with

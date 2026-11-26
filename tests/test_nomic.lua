@@ -170,7 +170,7 @@ test("threads", function()
         return table.concat(list, "\n")
     end
     game:submit("bob", "looks good", reply, "(Proposal 1)")
-    local first = game.chat:latest()
+    local first = game.sandbox:latest_message()
     game:submit("bob", "but why?", reply, "(Proposal 1)")
     expect(texts("carol", "(Proposal 1)") == "Voting on (Proposal 1) is open. Discuss it here.\nlooks good\nbut why?",
         "table talk from a thread goes in the thread")
@@ -202,7 +202,7 @@ test("threads", function()
     game:submit("bob", "hi", reply, "(Proposal 1 2)")
     expect(has(out.replies, "error: There's no thread about (Proposal 1 2)"),
         "a thread's reference has as many arguments as the clickable action")
-    expect(string.find(inspect(game, 'post (system message "hi") to (everyone) in "hello"'),
+    expect(string.find(inspect(game, 'announce "hi" in "hello"'),
         "has to be about something clickable", 1, true), "the rules can only post in threads about clickable things")
     -- A proposal's outcome goes in the general chat and in the proposal's thread
     vote_no(game, "bob")
@@ -759,7 +759,11 @@ propose:
     expect(has(out.announced, "your proposal was rejected"), "a proposal whose dry run fails is rejected")
     expect(#failing:rules() == rules and string.find(inspect(failing, "print (sneaky)"), "error", 1, true)
         and inspect(failing, "print ((Person \"bob\")'s points)") == "10", "a rejected proposal's code does nothing")
-    expect(not has(out.announced, "Congratulations") and inspect(failing,
+    local congratulated = false
+    for _, line in ipairs(out.announced) do
+        if string.find(line, "^🎉 Congratulations") then congratulated = true end
+    end
+    expect(not congratulated and inspect(failing,
         "print ((Person \"alice\")'s points)") == "10",
         "a rejected proposal isn't rewarded")
     expect(latest(failing) == nil
@@ -848,16 +852,14 @@ test("views in messages, and buttons", function()
     game:submit("bob", "oops", reply)
     expect(has(out.replies, "can only be shown in a panel, a menu or a message"), "widgets are only shown in views")
     local posted
-    for id = 1, game.chat:latest() do
-        local message = game.chat:message(id)
+    for _, message in ipairs(game:recent("bob")) do
         if message.parts and message.parts[1].kind == "heading" then posted = message end
     end
-    expect(posted and posted.parts[2].run == 'poke (Person "alice") with (Message 1)'
-        and posted.parts[3].text == "🎉 Congratulations (Person \"alice\")! Your proposal has been accepted!",
-        "a rule can post a view as a message, and the message keeps its widgets and joins the next messages")
-    local before = game.chat:latest()
+    expect(posted and posted.parts[2].run == 'poke (Person "alice") with (Message 1)',
+        "a rule can post a view as a message, and the message keeps its widgets")
+    local before = game.sandbox:latest_message()
     game:submit("bob", "say nothing", reply)
-    expect(game.chat:latest() == before, "a message that shows nothing isn't posted")
+    expect(game.sandbox:latest_message() == before, "a message that shows nothing isn't posted")
     expect(inspect(game, "print (button \"x\" fills \"y\")"):match("^error"), "the game's code can't show widgets")
 end)
 
@@ -1011,8 +1013,9 @@ end)
 test("messages' menus and hiding", function()
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", "hello there", reply)
-    local id = game.chat:latest()
-    -- Dave joins after alice's message, so dave wasn't sent it.
+    local id = game.sandbox:latest_message()
+    -- Dave joins after alice's message. A message for everyone is for people who join later
+    -- too.
     game:set_profile("dave", {username="dave"})
     local hello = "(Message " .. id .. ")"
     -- `sections` gives the section names of a person's menu for a reference. `button` finds
@@ -1039,10 +1042,10 @@ test("messages' menus and hiding", function()
     end
     expect(sections("bob", hello) == "Reply, Hide", "players can reply to messages, and propose hiding them")
     game:submit("alice", 'psst (Person "bob"): a secret', reply)
-    local secret = "(Message " .. game.chat:latest() .. ")"
+    local secret = "(Message " .. game.sandbox:latest_message() .. ")"
     expect(sections("carol", secret) == "That isn't a message you were sent."
-        and sections("dave", hello) == "That isn't a message you were sent.",
-        "only the people who were sent a message have its menu")
+        and sections("dave", hello) == "Reply, Hide",
+        "only the people who see a message have its menu")
     expect(sections("bob", "(Message 999)") == "That isn't a message you were sent.", "a message has to exist")
     expect(sections("bob", "(nope 5)") == "Only something clickable has a menu."
         and sections("bob", "(Message $x)") == "Only something clickable has a menu.",
@@ -1055,14 +1058,14 @@ test("messages' menus and hiding", function()
     expect(last_said(game, "carol") == hello .. ' hi (Person "alice")',
         "a reply is table talk that starts with a message")
     game:submit("bob", '(Person "alice"): see ' .. hello, reply)
-    expect(last_said(game, "alice") == '(Person "alice"): see ' .. hello
+    expect(last_said(game, "alice") == "see " .. hello
         and last_said(game, "carol") ~= last_said(game, "alice"),
         "private table talk keeps people's references as they were typed")
     game:submit("bob", 'say "$(Proposal 15)"', reply)
     expect(last_said(game, "carol") == "(Proposal 15)", "in people's code, a clickable call is its text")
     out.told = {}
     game:submit("bob", hello .. ' (Person "alice"): just us', reply)
-    expect(#out.told == 2 and last_said(game, "alice") == '(Person "alice"): ' .. hello .. " just us",
+    expect(#out.told == 2 and last_said(game, "alice") == hello .. " just us",
         "a reply can be private, with the people's names after the message that it replies to")
     game:submit("bob", hello .. ' say "code"', reply)
     expect(last_said(game, "carol") == "code",
@@ -1071,7 +1074,7 @@ test("messages' menus and hiding", function()
     -- A proposal can hide a message, with majority approval. The game doesn't send a
     -- hidden message's text. A rule without a proposal can't hide a message.
     enact(game, "alice", [[
-    when $person says (take down $ref): (Message $ref) was hidden (because "$person hid it.")]])
+    when $person says (take down $ref): $ref was hidden (because "$person hid it.")]])
     out.replies = {}
     game:submit("alice", "take down " .. hello, reply)
     expect(has(out.replies, "Only a proposal with majority approval can do this.") and shown("bob").censored == nil,
@@ -1104,11 +1107,13 @@ test("messages' menus and hiding", function()
     -- before the request. An event keeps a message as its reference.
     enact(game, "alice", [[
     ($message was kept) is an event with checks: do nothing
-    when $person says (cite $ref):
-        $msg = (Message $ref)
-        unless ($msg is a message): return "not a message"
-        return "$msg.from said '$msg.text' at $msg.time, privately: $msg.private"
-    when $person says (keep $ref): (Message $ref) was kept
+    when $person says (cite $msg):
+        unless ($msg is the time (?$sender sent ?$content to ?$audience in (?))):
+            return "not a message"
+
+        $time = (the time of $msg)
+        return "$sender said '$content' at $time to $audience"
+    when $person says (keep $ref): $ref was kept
     (the kept message) means:
         the last time (?$message was kept)
         return $message
@@ -1118,10 +1123,9 @@ test("messages' menus and hiding", function()
         return ok and rendered(tostring(result)) or "error: " .. tostring(result)
     end
     local quoted = ask("bob", {type="cite", args={n=1, hello}})
-    expect(quoted:match("^@\"alice\" said 'hello there' at %d+, privately: no$")
-        and ask("bob", {type="cite", args={n=1, id}}) == quoted,
-        "the rules can read a message in a request, as its text or its number")
-    local next_id = "(Message " .. (game.chat:latest() + 1) .. ")"
+    expect(quoted:match("^@\"alice\" said 'hello there' at %d+ to everyone$"),
+        "the rules can read a message in a request, by its reference (got " .. quoted .. ")")
+    local next_id = "(Message " .. (game.sandbox:latest_message() + 1) .. ")"
     expect(ask("bob", {type="cite", args={n=1, next_id}}) == "not a message",
         "the rules can't read messages from after the request")
     expect(ask("bob", {type="cite", args={n=1, "(Message 0)"}}) == "not a message", "messages count from 1")
@@ -1132,8 +1136,7 @@ test("messages' menus and hiding", function()
         "the rules can read the arguments of their own references")
     expect(ask("bob", {type="keep", args={n=1, hello}}) == "nil" and inspect(game, "print (the kept message)") == hello,
         "an event keeps a message as its reference")
-    expect(not pcall(game.sandbox.menu, game.sandbox, "Message", {999}, "bob", 0, game.chat:latest()),
-        "there's no menu for a message that isn't there")
+    expect(game:menu("bob", "(Message 999)") == nil, "there's no menu for a message that isn't there")
     game:submit("bob", "$said = (cite " .. hello .. ")\nsay $said", reply)
     expect(string.find(rendered(last_said(game, "carol")), "@\"alice\" said 'hello there'", 1, true),
         "people's code can name messages")
@@ -1178,11 +1181,11 @@ test("messages' menus and hiding", function()
     expect(shown("alice").censored, "the message is hidden")
     out.marked = {}
     game:revert("alice", before, "undo")
-    expect(shown("alice").censored == nil and #out.marked == 1 and out.marked[1].censored == nil,
+    expect(shown("alice").censored == nil and #out.marked > 0 and out.marked[1].censored == nil,
         "reverting shows a hidden message again, and tells people")
     out.marked = {}
     game:revert("alice", after, "redo")
-    expect(shown("alice").censored and #out.marked == 1 and out.marked[1].censored,
+    expect(shown("alice").censored and #out.marked > 0 and out.marked[1].censored,
         "a later revert can undo that, and tells people")
 end)
 

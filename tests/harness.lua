@@ -7,7 +7,6 @@
 package.path = "lib/?.lua;" .. package.path
 local Game = require("nomic")
 local store = require("store")
-local chat = require("chat")
 local event_logs = require("events")
 local sqlite3 = require("lsqlite3")
 
@@ -47,11 +46,11 @@ function harness.history_from(entries)
     return {table.unpack(entries or {})}
 end
 
--- Copies every table of a game's database, like the events, the proposals and the chat.
+-- Copies every table of a game's database, like the events, the proposals and the
+-- messages.
 -- The copy is like the database that a restarted server opens.
 function harness.copy_of_events(log)
     local copy = event_logs.in_memory()
-    chat.open(copy.db):close()
     for name in log.db:urows("SELECT name FROM sqlite_master WHERE type = 'table'") do
         local select = log.db:prepare("SELECT * FROM " .. name)
         local columns = select:columns()
@@ -71,8 +70,8 @@ function harness.copy_of_events(log)
 end
 
 -- The game's data that replaying the history makes, as text: the rows of the tables that
--- the rules' data is kept in, and which rules are in force. The chat isn't part of it,
--- since replaying the history doesn't post messages.
+-- the rules' data is kept in, and which rules are in force. Messages are events, so they're
+-- part of it.
 local DATA = {
     "SELECT e.sequence, e.entry, e.time, s.stub, e.a1, e.a2, e.a3, e.a4, e.a5, e.a6, e.a7, e.a8 "
         .. "FROM events e JOIN stubs s ON s.id = e.stub ORDER BY e.sequence",
@@ -99,7 +98,7 @@ local made = {}
 
 -- A new game, or a game made from another game's history. A game made from another game's
 -- history gets a copy of the other game's database, like the database that a restarted
--- server opens, so the game can read the other game's chat. The game also gets the other
+-- server opens, so the game has the other game's messages. The game also gets the other
 -- game's starting rules. If `restart` is set, the game starts from the database's data,
 -- like a restarted server. Otherwise, the game replays the whole history.
 function harness.new_game(entries, clock, restart)
@@ -178,7 +177,7 @@ harness.QUIET = {print=ignore, message=ignore, send=ignore, try=ignore}
 -- that's made in the transaction, so the rollback keeps the table.
 function harness.inspect(g, code)
     local sandbox = g.sandbox
-    local printed, ok, err = table.unpack(sandbox:worked_out(sandbox.now, sandbox.last_message, function()
+    local printed, ok, err = table.unpack(sandbox:worked_out(sandbox.now, function()
         local printed = {}
         local ok, err = sandbox:run(code, {print=function(text) printed[#printed + 1] = text end,
             message=ignore, send=ignore, try=ignore})

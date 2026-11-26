@@ -12,8 +12,6 @@
 --           events as they happen, in the transaction that saves the entry (see
 --           Game:commit). When the game replays entries, like after a revert, it first
 --           forgets their events. Replaying the entries records the events again.
---   messages, recipients, reverts and marks: the chat (see chat.lua). The game writes the
---                                            chat in the same transactions as the entries.
 --   game_info: facts about the game's data, like the number of entries that the data
 --              includes (see game_info.lua)
 --
@@ -24,7 +22,6 @@ local sqlite3 = require("lsqlite3")
 local sql = require("sql")
 local store = require("store")
 local events = require("events")
-local chat = require("chat")
 
 local Storage = {}
 Storage.__index = Storage
@@ -42,9 +39,9 @@ CREATE TABLE IF NOT EXISTS journal (
 
 local check = sql.check
 
--- Returns the database at a path, and makes it if there isn't one. The
--- database reads entries only when they're needed (see Storage:history). The database's
--- record of events is self.events, and the database's chat is self.chat.
+-- Returns the database at a path, and makes it if there isn't one. The database reads
+-- entries only when they're needed (see Storage:history). The database's record of events
+-- is self.events. The chat's messages are events too.
 function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
@@ -57,7 +54,6 @@ function Storage.open(path)
     if count ~= last then error(path .. " is missing entries of the history", 0) end
     self.count = count
     self.events = events.open(db)
-    self.chat = chat.open(db)
     return self
 end
 
@@ -104,7 +100,6 @@ end
 
 function Storage:close()
     self.events:close()
-    self.chat:close()
     self:finalize()
     self.db:close()
 end

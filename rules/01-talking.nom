@@ -1,37 +1,62 @@
-# A message from the game, to post (see KERNEL.md). A message from the game has no sender.
-(system message $text) means {.text = "$text"}
+# A message is an event, like (Message 12). $content is text or a view. $audience is
+# "everyone" or a list of people. $thread is the reference that the message's thread is
+# about, like (Proposal 7), or nil for the general chat. Only a person's own request sends
+# a message from them, so no rule can speak for a player. A message from the game has no
+# sender.
+($sender sent $content to $audience in $thread) is an event called (Message $n)
+..with checks:
+    if ($sender == (nil)): return
+    unless ($sender is posting $content to $audience):
+        $sender lacks "a request to send this message"
 
-# A chat message from a person, to post
-(chat message $text from $person) means {.text = "$text", .from = $person}
+($sender is posting $content to $audience) means (
+    any of:
+        ($audience == "everyone") and ($sender is saying (say $content))
+        $sender is saying (psst (?) $content)
+)
 
-# A private chat message from a person, to post. A private message shows differently from
-# other messages.
-(private message $text from $person) means {
-    .text = "$text"
-    .from = $person
-    .private = (yes)
-}
+($value is a message) means ($value is the time ((?) sent (?) to (?) in (?)))
 
-# The game can announce things to everyone.
-(announce $message) means: post (system message $message) to (everyone)
+# The game can announce things to everyone, in the general chat or in a thread
+(announce $message) means: (nil) sent $message to "everyone" in (nil)
 
-# Players can send messages to everyone.
+(announce $message in $thread) means:
+    (nil) sent $message to "everyone" in $thread
+
+# Players can send messages to everyone, in the thread that they're in
 when $person says (say $message):
-    post (chat message $message from $person) to (everyone)
+    $person sent $message to "everyone" in (the thread of the request)
 
 # Players can send private messages to some of the players. The sender sees the message
 # too. On the page, `@alice: let's make a plot` sends a private message to alice.
 when $person says (psst $people $message):
     $people = ({$people} if ($people is a person) else $people)
-    $text = "$($people joined with ", "): $message"
-    post (private message $text from $person) to
-    ..(psst audience $people from $person)
+    $person sent $message to $people in (the thread of the request)
 
-# A private message is seen by the people it's for and by the person who sent it
-(psst audience $people from $person) means:
-    $audience = {$person}
-    for $p in $people: add $p to $audience
-    return $audience
+# What a player sees of a message. A message for everyone is for every player, and a
+# message to some people is for them and for its sender. A hidden message shows why it was
+# hidden in place of its content. The game asks this for each message that it shows.
+(what $player sees of $message) means:
+    $message is the time (?$sender sent ?$content to ?$audience in (?))
+    unless ($player can read a message from $sender to $audience): return (nil)
+    if ($message is hidden): return (the notice for the hidden $message)
+    return $content
+
+($player can read a message from $sender to $audience) means (
+    any of:
+        $audience == "everyone"
+        $player == $sender
+        $audience contains $player
+)
+
+# What players see in place of a hidden message: the reason, and the rule or the proposal
+# that hid it
+(the notice for the hidden $message) means:
+    the last time ($message was hidden ?$why)
+    if ($why is text): return {.hidden = $why}
+    $source = ($why.rule or $why.proposal)
+    if $source: return {.hidden = "$why.text $source"}
+    return {.hidden = $why.text}
 
 # Clicking a message opens the message's menu. The Reply button puts the message in the
 # editor to start a reply.

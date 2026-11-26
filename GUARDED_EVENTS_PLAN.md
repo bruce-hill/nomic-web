@@ -46,7 +46,7 @@ pass first. Part 1a only touches the kernel and the kernel's tests. So at the en
 
 ## Progress
 
-Parts 1a, 1b, 2 and 3 are done, apart from part 3's compiled cache. These changes to the design came up while building them:
+Every part is done, apart from part 3's compiled cache. These changes to the design came up while building them:
 
 - Every proposal needs at least a majority. A protected listener on
   `(proposal $prop was enacted)` requires majority approval, since a proposal whose code
@@ -70,6 +70,17 @@ Parts 1a, 1b, 2 and 3 are done, apart from part 3's compiled cache. These change
   makes its sandbox from the events. So each definition compiles with its rule's number.
 - The rules page keeps its data format. A rule's versions are the earlier rules with the
   same kind and name, and an enactment is the rules that one proposal defined.
+- A message's content can also be a person, since table talk that's only a person's
+  reference comes to the rules as the person. The kernel checks a message's arguments
+  before the event's checks run.
+- The `psst` check compares the content but not the audience. Private messages don't
+  start with their recipients' names any more.
+- Messages for "everyone" reach people who join later, and only messages for "everyone"
+  start or list a thread. A view posted to the rules' `(everyone)` list is for those
+  people only, so the starting rules post views to "everyone".
+- Notices from the kernel, like a listener's failure and a revert's announcement, aren't
+  messages. They go to their people as they happen and aren't kept.
+- The game joins no messages any more. Each message is its own event.
 - The compiled cache isn't built yet. It only makes restarts faster, and keeping compiled
   Lua would also have to keep what compiling does, like making calls clickable.
 

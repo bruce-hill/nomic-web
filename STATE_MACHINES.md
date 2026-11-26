@@ -34,7 +34,7 @@ them.
 | I12 | The rules keep no data in variables. The game's data consists of events (I13). Proposals, definitions, timers and people's profiles are events too. The database keeps each event with the number of the entry that made it, and a revert forgets them after the revert's target (I1). A revert keeps people's profiles, because the game replays the profile entries that the revert undoes, and the replay records the profile events again. While the rules run again, the rules see no events and nobody's profile. The starting files have no entry, so only replaying the whole history forgets them. Then the game runs the starting files in rules/*.nom again. The sandbox works out the rules from the definition events each time that it runs them (see `Sandbox:load_definitions`). The game doesn't enact a rule that leaves data in a variable, and trying it reports the problem (see lib/trial.lua). An event's arguments can hold only strings, numbers, booleans, plain tables, people and messages. Plain tables can be shared and can have cycles. Panels can't break this invariant, since they can't change the game (I7). | `Sandbox:check_variables`, `store.serialize_args`, lib/events.lua |
 | I13 | The database's `events` table has a row for each time an event happened. The row is the only record of the event. The row has the event's arguments as they were then, one to a column, with the event's sequence number, ordinal and time. The ordinal is the number in the handle of the time (see `kernel_fire`). An event with a name, like (Proposal $n), numbers its own times from 1, and any other event's handle is (Event $n) with the sequence number. A handle only refers to a row that the rules can see. A revert forgets rows, so their numbers are used again. A long argument is kept once in the `texts` table, by the SHA-256 hash of the argument, and the row has the hash. A query matches a long argument by its hash. Later changes to the arguments don't change the row. Rules only get copies of the row, so they can't change the past. `kernel_fire` adds the row as the event happens, in a savepoint that joins the sandbox's transaction (`EventLog:transaction`). So if the code that made the event happen fails, the row is rolled back with the code's other changes. The game saves an entry together with its events (H1). Rules only see the events up to the sandbox's `event_count`. Each row also has the number of its entry. While a new sandbox runs the rules, the rules see no events, so the rules run the same way whenever the game starts. Replaying entries after a revert, or after the code changes, first forgets the events of those entries, and then records the events again. | `kernel_fire` (lib/sandbox.lua), lib/events.lua, `Game:commit`, `Game:rebuild` |
 | I14 | Timers go off in the history. A timer is the event ($action with $arguments was scheduled for $due every $interval). A timer is pending until it's cancelled, or until it goes off if it goes off once. The kernel works out the pending timers and their next due times from the events, so a rollback or a revert puts the timers back with the events. An alarm entry runs each timer that's due by the entry's time once, in order of due time, and records ($timer went off at $time). Only the timers that earlier entries scheduled run, so an alarm entry always ends. While a timer runs, `(now)` is the timer's own due time. A recurring timer keeps its schedule: after it runs, it's due at the first of its times after the alarm's time. A request first lets the due timers go off, so the history stays in order of time. A recurring timer goes off at most once every 10 minutes. | `timers.run`, `timers.pending`, `Game:run_due`, `run_timers_when_due` (server.lua) |
-| I15 | The rules read the same messages every time the history is replayed. The rules read a message by its number, or by the text of its reference, like "(Message 42)". A request can only carry a message as that text. Each entry keeps the number of the chat's last message when it was handled (`last_message`). The rules can only read messages up to that number, and those messages never change. When the rules run again, like when the game starts, the definitions read no messages. Reading a message costs the same number of instructions whether or not it was read before (`MESSAGE_COST`). The rules can't read the chat's marks on a message, like hiding. The rules know that a message is hidden only from the hiding events, and the page shows the marks (G4). | `Sandbox:message`, `Sandbox:handle`, `Sandbox.new`, `Game:answer`, `Game:run_due` |
+| I15 | The rules read the same messages every time the history is replayed. Messages are events, so the rules read them with queries, like any event, and see only the messages up to the sandbox's `event_count` (I13). A message's handle, like "(Message 42)", is text, and a request can carry it. While the rules run again, they see no messages. | `kernel_fire`, `Sandbox:seen`, lib/events.lua |
 | I16 | Each proposal is an event, `($author proposed $code)`, called (Proposal $n). Events never change, so a proposal's code is sealed. The event's checks need the author's own `propose:` or `check proposal:` request, so nobody can propose in someone else's name. The kernel enacts only proposals, and only once, with `(enact the proposal $prop)`. A vote is an event whose checks need the voter's own request. | rules/03-proposals.nom, rules/04-voting.nom, `Sandbox:enact_proposal` |
 | I17 | The game only handles a player's request while that request is the one being handled, and only as from the person who sent it. The kernel's `handle` refuses any other event, and the rules can't reach the handlers. | `handle` (lib/sandbox.lua) |
 | I18 | The kernel records `($definer defined the $kind $name as $code)` before each statement that defines something, when the rules define the event. A statement defines one thing, and only what its syntax shows. The statement runs in its own transaction, so the kernel compares the statement's changes with its syntax. The starting rules' events are recorded without their checks, when a new game starts. | `Sandbox:run_rule`, `Sandbox:record_definitions`, `Sandbox:changed_definitions` |
@@ -118,39 +118,28 @@ A replay can't reproduce that state, and doesn't need to, since it uses the reco
 results. No change that a try makes reaches the game, because the try's transaction is
 always rolled back.
 
-## G4: The chat (`Chat`, lib/chat.lua)
+## G4: The chat (`Sandbox:seen`, `Game:recent`, `Game:refresh_chat`)
 
-The chat is in the database's `messages` table, with a row for each message that the game
-posts. The rows are numbered in order, and the number is the message's `id`. Each row has
-the `seq` and `time` of the entry that posted the message. `seq` is the entry's position
-in `game.history`. `time` is in milliseconds since 1970 (see I10). Each row also has the
-message's sender (`from`), whether the message is `private`, and the message's text. The
-sender is a person's ID for chat, or nil for a message from the game. A message is private
-if someone sent it with `(psst $people $message)`. The `recipients` table has a row for
-each person that a message was posted to, so the database keeps a message to everyone
-once.
+The chat's messages are events, ($sender sent $content to $audience in $thread), called
+(Message $n). A message's number is its event's ordinal, and its `seq` is the number of
+the entry that sent it. A message is saved with its entry, like any event (I13). A revert
+forgets the messages of the entries that it undoes, so a later message can get the same
+number again.
 
-`Game:note` writes messages in the transaction that saves their entry. So an entry that
-isn't saved posts nothing. Messages aren't part of the entries, and replaying doesn't make
-messages again. Messages stay when the game is put back as it was (`Game:revert`). The
-`reverts` table has each revert's seq and the seq that the revert went back to. Going back
-from the last entry, a revert skips back to the entry that it went back to. The entries
-that the revert skipped, including any reverts among them, are on an undone timeline. The
-messages of those entries are on the undone timeline too, until a later revert puts the
-entries back. `Chat:undone` gives the undone timeline as a list of `{after, before}`
-spans. The server sends the spans to a page after the recent messages when it connects,
-and again after each revert. `Game:recent` gives the last `MAX_RECENT` messages that a
-person can read, oldest first. The messages come from the general chat and from every
-thread. The server sends those messages to the person when they connect.
+The rules' `(what $player sees of $message)` says what each person sees of each message
+(`Sandbox:seen`). The game works the messages out in a transaction that's always rolled
+back, like panels (I7). After each entry, the game works out the new messages for the
+people who are online, and tells each person what they see (`Game:tell_new_messages`).
+`Game:recent` gives the last `MAX_RECENT` messages that a person sees, oldest first, and
+the server sends them when the person connects. The game keeps what it showed each person
+(`chat_shown`). When the game works out people's panels, and after a revert, it works out
+each person's recent messages again (`Game:refresh_chat`). It sends a `marked` update for a
+message that the person now sees differently, like a hidden message, and a `removed`
+update for the messages that the person doesn't see any more. The page drops the removed
+messages and takes the next message with one of their numbers as new.
 
-The `marks` table records changes to messages after they were posted. Each mark says that
-a message was censored or uncensored, and has the seq of the entry that made the change.
-The game writes marks in the transaction that saves their entry, like messages. A mark
-from an entry on an undone timeline is undone too. `Chat:marks_of` adds up the marks of
-messages. `Game:recent` and `Game:marks` combine the marks with the messages for the page,
-and leave out a censored message's text. When an entry or a revert changes what a message
-shows, the server sends people a `marked` update with the message's new contents
-(`Game.marked`).
+A notice from the kernel, like a listener's failure or a revert's announcement, isn't a
+message. It goes to the people that it's for, as it happens, and isn't kept.
 
 ## G5: What each player sees (`Game:panels`, `Game.shown`)
 
@@ -198,7 +187,7 @@ disk. A crash never saves part of an entry.
 | request | `/ws` from another site's page, with an `Origin` that isn't this host | 403 |
 | request | `/ws` upgrade | **accepted** |
 | accepted | One of these: no valid session cookie; with `--guests`, an invalid name; a guest ID that someone online already has. | The server sends `rejected` and closes the connection with code 1008: **closed** |
-| accepted | otherwise, with no yield between the check and the next step | **playing**. The person is in `by_id` and `user_order`. If the person had an old connection, the new connection replaces the old one and keeps its place in `user_order`. The server sends `replaced` to the old connection and closes it (S2). A writer (S2) starts. `Game:set_profile` runs, protected like submissions (I5). The server queues `welcome`, with the number of the chat's last message as `last_message`. Next, the server queues `threads` with the titles, and then `rules`, `actions` and `panels`. Then the server sends `users` to everyone. Then the server queues the last messages to the person (`Game:recent`), and then `undone`. |
+| accepted | otherwise, with no yield between the check and the next step | **playing**. The person is in `by_id` and `user_order`. If the person had an old connection, the new connection replaces the old one and keeps its place in `user_order`. The server sends `replaced` to the old connection and closes it (S2). A writer (S2) starts. `Game:set_profile` runs, protected like submissions (I5). The server queues `welcome`, with the number of the chat's last message as `last_message`. Next, the server queues `threads` with the titles, and then `rules`, `actions` and `panels`. Then the server sends `users` to everyone. Then the server queues the last messages to the person (`Game:recent`). |
 | playing | a message of at most `max_message` bytes, in the JSON format `{code, thread}` | `Game:submit` runs (protected). `thread` is the reference that the thread is about, for the thread page that the person sent the message from, like "(Proposal 7)", or nil for the general chat. Replies go only to the player. Then the server queues `done` for the player: playing |
 | playing | `{menu, request}` | `Game:open_menu` runs (protected) for the reference that the person clicked. The server queues `menu` with the same `request` and the menu's sections, or with the problem. The game works out the menu again with the person's panels. The server queues `menu` again when it changes (`menu_changed`): playing |
 | playing | `{closed_menu}` | `Game:close_menu` runs if `closed_menu` is the request that opened the open menu. Closing the connection also closes the menu: playing |
@@ -270,8 +259,8 @@ reference's title. The most recently active threads come first. A thread's lates
 thread that has a message newer than the last message that the person saw in the thread.
 The page remembers the last message that the person saw in each thread. On connecting,
 the person gets the last messages that they can read, from the general chat and from
-every thread (`Game:recent`). People can read every non-private message in a thread, and
-the private messages to them, even from before they came to the game. The page keeps a
+every thread (`Game:recent`). People see every message for everyone in a thread, and the
+private messages to them, even from before they came to the game. The page keeps a
 feed for each thread, and the page makes a thread's feed when the thread's first message
 comes or when the page shows the thread. The page sends typed code from the thread that's
 showing. The thread's feed shows the code that the person runs and notes about the
@@ -279,16 +268,12 @@ connection. When a popup's menu closes, the page asks for the menu at the top of
 thread's page again. The page asks again because the server keeps only one open menu for
 each person.
 
-The page folds each run of messages from entries in an undone span (see G4) into a closed
-block. The block also has any other messages between those messages. The page puts the
-block before the announcement of the revert that undid the entries. When new spans
-arrive, the page unfolds the blocks and folds the messages again. The page keeps open the
-blocks that were open, since a revert can put messages back.
-
 `lastMessage` is the id of the last announcement that the page showed. The id is the
-announcement's number in the chat (G4). An announcement with an id at or below
-`lastMessage` is already in the log. So the page only updates its row, like whether it's
-censored, as `marked` does. If a `welcome` has a `last_message` lower than `lastMessage`,
+message's number (G4). An announcement with an id at or below `lastMessage` is already in
+the log. So the page only updates its row, like whether it's hidden, as `marked` does. A
+`removed` update drops the messages that the person doesn't see any more, like the
+messages that a revert undid, and lowers `lastMessage` below them, since a later message
+can get one of their numbers. If a `welcome` has a `last_message` lower than `lastMessage`,
 the server started a new game. The page then resets `lastMessage` to 0, and the log
 forgets the old game's messages (`forgetMessages`). The old messages' rows stay in the
 log, but nobody can click them.

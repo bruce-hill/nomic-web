@@ -10,7 +10,7 @@
 local Sandbox = require("sandbox")
 local digest = require("openssl.digest")
 
-local FORMAT = 4
+local FORMAT = 5
 local HERE = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
 
 local function read(name)

@@ -213,8 +213,6 @@ function views.literal(sandbox, value, seen)
     end
     local id = sandbox.people.ids[value]
     if id then return SyntaxTree{type="Action", "Person", SyntaxTree{type="Text", id}} end
-    local message = sandbox.messages.rows[value]
-    if message then return SyntaxTree{type="Action", "Message", SyntaxTree{type="Number", message.id}} end
     if kind ~= "table" or getmetatable(value) ~= nil then error("A button can't use " .. kind .. ".", 0) end
     seen = seen or {}
     if seen[value] then error("A button can't use a table with a cycle.", 0) end

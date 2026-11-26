@@ -38,7 +38,7 @@ local MAX_COPY = 1e6          -- the most values in one copy of a value that lea
 local MAX_FIELD = 1024        -- the most bytes in a person's ID or in one field of a profile
 local MAX_REFERENCE = 4096    -- the most bytes in a reference, like (Person "guest:alice")
 local SUMMARY_LENGTH = 48     -- the most codepoints in a summary of code for a title
-local MESSAGE_COST = 100      -- the instructions that reading one message costs (see Sandbox:message)
+local MAX_SCANNED = 1000      -- the most messages that the kernel looks at for one person's chat
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 
 -- The events that the kernel reads or records, by stub, with their numbers of arguments.
@@ -52,7 +52,9 @@ local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 
 local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true}
 -- The stubs of the events that the kernel reads (see KERNEL_SHAPED)
 local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
-local HIDDEN, SHOWN, PROFILED = "1 was hidden", "1 was shown again", "1 set their profile to"
+local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
+-- The rules' action that says what a person sees of a message (see Sandbox:seen)
+local SEES = "what 1 sees of"
 -- The rules' action that says whether a definition is protected, and its number of
 -- arguments (see Sandbox:unprotected_listener)
 local PROTECTED, PROTECTED_ARGUMENTS = "the 1 2 is protected", 2
@@ -102,18 +104,9 @@ local default_rules = starting_rules(HERE .. "../rules")
 -- Sandboxed code can reach the outside world only through its effects. Each run gets a
 -- table of effects:
 --   print: fn(text). The sandbox calls `print` with the text that the code prints.
---   message: fn(recipient, text, from, private, parts, thread). The sandbox calls
---            `message` once for each recipient of each message that the code posts.
---            `recipient` and `from` are IDs. `from` is the speaker of a chat message. It's
---            nil for a message from the game. `private` is whether a chat message is only
---            for some people. `parts` is the widgets of a view. `parts` is non-nil only
---            for messages from the game that are views. When one message goes to many
---            people, every recipient gets the same `parts` table. `thread` is the
---            reference that the message's thread is about, like "(Proposal 7)", or nil for
---            the general chat.
---   mark: fn(mark). The sandbox calls `mark` with each change that the code makes to a
---         posted message. The mark format is {message, kind, value} (see the marks table
---         in chat.lua).
+--   notice: fn(recipient, text). The sandbox calls `notice` with a notice from the kernel
+--           to one person, like a failure of a listener. A notice isn't a message, so it
+--           isn't kept.
 --   reply: fn(reply). The sandbox calls `reply` with each view that the rules send back
 --          to the person whose request the sandbox is handling. The reply format is
 --          {title, parts}. `parts` is the view's widgets. A reply isn't a message, so it
@@ -127,7 +120,7 @@ local function ignore() end
 
 -- Effects that do nothing. The `try` effect fails with the error `why`.
 local function inert(why)
-    return {print=ignore, message=ignore, mark=ignore, reply=ignore, send=ignore, try=function() error(why, 0) end}
+    return {print=ignore, notice=ignore, reply=ignore, send=ignore, try=function() error(why, 0) end}
 end
 local SILENT = inert("Code that's being tried can't try enacting anything.")
 -- The effects of a panel while the game computes it. A panel can only look at the game.
@@ -136,7 +129,7 @@ local VIEWING = inert("A panel can't try enacting anything.")
 -- The effects for a replay of an entry from the game's history. A replay gives the same
 -- results as the first run.
 local function replaying(entry)
-    return {print=ignore, message=ignore, mark=ignore, reply=ignore, send=ignore,
+    return {print=ignore, notice=ignore, reply=ignore, send=ignore,
         try=function(_, n) return entry.recorded[n] or nil end}
 end
 
@@ -191,46 +184,12 @@ function Sandbox:person(id)
     return person
 end
 
--- The chat message with a number, or nil if the rules can't read that message now. Each
--- number always gives the same object. The rules can read the messages that were posted
--- before the entry that the sandbox is handling (see Sandbox:handle). While the game
--- computes a panel or a menu, the rules can read the messages that were posted before
--- then. So a replay of an entry reads the same messages. Messages never change, so the
--- rules always read the same contents. The game sets find_message(id), and the game's
--- sandbox uses find_message to find a message. The row format is {id, seq, time, text,
--- from, private} (see Chat:message).
---
--- Reading a message costs MESSAGE_COST instructions against the limits of the code that
--- reads it. Nothing else in this function counts against the limits. The rest of the work
--- depends on whether Lua still keeps the message from an earlier read, and that depends on
--- when Lua collects garbage. So a replay counts the same instructions.
-function Sandbox:message(id)
-    id = math.tointeger(id)
-    if not self.find_message or not id or id < 1 or id > (self.last_message or 0) then return nil end
-    local limits = self.nomsu.limits
-    if limits and limits.instructions then limits.instructions = limits.instructions - MESSAGE_COST end
-    return Limits.run_unlimited(function()
-        local messages = self.messages
-        local message = messages.objects[id]
-        if not message then
-            local row = self.find_message(id)
-            if not row then return nil end
-            message = setmetatable({}, messages.meta)
-            messages.objects[id], messages.rows[message] = message, row
-        end
-        return message
-    end)
-end
-
 -- A copy of a value that's leaving a sandbox. The copy has each person as their reference
--- text and each message as its reference text. This function fails if the value isn't plain
--- data.
+-- text. This function fails if the value isn't plain data.
 function Sandbox:plain(value, seen, count)
     if type(value) ~= "table" then return nomsu.plain_copy(value) end
     local id = self.people.ids[value]
     if id then return references.person(id) end
-    local message = self.messages and self.messages.rows[value]
-    if message then return references.message(message.id) end
     if getmetatable(value) ~= nil then
         error("A sandbox value can only be a plain table (one with no metatable).", 0)
     end
@@ -395,7 +354,7 @@ end
 -- rules see no events. Each rule reads the messages that its enactment could read. find_message
 -- finds the messages (see Sandbox:message). So each rule does the same as it did when it
 -- was enacted.
-function Sandbox.new(event_log, find_message, time, starting)
+function Sandbox.new(event_log, time, starting)
     -- rule_numbers: each rule's number, by the text of the rule's code
     -- rules: each rule, by number. A rule is a definition event, ($definer defined the
     --        $kind $name as $code), called (Rule $n). The format is {key, code, definer,
@@ -415,10 +374,6 @@ function Sandbox.new(event_log, find_message, time, starting)
     --             The format is {pattern, sections}. `pattern` is the call with "$" for
     --             each argument, like "Proposal $". `sections` is the call's menu, in the
     --             same format as `panels`.
-    -- messages: `objects` has each message that the rules have read, by number. `rows`
-    --           has each message's row from the chat, by the message (see
-    --           Sandbox:message). Both tables are weak, like the tables in `people`.
-    -- last_message: the number of the last message that the rules can read now
     -- events: the events that ($event is an event with checks ...) defined, by stub. Each
     --         event has a list of the listeners that run after the event, in the order
     --         they were first added. Each listener is {key, label, fn} (see
@@ -448,53 +403,18 @@ function Sandbox.new(event_log, find_message, time, starting)
     local self
     local known = new_people(function(id) return self:profile(id) end)
     local clickables = {}
-    local messages = {objects=setmetatable({}, {__mode="v"}), rows=setmetatable({}, {__mode="k"})}
     self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},
-        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables, messages=messages,
+        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables,
         events={}, event_checks={}, event_names={}, named_events={}, listener_stack={}, timing=0,
         statement_defines={},
         event_log=event_log, event_count=event_log:latest(), people=known, enacting=0,
-        building={}, find_message=find_message}, Sandbox)
+        building={}}, Sandbox)
     -- Fails unless ($event is an event) declared the event with this stub
     local function check_is_event(stub)
         if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
     end
     local function id_of(value) return known.ids[value] end
-    -- An event's argument as the event log keeps it. A message is kept as its reference,
-    -- like "(Message 12)". (Message 12) gives the message again.
-    local function kept(value)
-        local row = messages.rows[value]
-        if row then return references.message(row.id) end
-        return value
-    end
-    -- A query's values with each message as its reference (see kept)
-    local function kept_values(values)
-        local copy = {n=values.n}
-        for i, value in next, values do copy[i] = kept(value) end
-        return copy
-    end
     local function person_with_id(id) return self:person(id) end
-    messages.meta = {
-        __index=function(message, key)
-            local row = messages.rows[message]
-            if key == "id" then return row.id end
-            if key == "from" then return row.from and self:person(row.from) end
-            if key == "text" then return row.text end
-            if key == "time" then return seconds(row.time) end
-            if key == "private" then return row.private == true end
-            if key == "thread" then return row.thread end
-        end,
-        __newindex=function() error("Messages can't be changed.", 2) end,
-        __tostring=function(message) return references.message(messages.rows[message].id) end,
-        __metatable=false,
-    }
-    -- A message's row from the chat. If `message` isn't a message, this function fails
-    -- with an error that starts with `what`.
-    local function message_row(message, what)
-        local row = messages.rows[message]
-        if not row then error(what .. ", not " .. type(message) .. ".", 0) end
-        return row
-    end
     -- Note that the running enactment changes a definition that isn't an action, like a
     -- panel. The definition as code is `before`, then the label of the action `stub` if
     -- `stub` is non-nil, and then `after`. An example is 'panel "Scoreboard"' (see
@@ -536,54 +456,6 @@ function Sandbox.new(event_log, find_message, time, starting)
         for i, id in ipairs(self:everyone_ids()) do list[i] = self:person(id) end
         return list
     end
-    -- Post a message. `parts` is the widgets of a view (see Sandbox:collect), and it's
-    -- non-nil only for a message from the game that's a view. `thread` is the reference
-    -- that the message's thread is about, like "(Proposal 7)", or nil for the general chat.
-    -- If `thread` is nil, a person's message goes in the thread that they sent the request
-    -- from (see Sandbox:handle). This
-    -- function checks everything before posting anything, so a mistake posts nothing.
-    local function post(message, recipients, parts, thread)
-        local ids = self.people.ids
-        if type(message) ~= "table" or type(message.text) ~= "string" then
-            error("Only a message, like (system message $text), can be posted, not "
-                .. type(message) .. ".", 0)
-        end
-        if message.from ~= nil and not ids[message.from] then
-            error("A message can only be from a person, not " .. type(message.from) .. ".", 0)
-        end
-        if message.private ~= nil and type(message.private) ~= "boolean" then
-            error("Whether a message is private has to be yes or no.", 0)
-        end
-        if message.private and message.from == nil then
-            error("Only a message from a person can be private.", 0)
-        end
-        if thread == nil and message.from ~= nil then thread = self.thread end
-        -- Only a reference with a title has a thread (see Game:has_thread). Game:submit checks
-        -- the title of a person's thread before the entry. Working out a title here would
-        -- run the rules inside the rules, so a thread that the rules name only has to be a
-        -- reference.
-        if thread ~= nil and not self:reference(thread) then
-            error("A thread has to be about something clickable, like (Proposal 7), not " .. tostring(thread) .. ".", 0)
-        end
-        -- A thread is for everyone, so a non-private message in a thread goes to everyone.
-        -- People who come to the game later can read the message too (see Chat:recent).
-        if thread ~= nil and not message.private then recipients = runtime_everyone() end
-        if ids[recipients] then recipients = {recipients} end
-        if type(recipients) ~= "table" then
-            error("Messages can only be posted to a person or a list of people, not "
-                .. type(recipients) .. ".", 0)
-        end
-        local to, seen = {}, {}
-        for _, person in ipairs(recipients) do
-            if not ids[person] then
-                error("Messages can only be posted to people, not " .. type(person) .. ".", 0)
-            end
-            if not seen[person] then to[#to + 1], seen[person] = ids[person], true end
-        end
-        for _, id in ipairs(to) do
-            self.effects.message(id, message.text, ids[message.from], message.private == true, parts, thread)
-        end
-    end
     -- Make an event happen, and return the handle of the time that it happened. First,
     -- the kernel runs the event's checks (see Sandbox:guard). The event log keeps the
     -- event before any listener runs, so the listeners run after the event has happened.
@@ -597,22 +469,20 @@ function Sandbox.new(event_log, find_message, time, starting)
     -- Then there's no handle.
     local function fire(stub, ...)
         check_is_event(stub)
+        if stub == SENT then self:check_message(...) end
         self:guard(stub, ...)
         local handle
         if not self.setting_up then
             local sequence = self.event_count + 1
             local ordinal = self.event_names[stub] and self.event_log:next_ordinal(stub) or sequence
             local stored = table.pack(...)
-            for i = 1, stored.n do stored[i] = kept(stored[i]) end
-            self.event_log:add(sequence, self.entry_number, self.now, stub, ordinal, id_of, stored.n,
-                table.unpack(stored, 1, stored.n))
+            self.event_log:add(sequence, self.entry_number, self.now, stub, ordinal, id_of, stored.n, ...)
             self.event_count = sequence
             handle = self:handle_of(stub, sequence, ordinal)
             if self.dry_run then
                 local text = Limits.run_unlimited(self.event_text, self, stub, stored)
                 table.insert(self.dry_run.events, {handle=handle, text=text})
             end
-            if stub == HIDDEN or stub == SHOWN then self:mark_hiding(stub, ...) end
         end
         -- Each listener calls its action by the action's stub, with the event's arguments in
         -- the listener's positions. The action runs as the listener's rule, in the place of
@@ -681,11 +551,9 @@ function Sandbox.new(event_log, find_message, time, starting)
             if not self.now then error("The time is only known while the game handles something.", 0) end
             return seconds(self.now)
         end,
-        ["Message"]=function(id)
-            if messages.rows[id] then return id end
-            return self:message(self:referred(id, "Message"))
-        end,
-        ["1 is a message"]=function(value) return messages.rows[value] ~= nil end,
+        -- The thread that the person whose request the game is handling sent it from, or
+        -- nil for the general chat
+        ["the thread of the request"]=function() return self.thread end,
         -- When an event happened, in seconds since 1970, by the handle of the time (see
         -- kernel_fire)
         ["the time of"]=function(handle)
@@ -702,18 +570,6 @@ function Sandbox.new(event_log, find_message, time, starting)
             if #args == 1 then return args[1] end
             return args
         end,
-        ["1 was sent"]=function(person, message)
-            local row = message_row(message, "Only a message can be sent to someone")
-            -- Everyone can read a thread (see post)
-            if row.thread and not row.private then return true end
-            local id = known.ids[person]
-            for _, recipient in ipairs(row.to) do
-                if recipient == id then return true end
-            end
-            return false
-        end,
-        ["post 1 to"]=function(message, people) post(message, people, nil, nil) end,
-        ["post 1 to 2 in"]=function(message, people, thread) post(message, people, nil, thread) end,
         ["show"]=function(text) add_part({kind="text", text=Text(text)}) end,
         ["show heading"]=function(text) add_part({kind="heading", text=Text(text)}) end,
         ["show code"]=function(code) add_part({kind="code", code=Text(code)}) end,
@@ -804,7 +660,7 @@ function Sandbox.new(event_log, find_message, time, starting)
             if not handler then
                 local kind = type(request) == "table" and tostring(request.type) or type(request)
                 local id = self.people.ids[event.person]
-                if id then self.effects.message(id, "Nothing handles \"" .. kind .. "\" requests.") end
+                if id then self.effects.notice(id, "Nothing handles \"" .. kind .. "\" requests.") end
                 return
             end
             local args = type(request.args) == "table" and request.args or {}
@@ -819,14 +675,25 @@ function Sandbox.new(event_log, find_message, time, starting)
     local internals = {
         -- Post a message from the game that's a view. fn() adds the view's widgets (see
         -- Sandbox:collect). If the view has no widgets, this function posts nothing.
-        post_view=function(recipients, fn, thread)
+        -- Send a message from the game that's a view, to "everyone" or a list of people.
+        -- fn() adds the view's widgets (see Sandbox:collect). The message is the rules' event
+        -- ($sender sent $content to $audience in $thread), with no sender, and with the
+        -- view as {parts} for the content. If the view has no widgets, this function sends
+        -- nothing.
+        post_view=function(audience, fn, thread)
             local parts = self:collect(fn)
             if #parts == 0 then return end
             local ok, serialized = pcall(store.serialize, parts)
             if not ok or #serialized > MAX_PANEL then
                 error("This message can't be posted: " .. (ok and "it's too big" or serialized), 0)
             end
-            post({text=views.text_of(parts)}, recipients, parts, thread)
+            return self.fire(SENT, nil, {parts=parts}, audience, thread)
+        end,
+        -- What a person sees of the message that the game is working out (see Sandbox:seen)
+        view_message=function()
+            local viewing = self.viewing
+            if not viewing then error("Messages can only be worked out by the game.", 0) end
+            return viewing.fn(viewing.viewer, viewing.message)
         end,
         -- Send a view with a title back to the person whose request the game is handling.
         -- fn() adds the view's widgets (see Sandbox:collect). If the view has no widgets,
@@ -1002,7 +869,6 @@ function Sandbox.new(event_log, find_message, time, starting)
         -- count. If `set` is given, set(...) gets the captured arguments of the last
         -- time, or nils if the event hasn't happened.
         last_time=function(stub, mask, values, set, after)
-            values = kept_values(values)
             local upto = query(stub, QUERY_COST)
             local found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, after or 0, upto))
             if set then set(table.unpack(found, 3, 2 + #mask)) end
@@ -1010,7 +876,6 @@ function Sandbox.new(event_log, find_message, time, starting)
         end,
         -- The number of the last time an event happened, or 0 if it hasn't
         last_sequence=function(stub, mask, values)
-            values = kept_values(values)
             local upto = query(stub, QUERY_COST)
             return (self.event_log:last(stub, mask, values, id_of, person_with_id, 0, upto)) or 0
         end,
@@ -1024,7 +889,6 @@ function Sandbox.new(event_log, find_message, time, starting)
         -- If `set` is given, set(...) gets the captured arguments, or nils if the handle
         -- doesn't match.
         is_the_time=function(handle, stub, mask, values, set)
-            values = kept_values(values)
             local upto = query(stub, QUERY_COST)
             local sequence, found_stub = self:occurrence(handle)
             local found = {}
@@ -1038,14 +902,12 @@ function Sandbox.new(event_log, find_message, time, starting)
         -- How many times an event has happened. If `since` is given, the count includes
         -- only events after the event numbered `since`.
         count_times=function(stub, mask, values, since)
-            values = kept_values(values)
             local upto = query(stub, QUERY_COST)
             return self.event_log:count(stub, mask, values, id_of, since or 0, upto)
         end,
         -- An iterator over the times an event has happened, oldest first or newest first.
         -- The iterator gives each time's handle and captured arguments.
         each_time=function(stub, mask, values, newest_first)
-            values = kept_values(values)
             local upto = query(stub, QUERY_COST)
             local next_time = self.event_log:each(stub, mask, values, id_of, person_with_id, upto, newest_first)
             return function()
@@ -1278,7 +1140,7 @@ function Sandbox.new(event_log, find_message, time, starting)
     -- definition's code is running. Each entry is an action's stub, a request type for a
     -- request's handler, or false (see Sandbox:attributed).
     self.definition_stack = {}
-    self.problems, self.now, self.setting_up, self.last_message = {}, time, true, 0
+    self.problems, self.now, self.setting_up = {}, time, true
     -- The rules' random numbers are the same each time that the rules run again
     self.nomsu.environment.RANDOM.seed(1)
     if starting then
@@ -1301,7 +1163,7 @@ function Sandbox.new(event_log, find_message, time, starting)
     -- Sandbox:enact_proposal). So the kernel knows which definition's code is running (see
     -- Sandbox:guard).
     self:wrap_actions()
-    self.enacting, self.now, self.setting_up, self.last_message = 0, nil, nil, nil
+    self.enacting, self.now, self.setting_up = 0, nil, nil
     self.compiling = nil
     return self
 end
@@ -1313,9 +1175,9 @@ end
 -- definition events, without their checks (see Sandbox:record_definitions). Then the
 -- kernel makes the game's sandbox from the definition events, like a restart. So each
 -- definition's code compiles with its rule.
-function Sandbox.start(event_log, find_message, rules)
+function Sandbox.start(event_log, rules)
     rules = rules or default_rules
-    local first = Sandbox.new(event_log, find_message, nil, rules)
+    local first = Sandbox.new(event_log, nil, rules)
     if #first.problems > 0 then error("A starting rule failed: " .. first.problems[1], 0) end
     if not first.events[DEFINED] then
         error("The starting rules have to define ($definer defined the $kind $name as $code).", 0)
@@ -1326,7 +1188,7 @@ function Sandbox.start(event_log, find_message, rules)
         end
     end, SILENT)
     if not ok then error("Recording the starting rules failed: " .. describe(err), 0) end
-    local sandbox = Sandbox.new(event_log, find_message)
+    local sandbox = Sandbox.new(event_log)
     if #sandbox.problems > 0 then error("A starting rule failed: " .. sandbox.problems[1], 0) end
     return sandbox
 end
@@ -1403,7 +1265,7 @@ function Sandbox:listener_failed(stub, listener, err)
     local what = self:failed_step(stub, listener)
     self.effects.print(what .. for_log(err) .. "\n")
     local id = self.handling and self.people.ids[self.handling.person]
-    if id then self.effects.message(id, what .. short(err)) end
+    if id then self.effects.notice(id, what .. short(err)) end
 end
 
 -- Call fn(...) in a transaction (see vendor/lua/CHANGES-FROM-LUA.md). The event log joins
@@ -1529,25 +1391,6 @@ function Sandbox:was_enacted(prop)
     local upto = self.setting_up and 0 or self.event_count
     local function id_of(value) return self.people.ids[value] end
     return self.event_log:last(ENACTED, "=", {n=1, prop}, id_of, nil, 0, upto) ~= nil
-end
-
--- Write the chat's marks for a message that was hidden or shown again (see kernel_fire).
--- `why` is the reason, as text or as the result of (because $reason). A reason from
--- (because $reason) shows the rule or the proposal that hid the message, like "spam
--- (Rule 10)".
-function Sandbox:mark_hiding(stub, message, why)
-    local row = self.messages.rows[message]
-    local id = row and row.id or tonumber(string.match(tostring(message), "^%(Message (%d+)%)$"))
-    if not id then return end
-    if stub == SHOWN then
-        self.effects.mark({message=id, kind="uncensor"})
-        return
-    end
-    if type(why) == "table" and type(why.text) == "string" then
-        why = why.text .. " " .. tostring(why.rule or why.proposal or "")
-    end
-    why = type(why) == "string" and string.sub(why, 1, MAX_FIELD) or ""
-    self.effects.mark({message=id, kind="censor", value=why})
 end
 
 -- An event as code, like '(Person "carol") became a moderator', for a dry run's report
@@ -1927,6 +1770,34 @@ function Sandbox:guard(stub, ...)
     if not ok then error(err, 0) end
 end
 
+-- Fail unless a message's arguments are what the page can show (see Sandbox:seen). The
+-- sender is a person or nil, and the content is text, a person or a view, as {parts}. The audience
+-- is "everyone" or a list of people. The thread is nil or a reference, like (Proposal 7).
+-- Only a reference with a title has a thread (see Game:has_thread). Game:submit checks the
+-- title of a person's thread before the entry. Working out a title here would run the
+-- rules inside the rules, so a thread that the rules name only has to be a reference.
+function Sandbox:check_message(sender, content, audience, thread)
+    local ids = self.people.ids
+    if sender ~= nil and not ids[sender] then
+        error("A message can only be from a person, not " .. type(sender) .. ".", 0)
+    end
+    -- (Table talk that's only a person's reference comes to the rules as the person)
+    if type(content) ~= "string" and not ids[content]
+        and not (type(content) == "table" and type(content.parts) == "table") then
+        error("A message's content has to be text or a view, not " .. type(content) .. ".", 0)
+    end
+    if audience ~= "everyone" then
+        local ok = type(audience) == "table" and not ids[audience]
+        for _, person in ipairs(ok and audience or {}) do
+            if not ids[person] then ok = false end
+        end
+        if not ok then error('A message has to be for "everyone" or a list of people.', 0) end
+    end
+    if thread ~= nil and not self:reference(thread) then
+        error("A thread has to be about something clickable, like (Proposal 7), not " .. tostring(thread) .. ".", 0)
+    end
+end
+
 -- The handle of the time that an event happened, from the event's stub, sequence number
 -- and ordinal (see kernel_fire)
 function Sandbox:handle_of(stub, sequence, ordinal)
@@ -1977,11 +1848,9 @@ function Sandbox:saying(stub, mask, values)
 end
 
 -- A key for the parts of the game that the effects of enacting code can depend on (see
--- Sandbox:dry_run_of). The parts are the entry, the events, the rules, the people, the
--- time, and the messages that the rules can read.
+-- Sandbox:dry_run_of). The parts are the entry, the events and the time.
 function Sandbox:state_key()
-    return table.concat({tostring(self.entry_number), self.event_count, tostring(self.now),
-        self.last_message or 0}, " ")
+    return table.concat({tostring(self.entry_number), self.event_count, tostring(self.now)}, " ")
 end
 
 -- The dry run of a proposal: what enacting the proposal would do now. The report format is
@@ -2305,14 +2174,13 @@ end
 -- transaction that's always rolled back. So nothing that a panel does lasts (I7). A panel's
 -- result does last, because it's made in the transaction (see
 -- vendor/lua/CHANGES-FROM-LUA.md). Panels read `time` as (now). Panels aren't part of any
--- entry, so a replay of the history doesn't compute panels. Panels can read the messages up
--- to number `last_message`.
+-- entry, so a replay of the history doesn't compute panels.
 local VIEWED = {}
 -- The result of fn(). fn runs the same way that panels run, in a transaction that's always
 -- rolled back.
-function Sandbox:worked_out(time, last_message, fn)
+function Sandbox:worked_out(time, fn)
     local ok, err = pcall(self.transaction, self, function()
-        self.now, self.last_message = time, last_message
+        self.now = time
         error({VIEWED, fn()}, 0)
     end)
     assert(not ok)
@@ -2320,8 +2188,8 @@ function Sandbox:worked_out(time, last_message, fn)
     return err[2]
 end
 
-function Sandbox:view(ids, time, last_message)
-    return self:worked_out(time, last_message, function()
+function Sandbox:view(ids, time)
+    return self:worked_out(time, function()
         local shown = {}
         for _, id in ipairs(ids) do
             local view = {}
@@ -2385,15 +2253,14 @@ end
 -- menu is a list of the sections that show something. Each section has the same format as a
 -- panel (see Sandbox:view_panel). The sandbox computes the menu the same way as panels, so
 -- nothing that the menu does lasts (see Sandbox:view). A person's menu gets the person, and
--- a message's menu gets the message. This function fails if the message doesn't exist.
-function Sandbox:menu(stub, args, viewer, time, last_message)
-    return self:worked_out(time, last_message, function()
+-- a message's menu gets the message's handle, like "(Message 12)".
+function Sandbox:menu(stub, args, viewer, time)
+    return self:worked_out(time, function()
         local clickable = self.clickables[stub]
         if not clickable then error("That isn't clickable.", 0) end
         local targets = {table.unpack(args)}
         if stub == "Message" then
-            targets[1] = self:message(args[1])
-            if not targets[1] then error("There's no message " .. tostring(args[1]) .. ".", 0) end
+            targets[1] = references.message(args[1])
         elseif stub == "Person" then
             targets[1] = self:person(args[1])
         end
@@ -2415,8 +2282,8 @@ end
 -- kernel.nom). The sandbox computes titles the same way as panels, so nothing that the
 -- rules do then lasts (see Sandbox:view). A reference has no title if nothing titles it. A
 -- reference also has no title if the title fails or isn't text.
-function Sandbox:titles(references_list, time, last_message)
-    return self:worked_out(time, last_message, function()
+function Sandbox:titles(references_list, time)
+    return self:worked_out(time, function()
         local titles = {}
         for _, reference in ipairs(references_list) do
             local stub, args = self:reference(reference)
@@ -2430,6 +2297,102 @@ function Sandbox:titles(references_list, time, last_message)
         end
         return titles
     end)
+end
+
+-- A message as a person sees it, or nil if the person doesn't see it. `handle` is the
+-- message's handle, like "(Message 12)". The message is the event ($sender sent $content to
+-- $audience in $thread). The rules' (what $player sees of $message) says what the person
+-- sees: the content, nil, or {hidden} for a hidden message, with the reason. If the rules'
+-- action fails, or the rules don't define it, the person sees the content if they're the
+-- sender or in the audience. Then the second result is the problem. This function runs in
+-- a transaction like a panel's (see Sandbox:worked_out). The format is {id, seq, time, from,
+-- private, thread, text, parts, censored}. `id` is the message's number, and `seq` is the
+-- number of the entry that sent it. `from` is the sender's ID, or nil. `private` is true for
+-- a message from a person that isn't for everyone. `parts` is non-nil only for a view.
+-- `censored` is the reason that a hidden message was hidden.
+function Sandbox:seen(viewer, handle)
+    local sequence, stub, time = self:occurrence(handle)
+    if not sequence or stub ~= SENT then return nil end
+    local person = self:person(viewer)
+    local _, _, _, entry = self.event_log:by_sequence(sequence)
+    local function person_of(id) return self:person(id) end
+    local sender, content, audience, thread = self.event_log:arguments(sequence, person_of)
+    local fn, ok, result = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(SEES)), false, nil
+    if type(fn) == "function" then
+        self.viewing = {fn=fn, viewer=person, message=handle}
+        ok, result = self:run("return (kernel view message)", VIEWING)
+        self.viewing = nil
+    end
+    local problem
+    if not ok then
+        problem = type(fn) == "function" and short(result) or nil
+        local listed = false
+        for _, member in ipairs(type(audience) == "table" and audience or {}) do
+            if member == person then listed = true end
+        end
+        if not (audience == "everyone" or listed or sender == person) then return nil, problem end
+        result = self:plain(content)
+    end
+    if result == nil then return nil, problem end
+    local shown = {id=tonumber(string.match(handle, "(%d+)%)$")), seq=entry, time=time,
+        from=sender and self.people.ids[sender] or nil, private=sender ~= nil and audience ~= "everyone" or nil,
+        thread=thread}
+    if type(result) == "table" and type(result.parts) == "table" then
+        shown.parts, shown.text = result.parts, views.text_of(result.parts)
+    elseif type(result) == "table" and result.hidden ~= nil then
+        shown.text, shown.censored = "", Text(result.hidden)
+    else
+        shown.text = Text(result)
+    end
+    return shown, problem
+end
+
+-- The messages that a person sees, newest first, as Sandbox:seen gives them (max: `limit`).
+-- The kernel looks at no more than MAX_SCANNED messages. The second result lists the
+-- problems with the rules' (what $player sees of $message).
+function Sandbox:recent_messages(viewer, limit)
+    local list, problems, scanned = {}, {}, 0
+    for _, handle in ipairs(self:message_handles(nil, true)) do
+        if #list >= limit or scanned >= MAX_SCANNED then break end
+        scanned = scanned + 1
+        local shown, problem = self:seen(viewer, handle)
+        if shown then list[#list + 1] = shown end
+        if problem then problems[#problems + 1] = problem end
+    end
+    return list, problems
+end
+
+-- The threads that have messages for everyone, with the number of each thread's last
+-- message for everyone (see EventLog:threads)
+function Sandbox:threads()
+    if not self.events[SENT] then return {} end
+    return self.event_log:threads(SENT, self.event_count)
+end
+
+-- The number of the last message, or 0
+function Sandbox:latest_message()
+    local last = self:message_handles(nil, true)[1]
+    return last and tonumber(string.match(last, "(%d+)%)$")) or 0
+end
+
+-- The handles of the messages that the rules can see, in chronological order or newest
+-- first. If `after` is given, only the messages after the event numbered `after` count.
+-- The list has at most MAX_SCANNED handles.
+function Sandbox:message_handles(after, newest_first)
+    if not self.events[SENT] then return {} end
+    local upto = self.setting_up and 0 or self.event_count
+    local function id_of(value) return self.people.ids[value] end
+    local next_time = self.event_log:each(SENT, "", {n=0}, id_of, nil, upto, true)
+    local list = {}
+    while #list < MAX_SCANNED do
+        local sequence, ordinal = next_time()
+        if not sequence or (after and sequence <= after) then break end
+        list[#list + 1] = self:handle_of(SENT, sequence, ordinal)
+    end
+    if not newest_first then
+        for i = 1, #list // 2 do list[i], list[#list + 1 - i] = list[#list + 1 - i], list[i] end
+    end
+    return list
 end
 
 -- The clickable actions, sorted by stub (see Sandbox.new). The entry format is {stub,
@@ -2497,16 +2460,13 @@ function Sandbox:handle(entry, effects, number)
     self.rule_stack, self.definition_stack, self.listener_stack, self.timing = {}, {}, {}, 0
     if entry.profile then
         -- The kernel records the profile as an event. A failure is the kernel's own error.
-        self.now, self.entry_number, self.last_message = entry.time, number, entry.last_message or 0
+        self.now, self.entry_number = entry.time, number
         local ok, err = self:run(function() self:record_own(PROFILED, self:person(entry.person), entry.profile) end,
             effects or SILENT)
-        self.now, self.entry_number, self.last_message = nil, nil, nil
+        self.now, self.entry_number = nil, nil
         if not ok then error(err, 0) end
         return true
     end
-    -- The rules can read the messages that were posted before the entry. The entry keeps
-    -- the number of the last of those messages (see Sandbox:message).
-    self.last_message = entry.last_message or 0
     if not entry.alarm then
         -- The kernel keeps its own copy of the entry's person and request in
         -- self.handling. The rules can change $event, but (handle $event) and (the sender
@@ -2542,7 +2502,7 @@ function Sandbox:handle(entry, effects, number)
         if type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
     end
     runtime.event, self.handling = nil, nil
-    self.now, self.last_message, self.thread, self.entry_number = nil, nil, nil, nil
+    self.now, self.thread, self.entry_number = nil, nil, nil
     return ok, result, salvaged
 end
 

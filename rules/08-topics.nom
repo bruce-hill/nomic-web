@@ -28,7 +28,7 @@ when $person says (start a thread about $name):
 
     $topic = (Topic $name)
     announce "🧵 $person started a thread about $topic."
-    post (system message "$person started this thread.") to (everyone) in $topic
+    announce "$person started this thread." in $topic
 
 # Everyone can start a thread from the "Topics" panel
 panel "Topics" for $viewer:

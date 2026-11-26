@@ -68,8 +68,7 @@ proposal, the rules, the timers, people's profiles, and the chat. The
 database saves each entry together with what the entry did. On startup, the server runs
 the rules in the database, and replays nothing. After the server's code changes, the
 server replays the whole history once. Reverting the game forgets what the undone entries
-did. Reverting keeps the chat messages sent after the revert point, and the page shows
-those messages as a folded, undone timeline. To start a fresh game, stop the server and
+did, including their chat messages, and the page drops those messages. To start a fresh game, stop the server and
 run `make clean`. `make clean` deletes the database.
 
 Each entry's random numbers come from the game's secret and the entry's number. The

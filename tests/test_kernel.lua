@@ -34,7 +34,7 @@ test("players' code can't see or change the game", function()
     game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
     expect(inspect(game, 'print ((Person "alice")\'s points)') == "0", "players can't change the game's state")
     for _, code in ipairs({'give "alice" 5 points', 'announce "hi"', 'enact "do nothing"',
-            'kernel send {.type = "join the game", .args = {}}', 'post (system message "hi") to "bob"',
+            'kernel send {.type = "join the game", .args = {}}', 'tell "bob" "hi"',
             'try enacting "do nothing"', 'print "hi"'}) do
         out.replies = {}
         game:submit("alice", "do: " .. code, reply)
@@ -57,40 +57,36 @@ test("players' code can't see or change the game", function()
 end)
 
 test("messages", function()
-    -- The game sends messages to one player, or to everyone with (announce $message)
+    -- A message is the event ($sender sent $content to $audience in $thread). The game
+    -- tells each person what they see of each new message.
     local game = game_with({"alice", "bob", "carol", "dave"})
     out.told = {}
     game:submit("dave", 'say "hello there"', reply)
-    expect(has(out.told, 'alice: @"dave": hello there') and has(out.told, 'dave: @"dave": hello there'),
-        "announcements go to every player")
-    local rows = {}
-    for text, count in game.chat.db:urows("SELECT text, (SELECT COUNT(*) FROM recipients WHERE message = id) "
-            .. "FROM messages WHERE text = 'hello there'") do
-        rows[#rows + 1] = text .. "*" .. count
-    end
-    expect(table.concat(rows, " ") == "hello there*4", "a message to everyone is stored once, with every player as "
-        .. "a recipient (got " .. table.concat(rows, " ") .. ")")
+    expect(has(out.told, 'alice: @"dave": hello there') and has(out.told, 'dave: @"dave": hello there')
+            and #out.told == 4, "a message to everyone goes to every player")
+    expect(inspect(game, 'print (the number of times ((Person "dave") sent "hello there" to "everyone" in (?)))')
+        == "1", "a message is one event")
     out.told = {}
     game:submit("dave", 'psst (Person "alice") "psst"', reply)
-    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": @\"alice\": psst")
-        and has(out.told, "dave: (private) @\"dave\": @\"alice\": psst"),
+    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": psst")
+        and has(out.told, "dave: (private) @\"dave\": psst"),
         "players can send messages to some players, and the sender sees the message")
     out.told = {}
     game:submit("dave", "(Person \"alice\"): what? (really", reply)
-    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": @\"alice\": what? (really"),
+    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": what? (really"),
         "table talk that starts with someone's name is only for that person, and keeps the typed text")
     out.told = {}
     game:submit("dave", "psst {(Person \"alice\"), (Person \"bob\")}: let's make a plot", reply)
-    expect(#out.told == 3 and has(out.told, "bob: (private) @\"dave\": @\"alice\", @\"bob\": let's make a plot")
-        and not has(out.told, "carol: (private) @\"dave\": @\"alice\", @\"bob\": let's make a plot"),
+    expect(#out.told == 3 and has(out.told, "bob: (private) @\"dave\": let's make a plot")
+        and not has(out.told, "carol: (private) @\"dave\": let's make a plot"),
         "psst {...}: is only for the people in the braces")
     for _, text in ipairs({'(Person "alice"), (Person "bob"): let\'s make a plot',
             '(Person "alice") (Person "bob"): let\'s make a plot',
             'psst (Person "alice"), (Person "bob"): let\'s make a plot'}) do
         out.told = {}
         game:submit("dave", text, reply)
-        expect(#out.told == 3 and has(out.told, "alice: (private) @\"dave\": @\"alice\", @\"bob\": let's make a plot")
-            and has(out.told, "bob: (private) @\"dave\": @\"alice\", @\"bob\": let's make a plot"),
+        expect(#out.told == 3 and has(out.told, "alice: (private) @\"dave\": let's make a plot")
+            and has(out.told, "bob: (private) @\"dave\": let's make a plot"),
             "\"" .. text .. "\" is only for the people it names")
     end
     out.told = {}
@@ -98,7 +94,7 @@ test("messages", function()
     expect(#out.told == 4, "table talk that starts with more than names isn't private")
     out.told = {}
     game:submit("dave", "psst (Person \"alice\"): approve", reply)
-    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": @\"alice\": approve"),
+    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": approve"),
         "private table talk that looks like code is still table talk")
     out.told, out.replies = {}, {}
     game:submit("dave", "(Person \"zed\"): hi", reply)
@@ -114,48 +110,48 @@ test("messages", function()
         "names after @ aren't anyone, and don't make table talk private")
     enact(game, "bob", [[
     when $player says (greet me):
-        post (system message "hello") to $player
-        post (system message "there") to $player]])
+        tell $player "hello"
+        tell $player "there"]])
     out.told = {}
     game:submit("dave", "greet me", reply)
-    expect(#out.told == 1 and out.told[1] == "dave: hello\nthere",
-        "consecutive messages from the game are joined into one message with no sender")
+    expect(#out.told == 2 and out.told[1] == "dave: hello" and out.told[2] == "dave: there",
+        "each message from the game is a message of its own, with no sender")
     out.told = {}
     handle(game, "bob", {type="dance", args={}})
-    expect(has(out.told, 'bob: Nothing handles "dance" requests.') and #out.told == 1, "messages can go to one player")
+    expect(has(out.told, 'bob: Nothing handles "dance" requests.') and #out.told == 1,
+        "a notice from the kernel goes to one player")
     enact(game, "bob", [[
     when $player says (whisper $message to $other):
-        post (system message "$player whispers: $message") to $other
+        tell $other "$player whispers: $message"
         print "$player whispered to $other"]])
     out.told, out.logged, out.replies = {}, {}, {}
     game:submit("carol", 'whisper "psst" to (Person "alice")', reply)
-    expect(#out.told == 1 and has(out.told, "alice: @\"carol\" whispers: psst"), "a message only goes to its recipient")
+    expect(#out.told == 1 and has(out.told, "alice: @\"carol\" whispers: psst"), "a message only goes to its audience")
     expect(has(out.logged, "@\"carol\" whispered to @\"alice\"") and not has(out.announced, "carol whispered"),
         "what the game's sandbox prints goes to the log")
+    -- Only a person's own request sends a message from them
     enact(game, "bob", [[
-    when $player says (poke $other):
-        post (system message "poke") to $other]])
-    out.replies = {}
-    game:submit("carol", 'poke 5', reply)
-    expect(has(out.replies,
-        "error: The game had an error: Messages can only be posted to a person or a list of people, not number."),
-        "recipients must be people")
+    when $player says (frame $other): $other sent "I lie." to "everyone" in (nil)]])
+    out.told, out.replies = {}, {}
+    game:submit("carol", 'frame (Person "alice")', reply)
+    expect(#out.told == 0 and has(out.replies, '@"alice" lacks a request to send this message.'),
+        "a rule can't send a message as someone else")
+    -- The rules say what each person sees of a message. If the rules' action fails, each
+    -- person in the audience sees the message.
     enact(game, "bob", [[
-    when $player says (shout $message):
-        post $message to $player
-    when $player says (pretend $message):
-        post {.text = $message, .private = (yes)} to $player]])
-    out.replies = {}
-    game:submit("carol", 'shout "hi"', reply)
-    expect(has(out.replies, "error: The game had an error: Only a message, like (system message $text), can be posted, "
-        .. "not string."), "only messages can be posted")
-    out.replies = {}
-    game:submit("carol", 'pretend "hi"', reply)
-    expect(has(out.replies, "error: The game had an error: Only a message from a person can be private."),
-        "only chat can be private")
-    out.announced = {}
-    handle(game, "bob", {type="dance", args={}})
-    expect(has(out.announced, 'Nothing handles "dance" requests.'), "unknown requests are reported")
+    (what $player sees of $message) means:
+        $message is the time (?$sender sent ?$content to (?) in (?))
+        if ($player == (Person "carol")): return "(redacted)"
+        return $content]])
+    out.told = {}
+    game:submit("dave", 'say "secret plan"', reply)
+    expect(has(out.told, "carol: @\"dave\": (redacted)") and has(out.told, "alice: @\"dave\": secret plan"),
+        "the rules say what each person sees of a message")
+    enact(game, "bob", '    (what $player sees of $message) means: fail "Oops."')
+    out.told, out.logged = {}, {}
+    game:submit("dave", 'say "anyway"', reply)
+    expect(#out.told == 4 and has(out.told, "carol: @\"dave\": anyway") and has(out.logged, "Oops."),
+        "if the rules' action fails, the audience sees the message, and the failure is logged")
 end)
 
 test("limits and errors", function()
@@ -414,7 +410,7 @@ test("replaying history", function()
     expect(live_state == "hi 13" and loaded_state == live_state,
         "replaying history restores the game (live " .. live_state .. ", replayed " .. loaded_state .. ")")
     expect(#loaded:rules() == count, "replaying history restores the list of rules")
-    expect(string.find(loaded:rules()[1], "(system message $text) means", 1, true)
+    expect(string.find(loaded:rules()[1], "($sender sent $content to $audience in $thread) is an event", 1, true)
         and loaded:rules()[count] == '(greeting) means "hi"',
         "the rules are the starting rules' definitions, then the enacted ones, and code that ran once isn't a rule")
 end)
@@ -552,9 +548,9 @@ test("trying code", function()
             )
         )
         $problem = (try enacting the proposal $probe)
-        post (system message "probed: $($problem or "fine")") to $player
+        tell $player "probed: $($problem or "fine")"
         $problem = (try enacting the proposal ($player proposed "repeat: do nothing"))
-        post (system message "looped: $problem") to $player]])
+        tell $player "looped: $problem"]])
     out.announced = {}
     trying:submit("alice", "probe", reply)
     expect(has(out.announced, "probed: saw it midway"), "a trial sees the changes that its entry has made so far")
@@ -619,7 +615,7 @@ test("kept reports", function()
     -- (The count is in a table that's made in the transaction, so the rollback keeps it)
     local sandbox = game.sandbox
     local rolled_back = sandbox.rolled_back
-    local reports = sandbox:worked_out(sandbox.now, sandbox.last_message, function()
+    local reports = sandbox:worked_out(sandbox.now, function()
         local found = {worked=0}
         sandbox.rolled_back = function(...)
             found.worked = found.worked + 1
@@ -778,7 +774,7 @@ test("the chat's backlog", function()
     local recent = game:recent("alice")
     expect(#recent == 100 and recent[100].text == "message 120" and recent[1].text == "message 21",
         "a person is shown the last 100 messages that they were sent (got " .. #recent .. ")")
-    expect(string.find(last_said(game, "carol"), "secret", 1, true) and recent[100].id < game.chat:latest(),
+    expect(string.find(last_said(game, "carol"), "secret", 1, true) and recent[100].id < game.sandbox:latest_message(),
         "private messages are only in their recipients' backlogs")
     expect(recent[100].from == "bob" and recent[100].private == nil and recent[99].id < recent[100].id,
         "the backlog says who sent each message, in order")
@@ -911,10 +907,9 @@ test("doing things after events", function()
     after ($x bribed $y) do (arrest $y)]])
     out.announced = {}
     events:submit("dave", 'bribe (Person "erin")', reply)
-    -- The game joins consecutive messages from the game into one message
-    local said = out.announced[#out.announced] or ""
+    local said = table.concat(out.announced, "\n")
     local _, arrests = string.gsub(said, "was arrested", "")
-    expect(arrests == 2 and string.find(said, '@"dave" was arrested.', 1, true)
+    expect(arrests == 2 * #events:everyone_ids() and string.find(said, '@"dave" was arrested.', 1, true)
             and string.find(said, '@"erin" was arrested.', 1, true),
         "an event can do the same action with different arguments (got " .. said .. ")")
     out.replies = {}
@@ -1707,11 +1702,11 @@ test("dry runs", function()
         $report = (the effects of enacting the proposal $prop)
         $lacks = (($report.lacks or {}) joined with ", ")
         $events = ((($e.text for $e in ($report.events or {})) joined with "; "))
-        post (system message "lacks: $lacks; events: $events; problem: $report.problem") to $person
+        tell $person "lacks: $lacks; events: $events; problem: $report.problem"
 
     when $person says (propose: $code):
         $prop = ($person proposed $code)
-        post (system message "proposed $prop") to $person]])
+        tell $person "proposed $prop"]])
     local function dry_run(code)
         game:submit("bob", "propose:\n    " .. code, reply)
         local prop = string.match(last_said(game, "bob") or "", "^proposed (.*)$")
@@ -1733,7 +1728,7 @@ test("dry runs", function()
     (require a blessing after $person poked $other) means: require nothing
     after ($person poked $other) do (require a blessing after $person poked $other)]])
     said = dry_run('(Person "alice") poked (Person "bob")')
-    expect(said and said:match("^lacks: ; events: @\"alice\" poked @\"bob\"; proposal") and said:match("problem: nil$"),
+    expect(said and said:match("^lacks: ; events: @\"alice\" poked @\"bob\"; ") and said:match("problem: nil$"),
         "a lack from a listener that isn't protected doesn't count (got " .. tostring(said) .. ")")
     enact(game, "alice", "    (the $kind $name is protected) means ($kind == \"listener\")")
     said = dry_run('(Person "alice") poked (Person "bob")')
@@ -1821,43 +1816,38 @@ test("definition events", function()
 end)
 
 test("hiding messages", function()
-    -- The kernel writes the chat's marks when it records a hiding event
+    -- The rules say what people see of a hidden message. The game tells the people who
+    -- were shown the message that it changed.
     local game = game_with({"alice", "bob"})
     enact(game, "alice", [[
     ($message was hidden $why) is an event with checks:
         unless ($message is a message): deny "Only a message can be hidden."
 
     ($message was shown again) is an event with checks: do nothing
-    ($message is hidden) is true from ($message was hidden (?)) until ($message was shown again)]])
+    ($message is hidden) is true from ($message was hidden (?)) until ($message was shown again)
+    (what $player sees of $message) means:
+        $message is the time (?$sender sent ?$content to (?) in (?))
+        unless ($message is hidden): return $content
+        the last time ($message was hidden ?$why)
+        return {.hidden = "$why.text $why.proposal"}]])
     game:submit("bob", 'say "buy my stuff"', reply)
     local recent = game:recent("alice")
     local id = recent[#recent].id
+    out.marked = {}
     enact(game, "alice", "    (Message " .. id .. ') was hidden (because "spam")')
     local hidden
     for _, message in ipairs(game:recent("alice")) do
         if message.id == id then hidden = message end
     end
-    expect(hidden and hidden.censored and hidden.censored:match("^spam %(Proposal %d+%)$"),
-        "hiding a message marks it in the chat with the reason and the proposal")
-    local function is_hidden()
-        out.announced = {}
-        enact(game, "alice", "    do:\n        $hidden = ((Message " .. id .. ") is hidden)\n"
-            .. "        announce \"hidden: $hidden\"")
-        return string.match(out.announced[#out.announced] or "", "^hidden: (.*)$")
-    end
-    expect(is_hidden() == "yes", "a hidden message is hidden")
+    expect(hidden and hidden.text == "" and hidden.censored and hidden.censored:match("^spam %(Proposal %d+%)$"),
+        "a hidden message shows the reason that the rules give")
+    expect(#out.marked > 0 and out.marked[1].id == id and out.marked[1].censored,
+        "the people who were shown a message are told that it changed")
     enact(game, "alice", "    (Message " .. id .. ") was shown again")
     for _, message in ipairs(game:recent("alice")) do
         if message.id == id then hidden = message end
     end
-    expect(hidden and not hidden.censored and is_hidden() == "no", "showing a message again removes the mark")
-    -- An entry can only change so many messages
-    enact(game, "alice", "    when $person says (hide everything):\n        repeat 300 times: (Message " .. id
-        .. ') was hidden "spam"')
-    local marks = #out.marked
-    local ok, problem = game:answer("bob", {type="hide everything", args={n=0}})
-    expect(not ok and tostring(problem):match("too many changes to messages") and #out.marked == marks,
-        "a request that changes too many messages fails, and changes none of them")
+    expect(hidden and not hidden.censored and hidden.text == "buy my stuff", "showing a message again shows it")
 end)
 
 test("call graph keys", function()

@@ -79,7 +79,7 @@ after ($author proposed $code) do (start the thread about $author's proposal)
 
 (start the thread about $author's proposal) means:
     $prop = (the last time ($author proposed (?)))
-    post to (everyone) in $prop:
+    post to "everyone" in $prop:
         show "Voting on $prop is open. Discuss it here."
 
 # The game announces each proposal in the chat, with what the proposal needs, what it
@@ -88,7 +88,7 @@ after ($author proposed $code) do (announce the proposal by $author)
 
 (announce the proposal by $author) means:
     $prop = (the last time ($author proposed (?)))
-    post to (everyone):
+    post to "everyone":
         show "📢 $author proposed $prop:"
         show changes (the code of $prop)
         show what $prop needs
@@ -136,7 +136,7 @@ after ($author proposed $code) do (announce the proposal by $author)
 # The game announces a proposal's outcome in the general chat and in the proposal's thread
 (announce $message as the outcome of $prop) means:
     announce $message
-    post (system message $message) to (everyone) in $prop
+    announce $message in $prop
 
 (congratulate the author of $prop) means:
     $author = (the author of $prop)

@@ -111,8 +111,13 @@ function events.open(db)
         .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?), ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
     self.select_next_ordinal = self:prepare("SELECT COALESCE(MAX(ordinal), 0) + 1 FROM events "
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?)")
-    self.select_by_sequence = self:prepare("SELECT s.stub, e.ordinal, e.time FROM events e "
+    self.select_by_sequence = self:prepare("SELECT s.stub, e.ordinal, e.time, e.entry FROM events e "
         .. "JOIN stubs s ON s.id = e.stub WHERE e.sequence = ?")
+    -- The threads that have messages for everyone, with the number of each thread's last
+    -- message (see EventLog:threads). ?1 is the message event's stub.
+    self.select_threads = self:prepare("SELECT a4, MAX(ordinal) FROM events "
+        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?1) AND a4 IS NOT NULL AND a3 = 'severyone' "
+        .. "AND sequence <= ?2 GROUP BY a4")
     self.select_by_ordinal = self:prepare("SELECT sequence FROM events "
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ?")
     self.select_arguments = self:prepare("SELECT " .. ARGUMENTS .. " FROM events WHERE sequence = ?")
@@ -242,11 +247,22 @@ function EventLog:next_ordinal(stub)
     return self:rows(self.select_next_ordinal, stub)[1][1]
 end
 
--- The stub, ordinal and time of the event with a sequence number, or nothing if there's
--- no such event
+-- The stub, ordinal, time and entry of the event with a sequence number, or nothing if
+-- there's no such event
 function EventLog:by_sequence(sequence)
     local row = self:rows(self.select_by_sequence, sequence)[1]
-    if row then return row[1], row[2], row[3] end
+    if row then return row[1], row[2], row[3], row[4] end
+end
+
+-- The threads that have messages for everyone, by the reference that each thread is
+-- about, with the number of each thread's last message for everyone. A message is the
+-- event with the stub `sent` (see Sandbox:seen). Only the events up to number `upto` count.
+function EventLog:threads(sent, upto)
+    local threads = {}
+    for _, row in ipairs(self:rows(self.select_threads, sent, upto)) do
+        if type(row[1]) == "string" and string.sub(row[1], 1, 1) == "s" then threads[string.sub(row[1], 2)] = row[2] end
+    end
+    return threads
 end
 
 -- The decoded arguments of the event with a sequence number. person(id) gives the person

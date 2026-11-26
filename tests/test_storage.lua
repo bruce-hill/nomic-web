@@ -15,13 +15,14 @@ local function expect(cond, what)
     end
 end
 
--- The events that are saved, as {sequence, time, stub}, in order. People's profiles and
--- the starting rules' definitions are events too, and this list leaves them out.
+-- The events that are saved, as {sequence, time, stub}, in order. People's profiles,
+-- messages and the starting rules' definitions are events too, and this list leaves them
+-- out.
 local function saved_events(storage)
     local list = {}
     for sequence, time, stub in storage.db:urows("SELECT sequence, time, stubs.stub FROM events "
             .. "JOIN stubs ON stubs.id = events.stub ORDER BY sequence") do
-        if stub ~= "1 set their profile to" and stub ~= "1 defined the 2 3 as" then
+        if stub ~= "1 set their profile to" and stub ~= "1 defined the 2 3 as" and stub ~= "1 sent 2 to 3 in" then
             list[#list + 1] = {sequence=sequence, time=time, stub=stub}
         end
     end
@@ -72,7 +73,7 @@ end
 storage = Storage.open(path)
 local game
 game = Game.new({rules=RULES, tell=ignore, rules_changed=ignore, event_log=storage.events,
-    chat=storage.chat, record=function(entry) storage:append(#game.history, entry) end})
+    record=function(entry) storage:append(#game.history, entry) end})
 for _, name in ipairs({"alice", "bob"}) do game:set_profile(name, {username=name}) end
 game:submit("bob", 'say "hi"', ignore)
 game:submit("alice", 'enact the code:\n    give (Person "alice") 2 points\n    give (Person "bob") 3 points', ignore)
@@ -87,7 +88,7 @@ local rows = saved_events(storage)
 local POINTS = "1 's points went from 2 to"
 -- The enactment records the proposal, the two changes in points, and the enactment
 local starting = #game.sandbox.rules
-expect(#rows == 4 and game.sandbox.event_count == starting + 6 and rows[1].time == entries[4].time
+expect(#rows == 4 and game.sandbox.event_count == starting + 8 and rows[1].time == entries[4].time
     and rows[4].time == entries[4].time and rows[1].stub == "1 proposed" and rows[2].stub == POINTS
     and rows[3].stub == POINTS and rows[4].stub == "proposal 1 was enacted",
     "the game's events are saved with their entries")
@@ -97,30 +98,20 @@ expect(#rows == 4 and game.sandbox.event_count == starting + 6 and rows[1].time 
 storage:close()
 storage = Storage.open(path)
 local last = #storage:history()
-local told_undone
+local told_removed = {}
 game = Game.new({rules=RULES, history=storage:history(), tell=ignore, rules_changed=ignore, event_log=storage.events,
-    chat=storage.chat, record=function(entry) storage:append(#game.history, entry) end,
-    undone=function(spans) told_undone = spans end})
+    record=function(entry) storage:append(#game.history, entry) end,
+    removed=function(person, ids) told_removed[person] = ids end})
+game:recent("bob")
 game:revert("alice", 2, "test")
-local function spans_text(spans)
-    local list = {}
-    for _, span in ipairs(spans) do list[#list + 1] = span[1] .. "-" .. span[2] end
-    return table.concat(list, " ")
-end
-local first_revert = #game.history
-expect(spans_text(storage.chat:undone()) == "2-" .. first_revert,
-    "a revert puts the messages of the entries it undoes on a timeline that was undone")
-expect(told_undone and spans_text(told_undone) == "2-" .. first_revert, "the server is told what was undone")
 local undone = saved_events(storage)
-expect(#undone == 0 and game.sandbox.event_count == starting + 2,
-    "a revert forgets the events of the entries it undoes")
+expect(#undone == 0 and game.sandbox.event_count == starting + 2 and #game:recent("bob") == 0,
+    "a revert forgets the events of the entries it undoes, including their messages")
+expect(told_removed.bob and #told_removed.bob == 2, "the people who were shown the messages are told that they're gone")
 game:revert("alice", last, "undo")
-expect(spans_text(storage.chat:undone()) == last .. "-" .. #game.history,
-    "a later revert restores the undone entries' messages, and undoes the first revert's messages")
 local said = {}
 for _, message in ipairs(game:recent("bob")) do said[#said + 1] = message.text end
-expect(string.find(said[#said - 2], "hello", 1, true) and string.find(said[#said - 1], "after entry 2: test", 1, true)
-    and string.find(said[#said], "undo", 1, true), "what was said stays said when the game is put back")
+expect(#said == 2 and said[1] == "hi" and said[2] == "hello", "a later revert puts the messages back")
 local redone = saved_events(storage)
 expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[#redone].time == rows[#rows].time,
     "a later revert records the events again")
@@ -133,8 +124,7 @@ do
     local function options(extra)
         local opts = {rules=RULES, tell=ignore, rules_changed=ignore, history=long:history(),
             record=function(entry) long:append(#long:history(), entry) end,
-            event_log=long.events,
-            chat=long.chat}
+            event_log=long.events}
         for k, v in pairs(extra or {}) do opts[k] = v end
         return opts
     end
@@ -194,21 +184,6 @@ fragile:set_profile("carol", {username="carol"})
 expect(#fragile.history == before + 1 and fragile:profiles().carol ~= nil,
     "the game carries on once it can save again")
 storage:close()
-
--- The undone entries are found by going back from the last entry. Each revert skips the
--- entries that it undid, including any reverts among those entries.
-do
-    local chat = require("chat")
-    local db = require("lsqlite3").open_memory()
-    local history = chat.open(db)
-    history:revert(5, 2)
-    history:revert(8, 6)
-    history:revert(10, 7)
-    expect(spans_text(history:undone()) == "7-10 2-5",
-        "reverts that were undone don't undo anything (got " .. spans_text(history:undone()) .. ")")
-    history:close()
-    db:close()
-end
 
 clean()
 if failures > 0 then

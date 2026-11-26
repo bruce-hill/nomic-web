@@ -24,56 +24,49 @@ People are everyone who has come to the game.
   has come to the game once the kernel has recorded ($person set their profile to
   $profile) for them.
 - `($value is a person)`: Whether a value is a person.
-- `(post $message to $people)`: Show a message in the chat of each of some people, or of
-  one person. A message is plain data. The message format is {.text, .from, .private}.
-  `.from` is the person who said a chat message (table talk), and nil for a message from
-  the game. `.private` is (yes) for a private chat message, and nil otherwise. A private
-  chat message shows differently. The starting rules define actions that make messages,
-  like (system message $text). A message from a person goes in a thread if the request being
-  handled came from that thread's page (see Game:submit). Every other message goes in the
-  general chat.
-- `(post $message to $people in $thread)`: Post a message in a thread. A thread is a
-  discussion apart from the general chat. Each thread is about a reference to a clickable
-  action, like (Proposal 7), and `$thread` is that reference. Only a reference with a
-  title has a thread (see `title of $call: ...`). A rule's title comes from the kernel,
-  and the rules define the other titles. A thread starts with the first message in it. A
-  thread's page shows the reference's menu at the top and the thread's messages below. The
-  menu of a reference links to the reference's thread. The page lists threads by their
-  last messages, and shows each thread by the reference's title. A reference that loses
-  its title loses its thread. Then the page doesn't list the thread or show the thread's
-  messages, and people can't post in the thread. The rules can post in any thread, so
-  the rules have to check titles themselves. A thread is for everyone. A non-private message in a thread goes to everyone, whatever
-  people it's posted to. People who come to the game later can read the message too.
-- `post to $people: ...`, `post to $people in $thread: ...`: Post a message from the game
-  that's a view (see below). The game works out the view once, as the message is posted,
-  so every recipient sees the same widgets. The message's text is the text of its widgets,
-  without the buttons. The rules read that text.
+- Messages are events. The rules define ($sender sent $content to $audience in $thread),
+  called (Message $n), with its checks. `$sender` is a person, or nil for a message from
+  the game. `$content` is text, a person, or a view as {.parts}. `$audience` is "everyone"
+  or a list of people. `$thread` is a reference, like (Proposal 7), or nil for the general
+  chat. The kernel checks these arguments before the event's checks run. A message's
+  handle, like "(Message 42)", is a reference, and the page shows it as a quote of the
+  message.
+- `(the thread of the request)`: The thread that the person whose request the game is
+  handling sent it from, or nil for the general chat (see Game:submit).
+- `(what $player sees of $message)`: The rules define this action, and the kernel calls
+  it for each message that it shows a person. The result is the content that the person
+  sees, nil if they don't see the message, or {.hidden = $reason} for a message that's
+  hidden. If the action fails, or the rules don't define it, each person in the audience
+  and the sender sees the content, and the game logs the failure. The game works out each
+  new message for the people who are online after each entry. When it works out people's
+  panels, it also works out each person's recent messages again, and tells them about the
+  messages that changed or that they don't see any more, like after a revert.
+- Threads: A thread is a discussion apart from the general chat. Each thread is about a
+  reference to a clickable action, like (Proposal 7). Only a reference with a title has a
+  thread (see `title of $call: ...`). A rule's title comes from the kernel, and the rules
+  define the other titles. A thread starts with its first message for everyone. A
+  thread's page shows the reference's menu at the top and the thread's messages below.
+  The page lists threads by their last messages for everyone, and shows each thread by the
+  reference's title. A reference that loses its title loses its thread. Then the page
+  doesn't list the thread or show the thread's messages, and people can't post in the
+  thread. The rules can post in any thread, so the rules have to check titles themselves.
+- `post to $audience: ...`, `post to $audience in $thread: ...`: Send a message from the
+  game that's a view (see below), to "everyone" or a list of people. The game works out
+  the view once, as the message is sent, so everyone sees the same widgets. The message's
+  content is {.parts}, with the view's widgets. The page shows the message's text as the
+  text of its widgets, without the buttons.
 - `reply $title to the request: ...`: Send a view (see below) back to the person whose
   request the rules are handling, like (reply "Your proposal" to the request: ...). Only
   that person sees the reply. The page shows the reply with its title in place of the
   person's code. A reply isn't a message, so the chat doesn't keep it. Only the rules
   that handle a request can reply, at most 8 times for each request. A reply from code
   that's being tried goes nowhere.
-- `(Message $id)`: A message in the chat, by its number or by the text of a message
-  reference, like "(Message 42)". The message has to have been posted before the entry
-  that the game is handling. Otherwise, `(Message $id)` returns nil. Text that's a
-  reference to something else is an error. Each message is one object, like a person.
-  Rules can read $message.id, .from, .text, .time, .private and .thread, but can't change
-  them. `.from` is a person, or nil for a message from the game. `.time` is a time like
-  (now). `.thread` is nil for a message in the general chat. As text, a message is a
-  reference (see references.lua), like "(Message 42)". The page shows a message reference
-  as a quote of the message. People's sandboxes can't read messages, so in people's
-  sandboxes, `(Message $id)` returns the reference's text. A request has that text, and
-  the rules read it with `(Message $id)`. The game's data can't keep a message, so it
-  keeps $message.id instead.
 - `($text as a reference to $name)`: The argument of a reference of the named kind. For
   example, ("(Proposal 15)" as a reference to "Proposal") is 15. A reference with more
   than one argument gives a list of the arguments. Text that isn't a reference of that
   kind is an error. Clickable actions are capitalized, like types, so they don't clash
   with variables. For example, Nomsu would give the variable $message the same Lua name
   as an action named (message $id).
-- `($value is a message)`: Whether a value is a message.
-- `($person was sent $message)`: Whether a message was posted to a person.
 - `(enact the proposal $prop)`: Enact a proposal's code. The kernel reads the author and
   the code from the proposal's event, ($author proposed $code). The code runs with the
   proposal being enacted, and each of the code's top-level statements becomes a rule (see
@@ -268,10 +261,7 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   defined the $kind $name as $code), ($action with $arguments was scheduled for $due
   every $interval), ($timer was cancelled), ($message was hidden $why), ($message was
   shown again) and ($sender sent $content to $audience in $thread). A rule can't define
-  one of them with another number of arguments. When the kernel records ($message was
-  hidden $why) or ($message was shown again), it marks the message in the chat. A hidden
-  message shows the reason in place of its text. An event keeps a message as its
-  reference, like "(Message 12)". Only the kernel defines (proposal $prop
+  one of them with another number of arguments. Only the kernel defines (proposal $prop
   was enacted), ($timer went off at $time) and ($person set their profile to $profile),
   since only the kernel records them. The rules can't make those events happen either.
   The rules also define `(the $kind $name is protected)`, which the kernel calls (see

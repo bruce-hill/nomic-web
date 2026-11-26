@@ -48,7 +48,7 @@ panel "How to play" for $viewer: show (how to play)
         |```nomsu
         |propose:
         |    when $$player says (wave at $$someone):
-        |        post (system message "$$player waves at you") to $$someone
+        |        announce "$$player waves at $$someone"
         |```
         |Everyone votes on your proposal with the "👍 Vote yes" and "👎 Vote no"
         .. buttons. A proposal passes once more than half of the players vote

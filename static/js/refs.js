@@ -69,7 +69,7 @@ export function replyIn(text) {
 const QUOTE_LENGTH = 100;
 export function quoted(msg) {
   if (!msg) return "that isn't in the log";
-  if (msg.censored !== undefined) return "(censored)";
+  if (msg.censored !== undefined) return "(hidden)";
   const reply = replyIn(msg.text);
   const text = (reply ? msg.text.slice(reply.length) : msg.text).split("\n")[0].replace(/\(Message [0-9]+\)/g, "…");
   return [...text].length > QUOTE_LENGTH ? [...text].slice(0, QUOTE_LENGTH).join("") + "…" : text;

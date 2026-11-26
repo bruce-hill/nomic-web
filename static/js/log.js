@@ -46,7 +46,6 @@ let run = null;
 function changeLog(feed, change) {
   change();
   while (feed.children.length > 2000) {
-    // A block of undone messages has rows inside it
     const first = feed.firstElementChild;
     for (const row of [first, ...first.querySelectorAll(".row")]) {
       if (row.dataset.id) knownMessages.delete(Number(row.dataset.id));
@@ -91,9 +90,6 @@ function menuButton(id) {
   return button;
 }
 
-// The message that each row shows, so that withHeader can remake a row with a header
-const messageOf = new WeakMap();
-
 // The sender of a message. All the messages in a group have the same sender.
 function senderOf(msg) {
   return msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
@@ -106,13 +102,13 @@ function timeOf(msg) {
 
 // A row for a message from the server. The message format is {text, from, private, time,
 // id, seq, parts, censored}. People are their IDs. A message with `from` is chat that the
-// person `from` said. Private chat is just for some people, and its text starts with
-// their names. A message without `from` is from the game. A game message with widgets
+// person `from` said. Private chat is just for some people. A message without `from` is
+// from the game. A game message with widgets
 // (see widgets.js) shows them in place of its text. Only the game's messages show
 // widgets, so nobody's chat has buttons that do something that it doesn't say. A message
 // that starts with another message is a reply. A reply first shows a quote of the message
-// that it replies to. A censored message shows the reason for the censoring in place of
-// its text. A row that's `grouped` with the previous row has no header, only the
+// that it replies to. A hidden message shows the reason for the hiding in place of its
+// text. A row that's `grouped` with the previous row has no header, only the
 // message's time.
 function messageRow(msg, grouped) {
   const time = timeOf(msg);
@@ -140,7 +136,7 @@ function messageRow(msg, grouped) {
   const text = element("div", "text");
   if (typeof msg.censored === "string") {
     text.classList.add("censored-message");
-    text.append("Censored: ", ...withReferences(msg.censored));
+    text.append("Hidden: ", ...withReferences(msg.censored));
   } else if (!msg.from && Array.isArray(msg.parts)) {
     text.className = "widgets";
     text.append(...widgetElements(msg.parts));
@@ -155,7 +151,6 @@ function messageRow(msg, grouped) {
   if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
   if (msg.seq) row.dataset.seq = msg.seq;
   if (msg.id !== undefined) row.dataset.id = msg.id;
-  messageOf.set(row, msg);
   return row;
 }
 
@@ -185,16 +180,6 @@ function replaceRow(row, remade) {
   if (last && last.row === row) last.row = remade;
 }
 
-// A message's row with a header. withHeader remakes a grouped row with a header, since
-// showUndone can separate the row from the first row of the row's group.
-function withHeader(row) {
-  const msg = messageOf.get(row);
-  if (!msg || row.classList.contains("first")) return row;
-  const headed = messageRow(msg, false);
-  replaceRow(row, headed);
-  return headed;
-}
-
 // Show a thread's feed (see threads.js), or the general chat's
 export function showFeed(thread) {
   shown = feedOf(thread);
@@ -203,9 +188,9 @@ export function showFeed(thread) {
   log.scrollTop = 0;
 }
 
-// Update a message after it was censored or uncensored. The update format is {id, text,
-// parts, censored} (see Game:marks). If the message changed, markMessage remakes its row
-// and quotes of it.
+// Update a message after it was hidden or shown again. The update format is {id, text,
+// parts, censored} (see Game:refresh_chat). If the message changed, markMessage remakes its
+// row and quotes of it.
 export function markMessage(update) {
   const msg = knownMessages.get(update.id);
   if (!msg) return;
@@ -320,53 +305,22 @@ export function addReply(reply) {
   justYouRow(reply.title, replyElement(reply));
 }
 
-// Whether a message from entry `seq` is on an undone timeline. `spans` lists the undone
-// timelines as [after, before] pairs. Each pair covers the entries after `after` and before
-// the revert `before` (see Chat:undone in lib/chat.lua).
-function isUndone(spans, seq) {
-  return spans.some(([after, before]) => seq > after && seq < before);
-}
-
-// Fold away the undone messages. Each run of undone messages goes in a closed block,
-// along with the rows between them, like your code's output. The block comes just before
-// the announcement of the revert that undid the messages. A revert can put messages back,
-// so showUndone unfolds the old blocks first. Only messages from the game have a seq. The
-// first message in a block and the first message after a block each get a header, so that
-// it's clear who said each message.
-export function showUndone(spans) {
-  for (const feed of feeds.values()) changeLog(feed, () => {
-    const wasOpen = new Set();
-    for (const block of feed.querySelectorAll(":scope > details.undone")) {
-      const rows = [...block.querySelectorAll(":scope > .row")];
-      if (block.open) rows.forEach((row) => wasOpen.add(row));
-      block.replaceWith(...rows);
+// Remove the messages that you don't see any more, by their numbers, like the messages of
+// the entries that a revert undid (see Game:refresh_chat). Quotes of the messages say that
+// they aren't in the log.
+export function removeMessages(ids) {
+  for (const id of ids) {
+    const row = messageRowOf(id);
+    knownMessages.delete(id);
+    if (row) {
+      const feed = row.closest(".feed"), last = lastGroups.get(feed);
+      if (last && last.row === row) lastGroups.delete(feed);
+      row.remove();
     }
-    let run = [], between = [];
-    const fold = () => {
-      if (run.length === 0) return;
-      const count = run.filter((row) => row.dataset.seq).length;
-      const block = element("details", "undone"), summary = element("summary");
-      summary.append(element("span", "who", "Undone timeline"),
-        element("span", "note", `${count} message${count === 1 ? "" : "s"}`));
-      block.open = run.some((row) => wasOpen.has(row));
-      run[0].before(block);
-      block.append(summary, ...run);
-      run = [];
-    };
-    for (const row of [...feed.children]) {
-      if (!row.dataset.seq) {
-        if (run.length) between.push(row);
-      } else if (isUndone(spans, Number(row.dataset.seq))) {
-        run.push(...between, run.length ? row : withHeader(row));
-        between = [];
-      } else {
-        if (run.length) withHeader(row);
-        fold();
-        between = [];
-      }
+    for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(id)}"]`)) {
+      quote.replaceWith(quoteNode(id, messageReference(id)));
     }
-    fold();
-  });
+  }
 }
 
 export function addSystem(text) {

@@ -4,7 +4,7 @@ import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
 import {code, renderCode} from "./editor.js";
 import {setClickables} from "./refs.js";
-import {addMessage, startRun, addProblem, addReply, addSystem, finishRun, showUndone, markMessage, forgetMessages}
+import {addMessage, startRun, addProblem, addReply, addSystem, finishRun, removeMessages, markMessage, forgetMessages}
   from "./log.js";
 import {initThreads, threadsConnected, setThreads, threadMessage} from "./threads.js";
 import {showMenu} from "./menus.js";
@@ -93,7 +93,7 @@ function join(name) {
       updateHint();
     } else if (msg.type === "message") {
       if (msg.id !== undefined) {
-        // Since the page showed a message, someone might have censored or uncensored it
+        // Since the page showed a message, the message might have been hidden or shown again
         if (msg.id <= lastMessage) return markMessage(msg);
         lastMessage = msg.id;
       }
@@ -104,8 +104,12 @@ function join(name) {
       if (msg.thread) threadMessage(msg);
     } else if (msg.type === "threads") {
       setThreads(msg.threads, msg.titles);
-    } else if (msg.type === "undone") {
-      showUndone(msg.spans);
+    } else if (msg.type === "removed") {
+      // The messages that you don't see any more, like the messages that a revert undid.
+      // Their numbers can be used again, so the page takes the next message with one of
+      // those numbers as new.
+      removeMessages(msg.ids);
+      lastMessage = Math.min(lastMessage, Math.min(...msg.ids) - 1);
     } else if (msg.type === "marked") {
       markMessage(msg);
     } else if (msg.type === "menu") {

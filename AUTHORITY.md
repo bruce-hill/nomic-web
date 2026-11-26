@@ -75,12 +75,19 @@ proposal that doesn't call the majority's code.
 ## Hiding messages
 
 `($message was hidden $why)` and `($message was shown again)` need majority approval.
-The kernel writes the chat's marks when it records one of these events.
-`($message is hidden)` is true from the first event until the second.
+`($message is hidden)` is true from the first event until the second. The rules'
+`(what $player sees of $message)` shows the reason in place of a hidden message.
+
+## Messages
+
+A message is the event ($sender sent $content to $audience in $thread). Its checks need
+the sender's own `say` or `psst` request with the same content, so no rule can speak for a
+player. A message from the game has no sender, and any rule can send one.
 
 ## Known gaps
 
-- Any rule can post a message as a player. Part 4 of GUARDED_EVENTS_PLAN.md closes this.
+- During a player's `psst` request, the request's handler can send the same content to
+  another audience. The message's checks compare the content, but not the audience.
 - Any rule can schedule a timer. Cancelling a timer needs a proposal's approval, and
   cancelling a timer whose action is protected needs a supermajority.
 - A majority can add a `deny` or a proposal's lack to the checks of an unprotected event,
