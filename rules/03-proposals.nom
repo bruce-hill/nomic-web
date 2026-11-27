@@ -45,7 +45,6 @@
     return $description
 
 ($value is a proposal) means ($value is the time ((?) proposed (?)))
-(the time $prop was made) means (the time of $prop)
 
 (the code of $prop) means:
     $prop is the time ((?) proposed ?$code)
@@ -146,9 +145,6 @@ when $person says (propose $title described as $description: $code):
 # .events} or {.problem}.
 (the dry run of $prop) means (the effects of enacting the proposal $prop)
 
-# What a proposal still needs, like {"majority approval"}
-(what $prop lacks) means ((the dry run of $prop).lacks or {})
-
 # A proposal's title is its number, its given title or the first line of its code, and its
 # status, like "Proposal 7: More points (open)". A proposal's thread needs the title.
 title of (Proposal $id):
@@ -218,7 +214,7 @@ after ($author proposed $code) do (announce the proposal by $author)
 # After that, this shows the proposal's code.
 (show proposal $prop) means:
     $author = (the author of $prop)
-    $when = (the time $prop was made)
+    $when = (the time of $prop)
     show "$author proposed $prop $(Timestamp $when):"
     $description = (the description of $prop)
     if ($description and ($description != "")): show $description
