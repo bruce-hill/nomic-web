@@ -8,9 +8,41 @@
         $author lacks "a request to propose this code"
 
 ($author is asking to propose $code) means (
-    ($author is saying (propose: $code)) or
-    ..($author is saying (check proposal: $code))
+    any of:
+        $author is saying (propose: $code)
+        $author is saying (propose (?) described as (?): $code)
+        $author is saying (check proposal: $code)
 )
+
+# A proposal can have a title and a description, like (Proposal 3) was titled "More
+# points" with description "Winning takes longer." The author gives them in the request
+# that makes the proposal, and they never change. So people vote on the title and the
+# description too.
+($prop was titled $title with description $description) is an event with checks:
+    $author = (the author of $prop)
+    unless ($author is asking to describe $prop as $title with $description):
+        $author lacks "a request to describe this proposal"
+
+    if (($prop was titled (?) with description (?)) happened):
+        deny "$prop already has a title."
+
+# Only the request that makes a proposal describes the proposal. A proposal request makes
+# one proposal, which is the author's last one.
+($author is asking to describe $prop as $title with $description) means (
+    all of:
+        $author is saying (propose $title described as $description: ?)
+        $prop == (the last time ($author proposed (?)))
+)
+
+# A proposal's title, or nil for a proposal without one
+(the given title of $prop) means:
+    the last time ($prop was titled ?$title with description (?))
+    return $title
+
+# A proposal's description, or nil for a proposal without one
+(the description of $prop) means:
+    the last time ($prop was titled (?) with description ?$description)
+    return $description
 
 ($value is a proposal) means ($value is the time ((?) proposed (?)))
 (the time $prop was made) means (the time of $prop)
@@ -51,18 +83,58 @@
     return $open
 
 # Players can propose changes to the rules. Everyone votes on the proposal, and the author
-# votes yes (see rules/04-voting.nom).
+# votes yes (see rules/04-voting.nom). A proposal can have a title and a description, like
+# this:
+#     propose "More points" described as "Winning takes longer.":
+#         (winning points) means 150
 when $person says (propose: $code):
+    propose $code by $person titled (nil) described as (nil)
+
+when $person says (propose $title described as $description: $code):
+    check that $title and $description can describe a proposal
+    propose $code by $person titled $title described as $description
+
+(propose $code by $person titled $title described as $description) means:
     check that $person can propose $code
     $prop = ($person proposed $code)
+    if $title: $prop was titled $title with description $description
     $problem = (try enacting the proposal $prop)
     if $problem: deny "Your proposal has a problem: $problem"
     $person voted "yes" on $prop
     schedule (decide $prop at its deadline) in (how long proposals stay open)
+    tell the author that they proposed $prop
+
+# The author learns the new proposal's number. The proposal editor opens the thread of the
+# proposal in this reply.
+(tell the author that they proposed $prop) means:
+    reply "Your proposal" to the request: show "You proposed $prop."
 
 # Players can propose until the game is over
 (check that $person can propose $code) means:
     if (the game is over): deny "The game is over."
+
+# A proposal's title is one line of text, and the description is text. Neither can be too
+# long.
+(check that $title and $description can describe a proposal) means:
+    unless (($title is text) and ($description is text)):
+        deny "A proposal's title and description have to be text."
+
+    if (($title with whitespace trimmed) == ""):
+        deny "A proposal's title can't be empty."
+
+    if ($title contains (newline)):
+        deny "A proposal's title has to be one line."
+
+    $longest = (the longest proposal title)
+    if ((the number of codepoints in $title) > $longest):
+        deny "A proposal's title can be at most $longest codepoints."
+
+    $longest = (the longest proposal description)
+    if ((the number of codepoints in $description) > $longest):
+        deny "A proposal's description can be at most $longest codepoints."
+
+(the longest proposal title) means 80
+(the longest proposal description) means 2000
 
 # What enacting a proposal would do now (see KERNEL.md). The report format is {.lacks,
 # .events} or {.problem}.
@@ -71,13 +143,15 @@ when $person says (propose: $code):
 # What a proposal still needs, like {"majority approval"}
 (what $prop lacks) means ((the dry run of $prop).lacks or {})
 
-# A proposal's title is its number, the first line of its code, and its status, like
-# "Proposal 7: (winning points) means 150 (open)". A proposal's thread needs the title.
+# A proposal's title is its number, its given title or the first line of its code, and its
+# status, like "Proposal 7: More points (open)". A proposal's thread needs the title.
 title of (Proposal $id):
     $prop = (Proposal $id)
     unless ($prop is a proposal): return (nil)
-    $summary = (the summary of the code (the code of $prop) in 48 codepoints)
     $status = (the status of the proposal $prop)
+    $given = (the given title of $prop)
+    if $given: return "Proposal $id: $given ($status)"
+    $summary = (the summary of the code (the code of $prop) in 48 codepoints)
     if ($summary == ""): return "Proposal $id ($status)"
     return "Proposal $id: $summary ($status)"
 
@@ -133,13 +207,15 @@ after ($author proposed $code) do (announce the proposal by $author)
 
     return $lacks
 
-# Show a proposal with its author and the time it was proposed. While the proposal is
-# open, this shows the changes that the proposal would make to the rules. After that, this
-# shows the proposal's code.
+# Show a proposal with its author, the time it was proposed, and its description. While
+# the proposal is open, this shows the changes that the proposal would make to the rules.
+# After that, this shows the proposal's code.
 (show proposal $prop) means:
     $author = (the author of $prop)
     $when = (the time $prop was made)
     show "$author proposed $prop $(Timestamp $when):"
+    $description = (the description of $prop)
+    if ($description and ($description != "")): show $description
     if ($prop is open): show changes (the code of $prop)
     ..else: show code (the code of $prop)
 

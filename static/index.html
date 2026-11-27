@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="css/sidebar.css">
 <link rel="stylesheet" href="css/rules.css">
 <link rel="stylesheet" href="css/editor.css">
+<link rel="stylesheet" href="css/proposal.css">
 <link rel="stylesheet" id="theme" href="themes/dark.css" data-themes="dark forum discord facebook">
 <script src="js/theme.js"></script>
 <script type="module" src="js/main.js"></script>
@@ -29,6 +30,10 @@
     <button type="button" data-view="game" aria-pressed="false">Game</button>
     <button type="button" data-view="rules" aria-pressed="false">Rules</button>
   </nav>
+  <button id="new-proposal" type="button" aria-label="New proposal" title="Write a proposal to change the rules">
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
+    <span>New proposal</span>
+  </button>
   <button id="open-settings" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings">
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg>
   </button>
@@ -63,21 +68,18 @@
   <p id="rules-note"></p>
   <div id="rules-body"></div>
 </section>
-<div id="completions" class="hidden"></div>
+<div id="completions" class="completions hidden"></div>
 <div id="reply-bar" class="hidden" role="status"></div>
 <div id="private-hint" class="hidden" role="status"></div>
 <form id="editor" aria-label="Chat or run code">
-  <div id="code-wrap">
-    <pre id="code-hl" aria-hidden="true"></pre>
+  <div id="code-wrap" class="code-wrap">
+    <pre id="code-hl" class="code-hl" aria-hidden="true"></pre>
     <textarea id="code" rows="1" aria-label="Message or code" spellcheck="false" autocomplete="off" placeholder="Say something or run code"></textarea>
   </div>
   <button id="send" type="submit" aria-label="Send" disabled>
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
     <span>Send</span>
   </button>
-  <div id="draft-row" class="hidden">
-    <button id="draft-open" type="button" title="Ask a language model to draft a proposal">AI-assisted Draft</button>
-  </div>
 </form>
 </main>
 
@@ -101,23 +103,40 @@
   </form>
 </dialog>
 
-<dialog id="draft" aria-labelledby="draft-title">
-  <form>
-    <h2 id="draft-title">AI-assisted Draft</h2>
-    <p>Describe the proposal that you want. A language model writes the code, and the game checks the code. You can
-      change the draft before you propose it.</p>
-    <textarea id="draft-description" aria-label="Description of the proposal" rows="4" maxlength="2000" required
-              placeholder="You win when you have 25 points."></textarea>
-    <p id="draft-note"></p>
-    <p id="draft-status" role="status"></p>
-    <pre id="draft-preview" class="hidden" aria-label="The language model's answer so far"></pre>
-    <div class="err" id="draft-error" role="alert"></div>
+<dialog id="propose" aria-labelledby="propose-title" closedby="closerequest">
+  <form method="dialog">
+    <h2 id="propose-title">New proposal</h2>
+    <div id="propose-edit" class="propose-step">
+      <label for="proposal-title">Title</label>
+      <input id="proposal-title" maxlength="80" autocomplete="off" placeholder="A short name for the proposal">
+      <label for="proposal-description">Description</label>
+      <textarea id="proposal-description" rows="4" maxlength="2000"
+                placeholder="Say what the proposal changes and why. Players see this when they vote."></textarea>
+      <div class="propose-label-row">
+        <label for="proposal-code">Code</label>
+        <button id="proposal-draft-code" class="secondary hidden" type="button"
+                title="Ask a language model to write the code from the description">Draft the code with AI</button>
+      </div>
+      <div id="proposal-code-wrap" class="code-wrap">
+        <pre id="proposal-code-hl" class="code-hl" aria-hidden="true"></pre>
+        <textarea id="proposal-code" spellcheck="false" autocomplete="off" placeholder="The Nomsu code that changes the rules"></textarea>
+      </div>
+      <div id="proposal-completions" class="completions hidden"></div>
+      <p id="proposal-status" role="status"></p>
+      <pre id="proposal-ai-preview" class="hidden" aria-label="The language model's answer so far"></pre>
+    </div>
+    <div id="propose-preview" class="propose-step hidden" aria-live="polite"></div>
     <div class="buttons">
-      <button id="draft-cancel" type="button">Cancel</button>
-      <button id="draft-submit" type="submit">Write draft</button>
+      <button id="proposal-discard" class="secondary" type="button">Discard</button>
+      <button id="proposal-fix" class="secondary hidden" type="button">Fix with AI</button>
+      <button id="proposal-cancel" class="secondary" type="button">Cancel</button>
+      <button id="proposal-back" class="secondary hidden" type="button">Back</button>
+      <button id="proposal-next" type="button">Next</button>
+      <button id="proposal-publish" class="hidden" type="button">Publish</button>
     </div>
   </form>
 </dialog>
+
 
 </body>
 </html>

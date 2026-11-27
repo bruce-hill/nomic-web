@@ -8,7 +8,7 @@ panel "Open proposals" for $viewer:
         for $prop in $open:
             show row (the author of $prop) $prop (the vote tally text for $prop)
 
-    button "Propose something" fills "propose:$(newline)    "
+    button "Propose something" opens the proposal editor
 
 # The votes on a proposal as text, like "2 yes, 1 no"
 (the vote tally text for $prop) means:
@@ -23,7 +23,7 @@ panel "Open proposals" for $viewer:
     show bar "No" at (the number of "no" votes on $prop) of $players as "no"
 
 # Clicking a proposal shows it. While the proposal is open, players can vote on it from
-# its menu.
+# its menu. Anyone can propose a revision of a proposal.
 menu "Proposal" on (Proposal $id) for $viewer:
     $prop = (Proposal $id)
     unless ($prop is a proposal): return
@@ -31,6 +31,16 @@ menu "Proposal" on (Proposal $id) for $viewer:
     if ($prop is open): show what $prop needs
     show the vote bars of $prop
     show the vote on $prop for $viewer
+    show the button that revises $prop
+
+# A button that opens the proposal editor with a copy of a proposal's title, description
+# and code
+(show the button that revises $prop) means:
+    button "Revise" opens the proposal editor with {
+        .title = (the given title of $prop)
+        .description = (the description of $prop)
+        .code = (the code of $prop)
+    }
 
 # Clicking a rule, like (Rule 6), shows it
 menu "Rule" on (Rule $number) for $viewer: show rule $number

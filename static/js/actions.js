@@ -1,6 +1,5 @@
 import {element} from "./dom.js";
 import {highlightNomsu, NOMSU_WORD_CHAR} from "./nomsu.js";
-import {code} from "./editor.js";
 import {showRule} from "./rules.js";
 
 // Completing actions. The server sends the actions that players can use and the ones that
@@ -33,8 +32,8 @@ const PROPOSING = String.raw`(?:^|[^\w$])(?:propose|check\s+proposal)\s*`;
 // proposal after "propose:" on its line, inside "propose (...)", or in a block under a
 // line that ends with "propose:". "check proposal" works the same way. inProposal doesn't
 // parse the code, so "propose:" in text or a comment can fool it.
-function inProposal() {
-  const text = code.value, start = code.selectionStart;
+function inProposal(area) {
+  const text = area.value, start = area.selectionStart;
   const lineStart = text.lastIndexOf("\n", start - 1) + 1;
   const before = text.slice(lineStart, start);
   for (const m of before.matchAll(new RegExp(PROPOSING + "([:(])", "g"))) {
@@ -57,9 +56,10 @@ function inProposal() {
   return false;
 }
 
-// Use the actions that fit where the cursor is
-export function useActionsHere() {
-  const here = inProposal();
+// Use the actions that fit where the cursor is in the textarea `area`. With `rulesOnly`,
+// like in the proposal editor, use the rules' actions everywhere.
+export function useActionsHere(area, rulesOnly) {
+  const here = rulesOnly || inProposal(area);
   if (here === inRule) return;
   inRule = here;
   actions = inRule ? ruleActions : playerActions;

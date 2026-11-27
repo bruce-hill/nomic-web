@@ -168,6 +168,55 @@ test("proposal statuses", function()
         "a rejected proposal's title says that the proposal was rejected")
 end)
 
+test("proposal titles and descriptions", function()
+    -- The author can give a proposal a title and a description in the request that makes
+    -- the proposal. The proposal's title and menu show them, and they never change.
+    local game = game_with({"alice", "bob", "carol"})
+    game:submit("alice", [[
+propose (
+    |More points
+) described as (
+    |Winning takes longer.
+    |It costs $$5.
+):
+    (winning points) means 150]], reply)
+    expect(game:titles()["(Proposal 1)"] == "Proposal 1: More points (open)", "a proposal's title is its given title")
+    expect(has(out.replies, "You proposed (Proposal 1)."), "the author learns the new proposal's number")
+    local menu = game:menu("bob", "(Proposal 1)")
+    expect(menu and menu[1].parts[2].text == "Winning takes longer.\nIt costs $5.",
+        "a proposal's menu shows its description")
+    local revise
+    for _, part in ipairs(menu and menu[1].parts or {}) do
+        if part.kind == "button" and part.label == "Revise" then revise = part end
+    end
+    expect(revise and revise.opens == "proposal editor" and revise.proposal_title == "More points"
+            and revise.proposal_description == "Winning takes longer.\nIt costs $5."
+            and revise.proposal_code == "(winning points) means 150",
+        "a proposal's menu has a button that revises the proposal in the proposal editor")
+    expect(inspect(game, "print ((Person \"alice\")'s vote on (Proposal 1))") == "yes",
+        "proposing with a title casts the author's yes vote")
+    expect(string.find(inspect(game, '(Proposal 1) was titled "Other" with description ""'),
+        "lacks a request to describe this proposal", 1, true), "only the proposal's own request describes it")
+    out.replies = {}
+    game:submit("bob", 'propose "  " described as "":\n    (greeting) means "hi"', reply)
+    expect(has(out.replies, "A proposal's title can't be empty."), "a proposal's title can't be empty")
+    game:submit("bob", 'propose "' .. string.rep("x", 81) .. '" described as "":\n    (greeting) means "hi"', reply)
+    expect(has(out.replies, "A proposal's title can be at most 80 codepoints."), "a proposal's title can't be too long")
+    game:submit("bob", 'propose (nil) described as "Why":\n    (greeting) means "hi"', reply)
+    expect(has(out.replies, "A proposal's title and description have to be text."),
+        "a request with a title has to give a title")
+    expect(latest(game) == "(Proposal 1)", "a proposal with a bad title isn't made")
+    -- A problem from inside Nomsu's compiler doesn't start with the compiler's Lua file
+    out.replies = {}
+    game:submit("bob", "check proposal:\n    (x) means (1 +)", reply)
+    local problem
+    for _, text in ipairs(out.replies) do
+        if string.find(text, "That proposal has a problem:", 1, true) then problem = text end
+    end
+    expect(problem and not string.find(problem, ".lua:", 1, true),
+        "a check's problem doesn't show a Lua file (got " .. tostring(problem) .. ")")
+end)
+
 test("a thread's older messages", function()
     -- People read a thread's older messages a page at a time, newest page first. The game
     -- keeps what each person was shown, so hiding an older message changes it on the
@@ -672,14 +721,14 @@ test("panels", function()
     expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
         "a proposal's menu says who proposed it, and when")
     local buttons = menu_parts("bob", "button")
-    expect(#buttons == 2 and buttons[1].label == "👍 Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
+    expect(#buttons == 3 and buttons[1].label == "👍 Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
         and buttons[2].run == 'vote no on (Proposal 1)', "players who haven't voted can vote with buttons")
     local bars = menu_parts("bob", "bar")
     expect(#bars == 2 and bars[1].label == "Yes" and bars[1].count == 1 and bars[1].total == 3
         and bars[2].label == "No" and bars[2].count == 0 and bars[1].meaning == "yes" and bars[2].meaning == "no",
         "a proposal's menu shows the votes as bars of everyone in the game")
     local texts, voted = menu_parts("alice", "text"), menu_parts("alice", "button")
-    expect(#voted == 2 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted yes."
+    expect(#voted == 3 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted yes."
         and texts[#texts].text == "You voted *yes*.",
         "players who have voted see how they voted, and the disabled buttons say why")
     shown:submit("bob", buttons[1].run, reply)
@@ -909,12 +958,18 @@ test("views in messages, and buttons", function()
         button "Poke with lines": poke $viewer with "two$(newline)lines"
         button "Draft" fills "poke $viewer with "
         disabled button "Later" because "Not yet"
+        button "Propose" opens the proposal editor
+        button "Revise" opens the proposal editor with {.title = "Hi", .code = `(greeting) means "hi"`}
     panel "Broken button" for $viewer:
         button "Greet": greeting
     panel "Odd button" for $viewer:
         kernel add part {.kind = "button", .label = "Odd", .disabled = (yes), .fill = "x"}
     panel "Odd field" for $viewer:
         kernel add part {.kind = "button", .label = "Odd", .disabled = "yes", .fill = "x"}
+    panel "Odd page" for $viewer:
+        kernel add part {.kind = "button", .label = "Odd", .opens = "rules"}
+    panel "Odd draft" for $viewer:
+        kernel add part {.kind = "button", .label = "Odd", .run = "oops", .proposal_code = "x"}
     post to (everyone):
         show heading "Poking"
         button "Poke": poke (Person "alice") with (Message 1)]==])
@@ -932,6 +987,15 @@ test("views in messages, and buttons", function()
     expect(poking[3].fill == 'poke (Person "bob") with ' and poking[3].run == nil, "a button can fill the editor")
     expect(poking[4].disabled == true and poking[4].reason == "Not yet"
         and poking[4].run == nil and poking[4].fill == nil, "a button can be disabled, and say why")
+    expect(poking[5].opens == "proposal editor" and poking[5].proposal_code == nil and poking[5].run == nil,
+        "a button can open the proposal editor")
+    expect(poking[6].opens == "proposal editor" and poking[6].proposal_title == "Hi"
+        and poking[6].proposal_code == '(greeting) means "hi"' and poking[6].proposal_description == nil,
+        "a button can open the proposal editor with a draft")
+    expect(string.find(panel("Odd page").error or "", "can only open the proposal editor", 1, true),
+        "a button can't open any other page")
+    expect(string.find(panel("Odd draft").error or "", "Only a button that opens the proposal editor", 1, true),
+        "only a button that opens the proposal editor has a draft")
     expect(string.find(panel("Broken button").error or "", "only do what players can say", 1, true),
         "a button can only do what players can say")
     expect(string.find(panel("Odd button").error or "", "disabled button doesn't", 1, true),
@@ -975,12 +1039,12 @@ test("open menus change with the game", function()
         return table.concat(labels, ", ")
     end
     local menu = g:open_menu("bob", "(Proposal 1)", 7)
-    expect(buttons(menu) == "👍 Vote yes, 👎 Vote no", "an open menu shows its current contents")
+    expect(buttons(menu) == "👍 Vote yes, 👎 Vote no, Revise", "an open menu shows its current contents")
     g:show_panels()
     expect(#changes == 0, "a menu that hasn't changed isn't sent again")
     approve(g, "carol")
     expect(#changes == 1 and changes[1].person == "bob" and changes[1].request == 7
-        and buttons(changes[1].sections) == "", "an open menu is sent again when it changes")
+        and buttons(changes[1].sections) == "Revise", "an open menu is sent again when it changes")
     g:close_menu("bob", 6)
     g:submit("alice", "propose:\n    (greeting) means \"bye\"", reply)
     expect(#changes == 1,

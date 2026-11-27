@@ -2,7 +2,7 @@
 import {$, element, load, save} from "./dom.js";
 import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
-import {code, renderCode} from "./editor.js";
+import {renderEditors, updateHints} from "./editor.js";
 import {setClickables} from "./refs.js";
 import {addMessage, startRun, addProblem, addReply, addSystem, finishRun, removeMessages, markMessage, forgetMessages,
   addHistory} from "./log.js";
@@ -13,10 +13,9 @@ import {showRules, initRules} from "./rules.js";
 import {showPanels, setPanelDefinitions} from "./panels.js";
 import {initSidebar} from "./sidebar.js";
 import {setActions} from "./actions.js";
-import {updateHint} from "./completion.js";
 import {loadEmoji} from "./emoji.js";
-import {initInput} from "./input.js";
-import {initDraft, setDraftURL} from "./draft.js";
+import {initInput, chat} from "./input.js";
+import {initProposalEditor, setDraftURL, stopWaitingForServer} from "./proposal.js";
 import {initSettings} from "./settings.js";
 
 // Whether the server lets people play as guests. The server says so when it turns someone
@@ -65,7 +64,7 @@ function join(name) {
       setStatus(true, msg.name);
       addSystem(`Connected as ${msg.name}. See "How to play" in the side panel for how this works.`);
       threadsConnected();
-      code.focus();
+      chat.area.focus();
     } else if (msg.type === "rejected") {
       // The person isn't logged in, or there was a problem. A rejection for not being logged
       // in has no text.
@@ -82,7 +81,7 @@ function join(name) {
       replaced = true;
     } else if (msg.type === "users") {
       setPeople(msg.profiles);
-      renderCode();
+      renderEditors();
       showUsers(msg.users);
     } else if (msg.type === "rules") {
       showRules(msg.rules || [], msg.enactments || [], msg.links || [], msg.events || [], msg.commands || []);
@@ -92,7 +91,7 @@ function join(name) {
     } else if (msg.type === "actions") {
       setClickables(msg.clickables);
       setActions(msg.actions, msg.rule_actions || []);
-      updateHint();
+      updateHints();
     } else if (msg.type === "message") {
       if (msg.id !== undefined) {
         // The server sends a known message again after a reconnect. Since the page showed
@@ -128,6 +127,7 @@ function join(name) {
     }
   }, () => {
     setStatus(false, "offline");
+    stopWaitingForServer();
     $("users").textContent = "";
     if (replaced) {
       addSystem("You connected somewhere else, like in another tab, so this one was disconnected.");
@@ -147,7 +147,7 @@ initSidebar();
 initThreads();
 initRules();
 initInput();
-initDraft();
+initProposalEditor();
 initSettings();
 loadEmoji();
 

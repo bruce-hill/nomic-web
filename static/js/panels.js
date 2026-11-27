@@ -1,6 +1,6 @@
 import {$, element, load, save} from "./dom.js";
 import {widgetElements} from "./widgets.js";
-import {proposeEdit} from "./input.js";
+import {proposeEdit} from "./proposal.js";
 
 // Panels that the rules define. The server sends panels as a list of {name, parts} or
 // {name, error}. `parts` are the panel's widgets (see widgets.js), and it's empty when

@@ -33,6 +33,15 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: 
 #toggle-sidebar .fill { fill: currentColor; stroke: none; opacity: 0; transition: opacity .15s; }
 #toggle-sidebar[aria-expanded=true] { color: var(--text); }
 #toggle-sidebar[aria-expanded=true] .fill { opacity: .6; }
+/* The button that opens the proposal editor (see js/proposal.js). On a phone, the button
+   is only its "+" icon. */
+#new-proposal { display: flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 13px; font-weight: 600;
+                white-space: nowrap; }
+#new-proposal svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+@media (max-width: 600px) {
+  #new-proposal { padding: 5px; }
+  #new-proposal span { display: none; }
+}
 /* The sidebar is part of the chat page, so its toggle does nothing on the rules page */
 body:has(#rules:not(.hidden)) #toggle-sidebar { visibility: hidden; }
 /* A choice of page: the chat or the rules. On a narrow screen, the sidebar covers the log.

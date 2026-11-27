@@ -1,9 +1,11 @@
-form#editor { display: flex; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--border);
-              background: var(--panel); }
-/* The textarea's text is invisible. A highlighted copy of the text shows through from
-   behind. */
-#code-wrap { flex: 1; min-width: 0; position: relative; display: flex; }
-textarea, #code-hl { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+/* The chat's editor. Its row wraps, so a theme can put a heading on a row of its own. */
+form#editor { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 10px 16px 14px;
+              border-top: 1px solid var(--border); background: var(--panel); }
+/* An editor of Nomsu code (see js/editor.js). The textarea's text is invisible. A
+   highlighted copy of the text shows through from behind. */
+.code-wrap { position: relative; display: flex; }
+#code-wrap { flex: 1; min-width: 0; }
+textarea, .code-hl { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
                      font: 13px/1.45 var(--mono); tab-size: 4; white-space: pre-wrap;
                      overflow-wrap: break-word; word-break: normal; scrollbar-gutter: stable; }
 /* The textarea grows to fit the typed text */
@@ -11,14 +13,15 @@ textarea { flex: 1; field-sizing: content; min-height: 84px; max-height: 40vh; r
            background: transparent; color: transparent; caret-color: var(--text); }
 textarea::placeholder { color: var(--muted); }
 textarea::selection { background: rgb(from var(--accent) r g b / .3); color: transparent; }
-#code-hl { position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none; user-select: none;
+.code-hl { position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none; user-select: none;
            background: var(--bg); border-color: transparent; color: var(--text); }
-#completions { display: flex; flex-wrap: wrap; gap: 2px 18px; max-height: 30vh; overflow-y: auto;
-               padding: 6px 16px; border-top: 1px solid var(--border); background: var(--panel);
+/* The actions that fit the code being typed (see js/completion.js) */
+.completions { display: flex; flex-wrap: wrap; gap: 2px 18px; max-height: 30vh; overflow-y: auto;
                font: 12px/1.5 var(--mono); }
-#completions .language { opacity: .6; }
-#completions .more { color: var(--muted); }
-#completions .chosen { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+#completions { padding: 6px 16px; border-top: 1px solid var(--border); background: var(--panel); }
+.completions .language { opacity: .6; }
+.completions .more { color: var(--muted); }
+.completions .chosen { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 /* The hint that shows who the typed text is for, while the text is private table talk.
    The hint looks like private chat in the log. */
 #private-hint { padding: 5px 16px 5px 13px; border-top: 1px solid var(--border); font-size: 12px;
@@ -39,47 +42,10 @@ form#editor.private textarea { border: 1px dashed var(--whisper); }
    button is a small round button in the textarea's bottom corner. */
 @media (max-width: 600px) {
   form#editor { position: relative; padding: 8px 10px 10px; }
-  textarea { min-height: 0; }
-  textarea, #code-hl { padding-right: 42px; }
+  #code { min-height: 0; }
+  #code, #code-hl { padding-right: 42px; }
   #send { position: absolute; right: 14px; bottom: 14px; width: 29px; height: 29px; padding: 0;
           border-radius: 50%; justify-content: center; }
   #send svg { width: 16px; height: 16px; }
   #send span { display: none; }
 }
-/* The link to AI-assisted drafts is a quiet row of its own under the editor */
-form#editor { flex-wrap: wrap; row-gap: 4px; }
-#draft-row { flex-basis: 100%; line-height: 18px; }
-#draft-open { padding: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 400; }
-#draft-open:hover { color: var(--text); text-decoration: underline; }
-/* On a phone, the Send button stays in the textarea's corner, above the link's row */
-@media (max-width: 600px) {
-  form#editor:has(#draft-row:not(.hidden)) #send { bottom: 36px; }
-}
-/* The dialog where a player describes a proposal for the drafting helper (see js/draft.js) */
-#draft { width: calc(100% - 32px); max-width: 520px; padding: 0; border: 1px solid var(--border); border-radius: 10px;
-         background: var(--panel); color: var(--text); }
-#draft::backdrop { background: var(--dialog-backdrop); }
-#draft form { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
-#draft h2 { margin: 0; font-size: 17px; }
-#draft p { margin: 0; color: var(--muted); font-size: 13px; }
-#draft p:empty { display: none; }
-#draft textarea { min-height: 0; font-family: var(--sans); color: var(--text); background: var(--bg);
-                  caret-color: auto; }
-#draft textarea::selection { color: var(--text); }
-/* While the language model works, a spinner turns before the status */
-#draft-status.working { display: flex; align-items: center; gap: 8px; }
-#draft-status.working::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%;
-                                border: 2px solid var(--border); border-top-color: var(--accent);
-                                animation: draft-spin .8s linear infinite; }
-@keyframes draft-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  #draft-status.working::before { animation-duration: 2.4s; }
-}
-#draft-preview { margin: 0; max-height: 40vh; overflow-y: auto; padding: 8px 10px; border: 1px solid var(--border);
-                 border-radius: 6px; background: var(--bg); font-size: 12px; }
-#draft-preview .reasoning { color: var(--muted); font-family: var(--sans); }
-#draft .err { color: var(--error); }
-#draft .err:empty { display: none; }
-#draft .buttons { display: flex; justify-content: flex-end; gap: 8px; }
-#draft .buttons button { padding: 8px 16px; }
-#draft-cancel { background: none; color: var(--text); border: 1px solid var(--border); }

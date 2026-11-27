@@ -15,10 +15,13 @@
     if ($vote == "no"): return ($person is saying (vote no on $prop))
     return (no)
 
-($person is proposing $prop) means (
-    ($person == (the author of $prop)) and
-    ..($person is saying (propose: the code of $prop))
-)
+($person is proposing $prop) means:
+    unless ($person == (the author of $prop)): return (no)
+    $code = (the code of $prop)
+    return (
+        ($person is saying (propose: $code)) or
+        ..($person is saying (propose (?) described as (?): $code))
+    )
 
 # Players vote yes on a proposal, like (vote yes on (Proposal 15))
 when $person says (vote yes on $prop): $person voted "yes" on $prop

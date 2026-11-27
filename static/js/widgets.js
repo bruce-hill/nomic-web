@@ -5,6 +5,7 @@ import {formatMessage, formatInline} from "./format.js";
 import {run, editAgain} from "./input.js";
 import {ruleView} from "./rules.js";
 import {withDisplayText} from "./refs.js";
+import {openProposalEditor} from "./proposal.js";
 
 // The widgets of a view. Panels, menus, and messages from the game show views (see the
 // views in lib/sandbox.lua). A view is a list of widgets, like {kind: "text", text}, and
@@ -27,8 +28,9 @@ function tableRow(tag, values) {
   return tr;
 }
 
-// A button runs its code as if you'd typed it, or puts its text in the editor. Hovering
-// over the button shows the code or text. A disabled button can't be clicked, even when
+// A button runs its code as if you'd typed it, puts its text in the editor, or opens the
+// proposal editor. Hovering over a button that runs code or puts text in the editor shows
+// the code or text. A disabled button can't be clicked, even when
 // other buttons are enabled again (see setStatus in main.js). Hovering over the disabled
 // button's wrapper shows the reason, if the widget gives one. The reason goes on the
 // wrapper because some browsers don't show the titles of disabled buttons.
@@ -41,6 +43,15 @@ function button(w) {
     if (isText(w.reason)) box.title = w.reason;
     box.append(node);
     return box;
+  }
+  if (w.opens === "proposal editor") {
+    const node = element("button", "opens", isText(w.label) ? w.label : "Propose");
+    node.type = "button";
+    const fields = [w.proposal_title, w.proposal_description, w.proposal_code];
+    const draft = fields.some(isText)
+      ? {title: w.proposal_title, description: w.proposal_description, code: w.proposal_code} : null;
+    node.addEventListener("click", () => openProposalEditor(draft));
+    return node;
   }
   const runs = isText(w.run), text = runs ? w.run : w.fill;
   if (!isText(text)) return null;

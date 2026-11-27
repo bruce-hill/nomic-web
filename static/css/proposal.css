@@ -1,0 +1,60 @@
+/* The proposal editor is a dialog with two steps: editing the proposal, and a preview with
+   the check's result (see js/proposal.js). The dialog's content scrolls, and the buttons
+   stay at the bottom. On a phone, the dialog fills the screen. */
+#propose { width: calc(100% - 32px); max-width: 760px; height: calc(100% - 48px); max-height: 900px; padding: 0;
+           border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); }
+#propose::backdrop { background: var(--dialog-backdrop); }
+#propose[open] { display: flex; }
+#propose form { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#propose h2 { margin: 0; padding: 18px 20px 4px; font-size: 17px; }
+.propose-step { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+                padding: 4px 20px 16px; }
+.propose-step.hidden { display: none; }
+@media (max-width: 600px) {
+  #propose { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; }
+}
+
+#propose-edit label { font-size: 13px; font-weight: 600; margin-top: 8px; }
+.propose-label-row { display: flex; align-items: flex-end; gap: 8px; }
+.propose-label-row button { margin-left: auto; padding: 4px 12px; }
+#proposal-title { padding: 7px 10px; font: inherit; color: var(--text); background: var(--bg);
+                  border: 1px solid var(--border); border-radius: 6px; }
+/* The description is prose, so its text shows, unlike a textarea of code (see editor.css).
+   The description keeps its own height in the dialog's column. */
+#propose #proposal-description { flex: none; min-height: 84px; max-height: 30vh; font-family: var(--sans);
+                                 font-size: 14px; color: var(--text); background: var(--bg); caret-color: auto; }
+#propose #proposal-description::selection { color: var(--text); }
+/* The code fills the rest of the dialog */
+#proposal-code-wrap { flex: 1 0 auto; min-height: 200px; }
+#proposal-code { max-height: none; }
+/* The actions that fit the code being typed (see .completions in editor.css) */
+#proposal-completions { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px;
+                        background: var(--panel); }
+
+#proposal-status { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+#proposal-status:empty { display: none; }
+/* While the editor waits, a spinner turns before the status */
+#proposal-status.working { display: flex; align-items: center; gap: 8px; }
+#proposal-status.working::before { content: ""; flex: none; width: 12px; height: 12px; border-radius: 50%;
+                                   border: 2px solid var(--border); border-top-color: var(--accent);
+                                   animation: proposal-spin .8s linear infinite; }
+@keyframes proposal-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #proposal-status.working::before { animation-duration: 2.4s; }
+}
+#proposal-ai-preview { margin: 0; max-height: 30vh; overflow-y: auto; padding: 8px 10px; font-size: 12px;
+                       white-space: pre-wrap; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+#proposal-ai-preview .reasoning { color: var(--muted); font-family: var(--sans); }
+
+/* The preview: the proposal as voters will see it, or the check's problems */
+#propose-preview { font-size: 13px; gap: 8px; }
+.proposal-preview-name { margin: 0; font-size: 16px; }
+.proposal-preview-description { font-size: 14px; }
+#propose-preview .problem { color: var(--error); font: 12px/1.45 var(--mono); white-space: pre-wrap; }
+
+#propose .buttons { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px;
+                    border-top: 1px solid var(--border); }
+#propose .buttons button { padding: 8px 16px; }
+#propose .buttons .hidden { display: none; }
+#proposal-discard { margin-right: auto; }
+button.secondary { background: none; color: var(--text); border: 1px solid var(--border); }

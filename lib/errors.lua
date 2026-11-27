@@ -39,6 +39,11 @@ function errors.short(err)
         elseif #words > 0 then break end
     end
     local message = #words > 0 and table.concat(words, " ") or first_line
+    -- A Lua error in Nomsu's compiler starts with the compiler's file and line, like
+    -- "/usr/local/share/nomsu/8.0.0/nomsu_compiler.lua:168: ". People can't use the
+    -- file's location, and a denial that quotes the message would break the long path
+    -- apart.
+    message = string.gsub(message, "^%S-%.lua:%d+: ", "")
     -- (fail "Title: message") puts the title before the error's location, like
     -- "Title at <anonymous file #3>:6,18". This function keeps the titles that aren't
     -- Nomsu's usual titles.

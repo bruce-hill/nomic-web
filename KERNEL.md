@@ -209,6 +209,11 @@ order. These are the widgets:
   (Proposal $id)) becomes (vote yes on (Proposal 15)). A call of a clickable
   action stays a call. Consecutive buttons form one bar.
 - `(button $label fills $text)`: A button that puts some text in the person's editor.
+- `(button $label opens the proposal editor)`, `(button $label opens the proposal editor
+  with $draft)`: A button that opens the proposal editor. In the proposal editor, the
+  person writes, checks and publishes a proposal. The draft format is {.title, .description, .code}, and each field
+  is text or nil. A button with a draft puts the draft in the editor, like a button that
+  proposes a revision of a proposal.
 - `(disabled button $label)`, `(disabled button $label because $reason)`: A button that
   can't be clicked. The button shows the reason when someone hovers over it.
 

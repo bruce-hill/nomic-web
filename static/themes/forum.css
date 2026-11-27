@@ -182,10 +182,10 @@ button.quote { border-radius: 0; background: #fafafa; border: 1px solid #c2cdd6;
 .row.system:hover { background: #fff7d6; }
 
 /* People and references are bold links */
-:is(.nt-mention, .ref-pill):not(#code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none;
+:is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none;
                                               font-weight: bold; }
-.ref-pill:hover:not(#code-hl *) { background: none; text-decoration: underline; }
-.nt-mention.me:not(#code-hl *) { background: none; box-shadow: none; }
+.ref-pill:hover:not(.code-hl *) { background: none; text-decoration: underline; }
+.nt-mention.me:not(.code-hl *) { background: none; box-shadow: none; }
 
 /* Bars are the poll's meters, with rounded ends */
 .bars { font-size: 12px; font-weight: bold; }
@@ -219,7 +219,7 @@ form#editor { margin: 10px 10px 0; border: 1px solid var(--line); background: va
 form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -16px 6px; padding: 5px 16px;
                       color: #fff; font-weight: bold; font-size: 11px;
                       background: linear-gradient(var(--head), var(--head2)); }
-textarea, #code-hl { border-radius: 0; border-color: #555; }
+#code, #code-hl { border-radius: 0; border-color: #555; }
 #code-hl { background: #fff; }
 #send { padding: 0 14px; }
 #completions, #reply-bar { background: var(--row1); }
@@ -238,9 +238,15 @@ textarea, #code-hl { border-radius: 0; border-color: #555; }
 /* Popups and dialogs are plain boxes */
 #profile, #menu { border-radius: 0; }
 #profile .avatar { border-radius: 0; }
-#login form, #draft, #settings { border-radius: 0; border: 2px solid var(--line); background: #fff; }
-#login input, .setting select, #draft textarea, #draft-preview { border-radius: 0; border-color: #555; background: #fff; }
-#settings h2, #login h2, #draft h2 { font: bold 16px "Trebuchet MS", var(--sans); }
+#login form, #settings, #propose { border-radius: 0; border: 2px solid var(--line); background: #fff; }
+#login input, .setting select, #proposal-title { border-radius: 0; border-color: #555; background: #fff; }
+#settings h2, #login h2, #propose h2 { font: bold 16px "Trebuchet MS", var(--sans); }
+/* The proposal editor's boxes are square, like the box for posting a reply */
+#propose textarea, #proposal-code-hl, #proposal-completions, #proposal-ai-preview { border-radius: 0; }
+#propose textarea { border-color: #555; }
+#propose #proposal-description, #proposal-code-hl { background: #fff; }
+#proposal-completions { background: var(--row1); border-color: var(--line); }
+#propose .buttons { background: var(--row2); border-top-color: var(--line); }
 
 @media (max-width: 900px) {
   body { padding: 0; }

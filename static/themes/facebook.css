@@ -157,9 +157,9 @@ header h1::after { content: "Group · Changing the rules is how you play"; displ
 button.quote { background: rgba(0,0,0,.05); border-radius: 6px; }
 
 /* People and references are bold names, like links */
-:is(.nt-mention, .ref-pill):not(#code-hl *) { padding: 0; background: none; box-shadow: none; font-weight: 600; }
-.ref-pill:hover:not(#code-hl *) { background: none; text-decoration: underline; }
-.nt-mention.me:not(#code-hl *) { color: var(--accent); background: none; box-shadow: none; }
+:is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; background: none; box-shadow: none; font-weight: 600; }
+.ref-pill:hover:not(.code-hl *) { background: none; text-decoration: underline; }
+.nt-mention.me:not(.code-hl *) { color: var(--accent); background: none; box-shadow: none; }
 
 /* A poll: each option is a rounded box that fills with the option's color, behind the
    option's name and votes */
@@ -178,13 +178,12 @@ button.quote { background: rgba(0,0,0,.05); border-radius: 6px; }
 form#editor { position: relative; margin: 0; padding: 8px 16px 16px; border-top: 0; border-radius: 0 0 8px 8px;
               background: #fff; }
 [data-page=home] form#editor { border-radius: 8px; }
-textarea, #code-hl { padding: 8px 48px 8px 12px; border: 0; border-radius: 18px; }
-textarea { min-height: 36px; }
+#code, #code-hl { padding: 8px 48px 8px 12px; border: 0; border-radius: 18px; }
+#code { min-height: 36px; }
 #code-hl { background: var(--bubble); }
 #send { position: absolute; right: 22px; bottom: 20px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
         justify-content: center; background: var(--accent); color: #fff; }
 #send span { display: none; }
-form#editor:has(#draft-row:not(.hidden)) #send { bottom: 42px; }
 #reply-bar { background: #fff; border: 0; border-top: 1px solid var(--border); }
 #completions { background: #fff; }
 
@@ -201,10 +200,10 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
 
 /* Popups, dialogs and the rules are white cards */
 #profile, #menu { border: 0; border-radius: 8px; }
-#login form, #draft, #settings { border: 0; border-radius: 8px; background: #fff; box-shadow: var(--raised-shadow); }
-.setting select, #login input, #draft textarea, #rules-search { border-radius: 6px; background: var(--bubble);
-                                                               border-color: var(--border); }
-#login button, #settings .buttons button, #draft-submit, #rc-login { background: var(--accent); color: #fff; }
+#login form, #settings, #propose { border: 0; border-radius: 8px; background: #fff; box-shadow: var(--raised-shadow); }
+.setting select, #login input, #rules-search, #proposal-title, #proposal-description {
+  border-radius: 6px; background: var(--bubble); border-color: var(--border); }
+#login button, #settings .buttons button, #rc-login { background: var(--accent); color: #fff; }
 #rules-head { background: var(--bg); }
 .rule-card, .rule-changes > li, .event-card { border: 0; border-radius: 8px; box-shadow: var(--card-shadow); }
 .rule-card pre, .event-card pre { background: var(--bubble); border: 0; }

@@ -43,13 +43,14 @@ logins to the login helper and all other requests to the server.
 
 ### AI-assisted drafts
 
-Players can ask a language model to draft a proposal from a description. The editor's
-"AI-assisted Draft" button opens the request. The drafting helper (`draft.lua`) sends the
-description, the documentation on writing rules, and the game's rules in force to an
-API that's compatible with OpenAI's chat completions. The dialog shows the model's answer
-as the answer streams in. The page puts the draft in the editor after `propose:` and checks the draft with `check proposal:`. A failed check has a button
-that asks for a fixed draft. The game knows nothing about the helper, and no rule can call
-a language model.
+Players can ask a language model to write a proposal's code from the proposal's
+description. The proposal editor's "Draft the code with AI" button sends the request. The
+drafting helper (`draft.lua`) sends the description, the documentation on writing rules,
+and the game's rules in force to an API that's compatible with OpenAI's chat completions.
+The editor shows the model's answer as the answer streams in. Then the editor puts the code
+in place and checks it with `check proposal:`. A failed check has a "Fix with AI" button
+that asks for fixed code. The game knows nothing about the helper, and no rule can call a
+language model.
 
 To turn drafts on, add three values to `secrets.env`. `LLM_API_KEY` is the API's key.
 `LLM_URL` is the API's base URL, like `https://example.com/v1`. `LLM_MODEL` is the model's

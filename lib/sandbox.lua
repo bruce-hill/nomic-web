@@ -592,6 +592,17 @@ function Sandbox.new(event_log, time, starting)
             for _, part in ipairs(self:changes(code)) do add_part(part) end
         end,
         ["button 1 fills"]=function(label, text) add_part({kind="button", label=Text(label), fill=Text(text)}) end,
+        ["button 1 opens the proposal editor"]=function(label)
+            add_part({kind="button", label=Text(label), opens="proposal editor"})
+        end,
+        ["button 1 opens the proposal editor with"]=function(label, draft)
+            if type(draft) ~= "table" then
+                error("A proposal editor's draft is a table, like {.title, .description, .code}.", 0)
+            end
+            local function text(value) return value ~= nil and Text(value) or nil end
+            add_part({kind="button", label=Text(label), opens="proposal editor", proposal_title=text(draft.title),
+                proposal_description=text(draft.description), proposal_code=text(draft.code)})
+        end,
         ["disabled button"]=function(label) add_part({kind="button", label=Text(label), disabled=true}) end,
         ["disabled button 1 because"]=function(label, reason)
             add_part({kind="button", label=Text(label), disabled=true, reason=Text(reason)})

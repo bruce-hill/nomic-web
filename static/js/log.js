@@ -7,7 +7,6 @@ import {knownMessages, messageRowOf} from "./messages.js";
 import {messageReference, replyIn} from "./refs.js";
 import {openMenu} from "./menus.js";
 import {widgetElements} from "./widgets.js";
-import {fixButton} from "./draft.js";
 
 const log = $("log"), general = $("feed");
 
@@ -104,8 +103,20 @@ const groupWith = (row) => {
 };
 // The code that you're running and its problems. `run` is set from when the server shows
 // the code as "input" until it says that the code is "done". The format is {code,
-// problems}.
+// problems, replies, done}. `done` is non-nil only for a run that another part of the
+// page sent (see captureRun).
 let run = null;
+// The code that another part of the page sent, and the function that gets the code's
+// result in place of the log, or null. The format is {code, done}.
+let captured = null;
+
+// Give the result of some code that the page is sending to `done`, in place of showing
+// the result in the log. The result format is {problems, replies}. A problem with no code
+// running, like a problem with parsing the code, is the code's result too. Call
+// captureRun(null) to stop waiting for the result.
+export function captureRun(code, done) {
+  captured = code === null ? null : {code: code.trim(), done};
+}
 
 // Make a change to a feed, and limit the feed's length. changeLog forgets the messages in
 // removed rows, so quotes of those messages say that they aren't in the log.
@@ -302,6 +313,10 @@ export function forgetMessages() {
 export function startRun(msg) {
   finishRun();
   run = {code: msg.text, problems: [], replies: []};
+  if (captured && captured.code === msg.text.trim()) {
+    run.done = captured.done;
+    captured = null;
+  }
 }
 
 // The server is done running some code. The rules' replies and the code's problems show
@@ -311,8 +326,9 @@ export function startRun(msg) {
 // code in the editor again.
 export function finishRun() {
   if (!run) return;
-  const {code, problems, replies} = run;
+  const {code, problems, replies, done} = run;
   run = null;
+  if (done) return done({problems, replies});
   if (!problems.length) {
     for (const reply of replies) justYouRow(reply.title, replyElement(reply));
     return;
@@ -323,9 +339,7 @@ export function finishRun() {
   edit.type = "button";
   edit.title = "Put this code in the editor";
   edit.addEventListener("click", () => editAgain(code));
-  const fix = fixButton(code, problems);
-  justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit,
-    ...(fix ? [fix] : []));
+  justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit);
 }
 
 // A row that's just for you, with a name in its header
@@ -360,6 +374,11 @@ function problemElement(text) {
 // problem shows on its own.
 export function addProblem(text) {
   if (run) return run.problems.push(text);
+  if (captured) {
+    const {done} = captured;
+    captured = null;
+    return done({problems: [text], replies: []});
+  }
   changeLog(shown, () => {
     const row = element("div", "row first"), body = element("div", "body");
     body.append(problemElement(text));

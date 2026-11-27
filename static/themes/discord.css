@@ -120,10 +120,10 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 .bar-track { height: 6px; border-radius: 3px; }
 
 /* People and references */
-:is(.nt-mention, .ref-pill):not(#code-hl *) { padding: 0 2px; border-radius: 3px; box-shadow: none;
+:is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0 2px; border-radius: 3px; box-shadow: none;
                                               background: rgb(from var(--pill) r g b / .2); }
-.nt-mention:not(#code-hl *) { --pill: var(--pill-person); background: rgba(88,101,242,.3); }
-.ref-pill:hover:not(#code-hl *) { background: rgb(from var(--pill) r g b / .35); }
+.nt-mention:not(.code-hl *) { --pill: var(--pill-person); background: rgba(88,101,242,.3); }
+.ref-pill:hover:not(.code-hl *) { background: rgb(from var(--pill) r g b / .35); }
 
 /* A thread's topic, like a proposal and its vote, is a pinned card at the top */
 #thread-menu { margin: 16px auto 8px; border: 0; border-left: 4px solid var(--accent); border-radius: 4px; }
@@ -146,19 +146,18 @@ button.panel-edit { background: var(--selected); color: var(--text); border: 0; 
 
 /* The box for typing a message. The send button is a round button in the box's corner. */
 form#editor { position: relative; padding: 0 16px 24px; border-top: 0; background: var(--bg); }
-textarea, #code-hl { padding: 11px 52px 11px 16px; border: 0; border-radius: 8px; }
-textarea { min-height: 44px; }
+#code, #code-hl { padding: 11px 52px 11px 16px; border: 0; border-radius: 8px; }
+#code { min-height: 44px; }
 #code-hl { background: #383a40; }
 #send { position: absolute; right: 26px; bottom: 30px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
         justify-content: center; }
 #send span { display: none; }
-form#editor:has(#draft-row:not(.hidden)) #send { bottom: 52px; }
 #completions, #reply-bar, #private-hint { margin: 0 16px; border-top: 0; border-radius: 8px 8px 0 0;
                                           background: var(--panel); }
 
 /* Popups, dialogs and the rules */
 #profile, #menu { border-radius: 8px; }
-#login form, #draft, #settings { border-radius: 8px; border-color: var(--rail); background: var(--bg); }
+#login form, #settings, #propose { border-radius: 8px; border-color: var(--rail); background: var(--bg); }
 .setting select, #login input { background: var(--rail); border-color: var(--rail); }
 .rule-card, .rule-changes > li, .event-card { border-radius: 8px; border-color: var(--rail); }
 #rules-head { background: var(--bg); }

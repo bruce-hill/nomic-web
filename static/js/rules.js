@@ -2,7 +2,7 @@ import {$, element, selectedByDrag, load, save, scrollBehavior} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes} from "./bytes.js";
 import {showPage, page} from "./sidebar.js";
-import {proposeEdit} from "./input.js";
+import {proposeEdit} from "./proposal.js";
 import {nameNode} from "./people.js";
 import {formatInline} from "./format.js";
 
