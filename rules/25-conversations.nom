@@ -1,0 +1,82 @@
+# A conversation, like a DM or a group DM, has members that are fixed when it starts. Only
+# the members can read it. Only the creator's own request starts a conversation.
+($creator started a conversation with $members) is an event called
+..(Conversation $n) with checks:
+    unless ($creator is saying (start a conversation with (?))):
+        $creator lacks "a request to start a conversation"
+
+    unless ($members contains $creator):
+        deny "You have to be in the conversation."
+
+    if ((length of $members) < 2):
+        deny "Start a conversation with someone else."
+
+    if ((length of $members) > 21):
+        deny "A conversation can have at most 20 other people."
+
+    for $member in $members:
+        unless ($member is a person):
+            deny "You can only start a conversation with people."
+
+($value is a conversation) means
+..($value is the time ((?) started a conversation with (?)))
+
+(the members of $conversation) means:
+    $conversation is the time ((?) started a conversation with ?$members)
+    return $members
+
+($person is in $conversation) means
+..((the members of $conversation) contains $person)
+
+# Players start a conversation like (start a conversation with (Person "alice")). The
+# creator is a member too.
+when $person says (start a conversation with $people):
+    if ($people is a person): $people = {$people}
+    unless ((type of $people) == "a Table"):
+        deny "Start a conversation with a person or a list of people."
+
+    $members = {$person}
+    for $other in $people:
+        unless ($members contains $other): add $other to $members
+
+    $conversation = ($person started a conversation with $members)
+    reply "Your conversation" to the request: show "You're in $conversation."
+
+title of (Conversation $id):
+    if ((Conversation $id) is a conversation): return "Conversation $id"
+
+menu "Conversation" on (Conversation $id) for $viewer:
+    $conversation = (Conversation $id)
+    unless ($conversation is a conversation): return
+    unless ($viewer is in $conversation):
+        show "This conversation is private."
+        return
+
+    $members = (the members of $conversation)
+    show "In this conversation: $($members joined in a phrase with "and")"
+
+# The newest conversation that has only these two people, or nil.
+(the conversation between $person and $other) means:
+    for $conversation in times ((?) started a conversation with ?$members)
+    ..newest first:
+        if ((length of $members) == 2):
+            if (($members contains $person) and ($members contains $other)):
+                return $conversation
+
+menu "Message" on (Person $who) for $viewer:
+    unless (($viewer is a person) and ($viewer != $who)): return
+    $conversation = (the conversation between $viewer and $who)
+    if $conversation: show "Your conversation with $who is $conversation."
+    ..else:
+        button "Message": start a conversation with $who
+
+panel "Conversations" for $viewer:
+    if ($viewer == (nil)): return
+    $none = (yes)
+    for $conversation in times ((?) started a conversation with ?$members)
+    ..newest first:
+        if ($members contains $viewer):
+            $none = (no)
+            show row $conversation ($members joined in a phrase with "and")
+
+    if $none: show "You have no conversations. Click a person to message them."

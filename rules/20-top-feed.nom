@@ -1,0 +1,63 @@
+# The "Top" feed lists the posts in the order of the latest ranking. Before the first
+# ranking, it lists the newest posts.
+feed "Top" for $viewer:
+    the last time ("Top" was ranked as ?$order)
+    unless $order: return (the newest (the most posts in a feed) posts)
+    $posts = {}
+    for $post in $order:
+        if ($post is shown in feeds): add $post to $posts
+
+    return $posts
+
+($feed was ranked as $order) is an event with checks: do nothing
+
+# A post's score starts at the starting score. Each 👍 on the post's opening message adds
+# 1, and each 👎 takes 1 away. The starting score and each reaction decay by the same
+# factor every hour.
+(starting score) means 1
+(decay per hour) means 0.9
+
+(the top score of $post at $time) means:
+    $score = ((starting score) * (the decay since $post at $time))
+    $opening = (the opening message of $post)
+    for $person in (the people who reacted "👍" to $opening):
+        $reaction = (the last time ($person reacted "👍" to $opening))
+        $score += (the decay since $reaction at $time)
+
+    for $person in (the people who reacted "👎" to $opening):
+        $reaction = (the last time ($person reacted "👎" to $opening))
+        $score -= (the decay since $reaction at $time)
+
+    return $score
+
+(the decay since $event at $time) means:
+    $hours = (($time - (the time of $event)) / 3600)
+    return ((decay per hour) ^ $hours)
+
+# Every 10 minutes, a timer ranks the newest posts by score. A ranking is an event only if
+# the order changed.
+(rank the top feed) means:
+    the last time ((?) went off at ?$time)
+    $time = ($time / 1000)
+    $ranked = (
+        (the newest 200 posts) sorted by $post ->
+        ..-(the top score of $post at $time)
+    )
+
+    $most = (the most posts in a feed)
+    if ((length of $ranked) > $most): $ranked = ($ranked up to $most)
+    the last time ("Top" was ranked as ?$order)
+    unless ($order and ($order deeply equals $ranked)):
+        "Top" was ranked as $ranked
+
+# A starting rule can only define things, so the first post starts the timer
+(start ranking the top feed) means:
+    $timer = (
+        the last time
+        ..("rank the top feed" with (?) was scheduled for (?) every (?))
+    )
+
+    unless ($timer and ($timer is pending)):
+        schedule (rank the top feed) every (10 minutes)
+
+after ($author posted $topic) do (start ranking the top feed)

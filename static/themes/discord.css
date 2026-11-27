@@ -1,5 +1,5 @@
 /* The discord theme: a gamer chat app's server. A rail and a list of channels are on the
-   left. The general chat and the threads are the channels, and the server's name is above
+   left. The home page and the threads are the channels, and the server's name is above
    them. The bar below the channels has the person's name and the settings. The header is
    the channel's bar, and the side panel is the member list on the right. The game's
    messages with more than text, like a proposal and its vote, are embedded cards. */
@@ -75,7 +75,7 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
                  padding: 6px; color: var(--muted); background: none; }
 #open-settings:hover { background: var(--hovered); color: var(--text); filter: none; }
 
-/* The general chat and the threads are the channels. A channel with unseen messages is
+/* The home page and the threads are the channels. A channel with unseen messages is
    brighter, with a pill at its left edge. */
 #thread-list { position: fixed; left: var(--rail-width); top: 48px; bottom: 52px; width: var(--channels); z-index: 2;
                display: flex; flex-direction: column; gap: 2px; max-width: none; margin: 0; padding: 0 8px 8px;
@@ -152,7 +152,7 @@ form#editor { position: relative; padding: 0 16px 24px; border-top: 0; backgroun
 #send { position: absolute; right: 26px; bottom: 30px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
         justify-content: center; }
 #send span { display: none; }
-#completions, #reply-bar, #private-hint { margin: 0 16px; border-top: 0; border-radius: 8px 8px 0 0;
+#completions, #reply-bar { margin: 0 16px; border-top: 0; border-radius: 8px 8px 0 0;
                                           background: var(--panel); }
 
 /* Popups, dialogs and the rules */

@@ -8,11 +8,13 @@
         )
     )
 
-(post to $people $body) compiles to:
+# A feed is a list of posts for one viewer, like (feed "New" for $viewer: ...). The body
+# returns a list of references, best first (see Sandbox:view_feed).
+(feed $name for $viewer $body) compiles to:
     return (
         Lua (
-            string "kernel_post_view($($people as lua expr), "
-            ..(\(func \$body) as lua) ")"
+            string "kernel_feed($($name as lua expr), "
+            ..(\(func $viewer \$body) as lua) ")"
         )
     )
 

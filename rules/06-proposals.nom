@@ -1,0 +1,87 @@
+# A proposal, like (Proposal 3), is code that players vote on. Only the author's own
+# request makes a proposal.
+($author proposed $code) is an event called (Proposal $n) with checks:
+    unless ($author is asking to propose $code):
+        $author lacks "a request to propose this code"
+
+($author is asking to propose $code) means (
+    any of:
+        $author is saying (propose: $code)
+        $author is saying (propose in (?): $code)
+        $author is saying (start a post about (?) saying (?) proposing: $code)
+        $author is saying (check proposal: $code)
+)
+
+# Every proposal belongs to a post. The post's topic and body are the proposal's title and
+# description.
+($prop was proposed in $post) is an event with checks:
+    $author = (the author of $prop)
+    unless ($post is a post):
+        deny "A proposal belongs to a post, like (Post 3)."
+
+    unless ($author == (the author of the post $post)):
+        deny "Only a post's author can propose in the post."
+
+    if (($prop was proposed in (?)) happened):
+        deny "$prop is already in a post."
+
+    unless ($author is asking to propose in $post):
+        $author lacks "a request to propose in this post"
+
+# A request that starts a post proposes in the post that it started
+($author is asking to propose in $post) means:
+    if ($author is saying (propose in $post: ?)): return (yes)
+    unless ($post == (the last time ($author posted (?)))): return (no)
+    return (
+        ($author is saying (propose: ?)) or
+        ..($author is saying (start a post about (?) saying (?) proposing: ?))
+    )
+
+($value is a proposal) means ($value is the time ((?) proposed (?)))
+
+(the code of $prop) means:
+    $prop is the time ((?) proposed ?$code)
+    return $code
+
+(the author of $prop) means:
+    $prop is the time (?$author proposed (?))
+    return $author
+
+(the post of $prop) means:
+    the last time ($prop was proposed in ?$post)
+    return $post
+
+(the proposal of $post) means:
+    the last time (?$prop was proposed in $post)
+    return $prop
+
+# A proposal that's made on its own starts a post about a summary of the code
+when $person says (propose: $code):
+    $topic = (the summary of the code $code in 48 codepoints)
+    if ($topic == ""): $topic = "A proposal"
+    $post = (start a post about $topic by $person saying $topic)
+    propose $code by $person in $post
+
+when $person says (start a post about $topic saying $body proposing: $code):
+    $post = (start a post about $topic by $person saying $body)
+    propose $code by $person in $post
+
+when $person says (propose in $post: $code): propose $code by $person in $post
+
+(propose $code by $person in $post) means:
+    check that $person can propose $code
+    $prop = ($person proposed $code)
+    $prop was proposed in $post
+    $problem = (try enacting the proposal $prop)
+    if $problem: deny "Your proposal has a problem: $problem"
+    $person voted "yes" on $prop
+    start the voting on $prop
+    reply "Your proposal" to the request: show "You proposed $prop."
+
+(check that $person can propose $code) means:
+    if (the game is over): deny "The game is over."
+
+after ($prop was proposed in $post) do (open the discussion of $prop in $post)
+
+(open the discussion of $prop in $post) means:
+    announce "Voting on $prop is open. Discuss it here." in $post

@@ -1,0 +1,29 @@
+(how long proposals stay open) means (24 hours)
+(the shortest time that proposals stay open) means (1 hour)
+
+# The deadline is fixed when the proposal is made. To move a deadline, a proposal cancels
+# the timer and starts another one.
+(start the voting on $prop) means:
+    $open = (how long proposals stay open)
+    $shortest = (the shortest time that proposals stay open)
+    if ($open < $shortest): $open = $shortest
+    $timer = (schedule (end the voting on $prop) $open after $prop)
+    voting on $prop ends with $timer
+
+(voting on $prop ends with $timer) is an event with checks:
+    unless (
+        $timer is the time
+        ..("end the voting on" with ?$arguments was scheduled for (?) every (?))
+    ): deny "$timer isn't a timer that ends the voting on a proposal."
+
+    unless ($arguments.1 == $prop):
+        deny "$timer doesn't end the voting on $prop."
+
+(end the voting on $prop) means:
+    if ($prop is open): voting on $prop ended
+
+(voting on $prop ended) is an event with checks:
+    if (voting on $prop has ended): deny "Voting on $prop has already ended."
+
+(voting on $prop has ended) means
+..((the last time (voting on $prop ended)) != (nil))

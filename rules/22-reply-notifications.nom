@@ -1,0 +1,34 @@
+# A reply notifies the people who engaged with the thread and can read the reply
+after ($sender sent $content to $audience in $thread) do
+..(notify about the reply in $thread)
+
+(notify about the reply in $thread) means:
+    $message = (the last time (?$sender sent (?) to (?) in $thread))
+    if ($sender == (nil)): return
+    for $person in (everyone):
+        if (
+            ($person != $sender) and ($person engaged with $thread) and
+            ..((what $person sees of $message) != (nil))
+        ): notify $person about $thread saying "$sender replied in $thread."
+
+# A person engages with a post by starting it, replying, reacting or voting on its
+# proposal
+($person engaged with $thread) means:
+    if ($thread is a conversation): return ($person is in $thread)
+    unless ($thread is a post): return (no)
+    if ($person == (the author of the post $thread)): return (yes)
+    if ((the last time ($person sent (?) to (?) in $thread)) != (nil)):
+        return (yes)
+
+    if ($person reacted to a message in $thread): return (yes)
+    $prop = (the proposal of $thread)
+    return (
+        ($prop != (nil)) and
+        ..((the last time ($person voted (?) on $prop)) != (nil))
+    )
+
+($person reacted to a message in $thread) means:
+    for $time in times ($person reacted (?) to ?$message):
+        if ($message is the time ((?) sent (?) to (?) in $thread)): return (yes)
+
+    return (no)

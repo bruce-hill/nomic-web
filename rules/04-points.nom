@@ -1,0 +1,22 @@
+# $why is the reason as text, like "for a bonus", or nil. $source is the rule or the
+# proposal that made the change, or nil.
+($player's points went from $old to $new $why via $source) is an event with
+..checks: do nothing
+
+($player's points) means:
+    the last time ($player's points went from (?) to ?$points (?) via (?))
+    return ($points or (starting points))
+
+(starting points) means 10
+
+# Give a player points, like (give $author 3 points "for $prop" (this rule)). A negative
+# number takes points away.
+(give $player $n {points, point} $why $source) means:
+    $old = ($player's points)
+    $player's points went from $old to ($old + $n) $why via $source
+
+# Everyone can always see the scoreboard
+panel "Scoreboard" for $viewer:
+    show header "Player" "Points"
+    for $p in ((everyone) sorted by $p -> -($p's points)):
+        show row $p ($p's points)

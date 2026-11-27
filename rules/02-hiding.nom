@@ -1,0 +1,24 @@
+# A proposal with majority approval can hide a message, or show it again. $source is the
+# rule or the proposal that hid the message, or nil.
+($message was hidden $why by $source) is an event with checks:
+    unless ($message is a message): deny "Only a message can be hidden."
+    require majority approval
+
+($message was shown again) is an event with checks:
+    unless ($message is a message): deny "Only a message can be shown again."
+    require majority approval
+
+($message is hidden) is true from ($message was hidden (?) by (?)) until
+..($message was shown again)
+
+(the notice for the hidden $message) means:
+    the last time ($message was hidden ?$why by ?$source)
+    if $source: return {.hidden = "$why $source"}
+    return {.hidden = $why}
+
+# Players can propose hiding a message
+menu "Hide" on (Message $message) for $viewer:
+    button "Hide message" fills (
+        |propose:
+        |    $message was hidden "" by (this proposal)
+    )

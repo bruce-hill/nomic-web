@@ -38,8 +38,8 @@ local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
 local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_RECENT = 100        -- messages shown to people when they connect
 local THREAD_PAGE = 50        -- messages in each page of a thread's older messages
+local MAX_NOTIFICATIONS = 50   -- notifications shown to a person
 local CHAT = "say"            -- the type of request for table talk, like (say $message)
-local PRIVATE_CHAT = "psst"   -- the type of request for private table talk, like (psst $people $message)
 local MAX_PROFILE = 16        -- fields in a person's profile
 local ALARM_RETRY = 60000     -- milliseconds that timers wait if they're still due after an alarm
 local MAX_FIELD = Sandbox.MAX_FIELD
@@ -161,8 +161,7 @@ function Game:titles(threads)
     local titles = {}
     for reference, title in next, self:rule_titles() do titles[reference] = title end
     local defined = Limits.run_unlimited(function()
-        local all = {}
-        for thread in next, (self.sandbox:threads()) do all[#all + 1] = thread end
+        local all = self.sandbox:thread_names()
         table.sort(all)
         return self.sandbox:titles(threads or all, self.last_time or 0)
     end)
@@ -194,35 +193,31 @@ end
 
 -- The threads that have messages for everyone, with a summary of each thread's messages
 -- for everyone (see EventLog:threads). The thread format is {thread, last, count, time,
--- first_from, last_from}. `thread` is the reference that the thread is about, like
--- "(Proposal 7)". `last` is the number of the thread's last message. The page lists the
--- threads by `last`. A thread without a title isn't listed (see Game:has_thread). The
--- second result is the general chat's summary, without `thread`, or nil if the general
--- chat has no messages for everyone. `titles` is from Game:titles. If `titles` is nil,
--- this function calls Game:titles.
+-- first_from, last_from}. `thread` is the reference that the thread is about, like "(Post
+-- 7)". `last` is the number of the thread's last message. The page lists the threads by
+-- `last`. A thread without a title isn't listed (see Game:has_thread). `titles` is from
+-- Game:titles. If `titles` is nil, this function calls Game:titles.
 function Game:threads(_, titles)
     titles = titles or self:titles()
     local list = {}
-    local threads, general = self.sandbox:threads()
-    for thread, summary in next, threads do
+    for thread, summary in next, self.sandbox:threads() do
         if titles[thread] then
             summary.thread = thread
             list[#list + 1] = summary
         end
     end
     table.sort(list, function(a, b) return a.last > b.last end)
-    return list, general
+    return list
 end
 
 -- A page of the messages in a thread that a person sees, in chronological order (max:
--- THREAD_PAGE). `thread` is the thread's reference, or nil for the general chat. If
--- `before` is given, the page has the messages before message number `before`. Otherwise,
--- the page has the thread's latest messages. The second result says whether the thread
--- has older messages. A thread without a title has no messages (see Game:has_thread). The
--- message format is like Game:recent's, and the game keeps what the person was shown in
--- the same way.
+-- THREAD_PAGE). `thread` is the thread's reference. If `before` is given, the page has
+-- the messages before message number `before`. Otherwise, the page has the thread's
+-- latest messages. The second result says whether the thread has older messages. A thread
+-- without a title has no messages (see Game:has_thread). The message format is like
+-- Game:recent's, and the game keeps what the person was shown in the same way.
 function Game:thread_messages(person, thread, before)
-    if thread and not self:has_thread(thread) then return {}, false end
+    if not thread or not self:has_thread(thread) then return {}, false end
     local found = Limits.run_unlimited(function()
         return self.sandbox:worked_out(self.last_time or 0, function()
             local messages, more, problems = self.sandbox:thread_messages(person, thread, before, THREAD_PAGE)
@@ -264,11 +259,10 @@ function Game:seen_by(ids, handles)
 end
 
 -- The most recent messages that a person sees, in chronological order (max: MAX_RECENT).
--- The messages are from the general chat and from every thread that has a title (see
--- Game:has_thread). A person sees these messages on connecting. The message format is
--- {id, seq, time, text, from, private, parts, thread, censored} (see Sandbox:seen). The game
--- keeps what the person was shown, so it can tell when the messages change (see
--- Game:refresh_chat).
+-- The messages are from every thread that has a title (see Game:has_thread). A person
+-- sees these messages on connecting. The message format is {id, seq, time, text, from,
+-- private, parts, thread, censored} (see Sandbox:seen). The game keeps what the person
+-- was shown, so it can tell when the messages change (see Game:refresh_chat).
 function Game:recent(person)
     local found = Limits.run_unlimited(function()
         return self.sandbox:worked_out(self.last_time or 0, function()
@@ -280,7 +274,7 @@ function Game:recent(person)
     local titles, list = self:titles(), {}
     for i = #found.messages, 1, -1 do
         local message = found.messages[i]
-        if not message.thread or titles[message.thread] then list[#list + 1] = message end
+        if titles[message.thread] then list[#list + 1] = message end
     end
     local shown = {}
     for _, message in ipairs(list) do shown[message.id] = store.serialize(message) end
@@ -322,7 +316,7 @@ function Game:refresh_chat(ids)
             if #older > 0 then
                 titles = titles or self:titles()
                 for _, message in ipairs(self:seen_by({id}, older)[id]) do
-                    if not message.thread or titles[message.thread] then
+                    if titles[message.thread] then
                         local text = store.serialize(message)
                         still[message.id], self.chat_shown[id][message.id] = true, text
                         if before[message.id] ~= text then
@@ -416,6 +410,11 @@ end
 --           list of the IDs of the people who see it this way.
 --   panels_changed: fn(person, panels), optional, called with a person's panels when the
 --                   panels change (see Game:panels)
+--   feeds_changed: fn(person, feeds, openings), optional, called with a person's feeds
+--                  when the feeds change (see Game:feeds)
+--   notifications_changed: fn(person, notifications, unread), optional, called with a
+--                          person's notifications when they change (see
+--                          Game:notifications)
 --   menu_changed: fn(person, request, sections, problem), optional, called with the new
 --                 contents of a person's open menu when the menu changes (see
 --                 Game:open_menu)
@@ -450,6 +449,8 @@ function Game.new(opts)
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
     self.menu_changed, self.threads_changed = opts.menu_changed or ignore, opts.threads_changed or ignore
+    self.feeds_changed = opts.feeds_changed or ignore
+    self.notifications_changed = opts.notifications_changed or ignore
     self.removed, self.marked = opts.removed or ignore, opts.marked or ignore
     self.online = opts.online or function() return self:everyone_ids() end
     self.panels_due = opts.panels_due or function() self:show_panels() end
@@ -458,6 +459,10 @@ function Game.new(opts)
     -- they change. `shown_at` has the number of times that the game had changed when
     -- each person was last shown panels (see Game:changed).
     self.shown, self.shown_at, self.changes = {}, {}, 0
+    -- The serialized feeds that each person was last shown (see Game:show_feeds)
+    self.shown_feeds, self.shown_notifications = {}, {}
+    -- The reads of working out each person's notifications (see Game:work_out_notifications)
+    self.notification_reads = {}
     -- The menu that each person has open, by their ID (see Game:open_menu)
     self.menus = {}
     self.event_log = opts.event_log or events.in_memory()
@@ -622,6 +627,7 @@ function Game:handle_entry(entry, who, reply)
         end
         if run_ok then
             self:tell_new_messages(before)
+            self:tell_reactions(before)
             if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
         end
         for _, notice in ipairs(run_ok and notices or {}) do self.tell(notice.to, {text=notice.text}) end
@@ -659,6 +665,33 @@ function Game:tell_new_messages(before)
             self.tell(id, message)
         end
     end
+end
+
+-- Tell the people who are online about the messages whose reactions changed after the
+-- event numbered `before`. Only a message that a person was shown changes on the person's
+-- page, as a marked message (see Game:refresh_chat). A reaction marks only its own
+-- message, so one reaction doesn't send a whole thread again.
+function Game:tell_reactions(before)
+    local handles = self.sandbox:reacted_messages(before)
+    if #handles == 0 then return end
+    local ids, joined = {}, {}
+    for _, id in ipairs(self:everyone_ids()) do joined[id] = true end
+    for _, id in ipairs(self.online()) do
+        if joined[id] then ids[#ids + 1] = id end
+    end
+    local seen = self:seen_by(ids, handles)
+    local changed = {}
+    for _, id in ipairs(ids) do
+        local shown = self.chat_shown[id] or {}
+        for _, message in ipairs(seen[id]) do
+            local text = store.serialize(message)
+            if shown[message.id] and shown[message.id] ~= text then
+                shown[message.id], message.to = text, {id}
+                changed[#changed + 1] = message
+            end
+        end
+    end
+    if #changed > 0 then self.marked(changed) end
 end
 
 -- The game handles a request. `thread` is the thread that the request came from, or nil
@@ -743,6 +776,8 @@ function Game:show_panels()
             self.shown[id] = text
             self.panels_changed(id, view)
         end
+        self:show_feeds(id)
+        self:show_notifications(id)
         -- A menu is worked out again only if something that the menu read might have
         -- changed (see Sandbox:changed_since)
         local open = self.menus[id]
@@ -762,6 +797,106 @@ function Game:show_panels()
             end
         end
     end
+end
+
+-- A person's latest notifications, newest first, and the number that the person hasn't
+-- read (see Sandbox:notifications). The game keeps the reads of the work, so that it
+-- works out the notifications again only after an event of a kind that the work read
+-- (see Game:show_notifications).
+function Game:work_out_notifications(person)
+    self.notification_reads[person] = nil
+    if not self.sandbox:profile(person) then return {}, 0 end
+    local sandbox = self.sandbox
+    local found = Limits.run_unlimited(function()
+        -- (The reads are made in the transaction, since the transaction undoes changes to
+        -- tables that were made outside it. See Sandbox:worked_out.)
+        return sandbox:worked_out(self.last_time or 0, function()
+            local reads, list, unread = sandbox:noting_reads(sandbox.notifications, sandbox, person, MAX_NOTIFICATIONS)
+            return {reads=reads, list=list, unread=unread}
+        end)
+    end)
+    self.notification_reads[person] = found.reads
+    return found.list, found.unread
+end
+
+-- The notifications that a person sees now (see Game:work_out_notifications). The game
+-- keeps what the person was shown, so that it can tell when the notifications change.
+function Game:notifications(person)
+    local list, unread = self:work_out_notifications(person)
+    local ok, text = pcall(store.serialize, {list, unread})
+    if ok then self.shown_notifications[person] = text end
+    return list, unread
+end
+
+-- Call notifications_changed if a person's notifications changed since the person was
+-- last shown them
+function Game:show_notifications(person)
+    if not self.sandbox:changed_since(self.notification_reads[person]) then return end
+    local list, unread = self:work_out_notifications(person)
+    local ok, text = pcall(store.serialize, {list, unread})
+    if ok and text ~= self.shown_notifications[person] then
+        self.shown_notifications[person] = text
+        self.notifications_changed(person, list, unread)
+    end
+end
+
+-- Work out a person's feeds, and call feeds_changed if they changed since the person was
+-- last shown them. The sandbox keeps each feed until the feed's reads change (see
+-- Sandbox:view_feeds), so this is quick when nothing that a feed read has changed.
+function Game:show_feeds(person)
+    local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
+    local ok, text = pcall(store.serialize, views[person])
+    if ok and text ~= self.shown_feeds[person] then
+        self.shown_feeds[person] = text
+        self.feeds_changed(person, views[person], self:feed_openings(person, views[person]))
+    end
+end
+
+-- A person's feeds, in order, and the opening message of each post in the feeds, as the
+-- person sees it, by the post's reference (see Game:feed_openings). The feed format is
+-- {name, posts}, or {name, error} if working out the feed failed. `posts` is a list of
+-- references, best first. The list of feeds is empty for someone who hasn't come to the
+-- game. Feeds can't change the game (see Sandbox:view_feeds).
+function Game:feeds(person)
+    if not self.sandbox:profile(person) then return {}, {} end
+    local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
+    local ok, text = pcall(store.serialize, views[person])
+    if ok then self.shown_feeds[person] = text end
+    return views[person], self:feed_openings(person, views[person])
+end
+
+-- The opening message of each post in some feeds, as a person sees it (see Sandbox:seen),
+-- by the post's reference. The game keeps what the person was shown, so the person's page
+-- hears when a reaction changes (see Game:tell_reactions). A post whose opening message
+-- the person doesn't see has no opening.
+function Game:feed_openings(person, feeds)
+    local found = Limits.run_unlimited(function()
+        -- (The list is made in the transaction, since the transaction undoes changes to
+        -- tables that were made outside it. See Sandbox:worked_out.)
+        return self.sandbox:worked_out(self.last_time or 0, function()
+            local handles, asked = {}, {}
+            for _, feed in ipairs(feeds) do
+                for _, post in ipairs(feed.posts or {}) do
+                    if not asked[post] then
+                        asked[post] = true
+                        handles[#handles + 1] = self.sandbox:first_message(post)
+                    end
+                end
+            end
+            return handles
+        end)
+    end)
+    local openings = {}
+    if #found == 0 then return openings end
+    local shown = self.chat_shown[person] or {}
+    self.chat_shown[person] = shown
+    for _, message in ipairs(self:seen_by({person}, found)[person]) do
+        if message.thread and not openings[message.thread] then
+            openings[message.thread] = message
+            shown[message.id] = store.serialize(message)
+        end
+    end
+    return openings
 end
 
 -- The panels that a person sees now, in order. The panel format is {name, parts}, or
@@ -955,32 +1090,6 @@ function Game:set_profile(person, profile)
     self:changed()
 end
 
--- The recipients and the message of some private table talk. The first result is a list
--- of the recipients' IDs, and the second result is the message. Private table talk
--- starts with the recipients and a colon. The recipients are people like
--- '(Person "guest:alice")', separated by commas or spaces. An example is
--- '(Person "guest:alice"), (Person "guest:bob"): hi'. "psst" can go before the
--- recipients. After "psst", braces can surround the recipients, like
--- 'psst {(Person "guest:alice"), (Person "guest:bob")}: hi'. The page lets people type a
--- recipient as @alice. Returns nil if the text isn't private table talk. This function
--- doesn't parse the text as Nomsu, because Nomsu would read the message after the colon
--- as code and change the message. For example, Nomsu would change "ok? (sure" to
--- "ok? (sure)".
-local function private_talk(text)
-    local rest, braced = string.gsub(text, "^psst%s*{", "", 1)
-    if braced == 0 then rest = string.gsub(text, "^psst%s+", "", 1) end
-    local people, at = {}, 1
-    while true do
-        local id, after = string.match(rest, "^[%s,]*" .. references.PERSON_PATTERN .. "()", at)
-        if not id then break end
-        people[#people + 1], at = id, after
-    end
-    if #people == 0 then return nil end
-    local said = string.match(rest, braced > 0 and "^[%s,]*}%s*:%s*(.*)$" or "^%s*:%s*(.*)$", at)
-    if not said then return nil end
-    return people, said
-end
-
 -- Answer a table talk request with Game:answer, and reply with the problem if the request
 -- fails
 function Game:talk(person, request, reply, thread)
@@ -995,13 +1104,10 @@ end
 -- code sends it. The code gets the answer, or it fails with the problem.
 -- If the submitted text isn't code (see PlayerSandbox:is_code), the text is table talk.
 -- The game handles table talk as a (say $message) request, so people don't have to quote
--- what they say. If table talk starts with recipients (see private_talk), the game
--- handles it as a (psst $people $message) request. Table talk that replies to
--- a message starts with the message's reference, like "(Message 42) hi". The reference
--- comes before anything else, like the recipients. The game checks whether the text
--- after the reference is code or private table talk. Code doesn't reply to anything. The
--- message of private table talk starts with the reference of the message that the talk
--- replies to. The game shows code back to the person first with reply(code, "input").
+-- what they say. Table talk that replies to a message starts with the message's
+-- reference, like "(Message 42) hi". The game checks whether the text after the reference
+-- is code. Code doesn't reply to anything. The game shows code back to the person first
+-- with reply(code, "input").
 -- Other people don't see the code. A person can submit text from the thread about a
 -- reference, like "(Proposal 7)". The messages of text from a thread go in that thread (see
 -- Sandbox:handle).
@@ -1013,19 +1119,6 @@ function Game:submit(person, code, reply, thread)
     local said = string.match(code, "^%s*(.-)%s*$")
     local replying, rest = string.match(said, "^(" .. references.MESSAGE_PATTERN .. ")%s*(.*)$")
     if replying then code = rest end
-    local who, private = private_talk(rest or said)
-    if who and replying then private = replying .. " " .. private end
-    if who then
-        local people = {}
-        for i, id in ipairs(who) do
-            if not self.sandbox:profile(id) then
-                reply(mention(id) .. " isn't anyone here, so that wasn't sent.", "error")
-                return
-            end
-            people[i] = mention(id)
-        end
-        return self:talk(person, {type=PRIVATE_CHAT, args={n=2, people, private}}, reply, thread)
-    end
     local sandbox = PlayerSandbox.new(self.sandbox)
     if not sandbox:is_code(code) then
         return self:talk(person, {type=CHAT, args={n=1, said}}, reply, thread)

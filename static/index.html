@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nomic</title>
+<title>Nomic.party</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/nomsu.css">
 <link rel="stylesheet" href="css/log.css">
+<link rel="stylesheet" href="css/feeds.css">
 <link rel="stylesheet" href="css/sidebar.css">
 <link rel="stylesheet" href="css/rules.css">
 <link rel="stylesheet" href="css/editor.css">
@@ -18,7 +19,7 @@
 </head>
 <body>
 <header>
-  <h1>Nomic</h1>
+  <h1><a id="site-title" href="#" title="Go to the main page">Nomic.party</a></h1>
   <span id="status" class="offline" role="status">offline</span>
   <span id="users"></span>
   <button id="toggle-sidebar" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Side panel"
@@ -30,9 +31,13 @@
     <button type="button" data-view="game" aria-pressed="false">Game</button>
     <button type="button" data-view="rules" aria-pressed="false">Rules</button>
   </nav>
-  <button id="new-proposal" type="button" aria-label="New proposal" title="Write a proposal to change the rules">
+  <button id="new-proposal" type="button" aria-label="New post" title="Start a post, with a proposal if you like">
     <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
-    <span>New proposal</span>
+    <span>New</span>
+  </button>
+  <button id="open-notifications" type="button" aria-haspopup="dialog" aria-label="Notifications" title="Notifications">
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13zM8.5 17.5h3"/></svg>
+    <span id="unread" class="hidden"></span>
   </button>
   <button id="open-settings" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings">
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg>
@@ -43,7 +48,7 @@
   <div id="log" role="log" aria-label="Game log" tabindex="0">
     <div id="log-body">
       <nav id="thread-list" aria-label="Threads"></nav>
-      <section id="thread-index" aria-label="Topics"></section>
+      <section id="post-feeds" aria-label="Posts"></section>
       <div id="thread-menu"></div>
       <div id="feed" class="feed"></div>
     </div>
@@ -70,7 +75,6 @@
 </section>
 <div id="completions" class="completions hidden"></div>
 <div id="reply-bar" class="hidden" role="status"></div>
-<div id="private-hint" class="hidden" role="status"></div>
 <form id="editor" aria-label="Chat or run code">
   <div id="code-wrap" class="code-wrap">
     <pre id="code-hl" class="code-hl" aria-hidden="true"></pre>
@@ -103,15 +107,23 @@
   </form>
 </dialog>
 
+<dialog id="notifications" aria-labelledby="notifications-title" closedby="any">
+  <h2 id="notifications-title">Notifications</h2>
+  <div id="notification-list"></div>
+  <div class="buttons"><button id="close-notifications" type="button">Done</button></div>
+</dialog>
+
 <dialog id="propose" aria-labelledby="propose-title" closedby="closerequest">
   <form method="dialog">
-    <h2 id="propose-title">New proposal</h2>
+    <h2 id="propose-title">New post</h2>
     <div id="propose-edit" class="propose-step">
-      <label for="proposal-title">Title</label>
-      <input id="proposal-title" maxlength="80" autocomplete="off" placeholder="A short name for the proposal">
-      <label for="proposal-description">Description</label>
+      <label for="proposal-title">Topic</label>
+      <input id="proposal-title" maxlength="80" autocomplete="off" placeholder="What the post is about">
+      <label for="proposal-description">Body (optional)</label>
       <textarea id="proposal-description" rows="4" maxlength="2000"
-                placeholder="Say what the proposal changes and why. Players see this when they vote."></textarea>
+                placeholder="Say more. People discuss the post in its thread, and vote on its proposal."></textarea>
+      <details id="proposal-section">
+      <summary>Proposal (optional)</summary>
       <div class="propose-label-row">
         <label for="proposal-code">Code</label>
         <button id="proposal-draft-code" class="secondary hidden" type="button"
@@ -122,6 +134,7 @@
         <textarea id="proposal-code" spellcheck="false" autocomplete="off" placeholder="The Nomsu code that changes the rules"></textarea>
       </div>
       <div id="proposal-completions" class="completions hidden"></div>
+      </details>
       <p id="proposal-status" role="status"></p>
       <pre id="proposal-ai-preview" class="hidden" aria-label="The language model's answer so far"></pre>
     </div>

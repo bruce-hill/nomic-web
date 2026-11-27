@@ -47,7 +47,8 @@ local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 -- with another number of arguments, since the kernel reads the arguments by position.
 local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 was scheduled for 3 every"]=4,
     ["1 was cancelled"]=1, ["1 was hidden 2 by"]=3, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
-    ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2}
+    ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2, ["1 reacted 2 to"]=3,
+    ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2}
 -- The events that only the kernel records, so only the kernel defines them (see
 -- kernel.nom)
 local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true}
@@ -60,6 +61,15 @@ local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
 local SEEING = {"1 was hidden 2 by", "1 was shown again", DEFINED}
 -- The rules' action that says what a person sees of a message (see Sandbox:seen)
 local SEES = "what 1 sees of"
+-- The rules' action that lists the reactions that a person sees on a message (see
+-- Sandbox:reactions_seen), and the most reactions that a message shows
+local REACTIONS, MAX_REACTIONS = "the reactions 1 sees on", 20
+-- The events that change the reactions on a message (see Sandbox:reacted_messages)
+local REACTED, TOOK_BACK = "1 reacted 2 to", "1 took back 2 from"
+-- The events that notify a person and mark notifications read (see Sandbox:notifications)
+local NOTIFIED, READ_UPTO = "1 was notified 2 about", "1 read notifications up to"
+-- The most posts that a feed shows (see Sandbox:view_feed)
+local MAX_FEED = 200
 -- The rules' action that says whether a definition is protected, and its number of
 -- arguments (see Sandbox:unprotected_listener)
 local PROTECTED, PROTECTED_ARGUMENTS = "the 1 2 is protected", 2
@@ -90,7 +100,7 @@ end
 local kernel_code = read(HERE .. "kernel.nom")
 
 -- The starting rules in a directory, like rules/, in the order of their numbers. Each
--- starting rule has its own file, like rules/01-talking.nom. Rules run in order. So a
+-- starting rule has its own file, like rules/01-messages.nom. Rules run in order. So a
 -- later rule, like a rule that a proposal adds, can redefine anything that an earlier
 -- rule defined.
 local function starting_rules(dir)
@@ -383,6 +393,8 @@ function Sandbox.new(event_log, time, starting)
     --                 function that (when $player says ...) defined.
     -- quoted: which arguments of each player action are code, like (propose: $code), by
     --         stub. Each entry is a list of booleans.
+    -- feeds: the feeds that (feed $name for $viewer: ...) defined, in the order they were
+    --        first defined, in the same format as `panels`.
     -- panels: the panels that (panel $name for $viewer: ...) defined, in the order they
     --         were first defined. Each panel is {name, fn}.
     -- clickables: the calls that ($call is clickable) made clickable, by the call's stub.
@@ -421,7 +433,7 @@ function Sandbox.new(event_log, time, starting)
     local known = new_people(function(id) return self:profile(id) end)
     local clickables = {}
     self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},
-        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, clickables=clickables,
+        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, feeds={}, clickables=clickables,
         events={}, event_checks={}, event_names={}, named_events={}, listener_stack={}, timing=0,
         statement_defines={},
         event_log=event_log, event_count=event_log:latest(), people=known, enacting=0,
@@ -565,7 +577,7 @@ function Sandbox.new(event_log, time, starting)
         -- A time that an unnamed event happened, by the event's number, like "(Event 12)"
         ["Event"]=references.event,
         -- The thread that the person whose request the game is handling sent it from, or
-        -- nil for the general chat
+        -- nil for a request from the home page
         ["the thread of the request"]=function() return self.thread end,
         -- When an event happened, in seconds since 1970, by the handle of the time (see
         -- kernel_fire)
@@ -614,6 +626,13 @@ function Sandbox.new(event_log, time, starting)
         ["disabled button"]=function(label) add_part({kind="button", label=Text(label), disabled=true}) end,
         ["disabled button 1 because"]=function(label, reason)
             add_part({kind="button", label=Text(label), disabled=true, reason=Text(reason)})
+        end,
+        ["remove feed"]=function(name)
+            self:may_define("Feeds")
+            if named(self.feeds, name) then
+                changed_definition('feed "' .. name .. '"', nil, nil, "feed " .. name)
+            end
+            remove_named(self.feeds, name)
         end,
         ["remove panel"]=function(name)
             self:may_define("Panels")
@@ -772,6 +791,14 @@ function Sandbox.new(event_log, time, starting)
             end
             self.player_actions[stub] = fn
             self.quoted[stub] = quoted
+        end,
+        feed=function(name, fn)
+            self:may_define("Feeds", fn)
+            if type(name) ~= "string" or type(fn) ~= "function" then
+                error("A feed needs a name and a function.", 0)
+            end
+            define_named(self.feeds, name, fn)
+            changed_definition('feed "' .. name .. '"', nil, nil, "feed " .. name)
         end,
         panel=function(name, fn)
             self:may_define("Panels", fn)
@@ -995,6 +1022,11 @@ function Sandbox.new(event_log, time, starting)
             local viewing = self.viewing
             if not viewing then error("Panels can only be worked out by the game.", 0) end
             return self:collect(viewing.fn, viewing.viewer)
+        end,
+        view_feed=function()
+            local viewing = self.viewing
+            if not viewing then error("Feeds can only be worked out by the game.", 0) end
+            return viewing.fn(viewing.viewer)
         end,
         view_title=function()
             local viewing = self.viewing
@@ -1267,6 +1299,8 @@ end
 function Sandbox:remove_definition(kind, name)
     if kind == "panel" then
         remove_named(self.panels, name)
+    elseif kind == "feed" then
+        remove_named(self.feeds, name)
     elseif kind == "menu" then
         local stub, section = string.match(name, "^(.-): (.*)$")
         local clickable = stub and self.clickables[stub]
@@ -1758,8 +1792,9 @@ function Sandbox:check_message(sender, content, audience, thread)
         end
         if not ok then error('A message has to be for "everyone" or a list of people.', 0) end
     end
-    if thread ~= nil and not self:reference(thread) then
-        error("A thread has to be about something clickable, like (Proposal 7), not " .. tostring(thread) .. ".", 0)
+    if thread == nil then error("Every message goes in a thread, like (Post 7).", 0) end
+    if not self:reference(thread) then
+        error("A thread has to be about something clickable, like (Post 7), not " .. tostring(thread) .. ".", 0)
     end
 end
 
@@ -2171,7 +2206,7 @@ end
 function Sandbox:kept_views()
     local kept = self.views_kept
     if not (kept and kept.rules == #self.rules) then
-        kept = {rules=#self.rules, panels={}, titles={}, title_count=0}
+        kept = {rules=#self.rules, panels={}, feeds={}, titles={}, title_count=0}
         self.views_kept = kept
     end
     return kept
@@ -2200,24 +2235,63 @@ function Sandbox:work_out_kept(time, wanted)
     for i, want in ipairs(stale) do want.kept[want.key] = worked[i] end
 end
 
-function Sandbox:view(ids, time)
-    local kept = self:kept_views().panels
+-- One feed's posts for one person. The format is {name, posts}, or {name, error} if the
+-- feed failed. `posts` is a list of at most MAX_FEED references, like "(Post 3)", from
+-- best to worst. The feed has to return references of clickable actions, and the page
+-- shows each reference as an item.
+function Sandbox:view_feed(feed, viewer)
+    self.viewing = {fn=feed.fn, viewer=viewer}
+    local ok, result = self:run("return (kernel view feed)", VIEWING)
+    self.viewing = nil
+    if ok then
+        local plain_ok, posts = pcall(self.plain, self, result)
+        local valid = plain_ok and type(posts) == "table" and #posts <= MAX_FEED
+        for i = 1, valid and #posts or 0 do
+            if type(posts[i]) ~= "string" or not self:reference(posts[i]) then valid = false end
+        end
+        if not valid then
+            ok, result = false, "A feed has to return a list of at most " .. MAX_FEED .. " references."
+        else
+            result = posts
+        end
+    end
+    if not ok then return {name=feed.name, error=short(result)} end
+    return {name=feed.name, posts=result}
+end
+
+-- The views of some definitions, like the panels, that some people see, by ID. Each
+-- person's view is a list with view_one(self, definition, viewer) for each definition.
+-- `kept` has the kept views by the person's ID, and then by the definition (see
+-- Sandbox:kept_views).
+function Sandbox:view_each(kept, definitions, view_one, ids, time)
     local wanted = {}
     for _, id in ipairs(ids) do
         kept[id] = kept[id] or {}
-        for _, panel in ipairs(self.panels) do
-            wanted[#wanted + 1] = {kept=kept[id], key=panel,
-                fn=function() return self:view_panel(panel, self:person(id)) end}
+        for _, definition in ipairs(definitions) do
+            wanted[#wanted + 1] = {kept=kept[id], key=definition,
+                fn=function() return view_one(self, definition, self:person(id)) end}
         end
     end
     self:work_out_kept(time, wanted)
     local shown = {}
     for _, id in ipairs(ids) do
         local view = {}
-        for _, panel in ipairs(self.panels) do view[#view + 1] = kept[id][panel].result end
+        for _, definition in ipairs(definitions) do view[#view + 1] = kept[id][definition].result end
         shown[id] = view
     end
     return shown
+end
+
+-- The feeds that some people see, by ID, as lists of {name, posts} (see
+-- Sandbox:view_feed). Feeds work like panels: they run in a transaction that's always
+-- rolled back, and the sandbox keeps each feed until a new rule or a new event of a kind
+-- that the feed read.
+function Sandbox:view_feeds(ids, time)
+    return self:view_each(self:kept_views().feeds, self.feeds, Sandbox.view_feed, ids, time)
+end
+
+function Sandbox:view(ids, time)
+    return self:view_each(self:kept_views().panels, self.panels, Sandbox.view_panel, ids, time)
 end
 
 -- What fn(...) reads, followed by fn's results. The reads format is {stubs, every, upto,
@@ -2375,16 +2449,17 @@ function Sandbox:titles(references_list, time)
 end
 
 -- A message as a person sees it, or nil if the person doesn't see it. `handle` is the
--- message's handle, like "(Message 12)". The message is the event ($sender sent $content to
--- $audience in $thread). The rules' (what $player sees of $message) says what the person
--- sees: the content, nil, or {hidden} for a hidden message, with the reason. If the rules'
--- action fails, or the rules don't define it, the person sees the content if they're the
--- sender or in the audience. Then the second result is the problem. This function runs in
--- a transaction like a panel's (see Sandbox:worked_out). The format is {id, seq, time, from,
--- private, thread, text, parts, censored}. `id` is the message's number, and `seq` is the
--- number of the entry that sent it. `from` is the sender's ID, or nil. `private` is true for
--- a message from a person that isn't for everyone. `parts` is non-nil only for a view.
--- `censored` is the reason that a hidden message was hidden.
+-- message's handle, like "(Message 12)". The message is the event ($sender sent $content
+-- to $audience in $thread). The rules' (what $player sees of $message) says what the
+-- person sees: the content, nil, or {hidden} for a hidden message, with the reason. If
+-- the rules' action fails, or the rules don't define it, the person sees the content if
+-- they're the sender or in the audience. Then the second result is the problem. This
+-- function runs in a transaction like a panel's (see Sandbox:worked_out). The format is
+-- {id, seq, time, from, private, thread, text, parts, censored}. `id` is the message's
+-- number, and `seq` is the number of the entry that sent it. `from` is the sender's ID,
+-- or nil. `private` is true for a message from a person that isn't for everyone. `parts`
+-- is non-nil only for a view. `censored` is the reason that a hidden message was hidden.
+-- `reactions` is the list from Sandbox:reactions_seen, or nil for a hidden message.
 function Sandbox:seen(viewer, handle)
     local sequence, stub, time = self:occurrence(handle)
     if not sequence or stub ~= SENT then return nil end
@@ -2419,7 +2494,60 @@ function Sandbox:seen(viewer, handle)
     else
         shown.text = Text(result)
     end
+    if shown.censored == nil then
+        local reactions, why = self:reactions_seen(person, handle)
+        shown.reactions, problem = reactions, problem or why
+    end
     return shown, problem
+end
+
+-- The reactions that a person sees on a message, as a list of {emoji, count, mine}, or
+-- nil if the rules don't define (the reactions $viewer sees on $message). `handle` is the
+-- message's handle. The second result is the problem if the rules' action fails or gives
+-- something else. The list has at most MAX_REACTIONS items. `emoji` is text of at most 32
+-- bytes, `count` is a whole number above 0, and `mine` is true or false.
+function Sandbox:reactions_seen(person, handle)
+    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(REACTIONS))
+    if type(fn) ~= "function" then return nil end
+    self.viewing = {fn=fn, viewer=person, message=handle}
+    local ok, result = self:run("return (kernel view message)", VIEWING)
+    self.viewing = nil
+    if not ok then return nil, short(result) end
+    local plain_ok, listed = pcall(self.plain, self, result)
+    if not (plain_ok and type(listed) == "table" and #listed <= MAX_REACTIONS) then
+        return nil, "the reactions on " .. handle .. " aren't a short list"
+    end
+    local reactions = {}
+    for _, item in ipairs(listed) do
+        local emoji, count = type(item) == "table" and item.emoji, type(item) == "table" and item.count
+        if type(emoji) ~= "string" or #emoji > 32 or math.type(count) ~= "integer" or count < 1 then
+            return nil, "the reactions on " .. handle .. " have an item that isn't {emoji, count, mine}"
+        end
+        reactions[#reactions + 1] = {emoji=emoji, count=count, mine=item.mine == true}
+    end
+    return reactions
+end
+
+-- The handles of the messages whose reactions changed after the event numbered `after`.
+-- A message is in the list once. The kernel reads the reaction
+-- events by their stubs, and the message is each event's last argument.
+function Sandbox:reacted_messages(after)
+    local list, listed = {}, {}
+    local function id_of(value) return self.people.ids[value] end
+    for _, stub in ipairs({REACTED, TOOK_BACK}) do
+        if self.events[stub] then
+            local next_event = self.event_log:each(stub, "__?", {n=0}, id_of, nil, self.event_count, true)
+            while #list < MAX_SCANNED do
+                local sequence, _, _, _, message = next_event()
+                if not sequence or sequence <= after then break end
+                if type(message) == "string" and not listed[message] then
+                    listed[message] = true
+                    list[#list + 1] = message
+                end
+            end
+        end
+    end
+    return list
 end
 
 -- The messages that a person sees, newest first, as Sandbox:seen gives them (max: `limit`).
@@ -2451,19 +2579,24 @@ function Sandbox:changed_what_people_see(after)
     return false
 end
 
--- A summary of each thread that has messages for everyone, and of the general chat (see
--- EventLog:threads)
+-- The reference of every thread that has a message, whoever the message is for (see
+-- EventLog:thread_names)
+function Sandbox:thread_names()
+    if not self.events[SENT] then return {} end
+    return self.event_log:thread_names(SENT, self.event_count)
+end
+
+-- A summary of each thread that has messages for everyone (see EventLog:threads)
 function Sandbox:threads()
     if not self.events[SENT] then return {} end
     return self.event_log:threads(SENT, self.event_count)
 end
 
 -- The messages in a thread that a person sees, newest first, as Sandbox:seen gives them
--- (max: `limit`). `thread` is the thread's reference, or nil for the general chat. If
--- `before` is given, only the messages before message number `before` count. The kernel
--- looks at no more than MAX_SCANNED messages. The second result says whether the thread
--- has older messages. The third result lists the problems with the rules' (what $player
--- sees of $message).
+-- (max: `limit`). `thread` is the thread's reference. If `before` is given, only the
+-- messages before message number `before` count. The kernel looks at no more than
+-- MAX_SCANNED messages. The second result says whether the thread has older messages. The
+-- third result lists the problems with the rules' (what $player sees of $message).
 function Sandbox:thread_messages(viewer, thread, before, limit)
     if not self.events[SENT] then return {}, false, {} end
     local upto = self.setting_up and 0 or self.event_count
@@ -2511,6 +2644,46 @@ function Sandbox:message_handles(after, newest_first)
         for i = 1, #list // 2 do list[i], list[#list + 1 - i] = list[#list + 1 - i], list[i] end
     end
     return list
+end
+
+-- A person's latest notifications, newest first (max: `limit`), and the number of
+-- notifications that the person hasn't read. A notification is the event ($person was
+-- notified $text about $ref). The format is {id, text, ref, time, unread}. `id` is the
+-- notification's number, like 3 for (Notification 3), and `time` is in milliseconds. A
+-- notification is unread if it came after the notification that the person's last
+-- ($person read notifications up to $notification) event names. The result is empty if
+-- the rules don't define those events.
+function Sandbox:notifications(person_id, limit)
+    if not self.events[NOTIFIED] then return {}, 0 end
+    local person = self:person(person_id)
+    local function id_of(value) return self.people.ids[value] end
+    local function person_of(id) return self:person(id) end
+    local read_through = 0
+    if self.events[READ_UPTO] then
+        local _, _, _, handle = self.event_log:last(READ_UPTO, "=?", {n=2, person}, id_of, person_of, 0,
+            self.event_count)
+        read_through = handle and self:occurrence(handle) or 0
+    end
+    local unread = self.event_log:count(NOTIFIED, "=__", {n=3, person}, id_of, read_through, self.event_count)
+    local list = {}
+    local each = self.event_log:each(NOTIFIED, "=??", {n=3, person}, id_of, person_of, self.event_count, true)
+    while #list < limit do
+        local sequence, ordinal, _, text, ref = each()
+        if not sequence then break end
+        local _, _, time = self.event_log:by_sequence(sequence)
+        list[#list + 1] = {id=ordinal, text=Text(text), ref=Text(ref), time=time, unread=sequence > read_through}
+    end
+    return list, unread
+end
+
+-- The handle of the first message in a thread, like "(Message 12)", or nil if the thread
+-- has no messages. `thread` is the thread's reference. A post's first message is the
+-- post's opening message.
+function Sandbox:first_message(thread)
+    if not self.events[SENT] then return nil end
+    local function id_of(value) return self.people.ids[value] end
+    local sequence, ordinal = self.event_log:first(SENT, "___=", {n=4, [4]=thread}, id_of, nil, 0, self.event_count)
+    return sequence and self:handle_of(SENT, sequence, ordinal) or nil
 end
 
 -- The clickable actions, sorted by stub (see Sandbox.new). The entry format is {stub,

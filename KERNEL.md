@@ -27,12 +27,12 @@ People are everyone who has come to the game.
 - Messages are events. The rules define ($sender sent $content to $audience in $thread),
   called (Message $n), with its checks. `$sender` is a person, or nil for a message from
   the game. `$content` is text, a person, or a view as {.parts}. `$audience` is "everyone"
-  or a list of people. `$thread` is a reference, like (Proposal 7), or nil for the general
-  chat. The kernel checks these arguments before the event's checks run. A message's
-  handle, like "(Message 42)", is a reference, and the page shows it as a quote of the
-  message.
+  or a list of people. `$thread` is a reference, like (Post 7), and it can't be nil, so
+  every message goes in a thread. The kernel checks these arguments before the event's
+  checks run. A message's handle, like "(Message 42)", is a reference, and the page shows
+  it as a quote of the message.
 - `(the thread of the request)`: The thread that the person whose request the game is
-  handling sent it from, or nil for the general chat (see Game:submit).
+  handling sent it from, or nil for a request from the home page (see Game:submit).
 - `(what $player sees of $message)`: The rules define this action, and the kernel calls
   it for each message that it shows a person. The result is the content that the person
   sees, nil if they don't see the message, or {.hidden = $reason} for a message that's
@@ -43,7 +43,24 @@ People are everyone who has come to the game.
   person's recent messages again. It tells them about the messages that changed or that
   they don't see any more. Other events don't change older messages on open pages until
   the person connects again.
-- Threads: A thread is a discussion apart from the general chat. Each thread is about a
+- `(the reactions $viewer sees on $message)`: The rules define this action, and the kernel
+  calls it for each message that it shows a person, after `(what $player sees of
+  $message)`. The result is a list of at most 20 items like {.emoji, .count, .mine}.
+  `.emoji` is text of at most 32 bytes, `.count` is a whole number above 0, and `.mine` is
+  yes or no. The message format has the list as `reactions`. A hidden message has no
+  reactions. If the action fails, or the rules don't define it, the message has no
+  reactions, and the game logs the failure. After an entry that made ($person reacted
+  $emoji to $message) or ($person took back $emoji from $message) happen, the game sends
+  each online person who was shown the message the message's new version. A reaction marks
+  only its own message.
+- Notifications are events: ($person was notified $text about $ref) and ($person read
+  notifications up to $notification). The rules define both, and decide who gets notified
+  about what. The kernel sends each person the person's last 50 notifications, newest
+  first, as {id, text, ref, time, unread}, and the number of unread notifications. A
+  notification is unread if it came after the notification that the person's last read
+  event names. `id` is the notification's number, like 3 for (Notification 3). The
+  game sends the person the notifications again whenever they change.
+- Threads: A thread is a discussion. Each thread is about a
   reference to a clickable action, like (Proposal 7). Only a reference with a title has a
   thread (see `title of $call: ...`). A rule's title comes from the kernel, and the rules
   define the other titles. A thread starts with its first message for everyone. A
@@ -52,11 +69,11 @@ People are everyone who has come to the game.
   reference's title. A reference that loses its title loses its thread. Then the page
   doesn't list the thread or show the thread's messages, and people can't post in the
   thread. The rules can post in any thread, so the rules have to check titles themselves.
-- `post to $audience: ...`, `post to $audience in $thread: ...`: Send a message from the
-  game that's a view (see below), to "everyone" or a list of people. The game works out
-  the view once, as the message is sent, so everyone sees the same widgets. The message's
-  content is {.parts}, with the view's widgets. The page shows the message's text as the
-  text of its widgets, without the buttons.
+- `post to $audience in $thread: ...`: Send a message from the game that's a view (see
+  below), to "everyone" or a list of people. The game works out the view once, as the
+  message is sent, so everyone sees the same widgets. The message's content is {.parts},
+  with the view's widgets. The page shows the message's text as the text of its widgets,
+  without the buttons.
 - `reply $title to the request: ...`: Send a view (see below) back to the person whose
   request the rules are handling, like (reply "Your proposal" to the request: ...). Only
   that person sees the reply. The page shows the reply with its title in place of the
@@ -242,6 +259,18 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   can't read a clock, so a panel shows a time as a `(Timestamp $time)`. The page keeps the
   timestamp up to date.
 - `(remove panel $name)`: Stop showing a panel.
+- `feed $name for $viewer: ...`: Define a feed, a list of posts for one viewer. The body
+  returns a list of at most 200 references of clickable actions, like (Post 3), best first.
+  The page shows each feed as a tab, in the order that the rules first defined the feeds,
+  and the first feed is the default. A new feed with an existing feed's name replaces the
+  old one, in its place. The game works out a feed like a panel, so nothing that the feed
+  does lasts, and the game works out a feed again only after a new rule or a new event of a
+  kind that the feed read. So a feed that reads reaction events runs again on every
+  reaction. A feed that reads only post and ranking events doesn't. The game sends each
+  person the feeds, with the opening message of each post in the feeds as the person sees
+  it. The page fills in each item's reply count from the post's thread, and the reactions
+  from the opening message, so the counts stay live without working the feed out again.
+- `(remove feed $name)`: Stop showing a feed.
 - `($call is clickable)`: Make calls of an action clickable, like (Proposal $n). The page
   shows a call of the action with literal arguments, like (Proposal 15), as a pill
   wherever text contains the call. Clicking the pill opens the call's menu. Unless
@@ -290,7 +319,9 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 - The kernel reads some events by their stubs: ($author proposed $code), ($definer
   defined the $kind $name as $code), ($action with $arguments was scheduled for $due
   every $interval), ($timer was cancelled), ($message was hidden $why by $source), ($message was
-  shown again) and ($sender sent $content to $audience in $thread). A rule can't define
+  shown again), ($person reacted $emoji to $message), ($person took back $emoji from
+  $message), ($person was notified $text about $ref), ($person read notifications up to
+  $notification) and ($sender sent $content to $audience in $thread). A rule can't define
   one of them with another number of arguments. Only the kernel defines (proposal $prop
   was enacted), ($timer went off at $time) and ($person set their profile to $profile),
   since only the kernel records them. The rules can't make those events happen either.
@@ -407,6 +438,7 @@ statement's syntax:
 | `when $p says (…): …` | "handler" | The request type's stub |
 | `after (…) do (…)`, `stop doing (…) after (…)` | "listener" | The event's stub and the listener's key, like "1 voted 2 on: decide <- 3" |
 | `panel $name for $viewer: …`, `remove panel $name` | "panel" | The panel's name |
+| `feed $name for $viewer: …`, `remove feed $name` | "feed" | The feed's name |
 | `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Message: Reply" |
 | `title of (…): …` | "title" | The clickable stub |
 | `(…) is clickable` | "clickable" | The stub |
@@ -424,7 +456,7 @@ statement's syntax:
 
 The kernel doesn't decide who can do what. The rules decide, with events' checks and
 these primitives. AUTHORITY.md describes how the starting rules use them (see
-rules/05-authority.nom).
+rules/11-approval.nom and rules/13-protection.nom).
 
 - `(everything that $definitions calls)`, `(the calls in rule $rule)`, `(the calls in code
   $code)`: The call graph. The first is some definitions and everything that they call,

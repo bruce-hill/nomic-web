@@ -1,0 +1,45 @@
+# Checking some code shows the code's problem, or its changes and what it would need.
+# Checking makes a proposal and then undoes it.
+when $person says (check proposal: $code):
+    $report =
+    ..(what (check $code as a proposal by $person) would return if it ran)
+
+    if $report.problem: deny "That proposal has a problem: $report.problem"
+    reply "Your proposal" to the request:
+        show "Your proposal will look like:"
+        show changes $code
+        show the dry run report $report
+        $indented = (with $code: indented)
+        button "Edit" fills "check proposal:$(newline)$indented"
+
+# The report format is {.lacks, .events} or {.problem}
+(check $code as a proposal by $person) means:
+    $prop = ($person proposed $code)
+    $problem = (try enacting the proposal $prop)
+    if $problem: return {.problem = $problem}
+    return (the effects of enacting the proposal $prop)
+
+(show the dry run report $report) means:
+    if $report.problem:
+        show "This has a problem: $report.problem"
+        return
+
+    $lacks = (the lacks to show in $report)
+    if ($lacks is empty): show "This needs nothing more."
+    ..else:
+        $needs = ($lacks joined in a phrase with "and")
+        show "This needs $needs."
+
+    $events = (quantity (length of $report.events) "event")
+    show details "Enacting it would make $events happen.":
+        for $event in $report.events: show code $event.text
+
+# A supermajority is also a majority, so "majority approval" is left out next to
+# "supermajority approval"
+(the lacks to show in $report) means:
+    $lacks = {}
+    $super = ($report.lacks contains "supermajority approval")
+    for $lack in $report.lacks:
+        unless ($super and ($lack == "majority approval")): add $lack to $lacks
+
+    return $lacks

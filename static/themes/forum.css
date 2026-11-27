@@ -49,10 +49,9 @@ main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
    don't take room in the page. Each one is positioned in the reply box's grid cell. The
    cell names both of its lines, since an absolute item's "auto" line is the page's edge.
    The suggestions sit on top of the reply box, and the hint covers the box's header. */
-#completions, #private-hint { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 10px; right: 10px;
+#completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 10px; right: 10px;
                               z-index: 3; }
 #completions { bottom: calc(100% - 10px); box-shadow: var(--raised-shadow); }
-#private-hint { top: 10px; background: color-mix(in srgb, var(--whisper) 12%, #fff); }
 form#editor { grid-column: 1; grid-row: 5; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; }
 #sidebar-resizer { display: none; }
@@ -64,9 +63,9 @@ button { background: linear-gradient(#fff, #d6d6d6); color: #000; border: 1px so
 button:hover:not(:disabled) { background: linear-gradient(#fafafa, #c2d6e3); }
 
 /* The header is the board's banner, with the logo and the links */
-header h1 { width: 150px; height: 56px; display: grid; place-items: center; border: 1px solid var(--line);
+header h1 { min-width: 150px; height: 56px; padding: 0 14px; display: grid; place-items: center; border: 1px solid var(--line);
             background: linear-gradient(#fff, #cfe0ea); color: var(--head);
-            font: bold italic 28px/1 "Trebuchet MS", var(--sans); letter-spacing: -1px;
+            font: bold italic 24px/1 "Trebuchet MS", var(--sans); letter-spacing: -1px;
             text-shadow: 2px 2px 0 #fff, 3px 3px 0 #9cc; text-transform: lowercase; }
 #status, #users { font-size: 11px; }
 #views, #rules-mode { background: none; gap: 14px; padding: 0; border-radius: 0; }
@@ -87,34 +86,35 @@ header h1 { width: 150px; height: 56px; display: grid; place-items: center; bord
 .thread-tab:hover { color: var(--hover-link); background: none; text-decoration: underline; }
 .thread-tab:first-child, .thread-tab[aria-current=page] { display: inline; }
 .thread-tab:first-child { font-size: 0; }
-.thread-tab:first-child::before { content: "Nomic Forum Index"; font-size: 12px; }
+.thread-tab:first-child::before { content: "Nomic.party Index"; font-size: 12px; }
 .thread-tab[aria-current=page]:not(:first-child) { color: #000; background: none; box-shadow: none; }
 .thread-tab[aria-current=page]:not(:first-child)::before { content: "->"; margin: 0 6px; color: #000; }
 .thread-tab.unseen::after { content: none; }
-[data-page=general] #thread-list::after { content: "->\00a0 General chat"; margin-left: 6px; }
 .feed { max-width: none; margin: 0 10px; }
 .feed > button.older { margin: 0 0 8px; }
 
-/* The home page is the index of topics, in place of the general chat */
-[data-page=home] #thread-index { display: block; }
-[data-page=home] :is(.feed, #thread-menu, #completions, #reply-bar, #private-hint, form#editor) { display: none; }
-#thread-index { margin: 0 10px; }
-#thread-index table { width: 100%; border-collapse: separate; border-spacing: 1px; background: var(--line); }
-#thread-index th { padding: 5px 8px; text-align: left; color: #fff; font-size: 11px; white-space: nowrap;
-                   background: linear-gradient(var(--head), var(--head2)); }
-#thread-index td { padding: 6px 8px; background: var(--row1); vertical-align: middle; }
-#thread-index tr:nth-child(even) td { background: var(--row2); }
-#thread-index .topic { width: 55%; }
-#thread-index .topic a { font-weight: bold; font-size: 12px; }
-/* A folder before each topic. A topic with posts that you haven't seen has a full folder. */
-#thread-index .topic::before { content: ""; display: inline-block; width: 13px; height: 11px; margin-right: 8px;
-                               vertical-align: -1px; border: 1px solid #888; border-radius: 2px;
-                               background: linear-gradient(135deg, #f2f2f2, #c8c8c8); }
-#thread-index tr.unseen .topic::before { border-color: #a26a00; background: linear-gradient(135deg, #ffd34d, #e39b12); }
-#thread-index .starter, #thread-index .replies { text-align: center; }
-#thread-index .latest { font-size: 10px; white-space: nowrap; }
-#thread-index .person-name { font-weight: bold; color: var(--accent); cursor: pointer; }
-#thread-index .game-name { font-weight: bold; color: var(--error); }
+/* The home page is the board index: tabs to sort the topics, and a table of topics (see
+   js/feeds.js) */
+[data-page=home] :is(.feed, #thread-menu, #completions, #reply-bar, form#editor) { display: none; }
+#post-feeds { margin: 0 10px; padding: 0; max-width: none; }
+.feed-tabs { gap: 14px; margin-bottom: 4px; border: 0; }
+button.feed-tab { padding: 0; border: 0; background: none; color: var(--accent); font: bold 11px var(--sans); }
+button.feed-tab::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 4px;
+                          vertical-align: -1px; border: 1px solid #a26a00; border-radius: 2px;
+                          background: linear-gradient(135deg, #ffd34d, #e39b12); }
+button.feed-tab:hover { color: var(--hover-link); text-decoration: underline; }
+button.feed-tab[aria-selected=true] { color: #000; }
+.feed-items { gap: 1px; padding: 1px; background: var(--line); }
+.feed-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 8px; border: 0;
+             border-radius: 0; background: var(--row1); }
+.feed-item:nth-child(even) { background: var(--row2); }
+.feed-title { grid-column: 1; font-weight: bold; font-size: 12px; color: var(--accent); }
+.feed-title:hover { color: var(--hover-link); }
+.feed-meta { grid-column: 2; grid-row: 1 / span 2; flex-direction: column; align-items: flex-end; gap: 0; margin: 0;
+             font-size: 10px; color: #000; white-space: nowrap; }
+.feed-meta .person-name { font-weight: bold; color: var(--accent); cursor: pointer; }
+.feed-body, .reactions { grid-column: 1; margin: 0; font-size: 11px; }
+.feed-empty, .feed-problem { padding: 6px 8px; background: var(--row1); }
 
 /* A thread's topic, like a proposal and its vote, is the thread's poll at the top */
 #thread-menu { width: auto; max-width: none; margin: 0 10px 10px; padding: 0 0 8px; gap: 8px; border-radius: 0;
@@ -223,7 +223,6 @@ form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -
 #code-hl { background: #fff; }
 #send { padding: 0 14px; }
 #completions, #reply-bar { background: var(--row1); }
-[data-page=general] form#editor::before { content: "Post in the general chat"; }
 
 /* The rules are the board's sticky topics */
 #rules { background: #fff; }
@@ -253,7 +252,7 @@ form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -
   header, main { border: 0; }
   main { grid-template-columns: minmax(0, 1fr); }
   #sidebar { position: absolute; inset: 0; max-height: none; }
-  #thread-index .starter, #thread-index th:nth-child(2) { display: none; }
+  .feed-starter { display: none; }
   :root { --author: 96px; }
   .row .avatar { width: 48px; height: 48px; font-size: 20px; }
   .group { min-height: 88px; }
@@ -262,5 +261,5 @@ form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -
   :root { --author: 72px; }
   .row .avatar { width: 36px; height: 36px; font-size: 16px; }
   .group { min-height: 76px; }
-  header h1 { width: auto; height: auto; padding: 4px 8px; font-size: 20px; }
+  header h1 { min-width: 0; height: auto; padding: 4px 8px; font-size: 18px; }
 }

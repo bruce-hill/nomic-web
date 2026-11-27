@@ -2,28 +2,29 @@ import {$, element} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {formatMessage, withReferences, quoteNode} from "./format.js";
 import {editAgain} from "./input.js";
-import {sendRevert, sendHistory} from "./connection.js";
+import {send, sendRevert, sendHistory} from "./connection.js";
 import {knownMessages, messageRowOf} from "./messages.js";
 import {messageReference, replyIn} from "./refs.js";
 import {openMenu} from "./menus.js";
 import {widgetElements} from "./widgets.js";
 
-const log = $("log"), general = $("feed");
+const log = $("log"), home = $("feed");
 
-// The log has a feed for the general chat and a feed for each thread that the page has
-// messages for or is showing (see threads.js). Each feed has three kinds of rows: messages
-// from the game and chat from people (addMessage), the problems and replies of code you
-// ran, with the code (startRun, addProblem, addReply, finishRun), and notes about the
-// connection (addSystem).
+// The log has a feed for the home page and a feed for each thread that the page has
+// messages for or is showing (see threads.js). Each feed has three kinds of rows:
+// messages from the game and chat from people (addMessage), the problems and replies of
+// code you ran, with the code (startRun, addProblem, addReply, finishRun), and notes
+// about the connection (addSystem). Every message is in a thread, so the home page's feed
+// has only the last two kinds of rows.
 const GROUP_SECONDS = 5 * 60;
-// The feeds by thread (see threads.js), with "" for the general chat. `shown` is the feed
+// The feeds by thread (see threads.js), with "" for the home page. `shown` is the feed
 // that's showing. Your code's problems and notes about the connection go in that feed.
-const feeds = new Map([["", general]]);
-let shown = general;
-// The thread of each feed, or null for the general chat's feed
-const threadOf = new WeakMap([[general, null]]);
-// The feed of a thread, or of the general chat if `thread` is null. feedOf makes a
-// thread's feed if the page doesn't have it.
+const feeds = new Map([["", home]]);
+let shown = home;
+// The thread of each feed, or null for the home page's feed
+const threadOf = new WeakMap([[home, null]]);
+// The feed of a thread, or of the home page if `thread` is null. feedOf makes a thread's
+// feed if the page doesn't have it.
 function feedOf(thread) {
   let feed = feeds.get(thread || "");
   if (!feed) {
@@ -167,6 +168,27 @@ function menuButton(id) {
   return button;
 }
 
+// The reactions under a message, as small buttons with an emoji and a count, or null for
+// a message without reactions. The message format has `reactions`, a list of {emoji,
+// count, mine}. Clicking a button reacts with the emoji, or takes the reaction back if
+// the person reacted with it (see rules/03-reactions.nom). Themes style the buttons.
+export function reactionsElement(msg) {
+  if (!Array.isArray(msg.reactions) || !msg.reactions.length || msg.id === undefined) return null;
+  const list = element("div", "reactions");
+  for (const {emoji, count, mine} of msg.reactions) {
+    const button = element("button", "reaction" + (mine ? " mine" : ""));
+    button.type = "button";
+    button.dataset.emoji = emoji;
+    button.setAttribute("aria-pressed", String(!!mine));
+    button.title = mine ? `Take back ${emoji}` : `React with ${emoji}`;
+    button.append(element("span", "reaction-emoji", emoji), element("span", "reaction-count", String(count)));
+    const reference = messageReference(msg.id);
+    button.addEventListener("click", () => send(`${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`));
+    list.append(button);
+  }
+  return list;
+}
+
 // The sender of a message. All the messages in a group have the same sender.
 function senderOf(msg) {
   return msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
@@ -223,6 +245,8 @@ function messageRow(msg, grouped) {
     text.append(formatMessage(reply ? msg.text.slice(reply.length) : msg.text));
   }
   body.append(text);
+  const reactions = reactionsElement(msg);
+  if (reactions) body.append(reactions);
   row.append(gutter, body);
   if (msg.id !== undefined) row.append(menuButton(msg.id));
   if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
@@ -258,23 +282,24 @@ function replaceRow(row, remade) {
   if (last && last.row === row) last.row = remade;
 }
 
-// Show a thread's feed (see threads.js), or the general chat's
+// Show a thread's feed (see threads.js), or the home page's
 export function showFeed(thread) {
   shown = feedOf(thread);
   for (const feed of feeds.values()) feed.classList.toggle("hidden", feed !== shown);
-  if (!historyOf(shown).asked) askOlder(shown);
+  if (thread && !historyOf(shown).asked) askOlder(shown);
   // Scroll to the bottom of the log (see #log in log.css)
   log.scrollTop = 0;
 }
 
-// Update a message after it was hidden or shown again. The update format is {id, text,
-// parts, censored} (see Game:refresh_chat). If the message changed, markMessage remakes its
-// row and quotes of it.
+// Update a message after it was hidden or shown again, or after its reactions changed.
+// The update format is {id, text, parts, censored, reactions} (see Game:refresh_chat). If
+// the message changed, markMessage remakes its row and quotes of it.
 export function markMessage(update) {
   const msg = knownMessages.get(update.id);
   if (!msg) return;
-  const changed = {text: update.text, parts: update.parts, censored: update.censored};
-  const before = {text: msg.text, parts: msg.parts, censored: msg.censored};
+  const changed = {text: update.text, parts: update.parts, censored: update.censored,
+    reactions: update.reactions};
+  const before = {text: msg.text, parts: msg.parts, censored: msg.censored, reactions: msg.reactions};
   if (JSON.stringify(changed) === JSON.stringify(before)) return;
   Object.assign(msg, changed);
   const row = messageRowOf(update.id);

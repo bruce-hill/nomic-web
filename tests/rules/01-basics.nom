@@ -17,10 +17,15 @@
 )
 
 ($value is a message) means ($value is the time ((?) sent (?) to (?) in (?)))
-(announce $message) means: (nil) sent $message to "everyone" in (nil)
+# The kernel's tests talk in a room, since every message goes in a thread. A request from
+# a test that gives no thread goes in (Room 1) (see tests/test_kernel.lua).
+(Room $n) is clickable
+title of (Room $n): return "Room $n"
+
+(announce $message) means: (nil) sent $message to "everyone" in (Room 1)
 
 # A message from the game to one person
-(tell $person $message) means: (nil) sent $message to {$person} in (nil)
+(tell $person $message) means: (nil) sent $message to {$person} in (Room 1)
 
 # The sender and the audience of a message see it
 (what $player sees of $message) means:

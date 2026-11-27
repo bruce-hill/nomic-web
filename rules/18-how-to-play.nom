@@ -1,0 +1,38 @@
+panel "How to play" for $viewer: show (how to play)
+
+(how to play) means:
+    $open = (how long (how long proposals stay open) is)
+    $winning = (winning points)
+    return (
+        |Nomic is a game where /any/ of the rules can be changed. You can see
+        .. the rules on the Rules page.
+        |
+        |Everything starts with a post. Click "+ New" to start one with a topic,
+        .. a body and, if you like, a proposal. Switch between feeds, like "New"
+        .. and "Top", with the tabs on the home page. Open a post to discuss it
+        .. in its thread. Plain text that you type in a thread is sent as a
+        .. message in the thread, and you can react to any message with an
+        .. emoji. Code written in [Nomsu](https://nomsu.bruce-hill.com) is run
+        .. on the server.
+        |
+        |To change the rules, use Nomsu code to make a proposal:
+        |```nomsu
+        |propose:
+        |    when $$player says (wave):
+        |        announce "$$player waves." in (the thread of the request)
+        |```
+        |Everyone votes on your proposal with the "👍 Vote yes" and "👎 Vote no"
+        .. buttons. A proposal passes once more than half of the players vote
+        .. yes. Otherwise, voting closes after $open, and the proposal passes if
+        .. more than half of the votes are yes votes. Changing the rules about
+        .. proposing and voting needs more than two thirds in place of half.
+        .. Each proposal's post says what the proposal needs. To see what a
+        .. proposal would change and need before you propose it, use `check
+        .. proposal:` in place of `propose:`.
+        |
+        |You get 3 points for each proposal that passes. The first player with
+        .. more than $winning points wins.
+        |
+        |The "Open proposals" panel lists every open proposal. Click a proposal
+        .. to vote on it, or open its post to discuss it.
+    )

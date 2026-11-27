@@ -9,7 +9,7 @@
 #log-body { flex: 1 0 auto; }
 #log:focus-visible { outline-offset: -2px; }
 .feed { max-width: 960px; margin: 0 auto; }
-/* The list of the general chat and the threads, with the most recently active threads
+/* The list of the home page and the threads, with the most recently active threads
    first (see js/threads.js). The list stays at the top of the log, and it scrolls
    sideways when the tabs don't fit. */
 #thread-list { position: sticky; top: -8px; z-index: 2; display: flex; gap: 4px; max-width: 960px; margin: -8px auto 8px;
@@ -21,9 +21,6 @@
 .thread-tab[aria-current=page] { color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
 .thread-tab.unseen { color: var(--text); font-weight: 600; }
 .thread-tab.unseen::after { content: " ●"; content: " ●" / " (new)"; color: var(--accent); font-size: 10px; }
-/* The index of threads (see showThreadIndex in js/threads.js). The index is for themes
-   that show it, like a forum's list of topics, so it's hidden here. */
-#thread-index { display: none; }
 /* The button at the top of a feed that shows the thread's older messages (see addHistory
    in js/log.js) */
 .feed > button.older { display: block; margin: 4px auto 8px; padding: 4px 12px; font-size: 12px; font-weight: 500;
@@ -59,9 +56,10 @@ a.avatar:hover { text-decoration: none; }
 .row:hover .gutter time, .row:focus-within .gutter time { opacity: 1; }
 .text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .row.mentioned { background: rgb(from var(--announce) r g b / .08); box-shadow: inset 3px 0 var(--announce); }
-/* Private chat (see (psst $people $message)) is tinted, with a dashed edge and a tag, so
-   that more than color sets private chat apart. This rule comes after .mentioned, since
-   private chat mentions the people that it's for. */
+/* A private message, like a message in a conversation (see rules/25-conversations.nom),
+   is tinted, with a dashed edge and a tag, so that more than color sets private messages
+   apart. This rule comes after .mentioned, since a private message can mention the people
+   that it's for. */
 .row.private { background: rgb(from var(--whisper) r g b / .17); box-shadow: none; padding-left: 13px;
                border-left: 3px dashed rgb(from var(--whisper) r g b / .8); }
 .row.private .text { color: color-mix(in srgb, var(--text) 55%, var(--whisper)); }
@@ -126,3 +124,11 @@ time.relative > .when { user-select: none; }
 .row.system { align-items: center; gap: 12px; margin: 12px 0; color: var(--muted); font-size: 12px; }
 .row.system:hover { background: none; }
 .row.system::before, .row.system::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+
+/* The reactions under a message. A button shows an emoji and its count, and the buttons of
+   the viewer's own reactions are marked. */
+.reactions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+button.reaction { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 12.5px;
+                  background: var(--bg); color: var(--muted); border: 1px solid var(--border); border-radius: 12px; }
+button.reaction:hover { color: var(--text); border-color: var(--muted); }
+button.reaction.mine { color: var(--text); border-color: var(--accent, var(--muted)); }

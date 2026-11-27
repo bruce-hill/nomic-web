@@ -1,0 +1,48 @@
+# A proposal's menu shows on the proposal and on its post
+menu "Proposal" on (Proposal $id) for $viewer:
+    $prop = (Proposal $id)
+    if ($prop is a proposal): show the menu of the proposal $prop for $viewer
+
+menu "Proposal" on (Post $id) for $viewer:
+    $prop = (the proposal of (Post $id))
+    if $prop: show the menu of the proposal $prop for $viewer
+
+(show the menu of the proposal $prop for $viewer) means:
+    show proposal $prop
+    if ($prop is open): show what $prop needs
+    show the vote bars of $prop
+    show the vote on $prop for $viewer
+    show the button that revises $prop
+
+# An open proposal shows its changes to the rules, and a decided one shows its code
+(show proposal $prop) means:
+    $author = (the author of $prop)
+    $when = (the time of $prop)
+    show "$author proposed $prop $(Timestamp $when):"
+    $description = (the body of (the post of $prop))
+    if $description: show $description
+    if ($prop is open): show changes (the code of $prop)
+    ..else: show code (the code of $prop)
+
+(show what $prop needs) means:
+    show the dry run report (the effects of enacting the proposal $prop)
+
+(show the vote bars of $prop) means:
+    $players = (length of (everyone))
+    show bar "Yes" at (the number of "yes" votes on $prop) of $players as "yes"
+    show bar "No" at (the number of "no" votes on $prop) of $players as "no"
+
+(show the button that revises $prop) means:
+    $post = (the post of $prop)
+    button "Revise" opens the proposal editor with {
+        .title = (the topic of $post)
+        .description = (the body of $post)
+        .code = (the code of $prop)
+    }
+
+menu "Propose" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless ($post is a post): return
+    unless ($viewer == (the author of the post $post)): return
+    if (the game is over): return
+    button "Propose in this post" fills "propose in $post:$(newline)    "

@@ -11,6 +11,8 @@ import {knownMessages} from "./messages.js";
 import {showMenu} from "./menus.js";
 import {showRules, initRules} from "./rules.js";
 import {showPanels, setPanelDefinitions} from "./panels.js";
+import {setFeeds, showFeeds, markFeedMessage} from "./feeds.js";
+import {setNotifications, initNotifications} from "./notifications.js";
 import {initSidebar} from "./sidebar.js";
 import {setActions} from "./actions.js";
 import {loadEmoji} from "./emoji.js";
@@ -88,6 +90,10 @@ function join(name) {
       setPanelDefinitions(msg.panels);
     } else if (msg.type === "panels") {
       showPanels(msg.panels);
+    } else if (msg.type === "notifications") {
+      setNotifications(msg.notifications, msg.unread);
+    } else if (msg.type === "feeds") {
+      setFeeds(msg.feeds, msg.openings);
     } else if (msg.type === "actions") {
       setClickables(msg.clickables);
       setActions(msg.actions, msg.rule_actions || []);
@@ -107,11 +113,15 @@ function join(name) {
       else if (msg.kind === "input") startRun(msg);
       else if (msg.kind === "error") addProblem(msg.text);
       else if (msg.kind === "view" && Array.isArray(msg.parts)) addReply(msg);
-      if (msg.kind === "chat" || msg.kind === "announce") threadMessage(msg);
+      if (msg.kind === "chat" || msg.kind === "announce") {
+        threadMessage(msg);
+        showFeeds();
+      }
     } else if (msg.type === "history") {
       addHistory(msg);
     } else if (msg.type === "threads") {
-      setThreads(msg.threads, msg.general, msg.titles);
+      setThreads(msg.threads, msg.titles);
+      showFeeds();
     } else if (msg.type === "removed") {
       // The messages that you don't see any more, like the messages that a revert undid.
       // Their numbers can be used again, so the page takes the next message with one of
@@ -120,6 +130,7 @@ function join(name) {
       lastMessage = Math.min(lastMessage, Math.min(...msg.ids) - 1);
     } else if (msg.type === "marked") {
       markMessage(msg);
+      markFeedMessage(msg);
     } else if (msg.type === "menu") {
       showMenu(msg);
     } else if (msg.type === "done") {
@@ -149,6 +160,7 @@ initRules();
 initInput();
 initProposalEditor();
 initSettings();
+initNotifications();
 loadEmoji();
 
 $("login").querySelector("form").addEventListener("submit", (e) => {

@@ -1,0 +1,45 @@
+# A notification about a reference, like (Post 4), opens the reference's thread when it's
+# clicked
+($person was notified $text about $ref) is an event called (Notification $n)
+..with checks: do nothing
+
+(notify $person about $ref saying $text) means:
+    if ($person == (nil)): return
+    unless ($person has muted $ref): $person was notified $text about $ref
+
+($person muted $ref) is an event with checks:
+    unless ($person is saying (mute $ref)):
+        $person lacks "a request to mute this"
+
+    if ($person has muted $ref): deny "You already muted $ref."
+
+($person unmuted $ref) is an event with checks:
+    unless ($person is saying (unmute $ref)):
+        $person lacks "a request to unmute this"
+
+    unless ($person has muted $ref): deny "You haven't muted $ref."
+
+($person has muted $ref) is true from ($person muted $ref) until
+..($person unmuted $ref)
+
+when $person says (mute $ref): $person muted $ref
+when $person says (unmute $ref): $person unmuted $ref
+
+menu "Notifications" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless ($post is a post): return
+    if ($viewer has muted $post):
+        button "Unmute": unmute (Post $id)
+    ..else:
+        button "Mute": mute (Post $id)
+
+# Read status is an event, so it carries across devices
+($person read notifications up to $notification) is an event with checks:
+    unless ($person is saying (mark notifications read up to $notification)):
+        $person lacks "a request to mark notifications read"
+
+    unless ($notification is the time ($person was notified (?) about (?))):
+        deny "$notification isn't a notification for you."
+
+when $person says (mark notifications read up to $notification):
+    $person read notifications up to $notification

@@ -77,6 +77,7 @@ end
 local SELECTED = "SELECT sequence, time, " .. ARGUMENTS .. ", ordinal FROM events WHERE "
 local ORDINAL = 3 + MAX_ARGUMENTS   -- the column of a selected row's ordinal
 local QUERIES = {
+    first=SELECTED .. "%s ORDER BY sequence LIMIT 1",
     last=SELECTED .. "%s ORDER BY sequence DESC LIMIT 1",
     count="SELECT COUNT(*) FROM events WHERE %s",
     oldest=SELECTED .. "%s ORDER BY sequence LIMIT " .. PAGE,
@@ -120,15 +121,17 @@ function events.open(db)
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?)")
     self.select_by_sequence = self:prepare("SELECT s.stub, e.ordinal, e.time, e.entry FROM events e "
         .. "JOIN stubs s ON s.id = e.stub WHERE e.sequence = ?")
-    -- The general chat and the threads that have messages for everyone, with a summary of
-    -- each one's messages for everyone (see EventLog:threads). ?1 is the message event's
-    -- stub. The general chat's thread (a4) is NULL.
+    -- The threads that have messages for everyone, with a summary of each one's messages
+    -- for everyone (see EventLog:threads). ?1 is the message event's stub.
     local for_everyone = "m.stub = e.stub AND m.a4 IS e.a4 AND m.a3 = 'severyone' AND m.sequence <= ?2"
     self.select_threads = self:prepare("SELECT e.a4, MAX(e.ordinal), COUNT(*), MAX(e.time), "
         .. "(SELECT m.a1 FROM events m WHERE " .. for_everyone .. " ORDER BY m.sequence LIMIT 1), "
         .. "(SELECT m.a1 FROM events m WHERE " .. for_everyone .. " ORDER BY m.sequence DESC LIMIT 1) "
         .. "FROM events e WHERE e.stub = (SELECT id FROM stubs WHERE stub = ?1) AND e.a3 = 'severyone' "
         .. "AND e.sequence <= ?2 GROUP BY e.a4")
+    -- Every thread that has a message, for anyone (see EventLog:thread_names)
+    self.select_thread_names = self:prepare("SELECT DISTINCT a4 FROM events "
+        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?1) AND sequence <= ?2")
     self.select_by_ordinal = self:prepare("SELECT sequence FROM events "
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ?")
     self.select_arguments = self:prepare("SELECT " .. ARGUMENTS .. " FROM events WHERE sequence = ?")
@@ -288,26 +291,36 @@ function EventLog:by_sequence(sequence)
 end
 
 -- A summary of the messages for everyone in each thread, by the reference that each
--- thread is about. The second result is the general chat's summary, or nil if the general
--- chat has no messages for everyone. A message is the event with the stub `sent` (see
--- Sandbox:seen). Only the events up to number `upto` count. The summary format is {last,
--- count, time, first_from, last_from}. `last` is the number of the last message, and
--- `count` is the number of messages. `time` is the last message's time in milliseconds
--- since 1970. `first_from` and `last_from` are the IDs of the first and last messages'
--- senders, or nil for messages from the game.
+-- thread is about. A message is the event with the stub `sent` (see Sandbox:seen). Only
+-- the events up to number `upto` count. The summary format is {last, count, time,
+-- first_from, last_from}. `last` is the number of the last message, and `count` is the
+-- number of messages. `time` is the last message's time in milliseconds since 1970.
+-- `first_from` and `last_from` are the IDs of the first and last messages' senders, or
+-- nil for messages from the game.
 function EventLog:threads(sent, upto)
     self:note_read(sent)
-    local threads, general = {}, nil
+    local threads = {}
     local function sender(kept) return type(kept) == "string" and string.match(kept, "^p(.*)$") or nil end
     for _, row in ipairs(self:rows(self.select_threads, sent, upto)) do
         local summary = {last=row[2], count=row[3], time=row[4], first_from=sender(row[5]), last_from=sender(row[6])}
-        if row[1] == nil then
-            general = summary
-        elseif type(row[1]) == "string" and string.sub(row[1], 1, 1) == "s" then
+        if type(row[1]) == "string" and string.sub(row[1], 1, 1) == "s" then
             threads[string.sub(row[1], 2)] = summary
         end
     end
-    return threads, general
+    return threads
+end
+
+-- The references that threads are about, for every thread that has a message, whoever the
+-- message is for. The events are up to number `upto`.
+function EventLog:thread_names(sent, upto)
+    self:note_read(sent)
+    local names = {}
+    for _, row in ipairs(self:rows(self.select_thread_names, sent, upto)) do
+        if type(row[1]) == "string" and string.sub(row[1], 1, 1) == "s" then
+            names[#names + 1] = string.sub(row[1], 2)
+        end
+    end
+    return names
 end
 
 -- The decoded arguments of the event with a sequence number. person(id) gives the person
@@ -411,6 +424,14 @@ end
 -- such event.
 function EventLog:last(stub, mask, values, id_of, person, after, upto)
     local row = self:rows(query(self, "last", stub, mask, values, id_of, after, upto))[1]
+    if not row then return end
+    return row[1], row[ORDINAL], captured(self, row, mask, person)
+end
+
+-- The first of the query's events after number `after` and up to number `upto`, in the
+-- same format as EventLog:last
+function EventLog:first(stub, mask, values, id_of, person, after, upto)
+    local row = self:rows(query(self, "first", stub, mask, values, id_of, after, upto))[1]
     if not row then return end
     return row[1], row[ORDINAL], captured(self, row, mask, person)
 end

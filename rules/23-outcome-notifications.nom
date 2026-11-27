@@ -1,0 +1,11 @@
+# A proposal's outcome notifies the people who engaged with the proposal's post
+(notify about the outcome of $prop) means:
+    $post = (the post of $prop)
+    $author = (the author of $prop)
+    $status = (the status of the proposal $prop)
+    for $person in (everyone):
+        if ($person engaged with $post):
+            notify $person about $post saying "$author's $prop was $status."
+
+after (proposal $prop was enacted) do (notify about the outcome of $prop)
+after (proposal $prop was rejected) do (notify about the outcome of $prop)

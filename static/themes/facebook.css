@@ -45,10 +45,9 @@ form#editor { grid-column: 1; grid-row: 5; }
    don't take room in the page. Each one is positioned in the comment box's grid cell. The
    cell names both of its lines, since an absolute item's "auto" line is the page's edge.
    Both sit above the comment box, and the suggestions cover the hint. */
-#completions, #private-hint { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%;
+#completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%;
                               z-index: 3; }
 #completions { z-index: 4; border-radius: 8px; box-shadow: var(--raised-shadow); border: 0; }
-#private-hint { border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--whisper) 10%, #fff); }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; padding: 0; overflow-y: auto; background: none;
@@ -76,27 +75,20 @@ header h1::after { content: "Group · Changing the rules is how you play"; displ
 #toggle-sidebar, #open-settings { background: var(--control); color: var(--text); border-radius: 50%; padding: 8px; }
 #toggle-sidebar:hover, #open-settings:hover { background: var(--control); filter: brightness(.95); }
 
-/* The home page is the group's feed. Each thread is a post card. The meta line under the
-   title has who posted it, the number of comments, and the last comment. */
-[data-page=home] #thread-index { display: block; }
-[data-page=home] :is(#thread-list, .feed, #thread-menu, #reply-bar, #private-hint, #completions, form#editor) {
+/* The home page is the group's feed (see js/feeds.js). Tabs sort the feed, and each post is
+   a card. The meta line under the title has who posted it and the number of comments. */
+[data-page=home] :is(#thread-list, .feed, #thread-menu, #reply-bar, #completions, form#editor) {
   display: none; }
-#thread-index::before { content: "Recent posts"; display: block; margin: 0 0 12px; font-size: 17px; font-weight: 600;
-                        color: var(--muted); }
-#thread-index table, #thread-index tbody, #thread-index td { display: block; }
-#thread-index thead { display: none; }
-#thread-index tbody { display: flex; flex-direction: column; gap: 12px; }
-#thread-index tr { display: flex; flex-wrap: wrap; align-items: baseline; padding: 12px 16px; border-radius: 8px;
-                   background: #fff; box-shadow: var(--card-shadow); color: var(--muted); font-size: 13px; }
-#thread-index .topic { flex-basis: 100%; margin-bottom: 4px; }
-#thread-index .topic a { color: var(--text); font-size: 17px; font-weight: 600; }
-#thread-index tr.unseen .topic a::after { content: "New"; margin-left: 8px; padding: 1px 6px; border-radius: 4px;
-                                          vertical-align: 2px; background: var(--accent); color: #fff; font-size: 12px; }
-#thread-index .starter:not(:empty)::before { content: "Posted by "; }
-#thread-index .replies:not(:empty)::before { content: " · "; white-space: pre; }
-#thread-index .replies:not(:empty)::after { content: " comments"; }
-#thread-index .latest:not(:empty)::before { content: " · Last comment "; white-space: pre; }
-#thread-index .person-name, #thread-index .game-name { color: var(--text); font-weight: 600; cursor: pointer; }
+#post-feeds { max-width: none; margin: 0; padding: 0; }
+.feed-tabs { gap: 8px; margin-bottom: 12px; border: 0; }
+button.feed-tab { padding: 6px 14px; border: 0; border-radius: 18px; background: var(--control); color: var(--text);
+                  font-size: 15px; font-weight: 600; }
+button.feed-tab[aria-selected=true] { background: var(--accent); color: #fff; }
+.feed-items { gap: 12px; }
+.feed-item { padding: 12px 16px; border: 0; border-radius: 8px; background: #fff; box-shadow: var(--card-shadow);
+             color: var(--muted); font-size: 13px; }
+.feed-title { color: var(--text); font-size: 17px; font-weight: 600; }
+.feed-meta .person-name { color: var(--text); font-weight: 600; cursor: pointer; }
 
 /* A thread's page is one post card: the title, the thread's topic, the comments, and the
    box for writing a comment */
@@ -106,14 +98,11 @@ header h1::after { content: "Group · Changing the rules is how you play"; displ
 .thread-tab[aria-current=page] { display: block; max-width: none; background: none; box-shadow: none; color: var(--text);
                                  font-size: 20px; font-weight: 700; }
 .thread-tab[aria-current=page]:hover { text-decoration: none; }
-[data-page=general] .thread-tab[aria-current=page]::after { content: " chat"; }
 /* The list's first tab goes to the home page, so it's the link back to the feed above
-   the post's title. On the general chat's page, the first tab is the title too. */
+   the post's title. */
 .thread-tab:first-child { display: inline-block; margin-bottom: 4px; font-size: 0; }
 .thread-tab:first-child::before { content: "← Recent posts"; color: var(--muted); font-size: 13px; font-weight: 600; }
 .thread-tab:first-child:hover { text-decoration: underline; text-decoration-color: var(--muted); }
-[data-page=general] .thread-tab:first-child { display: block; margin: 0; font-size: 20px; }
-[data-page=general] .thread-tab:first-child::before { display: block; margin-bottom: 4px; }
 #thread-menu { width: auto; max-width: none; margin: 0; padding: 4px 16px 12px; border: 0; border-radius: 0;
                background: #fff; font-size: 15px; }
 .feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: #fff; border-top: 1px solid var(--border); }
@@ -219,6 +208,5 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
   #views { margin-left: 0; }
   #views button { padding: 0 10px; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 8px; background: var(--bg); }
-  :is(#thread-list, form#editor, #thread-index tr) { border-radius: 0; }
-  #thread-index::before { padding: 0 16px; }
+  :is(#thread-list, form#editor, .feed-item) { border-radius: 0; }
 }

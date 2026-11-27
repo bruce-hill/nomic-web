@@ -24,7 +24,7 @@
 -- for when a rule breaks the game.
 --
 -- With --rules, a new game starts with the starting rules in DIR instead of rules/. DIR
--- has a file for each starting rule, like rules/01-talking.nom. The database keeps the
+-- has a file for each starting rule, like rules/01-messages.nom. The database keeps the
 -- rules, but the game runs the starting rules again when it replays the whole history. So
 -- give the same --rules each time that the server starts.
 --
@@ -169,7 +169,7 @@ end
 local function message_json(kind, text, message)
     return {type="message", kind=kind, text=truncated(text), from=message.from, private=message.private,
         parts=message.parts, thread=message.thread, id=message.id, seq=message.seq, time=message.time,
-        censored=message.censored, title=message.title}
+        censored=message.censored, title=message.title, reactions=message.reactions}
 end
 
 -- Sends some text to one person. The text is a reply to some code or a message from the
@@ -178,12 +178,11 @@ end
 -- the game has the kind "chat" if someone said the message (see Game.new's tell). A
 -- message from the game has an id and a seq. The id is the message's number, like 12 for
 -- (Message 12). A notice from the kernel has no id.
--- A client that reconnects uses the ids to skip the messages that the client already
--- has. The seq is the position in the game's history of the entry that posted the
--- message. Older messages can be censored (see Game:recent). A message from the game
--- that's a view has `parts`. The parts are the widgets that the view shows (see
--- kernel_post_view in sandbox.lua). A message in a thread has the thread's reference, and
--- a message in the general chat has no thread.
+-- A client that reconnects uses the ids to skip the messages that the client already has.
+-- The seq is the position in the game's history of the entry that posted the message.
+-- Older messages can be censored (see Game:recent). A message from the game that's a view
+-- has `parts`. The parts are the widgets that the view shows (see kernel_post_view in
+-- sandbox.lua). A message has the reference of its thread.
 local function send(id, text, kind, message)
     local conn = by_id[id]
     if not conn then return false end
@@ -197,11 +196,10 @@ end
 
 local game = nil
 
--- The threads, with a summary of each thread's messages and of the general chat's (see
--- Game:threads), and the titles of references
+-- The threads, with a summary of each thread's messages (see Game:threads), and the
+-- titles of references
 local function threads_json(id, titles)
-    local threads, general = game:threads(id, titles)
-    return {type="threads", threads=threads, general=general, titles=titles}
+    return {type="threads", threads=game:threads(id, titles), titles=titles}
 end
 
 -- Sends the current text of the messages whose marks changed (see Game:marks). Each
@@ -209,11 +207,21 @@ end
 local function marked(messages)
     for _, message in ipairs(messages) do
         local update = json.encode({type="marked", id=message.id, text=truncated(message.text),
-            parts=message.parts, censored=message.censored})
+            parts=message.parts, censored=message.censored, reactions=message.reactions or {}})
         for _, id in ipairs(message.to) do
             if by_id[id] then queue_text(by_id[id], update) end
         end
     end
+end
+
+-- A person's feeds as they're sent to the page. The openings are the first messages of
+-- the posts in the feeds, by the posts' references (see Game:feed_openings).
+local function feeds_json(feeds, openings)
+    local opened = {}
+    for thread, message in next, openings do
+        opened[thread] = message_json(message.from and "chat" or "announce", message.text, message)
+    end
+    return {type="feeds", feeds=feeds, openings=opened}
 end
 
 -- Sends everyone the list of people who are online and the profiles of everyone who has
@@ -318,18 +326,23 @@ local function play(server, ws, id, profile)
     -- messages
     broadcast_users()
     for _, message in ipairs(game:recent(id)) do tell(id, message) end
+    -- The feeds come after the messages, since Game:recent forgets the messages that the
+    -- person was shown, including the posts' opening messages (see Game:feed_openings)
+    queue_json(conn, feeds_json(game:feeds(id)))
+    local notifications, unread = game:notifications(id)
+    queue_json(conn, {type="notifications", notifications=notifications, unread=unread})
 
     -- The client sends six kinds of messages:
     -- - {code, thread} is code to run (see Game:submit). Only the sender sees the code
     --   and the code's errors. `thread` is the thread that the code came from, or nil for
-    --   the general chat.
+    --   the home page.
     -- - {menu, request} asks for the menu of something that the person clicked, by the
     --   thing's reference (see Game:open_menu). The server answers with the same request
     --   number. The server answers again whenever the menu changes, until {closed_menu =
     --   request} says that the person closed the menu.
-    -- - {history=true, thread, before} asks for a page of a thread's messages, or of the
-    --   general chat's if `thread` is nil (see Game:thread_messages). The server answers
-    --   with the thread, the messages, and whether the thread has older messages.
+    -- - {history=true, thread, before} asks for a page of a thread's messages (see
+    --   Game:thread_messages). The server answers with the thread, the messages, and
+    --   whether the thread has older messages.
     -- - {revert, reason} comes from an admin.
     -- - {ping=true} comes from the page every 25 seconds. The pings let the server drop a
     --   connection that has gone quiet, like a connection from a laptop that went to
@@ -472,6 +485,12 @@ game = Game.new({
     end,
     panels_changed=function(id, panels)
         if by_id[id] then queue_json(by_id[id], {type="panels", panels=panels}) end
+    end,
+    feeds_changed=function(id, feeds, openings)
+        if by_id[id] then queue_json(by_id[id], feeds_json(feeds, openings)) end
+    end,
+    notifications_changed=function(id, notifications, unread)
+        if by_id[id] then queue_json(by_id[id], {type="notifications", notifications=notifications, unread=unread}) end
     end,
     menu_changed=function(id, request, sections, problem)
         if by_id[id] then queue_json(by_id[id], {type="menu", request=request, sections=sections, error=problem}) end

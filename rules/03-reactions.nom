@@ -1,0 +1,76 @@
+# A reaction is an emoji on a message, like 👍. Only a person's own request reacts or takes
+# a reaction back.
+($person reacted $emoji to $message) is an event with checks:
+    unless ($person is saying (react $emoji to $message)):
+        $person lacks "a request to react to this message"
+
+    unless ($message is a message):
+        deny "You can only react to a message, like (Message 3)."
+
+    unless ((the reactions to choose from) contains $emoji):
+        deny "You can't react with $emoji."
+
+    unless ($person can react to $message): deny "You can't react to $message."
+    if ($person has reacted $emoji to $message):
+        deny "You already reacted to $message with $emoji."
+
+($person took back $emoji from $message) is an event with checks:
+    unless ($person is saying (take back $emoji from $message)):
+        $person lacks "a request to take back this reaction"
+
+    unless ($person has reacted $emoji to $message):
+        deny "You haven't reacted to $message with $emoji."
+
+($person has reacted $emoji to $message) is true from
+..($person reacted $emoji to $message) until
+..($person took back $emoji from $message)
+
+when $person says (react $emoji to $message): $person reacted $emoji to $message
+
+when $person says (take back $emoji from $message):
+    $person took back $emoji from $message
+
+(the reactions to choose from) means {
+    "👍", "👎", "❤️", "😂", "🤔", "🎉"
+}
+
+($person can react to $message) means:
+    if ($message is hidden): return (no)
+    return ((what $person sees of $message) != (nil))
+
+# The people are in the order of their first reactions.
+(the people who reacted $emoji to $message) means:
+    $people = {}
+    for $time in times (?$person reacted $emoji to $message):
+        if (
+            ($person has reacted $emoji to $message) and
+            ..(not ($people contains $person))
+        ): add $person to $people
+
+    return $people
+
+# The item format is {.emoji, .count, .mine}. The game asks this for each message that it
+# shows.
+(the reactions $viewer sees on $message) means:
+    $reactions = {}
+    if ($message is hidden): return $reactions
+    for $emoji in (the reactions to choose from):
+        $people = (the people who reacted $emoji to $message)
+        unless ($people is empty):
+            add {
+                .emoji = $emoji
+                .count = (length of $people)
+                .mine = ($people contains $viewer)
+            } to $reactions
+
+    return $reactions
+
+menu "React" on (Message $message) for $viewer:
+    unless ($message is a message): return
+    unless ($viewer can react to $message): return
+    $id = ($message as a reference to "Message")
+    for $emoji in (the reactions to choose from):
+        if ($viewer has reacted $emoji to $message):
+            button "$emoji Take back": take back $emoji from (Message $id)
+        ..else:
+            button "$emoji React": react $emoji to (Message $id)

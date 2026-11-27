@@ -3,7 +3,6 @@ import {send} from "./connection.js";
 import {thread} from "./threads.js";
 import {NomsuEditor, forEditor} from "./editor.js";
 import {updateHint} from "./completion.js";
-import {showPrivateHint} from "./private.js";
 import {quoteNode} from "./format.js";
 import {showPage} from "./sidebar.js";
 import {messageReference, replyIn, referencesIn, withDisplayText, referencesAsHTML} from "./refs.js";
@@ -103,7 +102,6 @@ export function initInput() {
   chat = new NomsuEditor({
     area: $("code"), highlight: $("code-hl"), hints: $("completions"), submitOnEnter: true,
     onSubmit: submit, onKeydown: goThroughHistory,
-    onChange: () => showPrivateHint(chat.text()),
   });
   $("editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); chat.area.focus(); });
 

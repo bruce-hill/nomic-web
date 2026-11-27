@@ -103,7 +103,8 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   definition event before each statement that defines something, so every change to a
   definition needs approval. Changing a protected definition, like the vote counter,
   needs a supermajority. A proposal's dry run shows what it still needs and what it would
-  do. rules/05-authority.nom defines all of this, and `AUTHORITY.md` explains the design.
+  do. rules/11-approval.nom and rules/13-protection.nom define all of this, and
+  `AUTHORITY.md` explains the design.
 - **A statement defines one thing, in its syntax.** A statement can't define several
   things, and it can't define something inside an `if` or a loop.
 - **Only rules define things.** A rule defines actions, the actions that players can say,
@@ -143,7 +144,8 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   and `disabled button "Vote yes" because "You voted."`. Consecutive rows form a table. An
   action that a view calls can show widgets too, so views can share widgets. Rules define
   views with `panel "Scoreboard" for $viewer: ...`,
-  `menu "Vote" on (Proposal $n) for $viewer: ...` and `post to (everyone): ...`.
+  `menu "Vote" on (Proposal $n) for $viewer: ...` and
+  `post to (everyone) in (Post 3): ...`.
 - **Buttons only run actions that players can say.** A button's code is calls of actions
   that players can say, with the arguments written out as the page shows them, like `vote
   yes on (Proposal 15)`. The page shows this code when someone hovers over the

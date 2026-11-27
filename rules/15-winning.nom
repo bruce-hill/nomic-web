@@ -1,21 +1,10 @@
-# A proposal's author gets points for an approved proposal. The reward comes before the
-# proposal is enacted, so a proposal that changes the reward gets the old reward.
-(reward the author of $prop) means:
-    give (the author of $prop) 3 points "for $prop" (this rule)
-
-after (proposal $prop was approved) do (reward the author of $prop)
-
-# The points that a player needs to pass to win
 (winning points) means 100
 
-# Someone won the game. Rules can say what to do after this event. A player wins once
-# they have more than the winning points, unless the game is already over.
 ($player won the game) is an event with checks:
     if (the game is over): deny "The game is already over."
     unless (($player's points) > (winning points)):
         deny "$player doesn't have more than the winning points."
 
-# The winner is the last player who won the game, or nil if nobody has won
 (the winner) means:
     the last time (?$winner won the game)
     return $winner
@@ -29,7 +18,6 @@ after (proposal $prop was approved) do (reward the author of $prop)
 after ($player's points went from $old to $new $why via $source) do
 ..(check whether $player won)
 
-# The message that says who won
 (game over message) means (
     |
     |🪦 *GAME OVER!* 🪦
@@ -37,9 +25,8 @@ after ($player's points went from $old to $new $why via $source) do
     |The winner is: $(the winner) 🏆
 )
 
-after ($player won the game) do (announce the winner)
-(announce the winner) means: announce (game over message)
+after ($player won the game) do (post the winner)
+(post the winner) means: the game posts "Game over" saying (game over message)
 
-# Once someone wins, everyone sees who won
 panel "Game Over" for $viewer:
     if (the game is over): show (game over message)

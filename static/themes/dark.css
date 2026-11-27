@@ -4,8 +4,8 @@
    rearrange any part of the page with its own rules. The page gives themes these hooks:
    - Each panel has a data-panel attribute with the panel's name, so a theme can place
      panels one at a time.
-   - The body's data-page attribute is "home", "general" or "thread" (see js/threads.js).
-   - The home page has an index of threads (#thread-index), which the core hides.
+   - The body's data-page attribute is "home" or "thread" (see js/threads.js).
+   - The home page has the feeds (#post-feeds), with a tab for each feed (see js/feeds.js).
    - Each group of messages from one sender is in a .group element (see js/log.js). */
 :root {
   /* Scrollbars and form controls are dark too */

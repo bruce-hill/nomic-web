@@ -1,0 +1,102 @@
+# A post, like (Post 12), is discussed in its thread. The thread's first message is the
+# post's body. Only the author's own request makes a post. The game can post too, with no
+# author.
+($author posted $topic) is an event called (Post $n) with checks:
+    if ($author == (nil)): return
+    unless ($author is asking to post $topic):
+        $author lacks "a request to start this post"
+
+    check that $topic can be a post's topic
+
+# The requests that start a post, with the topic or the body that each request gives
+($author is asking to post $topic) means (
+    any of:
+        $author is saying (start a post about $topic)
+        $author is saying (start a post about $topic saying (?))
+        $author is saying (start a post about $topic saying (?) proposing: ?)
+        $author is saying (propose: ?)
+)
+
+($author is starting a post saying $body) means (
+    any of:
+        $author is saying (start a post about $body)
+        $author is saying (start a post about (?) saying $body)
+        $author is saying (start a post about (?) saying $body proposing: ?)
+        $author is saying (propose: ?)
+)
+
+(check that $topic can be a post's topic) means:
+    unless ($topic is text): deny "A post's topic has to be text."
+    if (($topic with whitespace trimmed) == ""):
+        deny "A post's topic can't be empty."
+
+    if ($topic contains (newline)): deny "A post's topic has to be one line."
+    if ((the number of codepoints in $topic) > 80):
+        deny "A post's topic can be at most 80 codepoints."
+
+# A post without a body opens with its topic
+when $person says (start a post about $topic):
+    start a post about $topic by $person saying $topic
+
+when $person says (start a post about $topic saying $body):
+    start a post about $topic by $person saying $body
+
+(start a post about $topic by $person saying $body) means:
+    if (the game is over): deny "The game is over."
+    $post = ($person posted $topic)
+    $person sent $body to "everyone" in $post
+    reply "Your post" to the request: show "You started $post."
+    return $post
+
+(the game posts $topic saying $body) means:
+    $post = ((nil) posted $topic)
+    announce $body in $post
+    return $post
+
+($value is a post) means ($value is the time ((?) posted (?)))
+
+(the author of the post $post) means:
+    $post is the time (?$author posted (?))
+    return $author
+
+(the topic of $post) means:
+    $post is the time ((?) posted ?$topic)
+    return $topic
+
+title of (Post $id):
+    $post = (Post $id)
+    if ($post is a post): return (the topic of $post)
+
+(the opening message of $post) means:
+    for $message in times ((?) sent (?) to (?) in $post): return $message
+    return (nil)
+
+# A body that repeats the topic counts as no body
+(the body of $post) means:
+    $opening = (the opening message of $post)
+    unless $opening: return (nil)
+    $opening is the time ((?) sent ?$content to (?) in (?))
+    unless ($content == (the topic of $post)): return $content
+
+($post is shown in feeds) means:
+    $opening = (the opening message of $post)
+    return (($opening != (nil)) and (not ($opening is hidden)))
+
+# The newest posts that show in feeds, newest first. The list has at most $most posts.
+(the newest $most posts) means:
+    $posts = {}
+    for $post in times ((?) posted (?)) newest first:
+        if ((length of $posts) >= $most): return $posts
+        if ($post is shown in feeds): add $post to $posts
+
+    return $posts
+
+(the most posts in a feed) means 100
+
+menu "Post" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless ($post is a post): return
+    $author = (the author of the post $post)
+    $when = (the time of $post)
+    if $author: show "$author started $post $(Timestamp $when)."
+    ..else: show "The game started $post $(Timestamp $when)."

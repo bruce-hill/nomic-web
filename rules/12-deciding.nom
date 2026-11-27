@@ -1,0 +1,86 @@
+# A proposal is approved just before the game enacts it, so the listeners of (proposal
+# $prop was approved) run with the old rules. The kernel records (proposal $prop was
+# enacted).
+(proposal $prop was approved) is an event with checks:
+    unless ($prop is open): deny "$prop has been decided."
+    unless ($prop has passed): deny "$prop hasn't passed."
+
+(proposal $prop was rejected) is an event with checks:
+    unless ($prop is open): deny "$prop has been decided."
+    unless (($prop has failed) or ($prop can't be enacted)):
+        deny "$prop hasn't failed."
+
+# Trying a proposal's code makes slower checks than the dry run, so a proposal can pass
+# its dry run and still fail
+($prop can't be enacted) means ((try enacting the proposal $prop) != (nil))
+
+($prop is open) means (
+    all of:
+        $prop is a proposal
+        (proposal $prop was enacted) never happened
+        (proposal $prop was rejected) never happened
+)
+
+(the status of the proposal $prop) means:
+    if ((proposal $prop was enacted) happened): return "enacted"
+    if ((proposal $prop was rejected) happened): return "rejected"
+    return "open"
+
+(the open proposals) means:
+    $open = {}
+    for $prop in times ((?) proposed (?)):
+        if ($prop is open): add $prop to $open
+
+    return $open
+
+($prop has passed) means:
+    $report = (the effects of enacting the proposal $prop)
+    return ((not $report.problem) and ($report.lacks is empty))
+
+# A proposal also fails once it can't get majority approval, or once voting on it ends
+($prop has failed) means:
+    if ((the effects of enacting the proposal $prop).problem != (nil)):
+        return (yes)
+
+    unless ($prop can still get majority approval): return (yes)
+    return (voting on $prop has ended)
+
+(decide $prop) means:
+    unless ($prop is open): return
+    if ($prop has passed):
+        proposal $prop was approved
+        try: enact the proposal $prop
+        ..if it fails with $problem:
+            $post = (the post of $prop)
+            announce "⚠️ $prop passed, but it couldn't be enacted: $problem"
+            ..in $post
+
+            proposal $prop was rejected
+
+        return
+
+    if ($prop has failed): proposal $prop was rejected
+
+after ($person voted $vote on $prop) do (decide $prop)
+after (voting on $prop ended) do (decide $prop)
+
+(congratulate the author of $prop) means:
+    $author = (the author of $prop)
+    announce "✅ $author's $prop was enacted." in (the post of $prop)
+
+after (proposal $prop was enacted) do (congratulate the author of $prop)
+
+(announce the rejection of $prop) means:
+    $author = (the author of $prop)
+    announce "❌ $author's $prop was rejected." in (the post of $prop)
+
+after (proposal $prop was rejected) do (announce the rejection of $prop)
+
+# A proposal's title looks like "Proposal 7: More points (open)".
+title of (Proposal $id):
+    $prop = (Proposal $id)
+    unless ($prop is a proposal): return (nil)
+    $topic = (the topic of (the post of $prop))
+    $status = (the status of the proposal $prop)
+    unless $topic: return "Proposal $id ($status)"
+    return "Proposal $id: $topic ($status)"

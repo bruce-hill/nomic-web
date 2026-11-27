@@ -282,17 +282,17 @@ local function listener_keys(events, call)
     return keys
 end
 
--- The keys that a top-level statement defines, from the statement's syntax alone. Each key
--- is a kind and a name, like "action greet 1", "event 1 waved", "handler approve", "panel
--- Scoreboard", "menu Message: Reply", "title Proposal", "clickable Topic" and "listener 1
--- voted: tally <- 2" (see macros.listener_key). A definition defines an action (see
--- DEFINERS), an event, a request's handler, a panel, a section of a menu, a title, a
--- clickable action, or a listener for events. The first result is empty for a statement
--- that isn't a definition. The second result is true for a statement that removes a
--- panel, a section of a menu or a listener. Its key is the key of the definition that it
--- removes. The third result is true for a statement that defines several things, like a
--- listener for a list of events. Variants of one action, like (give $n {points, point}),
--- are one thing.
+-- The keys that a top-level statement defines, from the statement's syntax alone. Each
+-- key is a kind and a name, like "action greet 1", "event 1 waved", "handler approve",
+-- "panel Scoreboard", "menu Message: Reply", "title Proposal", "clickable Post" and
+-- "listener 1 voted: tally <- 2" (see macros.listener_key). A definition defines an
+-- action (see DEFINERS), an event, a request's handler, a panel, a section of a menu, a
+-- title, a clickable action, or a listener for events. The first result is empty for a
+-- statement that isn't a definition. The second result is true for a statement that
+-- removes a panel, a section of a menu or a listener. Its key is the key of the
+-- definition that it removes. The third result is true for a statement that defines
+-- several things, like a listener for a list of events. Variants of one action, like
+-- (give $n {points, point}), are one thing.
 local function keys_of(statement)
     local keys, removes, several = {}, false, false
     if type(statement) ~= "table" or statement.type ~= "Action" then return keys end
@@ -300,6 +300,10 @@ local function keys_of(statement)
     if stub == "remove panel" then
         local name = plain_text(statement[3])
         if name then keys[1] = "panel " .. name end
+        removes = true
+    elseif stub == "remove feed" then
+        local name = plain_text(statement[3])
+        if name then keys[1] = "feed " .. name end
         removes = true
     elseif stub == "stop showing 1 on" then
         local call, name = statement[5], plain_text(statement[3])
@@ -321,6 +325,9 @@ local function keys_of(statement)
     elseif stub == "panel 1 for" then
         local name = plain_text(statement[2])
         if name then keys[1] = "panel " .. name end
+    elseif stub == "feed 1 for" then
+        local name = plain_text(statement[2])
+        if name then keys[1] = "feed " .. name end
     elseif stub == "title of" then
         local call = statement[3]
         if type(call) == "table" and call.type == "Action" then keys[1] = "title " .. call:get_stub() end

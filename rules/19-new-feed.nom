@@ -1,0 +1,2 @@
+# Feeds are lists of posts that show as tabs on the home page
+feed "New" for $viewer: return (the newest (the most posts in a feed) posts)

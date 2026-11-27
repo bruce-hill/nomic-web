@@ -1,0 +1,11 @@
+panel "Open proposals" for $viewer:
+    $open = (the open proposals)
+    if ($open is empty): show "There are no open proposals right now."
+    ..else:
+        show header "Author" "Proposal" "Votes"
+        for $prop in $open:
+            $yes = (the number of "yes" votes on $prop)
+            $no = (the number of "no" votes on $prop)
+            show row (the author of $prop) $prop "$yes yes, $no no"
+
+    button "Propose something" opens the proposal editor

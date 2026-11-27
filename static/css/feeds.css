@@ -1,0 +1,15 @@
+/* The feeds on the home page (see js/feeds.js). Each feed is a tab, and each tab lists posts.
+   The feeds show only on the home page. Themes can restyle the tabs and the items. */
+#post-feeds { display: none; max-width: 960px; margin: 0 auto 12px; padding: 0 16px; }
+[data-page=home] #post-feeds { display: block; }
+.feed-tabs { display: flex; gap: 4px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
+button.feed-tab { padding: 4px 12px; font-size: 13px; font-weight: 500; color: var(--muted); background: none;
+                  border: none; border-bottom: 2px solid transparent; border-radius: 0; }
+button.feed-tab:hover { color: var(--text); }
+button.feed-tab[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent, var(--muted)); }
+.feed-items { display: flex; flex-direction: column; gap: 8px; }
+.feed-item { padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.feed-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.feed-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.feed-body { margin-top: 4px; max-height: 6em; overflow: hidden; font-size: 13px; }
+.feed-empty, .feed-problem { color: var(--muted); font-size: 13px; }

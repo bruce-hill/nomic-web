@@ -9,6 +9,16 @@ local store = require("store")
 
 h.rules = Sandbox.starting_rules("tests/rules")
 
+-- Every message goes in a thread. A test that gives no thread talks in (Room 1) (see
+-- tests/rules/01-basics.nom).
+local submit, answer = Game.submit, Game.answer
+function Game:submit(person, code, reply, thread)
+    return submit(self, person, code, reply, thread or "(Room 1)")
+end
+function Game:answer(person, request, thread, reply)
+    return answer(self, person, request, thread or "(Room 1)", reply)
+end
+
 local out, test, expect, has, inspect = h.out, h.test, h.expect, h.has, h.inspect
 local new_game, game_with, join, reply, handle = h.new_game, h.game_with, h.join, h.reply, h.handle
 local last_said, rule_defining, ignore = h.last_said, h.rule_defining, h.ignore
@@ -71,43 +81,6 @@ test("messages", function()
     expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": psst")
         and has(out.told, "dave: (private) @\"dave\": psst"),
         "players can send messages to some players, and the sender sees the message")
-    out.told = {}
-    game:submit("dave", "(Person \"alice\"): what? (really", reply)
-    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": what? (really"),
-        "table talk that starts with someone's name is only for that person, and keeps the typed text")
-    out.told = {}
-    game:submit("dave", "psst {(Person \"alice\"), (Person \"bob\")}: let's make a plot", reply)
-    expect(#out.told == 3 and has(out.told, "bob: (private) @\"dave\": let's make a plot")
-        and not has(out.told, "carol: (private) @\"dave\": let's make a plot"),
-        "psst {...}: is only for the people in the braces")
-    for _, text in ipairs({'(Person "alice"), (Person "bob"): let\'s make a plot',
-            '(Person "alice") (Person "bob"): let\'s make a plot',
-            'psst (Person "alice"), (Person "bob"): let\'s make a plot'}) do
-        out.told = {}
-        game:submit("dave", text, reply)
-        expect(#out.told == 3 and has(out.told, "alice: (private) @\"dave\": let's make a plot")
-            and has(out.told, "bob: (private) @\"dave\": let's make a plot"),
-            "\"" .. text .. "\" is only for the people it names")
-    end
-    out.told = {}
-    game:submit("dave", "(Person \"alice\") and (Person \"bob\"): let's make a plot", reply)
-    expect(#out.told == 4, "table talk that starts with more than names isn't private")
-    out.told = {}
-    game:submit("dave", "psst (Person \"alice\"): approve", reply)
-    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": approve"),
-        "private table talk that looks like code is still table talk")
-    out.told, out.replies = {}, {}
-    game:submit("dave", "(Person \"zed\"): hi", reply)
-    expect(#out.told == 0
-        and has(out.replies, "error: @\"zed\" isn't anyone here, so that wasn't sent."),
-        "private table talk to someone who isn't anyone isn't sent")
-    out.told = {}
-    game:submit("dave", "dave@alice.com: hi", reply)
-    expect(#out.told == 4, "an @ inside a word doesn't make table talk private")
-    out.told = {}
-    game:submit("dave", '@alice: hi @"bob"', reply)
-    expect(#out.told == 4 and last_said(game, "carol") == '@alice: hi @"bob"',
-        "names after @ aren't anyone, and don't make table talk private")
     enact(game, "bob", [[
     when $player says (greet me):
         tell $player "hello"
@@ -131,7 +104,7 @@ test("messages", function()
         "what the game's sandbox prints goes to the log")
     -- Only a person's own request sends a message from them
     enact(game, "bob", [[
-    when $player says (frame $other): $other sent "I lie." to "everyone" in (nil)]])
+    when $player says (frame $other): $other sent "I lie." to "everyone" in (Room 1)]])
     out.told, out.replies = {}, {}
     game:submit("carol", 'frame (Person "alice")', reply)
     expect(#out.told == 0 and has(out.replies, '@"alice" lacks a request to send this message.'),
@@ -1017,13 +990,13 @@ test("referring to rules", function()
     expect(string.find(inspect(referring, "print (this proposal)"),
             "Only a proposal's one-time code has a proposal.", 1, true),
         "code that isn't in a proposal has no proposal to refer to")
-    expect(string.find(inspect(referring, 'post to (everyone): show rule "8"'),
+    expect(string.find(inspect(referring, 'post to (everyone) in (Rule 1): show rule "8"'),
             "has to be a rule's number", 1, true),
         "a rule widget needs a rule's number")
-    expect(string.find(inspect(referring, 'post to (everyone): show bar "Yes" at -1 of 3'),
+    expect(string.find(inspect(referring, 'post to (everyone) in (Rule 1): show bar "Yes" at -1 of 3'),
             "has to be a number that isn't negative", 1, true),
         "a bar's count can't be negative")
-    expect(string.find(inspect(referring, 'post to (everyone): show bar "Yes" at "2" of 3'),
+    expect(string.find(inspect(referring, 'post to (everyone) in (Rule 1): show bar "Yes" at "2" of 3'),
             "has to be a number that isn't negative", 1, true),
         "a bar's count has to be a number")
     local views = require("views")
@@ -1458,6 +1431,45 @@ test("which changes make panels and titles be worked out again", function()
     waved = panel_named("Waves")
     g:revert("alice", #g.history - 1)
     expect(panel_named("Waves") ~= waved, "every panel is worked out again after a revert")
+end)
+
+test("feeds", function()
+    -- A feed lists references for a viewer. The sandbox keeps each feed until a new rule
+    -- or a new event that the feed read, like it keeps panels.
+    local g = game_with({"alice", "bob"})
+    enact(g, "alice", [[
+    ($person waved) is an event with checks: do nothing
+    when $person says (wave): $person waved
+    (Wave $n) is clickable
+    feed "Waves" for $viewer:
+        $list = {}
+        for $i in (1 to (the number of times ((?) waved))): add (Wave $i) to $list
+        return $list
+    feed "Bad" for $viewer: return "nope"
+    feed "Unclickable" for $viewer: return {"(Nothing 1)"}]])
+    local function feed_named(name)
+        for _, feed in ipairs(g:feeds("bob")) do
+            if feed.name == name then return feed end
+        end
+    end
+    local waves = feed_named("Waves")
+    expect(waves and #waves.posts == 0, "a feed lists references")
+    expect(feed_named("Bad").error and string.find(feed_named("Bad").error, "list of at most 200 references", 1, true),
+        "a feed has to return a list")
+    expect(feed_named("Unclickable").error, "a feed has to list references of clickable actions")
+    expect(feed_named("Waves") == waves, "a feed isn't worked out again when nothing has changed")
+    handle(g, "alice", {type="say", args={"hi"}})
+    expect(feed_named("Waves") == waves, "a feed isn't worked out again after an event that it didn't read")
+    handle(g, "bob", {type="wave"})
+    local waved = feed_named("Waves")
+    expect(waved ~= waves and waved.posts[1] == "(Wave 1)", "a feed is worked out again after an event that it read")
+    expect(#g:feeds("nobody") == 0, "someone who hasn't come to the game has no feeds")
+    enact(g, "alice", '    remove feed "Bad"')
+    expect(feed_named("Bad") == nil and feed_named("Waves") ~= waved, "a feed can be removed")
+    enact(g, "alice", [[
+    feed "Waves" for $viewer: return {}]])
+    local replaced = g:feeds("bob")
+    expect(replaced[1].name == "Waves" and #replaced[1].posts == 0, "a new feed replaces the feed with the same name")
 end)
 
 test("the record of events", function()

@@ -1,9 +1,11 @@
-// The proposal editor, a dialog with two steps. A player writes a proposal's title,
-// description and code, and clicks Next. Next checks the code with "check proposal:" and
-// shows the second step. If the check found problems, the second step shows them, and the
-// player goes back to fix the code. Otherwise, the second step shows a preview of the
-// proposal and a button that publishes it with "propose $title described as $description:
-// $code" (see rules/03-proposals.nom). Publishing opens the new proposal's thread.
+// The composer, a dialog that starts a post. A player writes a topic and a body, and can
+// add a proposal's code. A post without code is published at once, with "start a post
+// about $topic" or "start a post about $topic saying $body" (see rules/05-posts.nom). For
+// a post with code, the player clicks Next. Next checks the code with "check proposal:"
+// and shows the second step. If the check found problems, the second step shows them, and
+// the player goes back to fix the code. Otherwise, the second step shows a preview of the
+// post and a button that publishes it with "start a post about $topic saying $body
+// proposing: $code" (see rules/06-proposals.nom). Publishing opens the new post's thread.
 // Closing the dialog leaves the page as it was. The drafting helper can write the code
 // from the description, and it can fix the code after a check finds problems (see
 // draft.lua). The browser keeps the draft, so the draft survives a reload.
@@ -84,7 +86,7 @@ function setStatus(text, working = false) {
 
 function updateButtons() {
   const next = $("proposal-next"), drafting = $("proposal-draft-code");
-  next.textContent = busy === "check" ? "Checking…" : "Next";
+  next.textContent = busy === "check" ? "Checking…" : proposalCode().trim() ? "Next" : "Post";
   next.disabled = !!busy;
   drafting.textContent = busy === "draft" ? "Stop" : proposalCode() ? "Redraft the code with AI" : "Draft the code with AI";
   drafting.disabled = !!busy && busy !== "draft";
@@ -143,7 +145,7 @@ function showStep(step) {
   for (const id of ["proposal-discard", "proposal-cancel", "proposal-next"]) $(id).classList.toggle("hidden", !editing);
   $("proposal-back").classList.toggle("hidden", editing);
   if (editing) {
-    $("propose-title").textContent = "New proposal";
+    $("propose-title").textContent = "New post";
     $("proposal-publish").classList.add("hidden");
     $("proposal-fix").classList.add("hidden");
   }
@@ -163,10 +165,11 @@ function showProblems(heading, problems) {
 // Show a preview of the proposal and the button that publishes it
 function showPreview(replies) {
   const heading = element("h3", "proposal-preview-name", title.value.trim());
+  const proposing = element("p", null, "This post has a proposal, and everyone can vote on it.");
   const about = element("div", "proposal-preview-description");
   about.append(formatMessage(description.value.trim()));
-  $("propose-title").textContent = "Publish this proposal?";
-  $("propose-preview").replaceChildren(heading, ...(description.value.trim() ? [about] : []),
+  $("propose-title").textContent = "Publish this post?";
+  $("propose-preview").replaceChildren(heading, ...(description.value.trim() ? [about] : []), proposing,
     ...replyElements(replies));
   showStep("preview");
   $("proposal-publish").classList.remove("hidden");
@@ -181,19 +184,16 @@ function back() {
   code.area.focus();
 }
 
-// Check the proposal and show the result in the dialog's second step. The proposal needs
-// a title and some code first.
+// Publish a post without code at once. Check a post's proposal and show the result in the
+// dialog's second step. The post needs a topic first.
 function next() {
   if (busy) return;
   if (!title.value.trim()) {
-    setStatus("Give the proposal a title first.");
+    setStatus("Give the post a topic first.");
     return title.focus();
   }
   const checking = proposalCode();
-  if (!checking.trim()) {
-    setStatus("Write the proposal's code first.");
-    return code.area.focus();
-  }
+  if (!checking.trim()) return publish();
   if (!request("check", "check proposal:\n" + indent(checking), ({problems, replies}) => {
     setStatus("");
     // A player who closed the dialog during the check comes back to the first step
@@ -205,17 +205,25 @@ function next() {
   setStatus("Checking the proposal.", true);
 }
 
+// The request that starts the post. A post with no body is just the topic, and a post
+// with a proposal and no body says the topic.
+function postRequest() {
+  const topic = title.value.trim(), body = description.value.trim(), proposal = proposalCode();
+  if (proposal.trim()) {
+    return `start a post about ${nomsuText(topic)} saying ${nomsuText(body || topic)} proposing:\n` + indent(proposal);
+  }
+  return body ? `start a post about ${nomsuText(topic)} saying ${nomsuText(body)}` : `start a post about ${nomsuText(topic)}`;
+}
+
 function publish() {
-  const proposal = `propose ${nomsuText(title.value.trim())} described as ${nomsuText(description.value.trim())}:\n`
-    + indent(proposalCode());
-  if (!request("publish", proposal, ({problems, replies}) => {
-    if (problems.length) return showProblems("The proposal wasn't published", problems);
+  if (!request("publish", postRequest(), ({problems, replies}) => {
+    if (problems.length) return showProblems("The post wasn't published", problems);
     dialog.close();
     clear();
-    // The rules tell the author the new proposal's number (see (tell the author that they
-    // proposed $prop)), and the page opens the proposal's thread
+    // The rules tell the author the new post's number (see (start a post about $topic by
+    // $person saying $body)), and the page opens the post's thread
     const told = replies.flatMap((reply) => reply.parts || []).map((part) => part.text || "").join("\n");
-    const made = referencesIn(told).find((ref) => ref.kind === "Proposal");
+    const made = referencesIn(told).find((ref) => ref.kind === "Post");
     if (made) location.hash = threadAddress(made.text);
     else showPage("chat");
   })) return;
@@ -333,6 +341,11 @@ export function stopWaitingForServer() {
   setStatus("The connection closed. Reconnect, and then try again.");
 }
 
+// The proposal's section is open while the draft has code
+function showProposal() {
+  $("proposal-section").open = !!proposalCode().trim();
+}
+
 // Open the dialog at its first step
 function open() {
   showStep("edit");
@@ -346,7 +359,7 @@ function open() {
 export function openProposalEditor(draft) {
   const text = (value) => typeof value === "string" ? value : "";
   if (draft && (title.value.trim() || description.value.trim() || proposalCode().trim())
-      && !confirm("Replace the draft in the proposal editor? You can't get the old draft back.")) return;
+      && !confirm("Replace the draft in the composer? You can't get the old draft back.")) return;
   open();
   if (draft) {
     title.value = text(draft.title);
@@ -354,6 +367,7 @@ export function openProposalEditor(draft) {
     failed = null;
     code.setText(text(draft.code));
   }
+  showProposal();
   title.focus();
 }
 
@@ -362,6 +376,7 @@ export function openProposalEditor(draft) {
 // of its own, the editor selects that code.
 export function proposeEdit(text) {
   open();
+  $("proposal-section").open = true;
   const {area} = code;
   area.focus();
   const shown = forEditor(text).text, found = `\n${area.value}\n`.indexOf(`\n${shown}\n`);
@@ -379,6 +394,7 @@ export function initProposalEditor() {
     onSubmit: next, onChange: changed,
   });
   loadDraft();
+  showProposal();
   updateButtons();
   for (const field of [title, description]) field.addEventListener("input", changed);
   $("new-proposal").addEventListener("click", () => openProposalEditor());

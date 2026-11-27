@@ -1,0 +1,42 @@
+# These checks say what a change needs (see AUTHORITY.md). A proposal's code runs with the
+# proposal being enacted, so the checks can count its votes.
+
+# More yes votes than no votes, even if everyone who hasn't voted votes no
+($prop has majority approval) means:
+    $votes = (the votes on $prop if the undecided vote "no")
+    return ((length of $votes.yes) > (length of $votes.no))
+
+# More yes votes than no votes, if everyone who hasn't voted votes yes
+($prop can still get majority approval) means:
+    $votes = (the votes on $prop if the undecided vote "yes")
+    return ((length of $votes.yes) > (length of $votes.no))
+
+# More than two thirds yes votes, even if everyone who hasn't voted votes no
+($prop has supermajority approval) means:
+    $votes = (the votes on $prop if the undecided vote "no")
+    return ((length of $votes.yes) > (2 * (length of $votes.no)))
+
+# More than two thirds yes votes, if everyone who hasn't voted votes yes
+($prop can still get supermajority approval) means:
+    $votes = (the votes on $prop if the undecided vote "yes")
+    return ((length of $votes.yes) > (2 * (length of $votes.no)))
+
+(require majority approval) means:
+    $prop = (the proposal being enacted)
+    unless $prop: deny "Only a proposal with majority approval can do this."
+    if ($prop has majority approval): return
+    unless ($prop can still get majority approval):
+        deny "$prop can't get majority approval any more."
+
+    $prop lacks "majority approval"
+
+(require supermajority approval) means:
+    $prop = (the proposal being enacted)
+    unless $prop:
+        deny "Only a proposal with supermajority approval can do this."
+
+    if ($prop has supermajority approval): return
+    unless ($prop can still get supermajority approval):
+        deny "$prop can't get supermajority approval any more."
+
+    $prop lacks "supermajority approval"

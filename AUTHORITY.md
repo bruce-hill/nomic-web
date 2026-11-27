@@ -1,9 +1,9 @@
 # Authority
 
 The rules say what each change to the game needs. Every change to the game is an event,
-and each event has checks that the rules write (see KERNEL.md). rules/05-authority.nom
-defines approval and protection with plain predicates. The kernel knows nothing about
-votes or approval, so players can change all of it.
+and each event has checks that the rules write (see KERNEL.md). rules/11-approval.nom
+defines approval, and rules/13-protection.nom defines protection, with plain predicates.
+The kernel knows nothing about votes or approval, so players can change all of it.
 
 ## Summary
 
@@ -35,11 +35,11 @@ count the people who haven't voted as yes votes. Once voting ends, only the vote
 
 ## The dry run
 
-`(the dry run of $prop)` runs the proposal's code and undoes it (see
+A proposal's dry run runs the proposal's code and undoes it (see
 `(the effects of enacting the proposal $prop)` in KERNEL.md). The proposal's own lacks
 count as met, so the dry run takes the path that the real run takes once the proposal
 has the votes. The report lists the proposal's lacks and the events that its code made
-happen. The proposal's announcement, its menu and the reply to `check proposal:` show the
+happen. The proposal's menu and the reply to `check proposal:` show the
 report. Voters approve everything that a proposal causes, including the work of the
 helpers that its code calls.
 
@@ -55,7 +55,7 @@ protected definitions are the ways into the game's decisions:
 
 - the action that handles every request, `(handle $event)`,
 - the requests that propose, check proposals and vote,
-- the listener that decides proposals after each vote,
+- the listeners that decide proposals after each vote and when voting ends,
 - the listener that requires a majority for every proposal, and
 - the definition event, whose checks decide what each change needs.
 
