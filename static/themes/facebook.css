@@ -1,0 +1,225 @@
+/* The facebook theme: a social network's group. The header has the group's cover, name
+   and tabs. The home page is the group's feed: each thread is a post card, with the post's
+   title, who posted it, and its comments. A thread's page is one post card. The thread's
+   topic, like a proposal and its poll, is at the top, the messages are comments in grey
+   bubbles, and the box for writing a comment is at the end. The whole page scrolls, and
+   the side panel is a column of cards on the right. */
+:root {
+  --bg: #f0f2f5; --panel: #ffffff; --border: #ced0d4; --text: #050505; --muted: #65676b;
+  --accent: #1877f2; --error: #e41e3f; --result: #31a24c; --announce: #f7b928;
+  --whisper: #8a3ffc;
+  --on-accent: #ffffff;
+  --pill-person: #050505; --pill-proposal: #1877f2; --pill-rule: #1877f2;
+  --pill-other: #050505;
+  --raised: #ffffff; --raised-border: #ced0d4;
+  --raised-shadow: 0 12px 28px rgba(0,0,0,.2), 0 2px 4px rgba(0,0,0,.1);
+  --backdrop: rgba(240,242,245,.92); --dialog-backdrop: rgba(244,244,244,.8);
+  --hover-tint: transparent; --quote-tint: rgba(0,0,0,.04);
+  --name-lightness: 30%; --avatar-lightness: 50%; --quote-edge-lightness: 50%;
+  --nt-word: #050505; --nt-op: #1877f2; --nt-var: #8a3ffc; --nt-num: #c4422d; --nt-text: #2e7d32;
+  --nt-esc: #c4422d; --nt-key: #1877f2; --nt-punct: #65676b; --nt-comment: #8a8d91;
+  --bar-track: transparent; --bar-other: #1877f2;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "Segoe UI Historic", "Segoe UI", Helvetica, Arial, sans-serif;
+  --serif: var(--sans);
+  /* The group's own colors: comment bubbles, hovered controls, and the cards' shadow */
+  --bubble: #f0f2f5; --control: #e4e6eb; --card-shadow: 0 1px 2px rgba(0,0,0,.2);
+}
+/* A poll's options fill with a light color for each answer */
+.bar[data-meaning=yes] { --bar: var(--result); }
+.bar[data-meaning=no] { --bar: var(--error); }
+
+/* The window scrolls the whole page. The feed and the posts are a column in the middle,
+   and the side panel is a column on the right. The side panel spans the main column's
+   rows, and the last row takes the rest of the side panel's height, so the main column's
+   rows don't stretch. */
+body { display: block; height: auto; min-height: 100%; font: 15px/1.34 var(--sans); background: var(--bg); }
+main { display: grid; grid-template-columns: minmax(0, 680px) 340px; justify-content: center; column-gap: 16px;
+       grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding: 16px; }
+main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 680px); }
+#panes { display: contents; }
+#log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
+#reply-bar { grid-column: 1; grid-row: 4; }
+form#editor { grid-column: 1; grid-row: 5; }
+/* The suggestions and the hint for private messages come and go as people type, so they
+   don't take room in the page. Each one is positioned in the comment box's grid cell. The
+   cell names both of its lines, since an absolute item's "auto" line is the page's edge.
+   Both sit above the comment box, and the suggestions cover the hint. */
+#completions, #private-hint { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%;
+                              z-index: 3; }
+#completions { z-index: 4; border-radius: 8px; box-shadow: var(--raised-shadow); border: 0; }
+#private-hint { border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--whisper) 10%, #fff); }
+#rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
+#sidebar-resizer { display: none; }
+#sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; padding: 0; overflow-y: auto; background: none;
+           position: sticky; top: 16px; max-height: calc(100vh - 32px); }
+a { color: var(--accent); }
+button { background: var(--control); color: var(--text); border-radius: 6px; font: 600 15px var(--sans); }
+button:hover:not(:disabled) { filter: brightness(.95); }
+
+/* The header is one bar with the group's picture, name and tabs. The picture is a tile
+   with the group's colors. */
+header { gap: 12px; min-height: 56px; padding: 0 max(16px, calc((100% - 1036px) / 2)); background: #fff;
+         border-bottom: 0; box-shadow: var(--card-shadow); }
+header::before { content: ""; order: -2; flex: none; width: 40px; height: 40px; border-radius: 8px;
+                 background: linear-gradient(135deg, #1877f2, #6b4fe8 55%, #e4405f); }
+header h1 { order: -1; font-size: 17px; font-weight: 700; line-height: 1.2; }
+header h1::after { content: "Group · Changing the rules is how you play"; display: block; color: var(--muted);
+                   font-size: 12px; font-weight: 400; }
+#views { order: -1; align-self: stretch; margin-left: 12px; padding: 0; gap: 0; border-radius: 0; background: none; }
+#views button { padding: 0 16px; border-radius: 0; border-bottom: 3px solid transparent; background: none;
+                color: var(--muted); font: 600 15px var(--sans); }
+#views button:hover { background: var(--bubble); filter: none; }
+#views button[aria-pressed=true] { background: none; box-shadow: none; color: var(--accent);
+                                   border-bottom-color: var(--accent); }
+#status, #users { font-size: 13px; }
+#toggle-sidebar, #open-settings { background: var(--control); color: var(--text); border-radius: 50%; padding: 8px; }
+#toggle-sidebar:hover, #open-settings:hover { background: var(--control); filter: brightness(.95); }
+
+/* The home page is the group's feed. Each thread is a post card. The meta line under the
+   title has who posted it, the number of comments, and the last comment. */
+[data-page=home] #thread-index { display: block; }
+[data-page=home] :is(#thread-list, .feed, #thread-menu, #reply-bar, #private-hint, #completions, form#editor) {
+  display: none; }
+#thread-index::before { content: "Recent posts"; display: block; margin: 0 0 12px; font-size: 17px; font-weight: 600;
+                        color: var(--muted); }
+#thread-index table, #thread-index tbody, #thread-index td { display: block; }
+#thread-index thead { display: none; }
+#thread-index tbody { display: flex; flex-direction: column; gap: 12px; }
+#thread-index tr { display: flex; flex-wrap: wrap; align-items: baseline; padding: 12px 16px; border-radius: 8px;
+                   background: #fff; box-shadow: var(--card-shadow); color: var(--muted); font-size: 13px; }
+#thread-index .topic { flex-basis: 100%; margin-bottom: 4px; }
+#thread-index .topic a { color: var(--text); font-size: 17px; font-weight: 600; }
+#thread-index tr.unseen .topic a::after { content: "New"; margin-left: 8px; padding: 1px 6px; border-radius: 4px;
+                                          vertical-align: 2px; background: var(--accent); color: #fff; font-size: 12px; }
+#thread-index .starter:not(:empty)::before { content: "Posted by "; }
+#thread-index .replies:not(:empty)::before { content: " · "; white-space: pre; }
+#thread-index .replies:not(:empty)::after { content: " comments"; }
+#thread-index .latest:not(:empty)::before { content: " · Last comment "; white-space: pre; }
+#thread-index .person-name, #thread-index .game-name { color: var(--text); font-weight: 600; cursor: pointer; }
+
+/* A thread's page is one post card: the title, the thread's topic, the comments, and the
+   box for writing a comment */
+#thread-list { position: static; display: block; max-width: none; margin: 0; padding: 12px 16px 4px; overflow: visible;
+               border: 0; border-radius: 8px 8px 0 0; background: #fff; }
+.thread-tab { display: none; padding: 0; white-space: normal; }
+.thread-tab[aria-current=page] { display: block; max-width: none; background: none; box-shadow: none; color: var(--text);
+                                 font-size: 20px; font-weight: 700; }
+.thread-tab[aria-current=page]:hover { text-decoration: none; }
+[data-page=general] .thread-tab[aria-current=page]::after { content: " chat"; }
+/* The list's first tab goes to the home page, so it's the link back to the feed above
+   the post's title. On the general chat's page, the first tab is the title too. */
+.thread-tab:first-child { display: inline-block; margin-bottom: 4px; font-size: 0; }
+.thread-tab:first-child::before { content: "← Recent posts"; color: var(--muted); font-size: 13px; font-weight: 600; }
+.thread-tab:first-child:hover { text-decoration: underline; text-decoration-color: var(--muted); }
+[data-page=general] .thread-tab:first-child { display: block; margin: 0; font-size: 20px; }
+[data-page=general] .thread-tab:first-child::before { display: block; margin-bottom: 4px; }
+#thread-menu { width: auto; max-width: none; margin: 0; padding: 4px 16px 12px; border: 0; border-radius: 0;
+               background: #fff; font-size: 15px; }
+.feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: #fff; border-top: 1px solid var(--border); }
+.feed > button.older { margin: 8px 0; padding: 0; background: none; border: 0; color: var(--muted); font-weight: 600; }
+.feed > button.older:hover { text-decoration: underline; }
+
+/* A comment is a grey bubble with the sender's name and the message, after the sender's
+   round picture. The time and any tag are under the bubble. Later comments from the same
+   sender are bubbles of their own. */
+.row { gap: 6px; padding: 2px 0; }
+.row:hover { background: none; }
+.row.first { margin-top: 8px; padding-top: 0; }
+.gutter { width: 32px; }
+.row:not(.first) .gutter time { display: none; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; font-size: 13px; }
+.row.game .avatar { border: 0; color: #fff; background: var(--accent); }
+.row.game .name { color: var(--text); }
+.row .body { flex: 0 1 auto; display: grid; grid-template-columns: auto 1fr; width: fit-content; max-width: 100%; }
+.row .head { display: contents; }
+.row .body > :not(.head) { grid-column: 1 / -1; padding: 0 12px; background: var(--bubble); }
+.row .body > :last-child { padding-bottom: 8px; border-radius: 0 0 18px 18px; }
+.row:not(.first) .body > :first-child { padding-top: 8px; border-radius: 18px 18px 0 0; }
+.row:not(.first) .body > :only-child { border-radius: 18px; }
+.row .name { grid-column: 1 / -1; grid-row: 1; padding: 8px 12px 0; border-radius: 18px 18px 0 0;
+             background: var(--bubble); color: var(--text); font-size: 13px; font-weight: 600; }
+.row .tag { grid-column: 1; grid-row: 10; justify-self: start; margin: 3px 0 0 12px; }
+.row .head time { grid-column: 2; grid-row: 10; padding: 3px 12px 0; font-size: 12px; }
+.row.game .widgets .text { padding: 0; }
+.row button.message-menu, .row button.revert { align-self: center; border: 0; border-radius: 50%; padding: 2px 8px;
+                                               background: none; color: var(--muted); }
+.row button.message-menu:hover { background: var(--control); }
+.row.mentioned { background: none; box-shadow: none; }
+.row.mentioned .body > :is(:not(.head), .name) { background: #fff4d6; }
+.row.private { background: none; padding-left: 0; border-left: 0; }
+.row.private .body > :is(:not(.head), .name) { background: color-mix(in srgb, var(--whisper) 10%, #fff);
+                                               border-left: 3px dashed color-mix(in srgb, var(--whisper) 70%, #fff); }
+.row.private .text { color: var(--text); }
+.row.system { margin: 12px 0; }
+.text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code {
+  background: #fff; border-color: var(--border); border-radius: 6px; }
+button.quote { background: rgba(0,0,0,.05); border-radius: 6px; }
+
+/* People and references are bold names, like links */
+:is(.nt-mention, .ref-pill):not(#code-hl *) { padding: 0; background: none; box-shadow: none; font-weight: 600; }
+.ref-pill:hover:not(#code-hl *) { background: none; text-decoration: underline; }
+.nt-mention.me:not(#code-hl *) { color: var(--accent); background: none; box-shadow: none; }
+
+/* A poll: each option is a rounded box that fills with the option's color, behind the
+   option's name and votes */
+.bars { display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.bar { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
+       border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.bar-track { position: absolute; inset: 0; height: auto; border-radius: 0; background: none; }
+.bar-fill { background: color-mix(in srgb, var(--bar) 18%, #fff); }
+.bar-label, .bar-count { position: relative; z-index: 1; font-weight: 600; }
+.bar-count { color: var(--muted); }
+.bar-count::after { content: " votes"; font-weight: 400; }
+:is(.widgets, .panel-body, .menu-section) .buttons button { padding: 6px 12px; font-size: 15px; line-height: 20px; }
+#thread-menu .menu-section h3 { display: none; }
+
+/* The box for writing a comment, with a round send button in its corner */
+form#editor { position: relative; margin: 0; padding: 8px 16px 16px; border-top: 0; border-radius: 0 0 8px 8px;
+              background: #fff; }
+[data-page=home] form#editor { border-radius: 8px; }
+textarea, #code-hl { padding: 8px 48px 8px 12px; border: 0; border-radius: 18px; }
+textarea { min-height: 36px; }
+#code-hl { background: var(--bubble); }
+#send { position: absolute; right: 22px; bottom: 20px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
+        justify-content: center; background: var(--accent); color: #fff; }
+#send span { display: none; }
+form#editor:has(#draft-row:not(.hidden)) #send { bottom: 42px; }
+#reply-bar { background: #fff; border: 0; border-top: 1px solid var(--border); }
+#completions { background: #fff; }
+
+/* The side panel is a column of cards */
+.panel { margin-bottom: 16px; border: 0; border-radius: 8px; background: #fff; box-shadow: var(--card-shadow); }
+#game { gap: 0; }
+.panel summary { padding: 12px 16px 4px; font-size: 17px; font-weight: 700; }
+button.panel-edit { font: 600 12px var(--sans); background: var(--control); border: 0; }
+.panel-body { padding: 4px 16px 16px; font-size: 15px; }
+:is(.widgets, .panel-body, .menu-section) th { border: 0; color: var(--muted); font-weight: 600; }
+:is(.widgets, .panel-body, .menu-section) td { padding: 6px 6px 6px 0; }
+:is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--accent); font-weight: 600; }
+.panel-body .buttons button.fill { width: 100%; background: var(--control); border: 0; }
+
+/* Popups, dialogs and the rules are white cards */
+#profile, #menu { border: 0; border-radius: 8px; }
+#login form, #draft, #settings { border: 0; border-radius: 8px; background: #fff; box-shadow: var(--raised-shadow); }
+.setting select, #login input, #draft textarea, #rules-search { border-radius: 6px; background: var(--bubble);
+                                                               border-color: var(--border); }
+#login button, #settings .buttons button, #draft-submit, #rc-login { background: var(--accent); color: #fff; }
+#rules-head { background: var(--bg); }
+.rule-card, .rule-changes > li, .event-card { border: 0; border-radius: 8px; box-shadow: var(--card-shadow); }
+.rule-card pre, .event-card pre { background: var(--bubble); border: 0; }
+
+@media (max-width: 1060px) {
+  main { grid-template-columns: minmax(0, 1fr) 300px; }
+}
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); padding: 8px 0; }
+  header { gap: 8px; }
+  header::before { width: 32px; height: 32px; }
+  header h1::after { content: none; }
+  #views { margin-left: 0; }
+  #views button { padding: 0 10px; }
+  #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 8px; background: var(--bg); }
+  :is(#thread-list, form#editor, #thread-index tr) { border-radius: 0; }
+  #thread-index::before { padding: 0 16px; }
+}
