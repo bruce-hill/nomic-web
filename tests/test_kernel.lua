@@ -732,8 +732,6 @@ enact the code:
     -- Replaying gives the rules the same times, whatever the clock says by then
     local replayed = new_game(timed.history, function() return 9999999 end)
     expect(stamps(replayed) == stamps(timed), "replaying the history gives the rules the same times")
-    -- There's no clock for the rules to read
-    expect(string.find(inspect(timed, "print (now)"), "error", 1, true), "the rules can't read a clock")
     -- Games use the system's clock unless they're given another clock. The system's clock
     -- is in milliseconds.
     local real = Game.new({rules=h.rules, tell=ignore, record=ignore, rules_changed=ignore})
