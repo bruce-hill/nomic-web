@@ -132,7 +132,7 @@ test("proposals show what they'd change", function()
             and string.find(changes[1].old or "", "give (the author of $prop) 3 points", 1, true)
             and string.find(changes[1].code, "give (the author of $prop) 5 points", 1, true),
         "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[1].old) .. ")")
-    expect(string.find(changes[1].old or "", "^# A proposal's author gets points for a successful proposal"),
+    expect(string.find(changes[1].old or "", "^# A proposal's author gets points for an approved proposal"),
         "the replaced code includes the comment before the rule's statement")
     vote_no(game, "bob")
     vote_no(game, "carol")
@@ -840,6 +840,21 @@ test("panels", function()
         .. "    give (Person \"alice\") 1 point")
     expect(#shown:rules() == count + 1 and shown.sandbox:rule_in_force(count + 1),
         "only definitions are rules")
+end)
+
+test("rewards for approved proposals", function()
+    -- The author gets the reward before the proposal is enacted. So a proposal that changes
+    -- the reward gets the old reward.
+    local game = game_with({"alice", "bob", "carol"})
+    game:submit("alice", "propose:\n    (reward the author of $prop) means:\n"
+        .. "        give (the author of $prop) 5 points \"for $prop\" (this rule)", reply)
+    approve(game, "bob")
+    expect(inspect(game, "print ((Person \"alice\")'s points)") == "13",
+        "a proposal that changes the reward gets the old reward")
+    game:submit("bob", "propose:\n    do nothing", reply)
+    approve(game, "carol")
+    expect(inspect(game, "print ((Person \"bob\")'s points)") == "15",
+        "the next approved proposal gets the new reward")
 end)
 
 test("winning", function()

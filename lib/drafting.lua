@@ -168,7 +168,7 @@ small action that does them.
 
 ```nomsu
 after ($player's points went from $old to $new $why via $source) do (check whether $player won)
-after (proposal $prop was enacted) do (reward the author of $prop)
+after (proposal $prop was approved) do (reward the author of $prop)
 ```
 
 Timers run actions later. `schedule (close the vote $p) in (10 minutes)` runs an action

@@ -94,11 +94,12 @@ when $person says (vote no on $prop): $person voted "no" on $prop
     unless ($prop can still get majority approval): return (yes)
     return (voting on $prop has ended)
 
-# A proposal that passes is enacted. If enacting the proposal fails, the proposal is
-# rejected (see (proposal $prop was rejected)).
+# A proposal that passes is approved, and then the proposal is enacted. If enacting the
+# proposal fails, the proposal is rejected (see (proposal $prop was rejected)).
 (decide $prop) means:
     unless ($prop is open): return
     if ($prop has passed):
+        proposal $prop was approved
         try: enact the proposal $prop
         ..if it fails with $problem:
             announce "⚠️ $prop passed, but it couldn't be enacted: $problem"

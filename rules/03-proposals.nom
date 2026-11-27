@@ -55,9 +55,15 @@
     $prop is the time (?$author proposed (?))
     return $author
 
-# A proposal is open until it's enacted or rejected. The kernel records (proposal $prop
-# was enacted) after it enacts a proposal's code. A proposal can be rejected once it has
-# failed, or once it can't be enacted.
+# A proposal is open until it's enacted or rejected. A proposal is approved once it has
+# passed, just before the game enacts it. So the listeners of (proposal $prop was
+# approved) run with the rules from before the proposal. The kernel records (proposal
+# $prop was enacted) after it enacts a proposal's code. A proposal can be rejected once it
+# has failed, or once it can't be enacted.
+(proposal $prop was approved) is an event with checks:
+    unless ($prop is open): deny "$prop has been decided."
+    unless ($prop has passed): deny "$prop hasn't passed."
+
 (proposal $prop was rejected) is an event with checks:
     unless ($prop is open): deny "$prop has been decided."
     unless (($prop has failed) or ($prop can't be enacted)):

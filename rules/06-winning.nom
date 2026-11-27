@@ -1,8 +1,9 @@
-# A proposal's author gets points for a successful proposal
+# A proposal's author gets points for an approved proposal. The reward comes before the
+# proposal is enacted, so a proposal that changes the reward gets the old reward.
 (reward the author of $prop) means:
     give (the author of $prop) 3 points "for $prop" (this rule)
 
-after (proposal $prop was enacted) do (reward the author of $prop)
+after (proposal $prop was approved) do (reward the author of $prop)
 
 # The points that a player needs to pass to win
 (winning points) means 100
