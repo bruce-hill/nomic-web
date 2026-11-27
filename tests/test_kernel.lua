@@ -704,16 +704,18 @@ test("telling the time", function()
     join(timed, "bob")
     expect(timed.history[1].time == 1000000 and timed.history[#timed.history].time == 1000250,
         "entries record the clock's time")
-    -- The rules read the time of the entry that's being handled, in seconds
+    -- The rules read times only from events. An event has the time of the entry that the
+    -- game was handling, in seconds.
     timed:submit("alice", [[
 enact the code:
-    ($time was stamped) is an event with checks: do nothing
+    ($person stamped) is an event with checks: do nothing
     when $person says (stamp):
-        (now) was stamped
-        announce "It is $(now)."]], reply)
+        $stamp = ($person stamped)
+        $time = (the time of $stamp)
+        announce "It is $time."]], reply)
     time = 2000000
     timed:submit("alice", "stamp", reply)
-    expect(has(out.announced, "It is 2000."), "a rule can tell the time with (now)")
+    expect(has(out.announced, "It is 2000."), "a rule can tell the time of an event")
     -- The clock can go backwards, but the history's times don't
     time = 1500000
     timed:submit("bob", "stamp", reply)
@@ -722,17 +724,16 @@ enact the code:
     time = 2000001
     timed:submit("bob", "stamp", reply)
     local function stamps(g)
-        return inspect(g, '$stamps = {}\nfor $time in times (?$t was stamped): add $t to $stamps\n'
+        return inspect(g, '$stamps = {}\nfor $time in times ((?) stamped): add (the time of $time) to $stamps\n'
             .. 'print ($stamps joined with " ")')
     end
     expect(stamps(timed) == "2000 2000 2000.001",
-        "the times that rules saw are the entries' times (" .. stamps(timed) .. ")")
+        "the times of events are the entries' times (" .. stamps(timed) .. ")")
     -- Replaying gives the rules the same times, whatever the clock says by then
     local replayed = new_game(timed.history, function() return 9999999 end)
     expect(stamps(replayed) == stamps(timed), "replaying the history gives the rules the same times")
-    -- The time is only known while something is handled
-    expect(string.find(inspect(timed, "print (now)"), "only known while the game handles something", 1, true),
-        "(now) fails when nothing is being handled")
+    -- There's no clock for the rules to read
+    expect(string.find(inspect(timed, "print (now)"), "error", 1, true), "the rules can't read a clock")
     -- Games use the system's clock unless they're given another clock. The system's clock
     -- is in milliseconds.
     local real = Game.new({rules=h.rules, tell=ignore, record=ignore, rules_changed=ignore})
@@ -1238,8 +1239,8 @@ end)
 
 test("timers", function()
     -- Rules can schedule an action to run later, once or repeatedly. The game runs the
-    -- action when it's due, in an alarm entry of its own. The action reads its due time
-    -- as (now), in seconds. The game's clock and the timers' due times are in
+    -- action when it's due, in an alarm entry of its own. The action's events have its due
+    -- time, in seconds. The game's clock and the timers' due times are in
     -- milliseconds.
     local MINUTE = 60000
     local TICK = 10 * MINUTE  -- the shortest interval of a repeating timer
@@ -1252,8 +1253,8 @@ test("timers", function()
     ($time was ticked) is an event with checks: do nothing
     ($what was dinged) is an event with checks: do nothing
     ($n was counted) is an event with checks: do nothing
-    (tick) means: (now) was ticked
-    (ding $what) means: "$what at $(now)" was dinged
+    (tick) means: "tick" was ticked
+    (ding $what) means: $what was dinged
     (fail on time) means: fail "Late!"
     (cancel the timers for $action) means:
         for $timer in times ($action with (?) was scheduled for (?) every (?)):
@@ -1284,11 +1285,16 @@ test("timers", function()
         return inspect(g or timed, "$list = {}\nfor $time in times (?$x was " .. what .. "): add $x to $list\n"
             .. "print ($list joined with \" \")")
     end
+    -- The times of an event, in seconds, in chronological order
+    local function times(what, g)
+        return inspect(g or timed, "$list = {}\nfor $time in times ((?) was " .. what .. "):\n"
+            .. "    add (the time of $time) to $list\nprint ($list joined with \" \")")
+    end
     expect(timed:next_due() == start + TICK, "a timer is due its interval after it's scheduled")
     time = time + math.floor(3.5 * TICK)
     timed:run_due()
-    expect(data("ticked") == seconds(start + TICK),
-        "a timer that missed some runs runs once, and reads its due time as (now) (" .. data("ticked") .. ")")
+    expect(times("ticked") == seconds(start + TICK),
+        "a timer that missed some runs runs once, and its events have its due time (" .. times("ticked") .. ")")
     expect(timed.history[#timed.history].alarm and timed:next_due() == start + 4 * TICK,
         "timers run in an alarm entry, and a repeating timer keeps its schedule")
     -- Before a request, the game runs the timers that are due, so the history stays in
@@ -1299,12 +1305,12 @@ test("timers", function()
     local ding = string.match(out.announced[#out.announced] or "", "^scheduled (%(Timer %d+%))$")
     expect(ding and inspect(timed, "print (" .. ding .. " is pending)") == "yes",
         "scheduling gives the timer's handle, and the timer is pending")
-    expect(timed.history[#timed.history - 1].alarm and data("ticked"):match("%d+$") == seconds(start + 4 * TICK),
+    expect(timed.history[#timed.history - 1].alarm and times("ticked"):match("%d+$") == seconds(start + 4 * TICK),
         "timers that are due go off before a request")
     time = start + math.floor(9.5 * TICK)
     out.logged = {}
     timed:run_due()
-    expect(data("dinged") == "hello at " .. seconds(math.floor(start + 9.5 * TICK)),
+    expect(data("dinged") == "hello" and times("dinged") == seconds(math.floor(start + 9.5 * TICK)),
         "a timer can run once, with arguments")
     expect(inspect(timed, "print (" .. ding .. " is pending)") == "no", "a timer that went off once isn't pending")
     out.replies = {}
@@ -1316,7 +1322,7 @@ test("timers", function()
     local ticks = #timed.history
     time = start + math.floor(600.5 * TICK)
     timed:run_due()
-    local count = select(2, string.gsub(data("ticked"), "%d+", ""))
+    local count = select(2, string.gsub(times("ticked"), "%d+", ""))
     expect(count == 4 and timed:next_due() == start + 601 * TICK, "a timer that's far behind runs once, then "
         .. "continues on its schedule (" .. count .. " ticks)")
     expect(#timed.history == ticks + 1, "the missed runs are one alarm entry")
@@ -1324,7 +1330,7 @@ test("timers", function()
         .. data("counted") .. ")")
     -- Replaying, and restarting, give the same timers
     expect(new_game(timed.history, function() return 0 end):next_due() == timed:next_due()
-        and data("ticked") == data("ticked", new_game(timed.history)),
+        and times("ticked") == times("ticked", new_game(timed.history)),
         "replaying gives the same timers")
     local restarted = new_game(timed.history, function() return time end, true)
     expect(restarted.replayed_from == #timed.history and restarted:next_due() == timed:next_due(),
@@ -1357,6 +1363,34 @@ test("timers", function()
         "a revert puts the timers back as they were")
 end)
 
+test("timers that start from an event", function()
+    -- A timer can go off a while after an event happened, or after a time in seconds. The
+    -- delay starts from the event's time, not from the time of the entry that schedules
+    -- the timer.
+    local MINUTE = 60000
+    local time = 1000000
+    local timed = new_game(nil, function() return time end)
+    for _, name in ipairs({"alice", "bob"}) do join(timed, name) end
+    enact(timed, "alice", [[
+    ($what was dinged) is an event with checks: do nothing
+    (ding $what) means: $what was dinged
+    when $person says (ding after $start):
+        schedule (ding "late") (10 minutes) after $start]])
+    local proposed = time
+    local prop = inspect(timed, "print (the last time ((?) proposed (?)))")
+    time = time + 5 * MINUTE
+    out.replies = {}
+    handle(timed, "bob", {type="ding after", args={prop}})
+    expect(#out.replies == 0 and timed:next_due() == proposed + 10 * MINUTE,
+        "a timer's delay starts from the event's time (got " .. tostring(timed:next_due()) .. ")")
+    -- (The game's next due time is the earliest timer's)
+    handle(timed, "bob", {type="ding after", args={500}})
+    expect(timed:next_due() == 500 * 1000 + 10 * MINUTE, "a timer's delay can start from a time in seconds")
+    handle(timed, "bob", {type="ding after", args={"soon"}})
+    expect(has(out.replies, "A timer can only start from a time that an event happened"),
+        "a timer can't start from something that isn't a time")
+end)
+
 test("when panels are computed", function()
     -- The game computes panels only for people who are online, and only when the game
     -- changes. The game doesn't compute panels while it replays the history.
@@ -1381,14 +1415,51 @@ test("when panels are computed", function()
     shown_to = {}
     local replayed = watched(g.history)
     expect(#shown_to == 0 and #replayed.history == #g.history, "replaying the history doesn't compute panels")
-    -- A panel sees the time when the game computes the panel.
-    enact(g, "alice", [[
-    panel "Time" for $viewer:
-        show "It's $(now)."]])
-    time = 99000
-    local panels = g:panels("bob")
-    expect(panels[#panels].parts[1].text == "It's 99.", "a panel reads the time when it's computed")
     expect(#g:panels("nobody") == 0, "someone who hasn't come to the game has no panels")
+end)
+
+test("which changes make panels and titles be worked out again", function()
+    -- The sandbox keeps each panel and title that it works out. The game gets the same
+    -- table for a kept panel, and a new table for a panel that was worked out again (the
+    -- view-reads invariant).
+    local g = game_with({"alice", "bob"})
+    enact(g, "alice", [[
+    ($person waved) is an event with checks: do nothing
+    when $person says (wave): $person waved
+    panel "Waves" for $viewer:
+        $count = (the number of times ((?) waved))
+        show "$count waves"
+    (Wave $n) is clickable
+    title of (Wave $n):
+        $count = (the number of times ((?) waved))
+        return "Wave $n of $count"]])
+    local function panel_named(name)
+        for _, panel in ipairs(g:panels("bob")) do
+            if panel.name == name then return panel end
+        end
+    end
+    local waves = panel_named("Waves")
+    expect(panel_named("Waves") == waves, "a panel isn't worked out again when nothing has changed")
+    -- Titles are text, so the test checks whether the sandbox kept the title's entry
+    local function kept_title(reference)
+        local title = g:titles({reference})[reference]
+        return g.sandbox.views_kept.titles[reference], title
+    end
+    local kept = kept_title("(Wave 1)")
+    handle(g, "alice", {type="say", args={"hi"}})
+    expect(panel_named("Waves") == waves, "a panel isn't worked out again after an event that it didn't read")
+    expect(kept_title("(Wave 1)") == kept, "a title isn't worked out again after an event that it didn't read")
+    handle(g, "bob", {type="wave"})
+    local waved = panel_named("Waves")
+    expect(waved ~= waves and waved.parts[1].text == "1 waves",
+        "a panel is worked out again after an event that it read")
+    local again, title = kept_title("(Wave 1)")
+    expect(again ~= kept and title == "Wave 1 of 1", "a title is worked out again after an event that it read")
+    enact(g, "alice", '    (the greeting) means "hi"')
+    expect(panel_named("Waves") ~= waved, "every panel is worked out again after a new rule")
+    waved = panel_named("Waves")
+    g:revert("alice", #g.history - 1)
+    expect(panel_named("Waves") ~= waved, "every panel is worked out again after a revert")
 end)
 
 test("the record of events", function()
@@ -1785,7 +1856,7 @@ test("enacting proposals", function()
     local game = game_with({"alice", "bob"})
     enact(game, "alice", [[
     ($time was ticked by $prop) is an event with checks: do nothing
-    (tick for $prop) means: (now) was ticked by ((the proposal being enacted) or "nothing")
+    (tick for $prop) means: "tick" was ticked by ((the proposal being enacted) or "nothing")
     when $person says (enact $prop again): enact the proposal $prop]])
     out.replies = {}
     game:submit("bob", "enact (Proposal 1) again", reply)
@@ -1800,7 +1871,7 @@ test("enacting proposals", function()
     join(timed, "alice")
     enact(timed, "alice", [[
     ($time was ticked by $prop) is an event with checks: do nothing
-    (tick) means: (now) was ticked by ((the proposal being enacted) or "nothing")]])
+    (tick) means: "tick" was ticked by ((the proposal being enacted) or "nothing")]])
     enact(timed, "alice", "    schedule (tick) in (1 minute)")
     time = time + 120000
     timed:run_due()

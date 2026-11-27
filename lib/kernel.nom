@@ -243,9 +243,9 @@
     return (\(\$predicate means ((the last time \$start since \$stop) != (nil))) as lua)
 
 # The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
-# timing to kernel_schedule (see timers.schedule). The code evaluates the call's arguments
-# when the (schedule ...) statement runs, not when the call happens. The result is the
-# timer's handle, like "(Timer 3)".
+# timing to kernel_schedule or kernel_schedule_after (see timers.schedule). The code
+# evaluates the call's arguments when the (schedule ...) statement runs, not when the call
+# happens. The result is the timer's handle, like "(Timer 3)".
 (schedule $call in $delay) compiles to:
     unless ($call is "Action" syntax tree):
         at $call fail (
@@ -270,6 +270,19 @@
     $lua = (Lua "kernel_schedule($(quote $call.stub), {n = $count")
     for $arg in $args: with $lua: add ", " ($arg as lua)
     with $lua: add "}, nil, " ($interval as lua) ")"
+    return $lua
+
+(schedule $call $delay after $start) compiles to:
+    unless ($call is "Action" syntax tree):
+        at $call fail (
+            |Compile error: This needs an action to do later, like (schedule (tick) (1 day) after $prop).
+        )
+
+    $args = (with $call: get args)
+    $count = "$(length of $args)"
+    $lua = (Lua "kernel_schedule_after($(quote $call.stub), {n = $count")
+    for $arg in $args: with $lua: add ", " ($arg as lua)
+    with $lua: add "}, " ($delay as lua) ", " ($start as lua) ")"
     return $lua
 
 # The kernel records this event each time a timer goes off (see timers.lua). $time is the

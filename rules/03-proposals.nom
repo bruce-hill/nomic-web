@@ -107,7 +107,7 @@ when $person says (propose $title described as $description: $code):
     $problem = (try enacting the proposal $prop)
     if $problem: deny "Your proposal has a problem: $problem"
     $person voted "yes" on $prop
-    schedule (decide $prop at its deadline) in (how long proposals stay open)
+    start the voting on $prop
     tell the author that they proposed $prop
 
 # The author learns the new proposal's number. The proposal editor opens the thread of the

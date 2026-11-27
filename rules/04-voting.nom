@@ -53,15 +53,41 @@ when $person says (vote no on $prop): $person voted "no" on $prop
 # Voting never ends sooner than this, however long proposals stay open
 (the shortest time that proposals stay open) means (1 hour)
 
-(the deadline for $prop) means:
+# How long voting on a proposal lasts. The deadline is fixed when the proposal is made, so
+# a rule that changes how long proposals stay open only changes the deadlines of later
+# proposals.
+(the voting time) means:
     $open = (how long proposals stay open)
     $shortest = (the shortest time that proposals stay open)
-    return (
-        (the time $prop was made) +
-        ..($shortest if ($open < $shortest) else $open)
-    )
+    return ($shortest if ($open < $shortest) else $open)
 
-(voting on $prop has ended) means ((now) >= (the deadline for $prop))
+# Voting on a new proposal starts at once, and a timer ends the voting at the proposal's
+# deadline. To move the deadline, a proposal cancels the timer and starts another one.
+(start the voting on $prop) means:
+    $timer = (schedule (end the voting on $prop) (the voting time) after $prop)
+    voting on $prop ends with $timer
+
+# This event says which timer ends the voting on a proposal
+(voting on $prop ends with $timer) is an event with checks:
+    unless (
+        $timer is the time
+        ..("end the voting on" with ?$arguments was scheduled for (?) every (?))
+    ): deny "$timer isn't a timer that ends the voting on a proposal."
+
+    unless ($arguments.1 == $prop):
+        deny "$timer doesn't end the voting on $prop."
+
+# The timer that ends the voting on a proposal makes this event happen
+(end the voting on $prop) means:
+    if ($prop is open): voting on $prop ended
+
+(voting on $prop ended) is an event with checks:
+    if (voting on $prop has ended): deny "Voting on $prop has already ended."
+
+# Whether voting on a proposal has ended. The answer comes from the events, so a panel or
+# a menu can ask without reading the time.
+(voting on $prop has ended) means
+..((the last time (voting on $prop ended)) != (nil))
 
 # The votes on a proposal, if everyone who can still vote votes $vote. The votes format is
 # {.yes, .no}. Each field is a list of people.
@@ -114,17 +140,8 @@ when $person says (vote no on $prop): $person voted "no" on $prop
 # Each vote might decide the vote's proposal
 after ($person voted $vote on $prop) do (decide $prop)
 
-# Each proposal is decided at its deadline, if not sooner. A rule can change how long
-# proposals stay open while a proposal is open. Then the game waits for the new deadline.
-(decide $prop at its deadline) means:
-    unless ($prop is open): return
-    unless (voting on $prop has ended):
-        schedule (decide $prop at its deadline) in
-        ..((the deadline for $prop) - (now))
-
-        return
-
-    decide $prop
+# Each proposal is decided once voting on it ends, if not sooner
+after (voting on $prop ended) do (decide $prop)
 
 # Players who haven't voted on an open proposal can vote with buttons. After a player
 # votes, the buttons are disabled and say how they voted.

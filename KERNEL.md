@@ -99,19 +99,24 @@ People are everyone who has come to the game.
   the action did. The result is the action's result as plain data, so a person in it is
   the person's reference. Like a failed request, the undone work still counts against the
   limits, and the history keeps the results of its tries.
-- `(now)`: The time of the entry that the game is handling, in seconds since 1970. While a
-  timer goes off, `(now)` is the timer's own due time.
 - `(schedule $action in $delay)`, `(schedule $action every $interval)`: Do an action
-  later, like (schedule (tick) every (1 hour)). The first form does the action once. The
-  second form does it again and again, at most once every 10 minutes. A repeating action
-  keeps its schedule. If it missed some times, like while the server was down, it's done
-  once. The kernel works out the action's arguments when it's scheduled, and the
-  arguments have to be data. Scheduling makes ($action with $arguments was scheduled for
-  $due every $interval) happen, and returns the timer's handle, like "(Timer 3)". The
-  rules define that event and its checks. `$due` and `$interval` are milliseconds, and
-  `$interval` is nil for a timer that goes off once. The kernel records ($timer went off at
-  $time) each time a timer runs, with the alarm entry's time in milliseconds. A timer runs
-  the latest definition of its action, with no proposal and no request.
+  later, like (schedule (tick) every (1 hour)). The delay starts at the time of the entry
+  that the game is handling. The first form does the action once. The second form does it
+  again and again, at most once every 10 minutes. A repeating action keeps its schedule.
+  If it missed some times, like while the server was down, it's done once. The kernel
+  works out the action's arguments when it's scheduled, and the arguments have to be data.
+  Scheduling makes ($action with $arguments was scheduled for $due every $interval)
+  happen, and returns the timer's handle, like "(Timer 3)". The rules define that event
+  and its checks. `$due` and `$interval` are milliseconds, and `$interval` is nil for a
+  timer that goes off once. The kernel records ($timer went off at $time) each time a
+  timer runs, with the alarm entry's time in milliseconds. A timer runs the latest
+  definition of its action, with no proposal and no request.
+- `(schedule $action $delay after $start)`: Do an action once, `$delay` seconds after
+  `$start`, like (schedule (end the voting on $prop) (1 day) after $prop). `$start` is the
+  handle of a time that an event happened, or a time in seconds since 1970. So the timer's
+  due time comes from the events, not from the time of the entry that schedules it. A
+  timer for a time that has passed goes off with the next alarm. Scheduling makes the same
+  event as `(schedule $action in $delay)`.
 - `(cancel $timer)`: Cancel a timer, by its handle. Cancelling makes ($timer was cancelled)
   happen, so the rules' checks for that event decide who can cancel. Only a pending timer
   can be cancelled: "(Timer 3) isn't pending." While the rules run again, cancelling does
@@ -120,7 +125,7 @@ People are everyone who has come to the game.
   it's cancelled, or once it went off if it goes off only once. To cancel every timer for
   an action, a rule can go through the times of the scheduling event with
   `for $timer in times`.
-- `(Timestamp $seconds)`: A time (like (now)) as text. The text is a reference (see
+- `(Timestamp $seconds)`: A time, like `(the time of $handle)`, as text. The text is a reference (see
   references.lua). The page shows a timestamp like "3 hours ago", and keeps it up to date.
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like
   "(Rule 6)". The page shows a rule reference as a link to the rule.
@@ -172,7 +177,7 @@ doesn't check the stdlib's actions. Nomsu's core library has more actions, like
 - `($items joined in a phrase with $conjunction)`: Items as a phrase, like "a, b and c"
   or "a or b".
 - `($n seconds)`, `($n minutes)`, `($n hours)`, `($n days)`: Lengths of time in seconds,
-  like (now). The singular forms, like `($n day)`, are the same.
+  like `(the time of $handle)`. The singular forms, like `($n day)`, are the same.
 - `(how long $seconds is)`: A length of time as text, like "2 hours, 3 minutes". The time
   is rounded up to whole seconds.
 
@@ -232,7 +237,10 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 
 - `panel $name for $viewer: ...`: Define a panel. Everyone who has come to the game sees
   the panel. The panel is a view, and the game works it out for each viewer. A new panel
-  with an existing panel's name replaces the old one, in its place.
+  with an existing panel's name replaces the old one, in its place. The game works out a
+  panel again only after a new rule or a new event of a kind that the panel read. The rules
+  can't read a clock, so a panel shows a time as a `(Timestamp $time)`. The page keeps the
+  timestamp up to date.
 - `(remove panel $name)`: Stop showing a panel.
 - `($call is clickable)`: Make calls of an action clickable, like (Proposal $n). The page
   shows a call of the action with literal arguments, like (Proposal 15), as a pill
@@ -341,7 +349,9 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   reference is code that runs, so the call graph counts its calls.
 - `($event happened)`, `($event never happened)`: Whether an event has happened, like
   `((proposal $prop was enacted) never happened)`.
-- `(the time of $handle)`: When a time happened, in seconds since 1970, like (now).
+- `(the time of $handle)`: When a time happened, in seconds since 1970. An event has the
+  time of the entry that the game was handling. While a timer goes off, the events that
+  the timer's action makes happen have the timer's due time.
 - `(the number of times $event)`, `(the number of times $event since $other)`: Count the
   times an event has happened. The second counts only the times since the last time of
   $other, like the since form of `(the last time $event)`.

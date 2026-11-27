@@ -39,6 +39,7 @@ local MAX_FIELD = 1024        -- the most bytes in a person's ID or in one field
 local MAX_REFERENCE = 4096    -- the most bytes in a reference, like (Person "guest:alice")
 local SUMMARY_LENGTH = 48     -- the most codepoints in a summary of code for a title
 local MAX_SCANNED = 1000      -- the most messages that the kernel looks at for one person's chat
+local MAX_KEPT_TITLES = 10000 -- the most titles that the sandbox keeps (see Sandbox:titles)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 
 -- The events that the kernel reads or records, by stub, with their numbers of arguments.
@@ -234,6 +235,13 @@ local function seconds(ms)
     return ms / 1000
 end
 
+-- Add the reads of some code to the reads of the code that runs it (see
+-- Sandbox:noting_reads)
+local function merge_reads(into, reads)
+    for stub in pairs(reads.stubs) do into.stubs[stub] = true end
+    into.every = into.every or reads.every
+end
+
 -- The instructions that a query of the events costs against the limits of the code that
 -- runs the query. QUERY_COST is the cost of each query. VISIT_COST is the cost of each
 -- event that (for each time ...) visits. SQLite does the work, and Nomsu can't count
@@ -355,11 +363,12 @@ end
 -- sandbox runs the code of the definition events that the log keeps, in order (see
 -- Sandbox:load_definitions). The game starts again this way (see Game:rebuild).
 -- `starting` is a list of the starting rules' code, or nil. For a new game, the kernel
--- records the starting rules' definition events first (see Sandbox.start). Rules that run
--- while `time` is given read `time` as (now). A rule that fails doesn't stop the other
--- rules, and self.problems lists the failed rule's problem. While the rules run in
--- Sandbox.new, the sandbox doesn't record events, and the rules see no events and nobody's
--- profile. So each rule defines the same things as when it was enacted.
+-- records the starting rules' definition events first (see Sandbox.start). While the
+-- rules run, `time` is the sandbox's time (see `now` below). A rule that fails doesn't
+-- stop the other rules, and self.problems lists the failed rule's problem. While the
+-- rules run in Sandbox.new, the sandbox doesn't record events, and the rules see no
+-- events and nobody's profile. So each rule defines the same things as when it was
+-- enacted.
 function Sandbox.new(event_log, time, starting)
     -- rule_numbers: each rule's number, by the text of the rule's code
     -- rules: each rule, by number. A rule is a definition event, ($definer defined the
@@ -404,7 +413,10 @@ function Sandbox.new(event_log, time, starting)
     -- building: the widgets of each view that the sandbox is computing, innermost last
     --           (see Sandbox:collect)
     -- now: the time of the entry that the sandbox is handling, or nil when it isn't
-    --      handling an entry. The rules read this time as (now).
+    --      handling an entry. The events that happen then have this time. The rules can't
+    --      read it, except as the time of an event (see (the time of $handle)).
+    -- reads: what the running view has read so far, or nil (see Sandbox:noting_reads)
+    -- views_kept: the views that the sandbox keeps (see Sandbox:kept_views)
     local self
     local known = new_people(function(id) return self:profile(id) end)
     local clickables = {}
@@ -544,18 +556,14 @@ function Sandbox.new(event_log, time, starting)
         ["everyone"]=runtime_everyone,
         ["1 is a person"]=function(value) return self.people.ids[value] ~= nil end,
         -- A time as text that the page shows like "3 hours ago" and keeps up to date. The
-        -- time is in seconds since 1970, like (now). For example, "Proposed $(Timestamp
-        -- $when)".
+        -- time is in seconds since 1970, like (the time of $handle). For example,
+        -- "Proposed $(Timestamp $when)".
         ["Timestamp"]=references.timestamp,
         -- A rule, by its number, as text that the page shows as a link to the rule, like
         -- "$(Rule 6)"
         ["Rule"]=references.rule,
         -- A time that an unnamed event happened, by the event's number, like "(Event 12)"
         ["Event"]=references.event,
-        ["now"]=function()
-            if not self.now then error("The time is only known while the game handles something.", 0) end
-            return seconds(self.now)
-        end,
         -- The thread that the person whose request the game is handling sent it from, or
         -- nil for the general chat
         ["the thread of the request"]=function() return self.thread end,
@@ -979,6 +987,7 @@ function Sandbox.new(event_log, time, starting)
             self.nomsu.environment.RUNTIME_ENV.at_1_fail(source, "Denied: " .. message)
         end,
         schedule=function(stub, args, delay, interval) return self:schedule(stub, args, delay, interval) end,
+        schedule_after=function(stub, args, delay, start) return self:schedule_after(stub, args, delay, start) end,
         -- The sandbox runs these functions as the rules' code (see Sandbox:handle and
         -- Sandbox:view_panel).
         run_timers=function() self:run_timers() end,
@@ -1775,6 +1784,8 @@ function Sandbox:occurrence(handle)
         sequence = self.event_log:by_ordinal(self.named_events[name], args[1])
     end
     local upto = self.setting_up and 0 or self.event_count
+    -- An event without a name that hasn't happened yet can be any kind of event
+    if self.reads and name == "Event" and sequence and sequence > upto then self.reads.every = true end
     if not sequence or sequence < 1 or sequence > upto then return nil end
     local stub, _, time = self.event_log:by_sequence(sequence)
     if not stub or (name == "Event") ~= (self.event_names[stub] == nil) then return nil end
@@ -1828,8 +1839,12 @@ function Sandbox:dry_run_of(prop)
         error("A dry run can't start while code is being enacted or tried.", 0)
     end
     local key, kept = self:state_key(), self.dry_runs
-    if kept and kept.key == key and kept.reports[prop] then return kept.reports[prop] end
-    local report = Limits.run_unlimited(function()
+    if kept and kept.key == key and kept.reports[prop] then
+        -- Code that gets a kept report depends on what the dry run read
+        if self.reads then merge_reads(self.reads, kept.reads[prop]) end
+        return kept.reports[prop]
+    end
+    local reads, report = self:noting_reads(Limits.run_unlimited, function()
         local _, result = self:rolled_back(function()
             self.limits = REPLAYED_LIMITS
             local ok, problem = self:run(function()
@@ -1849,8 +1864,8 @@ function Sandbox:dry_run_of(prop)
         end)
         return result
     end)
-    if not (self.dry_runs and self.dry_runs.key == key) then self.dry_runs = {key=key, reports={}} end
-    self.dry_runs.reports[prop] = report
+    if not (self.dry_runs and self.dry_runs.key == key) then self.dry_runs = {key=key, reports={}, reads={}} end
+    self.dry_runs.reports[prop], self.dry_runs.reads[prop] = report, reads
     return report
 end
 
@@ -2131,8 +2146,10 @@ end
 -- view is a list of panels (see Sandbox:view_panel). Panels run in the game's sandbox in
 -- a transaction that's always rolled back. So nothing that a panel does lasts (the
 -- rolled-back-views invariant). A panel's result does last, because it's made in the
--- transaction (see vendor/lua/CHANGES-FROM-LUA.md). Panels read `time` as (now). Panels
--- aren't part of any entry, so a replay of the history doesn't compute panels.
+-- transaction (see vendor/lua/CHANGES-FROM-LUA.md). Panels can't read the time (see the
+-- view-reads invariant), but the kernel's work for a panel uses `time` as the time, like
+-- a dry run's timers. Panels aren't part of any entry, so a replay of the history doesn't
+-- compute panels.
 local VIEWED = {}
 -- The result of fn(). fn runs the same way that panels run, in a transaction that's always
 -- rolled back.
@@ -2146,16 +2163,106 @@ function Sandbox:worked_out(time, fn)
     return err[2]
 end
 
-function Sandbox:view(ids, time)
-    return self:worked_out(time, function()
-        local shown = {}
-        for _, id in ipairs(ids) do
-            local view = {}
-            for _, panel in ipairs(self.panels) do view[#view + 1] = self:view_panel(panel, self:person(id)) end
-            shown[id] = view
+-- The views that the sandbox keeps, until a rule changes. The format is {rules, panels,
+-- titles, title_count}. `rules` is the number of rules when the sandbox started keeping
+-- the views. `panels` has each person's panels by the person's ID, and then by the panel.
+-- `titles` has the titles by the references' text. Each kept view is {reads, result} (see
+-- Sandbox:work_out_kept).
+function Sandbox:kept_views()
+    local kept = self.views_kept
+    if not (kept and kept.rules == #self.rules) then
+        kept = {rules=#self.rules, panels={}, titles={}, title_count=0}
+        self.views_kept = kept
+    end
+    return kept
+end
+
+-- Work out the views that the sandbox doesn't keep, and the kept views that might have
+-- changed (see Sandbox:changed_since). So a chat message doesn't make the sandbox work
+-- out a panel that reads only proposals (the view-reads invariant). `wanted` lists the
+-- views as {kept, key, fn}. fn() gives the view's result, and it runs like a panel (see
+-- Sandbox:worked_out). Afterward, kept[key] is the view with its reads.
+function Sandbox:work_out_kept(time, wanted)
+    local stale = {}
+    for _, want in ipairs(wanted) do
+        local old = want.kept[want.key]
+        if not old or self:changed_since(old.reads) then stale[#stale + 1] = want end
+    end
+    if #stale == 0 then return end
+    local worked = self:worked_out(time, function()
+        local list = {}
+        for i, want in ipairs(stale) do
+            local reads, result = self:noting_reads(want.fn)
+            list[i] = {reads=reads, result=result}
         end
-        return shown
+        return list
     end)
+    for i, want in ipairs(stale) do want.kept[want.key] = worked[i] end
+end
+
+function Sandbox:view(ids, time)
+    local kept = self:kept_views().panels
+    local wanted = {}
+    for _, id in ipairs(ids) do
+        kept[id] = kept[id] or {}
+        for _, panel in ipairs(self.panels) do
+            wanted[#wanted + 1] = {kept=kept[id], key=panel,
+                fn=function() return self:view_panel(panel, self:person(id)) end}
+        end
+    end
+    self:work_out_kept(time, wanted)
+    local shown = {}
+    for _, id in ipairs(ids) do
+        local view = {}
+        for _, panel in ipairs(self.panels) do view[#view + 1] = kept[id][panel].result end
+        shown[id] = view
+    end
+    return shown
+end
+
+-- What fn(...) reads, followed by fn's results. The reads format is {stubs, every, upto,
+-- rules, sandbox}. `stubs` is the set of the stubs of the events that fn queries (see
+-- EventLog:note_read). `every` is true if any new event might change fn's results. For
+-- example, `every` is true if fn asks about an event without a name that hasn't happened
+-- yet (see Sandbox:occurrence). `upto` is the number of the last event, and `rules` is
+-- the number of rules. Code that runs fn while the sandbox notes the code's own reads
+-- also gets fn's reads.
+function Sandbox:noting_reads(fn, ...)
+    local outer, log = self.reads, self.event_log
+    local watch = log.watch
+    local reads = {stubs={}, every=false, upto=self.event_count, rules=#self.rules, sandbox=self}
+    self.reads, log.watch = reads, function(stub) reads.stubs[stub] = true end
+    local _ <close> = setmetatable({}, {__close=function()
+        self.reads, log.watch = outer, watch
+        if outer then merge_reads(outer, reads) end
+    end})
+    return reads, fn(...)
+end
+
+-- Whether something that some code read might have changed since the code ran. `reads` is
+-- the code's reads (see Sandbox:noting_reads), or nil. A new rule can change anything,
+-- and so can putting the game back as it was, since that makes a new sandbox. Otherwise,
+-- only a new event that the code queried can change what the code read. If nothing
+-- changed, the reads count as made after the last event, so the next check looks only at
+-- the newer events.
+function Sandbox:changed_since(reads)
+    if not reads or reads.sandbox ~= self or reads.rules ~= #self.rules then return true end
+    local upto = self.event_count
+    if reads.upto == upto then return false end
+    if reads.every then return true end
+    -- The stubs of the new events are kept until another event happens, since many reads
+    -- are usually checked after each entry
+    local new = self.new_stubs
+    if not (new and new.upto == upto) then
+        new = {upto=upto, after={}}
+        self.new_stubs = new
+    end
+    new.after[reads.upto] = new.after[reads.upto] or self.event_log:stubs_between(reads.upto, upto)
+    for stub in pairs(reads.stubs) do
+        if new.after[reads.upto][stub] then return true end
+    end
+    reads.upto = upto
+    return false
 end
 
 -- The argument of a reference of the kind `stub`, like "Message". If `value` is the text
@@ -2238,23 +2345,33 @@ end
 
 -- The titles of some references, by the references' text (see (title of $call $body) in
 -- kernel.nom). The sandbox computes titles the same way as panels, so nothing that the
--- rules do then lasts (see Sandbox:view). A reference has no title if nothing titles it. A
--- reference also has no title if the title fails or isn't text.
+-- rules do then lasts (see Sandbox:view). The sandbox keeps the titles like panels, too
+-- (see Sandbox:work_out_kept). A reference has no title if nothing titles it. A reference
+-- also has no title if the title fails or isn't text.
 function Sandbox:titles(references_list, time)
-    return self:worked_out(time, function()
-        local titles = {}
-        for _, reference in ipairs(references_list) do
-            local stub, args = self:reference(reference)
-            local clickable = stub and self.clickables[stub]
-            if clickable and clickable.title then
+    local all = self:kept_views()
+    -- Anyone can ask about the title of any reference, like a thread that someone posts
+    -- in. So the sandbox starts over once it keeps too many titles.
+    if all.title_count > MAX_KEPT_TITLES then all.titles, all.title_count = {}, 0 end
+    local kept = all.titles
+    local wanted = {}
+    for _, reference in ipairs(references_list) do
+        local stub, args = self:reference(reference)
+        local clickable = stub and self.clickables[stub]
+        if clickable and clickable.title then
+            if not kept[reference] then all.title_count = all.title_count + 1 end
+            wanted[#wanted + 1] = {kept=kept, key=reference, fn=function()
                 self.viewing = {fn=function() return clickable.title(table.unpack(args)) end}
                 local ok, title = self:run("return (kernel view title)", VIEWING)
                 self.viewing = nil
-                if ok and type(title) == "string" and #title <= MAX_FIELD then titles[reference] = title end
-            end
+                if ok and type(title) == "string" and #title <= MAX_FIELD then return title end
+            end}
         end
-        return titles
-    end)
+    end
+    self:work_out_kept(time, wanted)
+    local titles = {}
+    for _, want in ipairs(wanted) do titles[want.key] = kept[want.key].result end
+    return titles
 end
 
 -- A message as a person sees it, or nil if the person doesn't see it. `handle` is the
@@ -2477,9 +2594,9 @@ function Sandbox:handle(entry, effects, number)
         self.handling = {person=person, request=self:from_plain(entry.request), replies=0}
         runtime.event = {person=person, request=self:from_plain(entry.request)}
     end
-    -- While the sandbox handles the entry, the rules read its time as (now). The rules
-    -- can't read any other time, so a replay of the entry gives the rules the same time.
-    -- People's messages go in the thread that the entry was sent from (see post).
+    -- While the sandbox handles the entry, its events have the entry's time. The rules
+    -- read times only from events, so a replay of the entry gives the rules the same
+    -- times. People's messages go in the thread that the entry was sent from (see post).
     self.now, self.thread, self.entry_number = entry.time, entry.thread, number
     -- Each entry's random numbers come from the game's secret and the entry's number (see
     -- game_info.lua). So a replay of the entry gives the same random numbers.
@@ -2530,8 +2647,8 @@ function Sandbox:replay(history, indices)
 end
 
 -- Timers (see timers.lua)
-Sandbox.schedule, Sandbox.cancel, Sandbox.is_pending, Sandbox.next_due, Sandbox.run_timers =
-    timers.schedule, timers.cancel, timers.is_pending, timers.next_due, timers.run
+Sandbox.schedule, Sandbox.schedule_after, Sandbox.cancel, Sandbox.is_pending, Sandbox.next_due, Sandbox.run_timers =
+    timers.schedule, timers.schedule_after, timers.cancel, timers.is_pending, timers.next_due, timers.run
 
 -- Values that the game, people's sandboxes, and trials of code use
 Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MAX_FIELD

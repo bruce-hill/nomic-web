@@ -86,10 +86,10 @@ end
 -- Whether a player's text is code, rather than table talk. Text is code if it has an
 -- indented line, like a block's, or starts with "do:". Text is also code if it uses a
 -- variable or any of the game's actions. A variable is like $x, but not $5. The game's
--- actions are like (now) or (say $message). Text can be code even if some of it
--- doesn't parse, so only the player who made a mistake in code sees the mistake.
--- A block doesn't make text code, since smileys like ":P" are blocks. A reference, like
--- "see (Proposal 15)", doesn't make text code either.
+-- actions are like (everyone) or (say $message). Text can be code even if some of it
+-- doesn't parse, so only the player who made a mistake in code sees the mistake. A block
+-- doesn't make text code, since smileys like ":P" are blocks. A reference, like "see
+-- (Proposal 15)", doesn't make text code either.
 -- Table talk can show code in a fenced block. A fenced block starts with a line of ``` or
 -- ```nomsu. Text with a line like that isn't code.
 function PlayerSandbox:is_code(text)

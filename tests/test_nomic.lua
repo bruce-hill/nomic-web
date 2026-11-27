@@ -411,16 +411,25 @@ test("proposals end at their deadlines", function()
     for _, name in ipairs({"bob", "carol", "dave"}) do vote_no(game, name) end
     expect(latest(game) == nil and inspect(game, "print (greeting)") == "hey",
         "a proposal is rejected early once the other players couldn't pass it")
-    -- A proposal that's open when the voting time gets longer is decided at its new deadline
+    -- A proposal's deadline is fixed when the proposal is made. A longer voting time only
+    -- changes the deadlines of later proposals.
     game:submit("alice", 'propose:\n    (greeting) means "yo"', reply)
-    local pending = latest(game)
     enact(game, "alice", "    (how long proposals stay open) means (3 days)")
+    game:submit("alice", 'propose:\n    (greeting) means "sup"', reply)
+    local later = latest(game)
     time = time + 25 * HOUR
     game:run_due()
-    expect(latest(game) == pending, "a longer voting time keeps an open proposal open")
+    expect(latest(game) == later, "an open proposal is decided at the deadline that it was made with")
     time = time + 2 * 24 * HOUR
     game:run_due()
-    expect(latest(game) == nil, "an open proposal is decided at its new deadline")
+    expect(latest(game) == nil, "a later proposal is decided at the later deadline")
+    -- The game records which timer ends the voting on each proposal
+    expect(inspect(game, "print (the number of times (voting on (?) ends with (?)))")
+            == inspect(game, "print (the number of times ((?) proposed (?)))"),
+        "each proposal has a timer that ends its voting")
+    local other = inspect(game, "voting on (Proposal 2) ends with (Timer 1)")
+    expect(string.find(other, "(Timer 1) doesn't end the voting on (Proposal 2).", 1, true),
+        "only a proposal's own timer can end the voting on it (got " .. other .. ")")
 end)
 
 

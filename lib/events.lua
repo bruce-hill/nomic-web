@@ -152,6 +152,8 @@ function events.open(db)
         .. "AND c.a1 = " .. handle .. ") "
         .. "AND (s.a4 IS NOT NULL OR NOT EXISTS (" .. string.format(went_off, "1") .. ")) ORDER BY s.sequence")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
+    self.select_stubs_between = self:prepare("SELECT DISTINCT s.stub FROM events e JOIN stubs s ON s.id = e.stub "
+        .. "WHERE e.sequence > ? AND e.sequence <= ?")
     self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
     self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
     self.delete_after = self:prepare("DELETE FROM events WHERE entry > ?")
@@ -257,8 +259,24 @@ function EventLog:add(sequence, entry, time, stub, ordinal, id_of, n, ...)
     self:rows(self.insert, table.unpack(values, 1, 5 + MAX_ARGUMENTS))
 end
 
+-- Note that a query reads the events with a stub. The record calls watch(stub) if `watch`
+-- is set. A sandbox sets `watch` to learn which events a view depends on (see
+-- Sandbox:noting_reads). Each query of the events by stub notes the stub. A query by
+-- sequence number notes nothing, since an event never changes once it has happened.
+function EventLog:note_read(stub)
+    if self.watch then self.watch(stub) end
+end
+
+-- The stubs of the events after number `after` and up to number `upto`, as a set
+function EventLog:stubs_between(after, upto)
+    local stubs = {}
+    for _, row in ipairs(self:rows(self.select_stubs_between, after, upto)) do stubs[row[1]] = true end
+    return stubs
+end
+
 -- The ordinal of the next time of an event with a name (see the events table)
 function EventLog:next_ordinal(stub)
+    self:note_read(stub)
     return self:rows(self.select_next_ordinal, stub)[1][1]
 end
 
@@ -278,6 +296,7 @@ end
 -- since 1970. `first_from` and `last_from` are the IDs of the first and last messages'
 -- senders, or nil for messages from the game.
 function EventLog:threads(sent, upto)
+    self:note_read(sent)
     local threads, general = {}, nil
     local function sender(kept) return type(kept) == "string" and string.match(kept, "^p(.*)$") or nil end
     for _, row in ipairs(self:rows(self.select_threads, sent, upto)) do
@@ -305,6 +324,7 @@ end
 -- to number `upto`, or nil. id is the person's ID. person(id) gives the person with each
 -- ID. A person's profile is the second argument of their last profile event.
 function EventLog:latest_second(stub, id, upto, person)
+    self:note_read(stub)
     local row = self:rows(self.select_latest_second, stub, "p" .. id, upto)[1]
     if not row then return nil end
     local function text(hash) return self:rows(self.select_text, hash)[1][1] end
@@ -315,6 +335,7 @@ end
 -- `upto`, in the order of each person's first time. Everyone who has come to the game is
 -- the first argument of a profile event.
 function EventLog:firsts(stub, upto)
+    self:note_read(stub)
     local ids = {}
     for i, row in ipairs(self:rows(self.select_firsts, stub, upto)) do ids[i] = string.sub(row[1], 2) end
     return ids
@@ -329,6 +350,9 @@ end
 -- args, due, interval, last}. `last` is the time that the timer last went off, or nil.
 -- person(id) gives the person with each ID.
 function EventLog:pending(scheduled, went_off, cancelled, before, after, person)
+    self:note_read(scheduled)
+    self:note_read(went_off)
+    self:note_read(cancelled)
     local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local timers = {}
     for _, row in ipairs(self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after)) do
@@ -340,6 +364,7 @@ end
 
 -- The sequence number of the time of an event with an ordinal, or nil
 function EventLog:by_ordinal(stub, ordinal)
+    self:note_read(stub)
     local row = self:rows(self.select_by_ordinal, stub, ordinal)[1]
     return row and row[1]
 end
@@ -352,6 +377,7 @@ end
 -- index of the first argument that has to be equal, if there is one. The query also
 -- checks the other arguments that have to be equal.
 local function query(self, kind, stub, mask, values, id_of, after, upto)
+    self:note_read(stub)
     local given, indexed = {stub, after, upto}, 0
     for i = 1, MAX_ARGUMENTS do
         local bound = string.sub(mask, i, i) == "="

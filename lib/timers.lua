@@ -23,22 +23,29 @@ local function milliseconds(length)
     return math.tointeger(math.floor(length * 1000 + 0.5))
 end
 
--- Schedule an action to run in `delay` seconds, and then every `interval` seconds if
--- `interval` is given. If `delay` is nil, the first run is in `interval` seconds. Return
--- the timer's handle. While the rules run again (see Game:rebuild), scheduling does
--- nothing, because the database already has the timers that the rules scheduled. A new
--- game's starting rules run without a time (see Sandbox.start), so they can't schedule
--- anything.
-function timers.schedule(sandbox, stub, args, delay, interval)
-    if delay == nil then delay = interval end
+-- Whether a timer can be scheduled now. The result is false while the rules run again
+-- (see Game:rebuild), because the database already has the timers that the rules
+-- scheduled. This function fails if timers can't be scheduled at all, or if `stub` isn't
+-- a defined action. A new game's starting rules run without a time (see Sandbox.start),
+-- so they can't schedule anything.
+local function can_schedule(sandbox, stub)
     if not sandbox.now then error("Timers can only be scheduled while the game handles something.", 0) end
-    if sandbox.setting_up then return nil end
+    if sandbox.setting_up then return false end
     if not sandbox.entry_number then error("Timers can only be scheduled while the game handles an entry.", 0) end
     local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     if type(fn) ~= "function" then
         error("Only an action that's defined can be scheduled, and (" .. analysis.event_pattern(sandbox, stub)
             .. ") isn't.", 0)
     end
+    return true
+end
+
+-- Schedule an action to run in `delay` seconds, and then every `interval` seconds if
+-- `interval` is given. If `delay` is nil, the first run is in `interval` seconds. Return
+-- the timer's handle, or nil while the rules run again (see can_schedule).
+function timers.schedule(sandbox, stub, args, delay, interval)
+    if delay == nil then delay = interval end
+    if not can_schedule(sandbox, stub) then return nil end
     local wait = milliseconds(delay)
     if not wait then
         error("A timer's delay has to be a number of seconds, at least 0.", 0)
@@ -47,6 +54,23 @@ function timers.schedule(sandbox, stub, args, delay, interval)
         error("A timer can go off again at most once every 10 minutes.", 0)
     end
     return sandbox.fire(SCHEDULED, stub, args, sandbox.now + wait, interval and milliseconds(interval))
+end
+
+-- Schedule an action to run once, `delay` seconds after `start`. `start` is the handle of
+-- a time that an event happened, like (Proposal 3), or a time in seconds since 1970.
+-- Return the timer's handle, or nil while the rules run again (see can_schedule). A timer
+-- for a time that has passed goes off with the next alarm.
+function timers.schedule_after(sandbox, stub, args, delay, start)
+    if not can_schedule(sandbox, stub) then return nil end
+    local wait = milliseconds(delay)
+    if not wait then error("A timer's delay has to be a number of seconds, at least 0.", 0) end
+    local _, _, from = sandbox:occurrence(start)
+    if not from then from = milliseconds(start) end
+    if not from then
+        error("A timer can only start from a time that an event happened, like (Proposal 3), or from a number of "
+            .. "seconds since 1970.", 0)
+    end
+    return sandbox.fire(SCHEDULED, stub, args, from + wait, nil)
 end
 
 -- The timers that are still scheduled, with each one's handle and next due time (see
@@ -101,14 +125,14 @@ end
 
 -- Run every timer that's due by now once, in the order of their due times. Timers that
 -- are due at the same time run in the order that they were scheduled. Each timer runs as
--- if at its own due time, and the action reads that time as (now). A repeating timer
--- keeps its schedule: it's next due at the first of its times after now. So a repeating
--- timer that missed some runs, like while the server was down, runs once. Each timer's
--- run is atomic, like the actions after an event. If a timer's action fails, the action's
--- work is undone, and the other timers still run. Only the timers that earlier entries
--- scheduled run. A timer that a run schedules waits for the next alarm entry, even if
--- it's due now. So each timer runs at most once in an entry. A timer runs the latest
--- definition of its action, with no proposal and no request.
+-- if at its own due time, and the events that the action makes happen have that time. A
+-- repeating timer keeps its schedule: it's next due at the first of its times after now.
+-- So a repeating timer that missed some runs, like while the server was down, runs once.
+-- Each timer's run is atomic, like the actions after an event. If a timer's action fails,
+-- the action's work is undone, and the other timers still run. Only the timers that
+-- earlier entries scheduled run. A timer that a run schedules waits for the next alarm
+-- entry, even if it's due now. So each timer runs at most once in an entry. A timer runs
+-- the latest definition of its action, with no proposal and no request.
 function timers.run(sandbox)
     local now, entry = sandbox.now, sandbox.entry_number
     local ran = {}

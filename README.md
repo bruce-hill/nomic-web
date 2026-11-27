@@ -163,8 +163,9 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   read other references with `(Person $ref)` or `($ref as a reference to "Proposal")`. Clickable actions are capitalized, like types, so
   they don't clash with variables. For example, Nomsu would give the variable `$message`
   the same Lua name as an action named `(message $ref)`.
-- **Time comes from the history.** `(now)` is the time of the entry that the game is
-  handling, in seconds since 1970. So replaying the history gives the same times.
+- **Time comes from the history.** There's no clock. Each event has the time of the entry
+  that the game was handling, and `(the time of $handle)` is an event's time in seconds
+  since 1970. So replaying the history gives the same times.
   `(Timestamp $seconds)` is a time as text. The page shows a timestamp like "3 hours ago"
   anywhere that it shows text, like in `"Proposed $(Timestamp $when)"`. The
   stdlib's `(how long $seconds is)` is a length of time as text (see KERNEL.md).

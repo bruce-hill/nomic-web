@@ -15,14 +15,19 @@ Game code never yields, so the only concurrency is between the connections' coro
   Nomsu and the request-sending actions that `(when $player says ...)` rules define.
 - **rolled-back-views**: Panels and menus can't change the game. The sandbox works them
   out in a transaction that it always rolls back.
+- **view-reads**: What a panel, a menu or a title shows depends only on the rules, the
+  viewer and the events. Each read of the events by stub goes through
+  `EventLog:note_read`. So the sandbox works out a view again only after a new rule, a
+  revert, or a new event of a kind that the view read. The rules can't read a clock (see the
+  time invariant), so a view never has to be worked out again only because time passed.
 - **definitions-are-rules**: Each definition is a rule, and each rule is a definition
   event. Code that fails as it's enacted has done nothing, including its definition
   events.
 - **table-order**: A loop over a table visits the positive whole number keys in order, and
   then the other keys in the order they were added.
-- **time**: Rules can only tell the time from the history. `(now)` is the time of the
-  entry that's being handled, or a timer's due time while the timer runs (see the timers
-  invariant). An entry is never earlier than the entry before it.
+- **time**: Rules can only tell the time from the events. An event's time is the time of
+  the entry that was being handled, or a timer's due time while the timer runs (see the
+  timers invariant). An entry is never earlier than the entry before it.
 - **definition-events**: Everything that's defined comes from a definition event, as a
   proposal is enacted or as the starting rules run. Code that a request or a panel runs
   can't define anything. A definition can't capture a local variable that holds data.
@@ -35,8 +40,8 @@ Game code never yields, so the only concurrency is between the connections' coro
   only the events up to the sandbox's `event_count`, and see none while the rules run
   again.
 - **timers**: Timers go off in the history. An alarm entry runs each due timer once, in
-  order of due time, and records ($timer went off at $time). While a timer runs, `(now)`
-  is its due time. A recurring timer goes off at most once every 10 minutes.
+  order of due time, and records ($timer went off at $time). While a timer runs, its
+  events have its due time. A recurring timer goes off at most once every 10 minutes.
 - **proposals**: A proposal is an event, `($author proposed $code)`, and its code is
   sealed. Nobody can propose or vote in someone else's name. The kernel enacts only
   proposals, and only once.

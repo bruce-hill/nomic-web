@@ -42,7 +42,7 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 ## Invariants that are easy to break
 
 - Replaying the history has to give the same game (the replay invariant). The rules can't
-  read a clock, so `(now)` is the entry's time. Instruction counts have to be the same in
+  read a clock. They only get times from events, and an event has its entry's time. Instruction counts have to be the same in
   a replay, so the kernel's own work runs in `Limits.run_unlimited`.
 - Rules can't keep data in variables. The game's data is in events (the no-rule-variables
   invariant). Events are never pruned or compacted, since rules can query all of the

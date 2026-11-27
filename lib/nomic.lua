@@ -159,10 +159,7 @@ end
 -- titles as of the last entry, so it doesn't read the clock.
 function Game:titles(threads)
     local titles = {}
-    for i, code in ipairs(self.sandbox:rule_texts()) do
-        local summary = Sandbox.summary(code)
-        titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or "Rule " .. i
-    end
+    for reference, title in next, self:rule_titles() do titles[reference] = title end
     local defined = Limits.run_unlimited(function()
         local all = {}
         for thread in next, (self.sandbox:threads()) do all[#all + 1] = thread end
@@ -171,6 +168,21 @@ function Game:titles(threads)
     end)
     for reference, title in next, defined do titles[reference] = title end
     return titles
+end
+
+-- The rules' titles, by the rules' references (see Game:titles). The game works out the
+-- titles again only when the rules change, like Game:rule_info.
+function Game:rule_titles()
+    local sandbox, cached = self.sandbox, self.rule_titles_cache
+    if not (cached and cached.sandbox == sandbox and cached.count == sandbox:rule_count()) then
+        cached = {sandbox=sandbox, count=sandbox:rule_count(), titles={}}
+        for i, code in ipairs(sandbox:rule_texts()) do
+            local summary = Sandbox.summary(code)
+            cached.titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or "Rule " .. i
+        end
+        self.rule_titles_cache = cached
+    end
+    return cached.titles
 end
 
 -- Whether people can post in the thread about a reference. Only a reference with a title
@@ -358,8 +370,9 @@ end
 -- The game sends `request` to the page with each change. Returns the menu, or nil and the
 -- problem, like Game:menu.
 function Game:open_menu(person, reference, request)
-    local sections, problem = self:menu(person, reference)
-    self.menus[person] = {reference=reference, request=request, shown=store.serialize({sections, problem})}
+    local reads, sections, problem = self.sandbox:noting_reads(self.menu, self, person, reference)
+    self.menus[person] = {reference=reference, request=request, shown=store.serialize({sections, problem}),
+        reads=reads}
     return sections, problem
 end
 
@@ -466,8 +479,8 @@ function Game.new(opts)
 end
 
 -- The time to record for a new entry of the history, in milliseconds since 1970. The
--- rules read an entry's time as (now) while the game handles the entry. The rules never
--- read a clock, so replaying the history gives them the same times. The system's
+-- events that happen while the game handles the entry have the entry's time. The rules
+-- never read a clock, so replaying the history gives them the same times. The system's
 -- clock can go backward, like when the clock is corrected. The history's times never go
 -- backward, though: an entry is never earlier than the entry before it.
 function Game:now()
@@ -730,13 +743,18 @@ function Game:show_panels()
             self.shown[id] = text
             self.panels_changed(id, view)
         end
+        -- A menu is worked out again only if something that the menu read might have
+        -- changed (see Sandbox:changed_since)
         local open = self.menus[id]
-        if open then
-            local worked, sections, problem = xpcall(self.menu, debug.traceback, self, id, open.reference)
+        if open and self.sandbox:changed_since(open.reads) then
+            local sandbox = self.sandbox
+            local worked, reads, sections, problem = xpcall(sandbox.noting_reads, debug.traceback, sandbox,
+                self.menu, self, id, open.reference)
             if not worked then
-                self.log("working out a menu failed: " .. tostring(sections))
-                sections, problem = nil, "That menu couldn't be worked out."
+                self.log("working out a menu failed: " .. tostring(reads))
+                reads, sections, problem = nil, nil, "That menu couldn't be worked out."
             end
+            open.reads = reads
             local shown = store.serialize({sections, problem})
             if shown ~= open.shown then
                 open.shown = shown

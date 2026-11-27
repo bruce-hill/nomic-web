@@ -63,8 +63,8 @@ stdlib["the summary of the code 1 in 2 codepoints"] = function(code, most)
     return views.summary(Text(code), most)
 end
 
--- Lengths of time, in seconds, like (now). For example, (how long proposals stay open)
--- can mean (7 days).
+-- Lengths of time, in seconds, like (the time of $handle). For example, (how long
+-- proposals stay open) can mean (7 days).
 local UNITS = {{"day", 86400}, {"hour", 3600}, {"minute", 60}, {"second", 1}}
 for _, unit in ipairs(UNITS) do
     local word, seconds = unit[1], unit[2]
