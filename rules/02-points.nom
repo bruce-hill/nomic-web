@@ -1,10 +1,6 @@
-# Player point counts are tracked as events. If a point change has a $why reason, it will
-# be included in the point change message. The $why format is a table with:
-# {
-#     .text: a textual description
-#     .rule: the rule that granted the points (optional)
-#     .proposal: the proposal that granted the points (optional)
-# }
+# Players' points are events. $why is the reason for the change, or nil. The reason is
+# text, like "a bonus", or a reason from (because $reason). The format of a reason from
+# (because $reason) is {.text, .rule, .proposal} (see KERNEL.md).
 ($player's points went from $old to $new because $why) is an event with checks:
     do nothing
 
@@ -16,15 +12,17 @@
 # The points that each player starts with
 (starting points) means 10
 
-# Give a player some points. A negative number takes points away. The reason is optional,
-# like (give $author 3 points (because "a successful proposal")).
+# Give a player some points. A negative number takes points away. The reason is optional.
+# A reason can be text, like (give $author 3 points "a bonus"). A reason from (because
+# $reason) also links the rule that gave the points, like (give $author 3 points (because
+# "a successful proposal")).
 (give $player $n {points, point} $why) means:
     $old = ($player's points)
     $player's points went from $old to ($old + $n) because $why
 
 # The game announces each change in someone's points, with the reason and the rule that
-# made the change, like "🧮 @alice gained +3 points for a successful proposal, new score:
-# 13 points (Rule 63)". A change of 0 points isn't announced.
+# made the change, like "🧮 @alice got 3 points for (Proposal 4) via (Rule 63) (13 points
+# total)." A change of 0 points isn't announced.
 after ($player's points went from $old to $new because $why) do
 ..(announce $player's points going from $old to $new because $why)
 
@@ -32,15 +30,19 @@ after ($player's points went from $old to $new because $why) do
     $delta = ($new - $old)
     if ($delta == 0): return
     $change = (
-        "gained +$(quantity $delta "point")" if ($delta > 0) else
+        "got $(quantity $delta "point")" if ($delta > 0) else
         .."lost $(quantity -$delta "point")"
     )
+
     $message = "🧮 $player $change"
-    if $why: $message = "$message for $why.text"
-    $message = "$message, new score: $(quantity $new "point")"
-    if ($why and ($why.rule or $why.proposal)):
-        $message = "$message $($why.rule or $why.proposal)"
-    announce $message
+    if ($why is text): $why = {.text = $why}
+    if $why:
+        $message = "$message for $why.text"
+        $source = ($why.rule or $why.proposal)
+        if $source: $message = "$message via $source"
+
+    $total = (quantity $new "point")
+    announce "$message ($total total)."
 
 # Everyone can always see the scoreboard
 panel "Scoreboard" for $viewer:

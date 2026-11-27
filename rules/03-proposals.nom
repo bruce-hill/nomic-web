@@ -95,17 +95,13 @@ after ($author proposed $code) do (start the thread about $author's proposal)
     post to "everyone" in $prop:
         show "Voting on $prop is open. Discuss it here."
 
-# The game announces each proposal in the chat, with what the proposal needs, what it
-# would do, and buttons to vote on it
+# The game announces each proposal in the chat in one line. The proposal's title links to
+# the proposal's menu, which shows the changes and has the buttons to vote.
 after ($author proposed $code) do (announce the proposal by $author)
 
 (announce the proposal by $author) means:
     $prop = (the last time ($author proposed (?)))
-    post to "everyone":
-        show "📢 $author proposed $prop:"
-        show changes (the code of $prop)
-        show what $prop needs
-        show the vote on $prop for (nil)
+    announce "📢 $author proposed $prop."
 
 # Show what a proposal needs and the events that enacting it would make happen. Voters
 # approve everything that a proposal causes, including the work of the helpers that its
@@ -154,15 +150,13 @@ after ($author proposed $code) do (announce the proposal by $author)
 
 (congratulate the author of $prop) means:
     $author = (the author of $prop)
-    announce "🎉 Congratulations $author! Your proposal has been accepted!" as
-    ..the outcome of $prop
+    announce "✅ $author's $prop was enacted." as the outcome of $prop
 
 after (proposal $prop was enacted) do (congratulate the author of $prop)
 
 (announce the rejection of $prop) means:
     $author = (the author of $prop)
-    announce "🪊 Sorry $author, your proposal was rejected." as the outcome of
-    ..$prop
+    announce "❌ $author's $prop was rejected." as the outcome of $prop
 
 after (proposal $prop was rejected) do (announce the rejection of $prop)
 
