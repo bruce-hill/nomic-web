@@ -23,11 +23,13 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 #panes { flex: 1; display: flex; min-height: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* An icon of a window. The window's right side is filled in when the side panel shows. */
-#toggle-sidebar { display: grid; place-items: center; padding: 4px; background: none; color: var(--muted);
-                  border-radius: 6px; }
-#toggle-sidebar:hover { color: var(--text); background: var(--bg); }
-#toggle-sidebar svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
+/* Icon buttons in the header. The side panel's icon is a window, and the window's right
+   side is filled in when the side panel shows. The settings' icon is a gear. */
+#toggle-sidebar, #open-settings { display: grid; place-items: center; padding: 4px; background: none; color: var(--muted);
+                                  border-radius: 6px; }
+#toggle-sidebar:hover, #open-settings:hover { color: var(--text); background: var(--bg); }
+#toggle-sidebar svg, #open-settings svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
+#open-settings svg { stroke-linecap: round; }
 #toggle-sidebar .fill { fill: currentColor; stroke: none; opacity: 0; transition: opacity .15s; }
 #toggle-sidebar[aria-expanded=true] { color: var(--text); }
 #toggle-sidebar[aria-expanded=true] .fill { opacity: .6; }
@@ -63,6 +65,17 @@ button:disabled { opacity: .4; cursor: default; }
 #rc-login:hover { text-decoration: none; }
 #login .err { color: var(--error); min-height: 1em; }
 .hidden { display: none !important; }
+/* The settings (see js/settings.js). Each setting is a row with its name and its control. */
+#settings { width: calc(100% - 32px); max-width: 360px; padding: 0; border: 1px solid var(--border); border-radius: 10px;
+            background: var(--panel); color: var(--text); }
+#settings::backdrop { background: var(--dialog-backdrop); }
+#settings form { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+#settings h2 { margin: 0; font-size: 17px; }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.setting select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
+                  border-radius: 6px; padding: 4px 8px; }
+#settings .buttons { display: flex; justify-content: flex-end; }
+#settings .buttons button { padding: 8px 16px; }
 @media (max-width: 600px) {
   button { padding: 10px; }
   #users { display: none; }

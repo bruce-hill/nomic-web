@@ -16,4 +16,10 @@ export default [
       "no-empty": ["error", {allowEmptyCatch: true}],
     },
   },
+  {
+    // The script that picks the theme runs before the page first shows, so it isn't a
+    // module (see static/js/theme.js)
+    files: ["static/js/theme.js"],
+    languageOptions: {sourceType: "script"},
+  },
 ];

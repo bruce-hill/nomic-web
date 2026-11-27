@@ -1,8 +1,12 @@
 /* The dark theme. A theme is one stylesheet that loads after the core stylesheets in
    static/css/ (see js/theme.js). The core stylesheets lay out the page and read the
    custom properties below, so a theme sets every one of them. A theme can also restyle or
-   rearrange any part of the page with its own rules. Each panel has a data-panel
-   attribute with the panel's name, so a theme can place panels one at a time. */
+   rearrange any part of the page with its own rules. The page gives themes these hooks:
+   - Each panel has a data-panel attribute with the panel's name, so a theme can place
+     panels one at a time.
+   - The body's data-page attribute is "home", "general" or "thread" (see js/threads.js).
+   - The home page has an index of threads (#thread-index), which the core hides.
+   - Each group of messages from one sender is in a .group element (see js/log.js). */
 :root {
   --bg: #15171c; --panel: #1d2027; --border: #2c303a; --text: #d8dbe2; --muted: #8a909e;
   --accent: #7aa2f7; --error: #f7768e; --result: #9ece6a; --announce: #e0af68;

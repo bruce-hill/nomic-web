@@ -37,6 +37,7 @@ local MAX_REQUEST = 64 * 1024
 local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
 local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_RECENT = 100        -- messages shown to people when they connect
+local THREAD_PAGE = 50        -- messages in each page of a thread's older messages
 local CHAT = "say"            -- the type of request for table talk, like (say $message)
 local PRIVATE_CHAT = "psst"   -- the type of request for private table talk, like (psst $people $message)
 local MAX_PROFILE = 16        -- fields in a person's profile
@@ -164,7 +165,7 @@ function Game:titles(threads)
     end
     local defined = Limits.run_unlimited(function()
         local all = {}
-        for thread in next, self.sandbox:threads() do all[#all + 1] = thread end
+        for thread in next, (self.sandbox:threads()) do all[#all + 1] = thread end
         table.sort(all)
         return self.sandbox:titles(threads or all, self.last_time or 0)
     end)
@@ -179,19 +180,52 @@ function Game:has_thread(thread)
     return self:titles({thread})[thread] ~= nil
 end
 
--- The threads that have messages for everyone (see Sandbox:threads). The thread format is
--- {thread, last}. `thread` is the reference that the thread is about, like "(Proposal 7)".
--- `last` is the number of the thread's last message for everyone. The page lists the
--- threads by `last`. A thread without a title isn't listed (see Game:has_thread). `titles`
--- is from Game:titles. If `titles` is nil, this function calls Game:titles.
+-- The threads that have messages for everyone, with a summary of each thread's messages
+-- for everyone (see EventLog:threads). The thread format is {thread, last, count, time,
+-- first_from, last_from}. `thread` is the reference that the thread is about, like
+-- "(Proposal 7)". `last` is the number of the thread's last message. The page lists the
+-- threads by `last`. A thread without a title isn't listed (see Game:has_thread). The
+-- second result is the general chat's summary, without `thread`, or nil if the general
+-- chat has no messages for everyone. `titles` is from Game:titles. If `titles` is nil,
+-- this function calls Game:titles.
 function Game:threads(_, titles)
     titles = titles or self:titles()
     local list = {}
-    for thread, last in next, self.sandbox:threads() do
-        if titles[thread] then list[#list + 1] = {thread=thread, last=last} end
+    local threads, general = self.sandbox:threads()
+    for thread, summary in next, threads do
+        if titles[thread] then
+            summary.thread = thread
+            list[#list + 1] = summary
+        end
     end
     table.sort(list, function(a, b) return a.last > b.last end)
-    return list
+    return list, general
+end
+
+-- A page of the messages in a thread that a person sees, in chronological order (max:
+-- THREAD_PAGE). `thread` is the thread's reference, or nil for the general chat. If
+-- `before` is given, the page has the messages before message number `before`. Otherwise,
+-- the page has the thread's latest messages. The second result says whether the thread
+-- has older messages. A thread without a title has no messages (see Game:has_thread). The
+-- message format is like Game:recent's, and the game keeps what the person was shown in
+-- the same way.
+function Game:thread_messages(person, thread, before)
+    if thread and not self:has_thread(thread) then return {}, false end
+    local found = Limits.run_unlimited(function()
+        return self.sandbox:worked_out(self.last_time or 0, function()
+            local messages, more, problems = self.sandbox:thread_messages(person, thread, before, THREAD_PAGE)
+            return {messages=messages, more=more, problems=problems}
+        end)
+    end)
+    if #found.problems > 0 then self.log("working out what people see of messages failed: " .. found.problems[1]) end
+    local list, shown = {}, self.chat_shown[person] or {}
+    self.chat_shown[person] = shown
+    for i = #found.messages, 1, -1 do
+        local message = found.messages[i]
+        shown[message.id] = store.serialize(message)
+        list[#list + 1] = message
+    end
+    return list, found.more
 end
 
 -- Some messages as each of some people sees them, by the people's IDs, in a transaction
@@ -242,11 +276,14 @@ function Game:recent(person)
     return list
 end
 
--- Work out again the recent messages of each person who was shown messages, and tell them
--- what changed (see Game:recent). A message changes when it's hidden, for example. A
--- message that a person no longer sees is removed, like the messages of the entries that a
--- revert undid. `ids` lists the people's IDs.
+-- Work out again the messages that each person was shown, and tell them what changed (see
+-- Game:recent). A message changes when it's hidden, for example. A message that a person
+-- no longer sees is removed, like the messages of the entries that a revert undid. The
+-- game works out the person's recent messages again, and then the older messages that the
+-- person was shown, like a thread's older messages (see Game:thread_messages). `ids`
+-- lists the people's IDs.
 function Game:refresh_chat(ids)
+    local titles
     for _, id in ipairs(ids) do
         local before = self.chat_shown[id]
         if before then
@@ -259,10 +296,32 @@ function Game:refresh_chat(ids)
                     changed[#changed + 1] = message
                 end
             end
+            local older = {}
             for message_id in next, before do
-                if not now[message_id] and (message_id >= oldest or oldest == math.huge) then
+                if message_id < oldest then
+                    older[#older + 1] = references.message(message_id)
+                elseif not now[message_id] then
                     removed[#removed + 1] = message_id
                 end
+            end
+            -- Game:recent forgot the older messages, so the game keeps the ones that the
+            -- person still sees
+            local still = {}
+            if #older > 0 then
+                titles = titles or self:titles()
+                for _, message in ipairs(self:seen_by({id}, older)[id]) do
+                    if not message.thread or titles[message.thread] then
+                        local text = store.serialize(message)
+                        still[message.id], self.chat_shown[id][message.id] = true, text
+                        if before[message.id] ~= text then
+                            message.to = {id}
+                            changed[#changed + 1] = message
+                        end
+                    end
+                end
+            end
+            for message_id in next, before do
+                if message_id < oldest and not still[message_id] then removed[#removed + 1] = message_id end
             end
             table.sort(removed)
             if #removed > 0 then self.removed(id, removed) end

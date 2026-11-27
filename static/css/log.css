@@ -21,6 +21,13 @@
 .thread-tab[aria-current=page] { color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
 .thread-tab.unseen { color: var(--text); font-weight: 600; }
 .thread-tab.unseen::after { content: " ●"; content: " ●" / " (new)"; color: var(--accent); font-size: 10px; }
+/* The index of threads (see showThreadIndex in js/threads.js). The index is for themes
+   that show it, like a forum's list of topics, so it's hidden here. */
+#thread-index { display: none; }
+/* The button at the top of a feed that shows the thread's older messages (see addHistory
+   in js/log.js) */
+.feed > button.older { display: block; margin: 4px auto 8px; padding: 4px 12px; font-size: 12px; font-weight: 500;
+                       color: var(--text); background: var(--panel); border: 1px solid var(--border); }
 /* A thread's page starts with a card for the menu of the thread's reference, like a
    proposal and the vote on it. The thread's feed comes below. */
 #thread-menu { display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); max-width: 928px;

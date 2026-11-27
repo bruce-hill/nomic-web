@@ -15,7 +15,8 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game.
 - `static/css/*.css`: the core stylesheets, which lay out the page. `static/themes/*.css`:
   the themes. A theme sets the colors and fonts that the core reads, and it can restyle
-  anything else. `static/js/theme.js` lists the themes.
+  anything else. The theme link in `static/index.html` lists the themes, and people pick
+  one in the settings (`static/js/settings.js`).
 - `lib/stdlib.lua`: general-purpose actions for text, lists and time that the rules can use.
 - `draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The
   helper runs outside the game and only reads the game's database.

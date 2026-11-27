@@ -1,16 +1,15 @@
-import {$, load, save} from "./dom.js";
-
-// The page's look comes from one theme, a stylesheet in static/themes/ that loads after
-// the core stylesheets. THEMES lists the themes by name, and the first is the default. A
-// "theme" parameter in the page's address, like ?theme=dark, picks a theme, and the page
-// remembers the choice.
-const THEMES = ["dark"];
-
-export function applyTheme() {
-  const asked = new URLSearchParams(location.search).get("theme");
-  if (THEMES.includes(asked)) save("nomic-theme", asked);
-  const saved = load("nomic-theme");
-  const theme = THEMES.includes(saved) ? saved : THEMES[0];
-  const link = $("theme");
-  if (link.getAttribute("href") !== `themes/${theme}.css`) link.href = `themes/${theme}.css`;
-}
+// Pick the page's theme before the page first shows, so that the page doesn't flash the
+// default theme first. A module runs too late for that, so this script isn't a module. A
+// theme is a stylesheet in static/themes/. The theme link in index.html lists the themes,
+// and the first theme is the default. People pick a theme in the settings (see
+// settings.js), and a "theme" parameter in the page's address, like ?theme=forum, picks
+// one too.
+(() => {
+  const link = document.getElementById("theme"), themes = link.dataset.themes.split(" ");
+  let theme = new URLSearchParams(location.search).get("theme");
+  try {
+    if (themes.includes(theme)) localStorage.setItem("nomic-theme", theme);
+    else theme = localStorage.getItem("nomic-theme");
+  } catch {}
+  if (themes.includes(theme)) link.href = `themes/${theme}.css`;
+})();

@@ -4,8 +4,8 @@ import {setMe, setPeople, nameNode} from "./people.js";
 import {connect} from "./connection.js";
 import {code, renderCode} from "./editor.js";
 import {setClickables} from "./refs.js";
-import {addMessage, startRun, addProblem, addReply, addSystem, finishRun, removeMessages, markMessage, forgetMessages}
-  from "./log.js";
+import {addMessage, startRun, addProblem, addReply, addSystem, finishRun, removeMessages, markMessage, forgetMessages,
+  addHistory} from "./log.js";
 import {initThreads, threadsConnected, setThreads, threadMessage} from "./threads.js";
 import {knownMessages} from "./messages.js";
 import {showMenu} from "./menus.js";
@@ -17,9 +17,7 @@ import {updateHint} from "./completion.js";
 import {loadEmoji} from "./emoji.js";
 import {initInput} from "./input.js";
 import {initDraft, setDraftURL} from "./draft.js";
-import {applyTheme} from "./theme.js";
-
-applyTheme();
+import {initSettings} from "./settings.js";
 
 // Whether the server lets people play as guests. The server says so when it turns someone
 // away.
@@ -110,9 +108,11 @@ function join(name) {
       else if (msg.kind === "input") startRun(msg);
       else if (msg.kind === "error") addProblem(msg.text);
       else if (msg.kind === "view" && Array.isArray(msg.parts)) addReply(msg);
-      if (msg.thread) threadMessage(msg);
+      if (msg.kind === "chat" || msg.kind === "announce") threadMessage(msg);
+    } else if (msg.type === "history") {
+      addHistory(msg);
     } else if (msg.type === "threads") {
-      setThreads(msg.threads, msg.titles);
+      setThreads(msg.threads, msg.general, msg.titles);
     } else if (msg.type === "removed") {
       // The messages that you don't see any more, like the messages that a revert undid.
       // Their numbers can be used again, so the page takes the next message with one of
@@ -148,6 +148,7 @@ initThreads();
 initRules();
 initInput();
 initDraft();
+initSettings();
 loadEmoji();
 
 $("login").querySelector("form").addEventListener("submit", (e) => {

@@ -2323,11 +2323,39 @@ function Sandbox:changed_what_people_see(after)
     return false
 end
 
--- The threads that have messages for everyone, with the number of each thread's last
--- message for everyone (see EventLog:threads)
+-- A summary of each thread that has messages for everyone, and of the general chat (see
+-- EventLog:threads)
 function Sandbox:threads()
     if not self.events[SENT] then return {} end
     return self.event_log:threads(SENT, self.event_count)
+end
+
+-- The messages in a thread that a person sees, newest first, as Sandbox:seen gives them
+-- (max: `limit`). `thread` is the thread's reference, or nil for the general chat. If
+-- `before` is given, only the messages before message number `before` count. The kernel
+-- looks at no more than MAX_SCANNED messages. The second result says whether the thread
+-- has older messages. The third result lists the problems with the rules' (what $player
+-- sees of $message).
+function Sandbox:thread_messages(viewer, thread, before, limit)
+    if not self.events[SENT] then return {}, false, {} end
+    local upto = self.setting_up and 0 or self.event_count
+    if before then
+        local sequence = self.event_log:by_ordinal(SENT, before)
+        if not sequence then return {}, false, {} end
+        upto = math.min(upto, sequence - 1)
+    end
+    local function id_of(value) return self.people.ids[value] end
+    local next_time = self.event_log:each(SENT, "___=", {n=4, [4]=thread}, id_of, nil, upto, true)
+    local list, problems, scanned = {}, {}, 0
+    while true do
+        local sequence, ordinal = next_time()
+        if not sequence then return list, false, problems end
+        if #list >= limit or scanned >= MAX_SCANNED then return list, true, problems end
+        scanned = scanned + 1
+        local shown, problem = self:seen(viewer, self:handle_of(SENT, sequence, ordinal))
+        if shown then list[#list + 1] = shown end
+        if problem then problems[#problems + 1] = problem end
+    end
 end
 
 -- The number of the last message, or 0. A message's number is the message event's

@@ -197,6 +197,13 @@ end
 
 local game = nil
 
+-- The threads, with a summary of each thread's messages and of the general chat's (see
+-- Game:threads), and the titles of references
+local function threads_json(id, titles)
+    local threads, general = game:threads(id, titles)
+    return {type="threads", threads=threads, general=general, titles=titles}
+end
+
 -- Sends the current text of the messages whose marks changed (see Game:marks). Each
 -- message's update goes to the online people that the message was posted to.
 local function marked(messages)
@@ -302,7 +309,7 @@ local function play(server, ws, id, profile)
     -- Send the threads and titles first, so the text that mentions a titled reference
     -- shows the reference's title
     local titles = game:titles()
-    queue_json(conn, {type="threads", threads=game:threads(id, titles), titles=titles})
+    queue_json(conn, threads_json(id, titles))
     local rules, actions = rule_messages()
     queue_json(conn, rules)
     queue_json(conn, actions)
@@ -312,19 +319,22 @@ local function play(server, ws, id, profile)
     broadcast_users()
     for _, message in ipairs(game:recent(id)) do tell(id, message) end
 
-    -- The client sends five kinds of messages.
-    -- {code, thread} is code to run (see Game:submit). Only the sender sees the code and
-    -- the code's errors. `thread` is the thread that the code came from, or nil for the
-    -- general chat.
-    -- {menu, request} asks for the menu of something that the person clicked, by the
-    -- thing's reference (see Game:open_menu). The server answers with the same request
-    -- number. The server answers again whenever the menu changes, until
-    -- {closed_menu = request} says that the person closed the menu.
-    -- {revert, reason} comes from an admin.
-    -- {ping=true} comes from the page every 25 seconds. The pings let the server drop a
-    -- connection that has gone quiet, like a connection from a laptop that went to sleep.
-    -- Then the person can connect again. WebSocket pings wouldn't work for this, because
-    -- lua-http handles the pongs by itself.
+    -- The client sends six kinds of messages:
+    -- - {code, thread} is code to run (see Game:submit). Only the sender sees the code
+    --   and the code's errors. `thread` is the thread that the code came from, or nil for
+    --   the general chat.
+    -- - {menu, request} asks for the menu of something that the person clicked, by the
+    --   thing's reference (see Game:open_menu). The server answers with the same request
+    --   number. The server answers again whenever the menu changes, until {closed_menu =
+    --   request} says that the person closed the menu.
+    -- - {history=true, thread, before} asks for a page of a thread's messages, or of the
+    --   general chat's if `thread` is nil (see Game:thread_messages). The server answers
+    --   with the thread, the messages, and whether the thread has older messages.
+    -- - {revert, reason} comes from an admin.
+    -- - {ping=true} comes from the page every 25 seconds. The pings let the server drop a
+    --   connection that has gone quiet, like a connection from a laptop that went to
+    --   sleep. Then the person can connect again. WebSocket pings wouldn't work for this,
+    --   because lua-http handles the pongs by itself.
     while true do
         local text, _, errno = ws:receive(config.idle_timeout)
         if not text then
@@ -360,6 +370,16 @@ local function play(server, ws, id, profile)
             local checked, discuss = pcall(game.has_thread, game, message.menu)
             queue_json(conn, {type="menu", request=request, sections=sections, error=problem,
                 discuss=checked and discuss})
+        elseif type(message) == "table" and message.history == true then
+            local thread = type(message.thread) == "string" and message.thread or nil
+            local worked, messages, more = xpcall(game.thread_messages, debug.traceback, game, id, thread,
+                math.tointeger(message.before))
+            if not worked then log("internal error:", tostring(messages)) end
+            local list = {}
+            for i, shown in ipairs(worked and messages or {}) do
+                list[i] = message_json(shown.from and "chat" or "announce", shown.text, shown)
+            end
+            queue_json(conn, {type="history", thread=thread, messages=list, more=worked and more or false})
         elseif type(message) == "table" and message.closed_menu ~= nil then
             game:close_menu(id, math.tointeger(message.closed_menu))
         elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then
@@ -447,7 +467,7 @@ game = Game.new({
     threads_changed=function()
         local titles = game:titles()
         for _, id in ipairs(user_order) do
-            queue_json(by_id[id], {type="threads", threads=game:threads(id, titles), titles=titles})
+            queue_json(by_id[id], threads_json(id, titles))
         end
     end,
     panels_changed=function(id, panels)

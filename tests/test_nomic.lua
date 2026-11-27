@@ -167,6 +167,40 @@ test("proposal statuses", function()
         "a rejected proposal's title says that the proposal was rejected")
 end)
 
+test("a thread's older messages", function()
+    -- People read a thread's older messages a page at a time, newest page first. The game
+    -- keeps what each person was shown, so hiding an older message changes it on the
+    -- person's page.
+    local game = game_with({"alice", "bob"})
+    local topic = '(Topic "history")'
+    game:submit("alice", 'start a thread about "history"', reply)
+    for i = 1, 120 do game:submit("bob", "post " .. i, reply, topic) end
+    local page, more = game:thread_messages("alice", topic)
+    expect(#page == 50 and page[1].text == "post 71" and page[50].text == "post 120" and more,
+        "a thread's first page has its latest messages, in chronological order")
+    local pages = {page}
+    while more do
+        page, more = game:thread_messages("alice", topic, page[1].id)
+        table.insert(pages, 1, page)
+    end
+    expect(#pages == 3 and #pages[1] == 21 and string.find(pages[1][1].text, "started this thread", 1, true)
+        and pages[1][21].text == "post 20", "the last page of a thread has its first message")
+    local general = game:thread_messages("alice")
+    local in_general = #general > 0
+    for _, message in ipairs(general) do in_general = in_general and message.thread == nil end
+    expect(in_general, "the general chat's pages have only the general chat's messages")
+    local hidden_thread = game:thread_messages("alice", '(Topic "")')
+    expect(#hidden_thread == 0, "a thread without a title has no messages")
+    local oldest = pages[1][2]
+    out.marked = {}
+    enact(game, "alice", "    (Message " .. oldest.id .. ') was hidden (because "spam")')
+    local marked
+    for _, message in ipairs(out.marked) do
+        if message.id == oldest.id and message.to[1] == "alice" then marked = message end
+    end
+    expect(marked and marked.censored, "hiding an older message that someone loaded changes it on their page")
+end)
+
 test("threads", function()
     -- Each thread is about something clickable, like a proposal. A thread starts with its
     -- first message, and the game starts a proposal's thread.
@@ -193,6 +227,11 @@ test("threads", function()
     threads = game:threads("carol")
     expect(#threads == 1 and threads[1].thread == "(Proposal 1)" and threads[1].last > first,
         "each thread says when someone last spoke in it")
+    expect(threads[1].count == 3 and threads[1].first_from == nil and threads[1].last_from == "bob"
+        and threads[1].time > 0, "each thread has a summary of its messages")
+    local _, general = game:threads("carol")
+    expect(general and general.count == 1 and general.first_from == nil and general.thread == nil,
+        "the general chat has a summary too")
     game:submit("bob", "and this rule?", reply, "(Rule 1)")
     expect(game:threads("carol")[1].thread == "(Rule 1)", "the most recently active thread comes first")
     -- Everyone can read a thread, even people who join later. Private messages in the
@@ -204,6 +243,9 @@ test("threads", function()
         and string.find(texts("alice", "(Proposal 1)"), "just between us", 1, true),
         "someone who joins later can read a thread, but not its private messages")
     expect(game:threads("dave")[1].last > 0, "someone who joins later sees when someone last spoke in a thread")
+    for _, t in ipairs(game:threads("dave")) do
+        if t.thread == "(Proposal 1)" then expect(t.count == 3, "a thread's summary leaves out private messages") end
+    end
     local in_thread
     for _, message in ipairs(game:recent("dave")) do
         if message.thread == "(Proposal 1)" then in_thread = message end

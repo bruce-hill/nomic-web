@@ -2,7 +2,7 @@ import {$, element} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {formatMessage, withReferences, quoteNode} from "./format.js";
 import {editAgain} from "./input.js";
-import {sendRevert} from "./connection.js";
+import {sendRevert, sendHistory} from "./connection.js";
 import {knownMessages, messageRowOf} from "./messages.js";
 import {messageReference, replyIn} from "./refs.js";
 import {openMenu} from "./menus.js";
@@ -21,6 +21,8 @@ const GROUP_SECONDS = 5 * 60;
 // that's showing. Your code's problems and notes about the connection go in that feed.
 const feeds = new Map([["", general]]);
 let shown = general;
+// The thread of each feed, or null for the general chat's feed
+const threadOf = new WeakMap([[general, null]]);
 // The feed of a thread, or of the general chat if `thread` is null. feedOf makes a
 // thread's feed if the page doesn't have it.
 function feedOf(thread) {
@@ -29,13 +31,77 @@ function feedOf(thread) {
     feed = element("div", "feed hidden");
     $("log-body").append(feed);
     feeds.set(thread, feed);
+    threadOf.set(feed, thread);
   }
   return feed;
 }
+// The state of each feed's older messages. The page asks the server for a feed's older
+// messages a page at a time (see sendHistory), first when the feed shows. The format is
+// {asked, loading, more, button}. `asked` is whether the page has asked for a page.
+// `loading` is whether the page is waiting for a page. `more` is whether the thread has
+// older messages than the feed has, and then `button` shows at the top of the feed. The
+// button asks for the next page.
+let histories = new WeakMap();
+function historyOf(feed) {
+  if (!histories.has(feed)) histories.set(feed, {asked: false, loading: false, more: false, button: null});
+  return histories.get(feed);
+}
+
+// Ask for the page of a feed's messages before the oldest message that the feed has
+function askOlder(feed) {
+  const history = historyOf(feed), oldest = feed.querySelector(".row[data-id]");
+  if (history.loading || !sendHistory(threadOf.get(feed), oldest ? Number(oldest.dataset.id) : undefined)) return;
+  history.asked = history.loading = true;
+  if (history.button) history.button.disabled = true;
+}
+
+// Show a page of a thread's older messages at the top of the thread's feed. The page
+// format is {thread, messages, more} (see Game:thread_messages). The feed already has
+// some of the messages, like the recent messages that the server sent on connecting. The
+// page's other messages are older than the feed's.
+export function addHistory(page) {
+  const feed = feedOf(page.thread || null), history = historyOf(feed);
+  history.loading = false;
+  history.more = !!page.more;
+  const groups = [];
+  let previous = null;
+  for (const msg of Array.isArray(page.messages) ? page.messages : []) {
+    if (!Number.isInteger(msg.id) || knownMessages.has(msg.id)) continue;
+    knownMessages.set(msg.id, msg);
+    const time = timeOf(msg), sender = senderOf(msg);
+    const grouped = previous && previous.sender === sender && time - previous.time < GROUP_SECONDS;
+    const row = messageRow(msg, grouped);
+    if (grouped) groups[groups.length - 1].append(row);
+    else groups.push(groupWith(row));
+    previous = {sender, time, row};
+  }
+  if (history.button) history.button.remove();
+  feed.prepend(...groups);
+  // A feed that had no messages continues the page's last group
+  if (previous && !lastGroups.has(feed)) lastGroups.set(feed, previous);
+  if (history.more) {
+    history.button ||= olderButton(feed);
+    history.button.disabled = false;
+    feed.prepend(history.button);
+  }
+}
+
+function olderButton(feed) {
+  const button = element("button", "older", "Show older messages");
+  button.type = "button";
+  button.addEventListener("click", () => askOlder(feed));
+  return button;
+}
 // The last message's sender, time, and row in each feed. The next message from the same
 // sender joins the last message's group if it comes soon after and nothing else came
-// between.
+// between. Each group of messages is in a .group element, so a theme can lay out a group
+// as one post. The first row of a group has the sender's name and picture.
 const lastGroups = new WeakMap();
+const groupWith = (row) => {
+  const group = element("div", "group");
+  group.append(row);
+  return group;
+};
 // The code that you're running and its problems. `run` is set from when the server shows
 // the code as "input" until it says that the code is "done". The format is {code,
 // problems}.
@@ -166,9 +232,10 @@ export function addMessage(msg) {
 function appendMessage(feed, msg) {
   const time = timeOf(msg), sender = senderOf(msg), last = lastGroups.get(feed);
   const grouped = last && last.sender === sender && time - last.time < GROUP_SECONDS
-    && last.row === feed.lastElementChild;
+    && last.row.parentElement === feed.lastElementChild;
   const row = messageRow(msg, grouped);
-  feed.append(row);
+  if (grouped) last.row.parentElement.append(row);
+  else feed.append(groupWith(row));
   lastGroups.set(feed, {sender, time, row});
 }
 
@@ -184,6 +251,7 @@ function replaceRow(row, remade) {
 export function showFeed(thread) {
   shown = feedOf(thread);
   for (const feed of feeds.values()) feed.classList.toggle("hidden", feed !== shown);
+  if (!historyOf(shown).asked) askOlder(shown);
   // Scroll to the bottom of the log (see #log in log.css)
   log.scrollTop = 0;
 }
@@ -213,6 +281,9 @@ export function markMessage(update) {
 // removes or disables the rows' buttons that would act on the old messages.
 export function forgetMessages() {
   knownMessages.clear();
+  // The new game's threads have other messages, so the page asks for their pages again
+  document.querySelectorAll(".feed > button.older").forEach((button) => button.remove());
+  histories = new WeakMap();
   for (const row of document.querySelectorAll(".feed .row[data-id]")) {
     delete row.dataset.id;
     row.querySelectorAll("button.message-menu").forEach((button) => button.remove());
@@ -267,7 +338,7 @@ function justYouRow(name, ...contents) {
     head.append(element("span", "name", name), element("span", "tag", "just you"), timeElement(Date.now() / 1000));
     body.append(head, ...contents);
     row.append(gutter, body);
-    shown.append(row);
+    shown.append(groupWith(row));
   });
 }
 
@@ -313,9 +384,14 @@ export function removeMessages(ids) {
     const row = messageRowOf(id);
     knownMessages.delete(id);
     if (row) {
-      const feed = row.closest(".feed"), last = lastGroups.get(feed);
+      const feed = row.closest(".feed"), last = lastGroups.get(feed), group = row.parentElement;
+      const next = row.nextElementSibling;
       if (last && last.row === row) lastGroups.delete(feed);
       row.remove();
+      if (group.classList.contains("group") && !group.children.length) group.remove();
+      // The next message in the group starts the group now, with the sender's name
+      const nextMsg = next && row.classList.contains("first") && knownMessages.get(Number(next.dataset.id));
+      if (nextMsg) replaceRow(next, messageRow(nextMsg, false));
     }
     for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(id)}"]`)) {
       quote.replaceWith(quoteNode(id, messageReference(id)));

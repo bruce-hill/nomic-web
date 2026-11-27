@@ -1,0 +1,260 @@
+/* The forum theme: a message board from around 2003. The home page is the index of
+   topics, and each thread is a topic. A topic's page has the topic's posts from oldest to
+   newest, with the box for posting a reply at the end. The whole page scrolls, and the
+   side panel is a column of boxes on the right. Each message is a post, with its author in
+   a column on the left. Panels, menus and the rules are tables with blue headers. The
+   theme is light, with Verdana text. */
+:root {
+  --bg: #ffffff; --panel: #efefef; --border: #98aab1; --text: #000000; --muted: #555555;
+  --accent: #006699; --error: #aa0000; --result: #2e7d32; --announce: #c06000;
+  --whisper: #7b3fa0;
+  --on-accent: #ffffff;
+  --pill-person: #006699; --pill-proposal: #7b3fa0; --pill-rule: #2e7d32;
+  --pill-other: #555555;
+  --raised: #ffffff; --raised-border: #98aab1;
+  --raised-shadow: 3px 3px 0 rgba(0,0,0,.18);
+  --backdrop: rgba(229,229,229,.92); --dialog-backdrop: rgba(0,0,0,.3);
+  --hover-tint: #efefef; --quote-tint: #fafafa;
+  --name-lightness: 30%; --avatar-lightness: 42%; --quote-edge-lightness: 45%;
+  --nt-word: #006600; --nt-op: #007700; --nt-var: #0000bb; --nt-num: #a0522d; --nt-text: #dd0000;
+  --nt-esc: #c71585; --nt-key: #0000bb; --nt-punct: #007700; --nt-comment: #ff8000;
+  --bar-track: #ffffff; --bar-other: #3d7fc7;
+  --mono: "Courier New", Courier, monospace;
+  --sans: Verdana, Geneva, "DejaVu Sans", Arial, Helvetica, sans-serif;
+  --serif: Georgia, serif;
+  /* The forum's own colors: the headers' blues, the rows' greys, and the width of the
+     authors' column */
+  --head: #006699; --head2: #0a4f78; --head-text: #ffa34f;
+  --row1: #efefef; --row2: #dee3e7; --row3: #d1d7dc; --line: #98aab1; --hover-link: #dd6900;
+  --author: 150px;
+}
+.bar[data-meaning=yes] { --bar: var(--result); }
+.bar[data-meaning=no] { --bar: var(--error); }
+
+/* The page is a white board on a grey background. The window scrolls the whole board. */
+body { display: block; height: auto; min-height: 100%; font: 12px/1.4 var(--sans); background: #e5e5e5;
+       padding: 10px; }
+header, main { max-width: 1400px; width: 100%; margin: 0 auto; background: #fff; border: 2px solid var(--line); }
+header { border-bottom: 0; padding: 10px 12px; flex-wrap: wrap; }
+/* The main column has the page's content, and the side panel is on the right. The side
+   panel spans the main column's rows, and the last row takes the rest of the side panel's
+   height, so the main column's rows don't stretch. */
+main { border-top: 0; display: grid; grid-template-columns: minmax(0, 1fr) 280px;
+       grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding-bottom: 10px; }
+main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
+#panes { display: contents; }
+#log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 10px 0 0; }
+#reply-bar { grid-column: 1; grid-row: 4; }
+/* The suggestions and the hint for private messages come and go as people type, so they
+   don't take room in the page. Each one is positioned in the reply box's grid cell. The
+   cell names both of its lines, since an absolute item's "auto" line is the page's edge.
+   The suggestions sit on top of the reply box, and the hint covers the box's header. */
+#completions, #private-hint { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 10px; right: 10px;
+                              z-index: 3; }
+#completions { bottom: calc(100% - 10px); box-shadow: var(--raised-shadow); }
+#private-hint { top: 10px; background: color-mix(in srgb, var(--whisper) 12%, #fff); }
+form#editor { grid-column: 1; grid-row: 5; }
+#rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; }
+#sidebar-resizer { display: none; }
+#sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; overflow: visible; position: sticky; top: 0;
+           max-height: 100vh; overflow-y: auto; }
+a:hover { color: var(--hover-link); }
+button { background: linear-gradient(#fff, #d6d6d6); color: #000; border: 1px solid #555; border-radius: 2px;
+         font: bold 11px var(--sans); }
+button:hover:not(:disabled) { background: linear-gradient(#fafafa, #c2d6e3); }
+
+/* The header is the board's banner, with the logo and the links */
+header h1 { width: 150px; height: 56px; display: grid; place-items: center; border: 1px solid var(--line);
+            background: linear-gradient(#fff, #cfe0ea); color: var(--head);
+            font: bold italic 28px/1 "Trebuchet MS", var(--sans); letter-spacing: -1px;
+            text-shadow: 2px 2px 0 #fff, 3px 3px 0 #9cc; text-transform: lowercase; }
+#status, #users { font-size: 11px; }
+#views, #rules-mode { background: none; gap: 14px; padding: 0; border-radius: 0; }
+#views button, #rules-mode button { padding: 0; border: 0; background: none; color: var(--accent);
+                                    font: bold 11px var(--sans); }
+#views button::before, #rules-mode button::before { content: ""; display: inline-block; width: 11px; height: 11px;
+  margin-right: 4px; vertical-align: -1px; border: 1px solid #a26a00; border-radius: 2px;
+  background: linear-gradient(135deg, #ffd34d, #e39b12); }
+#views button:hover, #rules-mode button:hover { color: var(--hover-link); text-decoration: underline; }
+#views button[aria-pressed=true], #rules-mode button[aria-pressed=true] { background: none; box-shadow: none; color: #000; }
+#toggle-sidebar, #open-settings { border: 0; background: none; color: var(--accent); border-radius: 0; }
+#toggle-sidebar:hover, #open-settings:hover { background: none; color: var(--hover-link); }
+
+/* The list of threads is the breadcrumb: the index, and then the topic that's showing */
+#thread-list { position: static; display: block; max-width: none; margin: 0 10px 8px; padding: 0; overflow: visible;
+               background: none; border: 0; font-weight: bold; font-size: 12px; }
+.thread-tab { display: none; padding: 0; border-radius: 0; color: var(--accent); font-size: 12px; white-space: normal; }
+.thread-tab:hover { color: var(--hover-link); background: none; text-decoration: underline; }
+.thread-tab:first-child, .thread-tab[aria-current=page] { display: inline; }
+.thread-tab:first-child { font-size: 0; }
+.thread-tab:first-child::before { content: "Nomic Forum Index"; font-size: 12px; }
+.thread-tab[aria-current=page]:not(:first-child) { color: #000; background: none; box-shadow: none; }
+.thread-tab[aria-current=page]:not(:first-child)::before { content: "->"; margin: 0 6px; color: #000; }
+.thread-tab.unseen::after { content: none; }
+[data-page=general] #thread-list::after { content: "->\00a0 General chat"; margin-left: 6px; }
+.feed { max-width: none; margin: 0 10px; }
+.feed > button.older { margin: 0 0 8px; }
+
+/* The home page is the index of topics, in place of the general chat */
+[data-page=home] #thread-index { display: block; }
+[data-page=home] :is(.feed, #thread-menu, #completions, #reply-bar, #private-hint, form#editor) { display: none; }
+#thread-index { margin: 0 10px; }
+#thread-index table { width: 100%; border-collapse: separate; border-spacing: 1px; background: var(--line); }
+#thread-index th { padding: 5px 8px; text-align: left; color: #fff; font-size: 11px; white-space: nowrap;
+                   background: linear-gradient(var(--head), var(--head2)); }
+#thread-index td { padding: 6px 8px; background: var(--row1); vertical-align: middle; }
+#thread-index tr:nth-child(even) td { background: var(--row2); }
+#thread-index .topic { width: 55%; }
+#thread-index .topic a { font-weight: bold; font-size: 12px; }
+/* A folder before each topic. A topic with posts that you haven't seen has a full folder. */
+#thread-index .topic::before { content: ""; display: inline-block; width: 13px; height: 11px; margin-right: 8px;
+                               vertical-align: -1px; border: 1px solid #888; border-radius: 2px;
+                               background: linear-gradient(135deg, #f2f2f2, #c8c8c8); }
+#thread-index tr.unseen .topic::before { border-color: #a26a00; background: linear-gradient(135deg, #ffd34d, #e39b12); }
+#thread-index .starter, #thread-index .replies { text-align: center; }
+#thread-index .latest { font-size: 10px; white-space: nowrap; }
+#thread-index .person-name { font-weight: bold; color: var(--accent); cursor: pointer; }
+#thread-index .game-name { font-weight: bold; color: var(--error); }
+
+/* A thread's topic, like a proposal and its vote, is the thread's poll at the top */
+#thread-menu { width: auto; max-width: none; margin: 0 10px 10px; padding: 0 0 8px; gap: 8px; border-radius: 0;
+               font-size: 12px; background: var(--row1); }
+#thread-menu .menu-section { padding: 0 8px; }
+#thread-menu .menu-section h3 { display: block; margin: 0 -8px; padding: 5px 8px; color: #fff; font-size: 11px;
+                                text-transform: none; letter-spacing: 0;
+                                background: linear-gradient(var(--head), var(--head2)); }
+
+/* A group of messages from one author is a post (see .group in js/log.js). The author's
+   name and picture are in the shaded column on the left. The messages are on the right,
+   with the time of the first message at the top, and a faint line and the time before
+   each later message. A post is tall enough for the picture. */
+.group { position: relative; min-height: 108px; margin-bottom: 6px; padding-left: calc(var(--author) + 1px);
+         border: 1px solid var(--line);
+         background: linear-gradient(to right, var(--row2) var(--author), var(--line) var(--author)
+                                     calc(var(--author) + 1px), var(--row1) calc(var(--author) + 1px)); }
+.group > .row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 0 6px;
+                margin: 0; padding: 0 8px; }
+.group > .row:hover { background: var(--hover-tint); }
+.group > .row:last-child { padding-bottom: 8px; }
+/* The first message's sender goes in the authors' column */
+.group > .row.first .name { position: absolute; top: 6px; left: 8px; width: calc(var(--author) - 16px);
+                            font-size: 12px; overflow-wrap: anywhere; }
+.group > .row.first .gutter { position: absolute; top: 28px; left: 8px; width: auto; }
+.group > .row .head { display: flex; gap: 6px; align-items: baseline; padding: 6px 0 3px; margin-bottom: 6px;
+                      border-bottom: 1px solid #c2cdd6; }
+.group > .row .head time { font-size: 10px; color: #444; }
+.group > .row .head time::before { content: "Posted: "; }
+/* A later message has a faint line above it, with its time at the right */
+.group > .row:not(.first) { padding-top: 5px; border-top: 1px dotted #c2cdd6; }
+.group > .row:not(.first) .gutter { grid-column: 2; grid-row: 1; width: auto; padding-top: 1px; }
+.group > .row:not(.first) .gutter time { opacity: 1; padding: 0; font-size: 10px; color: #777; }
+.group > .row .body { grid-column: 1; grid-row: 1; }
+.group > .row button.message-menu, .group > .row button.revert { grid-column: 3; grid-row: 1; margin-top: 4px;
+                                                                 padding: 0 5px; font: bold 9px var(--sans);
+                                                                 color: #333; border: 1px solid #888; }
+.group > .row.first button.message-menu, .group > .row.first button.revert { margin-top: 6px; }
+.row .avatar { width: 64px; height: 64px; border: 1px solid #888; border-radius: 0; color: #fff;
+               font: bold 28px var(--serif); text-shadow: 1px 1px 0 #000;
+               background: linear-gradient(135deg, hsl(var(--hue) 45% 45%), hsl(var(--hue) 50% 25%)); }
+.row.game .name { color: var(--error); }
+.row.game .avatar { border-radius: 0; color: #fff; border-color: #888; font-family: var(--serif);
+                    background: linear-gradient(135deg, #c0392b, #6d1a12); }
+.group > .row.mentioned { background: #fff7d6; box-shadow: inset 3px 0 var(--announce); }
+.group > .row.private { background: #f3eafa; padding-left: 5px; box-shadow: none; }
+.row.private .text { color: var(--text); }
+.row.private .tag { padding: 0 4px; border-radius: 0; }
+/* A problem with something that you sent is a box of its own */
+.feed > .row:not(.system) { display: block; margin-bottom: 6px; padding: 6px 8px; border: 1px solid var(--line);
+                            background: var(--row1); }
+.feed > .row:not(.system) .gutter { display: none; }
+.text { font-size: 12px; }
+.text code, .text pre.fenced { border-color: #c2cdd6; border-radius: 0; background: #fafafa; color: #006600; }
+:is(.widgets, .panel-body, .menu-section) pre.code, .menu-section pre.code { background: #fafafa; border-color: #c2cdd6;
+                                                                            border-radius: 0; }
+button.quote { border-radius: 0; background: #fafafa; border: 1px solid #c2cdd6; font: 11px var(--sans);
+               border-left: 3px solid hsl(var(--hue, 40) 55% var(--quote-edge-lightness)); }
+
+/* Notes about the connection are the board's announcements */
+.row.system { display: block; margin: 0 0 8px; padding: 4px 6px; border: 1px solid #e3c25a; background: #fff7d6;
+              color: #000; font-size: 11px; }
+.row.system::before { content: "Announcement: "; flex: none; border: 0; font-weight: bold; color: var(--error); }
+.row.system::after { display: none; }
+.row.system:hover { background: #fff7d6; }
+
+/* People and references are bold links */
+:is(.nt-mention, .ref-pill):not(#code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none;
+                                              font-weight: bold; }
+.ref-pill:hover:not(#code-hl *) { background: none; text-decoration: underline; }
+.nt-mention.me:not(#code-hl *) { background: none; box-shadow: none; }
+
+/* Bars are the poll's meters, with rounded ends */
+.bars { font-size: 12px; font-weight: bold; }
+.bar-track { height: 13px; border-radius: 0; border: 1px solid #555; border-width: 1px 3px; border-color: #555; }
+.bar-fill { background: linear-gradient(color-mix(in srgb, var(--bar) 45%, #fff), var(--bar) 60%,
+                                        color-mix(in srgb, var(--bar) 75%, #000)); }
+.bar-count { color: var(--text); }
+.bar-count::before { content: "[ "; }
+.bar-count::after { content: " ]"; }
+
+/* The side panel is a column of tables, each with a blue header */
+#sidebar { background: #fff; padding: 10px 10px 10px 0; }
+#sidebar-resizer { border-left: 0; }
+.panel { border: 1px solid var(--line); border-radius: 0; background: var(--row1); }
+.panel summary { padding: 5px 8px; font-size: 11px; color: #fff; background: linear-gradient(var(--head), var(--head2)); }
+button.panel-edit { border-radius: 2px; font: bold 9px var(--sans); line-height: 16px; color: #333;
+                    background: linear-gradient(#fff, #d6d6d6); }
+.panel-body { padding: 8px; }
+:is(.widgets, .panel-body, .menu-section) table { border-collapse: separate; border-spacing: 1px; background: var(--line); }
+:is(.widgets, .panel-body, .menu-section) th { background: var(--row3); color: #000; font-weight: bold; font-size: 11px;
+                                               border: 0; padding: 4px 6px; }
+:is(.widgets, .panel-body, .menu-section) td { background: #fff; padding: 4px 6px; }
+:is(.widgets, .panel-body, .menu-section) tr:nth-child(even) td { background: var(--row2); }
+:is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--text); font-weight: bold; }
+:is(.widgets, .panel-body, .menu-section) .buttons button { padding: 2px 8px; font-size: 11px; line-height: 16px; }
+
+/* The editor is the box for posting a reply, at the end of the topic */
+form#editor { margin: 10px 10px 0; border: 1px solid var(--line); background: var(--row2); }
+#completions, #reply-bar { border: 1px solid var(--line); }
+#reply-bar { margin: 10px 10px -11px; }
+form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -16px 6px; padding: 5px 16px;
+                      color: #fff; font-weight: bold; font-size: 11px;
+                      background: linear-gradient(var(--head), var(--head2)); }
+textarea, #code-hl { border-radius: 0; border-color: #555; }
+#code-hl { background: #fff; }
+#send { padding: 0 14px; }
+#completions, #reply-bar { background: var(--row1); }
+[data-page=general] form#editor::before { content: "Post in the general chat"; }
+
+/* The rules are the board's sticky topics */
+#rules { background: #fff; }
+#rules-head { background: #fff; }
+#rules h2 { font: bold 18px "Trebuchet MS", var(--sans); }
+#rules-search { border-radius: 0; border-color: #555; background: #fff; }
+.rule-card, .rule-changes > li, .event-card { border-radius: 0; background: var(--row1); }
+.rule-card pre, .event-card pre { border-radius: 0; background: #fafafa; border-color: #c2cdd6; }
+.rule-badge, button.rule-ref { border-radius: 0; }
+.rule-table th { background: var(--row3); color: #000; }
+
+/* Popups and dialogs are plain boxes */
+#profile, #menu { border-radius: 0; }
+#profile .avatar { border-radius: 0; }
+#login form, #draft, #settings { border-radius: 0; border: 2px solid var(--line); background: #fff; }
+#login input, .setting select, #draft textarea, #draft-preview { border-radius: 0; border-color: #555; background: #fff; }
+#settings h2, #login h2, #draft h2 { font: bold 16px "Trebuchet MS", var(--sans); }
+
+@media (max-width: 900px) {
+  body { padding: 0; }
+  header, main { border: 0; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  #sidebar { position: absolute; inset: 0; max-height: none; }
+  #thread-index .starter, #thread-index th:nth-child(2) { display: none; }
+  :root { --author: 96px; }
+  .row .avatar { width: 48px; height: 48px; font-size: 20px; }
+  .group { min-height: 88px; }
+}
+@media (max-width: 600px) {
+  :root { --author: 72px; }
+  .row .avatar { width: 36px; height: 36px; font-size: 16px; }
+  .group { min-height: 76px; }
+  header h1 { width: auto; height: auto; padding: 4px 8px; font-size: 20px; }
+}
