@@ -8,6 +8,8 @@
    - The home page has an index of threads (#thread-index), which the core hides.
    - Each group of messages from one sender is in a .group element (see js/log.js). */
 :root {
+  /* Scrollbars and form controls are dark too */
+  color-scheme: dark;
   --bg: #15171c; --panel: #1d2027; --border: #2c303a; --text: #d8dbe2; --muted: #8a909e;
   --accent: #7aa2f7; --error: #f7768e; --result: #9ece6a; --announce: #e0af68;
   --whisper: #bb9af7;
