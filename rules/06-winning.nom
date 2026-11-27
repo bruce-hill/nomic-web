@@ -1,6 +1,6 @@
 # A proposal's author gets points for a successful proposal
 (reward the author of $prop) means:
-    give (the author of $prop) 3 points (because "$prop")
+    give (the author of $prop) 3 points "for $prop" (this rule)
 
 after (proposal $prop was enacted) do (reward the author of $prop)
 
@@ -25,7 +25,7 @@ after (proposal $prop was enacted) do (reward the author of $prop)
     if (the game is over): return
     if (($player's points) > (winning points)): $player won the game
 
-after ($player's points went from $old to $new because $why) do
+after ($player's points went from $old to $new $why via $source) do
 ..(check whether $player won)
 
 # The message that says who won

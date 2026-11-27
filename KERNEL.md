@@ -128,12 +128,13 @@ People are everyone who has come to the game.
   statement that contains the code. The kernel works out the rule as the code is compiled.
   Only code in a definition has a rule, so `(this rule)` is an error in a proposal's
   one-time code: "Only code in a definition has a rule."
-- `(because $reason)`: A reason for an action, with the rule that took the action. In a
-  definition, the reason format is {.text = $reason, .rule = (this rule)}, like {.text =
-  "a successful proposal", .rule = "(Rule 6)"}. In code that isn't in a definition, like
-  a proposal's one-time code, the format is {.text, .proposal}, with the proposal being
-  enacted. Rules pass reasons along, like (give $author 3 points (because "a successful
-  proposal")).
+- `(this proposal)`: A reference to the proposal that contains the code, like
+  "(Proposal 4)". The kernel works out the proposal as the code is compiled. Only a
+  proposal's one-time code has a proposal, so `(this proposal)` is an error in a
+  definition: "A definition has no proposal. Use (this rule) instead." Unlike `(the
+  proposal being enacted)`, `(this proposal)` doesn't depend on the code that's running.
+  Rules pass `(this rule)` or `(this proposal)` along as the source of a change, like
+  (give $author 3 points "for $prop" (this rule)).
 - `(deny $reason)`: Refuse something that someone tried to do, like (deny "You've
   already voted."). A denial fails like `(fail $msg)`, and the person sees the reason. A
   failure from `(fail $msg)` or a bug in the rules goes in the server's log with the code
@@ -280,7 +281,7 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   event's sequence number, like "(Event 12)".
 - The kernel reads some events by their stubs: ($author proposed $code), ($definer
   defined the $kind $name as $code), ($action with $arguments was scheduled for $due
-  every $interval), ($timer was cancelled), ($message was hidden $why), ($message was
+  every $interval), ($timer was cancelled), ($message was hidden $why by $source), ($message was
   shown again) and ($sender sent $content to $audience in $thread). A rule can't define
   one of them with another number of arguments. Only the kernel defines (proposal $prop
   was enacted), ($timer went off at $time) and ($person set their profile to $profile),
@@ -350,8 +351,8 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   argument. Captured arguments are copies of the event's arguments, so changing a
   captured argument doesn't change the past.
 - `($action is true from $start until $end)`: Define an action that's true from one
-  event until another, like `($message is hidden) is true from ($message was hidden (?))
-  until ($message was shown again)`. The action is
+  event until another, like `($message is hidden) is true from ($message was hidden (?) by
+  (?)) until ($message was shown again)`. The action is
   `((the last time $start since $end) != (nil))`. $end can be a list of events. The
   events can only use the action's variables, and any other variable is a compile error.
 - `(handle $event)`: Run the handler for $event.request, with $event.person and the

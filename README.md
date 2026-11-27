@@ -74,7 +74,7 @@ number of its own. A proposal that defines the same thing again makes a new rule
 older rule is an earlier version of it. A statement that only does something runs once
 and isn't a rule.
 `KERNEL.md` says how statements become rules. The game's state is in the game's events.
-An event says what happened, like `$player's points went from 10 to 13 because $why`.
+An event says what happened, like `$player's points went from 10 to 13 "for a bonus" via (Rule 6)`.
 Rules query events with `(the last time ...)`. For example, a player's points are what they last went to. When the
 server restarts, it runs every rule in the database again, and the rest of the game's data
 is already in the database. Several of the points below keep the game the same
@@ -169,9 +169,9 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   anywhere that it shows text, like in `"Proposed $(Timestamp $when)"`. The
   stdlib's `(how long $seconds is)` is a length of time as text (see KERNEL.md).
 - **Rules can link to rules.** `(Rule 6)` shows as a link to rule 6. `(this rule)` is the
-  rule of the statement that contains the code. `(because $reason)` is a reason together
-  with the rule that contains the code. For example, `give $author 3 points (because "a
-  successful proposal")` links the announcement of the points to the rule that gave them.
+  rule of the statement that contains the code. `(this proposal)` is the proposal of a
+  proposal's one-time code. For example, `give $author 3 points "for $prop" (this rule)`
+  links the announcement of the points to the rule that gave them.
 - **Rules can schedule actions.** Examples are
   `schedule (close the vote $p) in (10 minutes)`, `schedule (tick) every (1 hour)` and
   `cancel (Timer 3)`. `schedule` returns the timer's handle, like (Timer 3). The game keeps a scheduled action's arguments as data. A

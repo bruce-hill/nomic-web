@@ -54,13 +54,10 @@ when $person says (psst $people $message):
 # What players see in place of a hidden message: the reason, and the rule or the proposal
 # that hid it
 (the notice for the hidden $message) means:
-    the last time ($message was hidden ?$why)
-    if ($why is text):
-        return {.hidden = $why}
-    $source = ($why.rule or $why.proposal)
+    the last time ($message was hidden ?$why by ?$source)
     if $source:
-        return {.hidden = "$why.text $source"}
-    return {.hidden = $why.text}
+        return {.hidden = "$why $source"}
+    return {.hidden = $why}
 
 # Clicking a message opens the message's menu. The Reply button puts the message in the
 # editor to start a reply.
@@ -70,9 +67,9 @@ menu "Reply" on (Message $message) for $viewer:
 ($value is a message) means ($value is the time ((?) sent (?) to (?) in (?)))
 
 # A hidden message shows the reason in place of its text. Hiding a message, or showing it
-# again, needs a proposal with majority approval (see rules/05-authority.nom). $why is
-# the reason, from (because $reason).
-($message was hidden $why) is an event with checks:
+# again, needs a proposal with majority approval (see rules/05-authority.nom). $why is the
+# reason as text. $source is the rule or the proposal that hid the message, or nil.
+($message was hidden $why by $source) is an event with checks:
     unless ($message is a message):
         deny "Only a message can be hidden."
     require majority approval
@@ -82,12 +79,12 @@ menu "Reply" on (Message $message) for $viewer:
         deny "Only a message can be shown again."
     require majority approval
 
-($message is hidden) is true from ($message was hidden (?)) until
+($message is hidden) is true from ($message was hidden (?) by (?)) until
 ..($message was shown again)
 
 # Players can propose hiding a message
 menu "Hide" on (Message $message) for $viewer:
     button "Hide message" fills (
         |propose:
-        |    $message was hidden (because "")
+        |    $message was hidden "" by (this proposal)
     )

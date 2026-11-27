@@ -44,10 +44,10 @@ function views.summary(code, limit)
     end
     -- The loop measures the line in codepoints, as the page shows it. A person counts as
     -- "@" and the person's name, like "@alice" for (Person "guest:alice"). Each byte that
-    -- isn't a UTF-8 continuation byte counts as one codepoint. The cut is at the last space
-    -- that fits and isn't in parentheses or quotes, so the cut doesn't split a reference
-    -- like (because "no reason"). If there's no such space, the cut is after the last
-    -- whole codepoint or person that fits.
+    -- isn't a UTF-8 continuation byte counts as one codepoint. The cut is at the last
+    -- space that fits and isn't in parentheses or quotes, so the cut doesn't split a
+    -- reference like (Rule 6). If there's no such space, the cut is after the last whole
+    -- codepoint or person that fits.
     local i, shown, depth, quoted, cut, fits = 1, 0, 0, false, nil, 0
     while i <= #line do
         local person_end = not quoted and string.sub(line, i, i) == "("

@@ -129,16 +129,16 @@ happen. Then look the value up with a pattern. In a pattern, `(?)` matches anyth
 
 ```nomsu
 # The checks run before each time the event happens. This event has no checks.
-($player's points went from $old to $new because $why) is an event with checks: do nothing
+($player's points went from $old to $new $why via $source) is an event with checks: do nothing
 
 ($player's points) means:
-    the last time ($player's points went from (?) to ?$points because (?))
+    the last time ($player's points went from (?) to ?$points (?) via (?))
     return ($points or (starting points))
 
 # Make the event happen by calling it like an action
-(give $player $n {points, point} $why) means:
+(give $player $n {points, point} $why $source) means:
     $old = ($player's points)
-    $player's points went from $old to ($old + $n) because $why
+    $player's points went from $old to ($old + $n) $why via $source
 ```
 
 `for $vote in times (?$voter voted ?$vote on $prop): ...` visits every time that an event
@@ -167,7 +167,7 @@ has to be one call of an action, not code like `(if ...)`. To do several things,
 small action that does them.
 
 ```nomsu
-after ($player's points went from $old to $new because $why) do (check whether $player won)
+after ($player's points went from $old to $new $why via $source) do (check whether $player won)
 after (proposal $prop was enacted) do (reward the author of $prop)
 ```
 
@@ -197,8 +197,8 @@ panel "Scoreboard" for $viewer:
         show row $p ($p's points)
 ```
 
-Use `(because "a reason")` to give a reason that links to the rule, like
-`give $author 3 points (because "a successful proposal")`. Most proposals need majority
+Pass `(this rule)` as the source of a change to link the change to the rule, like
+`give $author 3 points "for $prop" (this rule)`. Most proposals need majority
 approval, and the game works that out by itself from the checks of the events that the
 proposal makes happen. Changing a protected definition, like the vote counter, needs
 supermajority approval. Each top-level statement can define only one thing, and only the

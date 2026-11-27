@@ -174,10 +174,10 @@ test("titles", function()
         ["when $p says (foo): do something"]="when $p says (foo)…",
         ["(winning points) means 100"]="(winning points) means 100",
         ['\n  # Points\n$game.points = {}']="Points",
-        ['give (Person "guest:alice") 10 points for (because "no reason")']
-            = 'give (Person "guest:alice") 10 points for…',
-        ['give (Person "guest:alice") 10 points (because "ok")']
-            = 'give (Person "guest:alice") 10 points (because "ok")',
+        ['give (Person "guest:alice") 10 points "for a very good reason"']
+            = 'give (Person "guest:alice") 10 points…',
+        ['give (Person "guest:alice") 10 points "ok" (this rule)']
+            = 'give (Person "guest:alice") 10 points "ok" (this rule)',
         ["propose:"]="propose…",
     }) do
         expect(summary(code, 40) == expected, "(" .. code .. ") is summed up as (" .. summary(code, 40) .. ")")
@@ -1011,10 +1011,13 @@ test("referring to rules", function()
         "code that isn't in a definition has no rule to refer to")
     expect(inspect(referring, "print \"see $(Rule 2)\"") == "see (Rule 2)",
         "a rule can be referred to by its number")
-    enact(referring, "alice", '    (why) means (because "no reason")')
-    expect(inspect(referring, "$why = (why)\nprint \"$why.text $why.rule\"")
-            == "no reason (Rule " .. rules + 2 .. ")",
-        "(because $reason) is a reason with the rule that it's written in")
+    out.replies = {}
+    enact(referring, "alice", '    (which proposal) means (this proposal)')
+    expect(has(out.replies, "A definition has no proposal. Use (this rule) instead."),
+        "a definition has no proposal to refer to")
+    expect(string.find(inspect(referring, "print (this proposal)"),
+            "Only a proposal's one-time code has a proposal.", 1, true),
+        "code that isn't in a proposal has no proposal to refer to")
     expect(string.find(inspect(referring, 'post to (everyone): show rule "8"'),
             "has to be a rule's number", 1, true),
         "a rule widget needs a rule's number")
@@ -1028,9 +1031,9 @@ test("referring to rules", function()
     expect(views.text_of({views.widget({kind = "bar", label = "Yes", count = 2.0, total = 3})}) == "Yes: 2 of 3",
         "a message's text has each bar's label and counts")
     out.announced = {}
-    enact(referring, "alice", '    do:\n        $why = (because "no rule")\n        announce "$why.text $why.proposal"')
-    expect(has(out.announced, "no rule (Proposal "),
-        "(because $reason) in code that isn't in a definition gives the proposal being enacted")
+    enact(referring, "alice", '    do:\n        announce "enacted by $(this proposal)"')
+    expect(has(out.announced, "enacted by (Proposal "),
+        "(this proposal) in a proposal's one-time code is the proposal")
 end)
 
 test("requests that fail", function()
@@ -1846,21 +1849,21 @@ test("hiding messages", function()
     -- were shown the message that it changed.
     local game = game_with({"alice", "bob"})
     enact(game, "alice", [[
-    ($message was hidden $why) is an event with checks:
+    ($message was hidden $why by $source) is an event with checks:
         unless ($message is a message): deny "Only a message can be hidden."
 
     ($message was shown again) is an event with checks: do nothing
-    ($message is hidden) is true from ($message was hidden (?)) until ($message was shown again)
+    ($message is hidden) is true from ($message was hidden (?) by (?)) until ($message was shown again)
     (what $player sees of $message) means:
         $message is the time (?$sender sent ?$content to (?) in (?))
         unless ($message is hidden): return $content
-        the last time ($message was hidden ?$why)
-        return {.hidden = "$why.text $why.proposal"}]])
+        the last time ($message was hidden ?$why by ?$source)
+        return {.hidden = "$why $source"}]])
     game:submit("bob", 'say "buy my stuff"', reply)
     local recent = game:recent("alice")
     local id = recent[#recent].id
     out.marked = {}
-    enact(game, "alice", "    (Message " .. id .. ') was hidden (because "spam")')
+    enact(game, "alice", "    (Message " .. id .. ') was hidden "spam" by (this proposal)')
     local hidden
     for _, message in ipairs(game:recent("alice")) do
         if message.id == id then hidden = message end

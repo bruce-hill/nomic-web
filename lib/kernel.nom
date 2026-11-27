@@ -87,15 +87,19 @@
 
     return (Lua (quote $rule))
 
-# The reason for an action, with the rule that took the action. For example,
-# (because "a successful proposal") in (Rule 6) gives
-# {.text = "a successful proposal", .rule = "(Rule 6)"}. Code that isn't in a definition,
-# like a proposal's one-time code, gives the proposal being enacted in place of the rule,
-# like {.text = "spam", .proposal = "(Proposal 4)"}.
-(because $reason) compiles to:
-    $rule = (definition rule of (this tree))
-    if $rule: return (Lua "{text=$($reason as lua), rule=$(quote $rule)}")
-    return (Lua "kernel_because($($reason as lua))")
+# The proposal that some code is in, as a reference to the proposal, like "(Proposal 4)".
+# The kernel finds the proposal when Nomsu compiles the code. Only a proposal's one-time
+# code has a proposal, so a definition can't use (this proposal). A definition uses (this
+# rule) instead.
+(this proposal) compiles to:
+    if (definition rule of (this tree)):
+        at (this tree) fail "Compile error: A definition has no proposal. Use (this rule) instead."
+
+    $prop = (proposal being compiled)
+    unless $prop:
+        at (this tree) fail "Compile error: Only a proposal's one-time code has a proposal."
+
+    return (Lua (quote $prop))
 
 # What an action would return if it ran, like
 # (what (check $code as a proposal by $person) would return if it ran). The kernel runs
@@ -231,9 +235,9 @@
 ..(times loop (nomsu environment) $handle $event $body (yes))
 
 # An action that's true from one event until another, like (($message is hidden) is true
-# from ($message was hidden (?)) until ($message was shown again)). The action is true if
-# the first event happened since the last time of the second event. The second event can
-# be a list of events. The events can only use the action's variables.
+# from ($message was hidden (?) by (?)) until ($message was shown again)). The action is
+# true if the first event happened since the last time of the second event. The second
+# event can be a list of events. The events can only use the action's variables.
 ($predicate is true from $start until $stop) compiles to:
     check state predicate (nomsu environment) $predicate $start $stop
     return (\(\$predicate means ((the last time \$start since \$stop) != (nil))) as lua)

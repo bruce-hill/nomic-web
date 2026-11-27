@@ -119,7 +119,7 @@ test("proposals show what they'd change", function()
     local code = [[
 # Players get points when their proposals are enacted
 (reward the author of $prop) means:
-    give (the author of $prop) 5 points (because "a successful proposal")
+    give (the author of $prop) 5 points "for $prop" (this rule)
 
 (bonus) means 1]]
     game:submit("alice", "propose:\n" .. string.gsub(code, "\n", "\n    "):gsub("^", "    "), reply)
@@ -243,7 +243,7 @@ test("a thread's older messages", function()
     expect(#hidden_thread == 0, "a thread without a title has no messages")
     local oldest = pages[1][2]
     out.marked = {}
-    enact(game, "alice", "    (Message " .. oldest.id .. ') was hidden (because "spam")')
+    enact(game, "alice", "    (Message " .. oldest.id .. ') was hidden "spam" by (this proposal)')
     local marked
     for _, message in ipairs(out.marked) do
         if message.id == oldest.id and message.to[1] == "alice" then marked = message end
@@ -500,9 +500,9 @@ test("authority", function()
     -- A write that a majority planted in a helper shows in the dry run of a later proposal
     -- that calls the helper
     approve(game, "bob")
-    enact(game, "alice", '    (tidy up) means: give (Person "alice") 50 points (because "tidying")')
+    enact(game, "alice", '    (tidy up) means: give (Person "alice") 50 points "for tidying" (this rule)')
     local tidied = check("tidy up")
-    expect(string.find(tidied, '@"alice"\'s points went from %d+ to %d+ because') ~= nil,
+    expect(string.find(tidied, '@"alice"\'s points went from %d+ to %d+ "for tidying" via %(Rule %d+%)') ~= nil,
         "a dry run's events show what a helper does (got " .. tidied .. ")")
 
     -- A majority can't add a requirement for proposals, or raise the bar for them
@@ -856,9 +856,9 @@ test("winning", function()
     expect(has(out.announced, '🧮 @"bob" got 100 points (110 points total).'),
         "a change in points without a reason is announced without one")
     local bonus = game_with({"alice", "bob", "carol"})
-    bonus:submit("alice", "propose:\n    give (Person \"carol\") 2 points \"a bonus\"", reply)
+    bonus:submit("alice", "propose:\n    give (Person \"carol\") 2 points \"to restore an earlier amount\"", reply)
     approve(bonus, "bob")
-    expect(has(out.announced, '🧮 @"carol" got 2 points for a bonus (12 points total).'),
+    expect(has(out.announced, '🧮 @"carol" got 2 points to restore an earlier amount (12 points total).'),
         "a change in points can have text as its reason")
     won:submit("carol", "propose:\n    do nothing", reply)
     expect(has(out.replies, "The game is over"), "nobody can propose once the game is over")
@@ -1231,13 +1231,13 @@ test("messages' menus and hiding", function()
     -- A proposal can hide a message, with majority approval. The game doesn't send a
     -- hidden message's text. A rule without a proposal can't hide a message.
     enact(game, "alice", [[
-    when $person says (take down $ref): $ref was hidden (because "$person hid it.")]])
+    when $person says (take down $ref): $ref was hidden "$person hid it." by (this rule)]])
     out.replies = {}
     game:submit("alice", "take down " .. hello, reply)
     expect(has(out.replies, "Only a proposal with majority approval can do this.") and shown("bob").censored == nil,
         "a rule can't hide a message without a proposal")
     local fill = button("carol", hello, "Hide", "Hide message").fill
-    expect(fill == "propose:\n    " .. hello .. ' was hidden (because "")',
+    expect(fill == "propose:\n    " .. hello .. ' was hidden "" by (this proposal)',
         "a message's menu fills in a proposal to hide it")
     enact(game, "carol", (fill:gsub('^propose:\n', ""):gsub('""', '"violates the no cussing rule"')))
     local hidden = shown("bob")
@@ -1333,7 +1333,7 @@ test("messages' menus and hiding", function()
 
     -- Reverting the game undoes the hiding after the revert's target entry
     local before = #game.history
-    enact(game, "alice", "    " .. hello .. ' was hidden (because "spam")')
+    enact(game, "alice", "    " .. hello .. ' was hidden "spam" by (this proposal)')
     local after = #game.history
     expect(shown("alice").censored, "the message is hidden")
     out.marked = {}

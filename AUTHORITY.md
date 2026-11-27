@@ -78,6 +78,6 @@ proposal that doesn't call the majority's code.
 
 ## Hiding messages
 
-`($message was hidden $why)` and `($message was shown again)` need majority approval.
+`($message was hidden $why by $source)` and `($message was shown again)` need majority approval.
 `($message is hidden)` is true from the first event until the second. The rules'
 `(what $player sees of $message)` shows the reason in place of a hidden message.

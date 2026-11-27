@@ -45,7 +45,7 @@ local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 -- The rules define most of them, with their own checks. A rule can't define one of them
 -- with another number of arguments, since the kernel reads the arguments by position.
 local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 was scheduled for 3 every"]=4,
-    ["1 was cancelled"]=1, ["1 was hidden"]=2, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
+    ["1 was cancelled"]=1, ["1 was hidden 2 by"]=3, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
     ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2}
 -- The events that only the kernel records, so only the kernel defines them (see
 -- kernel.nom)
@@ -56,7 +56,7 @@ local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
 -- The events after which people might see older messages differently: hiding a message,
 -- showing it again, and changing a definition, like the rules' (what $player sees of
 -- $message) (see Sandbox:changed_what_people_see)
-local SEEING = {"1 was hidden", "1 was shown again", DEFINED}
+local SEEING = {"1 was hidden 2 by", "1 was shown again", DEFINED}
 -- The rules' action that says what a person sees of a message (see Sandbox:seen)
 local SEES = "what 1 sees of"
 -- The rules' action that says whether a definition is protected, and its number of
@@ -955,9 +955,6 @@ function Sandbox.new(event_log, time, starting)
         end,
         -- Run an action, and then undo everything that it did (see Sandbox:undone)
         undone=function(fn) return self:undone(fn) end,
-        -- The reason for an action in code that isn't in a definition, like a proposal's
-        -- one-time code (see (because $reason))
-        because=function(reason) return {text=reason, proposal=self.proposal} end,
         -- Stop an event because a subject lacks something (see ($subject lacks $reason)).
         -- `source` is the place in the code, for the error.
         lacks=function(source, subject, reason)
@@ -1007,6 +1004,9 @@ function Sandbox.new(event_log, time, starting)
             if not self.statement_defines[text] or not self.current_rule then return nil end
             return references.rule(self.current_rule)
         end,
+        -- The proposal whose code Nomsu is compiling, or nil (see (this proposal)). The
+        -- kernel compiles a proposal's code while the proposal is being enacted or tried.
+        proposal_being_compiled=function() return self.proposal end,
         -- The Lua code that a button runs (see views.button_lua)
         button_code_for=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
         -- The stub and pattern of a call that's made clickable, as Lua code. `call` is a

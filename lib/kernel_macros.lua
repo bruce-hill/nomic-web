@@ -205,9 +205,9 @@ local function variables_in(tree, found)
 end
 
 -- Fail unless the events of a state predicate, like ($message is hidden) is true from
--- ($message was hidden (?)) until ($message was shown again), use only the predicate's
--- own variables. Any other variable in an event would have to equal a variable that
--- nothing sets.
+-- ($message was hidden (?) by (?)) until ($message was shown again), use only the
+-- predicate's own variables. Any other variable in an event would have to equal a
+-- variable that nothing sets.
 function macros.check_state_predicate(env, predicate, start, stop)
     check_action(env, predicate, "an action, like ($message is hidden)")
     local own = {}
