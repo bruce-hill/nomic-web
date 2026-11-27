@@ -1,10 +1,11 @@
 import {$, element} from "./dom.js";
 import {send} from "./connection.js";
-import {thread} from "./threads.js";
+import {thread, threadAddress} from "./threads.js";
 import {NomsuEditor, forEditor} from "./editor.js";
 import {updateHint} from "./completion.js";
 import {quoteNode} from "./format.js";
 import {showPage} from "./sidebar.js";
+import {knownMessages} from "./messages.js";
 import {messageReference, replyIn, referencesIn, withDisplayText, referencesAsHTML} from "./refs.js";
 
 // The chat's editor, where people type table talk and code to run (see editor.js). Enter
@@ -45,8 +46,17 @@ function withoutReply(text) {
 // Put some text in the editor in place of the editor's text. Undo brings the old text
 // back. If the text is only a message to reply to, editAgain keeps the editor's text and
 // only sets the reply. References in the text show as they do elsewhere, like people as
-// their names (see forEditor).
+// their names (see forEditor). The home page has no editor, so a button there goes to the
+// thread of the first message that the text names, and fills in the editor on that page.
 export function editAgain(text) {
+  if (!thread) {
+    const named = referencesIn(text).find((ref) => ref.kind === "Message");
+    const msg = named && knownMessages.get(Number(named.args[0]));
+    if (!msg || !msg.thread) return;
+    window.addEventListener("hashchange", () => editAgain(text), {once: true});
+    location.hash = threadAddress(msg.thread);
+    return;
+  }
   const reply = replyIn(text);
   if (reply && reply.length === text.length) {
     replyTo(reply.id);

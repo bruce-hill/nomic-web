@@ -1,7 +1,7 @@
 /* The log is a chat. Messages from players and from the game are grouped under their
    senders (see addMessage in js/log.js). Code that you run only shows if it had a
    problem. Then the code shows with the problem, just for you (see finishRun). */
-#log { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 0 16px; }
+#log { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0 16px; }
 /* The log's scrolling starts at the bottom. A log that's scrolled to the bottom stays there
    as messages come and as the editor grows. A scrollTop of 0 is the bottom. #log-body fills
    the log, so the list of threads is at the top of a short log. */

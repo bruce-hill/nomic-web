@@ -42,7 +42,7 @@ header { border-bottom: 0; padding: 10px 12px; flex-wrap: wrap; }
 main { border-top: 0; display: grid; grid-template-columns: minmax(0, 1fr) 280px;
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding-bottom: 10px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
-#panes { display: contents; }
+#panes, #chat, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 10px 0 0; }
 #reply-bar { grid-column: 1; grid-row: 4; }
 /* The suggestions and the hint for private messages come and go as people type, so they
@@ -95,7 +95,7 @@ header h1 { min-width: 150px; height: 56px; padding: 0 14px; display: grid; plac
 
 /* The home page is the board index: tabs to sort the topics, and a table of topics (see
    js/feeds.js) */
-[data-page=home] :is(.feed, #thread-menu, #completions, #reply-bar, form#editor) { display: none; }
+[data-page=home] :is(.feed, #thread-menu) { display: none; }
 #post-feeds { margin: 0 10px; padding: 0; max-width: none; }
 .feed-tabs { gap: 14px; margin-bottom: 4px; border: 0; }
 button.feed-tab { padding: 0; border: 0; background: none; color: var(--accent); font: bold 11px var(--sans); }

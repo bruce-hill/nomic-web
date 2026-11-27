@@ -121,8 +121,6 @@ function readAddress() {
 function showThread(going = true) {
   readAddress();
   fillStandingMenu($("thread-menu"), thread);
-  $("code").placeholder = thread ? "Say something in this thread, or run code"
-    : "Run code, or use + New to start a post";
   showFeed(thread);
   markSeen();
   showThreadList();
