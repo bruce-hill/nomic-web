@@ -1018,6 +1018,15 @@ test("referring to rules", function()
     expect(string.find(inspect(referring, 'post to (everyone): show rule "8"'),
             "has to be a rule's number", 1, true),
         "a rule widget needs a rule's number")
+    expect(string.find(inspect(referring, 'post to (everyone): show bar "Yes" at -1 of 3'),
+            "has to be a number that isn't negative", 1, true),
+        "a bar's count can't be negative")
+    expect(string.find(inspect(referring, 'post to (everyone): show bar "Yes" at "2" of 3'),
+            "has to be a number that isn't negative", 1, true),
+        "a bar's count has to be a number")
+    local views = require("views")
+    expect(views.text_of({views.widget({kind = "bar", label = "Yes", count = 2.0, total = 3})}) == "Yes: 2 of 3",
+        "a message's text has each bar's label and counts")
     out.announced = {}
     enact(referring, "alice", '    do:\n        $why = (because "no rule")\n        announce "$why.text $why.proposal"')
     expect(has(out.announced, "no rule (Proposal "),

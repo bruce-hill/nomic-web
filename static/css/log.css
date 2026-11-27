@@ -29,20 +29,20 @@
 #thread-menu:empty { display: none; }
 #thread-menu .menu-section h3 { display: none; }
 .row { display: flex; gap: 12px; padding: 2px 16px; }
-.row:hover { background: rgba(255,255,255,.025); }
+.row:hover { background: var(--hover-tint); }
 .row.first { margin-top: 8px; padding-top: 6px; }
 /* Copying messages leaves out the gutter's picture and hover-only time */
 .gutter { width: 36px; flex: none; display: flex; justify-content: flex-end; user-select: none; }
 .body { flex: 1; min-width: 0; }
 .avatar { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center;
-          font-size: 16px; font-weight: 700; color: #11131a; background: hsl(var(--hue) 55% 70%);
+          font-size: 16px; font-weight: 700; color: var(--on-accent); background: hsl(var(--hue) 55% var(--avatar-lightness));
           user-select: none; }
 .avatar img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 a.avatar:hover { text-decoration: none; }
 .row.game .avatar { border-radius: 50%; color: var(--announce); background: var(--panel);
-                    border: 1px solid rgb(from var(--announce) r g b / .45); font-family: Georgia, serif; }
+                    border: 1px solid rgb(from var(--announce) r g b / .45); font-family: var(--serif); }
 .head { display: flex; align-items: baseline; gap: 8px; line-height: 1.3; }
-.name { font-weight: 700; color: hsl(var(--hue) 70% 76%); }
+.name { font-weight: 700; color: hsl(var(--hue) 70% var(--name-lightness)); }
 .row.game .name { color: var(--announce); }
 .row time { color: var(--muted); font-size: 11px; white-space: nowrap; }
 /* The rows after the first row in a group show their time beside them when hovered.
@@ -91,11 +91,11 @@ button.revert:hover { color: var(--error); border-color: var(--error); }
 /* A quote of a message (see quoteNode in js/format.js). Clicking the quote goes to the
    message. A reply shows a quote of the message that it answers, above its own text. */
 button.quote { display: inline-flex; gap: 6px; max-width: 100%; padding: 0 6px; font: inherit; font-size: 12.5px;
-               text-align: left; vertical-align: bottom; color: var(--muted); background: rgba(255,255,255,.04);
-               border-left: 3px solid hsl(var(--hue, 40) 55% 60%); border-radius: 3px; }
+               text-align: left; vertical-align: bottom; color: var(--muted); background: var(--quote-tint);
+               border-left: 3px solid hsl(var(--hue, 40) 55% var(--quote-edge-lightness)); border-radius: 3px; }
 button.quote:hover { color: var(--text); }
 .body > button.quote { display: flex; margin: 2px 0; }
-.quote-who { flex: none; font-weight: 600; color: hsl(var(--hue, 40) 70% 76%); }
+.quote-who { flex: none; font-weight: 600; color: hsl(var(--hue, 40) 70% var(--name-lightness)); }
 .quote-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* Copying a quote copies the quote's reference, written as the page shows it (see
    displayText in js/refs.js) */

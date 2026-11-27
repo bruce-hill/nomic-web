@@ -17,6 +17,9 @@ import {updateHint} from "./completion.js";
 import {loadEmoji} from "./emoji.js";
 import {initInput} from "./input.js";
 import {initDraft, setDraftURL} from "./draft.js";
+import {applyTheme} from "./theme.js";
+
+applyTheme();
 
 // Whether the server lets people play as guests. The server says so when it turns someone
 // away.

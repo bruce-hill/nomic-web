@@ -581,6 +581,12 @@ function Sandbox.new(event_log, time, starting)
         ["show rule"]=function(number) add_part({kind="rule", number=number}) end,
         ["show header"]=function(...) add_part({kind="header", cells=texts(...)}) end,
         ["show row"]=function(...) add_part({kind="row", cells=texts(...)}) end,
+        ["show bar 1 at 2 of"]=function(label, count, total)
+            add_part({kind="bar", label=Text(label), count=count, total=total})
+        end,
+        ["show bar 1 at 2 of 3 as"]=function(label, count, total, meaning)
+            add_part({kind="bar", label=Text(label), count=count, total=total, meaning=Text(meaning)})
+        end,
         ["show changes"]=function(code)
             if type(code) ~= "string" then error("Only code (as text) can be shown as changes.", 0) end
             for _, part in ipairs(self:changes(code)) do add_part(part) end

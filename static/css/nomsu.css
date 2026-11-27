@@ -1,13 +1,13 @@
 /* Syntax highlighting for Nomsu (see js/nomsu.js) */
-.nt-word { color: #e6e9f2; }
-.nt-op { color: #89ddff; }
-.nt-var { color: #bb9af7; }
-.nt-num { color: #ff9e64; }
-.nt-text { color: #9ece6a; }
-.nt-esc { color: #2ac3de; }
-.nt-key { color: #73daca; }
-.nt-punct { color: #9aa5ce; }
-.nt-comment { color: #8089ab; font-style: italic; }
+.nt-word { color: var(--nt-word); }
+.nt-op { color: var(--nt-op); }
+.nt-var { color: var(--nt-var); }
+.nt-num { color: var(--nt-num); }
+.nt-text { color: var(--nt-text); }
+.nt-esc { color: var(--nt-esc); }
+.nt-key { color: var(--nt-key); }
+.nt-punct { color: var(--nt-punct); }
+.nt-comment { color: var(--nt-comment); font-style: italic; }
 /* A person or a reference like (Proposal 15) looks like a tag, with a little room around
    the tag's text, everywhere (see referenceNode in js/format.js). The tag has the color
    of the reference's kind, and its data-kind names the kind. In the editor, negative

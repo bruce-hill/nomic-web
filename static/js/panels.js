@@ -24,6 +24,8 @@ export function showPanels(panels) {
   if (!shown.length) return box.replaceChildren(element("p", null, "The rules don't show anything here yet."));
   box.replaceChildren(...shown.map((panel) => {
     const name = String(panel.name), details = element("details", "panel"), body = element("div", "panel-body");
+    // Themes place and style each panel by its name
+    details.dataset.panel = name;
     details.open = !closedPanels.has(name);
     const summary = element("summary", null, name), code = definitions.get(name);
     if (code !== undefined) {

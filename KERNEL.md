@@ -195,6 +195,14 @@ order. These are the widgets:
   opens it. A message's text has only the summary.
 - `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, with headings or
   with cells (as text). Consecutive rows form one table, and a header starts a new table.
+- `(show bar $label at $count of $total)`: A bar that fills `$count` parts of `$total`,
+  like (show bar "Approve" at 2 of 4). Neither number can be negative. The page shows
+  the label, the bar, and the count, and the bar is full when `$count` reaches `$total`.
+  Consecutive bars form one group. A message's text has each bar as "label: count of
+  total".
+- `(show bar $label at $count of $total as $meaning)`: A bar with a meaning, like (show
+  bar "Yes" at 2 of 4 as "yes"). The theme colors a bar by its meaning. The dark theme
+  colors "yes" green and "no" red.
 - `button $label: ...`: A button that runs its body as if the person who clicks it typed
   the body. The body is calls of actions that players can say. The kernel works out each
   argument as the view is shown, and writes it as a literal. For example, (vote yes on

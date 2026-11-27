@@ -82,7 +82,8 @@ end
 
 -- The widgets that views show, by kind, with each widget's fields (see the views in
 -- kernel_md). Each field has a type. "text" is text, and "text?" is text that can be left
--- out. "cells" is a list of text. "yes or no?" is yes or no, and it can be left out.
+-- out. "number" is a number that isn't negative. "cells" is a list of text. "yes or no?"
+-- is yes or no, and it can be left out.
 -- "rule" is a rule's number, and "rule?" is a rule's number that can be left out.
 local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
@@ -90,6 +91,7 @@ local WIDGETS = {
     change={code="text", old="text?", rule="rule?", amends="yes or no?"},
     button={label="text", run="text?", fill="text?", disabled="yes or no?", reason="text?"},
     details={summary="text", parts="widgets"},
+    bar={label="text", count="number", total="number", meaning="text?"},
 }
 
 -- A copy of a widget with only its fields (see WIDGETS). This function raises an
@@ -109,6 +111,8 @@ function views.widget(part)
                 if type(cell) ~= "string" then error("A table's cells have to be text.", 0) end
                 copy[field][i] = cell
             end
+        elseif kind == "number" and type(value) == "number" and value >= 0 and value < math.huge then
+            copy[field] = value
         elseif kind == "yes or no?" and (value == nil or type(value) == "boolean") then
             copy[field] = value or nil
         elseif (kind == "rule" or (kind == "rule?" and value ~= nil)) and type(value) == "number"
@@ -120,6 +124,7 @@ function views.widget(part)
             copy[field] = value
         else
             local should = ({cells="a list of text", widgets="a list of widgets", ["yes or no?"]="yes or no",
+                number="a number that isn't negative",
                 rule="a rule's number", ["rule?"]="a rule's number"})[kind] or "text"
             error("A widget's " .. field .. " has to be " .. should .. ", not " .. type(value) .. ".", 0)
         end
@@ -150,6 +155,10 @@ function views.text_of(parts)
             lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```"
         end
         if part.kind == "rule" then lines[#lines + 1] = references.rule(part.number) end
+        if part.kind == "bar" then
+            lines[#lines + 1] = part.label .. ": " .. (math.tointeger(part.count) or part.count)
+                .. " of " .. (math.tointeger(part.total) or part.total)
+        end
     end
     return table.concat(lines, "\n")
 end

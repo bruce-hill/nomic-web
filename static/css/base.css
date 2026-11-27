@@ -1,17 +1,3 @@
-:root {
-  --bg: #15171c; --panel: #1d2027; --border: #2c303a; --text: #d8dbe2; --muted: #8a909e;
-  --accent: #7aa2f7; --error: #f7768e; --result: #9ece6a; --announce: #e0af68;
-  --whisper: #bb9af7;
-  /* The pill color of each kind of reference (see nomsu.css). --pill-other is the color of
-     the other kinds that the rules make. */
-  --pill-person: #7aa2f7; --pill-proposal: #bb9af7; --pill-rule: #9ece6a;
-  --pill-other: #a9b1d6;
-  /* Colors for elements raised over the page, like popups. Raised colors stand out from
-     panels. */
-  --raised: #282c36; --raised-border: #414756;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
-}
 * { box-sizing: border-box; }
 /* Code blocks wrap, rather than scrolling sideways */
 pre { font-family: var(--mono); line-height: 1.45; tab-size: 4; white-space: pre-wrap; word-break: break-word; }
@@ -58,11 +44,11 @@ body:has(#rules:not(.hidden)) #toggle-sidebar { visibility: hidden; }
   #views button[data-view=game] { display: block; }
 }
 textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-button { background: var(--accent); color: #11131a; border: 0; border-radius: 6px; padding: 0 18px;
+button { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 6px; padding: 0 18px;
          font-weight: 600; cursor: pointer; user-select: none; }
 button:disabled { opacity: .4; cursor: default; }
 #login { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 16px;
-         background: rgba(10,11,14,.85); color: var(--text); }
+         background: var(--backdrop); color: var(--text); }
 #login[open] { display: flex; align-items: center; justify-content: center; }
 #login::backdrop { background: none; }
 #login form { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
@@ -72,7 +58,7 @@ button:disabled { opacity: .4; cursor: default; }
 #login input { background: var(--bg); color: var(--text); border: 1px solid var(--border);
                border-radius: 6px; padding: 9px 10px; font-size: 14px; }
 #login button { padding: 10px; }
-#rc-login { background: var(--accent); color: #11131a; border-radius: 6px; padding: 10px; font-weight: 600;
+#rc-login { background: var(--accent); color: var(--on-accent); border-radius: 6px; padding: 10px; font-weight: 600;
             text-align: center; }
 #rc-login:hover { text-decoration: none; }
 #login .err { color: var(--error); min-height: 1em; }
@@ -89,7 +75,7 @@ button:disabled { opacity: .4; cursor: default; }
    hides when the clicked element scrolls out of view. Without anchor positioning, a popup
    shows in the middle of the window. */
 #profile, #menu { color: var(--text); background: var(--raised); border: 1px solid var(--raised-border);
-                  border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4); }
+                  border-radius: 10px; box-shadow: var(--raised-shadow); }
 @supports (position-anchor: --a) {
   #profile, #menu { inset: auto; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
                     position-visibility: anchors-visible; }
@@ -98,7 +84,7 @@ button:disabled { opacity: .4; cursor: default; }
 }
 #profile { width: 240px; padding: 16px; }
 #profile .avatar { width: 100%; height: auto; aspect-ratio: 1; font-size: 72px; border-radius: 8px; margin-bottom: 10px; }
-#profile .profile-name { font-size: 16px; font-weight: 700; color: hsl(var(--hue) 70% 76%); }
+#profile .profile-name { font-size: 16px; font-weight: 700; color: hsl(var(--hue) 70% var(--name-lightness)); }
 #profile .profile-sub { color: var(--muted); font-size: 13px; }
 #profile dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 10px 0 0; font-size: 13px; }
 #profile dt { color: var(--muted); }
@@ -132,6 +118,17 @@ button:disabled { opacity: .4; cursor: default; }
 :is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: var(--panel); color: var(--text);
                                                                  border: 1px solid var(--border); }
 .menu-section pre.code { background: var(--bg); }
+/* Bars (see bar in js/widgets.js). Consecutive bars share columns, so their tracks line
+   up. Each bar shows its count, and a theme can show its percentage instead. A bar's
+   data-meaning says what the bar means, like "yes", and the theme colors each meaning by
+   setting --bar. A bar with another meaning, or with none, has the color --bar-other. */
+.bars { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; font-size: 13px; }
+.bar { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.bar-track { height: 8px; border-radius: 4px; overflow: hidden; background: var(--bar-track); }
+.bar { --bar: var(--bar-other); }
+.bar-fill { display: block; height: 100%; width: calc(var(--fraction) * 100%); background: var(--bar); }
+.bar-count { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.bar-percent { display: none; }
 /* A proposal's changes (see change in js/widgets.js). Long lines scroll sideways. The grid's
    one column is as wide as the widest line, so removed lines and added lines fill the width
    of the code. */

@@ -153,6 +153,20 @@ test("proposals show what they'd change", function()
         "only a statement that runs once is marked as running once")
 end)
 
+test("proposal statuses", function()
+    -- A proposal's title shows whether the proposal is open, enacted or rejected
+    local game = game_with({"alice", "bob", "carol"})
+    game:submit("alice", 'propose:\n    # A greeting\n    (greeting) means "hi"', reply)
+    game:submit("bob", "vote yes on (Proposal 1)", reply)
+    expect(game:titles()["(Proposal 1)"] == "Proposal 1: A greeting (enacted)",
+        "an enacted proposal's title says that the proposal was enacted")
+    game:submit("alice", 'propose:\n    # A farewell\n    (farewell) means "bye"', reply)
+    game:submit("bob", "vote no on (Proposal 2)", reply)
+    game:submit("carol", "vote no on (Proposal 2)", reply)
+    expect(game:titles()["(Proposal 2)"] == "Proposal 2: A farewell (rejected)",
+        "a rejected proposal's title says that the proposal was rejected")
+end)
+
 test("threads", function()
     -- Each thread is about something clickable, like a proposal. A thread starts with its
     -- first message, and the game starts a proposal's thread.
@@ -160,7 +174,8 @@ test("threads", function()
     game:submit("alice", 'propose:\n    # A greeting\n    (greeting) means "hi"', reply)
     local threads = game:threads("carol")
     expect(#threads == 1 and threads[1].thread == "(Proposal 1)", "a proposal's thread starts as voting opens")
-    expect(game:titles()["(Proposal 1)"] == "Proposal 1: A greeting", "a proposal is titled with its first line")
+    expect(game:titles()["(Proposal 1)"] == "Proposal 1: A greeting (open)",
+        "a proposal is titled with its first line and its status")
     -- Table talk from a thread's page goes in the thread, not in the general chat.
     local function texts(person, thread)
         local list = {}
@@ -617,6 +632,10 @@ test("panels", function()
     local buttons = menu_parts("bob", "button")
     expect(#buttons == 2 and buttons[1].label == "👍 Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
         and buttons[2].run == 'vote no on (Proposal 1)', "players who haven't voted can vote with buttons")
+    local bars = menu_parts("bob", "bar")
+    expect(#bars == 2 and bars[1].label == "Yes" and bars[1].count == 1 and bars[1].total == 3
+        and bars[2].label == "No" and bars[2].count == 0 and bars[1].meaning == "yes" and bars[2].meaning == "no",
+        "a proposal's menu shows the votes as bars of everyone in the game")
     local texts, voted = menu_parts("alice", "text"), menu_parts("alice", "button")
     expect(#voted == 2 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted yes."
         and texts[#texts].text == "You voted *yes*.",

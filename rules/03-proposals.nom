@@ -71,14 +71,21 @@ when $person says (propose: $code):
 # What a proposal still needs, like {"majority approval"}
 (what $prop lacks) means ((the dry run of $prop).lacks or {})
 
-# A proposal's title is its number and the first line of its code, like "Proposal 7:
-# (winning points) means 150". A proposal's thread needs the title.
+# A proposal's title is its number, the first line of its code, and its status, like
+# "Proposal 7: (winning points) means 150 (open)". A proposal's thread needs the title.
 title of (Proposal $id):
     $prop = (Proposal $id)
     unless ($prop is a proposal): return (nil)
     $summary = (the summary of the code (the code of $prop) in 48 codepoints)
-    if ($summary == ""): return "Proposal $id"
-    return "Proposal $id: $summary"
+    $status = (the status of the proposal $prop)
+    if ($summary == ""): return "Proposal $id ($status)"
+    return "Proposal $id: $summary ($status)"
+
+# A proposal's status is "open", "enacted" or "rejected"
+(the status of the proposal $prop) means:
+    if ((proposal $prop was enacted) happened): return "enacted"
+    if ((proposal $prop was rejected) happened): return "rejected"
+    return "open"
 
 # Each proposal gets a thread for discussing it
 after ($author proposed $code) do (start the thread about $author's proposal)

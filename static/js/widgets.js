@@ -4,6 +4,7 @@ import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
 import {run, editAgain} from "./input.js";
 import {ruleView} from "./rules.js";
+import {withDisplayText} from "./refs.js";
 
 // The widgets of a view. Panels, menus, and messages from the game show views (see the
 // views in lib/sandbox.lua). A view is a list of widgets, like {kind: "text", text}, and
@@ -234,6 +235,7 @@ const WIDGETS = {
     if (cells(w).some((c) => isText(c) && mentionsMe(c))) tr.className = "me";
     return tr;
   }},
+  bar: {group: "bars", show: bar},
   button: {group: "buttons", show: button},
   // A collapsed section, with its summary and its own widgets
   details: {show: (w) => {
@@ -247,8 +249,35 @@ const WIDGETS = {
   }},
 };
 
+// A bar fills the part of its track that the count is of the total. The bar has the count
+// and the percentage as text, so that a theme can show either one. The bar is a meter for
+// screen readers. A meter's value can't be more than its maximum, so a count over the
+// total reads as the total. The bar's meaning, like "yes", goes in data-meaning, and the
+// theme colors the bar by its meaning.
+function bar(w) {
+  if (!isText(w.label) || !Number.isFinite(w.count) || !Number.isFinite(w.total)) return null;
+  const fraction = w.total > 0 ? Math.min(1, Math.max(0, w.count / w.total)) : 0;
+  const node = element("div", "bar");
+  node.setAttribute("role", "meter");
+  node.setAttribute("aria-label", withDisplayText(w.label));
+  node.setAttribute("aria-valuemin", 0);
+  node.setAttribute("aria-valuemax", w.total);
+  node.setAttribute("aria-valuenow", Math.min(w.count, w.total));
+  node.style.setProperty("--fraction", fraction);
+  if (isText(w.meaning)) node.dataset.meaning = w.meaning;
+  const track = element("span", "bar-track"), fill = element("span", "bar-fill");
+  track.append(fill);
+  const label = element("span", "bar-label");
+  label.append(...formatInline(w.label));
+  node.append(label, track,
+              element("span", "bar-count", String(w.count)),
+              element("span", "bar-percent", Math.round(fraction * 100) + "%"));
+  return node;
+}
+
 // The elements that grouped widgets go in
 const GROUPS = {
+  bars: () => element("div", "bars"),
   table: () => element("table"),
   buttons: () => element("div", "buttons"),
   changes: () => element("pre", "code changes"),

@@ -16,6 +16,12 @@ panel "Open proposals" for $viewer:
     $no = (the number of "no" votes on $prop)
     return "$yes yes, $no no"
 
+# The votes on a proposal as bars. Each bar is a part of everyone in the game.
+(show the vote bars of $prop) means:
+    $players = (length of (everyone))
+    show bar "Yes" at (the number of "yes" votes on $prop) of $players as "yes"
+    show bar "No" at (the number of "no" votes on $prop) of $players as "no"
+
 # Clicking a proposal shows it. While the proposal is open, players can vote on it from
 # its menu.
 menu "Proposal" on (Proposal $id) for $viewer:
@@ -23,6 +29,7 @@ menu "Proposal" on (Proposal $id) for $viewer:
     unless ($prop is a proposal): return
     show proposal $prop
     if ($prop is open): show what $prop needs
+    show the vote bars of $prop
     show the vote on $prop for $viewer
 
 # Clicking a rule, like (Rule 6), shows it
