@@ -28,9 +28,15 @@ const SETTLE_MS = 300;
 // problem. With `settleFirst`, the menu's buttons settle (see settle) when it first
 // shows, not only when it changes.
 export function fillMenu(box, reference, empty, settleFirst = false) {
+  box.replaceChildren(...(empty ? [element("div", "menu-note", "…")] : []));
+  askForMenu(box, reference, empty, settleFirst);
+}
+
+// Ask for the menu of something like fillMenu does, but keep the box's contents until the
+// answers come
+function askForMenu(box, reference, empty, settleFirst = false) {
   const request = ++requests;
   current = null;
-  box.replaceChildren(...(empty ? [element("div", "menu-note", "…")] : []));
   if (!sendMenu(reference, request)) {
     if (empty) box.replaceChildren(element("div", "menu-note", "Not connected."));
     return;
@@ -39,12 +45,14 @@ export function fillMenu(box, reference, empty, settleFirst = false) {
 }
 
 // If the open menu is inside `container`, like a popup that was closed, close it and tell
-// the server
+// the server. The menu at the top of a thread's page keeps its old contents while the
+// page asks for the menu again. Emptying the menu would shrink the log, and then Firefox
+// would lose the log's scroll position.
 function closeMenuIn(container) {
   if (!current || !container.contains(current.box)) return;
   sendClosedMenu(current.request);
   current = null;
-  if (standing && standing.box.isConnected) fillMenu(standing.box, standing.reference);
+  if (standing && standing.box.isConnected) askForMenu(standing.box, standing.reference);
 }
 
 // Show the menu of a thread's topic at the top of the thread's page. Show nothing if the
