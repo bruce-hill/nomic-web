@@ -14,6 +14,9 @@
 --           forgets their events. Replaying the entries records the events again.
 --   game_info: facts about the game's data, like the number of entries that the data
 --              includes (see game_info.lua)
+--   dm_messages, dm_reads: the direct messages between people (see direct_messages.lua).
+--                          Nothing about them is in the journal or in the events, so a
+--                          replay and a revert leave them as they are.
 --
 -- The database is in write-ahead-log mode, and a commit doesn't wait for the disk. So a
 -- crash of the machine can lose the last few entries. A crash never leaves part of an
@@ -22,6 +25,7 @@ local sqlite3 = require("lsqlite3")
 local sql = require("sql")
 local store = require("store")
 local events = require("events")
+local direct_messages = require("direct_messages")
 
 local Storage = {}
 Storage.__index = Storage
@@ -54,6 +58,7 @@ function Storage.open(path)
     if count ~= last then error(path .. " is missing entries of the history", 0) end
     self.count = count
     self.events = events.open(db)
+    self.direct_messages = direct_messages.open(db)
     return self
 end
 
@@ -100,6 +105,7 @@ end
 
 function Storage:close()
     self.events:close()
+    self.direct_messages:close()
     self:finalize()
     self.db:close()
 end

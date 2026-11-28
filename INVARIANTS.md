@@ -23,6 +23,11 @@ Game code never yields, so the only concurrency is between the connections' coro
 - **definitions-are-rules**: Each definition is a rule, and each rule is a definition
   event. Code that fails as it's enacted has done nothing, including its definition
   events.
+- **sealed-dms**: Nothing about a direct message enters the history, the events table or a
+  sandbox. That includes the message's text and time and the fact that two people talk.
+  The kernel asks the rules about a direct message only with the two people, in a
+  transaction that's always rolled back. A replay and a revert leave direct messages as
+  they are. Only the server's own tables hold them, and the drafting helper never reads them.
 - **table-order**: A loop over a table visits the positive whole number keys in order, and
   then the other keys in the order they were added.
 - **time**: Rules can only tell the time from the events. An event's time is the time of

@@ -31,6 +31,7 @@ local Limits = require("nomsu_limits")
 local store = require("store")
 local Buffer = require("buffer")
 local events = require("events")
+local direct_messages = require("direct_messages")
 local view_text = require("views").text_of
 
 local MAX_REQUEST = 64 * 1024
@@ -432,6 +433,10 @@ end
 --   clock: fn(), optional, which returns the time as a whole number of milliseconds since
 --          1970. The default is the system's clock. A test can pass a clock of its own to
 --          choose the time.
+--   direct_messages: the store of the direct messages (see direct_messages.lua). If the
+--                    messages are saved, the store is in the same database as the entries.
+--                    Without `direct_messages`, the game keeps the messages in memory, and
+--                    they aren't saved.
 --   rules: optional, a list of the starting rules' code (see Sandbox.starting_rules). The
 --          game runs the starting rules when it starts over (see Game:rebuild). The
 --          default is the starting rules in rules/*.nom.
@@ -466,6 +471,7 @@ function Game.new(opts)
     -- The menu that each person has open, by their ID (see Game:open_menu)
     self.menus = {}
     self.event_log = opts.event_log or events.in_memory()
+    self.direct_messages = opts.direct_messages or direct_messages.in_memory()
     -- The messages that each person was shown, by their IDs, and whether people might see
     -- some of them differently now (see Game:refresh_chat)
     self.chat_shown, self.chat_stale = {}, false
@@ -1088,6 +1094,57 @@ function Game:set_profile(person, profile)
     self:tell_new_messages(before)
     if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
     self:changed()
+end
+
+-- The people that a person has exchanged direct messages with, the latest conversation
+-- first (see DirectMessages:list). The format is {with, last, unread}.
+function Game:dm_list(person)
+    return self.direct_messages:list(person)
+end
+
+-- Send a direct message from a person to another person. The person has to have come to
+-- the game, and the rules have to allow the message (see Sandbox:may_message). The rules
+-- answer in a transaction that's always rolled back, and they never see the message. The
+-- result is the message as {seq, sender, time, text}. If the message isn't sent, the result
+-- is nil and the problem that the sender sees. A direct message isn't an entry of the
+-- history, so a replay doesn't send it again.
+function Game:dm_send(person, other, text)
+    local problem = direct_messages.problem_with(text)
+    if problem then return nil, problem end
+    if type(other) ~= "string" or not self.sandbox:profile(other) then
+        return nil, "That isn't anyone who has come to the game."
+    end
+    if person == other then return nil, "You can't message yourself." end
+    local time = self:now()
+    if self.direct_messages:is_too_fast(person, time) then
+        return nil, "You're sending messages too fast. Wait a moment, and then try again."
+    end
+    local verdict = Limits.run_unlimited(function()
+        return self.sandbox:worked_out(self.last_time or 0, function()
+            local allowed, reason, bug = self.sandbox:may_message(person, other)
+            return {allowed=allowed, reason=reason, problem=bug}
+        end)
+    end)
+    if verdict.problem then
+        self.log("working out whether " .. person .. " may message " .. other .. " failed: " .. verdict.problem)
+    end
+    if not verdict.allowed then return nil, verdict.reason end
+    return self.direct_messages:send(person, other, (string.match(text, "^%s*(.-)%s*$")), time)
+end
+
+-- A page of the direct messages between a person and another person, in chronological
+-- order, and whether there are older messages (see DirectMessages:history). `before` is the
+-- number of a message, or nil for the latest page.
+function Game:dm_history(person, other, before)
+    if type(other) ~= "string" then return {}, false end
+    return self.direct_messages:history(person, other, math.tointeger(before))
+end
+
+-- Record that a person has read the direct messages from another person up to the message
+-- numbered `seq` (see DirectMessages:read)
+function Game:dm_read(person, other, seq)
+    if type(other) ~= "string" then return end
+    self.direct_messages:read(person, other, math.tointeger(seq))
 end
 
 -- Answer a table talk request with Game:answer, and reply with the problem if the request

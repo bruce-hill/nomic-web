@@ -230,6 +230,23 @@ local function broadcast_users()
     broadcast({type="users", users=user_order, profiles=game:profiles()})
 end
 
+-- A person's list of direct messages, as it's sent to the page (see Game:dm_list)
+local function dm_list_json(id)
+    return {type="dm_list", list=game:dm_list(id)}
+end
+
+-- Sends a direct message to the people in it who are online, and their lists of direct
+-- messages. Each person gets the other person's ID as `with`.
+local function deliver_dm(sender, recipient, message)
+    for _, ids in ipairs({{sender, recipient}, {recipient, sender}}) do
+        local conn = by_id[ids[1]]
+        if conn then
+            queue_json(conn, {type="dm", with=ids[2], message=message})
+            queue_json(conn, dm_list_json(ids[1]))
+        end
+    end
+end
+
 -- The rules, and the actions that people can use, as two messages
 local function rule_messages()
     local info = game:rule_info()
@@ -331,8 +348,9 @@ local function play(server, ws, id, profile)
     queue_json(conn, feeds_json(game:feeds(id)))
     local notifications, unread = game:notifications(id)
     queue_json(conn, {type="notifications", notifications=notifications, unread=unread})
+    queue_json(conn, dm_list_json(id))
 
-    -- The client sends six kinds of messages:
+    -- The client sends nine kinds of messages:
     -- - {code, thread} is code to run (see Game:submit). Only the sender sees the code
     --   and the code's errors. `thread` is the thread that the code came from, or nil for
     --   the home page.
@@ -343,6 +361,14 @@ local function play(server, ws, id, profile)
     -- - {history=true, thread, before} asks for a page of a thread's messages (see
     --   Game:thread_messages). The server answers with the thread, the messages, and
     --   whether the thread has older messages.
+    -- - {dm_send, text} sends a direct message to the person whose ID is `dm_send` (see
+    --   Game:dm_send). The server sends the message to both people with {type="dm"}. If
+    --   the message isn't sent, the server sends the sender {type="dm_problem"}.
+    -- - {dm_history, before} asks for a page of the direct messages with the person whose
+    --   ID is `dm_history` (see Game:dm_history). The server answers with {type="dm_history"}.
+    -- - {dm_read, seq} says that the person read the direct messages from the person whose ID
+    --   is `dm_read`, up to message number `seq` (see Game:dm_read). The server answers with
+    --   the person's new {type="dm_list"}.
     -- - {revert, reason} comes from an admin.
     -- - {ping=true} comes from the page every 25 seconds. The pings let the server drop a
     --   connection that has gone quiet, like a connection from a laptop that went to
@@ -393,6 +419,24 @@ local function play(server, ws, id, profile)
                 list[i] = message_json(shown.from and "chat" or "announce", shown.text, shown)
             end
             queue_json(conn, {type="history", thread=thread, messages=list, more=worked and more or false})
+        elseif type(message) == "table" and type(message.dm_send) == "string" then
+            local worked, sent, problem = xpcall(game.dm_send, debug.traceback, game, id, message.dm_send, message.text)
+            if not worked then
+                log("internal error:", tostring(sent))
+                sent, problem = nil, "That message couldn't be sent."
+            end
+            if sent then deliver_dm(id, message.dm_send, sent)
+            else queue_json(conn, {type="dm_problem", with=message.dm_send, text=problem}) end
+        elseif type(message) == "table" and type(message.dm_history) == "string" then
+            local worked, messages, more = xpcall(game.dm_history, debug.traceback, game, id, message.dm_history,
+                message.before)
+            if not worked then log("internal error:", tostring(messages)) end
+            queue_json(conn, {type="dm_history", with=message.dm_history, messages=worked and messages or {},
+                more=worked and more or false})
+        elseif type(message) == "table" and type(message.dm_read) == "string" then
+            local worked, failure = xpcall(game.dm_read, debug.traceback, game, id, message.dm_read, message.seq)
+            if not worked then log("internal error:", tostring(failure)) end
+            queue_json(conn, dm_list_json(id))
         elseif type(message) == "table" and message.closed_menu ~= nil then
             game:close_menu(id, math.tointeger(message.closed_menu))
         elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then
@@ -466,6 +510,7 @@ game = Game.new({
     -- By now, the entry is the last entry of game.history
     record=function(entry) storage:append(#game.history, entry) end,
     event_log=storage.events,
+    direct_messages=storage.direct_messages,
     -- The page drops the messages that a person doesn't see any more, like the messages
     -- of the entries that a revert undid
     removed=function(id, ids)

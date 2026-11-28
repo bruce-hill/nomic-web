@@ -61,6 +61,9 @@ local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
 local SEEING = {"1 was hidden 2 by", "1 was shown again", DEFINED}
 -- The rules' action that says what a person sees of a message (see Sandbox:seen)
 local SEES = "what 1 sees of"
+-- The rules' action that says whether a person may message another person (see
+-- Sandbox:may_message)
+local MAY_MESSAGE = "1 may message"
 -- The rules' action that lists the reactions that a person sees on a message (see
 -- Sandbox:reactions_seen), and the most reactions that a message shows
 local REACTIONS, MAX_REACTIONS = "the reactions 1 sees on", 20
@@ -1031,6 +1034,11 @@ function Sandbox.new(event_log, time, starting)
         view_title=function()
             local viewing = self.viewing
             if not viewing then error("Titles can only be worked out by the game.", 0) end
+            return viewing.fn()
+        end,
+        view_permission=function()
+            local viewing = self.viewing
+            if not viewing then error("Permissions can only be worked out by the game.", 0) end
             return viewing.fn()
         end,
     }
@@ -2499,6 +2507,27 @@ function Sandbox:seen(viewer, handle)
         shown.reactions, problem = reactions, problem or why
     end
     return shown, problem
+end
+
+-- Whether the rules let a person send a direct message to another person. `sender` and
+-- `recipient` are the people's IDs. The rules decide with ($sender may message $recipient).
+-- The action returns yes, or it denies with a reason. If the rules don't define the action,
+-- people may message each other. The result is true if the sender may message the
+-- recipient. Otherwise, the result is false and the reason that the sender sees. If the
+-- action fails for another reason than a denial, the third result is the problem for the
+-- server's log. This function runs in a transaction like a panel's (see
+-- Sandbox:worked_out), so the question leaves nothing in the game.
+function Sandbox:may_message(sender, recipient)
+    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(MAY_MESSAGE))
+    if type(fn) ~= "function" then return true end
+    local from, to = self:person(sender), self:person(recipient)
+    self.viewing = {fn=function() return fn(from, to) end}
+    local ok, result = self:run("return (kernel view permission)", VIEWING)
+    self.viewing = nil
+    if ok and result then return true end
+    if ok then return false, "You can't message that person." end
+    if errors.is_denial(result) then return false, short(result) end
+    return false, "The rules couldn't say whether you may message that person.", describe(result)
 end
 
 -- The reactions that a person sees on a message, as a list of {emoji, count, mine}, or

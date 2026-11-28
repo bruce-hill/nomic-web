@@ -1,0 +1,161 @@
+-- The direct messages between people (see the sealed-dms invariant). A direct message is
+-- between two people, so the store keeps each pair's messages together. The store is only
+-- SQLite tables, and nothing about them is in the game's history, in the record of
+-- events, or in a sandbox. A replay and a revert never touch them. The tables are:
+--   dm_messages: one row for each message. A row has the pair's IDs in sorted order
+--                (`low` and `high`), the message's number in the pair's messages (`seq`,
+--                counting from 1), the sender's ID, the time in milliseconds since 1970
+--                and the text. A message's number reveals nothing about other people's
+--                messages.
+--   dm_reads: one row for each person and other person who have exchanged messages. A row
+--             has the `seq` of the last message from the other person that the person
+--             read.
+-- Like events.open, this module prepares every statement when it opens, so it has to open
+-- outside any transaction. The module never writes while the sandbox works out a view,
+-- because that transaction is always rolled back.
+local sqlite3 = require("lsqlite3")
+local sql = require("sql")
+
+local direct_messages = {}
+
+local MAX_TEXT = 4000         -- bytes in a message
+local MAX_PER_MINUTE = 30     -- tries to send a message that one person can make in a minute
+local PREVIEW = 200       -- the most characters of a conversation's last message that a list has
+local PAGE = 50               -- the most messages that one page of a pair's messages has
+direct_messages.MAX_TEXT, direct_messages.PAGE = MAX_TEXT, PAGE
+
+local SCHEMA = {
+    "CREATE TABLE IF NOT EXISTS dm_messages (low TEXT NOT NULL, high TEXT NOT NULL, seq INTEGER NOT NULL, "
+        .. "sender TEXT NOT NULL, time INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (low, high, seq)) "
+        .. "WITHOUT ROWID",
+    "CREATE INDEX IF NOT EXISTS dm_messages_by_high ON dm_messages (high, low, seq)",
+    "CREATE TABLE IF NOT EXISTS dm_reads (person TEXT NOT NULL, other TEXT NOT NULL, last_read INTEGER NOT NULL, "
+        .. "PRIMARY KEY (person, other)) WITHOUT ROWID",
+}
+
+local DirectMessages = {}
+DirectMessages.__index = DirectMessages
+sql.statements(DirectMessages, "the direct messages")
+local check = sql.check
+
+-- The direct messages in a SQLite database, given as an lsqlite3 connection. This
+-- function makes the tables if the database doesn't have them yet.
+function direct_messages.open(db)
+    for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the direct messages") end
+    local self = setmetatable({db=db, statements={}, tries={}}, DirectMessages)
+    self.insert = self:prepare("INSERT INTO dm_messages (low, high, seq, sender, time, text) "
+        .. "SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, ?3, ?4, ?5 FROM dm_messages WHERE low = ?1 AND high = ?2 "
+        .. "RETURNING seq")
+    self.select_last = self:prepare("SELECT COALESCE(MAX(seq), 0) FROM dm_messages WHERE low = ?1 AND high = ?2")
+    self.select_page = self:prepare("SELECT seq, sender, time, text FROM dm_messages WHERE low = ?1 AND high = ?2 "
+        .. "AND (?3 IS NULL OR seq < ?3) ORDER BY seq DESC LIMIT ?4")
+    self.select_last_read = self:prepare("SELECT last_read FROM dm_reads WHERE person = ?1 AND other = ?2")
+    self.upsert_read = self:prepare("INSERT INTO dm_reads (person, other, last_read) VALUES (?1, ?2, ?3) "
+        .. "ON CONFLICT (person, other) DO UPDATE SET last_read = MAX(last_read, excluded.last_read)")
+    -- Each pair that has a message with the person in it, with the pair's last message
+    -- and the number of messages from the other person that the person hasn't read
+    self.select_list = self:prepare("SELECT m.low, m.high, m.seq, m.sender, m.time, "
+        .. "substr(m.text, 1, " .. PREVIEW .. "), "
+        .. "(SELECT COUNT(*) FROM dm_messages u WHERE u.low = m.low AND u.high = m.high AND u.sender <> ?1 "
+        .. "AND u.seq > COALESCE((SELECT r.last_read FROM dm_reads r WHERE r.person = ?1 "
+        .. "AND r.other = CASE WHEN m.low = ?1 THEN m.high ELSE m.low END), 0)) "
+        .. "FROM dm_messages m WHERE (m.low = ?1 OR m.high = ?1) AND m.seq = "
+        .. "(SELECT MAX(x.seq) FROM dm_messages x WHERE x.low = m.low AND x.high = m.high) "
+        .. "ORDER BY m.time DESC, m.seq DESC")
+    return self
+end
+
+-- A store in a database of its own, for a game that isn't saved, like a test's game. The
+-- messages are lost when the store is closed.
+function direct_messages.in_memory()
+    local store = direct_messages.open(sqlite3.open_memory())
+    store.owns_db = true
+    return store
+end
+
+-- The pair of IDs in sorted order
+local function pair(a, b)
+    if a < b then return a, b end
+    return b, a
+end
+
+-- The problem with some text as a message, or nil if the text can be a message. The text
+-- is nonblank, and it's valid UTF-8 of at most MAX_TEXT bytes.
+function direct_messages.problem_with(text)
+    if type(text) ~= "string" then return "A message has to be text." end
+    if not string.find(text, "%S") then return "A message can't be blank." end
+    if #text > MAX_TEXT then return "A message can have at most " .. MAX_TEXT .. " bytes." end
+    if not utf8.len(text) then return "A message has to be valid text." end
+end
+
+-- Whether a person has tried to send too many messages in the last minute. If not, this
+-- method counts a try at `time`, which is in milliseconds since 1970. A person's tries
+-- include the ones that the rules refused, so refused tries can't use up the game's time.
+function DirectMessages:is_too_fast(person, time)
+    local tries = {}
+    for _, tried in ipairs(self.tries[person] or {}) do
+        if tried > time - 60000 then tries[#tries + 1] = tried end
+    end
+    self.tries[person] = tries
+    if #tries >= MAX_PER_MINUTE then return true end
+    tries[#tries + 1] = time
+    return false
+end
+
+-- Store a message from one person to another at `time`, in milliseconds since 1970. The
+-- people have to be different. The result is the message as {seq, sender, time, text}.
+-- The sender has read the other person's messages up to the new one.
+function DirectMessages:send(sender, recipient, text, time)
+    assert(sender ~= recipient, "A person can't message themselves.")
+    local low, high = pair(sender, recipient)
+    local seq = self:rows(self.insert, low, high, sender, time, text)[1][1]
+    self:rows(self.upsert_read, sender, recipient, seq)
+    return {seq=seq, sender=sender, time=time, text=text}
+end
+
+-- A page of the messages between two people, in chronological order (max: PAGE). If
+-- `before` is given, the page has the messages before the one with that number.
+-- Otherwise, the page has the latest messages. The second result says whether there are
+-- older messages. The message format is {seq, sender, time, text}.
+function DirectMessages:history(person, other, before)
+    local low, high = pair(person, other)
+    local list = {}
+    for _, row in ipairs(self:rows(self.select_page, low, high, before, PAGE + 1)) do
+        table.insert(list, 1, {seq=row[1], sender=row[2], time=row[3], text=row[4]})
+    end
+    local more = #list > PAGE
+    if more then table.remove(list, 1) end
+    return list, more
+end
+
+-- The people that a person has exchanged messages with, the person's latest conversation
+-- first. The format is {with, last, unread}. `with` is the other person's ID. `last` is
+-- the pair's last message, as {seq, sender, time, text}. `unread` is the number of
+-- messages from the other person that the person hasn't read.
+function DirectMessages:list(person)
+    local list = {}
+    for _, row in ipairs(self:rows(self.select_list, person)) do
+        list[#list + 1] = {with=row[1] == person and row[2] or row[1],
+            last={seq=row[3], sender=row[4], time=row[5], text=row[6]}, unread=row[7]}
+    end
+    return list
+end
+
+-- Record that a person has read the messages from another person up to the one numbered
+-- `seq`. A number past the pair's last message counts as the last message. A pair without
+-- messages stays as it was.
+function DirectMessages:read(person, other, seq)
+    local low, high = pair(person, other)
+    local last = self:rows(self.select_last, low, high)[1][1]
+    if last == 0 or math.type(seq) ~= "integer" or seq < 1 then return end
+    self:rows(self.upsert_read, person, other, math.min(seq, last))
+end
+
+-- Finalize the store's statements. If the store owns its database, close the database too
+-- (see direct_messages.in_memory).
+function DirectMessages:close()
+    self:finalize()
+    if self.owns_db then self.db:close() end
+end
+
+return direct_messages

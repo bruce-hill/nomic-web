@@ -2030,6 +2030,120 @@ test("enactments that fail", function()
         "the work of failed enactments counts against the limits")
 end)
 
+test("direct messages", function()
+    -- Direct messages are between two people. The kernel keeps them apart from the game,
+    -- and asks the rules before it stores each one (see lib/direct_messages.lua).
+    local game = game_with({"alice", "bob", "carol", "dave"})
+    local function texts(list)
+        local result = {}
+        for _, message in ipairs(list) do result[#result + 1] = message.sender .. ": " .. message.text end
+        return table.concat(result, "\n")
+    end
+    local sent = game:dm_send("alice", "bob", "  hello bob \n")
+    expect(sent and sent.seq == 1 and sent.sender == "alice" and sent.text == "hello bob",
+        "a person sends a message to another person, and the message's whitespace is trimmed")
+    game:dm_send("bob", "alice", "hi alice")
+    game:dm_send("alice", "bob", "secret plans")
+    expect(texts(game:dm_history("alice", "bob")) == "alice: hello bob\nbob: hi alice\nalice: secret plans",
+        "a person reads the messages in chronological order")
+    expect(texts(game:dm_history("bob", "alice")) == texts(game:dm_history("alice", "bob")),
+        "both people read the same messages")
+    expect(#game:dm_history("dave", "alice") == 0 and #game:dm_history("dave", "bob") == 0,
+        "other people can't read the messages")
+    expect(#game:dm_history("dave", "dave") == 0, "nobody has a conversation with themselves")
+    -- Nothing about a direct message is in the game
+    local database = game.event_log.db
+    local mentioned = false
+    for _, table_name in ipairs({"events", "texts", "stubs", "game_info"}) do
+        for row in database:rows("SELECT * FROM " .. table_name) do
+            for _, value in ipairs(row) do
+                if string.find(tostring(value), "secret plans", 1, true) then mentioned = true end
+            end
+        end
+    end
+    for _, entry in ipairs(out.saved) do
+        if string.find(entry, "secret plans", 1, true) then mentioned = true end
+    end
+    expect(not mentioned, "no event and no entry of the history mentions a direct message")
+    -- A replay doesn't touch the messages
+    game:rebuild(0)
+    expect(#game:dm_history("alice", "bob") == 3, "replaying the history leaves the messages as they were")
+    -- The rules decide who may message whom
+    local problem
+    sent, problem = game:dm_send("alice", "carol", "hi carol")
+    expect(not sent and problem == "Carol takes no messages.", "a denial from the rules stops a message (got "
+        .. tostring(problem) .. ")")
+    expect(#game:dm_list("carol") == 0, "a refused message isn't stored")
+    expect(select(2, game:dm_send("alice", "alice", "hm")) == "You can't message yourself.",
+        "a person can't message themselves")
+    expect(select(2, game:dm_send("alice", "nobody", "hello?")) == "That isn't anyone who has come to the game.",
+        "a person can only message people who came to the game")
+    for text, why in pairs({["   "]="A message can't be blank.",
+            [string.rep("x", 4001)]="A message can have at most 4000 bytes.",
+            ["\xff"]="A message has to be valid text."}) do
+        expect(select(2, game:dm_send("alice", "bob", text)) == why, "a message is refused: " .. why)
+    end
+    expect(select(2, game:dm_send("alice", "bob", 5)) == "A message has to be text.", "a message has to be text")
+    -- The list has each conversation once, the latest first, with the unread count. A
+    -- person who sends a message has read the other person's earlier messages.
+    game:dm_send("dave", "alice", "psst")
+    game:dm_send("dave", "alice", "psst again")
+    local list = game:dm_list("alice")
+    expect(#list == 2 and list[1].with == "dave" and list[1].last.text == "psst again" and list[1].unread == 2
+        and list[2].with == "bob" and list[2].last.text == "secret plans" and list[2].unread == 0,
+        "the list has each conversation once, the latest first, with the unread messages")
+    list = game:dm_list("bob")
+    expect(#list == 1 and list[1].with == "alice" and list[1].unread == 1,
+        "the other person's list has the unread message")
+    expect(#game:dm_list("carol") == 0, "a person with no messages has an empty list")
+    -- Reading changes the unread count
+    game:dm_read("alice", "dave", 1)
+    expect(game:dm_list("alice")[1].unread == 1, "reading an earlier message leaves the later ones unread")
+    game:dm_read("alice", "dave", 99)
+    expect(game:dm_list("alice")[1].unread == 0, "reading up to the last message leaves nothing unread")
+    game:dm_read("alice", "carol", 5)
+    expect(#game:dm_list("alice") == 2, "reading a conversation that doesn't exist does nothing")
+    game:dm_read("dave", "alice", 1)
+    expect(game:dm_list("alice")[1].unread == 0 and #game:dm_list("dave") == 1,
+        "one person reading doesn't change the other's unread messages")
+    -- A page of older messages
+    for i = 1, 60 do game:dm_send("bob", "alice", "message " .. i) end
+    local page, more = game:dm_history("alice", "bob")
+    expect(#page == 50 and more and page[50].text == "message 60", "a page has the latest 50 messages")
+    local older
+    older, more = game:dm_history("alice", "bob", page[1].seq)
+    expect(#older == 13 and not more and older[1].text == "hello bob" and older[13].seq == page[1].seq - 1,
+        "an older page has the messages before the given one")
+end)
+
+test("a person can't send many direct messages at once", function()
+    local game = h.new_game(nil, function() return 1000000000000 end)
+    join(game, "alice")
+    join(game, "bob")
+    local sent = 0
+    for _ = 1, 40 do
+        if game:dm_send("alice", "bob", "spam") then sent = sent + 1 end
+    end
+    expect(sent == 30, "a person can send 30 direct messages in a minute (sent " .. sent .. ")")
+    local TOO_FAST = "You're sending messages too fast. Wait a moment, and then try again."
+    expect(select(2, game:dm_send("alice", "bob", "more")) == TOO_FAST, "the 31st message in a minute is refused")
+    expect(game:dm_send("bob", "alice", "hi"), "the limit is for each person")
+    local later = h.new_game(nil, (function()
+        local time = 1000000000000
+        return function()
+            time = time + 3000
+            return time
+        end
+    end)())
+    join(later, "alice")
+    join(later, "bob")
+    sent = 0
+    for _ = 1, 40 do
+        if later:dm_send("alice", "bob", "slowly") then sent = sent + 1 end
+    end
+    expect(sent == 40, "a person who sends a message every few seconds is never refused (sent " .. sent .. ")")
+end)
+
 test("starting rules only define things", function()
     -- Only definitions run again at a restart, so a starting rule can't run code once
     local rules = {table.unpack(h.rules)}

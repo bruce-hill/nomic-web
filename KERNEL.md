@@ -60,6 +60,19 @@ People are everyone who has come to the game.
   notification is unread if it came after the notification that the person's last read
   event names. `id` is the notification's number, like 3 for (Notification 3). The
   game sends the person the notifications again whenever they change.
+- Direct messages are private messages between two people. The kernel keeps them in its
+  own tables (see lib/direct_messages.lua), apart from the history and the events, so the
+  rules never see them and a replay never touches them. The rules decide only who may
+  message whom. The rules define `($sender may message $recipient)`, and the kernel calls
+  it before it stores each message. The action returns yes, or it denies with a reason
+  that the sender sees (see `(deny $reason)`). An action that returns nothing else counts
+  as a refusal. If the rules don't define the action, people may message each other. The
+  kernel asks in a transaction that's always rolled back, so the question leaves nothing
+  in the game. The question has only the two people in it, never the message. The kernel
+  also refuses a message to oneself, to someone who hasn't come to the game, and a blank
+  message, a message that isn't valid UTF-8 or a message of more than 4000 bytes. Each
+  person can make 30 tries a minute, including the tries that the rules refuse. A server
+  setting limits tries, because the rules can't see direct messages.
 - Threads: A thread is a discussion. Each thread is about a
   reference to a clickable action, like (Proposal 7). Only a reference with a title has a
   thread (see `title of $call: ...`). A rule's title comes from the kernel, and the rules

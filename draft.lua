@@ -113,7 +113,8 @@ end
 -- Variants of one action have the same code, and the list has the code once. In
 -- draft.sh's sandbox, the helper can read the database only while the game server runs.
 -- SQLite needs the -wal and -shm files that the server keeps beside the database, and the
--- helper can't make them.
+-- helper can't make them. The helper reads only the events and their texts. It must never
+-- read the direct messages in the same database (see the sealed-dms invariant).
 local RULES_IN_FORCE = [[
 SELECT e.ordinal, e.a1, COALESCE(t.kept, e.a4) FROM events e
 JOIN stubs s ON s.id = e.stub

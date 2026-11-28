@@ -188,6 +188,32 @@ expect(#fragile.history == before + 1 and fragile:profiles().carol ~= nil,
     "the game carries on once it can save again")
 storage:close()
 
+-- Direct messages are saved in the database, apart from the journal and the events. A
+-- restart keeps them, and a replay of the history leaves them as they are.
+clean()
+storage = Storage.open(path)
+local chatty
+chatty = Game.new({history=storage:history(), rules=RULES, tell=ignore, rules_changed=ignore,
+    record=function(entry) storage:append(#chatty.history, entry) end, event_log=storage.events,
+    direct_messages=storage.direct_messages})
+chatty:set_profile("alice", {username="alice"})
+chatty:set_profile("bob", {username="bob"})
+expect(chatty:dm_send("alice", "bob", "private words"), "a game with a database sends a direct message")
+chatty:dm_read("bob", "alice", 1)
+local journal_has_it = false
+for entry in storage.db:urows("SELECT entry FROM journal") do
+    if string.find(entry, "private words", 1, true) then journal_has_it = true end
+end
+expect(not journal_has_it, "the journal doesn't have a direct message")
+storage:close()
+storage = Storage.open(path)
+local restarted = Game.new({history=storage:history(), rules=RULES, tell=ignore, rules_changed=ignore,
+    record=ignore, event_log=storage.events, direct_messages=storage.direct_messages, replay=true})
+local conversation = restarted:dm_history("bob", "alice")
+expect(#conversation == 1 and conversation[1].text == "private words"
+    and restarted:dm_list("bob")[1].unread == 0, "a restart keeps the direct messages and what people read")
+storage:close()
+
 clean()
 if failures > 0 then
     print(failures .. " storage test(s) failed")

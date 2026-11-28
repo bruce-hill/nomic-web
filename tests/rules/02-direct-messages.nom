@@ -1,0 +1,5 @@
+# The kernel asks this before it stores a direct message (see tests/test_kernel.lua).
+# Carol takes no messages.
+($sender may message $recipient) means:
+    if ($recipient == (Person "carol")): deny "Carol takes no messages."
+    return (yes)
