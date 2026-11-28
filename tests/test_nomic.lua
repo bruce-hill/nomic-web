@@ -285,14 +285,6 @@ test("reactions", function()
         if change.id == tonumber(message:match("%d+")) then marked = change end
     end
     expect(marked and marked.reactions[1].count == 1, "a reaction marks only its own message on people's pages")
-    -- Reactions only on messages that a person can see
-    game:submit("alice", 'start a conversation with (Person "bob")', reply)
-    game:submit("alice", "just between us", reply, "(Conversation 1)")
-    local private = "(Message " .. game.sandbox:latest_message() .. ")"
-    out.replies = {}
-    game:submit("carol", 'react "👍" to ' .. private, reply)
-    expect(has(out.replies, "You can't react to " .. private .. "."),
-        "a person can't react to a message in a conversation that they're not in")
     -- A hidden message shows no reactions
     enact(game, "alice", "    " .. message .. ' was hidden "spam" by (this proposal)')
     local hidden
@@ -424,68 +416,59 @@ test("notifications", function()
     expect(#told == 1 and told[1] == count + 2, "the game tells a person about a new notification once")
 end)
 
-test("conversations", function()
-    -- A conversation is a private discussion, apart from the posts (see
-    -- rules/25-conversations.nom)
-    local game = game_with({"alice", "bob", "carol", "dave"})
-    local function texts(person, thread)
-        local list = {}
-        for _, message in ipairs(game:recent(person)) do
-            if message.thread == thread then list[#list + 1] = message.text end
-        end
-        return table.concat(list, "\n")
+test("direct messages", function()
+    -- The rules decide who may message whom, with blocks and bars (see
+    -- rules/25-direct-messages.nom). The server keeps the messages themselves.
+    local game = game_with({"alice", "bob", "carol"})
+    local function may(sender, recipient)
+        return inspect(game, 'print ((Person "' .. sender .. '") may message (Person "' .. recipient .. '"))')
     end
-    game:submit("alice", 'start a conversation with {(Person "bob"), (Person "carol")}', reply)
-    expect(has(out.replies, "You're in (Conversation 1)."), "the starter learns the conversation's number")
-    game:submit("alice", "just us", reply, "(Conversation 1)")
-    game:submit("bob", "hi", reply, "(Conversation 1)")
-    expect(texts("carol", "(Conversation 1)") == "just us\nhi", "members read the conversation's messages")
-    expect(texts("dave", "(Conversation 1)") == "", "a person outside a conversation can't read its messages")
+    expect(may("alice", "bob") == "yes", "two people may message each other")
+    expect(string.find(may("alice", "alice"), "You can't message yourself.", 1, true),
+        "a person can't message themselves")
+    -- A block stops messages in both directions, and unblocking allows them again
+    game:submit("alice", 'block messages from (Person "bob")', reply)
+    expect(string.find(may("alice", "bob"), 'You can\'t message (Person "bob").', 1, true),
+        "a person can't message someone they blocked")
+    expect(string.find(may("bob", "alice"), 'You can\'t message (Person "alice").', 1, true),
+        "a person can't message someone who blocked them")
+    expect(may("carol", "bob") == "yes", "a block doesn't affect other people")
     out.replies = {}
-    game:submit("dave", "let me in", reply, "(Conversation 1)")
-    expect(has(out.replies, "You're not in this conversation."), "a person outside a conversation can't post in it")
-    -- Messages in a conversation aren't in any thread summary or feed that other people
-    -- get
-    local public = false
-    for _, thread in ipairs(game:threads("dave")) do public = public or thread.thread == "(Conversation 1)" end
-    expect(not public, "the lists of threads leave conversations out")
-    expect(#game:feeds("dave") == 2 and #(game:feeds("dave")[1].posts) == 0, "the feeds leave conversations out")
-    expect(game:menu("dave", "(Message " .. game.sandbox:latest_message() .. ")") == nil,
-        "a person outside a conversation has no menu for its messages")
-    -- Only members get notifications about the conversation
-    local function notified(person)
-        local list = {}
-        for _, notification in ipairs(game:notifications(person)) do list[#list + 1] = notification.text end
-        return list
-    end
-    expect(#notified("carol") == 2 and #notified("dave") == 0, "a conversation notifies its members, but nobody else")
-    -- A conversation's members are fixed when it starts
-    out.replies = {}
-    game:submit("alice", 'start a conversation with {"bob"}', reply)
-    expect(has(out.replies, "You can only start a conversation with people."),
-        "only people can be in a conversation")
-    game:submit("alice", 'start a conversation with (Person "dave")', reply)
-    -- Panels list the conversations that a person is in
-    local seen
-    for _, panel in ipairs(game:panels("dave")) do
-        if panel.name == "Conversations" then seen = panel end
-    end
-    expect(seen and #seen.parts >= 1, "the Conversations panel lists a person's conversations")
-    -- A person's menu offers to start a conversation
-    local menu = game:menu("alice", '(Person "bob")')
+    game:submit("alice", 'block messages from (Person "bob")', reply)
+    expect(has(out.replies, 'You already blocked @"bob".'), "a person blocks someone once")
+    game:submit("alice", 'block messages from (Person "alice")', reply)
+    expect(has(out.replies, "You can't block yourself."), "a person can't block themselves")
+    game:submit("alice", 'block messages from "bob"', reply)
+    expect(has(out.replies, "You can only block people."), "only people can be blocked")
+    game:submit("carol", 'unblock messages from (Person "bob")', reply)
+    expect(has(out.replies, 'You haven\'t blocked @"bob".'), "a person can only unblock someone they blocked")
+    expect(string.find(inspect(game, '(Person "bob") blocked (Person "carol")'), "lacks a request to block this person",
+        1, true), "only a person's own request blocks someone")
+    game:submit("alice", 'unblock messages from (Person "bob")', reply)
+    expect(may("alice", "bob") == "yes", "unblocking allows messages again")
+    -- A bar needs a proposal with majority approval
+    expect(inspect(game, 'print ((Person "carol") is barred from direct messages)') == "no",
+        "nobody starts out barred")
+    enact(game, "alice", '    (Person "carol") was barred from direct messages by (this proposal)')
+    expect(inspect(game, 'print ((Person "carol") is barred from direct messages)') == "yes",
+        "a proposal with majority approval bars a person")
+    expect(string.find(may("carol", "bob"), "You're barred from direct messages.", 1, true),
+        "a barred person can't message anyone")
+    expect(may("bob", "carol") == "yes", "people can still message a barred person")
+    enact(game, "alice", '    (Person "carol") was allowed direct messages again')
+    expect(may("carol", "bob") == "yes", "a proposal can allow a barred person again")
+    -- A person's menu offers to propose a bar
     local offered
-    for _, section in ipairs(menu or {}) do
-        if section.name == "Message" then offered = section end
+    for _, section in ipairs(game:menu("alice", '(Person "bob")') or {}) do
+        if section.name == "Direct messages" then offered = section end
     end
-    expect(offered and offered.parts[1].run == 'start a conversation with (Person "bob")',
-        "a person's menu has a button that starts a conversation with the person")
-    -- A person's menu shows the conversation that two people already have
+    expect(offered and offered.parts[1].label == "Propose barring from direct messages",
+        "a person's menu has a button that proposes barring the person")
     offered = nil
-    for _, section in ipairs(game:menu("dave", '(Person "alice")') or {}) do
-        if section.name == "Message" then offered = section end
+    for _, section in ipairs(game:menu("alice", '(Person "alice")') or {}) do
+        if section.name == "Direct messages" then offered = section end
     end
-    expect(offered and offered.parts[1].text == 'Your conversation with (Person "alice") is (Conversation 2).',
-        "a person's menu shows the existing conversation instead of starting another")
+    expect(not offered, "a person's own menu doesn't offer a bar")
 end)
 
 test("a thread's older messages", function()
@@ -548,8 +531,8 @@ test("threads", function()
         and threads[1].time > 0, "each thread has a summary of its messages")
     out.replies = {}
     game:submit("bob", "and this rule?", reply, "(Rule 1)")
-    expect(has(out.replies, "Messages go in posts and conversations, not in (Rule 1)."),
-        "messages only go in the threads of posts and conversations")
+    expect(has(out.replies, "Messages go in posts, not in (Rule 1)."),
+        "messages only go in the threads of posts")
     expect(game:threads("carol")[1].thread == "(Post 1)", "the most recently active thread comes first")
     -- Everyone can read a thread, even people who join later
     join(game, "dave")
@@ -958,7 +941,7 @@ test("panels", function()
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Conversations",
+    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
@@ -1022,7 +1005,7 @@ test("panels", function()
         enact the proposal (Proposal 1)]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
-        == "Scoreboard, Game Over, Open proposals, How to play, Conversations, Broken, Clock, Sneaky",
+        == "Scoreboard, Game Over, Open proposals, How to play, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
     expect(panel("carol", "Sneaky").error == "A panel can't enact anything.", "panels can't enact anything")
@@ -1040,7 +1023,7 @@ test("panels", function()
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Conversations, Clock",
+    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Clock",
         "panels can be removed")
 
     -- Each definition is a rule. A definition of something that's already defined is a new
@@ -1493,12 +1476,7 @@ test("messages' menus and hiding", function()
         end
     end
     expect(sections("bob", hello) == "Reply, Hide, React", "players can reply to messages, and propose hiding them")
-    game:submit("alice", 'start a conversation with (Person "bob")', reply)
-    game:submit("alice", "a secret", reply, "(Conversation 1)")
-    local secret = "(Message " .. game.sandbox:latest_message() .. ")"
-    expect(sections("carol", secret) == "That isn't a message you were sent."
-        and sections("dave", hello) == "Reply, Hide, React",
-        "only the people who see a message have its menu")
+    expect(sections("dave", hello) == "Reply, Hide, React", "everyone has the menu of a message in a post")
     expect(sections("bob", "(Message 999)") == "That isn't a message you were sent.", "a message has to exist")
     expect(sections("bob", "(nope 5)") == "Only something clickable has a menu."
         and sections("bob", "(Message $x)") == "Only something clickable has a menu.",

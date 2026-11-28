@@ -1,4 +1,4 @@
-# A reply notifies the people who engaged with the thread and can read the reply
+# A reply notifies the people who engaged with the thread and can see the reply
 after ($sender sent $content to $audience in $thread) do
 ..(notify about the reply in $thread)
 
@@ -14,7 +14,6 @@ after ($sender sent $content to $audience in $thread) do
 # A person engages with a post by starting it, replying, reacting or voting on its
 # proposal
 ($person engaged with $thread) means:
-    if ($thread is a conversation): return ($person is in $thread)
     unless ($thread is a post): return (no)
     if ($person == (the author of the post $thread)): return (yes)
     if ((the last time ($person sent (?) to (?) in $thread)) != (nil)):

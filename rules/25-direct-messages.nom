@@ -1,0 +1,71 @@
+# Direct messages are private messages between two people. The server keeps them apart from
+# the game, so the rules never see a direct message. Before each one, the kernel asks
+# ($sender may message $recipient). The rules decide who may message whom with blocks and
+# bars.
+
+# A person can block another person. Neither of them can message the other while the block
+# lasts.
+($blocker blocked $person) is an event with checks:
+    unless ($blocker is saying (block messages from $person)):
+        $blocker lacks "a request to block this person"
+
+    unless ($person is a person): deny "You can only block people."
+    if ($blocker == $person): deny "You can't block yourself."
+    if ($blocker has blocked $person): deny "You already blocked $person."
+
+($blocker unblocked $person) is an event with checks:
+    unless ($blocker is saying (unblock messages from $person)):
+        $blocker lacks "a request to unblock this person"
+
+    unless ($blocker has blocked $person): deny "You haven't blocked $person."
+
+($blocker has blocked $person) is true from ($blocker blocked $person) until
+..($blocker unblocked $person)
+
+when $blocker says (block messages from $person): $blocker blocked $person
+when $blocker says (unblock messages from $person): $blocker unblocked $person
+
+# A proposal with majority approval can bar a person from direct messages, or allow them
+# again. $source is the rule or the proposal that barred the person, or nil.
+($person was barred from direct messages by $source) is an event with checks:
+    unless ($person is a person): deny "Only a person can be barred."
+    if ($person is barred from direct messages):
+        deny "$person is already barred."
+
+    require majority approval
+
+($person was allowed direct messages again) is an event with checks:
+    unless ($person is barred from direct messages):
+        deny "$person isn't barred."
+
+    require majority approval
+
+($person is barred from direct messages) is true from
+..($person was barred from direct messages by (?)) until
+..($person was allowed direct messages again)
+
+# The kernel calls this before it stores a direct message. The result is yes, or the action
+# denies with the reason that the sender sees. The denial doesn't say who blocked whom.
+($sender may message $recipient) means:
+    if ($sender == $recipient): deny "You can't message yourself."
+    if ($sender is barred from direct messages):
+        deny "You're barred from direct messages."
+
+    if (($sender has blocked $recipient) or ($recipient has blocked $sender)):
+        deny "You can't message $recipient."
+
+    return (yes)
+
+# Players can propose barring a person
+menu "Direct messages" on (Person $who) for $viewer:
+    unless (($viewer is a person) and ($viewer != $who)): return
+    if ($who is barred from direct messages):
+        button "Propose allowing direct messages" fills (
+            |propose:
+            |    $who was allowed direct messages again
+        )
+    ..else:
+        button "Propose barring from direct messages" fills (
+            |propose:
+            |    $who was barred from direct messages by (this proposal)
+        )

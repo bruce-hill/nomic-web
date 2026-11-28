@@ -1,10 +1,9 @@
-# A message, like (Message 12), goes in the thread of a post or a conversation. The thread
-# decides the audience. Only a person's own request sends a message from them. A message
-# from the game has no sender.
+# A message, like (Message 12), goes in the thread of a post. The thread decides the
+# audience. Only a person's own request sends a message from them. A message from the game
+# has no sender.
 ($sender sent $content to $audience in $thread) is an event called (Message $n)
 ..with checks:
-    unless (($thread is a post) or ($thread is a conversation)):
-        deny "Messages go in posts and conversations, not in $thread."
+    unless ($thread is a post): deny "Messages go in posts, not in $thread."
 
     unless ($audience deeply equals (the audience of $thread)):
         deny "A message in $thread has to be for (the audience of $thread)."
@@ -13,9 +12,6 @@
     unless ($sender is asking to send $content in $thread):
         $sender lacks "a request to send this message"
 
-    if (($thread is a conversation) and (not ($sender is in $thread))):
-        deny "You're not in this conversation."
-
 # A person sends a message by saying it or by starting a post
 ($sender is asking to send $content in $thread) means:
     if ($sender is saying (say $content)): return (yes)
@@ -23,9 +19,7 @@
         ($thread is a post) and ($sender is starting a post saying $content)
     )
 
-(the audience of $thread) means:
-    if ($thread is a conversation): return (the members of $thread)
-    return "everyone"
+(the audience of $thread) means "everyone"
 
 (announce $message in $thread) means:
     (nil) sent $message to (the audience of $thread) in $thread
@@ -44,13 +38,8 @@ when $person says (say $message):
 # shows.
 (what $player sees of $message) means:
     $message is the time (?$sender sent ?$content to ?$audience in ?$thread)
-    unless ($player can read $message in $thread): return (nil)
     if ($message is hidden): return (the notice for the hidden $message)
     return $content
-
-($player can read $message in $thread) means:
-    if ($thread is a conversation): return ($player is in $thread)
-    return (yes)
 
 ($value is a message) means ($value is the time ((?) sent (?) to (?) in (?)))
 menu "Reply" on (Message $message) for $viewer: button "Reply" fills "$message "
