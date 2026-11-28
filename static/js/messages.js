@@ -5,5 +5,9 @@
 // when the page connected.
 export const knownMessages = new Map();
 
+// The address of the page for the direct messages with a person, by the person's ID (see
+// direct_messages.js)
+export const messagesAddress = (id) => "#messages/" + encodeURIComponent(id);
+
 // The row of a message in the log, or null if the log doesn't have the row
 export const messageRowOf = (id) => document.querySelector(`.feed .row[data-id="${Number(id)}"]`);

@@ -4,6 +4,7 @@ import {fillStandingMenu} from "./menus.js";
 import {showPage} from "./sidebar.js";
 import {setTitles, fullTitle, displayText, referenceAt} from "./refs.js";
 import {renameReferences} from "./format.js";
+import {personInAddress, showMessages, leftMessages} from "./direct_messages.js";
 
 // Threads are discussions. Each thread is about a reference, like "(Post 7)" (see (post
 // $message to $people in $thread) in KERNEL.md). Each thread has a page. The top of the
@@ -13,9 +14,10 @@ import {renameReferences} from "./format.js";
 // first. The list marks the threads with unseen messages. The address of a thread's page
 // is "#" and the reference, like "#(Post%207)".
 //
-// The page has two kinds of pages for the log, and the body's data-page says which one is
-// showing. "home" is the page at "#", which shows the feeds (see feeds.js). "thread" is a
-// thread's page.
+// The page has three kinds of pages, and the body's data-page says which one is showing.
+// "home" is the page at "#", which shows the feeds (see feeds.js). "thread" is a thread's
+// page. "messages" is the Messages page, at an address that starts with "#messages" (see
+// direct_messages.js).
 
 // A summary of the messages in each thread that the person can read, keyed by the
 // thread's reference (see Game:threads). The summary format is {last, count, time,
@@ -107,19 +109,32 @@ function showThreadList() {
       t === thread, summaries.has(t) && unseen(t))));
 }
 
-// Set the thread and the kind of page that the address names
+// Set the thread and the kind of page that the address names. Returns the address, without
+// the "#".
 function readAddress() {
   // The server checks that the thread is about something clickable (see Game:submit)
   let address;
   try { address = decodeURIComponent(location.hash.slice(1)); } catch { address = ""; }
   thread = /^\(.+\)$/.test(address) ? address : null;
-  document.body.dataset.page = thread ? "thread" : "home";
+  document.body.dataset.page = personInAddress(address) !== null ? "messages" : thread ? "thread" : "home";
+  return address;
 }
 
-// Show the page that the address names: the home page or a thread's page. Going to a page
-// shows the chat page if the rules page is showing.
-function showThread(going = true) {
+// Leave the Messages page for another page that a button in the header shows. The address
+// goes back to the home page's address without showing the home page.
+export function leaveMessages() {
+  if (personInAddress(readAddress()) === null) return;
+  history.replaceState(null, "", location.pathname + location.search);
   readAddress();
+  leftMessages();
+}
+
+// Show the page that the address names: the home page, a thread's page or the Messages page.
+// Going to a page shows the chat page if the rules page is showing.
+function showThread(going = true) {
+  const address = readAddress();
+  if (personInAddress(address) !== null) return showMessages(address);
+  leftMessages();
   fillStandingMenu($("thread-menu"), thread);
   showFeed(thread);
   markSeen();

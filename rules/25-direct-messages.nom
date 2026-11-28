@@ -56,9 +56,15 @@ when $blocker says (unblock messages from $person): $blocker unblocked $person
 
     return (yes)
 
-# Players can propose barring a person
+# A person's menu has buttons to block and unblock the person, and to propose barring them
+# from direct messages. Players can propose barring a person.
 menu "Direct messages" on (Person $who) for $viewer:
     unless (($viewer is a person) and ($viewer != $who)): return
+    if ($viewer has blocked $who):
+        button "Unblock": unblock messages from $who
+    ..else:
+        button "Block": block messages from $who
+
     if ($who is barred from direct messages):
         button "Propose allowing direct messages" fills (
             |propose:

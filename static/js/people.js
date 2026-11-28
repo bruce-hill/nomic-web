@@ -1,5 +1,6 @@
 import {element, escapeHTML, selectedByDrag} from "./dom.js";
 import {fillMenu, popup, onHover, isShownBeside} from "./menus.js";
+import {messagesAddress} from "./messages.js";
 
 // Your ID once the server has welcomed you, and whether you can revert the game
 export let myId = null, amAdmin = false;
@@ -145,7 +146,7 @@ function fillAvatar(node, id) {
 let profilePopup = null;
 export function showProfile(id, anchor, focus, hover = false) {
   if (!profilePopup) {
-    profilePopup = popup("profile", "--profile-anchor", ".profile-menu .buttons button");
+    profilePopup = popup("profile", "--profile-anchor", ".profile-menu .buttons button, .profile-message");
     profilePopup.node.setAttribute("aria-labelledby", "profile-name");
   }
   const node = profilePopup.node;
@@ -183,6 +184,13 @@ export function showProfile(id, anchor, focus, hover = false) {
   node.replaceChildren(picture, name, sub);
   if (facts.childElementCount) node.append(facts);
   if (links.childElementCount) node.append(links);
+  // A link to the direct messages with the person. The rules decide whether the person may
+  // be messaged when a message is sent (see rules/25-direct-messages.nom).
+  if (id !== myId) {
+    const message = element("a", "profile-message", "Message");
+    message.href = messagesAddress(id);
+    node.append(message);
+  }
   const menu = element("div", "profile-menu");
   node.append(menu);
   fillMenu(menu, personReference(id), undefined, hover);

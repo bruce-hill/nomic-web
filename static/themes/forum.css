@@ -54,6 +54,8 @@ main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
 #completions { bottom: calc(100% - 10px); box-shadow: var(--raised-shadow); }
 form#editor { grid-column: 1; grid-row: 5; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; }
+/* The Messages page fills the board, and its log scrolls inside the page */
+#messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch; height: calc(100vh - 150px); min-height: 420px; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; overflow: visible; position: sticky; top: 0;
            max-height: 100vh; overflow-y: auto; }

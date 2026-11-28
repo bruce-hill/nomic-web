@@ -457,18 +457,24 @@ test("direct messages", function()
     expect(may("bob", "carol") == "yes", "people can still message a barred person")
     enact(game, "alice", '    (Person "carol") was allowed direct messages again')
     expect(may("carol", "bob") == "yes", "a proposal can allow a barred person again")
-    -- A person's menu offers to propose a bar
-    local offered
-    for _, section in ipairs(game:menu("alice", '(Person "bob")') or {}) do
-        if section.name == "Direct messages" then offered = section end
+    -- A person's menu offers to block the person and to propose a bar
+    local function offered(viewer, who, label)
+        for _, section in ipairs(game:menu(viewer, '(Person "' .. who .. '")') or {}) do
+            for _, part in ipairs(section.name == "Direct messages" and section.parts or {}) do
+                if part.label == label then return part end
+            end
+        end
     end
-    expect(offered and offered.parts[1].label == "Propose barring from direct messages",
+    expect(offered("alice", "bob", "Block") and not offered("alice", "bob", "Unblock"),
+        "a person's menu has a button that blocks the person")
+    expect(offered("alice", "bob", "Propose barring from direct messages"),
         "a person's menu has a button that proposes barring the person")
-    offered = nil
-    for _, section in ipairs(game:menu("alice", '(Person "alice")') or {}) do
-        if section.name == "Direct messages" then offered = section end
-    end
-    expect(not offered, "a person's own menu doesn't offer a bar")
+    game:submit("alice", 'block messages from (Person "bob")', reply)
+    expect(offered("alice", "bob", "Unblock") and not offered("alice", "bob", "Block"),
+        "the menu of a blocked person has a button that unblocks them")
+    expect(not offered("bob", "alice", "Unblock") and offered("bob", "alice", "Block"),
+        "a block shows only in the blocker's menu")
+    expect(not offered("alice", "alice", "Block"), "a person's own menu doesn't offer a block or a bar")
 end)
 
 test("a thread's older messages", function()

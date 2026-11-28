@@ -45,6 +45,21 @@ export const sendRevert = (after, reason) => sendJSON({revert: after, reason});
 // whether the request was sent.
 export const sendMenu = (reference, request) => sendJSON({menu: reference, request});
 
+// Send a direct message to a person, by their ID (see Game:dm_send). The server answers
+// with {type="dm"} to both people, or with {type="dm_problem"}. Return whether the message
+// was sent.
+export const sendDM = (to, text) => sendJSON({dm_send: to, text});
+
+// Ask the server for a page of the direct messages with a person (see Game:dm_history). The
+// page has the messages before the one numbered `before`, or the latest messages if `before`
+// is undefined. Return whether the request was sent.
+export const sendDMHistory = (person, before) => sendJSON({dm_history: person, before});
+
+// Tell the server that the person read the direct messages from a person up to the message
+// numbered `seq` (see Game:dm_read). The server answers with the person's list of direct
+// messages.
+export const sendDMRead = (person, seq) => sendJSON({dm_read: person, seq});
+
 // Tell the server that the person closed the menu that a request opened. The server then
 // stops sending updates to that menu.
 export const sendClosedMenu = (request) => sendJSON({closed_menu: request});

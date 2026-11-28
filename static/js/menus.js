@@ -2,6 +2,8 @@ import {$, element} from "./dom.js";
 import {sendMenu, sendClosedMenu} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 import {threadAddress} from "./threads.js";
+import {knownMessages, messagesAddress} from "./messages.js";
+import {myId, fullNameOf} from "./people.js";
 
 // Menus that the rules define for clicked things, like a message or a person (see
 // Game:open_menu). When a menu opens, the page asks the server for the menu by the
@@ -173,24 +175,40 @@ export function onHover(node, open) {
   });
 }
 
+// The ID of the person who sent a message from someone else, by the message's reference
+// like "(Message 42)", or null. The page has to know the message (see knownMessages).
+function senderOfMessage(reference) {
+  const found = /^\(Message (\d+)\)$/.exec(reference);
+  const from = found && knownMessages.get(Number(found[1])) && knownMessages.get(Number(found[1])).from;
+  return from && from !== myId ? from : null;
+}
+
 // The popup with a menu, beside `anchor`. `anchor` is the clicked or hovered element. The
 // menu's sections come first. A link to the reference's thread comes last if the server
 // says that the reference has a thread (see showMenu and threads.js). The buttons in the
 // menu's sections and the link close the popup. The buttons settle when hovering opens the
 // popup, since it can open under a pointer that's passing by.
-let menuPopup = null, menuBox = null, discussLink = null;
+let menuPopup = null, menuBox = null, discussLink = null, personLink = null;
 export function openMenu(reference, anchor, hover = false) {
   if (!menuPopup) {
-    menuPopup = popup("menu", "--menu-anchor", ".buttons button, .discuss");
+    menuPopup = popup("menu", "--menu-anchor", ".buttons button, .discuss, .message-person");
     menuPopup.node.setAttribute("aria-label", "Menu");
     menuBox = element("div", "menu-box");
+    personLink = element("a", "message-person");
     discussLink = element("a", "discuss", "💬 Discuss");
-    menuPopup.node.append(menuBox, discussLink);
+    menuPopup.node.append(menuBox, personLink, discussLink);
   }
   if (!isShownBeside(anchor)) {
     fillMenu(menuBox, reference, "There's nothing to do with this.", hover);
     discussLink.href = threadAddress(reference);
     discussLink.classList.add("hidden");
+    // A message from someone else has a link to the direct messages with the sender
+    const sender = senderOfMessage(reference);
+    personLink.classList.toggle("hidden", !sender);
+    if (sender) {
+      personLink.href = messagesAddress(sender);
+      personLink.textContent = `✉️ Message ${fullNameOf(sender)}`;
+    }
   }
   menuPopup.show(anchor, hover);
   if (!hover) menuPopup.node.focus({preventScroll: true});

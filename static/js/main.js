@@ -13,6 +13,8 @@ import {showRules, initRules} from "./rules.js";
 import {showPanels, setPanelDefinitions} from "./panels.js";
 import {setFeeds, showFeeds, markFeedMessage} from "./feeds.js";
 import {setNotifications, initNotifications} from "./notifications.js";
+import {initDirectMessages, setConversations, addDirectMessage, addDirectHistory, showDirectProblem, refreshMessages}
+  from "./direct_messages.js";
 import {initSidebar} from "./sidebar.js";
 import {setActions} from "./actions.js";
 import {loadEmoji} from "./emoji.js";
@@ -32,6 +34,7 @@ function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
   $("status").textContent = text;
   $("send").disabled = !online;
+  $("dm-send").disabled = !online;
   document.querySelectorAll("#game button:not(.unavailable), .feed .widgets button:not(.unavailable), #thread-menu button:not(.unavailable)")
     .forEach((b) => b.disabled = !online);
 }
@@ -85,6 +88,7 @@ function join(name) {
       setPeople(msg.profiles);
       renderEditors();
       showUsers(msg.users);
+      refreshMessages();
     } else if (msg.type === "rules") {
       showRules(msg.rules || [], msg.enactments || [], msg.links || [], msg.events || [], msg.commands || []);
       setPanelDefinitions(msg.panels);
@@ -92,6 +96,14 @@ function join(name) {
       showPanels(msg.panels);
     } else if (msg.type === "notifications") {
       setNotifications(msg.notifications, msg.unread);
+    } else if (msg.type === "dm_list") {
+      setConversations(msg.list);
+    } else if (msg.type === "dm") {
+      addDirectMessage(msg.with, msg.message);
+    } else if (msg.type === "dm_history") {
+      addDirectHistory(msg);
+    } else if (msg.type === "dm_problem") {
+      showDirectProblem(msg.with, msg.text);
     } else if (msg.type === "feeds") {
       setFeeds(msg.feeds, msg.openings);
     } else if (msg.type === "actions") {
@@ -161,6 +173,7 @@ initInput();
 initProposalEditor();
 initSettings();
 initNotifications();
+initDirectMessages();
 loadEmoji();
 
 $("login").querySelector("form").addEventListener("submit", (e) => {

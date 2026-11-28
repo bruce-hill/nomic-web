@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/rules.css">
 <link rel="stylesheet" href="css/editor.css">
 <link rel="stylesheet" href="css/proposal.css">
+<link rel="stylesheet" href="css/messages.css">
 <link rel="stylesheet" id="theme" href="themes/dark.css" data-themes="dark forum discord facebook">
 <script src="js/theme.js"></script>
 <script type="module" src="js/main.js"></script>
@@ -35,6 +36,10 @@
     <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>
     <span>New</span>
   </button>
+  <a id="open-messages" href="#messages" aria-label="Messages" title="Messages">
+    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3.5 4.5h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3h-2a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/></svg>
+    <span id="dm-unread" class="hidden"></span>
+  </a>
   <button id="open-notifications" type="button" aria-haspopup="dialog" aria-label="Notifications" title="Notifications">
     <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 14V9a5 5 0 0 1 10 0v5l1.5 2h-13zM8.5 17.5h3"/></svg>
     <span id="unread" class="hidden"></span>
@@ -75,6 +80,48 @@
     <div id="game"><p>The rules don't show anything here yet.</p></div>
   </section>
 </div>
+<section id="messages" class="hidden" aria-label="Messages">
+  <div id="dm-sidebar">
+    <div id="dm-sidebar-head">
+      <h2>Messages</h2>
+      <button id="dm-new" type="button" aria-expanded="false" aria-controls="dm-picker">New message</button>
+    </div>
+    <div id="dm-picker" class="hidden">
+      <input id="dm-find" type="search" placeholder="Find a person" aria-label="Find a person to message" autocomplete="off">
+      <div id="dm-matches"></div>
+    </div>
+    <nav id="dm-list" aria-label="Conversations"></nav>
+  </div>
+  <div id="dm-conversation">
+    <p id="dm-empty">Choose a conversation, or start a new message.</p>
+    <div id="dm-open" class="hidden">
+      <div id="dm-head">
+        <a id="dm-back" href="#messages" aria-label="All messages">←</a>
+        <span id="dm-who"></span>
+        <button id="dm-menu-button" type="button" aria-haspopup="dialog" aria-label="What you can do with this person"
+                title="What you can do with this person">⋯</button>
+      </div>
+      <p id="dm-privacy"></p>
+      <div id="dm-log" role="log" aria-label="Messages" tabindex="0">
+        <div id="dm-log-body"></div>
+      </div>
+      <div id="dm-composer">
+      <div id="dm-problem" class="problem hidden" role="alert"></div>
+      <div id="dm-completions" class="completions hidden"></div>
+      <form id="dm-editor" aria-label="Write a message">
+        <div id="dm-code-wrap" class="code-wrap">
+          <pre id="dm-code-hl" class="code-hl" aria-hidden="true"></pre>
+          <textarea id="dm-code" rows="1" aria-label="Message" spellcheck="false" autocomplete="off" placeholder="Write a message"></textarea>
+        </div>
+        <button id="dm-send" type="submit" aria-label="Send" disabled>
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>
+          <span>Send</span>
+        </button>
+      </form>
+      </div>
+    </div>
+  </div>
+</section>
 <section id="rules" class="hidden" aria-labelledby="rules-title" tabindex="0">
   <div id="rules-head">
     <h2 id="rules-title">Rules</h2>

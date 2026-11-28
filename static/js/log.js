@@ -133,7 +133,7 @@ function changeLog(feed, change) {
 }
 
 // A time (in seconds), like "4:05 PM", with the date if it isn't today
-function timeElement(seconds) {
+export function timeElement(seconds) {
   const date = new Date(seconds * 1000), node = element("time");
   node.dateTime = date.toISOString();
   node.title = date.toLocaleString();

@@ -29,9 +29,10 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Icon buttons in the header. The side panel's icon is a window, and the window's right
    side is filled in when the side panel shows. The settings' icon is a gear. */
-#toggle-sidebar, #open-settings, #open-notifications { display: grid; place-items: center; padding: 4px; background: none; color: var(--muted);
+#toggle-sidebar, #open-settings, #open-notifications, #open-messages { display: grid; place-items: center; padding: 4px; background: none; color: var(--muted);
                                   border-radius: 6px; }
-#toggle-sidebar:hover, #open-settings:hover, #open-notifications:hover { color: var(--text); background: var(--bg); }
+#toggle-sidebar:hover, #open-settings:hover, #open-notifications:hover, #open-messages:hover { color: var(--text);
+                                                                                          background: var(--bg); }
 #toggle-sidebar svg, #open-settings svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
 #open-settings svg { stroke-linecap: round; }
 #toggle-sidebar .fill { fill: currentColor; stroke: none; opacity: 0; transition: opacity .15s; }
@@ -179,10 +180,13 @@ pre.code.changes .change-note { font: 11px/1.6 var(--sans); color: var(--muted);
 .menu-note { color: var(--muted); }
 
 /* The bell in the header (see js/notifications.js). The badge shows the number of
-   notifications that you haven't read. */
-#open-notifications { position: relative; }
-#open-notifications svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-#unread { position: absolute; top: 0; right: 0; min-width: 14px; padding: 0 3px; border-radius: 7px; font-size: 10px;
+   notifications that you haven't read. The speech bubble beside it opens the Messages page
+   (see js/direct_messages.js), and its badge shows the number of people who sent you
+   messages that you haven't read. */
+#open-notifications, #open-messages { position: relative; }
+#open-messages { text-decoration: none; }
+#open-notifications svg, #open-messages svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#unread, #dm-unread { position: absolute; top: 0; right: 0; min-width: 14px; padding: 0 3px; border-radius: 7px; font-size: 10px;
           line-height: 14px; text-align: center; background: var(--accent); color: var(--on-accent); }
 #notification-list { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow-y: auto; }
 button.notification { display: block; padding: 6px 10px; text-align: left; font-weight: 400; color: var(--muted);

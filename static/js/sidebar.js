@@ -1,11 +1,14 @@
 import {$, load, save} from "./dom.js";
+import {leaveMessages} from "./threads.js";
 
-// Which page is showing: "chat" (the log, with the sidebar's panels beside it) or "rules"
+// Which page is showing: "chat" (the log, with the sidebar's panels beside it), "rules" or
+// "messages" (see direct_messages.js)
 export let page = "chat";
 export function showPage(name) {
   page = name;
   $("panes").classList.toggle("hidden", name !== "chat");
   $("rules").classList.toggle("hidden", name !== "rules");
+  $("messages").classList.toggle("hidden", name !== "messages");
   save("nomic-page", name);
   showView();
 }
@@ -82,6 +85,7 @@ export function initSidebar() {
   for (const b of document.querySelectorAll("#views button")) {
     b.addEventListener("click", () => {
       const view = b.dataset.view;
+      leaveMessages();
       showPage(view === "rules" ? "rules" : "chat");
       if (view === "game") showSidebar(true);
       else if (view === "chat" && narrow()) showSidebar(false);
