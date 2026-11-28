@@ -13,8 +13,8 @@ import {showRules, initRules} from "./rules.js";
 import {showPanels, setPanelDefinitions} from "./panels.js";
 import {setFeeds, showFeeds, markFeedMessage} from "./feeds.js";
 import {setNotifications, initNotifications} from "./notifications.js";
-import {initDirectMessages, setConversations, addDirectMessage, addDirectHistory, showDirectProblem, refreshMessages}
-  from "./direct_messages.js";
+import {initDirectMessages, setConversations, addDirectMessage, addDirectHistory, showDirectProblem, refreshMessages,
+  showDirectReported} from "./direct_messages.js";
 import {initSidebar} from "./sidebar.js";
 import {setActions} from "./actions.js";
 import {loadEmoji} from "./emoji.js";
@@ -104,6 +104,8 @@ function join(name) {
       addDirectHistory(msg);
     } else if (msg.type === "dm_problem") {
       showDirectProblem(msg.with, msg.text);
+    } else if (msg.type === "dm_reported") {
+      showDirectReported(msg.with);
     } else if (msg.type === "feeds") {
       setFeeds(msg.feeds, msg.openings);
     } else if (msg.type === "actions") {

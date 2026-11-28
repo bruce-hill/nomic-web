@@ -3,3 +3,8 @@
 ($sender may message $recipient) means:
     if ($recipient == (Person "carol")): deny "Carol takes no messages."
     return (yes)
+
+# The kernel records this event when someone reports direct messages. Dave can't report.
+($reporter reported $sender for $quotes saying $note) is an event called
+..(Report $n) with checks:
+    if ($reporter == (Person "dave")): deny "Dave can't report."

@@ -60,6 +60,11 @@ export const sendDMHistory = (person, before) => sendJSON({dm_history: person, b
 // messages.
 export const sendDMRead = (person, seq) => sendJSON({dm_read: person, seq});
 
+// Report the direct message numbered `seq` from a person, with a note (see Game:dm_report).
+// The server answers with {type="dm_reported"} or {type="dm_problem"}. Return whether the
+// report was sent.
+export const sendDMReport = (person, seq, note) => sendJSON({dm_report: person, seq, note});
+
 // Tell the server that the person closed the menu that a request opened. The server then
 // stops sending updates to that menu.
 export const sendClosedMenu = (request) => sendJSON({closed_menu: request});

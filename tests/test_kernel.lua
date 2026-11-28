@@ -2144,6 +2144,73 @@ test("a person can't send many direct messages at once", function()
     expect(sent == 40, "a person who sends a message every few seconds is never refused (sent " .. sent .. ")")
 end)
 
+test("reports of direct messages", function()
+    -- A report puts a direct message, and the messages before it, in the game. The kernel
+    -- takes the messages from the store (see Game:dm_report).
+    local game = game_with({"alice", "bob", "carol", "dave"})
+    for i = 1, 8 do
+        game:dm_send(i % 2 == 1 and "alice" or "bob", i % 2 == 1 and "bob" or "alice", "message " .. i)
+    end
+    game:dm_send("alice", "bob", "the one")
+    local function report()
+        return inspect(game, [[
+$report = (the last time (?$reporter reported ?$sender for ?$quotes saying ?$note))
+print $report
+print $reporter
+print $sender
+print $note
+for $quote in $quotes: print "$($quote.sender): $($quote.text)"]])
+    end
+    local before = #game.history
+    expect(game:dm_report("bob", "alice", 9, "  mean  "), "the person who was sent a message reports it")
+    expect(#game.history == before + 1, "a report is an entry of the history")
+    local lines = {}
+    for line in string.gmatch(report(), "[^\n]+") do lines[#lines + 1] = line end
+    expect(lines[1] == "(Report 1)" and lines[2] == '@"bob"' and lines[3] == '@"alice"' and lines[4] == "mean",
+        "the report is an event with the reporter, the reported person and the note (got "
+        .. table.concat(lines, "|") .. ")")
+    expect(#lines == 10 and lines[5] == '@"bob": message 4' and lines[10] == '@"alice": the one',
+        "the report quotes the message and the 5 before it, oldest first (got " .. #lines .. " lines)")
+    for i = 6, 9 do
+        expect(lines[i]:match("^@\"(%a+)\": message %d$"), "the report quotes each message's sender")
+    end
+    -- Only the person who was sent a message can report it
+    local problem = "You can only report a message that someone sent you."
+    expect(select(2, game:dm_report("alice", "bob", 9)) == problem, "a person can't report their own message")
+    expect(select(2, game:dm_report("carol", "alice", 9)) == problem, "a person can't report other people's messages")
+    expect(select(2, game:dm_report("bob", "alice", 99)) == problem, "the message has to exist")
+    expect(select(2, game:dm_report("bob", "bob", 1)) == problem, "a person can't report themselves")
+    local long_note = select(2, game:dm_report("bob", "alice", 9, string.rep("x", 1001)))
+    expect(long_note == "The note has to be text of at most 1000 bytes.", "a note can have at most 1000 bytes")
+    expect(#game.history == before + 1, "a refused report isn't an entry")
+    -- The rules' checks can deny a report
+    game:dm_send("alice", "dave", "hello dave")
+    game:dm_send("dave", "alice", "hello alice")
+    local denied = select(2, game:dm_report("dave", "alice", 1))
+    expect(denied == "Dave can't report.", "a denial from the rules stops a report (got " .. tostring(denied) .. ")")
+    expect(#game.history == before + 1, "a denied report isn't an entry")
+    -- The report comes back from a restart, with the same messages (the harness checks
+    -- that a replay gives the same events)
+    game:rebuild(0)
+    expect(report():match("^%(Report 1%)"), "a replay gives the same report")
+    -- A report doesn't change the messages, and the rules can't make a person report
+    expect(#game:dm_history("alice", "bob") == 9, "a report leaves the messages as they were")
+    expect(string.find(inspect(game, '(Person "alice") reported (Person "bob") for {} saying ""'),
+        "Only the kernel records", 1, true), "only the kernel records a report")
+end)
+
+test("a person can only make a few reports an hour", function()
+    local game = h.new_game(nil, function() return 1000000000000 end)
+    join(game, "alice")
+    join(game, "bob")
+    for _ = 1, 7 do game:dm_send("alice", "bob", "hey") end
+    local reported = 0
+    for seq = 1, 7 do
+        if game:dm_report("bob", "alice", seq) then reported = reported + 1 end
+    end
+    expect(reported == 5, "a person can make 5 reports an hour (made " .. reported .. ")")
+end)
+
 test("starting rules only define things", function()
     -- Only definitions run again at a restart, so a starting rule can't run code once
     local rules = {table.unpack(h.rules)}

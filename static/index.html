@@ -106,6 +106,7 @@
         <div id="dm-log-body"></div>
       </div>
       <div id="dm-composer">
+      <div id="dm-notice" role="status" class="hidden"></div>
       <div id="dm-problem" class="problem hidden" role="alert"></div>
       <div id="dm-completions" class="completions hidden"></div>
       <form id="dm-editor" aria-label="Write a message">
@@ -162,6 +163,22 @@
   <h2 id="notifications-title">Notifications</h2>
   <div id="notification-list"></div>
   <div class="buttons"><button id="close-notifications" type="button">Done</button></div>
+</dialog>
+
+<dialog id="dm-report" aria-labelledby="dm-report-title" closedby="any">
+  <form method="dialog">
+    <h2 id="dm-report-title">Report this message</h2>
+    <p>The rules decide who sees a report. Under the starting rules, three players will read this message and the five
+       before it.</p>
+    <blockquote id="dm-report-quote"></blockquote>
+    <label for="dm-report-note">Note (optional)</label>
+    <textarea id="dm-report-note" rows="3" maxlength="1000" placeholder="Say what's wrong"></textarea>
+    <div id="dm-report-problem" class="problem hidden" role="alert"></div>
+    <div class="buttons">
+      <button id="dm-report-cancel" class="secondary" type="button">Cancel</button>
+      <button id="dm-report-send" type="submit">Report</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="propose" aria-labelledby="propose-title" closedby="closerequest">

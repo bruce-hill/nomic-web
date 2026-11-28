@@ -73,6 +73,15 @@ People are everyone who has come to the game.
   message, a message that isn't valid UTF-8 or a message of more than 4000 bytes. Each
   person can make 30 tries a minute, including the tries that the rules refuse. A server
   setting limits tries, because the rules can't see direct messages.
+- Reports: A person who was sent a direct message can report it. The kernel makes an entry
+  of the history with the reported message and up to 5 messages before it, as they were
+  stored, and a note of at most 1000 bytes. Then the kernel records
+  ($reporter reported $sender for $quotes saying $note) in the game. The rules define this
+  event with its checks, called (Report $n), and only the kernel records it. `$quotes` lists
+  the messages, oldest first, as {.sender, .time, .text}. A check can deny the report, and
+  then the reporter sees the denial's reason. A person can make 5 reports an hour. This is
+  the only way that a direct message gets into the game, and the rules decide who reads
+  it.
 - Threads: A thread is a discussion. Each thread is about a
   reference to a clickable action, like (Proposal 7). Only a reference with a title has a
   thread (see `title of $call: ...`). A rule's title comes from the kernel, and the rules

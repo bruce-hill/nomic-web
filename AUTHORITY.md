@@ -81,3 +81,17 @@ proposal that doesn't call the majority's code.
 `($message was hidden $why by $source)` and `($message was shown again)` need majority approval.
 `($message is hidden)` is true from the first event until the second. The rules'
 `(what $player sees of $message)` shows the reason in place of a hidden message.
+
+## Direct messages
+
+The rules decide who may message whom (see `($sender may message $recipient)` in
+KERNEL.md). A person blocks and unblocks other people with no approval, and a block stops
+messages in both directions. `($person was barred from direct messages by $source)` and
+`($person was allowed direct messages again)` need majority approval. A barred person can't
+message anyone.
+
+A report of a direct message is an event that only the kernel records. The reporter, the
+reported person and the reviewers read it. Under the starting rules, the reviewers are the
+three players with the most points. `($report was concealed by $source)` and
+`($report was revealed again)` need majority approval, so the players can take a report's
+messages out of view.

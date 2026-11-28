@@ -350,7 +350,7 @@ local function play(server, ws, id, profile)
     queue_json(conn, {type="notifications", notifications=notifications, unread=unread})
     queue_json(conn, dm_list_json(id))
 
-    -- The client sends nine kinds of messages:
+    -- The client sends ten kinds of messages:
     -- - {code, thread} is code to run (see Game:submit). Only the sender sees the code
     --   and the code's errors. `thread` is the thread that the code came from, or nil for
     --   the home page.
@@ -369,6 +369,9 @@ local function play(server, ws, id, profile)
     -- - {dm_read, seq} says that the person read the direct messages from the person whose ID
     --   is `dm_read`, up to message number `seq` (see Game:dm_read). The server answers with
     --   the person's new {type="dm_list"}.
+    -- - {dm_report, seq, note} reports the direct message numbered `seq` from the person whose
+    --   ID is `dm_report` (see Game:dm_report). The server answers with {type="dm_reported"},
+    --   or with {type="dm_problem"}.
     -- - {revert, reason} comes from an admin.
     -- - {ping=true} comes from the page every 25 seconds. The pings let the server drop a
     --   connection that has gone quiet, like a connection from a laptop that went to
@@ -437,6 +440,15 @@ local function play(server, ws, id, profile)
             local worked, failure = xpcall(game.dm_read, debug.traceback, game, id, message.dm_read, message.seq)
             if not worked then log("internal error:", tostring(failure)) end
             queue_json(conn, dm_list_json(id))
+        elseif type(message) == "table" and type(message.dm_report) == "string" then
+            local worked, reported, problem = xpcall(game.dm_report, debug.traceback, game, id, message.dm_report,
+                message.seq, message.note)
+            if not worked then
+                log("internal error:", tostring(reported))
+                reported, problem = nil, "That report couldn't be sent."
+            end
+            if reported then queue_json(conn, {type="dm_reported", with=message.dm_report})
+            else queue_json(conn, {type="dm_problem", with=message.dm_report, text=problem}) end
         elseif type(message) == "table" and message.closed_menu ~= nil then
             game:close_menu(id, math.tointeger(message.closed_menu))
         elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then

@@ -42,6 +42,8 @@ local THREAD_PAGE = 50        -- messages in each page of a thread's older messa
 local MAX_NOTIFICATIONS = 50   -- notifications shown to a person
 local CHAT = "say"            -- the type of request for table talk, like (say $message)
 local MAX_PROFILE = 16        -- fields in a person's profile
+local MAX_NOTE = 1000         -- bytes in the note of a report of direct messages
+local MAX_REPORTS = 5         -- reports that one person can make in an hour
 local ALARM_RETRY = 60000     -- milliseconds that timers wait if they're still due after an alarm
 local MAX_FIELD = Sandbox.MAX_FIELD
 local errors = require("errors")
@@ -1130,6 +1132,45 @@ function Game:dm_send(person, other, text)
     end
     if not verdict.allowed then return nil, verdict.reason end
     return self.direct_messages:send(person, other, (string.match(text, "^%s*(.-)%s*$")), time)
+end
+
+-- Report a direct message that a person was sent, with the messages before it. The report
+-- is an entry of the history, and the kernel records ($reporter reported $sender for
+-- $quotes saying $note) (see Sandbox:handle). The entry holds the quoted messages, so the
+-- report shows the messages as they were stored, and a replay gives the same report. This is
+-- the only way that a direct message gets into the game. The rules define the event and its
+-- checks, and they decide who reads the report. The result is true, or nil and the problem that the reporter sees.
+function Game:dm_report(person, other, seq, note)
+    seq = math.tointeger(seq)
+    if type(other) ~= "string" or person == other or not seq or seq < 1 then
+        return nil, "You can only report a message that someone sent you."
+    end
+    if note == nil then note = "" end
+    if type(note) ~= "string" or #note > MAX_NOTE or not utf8.len(note) then
+        return nil, "The note has to be text of at most " .. MAX_NOTE .. " bytes."
+    end
+    local quotes = self.direct_messages:quotes(person, other, seq)
+    if not quotes then return nil, "You can only report a message that someone sent you." end
+    if self.direct_messages:is_too_fast("report " .. person, self:now(), MAX_REPORTS, 3600000) then
+        return nil, "You've made " .. MAX_REPORTS .. " reports in the last hour. Wait a while, and then try again."
+    end
+    self:run_due()
+    local entry = {person=person, report={sender=other, quotes=quotes, note=(string.match(note, "^%s*(.-)%s*$"))},
+        time=self:now()}
+    local before = self.sandbox.event_count
+    -- The rules' checks of the report event can deny the report
+    local saved, err = pcall(self.commit, self, entry, function()
+        self.sandbox:handle(entry, nil, #self.history + 1)
+    end)
+    if not saved then
+        if is_denial(err) then return nil, short(err) end
+        error(err, 0)
+    end
+    -- The listeners of the report event can send messages
+    self:tell_new_messages(before)
+    if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
+    self:changed()
+    return true
 end
 
 -- A page of the direct messages between a person and another person, in chronological

@@ -65,6 +65,25 @@
 #dm-code { min-height: 44px; }
 #dm-send { display: flex; align-items: center; gap: 6px; }
 #dm-send svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#dm-notice { padding: 6px 16px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); }
+/* The dialog that reports a message (see openReport in js/direct_messages.js) */
+#dm-report { width: calc(100% - 32px); max-width: 460px; padding: 0; border: 1px solid var(--border); border-radius: 10px;
+             background: var(--panel); color: var(--text); }
+#dm-report::backdrop { background: var(--dialog-backdrop); }
+#dm-report form { display: flex; flex-direction: column; gap: 10px; padding: 20px; }
+#dm-report h2 { margin: 0; font-size: 17px; }
+#dm-report p { margin: 0; color: var(--muted); font-size: 13px; }
+#dm-report blockquote { margin: 0; padding: 6px 10px; max-height: 20vh; overflow-y: auto; border-left: 3px solid var(--border);
+                        background: var(--bg); white-space: pre-wrap; overflow-wrap: anywhere; }
+#dm-report label { font-size: 13px; font-weight: 600; }
+/* The note is prose, so its text shows, unlike a textarea of code (see editor.css) */
+#dm-report-note { min-height: 70px; font-family: var(--sans); font-size: 14px; color: var(--text); background: var(--bg);
+                  caret-color: auto; }
+#dm-report-note::selection { color: var(--text); }
+#dm-report-problem { color: var(--error); font-size: 13px; }
+#dm-report .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+#dm-report .buttons button { padding: 8px 16px; }
+#dm-report .buttons .secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); }
 /* The link on a person's profile that opens their messages (see showProfile in js/people.js),
    and the link on a message's menu (see openMenu in js/menus.js) */
 .profile-message { display: block; margin-top: 12px; padding: 5px 12px; border-radius: 6px; text-align: center;

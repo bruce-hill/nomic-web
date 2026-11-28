@@ -1,5 +1,5 @@
 import {$, element} from "./dom.js";
-import {sendDM, sendDMHistory, sendDMRead} from "./connection.js";
+import {sendDM, sendDMHistory, sendDMRead, sendDMReport} from "./connection.js";
 import {myId, nameOf, fullNameOf, isKnown, everyone, hueOf, avatarNode, nameNode, personReference} from "./people.js";
 import {formatMessage, withReferences} from "./format.js";
 import {timeElement} from "./log.js";
@@ -134,7 +134,52 @@ function messageRow(message, first) {
   text.append(formatMessage(message.text));
   body.append(text);
   row.append(gutter, body);
+  // You can report a message that someone sent you
+  if (message.sender !== myId) row.append(reportButton(message));
   return row;
+}
+
+// A button that opens the dialog to report a message. The button shows when the message's row
+// is hovered (see button.message-menu in log.css).
+function reportButton(message) {
+  const button = element("button", "message-menu dm-report-button", "Report");
+  button.type = "button";
+  button.title = "Report this message";
+  button.addEventListener("click", () => openReport(message));
+  return button;
+}
+
+// The message that the dialog reports
+let reporting = null;
+
+function openReport(message) {
+  reporting = message;
+  $("dm-report-quote").replaceChildren(formatMessage(message.text));
+  $("dm-report-note").value = "";
+  $("dm-report-problem").classList.add("hidden");
+  $("dm-report-send").disabled = false;
+  $("dm-report").showModal();
+}
+
+function sendReport() {
+  if (!reporting) return;
+  if (!sendDMReport(current, reporting.seq, $("dm-report-note").value.trim())) {
+    const problem = $("dm-report-problem");
+    problem.textContent = "You're not connected, so that wasn't sent. Try again once you're back online.";
+    problem.classList.remove("hidden");
+    return;
+  }
+  $("dm-report-send").disabled = true;
+}
+
+// The server took the report: close the dialog, and say so above the editor
+export function showDirectReported(person) {
+  reporting = null;
+  $("dm-report").close();
+  if (person !== current) return;
+  const notice = $("dm-notice");
+  notice.textContent = "Reported. The people that the rules choose can now read the message.";
+  notice.classList.remove("hidden");
 }
 
 // Show the messages of the current conversation. The messages are in groups of messages
@@ -265,6 +310,14 @@ export function addDirectHistory(page) {
 // Show why a message wasn't sent, and put the message back in the editor
 export function showDirectProblem(person, text) {
   if (person !== current) return;
+  // A problem while the report dialog is open is a problem with the report
+  if ($("dm-report").open) {
+    const reportProblem = $("dm-report-problem");
+    reportProblem.replaceChildren(...withReferences(text));
+    reportProblem.classList.remove("hidden");
+    $("dm-report-send").disabled = false;
+    return;
+  }
   const problem = $("dm-problem");
   problem.replaceChildren(...withReferences(text));
   problem.classList.remove("hidden");
@@ -301,6 +354,7 @@ function toggleNew(open) {
 // whose messages show, or the list alone.
 export function showMessages(address) {
   current = personInAddress(address) || null;
+  $("dm-notice").classList.add("hidden");
   showPage("messages");
   toggleNew(false);
   showList();
@@ -341,6 +395,7 @@ function submit() {
   }
   pending = text;
   $("dm-problem").classList.add("hidden");
+  $("dm-notice").classList.add("hidden");
   editor.setText("");
   updateHint(editor);
 }
@@ -351,6 +406,8 @@ export function initDirectMessages() {
     onSubmit: submit,
   });
   $("dm-editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); editor.area.focus(); });
+  $("dm-report").querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); sendReport(); });
+  $("dm-report-cancel").addEventListener("click", () => $("dm-report").close());
   $("dm-new").addEventListener("click", () => toggleNew($("dm-picker").classList.contains("hidden")));
   $("dm-find").addEventListener("input", showMatches);
   // The person's menu has the rules' buttons, like Block (see

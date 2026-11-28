@@ -48,13 +48,19 @@ local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 was scheduled for 3 every"]=4,
     ["1 was cancelled"]=1, ["1 was hidden 2 by"]=3, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
     ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2, ["1 reacted 2 to"]=3,
-    ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2}
+    ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2,
+    ["1 reported 2 for 3 saying"]=4}
 -- The events that only the kernel records, so only the kernel defines them (see
 -- kernel.nom)
 local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true}
+-- The events that only the kernel records, but that the rules define with their own checks.
+-- The kernel runs the checks before it records the event, like any event's checks.
+local KERNEL_RECORDED = {["1 reported 2 for 3 saying"]=true}
 -- The stubs of the events that the kernel reads (see KERNEL_SHAPED)
 local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
 local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
+-- The event that the kernel records for a report of direct messages (see Game:dm_report)
+local REPORTED = "1 reported 2 for 3 saying"
 -- The events after which people might see older messages differently: hiding a message,
 -- showing it again, and changing a definition, like the rules' (what $player sees of
 -- $message) (see Sandbox:changed_what_people_see)
@@ -1770,7 +1776,7 @@ function Sandbox:guard(stub, ...)
     local own = self.recording_own
     self.recording_own = nil
     if self.setting_up then return end
-    if (KERNEL_ONLY[stub] or stub == DEFINED) and not own then
+    if (KERNEL_ONLY[stub] or KERNEL_RECORDED[stub] or stub == DEFINED) and not own then
         error("Only the kernel records (" .. analysis.event_pattern(self, stub) .. ").", 0)
     end
     local checks = self.event_checks[stub]
@@ -2761,7 +2767,9 @@ end
 -- history. Return whether the rules handled the entry, and then the answer or the error.
 -- The answer is a plain copy of the result of (handle $event). An entry with a profile
 -- instead of a request records ($person set their profile to $profile), and the rules
--- don't handle the entry.
+-- don't handle the entry. An entry with a report records ($reporter reported $sender for
+-- $quotes saying $note) the same way. The entry's report is {sender, quotes, note}, with
+-- the people as IDs.
 -- A person's first profile is how they come to the game. An alarm entry runs the timers
 -- that are due.
 --
@@ -2779,11 +2787,18 @@ function Sandbox:handle(entry, effects, number)
     -- No listener is running before the entry, even after a failure that left a listener on
     -- the stack (see fire)
     self.listener_stack, self.timing = {}, 0
-    if entry.profile then
-        -- The kernel records the profile as an event. A failure is the kernel's own error.
+    if entry.profile or entry.report then
+        -- The kernel records the profile or the report as an event. A failure is the
+        -- kernel's own error.
         self.now, self.entry_number = entry.time, number
-        local ok, err = self:run(function() self:record_own(PROFILED, self:person(entry.person), entry.profile) end,
-            effects or SILENT)
+        local ok, err = self:run(function()
+            if entry.profile then return self:record_own(PROFILED, self:person(entry.person), entry.profile) end
+            local report, quotes = entry.report, {}
+            for i, quote in ipairs(report.quotes) do
+                quotes[i] = {sender=self:person(quote.sender), time=quote.time, text=quote.text}
+            end
+            self:record_own(REPORTED, self:person(entry.person), self:person(report.sender), quotes, report.note)
+        end, effects or SILENT)
         self.now, self.entry_number = nil, nil
         if not ok then error(err, 0) end
         return true

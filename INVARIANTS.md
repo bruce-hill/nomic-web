@@ -28,6 +28,9 @@ Game code never yields, so the only concurrency is between the connections' coro
   The kernel asks the rules about a direct message only with the two people, in a
   transaction that's always rolled back. A replay and a revert leave direct messages as
   they are. Only the server's own tables hold them, and the drafting helper never reads them.
+  The one exception is a report. A person who was sent a message can report it, and the
+  kernel then records the message and the messages before it as an event (see
+  kernel-events).
 - **table-order**: A loop over a table visits the positive whole number keys in order, and
   then the other keys in the order they were added.
 - **time**: Rules can only tell the time from the events. An event's time is the time of
@@ -62,5 +65,8 @@ Game code never yields, so the only concurrency is between the connections' coro
   subject fails the dry run. In a listener's code, a lack for a proposal counts only if
   every running listener is protected.
 - **kernel-events**: Only the kernel records (proposal $prop was enacted) and its other
-  own events. `(the proposal being enacted)` is set only while the kernel enacts, tries or
+  own events. The kernel also records the report event ($reporter reported $sender for
+  $quotes saying $note), which the rules define. The quotes come from the stored messages
+  between the reporter and the reported person, and only the reporter's own report makes
+  the event happen. `(the proposal being enacted)` is set only while the kernel enacts, tries or
   dry-runs a proposal.

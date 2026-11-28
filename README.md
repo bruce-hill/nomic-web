@@ -67,6 +67,16 @@ The server saves the game in a SQLite database, `state/game.db`. After the serve
 changes, the server replays the whole history once. To start a fresh game, stop the server
 and run `make clean`, which deletes the database.
 
+## Direct messages
+
+Players can send each other private direct messages from the Messages page. The server
+keeps direct messages in its own tables in the database. They are never part of the game's
+history or events, so no rule and no vote can read them, and putting the game back as it was
+leaves them alone. The rules only decide who may message whom, with blocks and with bars
+that need a majority. A person who was sent a message can report it. A report puts that
+message and the five before it in the game, and the rules decide who reads it. The server's
+operator can read all direct messages in the database.
+
 ## Writing rules
 
 Rules are Nomsu code. Each top-level statement that defines something is a rule, with a

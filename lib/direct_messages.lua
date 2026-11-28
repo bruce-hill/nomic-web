@@ -21,6 +21,7 @@ local direct_messages = {}
 local MAX_TEXT = 4000         -- bytes in a message
 local MAX_PER_MINUTE = 30     -- tries to send a message that one person can make in a minute
 local PREVIEW = 200       -- the most characters of a conversation's last message that a list has
+local QUOTED = 5          -- the messages before a reported message that the report quotes
 local PAGE = 50               -- the most messages that one page of a pair's messages has
 direct_messages.MAX_TEXT, direct_messages.PAGE = MAX_TEXT, PAGE
 
@@ -89,15 +90,18 @@ function direct_messages.problem_with(text)
 end
 
 -- Whether a person has tried to send too many messages in the last minute. If not, this
--- method counts a try at `time`, which is in milliseconds since 1970. A person's tries
+-- method counts a try at `time`, which is in milliseconds since 1970. With `most` and
+-- `milliseconds`, the limit is that many tries in that long. The key can be any text, like
+-- "report " and a person's ID, to limit another kind of try. A person's tries
 -- include the ones that the rules refused, so refused tries can't use up the game's time.
-function DirectMessages:is_too_fast(person, time)
+function DirectMessages:is_too_fast(person, time, most, milliseconds)
+    most, milliseconds = most or MAX_PER_MINUTE, milliseconds or 60000
     local tries = {}
     for _, tried in ipairs(self.tries[person] or {}) do
-        if tried > time - 60000 then tries[#tries + 1] = tried end
+        if tried > time - milliseconds then tries[#tries + 1] = tried end
     end
     self.tries[person] = tries
-    if #tries >= MAX_PER_MINUTE then return true end
+    if #tries >= most then return true end
     tries[#tries + 1] = time
     return false
 end
@@ -138,6 +142,19 @@ function DirectMessages:list(person)
         list[#list + 1] = {with=row[1] == person and row[2] or row[1],
             last={seq=row[3], sender=row[4], time=row[5], text=row[6]}, unread=row[7]}
     end
+    return list
+end
+
+-- The message numbered `seq` from `other` to `person`, and up to QUOTED messages before it
+-- between them, oldest first, as {sender, time, text}. The result is nil if the pair has no
+-- such message from `other`. The kernel quotes these messages in a report (see
+-- Game:dm_report).
+function DirectMessages:quotes(person, other, seq)
+    local low, high = pair(person, other)
+    local rows = self:rows(self.select_page, low, high, seq + 1, QUOTED + 1)
+    if not rows[1] or rows[1][1] ~= seq or rows[1][2] ~= other then return nil end
+    local list = {}
+    for _, row in ipairs(rows) do table.insert(list, 1, {sender=row[2], time=row[3], text=row[4]}) end
     return list
 end
 
