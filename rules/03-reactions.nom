@@ -36,6 +36,8 @@ when $person says (take back $emoji from $message):
 
 ($person can react to $message) means:
     if ($message is hidden): return (no)
+    # You can't react to your own messages
+    if ($message is the time ($person sent (?) to (?) in (?))): return (no)
     return ((what $person sees of $message) != (nil))
 
 # The people are in the order of their first reactions.
@@ -71,6 +73,6 @@ menu "React" on (Message $message) for $viewer:
     $id = ($message as a reference to "Message")
     for $emoji in (the reactions to choose from):
         if ($viewer has reacted $emoji to $message):
-            button "$emoji Take back": take back $emoji from (Message $id)
+            button "-$emoji": take back $emoji from (Message $id)
         ..else:
-            button "$emoji React": react $emoji to (Message $id)
+            button "$emoji": react $emoji to (Message $id)
