@@ -370,9 +370,9 @@ local function play(server, ws, id, profile)
     -- - {dm_read, seq} says that the person read the direct messages from the person whose ID
     --   is `dm_read`, up to message number `seq` (see Game:dm_read). The server answers with
     --   the person's new {type="dm_list"}.
-    -- - {dm_report, seq, note} reports the direct message numbered `seq` from the person whose
-    --   ID is `dm_report` (see Game:dm_report). The server answers with {type="dm_reported"},
-    --   or with {type="dm_problem"}.
+    -- - {dm_report, seq, note} reports the direct message numbered `seq` from the person
+    --   whose ID is `dm_report` (see Game:dm_report). The server answers with
+    --   {type="dm_reported", with, problem}. `problem` is nil if the report was made.
     -- - {dm_block, blocked} blocks the person whose ID is `dm_block` if `blocked` is
     --   true, or unblocks them if it's false (see Game:dm_block). The server answers with
     --   the person's new {type="dm_list"}, or with {type="dm_problem"}. The other person
@@ -452,8 +452,7 @@ local function play(server, ws, id, profile)
                 log("internal error:", tostring(reported))
                 reported, problem = nil, "That report couldn't be sent."
             end
-            if reported then queue_json(conn, {type="dm_reported", with=message.dm_report})
-            else queue_json(conn, {type="dm_problem", with=message.dm_report, text=problem}) end
+            queue_json(conn, {type="dm_reported", with=message.dm_report, problem=not reported and problem or nil})
         elseif type(message) == "table" and type(message.dm_block) == "string" then
             local worked, blocked, problem = xpcall(game.dm_block, debug.traceback, game, id, message.dm_block,
                 message.blocked)

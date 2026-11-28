@@ -75,8 +75,9 @@ history or events, so no rule and no vote can read them, and putting the game ba
 leaves them alone. A person can block another person, and then neither of them can
 message the other. Only the blocker knows about a block, so the server keeps blocks in
 its own tables too. The rules only decide who may message whom with bars that need a
-majority. A person who was sent a message can report it. A report puts that
-message and the five before it in the game, and the rules decide who reads it. The server's
+majority. A person who was sent a message can report it. The game then learns who
+reported whom, but not the messages. The server shows the message, the five before it and
+the reporter's note only to the people that the rules allow. The server's
 operator can read all direct messages in the database.
 
 ## Writing rules

@@ -5,6 +5,11 @@
     return (yes)
 
 # The kernel records this event when someone reports direct messages. Dave can't report.
-($reporter reported $sender for $quotes saying $note) is an event called
+($reporter reported $sender with evidence $number) is an event called
 ..(Report $n) with checks:
     if ($reporter == (Person "dave")): deny "Dave can't report."
+
+# The kernel asks this before it shows the evidence of a report. Only Erin reads it.
+($person can read the evidence of $report) means:
+    if ($person == (Person "erin")): return (yes)
+    deny "Only Erin reads reports."

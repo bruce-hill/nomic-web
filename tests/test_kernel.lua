@@ -2172,35 +2172,48 @@ test("a person can't send many direct messages at once", function()
 end)
 
 test("reports of direct messages", function()
-    -- A report puts a direct message, and the messages before it, in the game. The kernel
-    -- takes the messages from the store (see Game:dm_report).
-    local game = game_with({"alice", "bob", "carol", "dave"})
+    -- The kernel keeps a report's evidence, and the game knows only who reported whom.
+    -- The kernel shows the evidence to the people that the rules allow (see
+    -- Game:dm_report).
+    local game = game_with({"alice", "bob", "carol", "dave", "erin"})
     for i = 1, 8 do
         game:dm_send(i % 2 == 1 and "alice" or "bob", i % 2 == 1 and "bob" or "alice", "message " .. i)
     end
     game:dm_send("alice", "bob", "the one")
-    local function report()
-        return inspect(game, [[
-$report = (the last time (?$reporter reported ?$sender for ?$quotes saying ?$note))
-print $report
-print $reporter
-print $sender
-print $note
-for $quote in $quotes: print "$($quote.sender): $($quote.text)"]])
-    end
     local before = #game.history
     expect(game:dm_report("bob", "alice", 9, "  mean  "), "the person who was sent a message reports it")
     expect(#game.history == before + 1, "a report is an entry of the history")
-    local lines = {}
-    for line in string.gmatch(report(), "[^\n]+") do lines[#lines + 1] = line end
-    expect(lines[1] == "(Report 1)" and lines[2] == '@"bob"' and lines[3] == '@"alice"' and lines[4] == "mean",
-        "the report is an event with the reporter, the reported person and the note (got "
-        .. table.concat(lines, "|") .. ")")
-    expect(#lines == 10 and lines[5] == '@"bob": message 4' and lines[10] == '@"alice": the one',
-        "the report quotes the message and the 5 before it, oldest first (got " .. #lines .. " lines)")
-    for i = 6, 9 do
-        expect(lines[i]:match("^@\"(%a+)\": message %d$"), "the report quotes each message's sender")
+    local event = inspect(game, [[
+$report = (the last time (?$reporter reported ?$sender with evidence (?)))
+print "$report $reporter $sender"]])
+    expect(event == '(Report 1) @"bob" @"alice"', "the report is an event with the two people (got " .. event .. ")")
+    -- Nothing in the game has the messages or the note
+    local mentioned = false
+    for row in game.event_log.db:rows("SELECT * FROM texts") do
+        for _, value in ipairs(row) do
+            if string.find(tostring(value), "message 4", 1, true) or tostring(value) == "mean" then mentioned = true end
+        end
     end
+    for _, entry in ipairs(out.saved) do
+        if string.find(entry, "message 4", 1, true) or string.find(entry, "mean", 1, true) then mentioned = true end
+    end
+    expect(not mentioned, "no event and no entry of the history has the evidence")
+    -- The evidence is in the menu for the people that the rules allow
+    local function evidence(person)
+        for _, section in ipairs(game:menu(person, "(Report 1)") or {}) do
+            if section.name == "Reported messages" then
+                local lines = {}
+                for _, part in ipairs(section.parts) do lines[#lines + 1] = part.text end
+                return lines
+            end
+        end
+    end
+    local lines = evidence("erin")
+    expect(lines and #lines == 7 and lines[1] == "Note: mean" and lines[2] == '(Person "bob"): message 4'
+        and lines[7] == '(Person "alice"): the one',
+        "the evidence has the note, the message and the 5 messages before it, oldest first")
+    expect(not evidence("bob") and not evidence("alice") and not evidence("carol"),
+        "only the people that the rules allow see the evidence")
     -- Only the person who was sent a message can report it
     local problem = "You can only report a message that someone sent you."
     expect(select(2, game:dm_report("alice", "bob", 9)) == problem, "a person can't report their own message")
@@ -2210,19 +2223,18 @@ for $quote in $quotes: print "$($quote.sender): $($quote.text)"]])
     local long_note = select(2, game:dm_report("bob", "alice", 9, string.rep("x", 1001)))
     expect(long_note == "The note has to be text of at most 1000 bytes.", "a note can have at most 1000 bytes")
     expect(#game.history == before + 1, "a refused report isn't an entry")
-    -- The rules' checks can deny a report
+    -- The rules' checks can deny a report, and then the kernel doesn't keep the evidence
     game:dm_send("alice", "dave", "hello dave")
     game:dm_send("dave", "alice", "hello alice")
     local denied = select(2, game:dm_report("dave", "alice", 1))
     expect(denied == "Dave can't report.", "a denial from the rules stops a report (got " .. tostring(denied) .. ")")
     expect(#game.history == before + 1, "a denied report isn't an entry")
-    -- The report comes back from a restart, with the same messages (the harness checks
-    -- that a replay gives the same events)
+    expect(not game.direct_messages:evidence(2), "the kernel doesn't keep the evidence of a denied report")
+    -- A replay gives the same report (the harness checks that a replay gives the same
+    -- events), and the rules can't make a person report
     game:rebuild(0)
-    expect(report():match("^%(Report 1%)"), "a replay gives the same report")
-    -- A report doesn't change the messages, and the rules can't make a person report
-    expect(#game:dm_history("alice", "bob") == 9, "a report leaves the messages as they were")
-    expect(string.find(inspect(game, '(Person "alice") reported (Person "bob") for {} saying ""'),
+    expect(evidence("erin") and #evidence("erin") == 7, "a replay keeps the evidence")
+    expect(string.find(inspect(game, '(Person "alice") reported (Person "bob") with evidence 1'),
         "Only the kernel records", 1, true), "only the kernel records a report")
 end)
 

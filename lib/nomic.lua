@@ -344,6 +344,8 @@ end
 -- message that the person was sent, like "(Message 42)". The reference can also name a
 -- person who has come to the game, like '(Person "guest:alice")'. The menu is a list of
 -- the sections that show something, and each section is like a panel (see Sandbox:menu).
+-- The kernel adds the evidence of a report for the people who can read it (see
+-- Game:evidence_section).
 -- Returns nil and the problem if the clicked thing has no menu. Menus can't change the
 -- game.
 function Game:menu(person, reference)
@@ -356,8 +358,12 @@ function Game:menu(person, reference)
         return nil, "That isn't anyone who has come to the game."
     end
     if not self.sandbox:profile(person) then return nil, "Only people who have come to the game have menus." end
+    local time = self:now()
     return Limits.run_unlimited(function()
-        return self.sandbox:menu(stub, args, person, self:now())
+        local sections = self.sandbox:menu(stub, args, person, time)
+        local evidence = self.sandbox:worked_out(time, function() return self:evidence_section(person, reference) end)
+        if evidence then sections[#sections + 1] = evidence end
+        return sections
     end)
 end
 
@@ -1089,10 +1095,15 @@ function Game:set_profile(person, profile)
     local current = self.sandbox:profile(person)
     if current and store.serialize(current) == store.serialize(profile) then return end
     self:run_due()
-    local entry = {person=person, profile=profile, time=self:now()}
+    self:commit_kernel_entry({person=person, profile=profile, time=self:now()})
+end
+
+-- Commit an entry that the kernel records as an event, like a profile or a report (see
+-- Sandbox:handle). The event's listeners can send messages. If the rules' checks deny the
+-- event, this function raises the denial, and the entry didn't happen.
+function Game:commit_kernel_entry(entry)
     local before = self.sandbox.event_count
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
-    -- The listeners of ($person set their profile to $profile) can send messages
     self:tell_new_messages(before)
     if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
     self:changed()
@@ -1157,12 +1168,13 @@ function Game:dm_send(person, other, text)
     return self.direct_messages:send(person, other, (string.match(text, "^%s*(.-)%s*$")), time)
 end
 
--- Report a direct message that a person was sent, with the messages before it. The report
--- is an entry of the history, and the kernel records ($reporter reported $sender for
--- $quotes saying $note) (see Sandbox:handle). The entry holds the quoted messages, so the
--- report shows the messages as they were stored, and a replay gives the same report. This is
--- the only way that a direct message gets into the game. The rules define the event and its
--- checks, and they decide who reads the report. The result is true, or nil and the problem that the reporter sees.
+-- Report a direct message that a person was sent. The kernel keeps the report's evidence:
+-- the reported message, up to 5 messages before it, and the reporter's note (see
+-- DirectMessages:evidence). The report is an entry of the history, and the kernel records
+-- ($reporter reported $sender with evidence $number) (see Sandbox:handle). Neither the
+-- entry nor the event has the messages or the note. The kernel shows the evidence only to
+-- the people that the rules allow (see Game:menu). The rules define the event and its
+-- checks. The result is true, or nil and the problem that the reporter sees.
 function Game:dm_report(person, other, seq, note)
     seq = math.tointeger(seq)
     if type(other) ~= "string" or person == other or not seq or seq < 1 then
@@ -1172,28 +1184,38 @@ function Game:dm_report(person, other, seq, note)
     if type(note) ~= "string" or #note > MAX_NOTE or not utf8.len(note) then
         return nil, "The note has to be text of at most " .. MAX_NOTE .. " bytes."
     end
-    local quotes = self.direct_messages:quotes(person, other, seq)
-    if not quotes then return nil, "You can only report a message that someone sent you." end
-    if self.direct_messages:is_too_fast("report " .. person, self:now(), MAX_REPORTS, 3600000) then
+    local time = self:now()
+    if self.direct_messages:is_too_fast("report " .. person, time, MAX_REPORTS, 3600000) then
         return nil, "You've made " .. MAX_REPORTS .. " reports in the last hour. Wait a while, and then try again."
     end
+    local evidence = self.direct_messages:add_report(person, other, seq, (string.match(note, "^%s*(.-)%s*$")), time)
+    if not evidence then return nil, "You can only report a message that someone sent you." end
     self:run_due()
-    local entry = {person=person, report={sender=other, quotes=quotes, note=(string.match(note, "^%s*(.-)%s*$"))},
-        time=self:now()}
-    local before = self.sandbox.event_count
     -- The rules' checks of the report event can deny the report
-    local saved, err = pcall(self.commit, self, entry, function()
-        self.sandbox:handle(entry, nil, #self.history + 1)
-    end)
+    local saved, err = pcall(self.commit_kernel_entry, self,
+        {person=person, report={sender=other, evidence=evidence}, time=self:now()})
     if not saved then
+        self.direct_messages:remove_report(evidence)
         if is_denial(err) then return nil, short(err) end
         error(err, 0)
     end
-    -- The listeners of the report event can send messages
-    self:tell_new_messages(before)
-    if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
-    self:changed()
     return true
+end
+
+-- The section of a report's menu that shows the report's evidence, or nil if the person
+-- can't read it (see Sandbox:can_read_evidence). The section is like a panel (see
+-- Sandbox:view_panel). This function has to run in a transaction like a panel's (see
+-- Sandbox:worked_out).
+function Game:evidence_section(person, reference)
+    local number = self.sandbox:evidence_number(reference)
+    local evidence = number and self.direct_messages:evidence(number)
+    if not (evidence and self.sandbox:can_read_evidence(person, reference)) then return nil end
+    local parts = {}
+    if evidence.note ~= "" then parts[1] = {kind="text", text="Note: " .. evidence.note} end
+    for _, quote in ipairs(evidence.quotes) do
+        parts[#parts + 1] = {kind="text", text=mention(quote.sender) .. ": " .. quote.text}
+    end
+    return {name="Reported messages", parts=parts}
 end
 
 -- A page of the direct messages between a person and another person, in chronological

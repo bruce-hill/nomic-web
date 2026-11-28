@@ -424,8 +424,6 @@ test("direct messages", function()
         return inspect(game, 'print ((Person "' .. sender .. '") may message (Person "' .. recipient .. '"))')
     end
     expect(may("alice", "bob") == "yes", "two people may message each other")
-    expect(string.find(may("alice", "alice"), "You can't message yourself.", 1, true),
-        "a person can't message themselves")
     -- A bar needs a proposal with majority approval
     expect(inspect(game, 'print ((Person "carol") is barred from direct messages)') == "no",
         "nobody starts out barred")
@@ -455,8 +453,8 @@ test("direct messages", function()
 end)
 
 test("reports of direct messages", function()
-    -- A report goes to the reporter, the reported person and the reviewers (see
-    -- rules/25-direct-messages.nom)
+    -- A report goes to reviewers, who are picked when the report is made. The reporter
+    -- and the reviewers can read the evidence (see rules/25-direct-messages.nom).
     local game = game_with({"alice", "bob", "carol", "dave", "erin", "frank"})
     game:dm_send("bob", "alice", "you're all wrong")
     game:dm_send("alice", "bob", "please stop")
@@ -477,25 +475,22 @@ test("reports of direct messages", function()
         end
         return list
     end
-    local reviewers = {}
+    local reviewers, outsider = {}, nil
     for _, person in ipairs({"carol", "dave", "erin", "frank"}) do
-        if #notified(person) == 1 then reviewers[#reviewers + 1] = person end
+        if #notified(person) == 1 then reviewers[#reviewers + 1] = person else outsider = person end
     end
-    expect(#reviewers == 3, "the report has 3 reviewers (got " .. #reviewers .. ")")
-    expect(#notified("alice") == 1 and #notified("bob") == 1, "the reporter and the reported person are notified")
-    expect(string.find(notified("bob")[1], "reported messages that you sent", 1, true), "the reported person's notice")
+    expect(#reviewers == 3 and outsider, "the report has 3 reviewers (got " .. #reviewers .. ")")
+    expect(#notified("alice") == 0 and #notified("bob") == 0, "only the reviewers are notified")
     local mine = lines("alice")
-    expect(#mine == 6 and mine[2] == "Note: harassment" and string.find(mine[3], "you're all wrong", 1, true)
+    expect(#mine == 5 and mine[2] == "Note: harassment" and string.find(mine[3], "you're all wrong", 1, true)
         and string.find(mine[5], "never", 1, true),
-        "the reporter reads the report (got " .. table.concat(mine, "|") .. ")")
-    expect(#lines("bob") >= 5, "the reported person reads the report")
-    local outsider
-    for _, person in ipairs({"carol", "dave", "erin", "frank"}) do
-        if #notified(person) == 0 then outsider = person end
-    end
-    expect(outsider and #lines(outsider) == 0, "someone who isn't in the report can't read it")
+        "the reporter reads the evidence (got " .. table.concat(mine, "|") .. ")")
     local reviewer = reviewers[1]
-    expect(#lines(reviewer) >= 5, "a reviewer reads the report")
+    expect(#lines(reviewer) >= 5, "a reviewer reads the evidence")
+    expect(#lines("bob") == 0 and #lines(outsider) == 0, "nobody else reads the report")
+    -- The reviewers stay the same when points change
+    enact(game, "alice", '    give (Person "' .. outsider .. '") 100 points "for testing" (this proposal)')
+    expect(#lines(outsider) == 0 and #lines(reviewer) >= 5, "a report keeps the reviewers that it was given")
     local function button(person, label)
         for _, section in ipairs(game:menu(person, report) or {}) do
             for _, part in ipairs(section.parts or {}) do
@@ -506,15 +501,6 @@ test("reports of direct messages", function()
     local bar = button(reviewer, "Propose barring from direct messages")
     expect(bar and not button("alice", "Propose barring from direct messages"), "only reviewers can propose barring")
     expect(bar and string.find(bar.fill, "# For (Report 1)", 1, true), "the proposal to bar names the report")
-    -- A proposal can conceal a report
-    enact(game, "alice", "    " .. report .. " was concealed by (this proposal)")
-    expect(#lines("alice") == 3 and string.find(lines("alice")[2], "concealed", 1, true),
-        "a concealed report shows no messages (got " .. table.concat(lines("alice"), "|") .. ")")
-    enact(game, "alice", "    " .. report .. " was revealed again")
-    expect(#lines("alice") == 6, "a report can be revealed again")
-    -- Only the kernel makes a report
-    expect(string.find(inspect(game, '(Person "alice") reported (Person "bob") for {} saying ""'),
-        "Only the kernel records", 1, true), "only the kernel records a report")
 end)
 
 test("a thread's older messages", function()

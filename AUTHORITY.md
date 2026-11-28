@@ -90,8 +90,7 @@ messages in both directions. The kernel keeps blocks, and the rules never see th
 `($person was allowed direct messages again)` need majority approval. A barred person can't
 message anyone.
 
-A report of a direct message is an event that only the kernel records. The reporter, the
-reported person and the reviewers read it. Under the starting rules, the reviewers are the
-three players with the most points. `($report was concealed by $source)` and
-`($report was revealed again)` need majority approval, so the players can take a report's
-messages out of view.
+A report of a direct message is an event that only the kernel records. The rules decide
+who can read a report's evidence with `($person can read the evidence of $report)`. Under
+the starting rules, the reporter and the reviewers can read it. The reviewers are the three
+players with the most points when the report is made.

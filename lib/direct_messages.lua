@@ -14,6 +14,13 @@
 --              (`blocked`). Neither person can message the other while the block lasts.
 --              Only the blocker knows about a block, so blocks are here and not in the
 --              game.
+--   dm_reports: one row for each report of a message. A row has the report's number
+--               (`id`), the reporter's ID, the sender's ID, the reported message's `seq`,
+--               the reporter's note and the time. The game knows only that the reporter
+--               reported the sender, with the report's number as evidence (see
+--               Game:dm_report). The kernel shows the evidence only to the people that
+--               the rules allow. Numbers are never used again, even after a report is
+--               removed.
 -- Like events.open, this module prepares every statement when it opens, so it has to open
 -- outside any transaction. The module never writes while the sandbox works out a view,
 -- because that transaction is always rolled back.
@@ -25,7 +32,7 @@ local direct_messages = {}
 local MAX_TEXT = 4000         -- bytes in a message
 local MAX_PER_MINUTE = 30     -- tries to send a message that one person can make in a minute
 local PREVIEW = 200       -- the most characters of a conversation's last message that a list has
-local QUOTED = 5          -- the messages before a reported message that the report quotes
+local QUOTED = 5          -- the messages before a reported message that a report's evidence has
 local PAGE = 50               -- the most messages that one page of a pair's messages has
 direct_messages.MAX_TEXT, direct_messages.PAGE = MAX_TEXT, PAGE
 
@@ -38,6 +45,8 @@ local SCHEMA = {
         .. "PRIMARY KEY (person, other)) WITHOUT ROWID",
     "CREATE TABLE IF NOT EXISTS dm_blocks (blocker TEXT NOT NULL, blocked TEXT NOT NULL, "
         .. "PRIMARY KEY (blocker, blocked)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS dm_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, reporter TEXT NOT NULL, "
+        .. "sender TEXT NOT NULL, seq INTEGER NOT NULL, note TEXT NOT NULL, time INTEGER NOT NULL)",
 }
 
 local DirectMessages = {}
@@ -64,6 +73,10 @@ function direct_messages.open(db)
     self.select_blocks = self:prepare("SELECT blocked FROM dm_blocks WHERE blocker = ?1 ORDER BY blocked")
     self.select_blocked = self:prepare("SELECT 1 FROM dm_blocks WHERE (blocker = ?1 AND blocked = ?2) "
         .. "OR (blocker = ?2 AND blocked = ?1)")
+    self.insert_report = self:prepare("INSERT INTO dm_reports (reporter, sender, seq, note, time) "
+        .. "VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id")
+    self.delete_report = self:prepare("DELETE FROM dm_reports WHERE id = ?1")
+    self.select_report = self:prepare("SELECT reporter, sender, seq, note, time FROM dm_reports WHERE id = ?1")
     -- Each pair that has a message with the person in it, with the pair's last message
     -- and the number of messages from the other person that the person hasn't read
     self.select_list = self:prepare("SELECT m.low, m.high, m.seq, m.sender, m.time, "
@@ -156,17 +169,35 @@ function DirectMessages:list(person)
     return list
 end
 
--- The message numbered `seq` from `other` to `person`, and up to QUOTED messages before it
--- between them, oldest first, as {sender, time, text}. The result is nil if the pair has no
--- such message from `other`. The kernel quotes these messages in a report (see
--- Game:dm_report).
-function DirectMessages:quotes(person, other, seq)
-    local low, high = pair(person, other)
-    local rows = self:rows(self.select_page, low, high, seq + 1, QUOTED + 1)
-    if not rows[1] or rows[1][1] ~= seq or rows[1][2] ~= other then return nil end
-    local list = {}
-    for _, row in ipairs(rows) do table.insert(list, 1, {sender=row[2], time=row[3], text=row[4]}) end
-    return list
+-- Store a report of the message numbered `seq` from `sender` to `reporter`, with the
+-- reporter's note, at `time`. The result is the report's number, or nil if the pair has
+-- no such message from `sender`.
+function DirectMessages:add_report(reporter, sender, seq, note, time)
+    local low, high = pair(reporter, sender)
+    local rows = self:rows(self.select_page, low, high, seq + 1, 1)
+    if not rows[1] or rows[1][1] ~= seq or rows[1][2] ~= sender then return nil end
+    return self:rows(self.insert_report, reporter, sender, seq, note, time)[1][1]
+end
+
+-- Remove a report, like a report that the rules refused (see Game:dm_report)
+function DirectMessages:remove_report(id)
+    self:rows(self.delete_report, id)
+end
+
+-- The evidence of a report, or nil if there's no report with the number `id`. The format
+-- is {reporter, sender, note, time, quotes}. `quotes` has the reported message and up to
+-- QUOTED messages before it, oldest first, as {sender, time, text}. The messages come
+-- from the store, so the reporter can't change them.
+function DirectMessages:evidence(id)
+    local row = self:rows(self.select_report, id)[1]
+    if not row then return nil end
+    local reporter, sender, seq = row[1], row[2], row[3]
+    local low, high = pair(reporter, sender)
+    local quotes = {}
+    for _, message in ipairs(self:rows(self.select_page, low, high, seq + 1, QUOTED + 1)) do
+        table.insert(quotes, 1, {sender=message[2], time=message[3], text=message[4]})
+    end
+    return {reporter=reporter, sender=sender, note=row[4], time=row[5], quotes=quotes}
 end
 
 -- Record that a person has read the messages from another person up to the one numbered

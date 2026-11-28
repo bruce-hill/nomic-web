@@ -105,7 +105,7 @@ function join(name) {
     } else if (msg.type === "dm_problem") {
       showDirectProblem(msg.with, msg.text);
     } else if (msg.type === "dm_reported") {
-      showDirectReported(msg.with);
+      showDirectReported(msg.with, msg.problem);
     } else if (msg.type === "feeds") {
       setFeeds(msg.feeds, msg.openings);
     } else if (msg.type === "actions") {

@@ -28,7 +28,6 @@
 # The kernel calls this before it stores a direct message. The result is yes, or the
 # action denies with the reason that the sender sees.
 ($sender may message $recipient) means:
-    if ($sender == $recipient): deny "You can't message yourself."
     if ($sender is barred from direct messages):
         deny "You're barred from direct messages."
 
@@ -50,22 +49,25 @@ menu "Direct messages" on (Person $who) for $viewer:
         )
 
 # The kernel records this event when a person reports a direct message that someone sent
-# them. $quotes lists the reported message and up to 5 messages before it, oldest first, as
-# {.sender, .time, .text}. The kernel takes them from the stored messages, so the reporter
-# can't change them. Only the kernel records this event.
-($reporter reported $sender for $quotes saying $note) is an event called
+# them. The kernel keeps the evidence: the message, up to 5 messages before it, and the
+# reporter's note. $number is the evidence's number, and only the kernel can read it. The
+# game knows only who reported whom. Only the kernel records this event.
+($reporter reported $sender with evidence $number) is an event called
 ..(Report $n) with checks: do nothing
 
 ($value is a report) means
-..($value is the time ((?) reported (?) for (?) saying (?)))
+..($value is the time ((?) reported (?) with evidence (?)))
+
+# A report's reviewers read the evidence and decide what to do. The reviewers are picked
+# when the report is made, so a reviewer doesn't change later.
+($reviewer was asked to review $report) is an event with checks:
+    unless ($report is a report): deny "Only a report can be reviewed."
 
 (the most reviewers) means 3
 
-# The players who read a report besides the reporter and the reported person. The starting
-# rule picks the players with the most points. Under the starting rules, a report has up
-# to (the most reviewers) reviewers.
-(the reviewers of $report) means:
-    $report is the time (?$reporter reported ?$sender for (?) saying (?))
+# The players who review a report by $reporter of $sender. The starting rule picks the
+# players with the most points, other than the two people, up to (the most reviewers).
+(the reviewers for a report by $reporter of $sender) means:
     $reviewers = {}
     for $person in ((everyone) sorted by $p -> -($p's points)):
         if (
@@ -75,70 +77,35 @@ menu "Direct messages" on (Person $who) for $viewer:
 
     return $reviewers
 
-# The reporter, the reported person and the reviewers can read a report.
-($person can read $report) means:
-    $report is the time (?$reporter reported ?$sender for (?) saying (?))
-    if (($person == $reporter) or ($person == $sender)): return (yes)
-    return ((the reviewers of $report) contains $person)
+($person reviews $report) means (($person was asked to review $report) happened)
 
-# A proposal with majority approval can conceal a report, so the quotes are out of view.
-# $source is the proposal that concealed the report, or nil.
-($report was concealed by $source) is an event with checks:
-    unless ($report is a report): deny "Only a report can be concealed."
-    if ($report is concealed): deny "$report is already concealed."
-    require majority approval
+after ($reporter reported $sender with evidence $number) do
+..(ask for reviews of the report by $reporter of $sender)
 
-($report was revealed again) is an event with checks:
-    unless ($report is concealed): deny "$report isn't concealed."
-    require majority approval
-
-($report is concealed) is true from ($report was concealed by (?)) until
-..($report was revealed again)
-
-# A report notifies the reporter, the reported person and the reviewers
-after ($reporter reported $sender for $quotes saying $note) do
-..(notify about the report by $reporter of $sender)
-
-(notify about the report by $reporter of $sender) means:
-    $report = (the last time ($reporter reported $sender for (?) saying (?)))
-    notify $reporter about $report saying "You reported $sender."
-    notify $sender about $report saying
-    .."$reporter reported messages that you sent."
-
-    for $reviewer in (the reviewers of $report):
+(ask for reviews of the report by $reporter of $sender) means:
+    $report = (the last time ($reporter reported $sender with evidence (?)))
+    for $reviewer in (the reviewers for a report by $reporter of $sender):
+        $reviewer was asked to review $report
         notify $reviewer about $report saying "$reporter reported $sender."
 
-# The people who can read a report see the quotes and the note. Reviewers can propose
-# barring the reported person. Anyone who can read a report can propose concealing it.
+# The kernel asks this before it shows a person the evidence of a report. The reporter and
+# the reviewers can read the evidence.
+($person can read the evidence of $report) means:
+    $report is the time (?$reporter reported (?) with evidence (?))
+    if (($person == $reporter) or ($person reviews $report)): return (yes)
+    deny "Only the reporter and the reviewers can read the evidence."
+
+# The kernel adds the evidence to the menu for the people who can read it. Reviewers can
+# propose barring the reported person.
 menu "Report" on (Report $id) for $viewer:
     $report = (Report $id)
     unless ($report is a report): return
-    unless ($viewer can read $report): return
-    $report is the time
-    ..(?$reporter reported ?$sender for ?$quotes saying ?$note)
-
+    $report is the time (?$reporter reported ?$sender with evidence (?))
+    unless (($viewer == $reporter) or ($viewer reviews $report)): return
     show "$reporter reported $sender."
-    if ($report is concealed):
-        show "A proposal concealed this report."
-        button "Propose revealing this report" fills (
+    if ($viewer reviews $report):
+        button "Propose barring from direct messages" fills (
             |propose:
-            |    $report was revealed again
-        )
-    ..else:
-        if ($note != ""): show "Note: $note"
-        for $quote in $quotes:
-            $who = $quote.sender
-            $said = $quote.text
-            show "$who: $said"
-
-        if ((the reviewers of $report) contains $viewer):
-            button "Propose barring from direct messages" fills (
-                |propose:
-                |    # For $report
-                |    $sender was barred from direct messages by (this proposal)
-            )
-
-        button "Propose concealing this report" fills (
-            |propose:
-            |    $report was concealed by (this proposal)
+            |    # For $report
+            |    $sender was barred from direct messages by (this proposal)
         )

@@ -14,7 +14,8 @@
 --           forgets their events. Replaying the entries records the events again.
 --   game_info: facts about the game's data, like the number of entries that the data
 --              includes (see game_info.lua)
---   dm_messages, dm_reads, dm_blocks: the direct messages between people and their blocks
+--   dm_messages, dm_reads, dm_blocks, dm_reports: the direct messages between people, their
+--   blocks and the evidence of reports
 --   (see direct_messages.lua).
 --                          Nothing about them is in the journal or in the events, so a
 --                          replay and a revert leave them as they are.

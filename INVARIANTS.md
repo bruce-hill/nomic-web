@@ -24,14 +24,14 @@ Game code never yields, so the only concurrency is between the connections' coro
   event. Code that fails as it's enacted has done nothing, including its definition
   events.
 - **sealed-dms**: Nothing about a direct message enters the history, the events table or a
-  sandbox. That includes the message's text and time, the fact that two people talk, and
-  blocks.
-  The kernel asks the rules about a direct message only with the two people, in a
-  transaction that's always rolled back. A replay and a revert leave direct messages as
-  they are. Only the server's own tables hold them, and the drafting helper never reads them.
-  The one exception is a report. A person who was sent a message can report it, and the
-  kernel then records the message and the messages before it as an event (see
-  kernel-events).
+  sandbox. That includes the message's text and time, the fact that two people talk,
+  blocks, and a report's evidence. The kernel asks the rules about direct messages only
+  in a transaction that's always rolled back, and the question names only people and
+  reports. A replay and a revert leave direct messages as they are. Only the server's own
+  tables hold them, and the drafting helper never reads them. A report is the one thing
+  that the game learns: the reporter chooses to tell the game that they reported the
+  sender (see kernel-events). The kernel shows a message's text only to the two people
+  and to the people whom the rules allow to read a report's evidence.
 - **table-order**: A loop over a table visits the positive whole number keys in order, and
   then the other keys in the order they were added.
 - **time**: Rules can only tell the time from the events. An event's time is the time of
@@ -66,8 +66,7 @@ Game code never yields, so the only concurrency is between the connections' coro
   subject fails the dry run. In a listener's code, a lack for a proposal counts only if
   every running listener is protected.
 - **kernel-events**: Only the kernel records (proposal $prop was enacted) and its other
-  own events. The kernel also records the report event ($reporter reported $sender for
-  $quotes saying $note), which the rules define. The quotes come from the stored messages
-  between the reporter and the reported person, and only the reporter's own report makes
-  the event happen. `(the proposal being enacted)` is set only while the kernel enacts, tries or
+  own events. The kernel also records the report event ($reporter reported $sender with
+  evidence $number), which the rules define. Only the reporter's own report of a message
+  that the sender sent them makes the event happen. `(the proposal being enacted)` is set only while the kernel enacts, tries or
   dry-runs a proposal.

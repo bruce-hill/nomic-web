@@ -175,13 +175,21 @@ function sendReport() {
   $("dm-report-send").disabled = true;
 }
 
-// The server took the report: close the dialog, and say so above the editor
-export function showDirectReported(person) {
+// The server's answer to a report. If the report was made, close the dialog and say so
+// above the editor. Otherwise, show the problem in the dialog.
+export function showDirectReported(person, problemText) {
+  if (problemText) {
+    const problem = $("dm-report-problem");
+    problem.replaceChildren(...withReferences(problemText));
+    problem.classList.remove("hidden");
+    $("dm-report-send").disabled = false;
+    return;
+  }
   reporting = null;
   $("dm-report").close();
   if (person !== current) return;
   const notice = $("dm-notice");
-  notice.textContent = "Reported. The people that the rules choose can now read the message.";
+  notice.textContent = "Reported. The people that the rules choose can now read the message and your note.";
   notice.classList.remove("hidden");
 }
 
@@ -323,14 +331,6 @@ export function addDirectHistory(page) {
 // Show why a message wasn't sent, and put the message back in the editor
 export function showDirectProblem(person, text) {
   if (person !== current) return;
-  // A problem while the report dialog is open is a problem with the report
-  if ($("dm-report").open) {
-    const reportProblem = $("dm-report-problem");
-    reportProblem.replaceChildren(...withReferences(text));
-    reportProblem.classList.remove("hidden");
-    $("dm-report-send").disabled = false;
-    return;
-  }
   const problem = $("dm-problem");
   problem.replaceChildren(...withReferences(text));
   problem.classList.remove("hidden");

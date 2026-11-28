@@ -49,27 +49,27 @@ local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 
     ["1 was cancelled"]=1, ["1 was hidden 2 by"]=3, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
     ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2, ["1 reacted 2 to"]=3,
     ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2,
-    ["1 reported 2 for 3 saying"]=4}
+    ["1 reported 2 with evidence"]=3}
 -- The events that only the kernel records, so only the kernel defines them (see
 -- kernel.nom)
 local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true}
 -- The events that only the kernel records, but that the rules define with their own checks.
 -- The kernel runs the checks before it records the event, like any event's checks.
-local KERNEL_RECORDED = {["1 reported 2 for 3 saying"]=true}
+local KERNEL_RECORDED = {["1 reported 2 with evidence"]=true}
 -- The stubs of the events that the kernel reads (see KERNEL_SHAPED)
 local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
 local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
 -- The event that the kernel records for a report of direct messages (see Game:dm_report)
-local REPORTED = "1 reported 2 for 3 saying"
+local REPORTED = "1 reported 2 with evidence"
 -- The events after which people might see older messages differently: hiding a message,
 -- showing it again, and changing a definition, like the rules' (what $player sees of
 -- $message) (see Sandbox:changed_what_people_see)
 local SEEING = {"1 was hidden 2 by", "1 was shown again", DEFINED}
 -- The rules' action that says what a person sees of a message (see Sandbox:seen)
 local SEES = "what 1 sees of"
--- The rules' action that says whether a person may message another person (see
--- Sandbox:may_message)
-local MAY_MESSAGE = "1 may message"
+-- The rules' actions that say whether a person may message another person, and whether a
+-- person can read the evidence of a report (see Sandbox:permits)
+local MAY_MESSAGE, CAN_READ_EVIDENCE = "1 may message", "1 can read the evidence of"
 -- The rules' action that lists the reactions that a person sees on a message (see
 -- Sandbox:reactions_seen), and the most reactions that a message shows
 local REACTIONS, MAX_REACTIONS = "the reactions 1 sees on", 20
@@ -2515,25 +2515,48 @@ function Sandbox:seen(viewer, handle)
     return shown, problem
 end
 
--- Whether the rules let a person send a direct message to another person. `sender` and
--- `recipient` are the people's IDs. The rules decide with ($sender may message $recipient).
--- The action returns yes, or it denies with a reason. If the rules don't define the action,
--- people may message each other. The result is true if the sender may message the
--- recipient. Otherwise, the result is false and the reason that the sender sees. If the
--- action fails for another reason than a denial, the third result is the problem for the
--- server's log. This function runs in a transaction like a panel's (see
--- Sandbox:worked_out), so the question leaves nothing in the game.
-function Sandbox:may_message(sender, recipient)
-    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(MAY_MESSAGE))
-    if type(fn) ~= "function" then return true end
-    local from, to = self:person(sender), self:person(recipient)
-    self.viewing = {fn=function() return fn(from, to) end}
+-- Whether the rules allow something that the kernel asks about with an action of theirs.
+-- `action` is the action's stub, and `args` are the action's arguments. The action
+-- returns yes, or it denies with a reason. The result is true if the rules allow it.
+-- Otherwise, the result is false and the reason that the person sees. If the rules don't
+-- define the action, the result is `default`. If the action fails for another reason than
+-- a denial, the third result is the problem for the server's log. This function has to
+-- run in a transaction like a panel's (see Sandbox:worked_out), so the question leaves
+-- nothing in the game.
+function Sandbox:permits(action, args, default)
+    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(action))
+    if type(fn) ~= "function" then return default end
+    self.viewing = {fn=function() return fn(table.unpack(args)) end}
     local ok, result = self:run("return (kernel view permission)", VIEWING)
     self.viewing = nil
     if ok and result then return true end
-    if ok then return false, "You can't message that person." end
+    if ok then return false, "The rules don't allow that." end
     if errors.is_denial(result) then return false, short(result) end
-    return false, "The rules couldn't say whether you may message that person.", describe(result)
+    return false, "The rules couldn't say whether that's allowed.", describe(result)
+end
+
+-- Whether the rules let a person send a direct message to another person, with ($sender
+-- may message $recipient) (see Sandbox:permits). `sender` and `recipient` are the
+-- people's IDs. If the rules don't define the action, people may message each other.
+function Sandbox:may_message(sender, recipient)
+    return self:permits(MAY_MESSAGE, {self:person(sender), self:person(recipient)}, true)
+end
+
+-- The number of a report's evidence (see DirectMessages:evidence), if a handle is the
+-- handle of a time that someone reported someone, like "(Report 3)". Otherwise, nil.
+function Sandbox:evidence_number(handle)
+    local sequence, stub = self:occurrence(handle)
+    if stub ~= REPORTED then return nil end
+    local _, _, evidence = self.event_log:arguments(sequence, function(id) return self:person(id) end)
+    return math.tointeger(evidence)
+end
+
+-- Whether the rules let a person read the evidence of a report, with ($person can read
+-- the evidence of $report) (see Sandbox:permits). `person` is the person's ID, and
+-- `handle` is the report's handle. If the rules don't define the action, nobody can read
+-- the evidence.
+function Sandbox:can_read_evidence(person, handle)
+    return self:permits(CAN_READ_EVIDENCE, {self:person(person), handle}, false)
 end
 
 -- The reactions that a person sees on a message, as a list of {emoji, count, mine}, or
@@ -2793,11 +2816,8 @@ function Sandbox:handle(entry, effects, number)
         self.now, self.entry_number = entry.time, number
         local ok, err = self:run(function()
             if entry.profile then return self:record_own(PROFILED, self:person(entry.person), entry.profile) end
-            local report, quotes = entry.report, {}
-            for i, quote in ipairs(report.quotes) do
-                quotes[i] = {sender=self:person(quote.sender), time=quote.time, text=quote.text}
-            end
-            self:record_own(REPORTED, self:person(entry.person), self:person(report.sender), quotes, report.note)
+            local report = entry.report
+            self:record_own(REPORTED, self:person(entry.person), self:person(report.sender), report.evidence)
         end, effects or SILENT)
         self.now, self.entry_number = nil, nil
         if not ok then error(err, 0) end
