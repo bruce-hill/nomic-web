@@ -74,7 +74,7 @@ keeps direct messages in its own tables in the database. They are never part of 
 history or events, so no rule and no vote can read them, and putting the game back as it was
 leaves them alone. A person can block another person, and then neither of them can
 message the other. Only the blocker knows about a block, so the server keeps blocks in
-its own tables too. The rules only decide who may message whom with bars that need a
+its own tables too. The rules only decide who may message whom with bans that need a
 majority. A person who was sent a message can report it. The game then learns who
 reported whom, but not the messages. The server shows the message, the five before it and
 the reporter's note only to the people that the rules allow. The server's

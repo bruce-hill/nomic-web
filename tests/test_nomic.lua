@@ -417,25 +417,25 @@ test("notifications", function()
 end)
 
 test("direct messages", function()
-    -- The rules decide who may message whom with bars (see rules/25-direct-messages.nom).
+    -- The rules decide who may message whom with bans (see rules/25-direct-messages.nom).
     -- The server keeps the messages and the blocks.
     local game = game_with({"alice", "bob", "carol"})
     local function may(sender, recipient)
         return inspect(game, 'print ((Person "' .. sender .. '") may message (Person "' .. recipient .. '"))')
     end
     expect(may("alice", "bob") == "yes", "two people may message each other")
-    -- A bar needs a proposal with majority approval
-    expect(inspect(game, 'print ((Person "carol") is barred from direct messages)') == "no",
-        "nobody starts out barred")
-    enact(game, "alice", '    (Person "carol") was barred from direct messages by (this proposal)')
-    expect(inspect(game, 'print ((Person "carol") is barred from direct messages)') == "yes",
-        "a proposal with majority approval bars a person")
-    expect(string.find(may("carol", "bob"), "You're barred from direct messages.", 1, true),
-        "a barred person can't message anyone")
-    expect(may("bob", "carol") == "yes", "people can still message a barred person")
-    enact(game, "alice", '    (Person "carol") was allowed direct messages again')
-    expect(may("carol", "bob") == "yes", "a proposal can allow a barred person again")
-    -- A person's menu offers to propose a bar
+    -- A ban needs a proposal with majority approval
+    expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "no",
+        "nobody starts out banned")
+    enact(game, "alice", '    (Person "carol") was banned from direct messages by (this proposal)')
+    expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "yes",
+        "a proposal with majority approval bans a person")
+    expect(string.find(may("carol", "bob"), "You're banned from direct messages.", 1, true),
+        "a banned person can't message anyone")
+    expect(may("bob", "carol") == "yes", "people can still message a banned person")
+    enact(game, "alice", '    (Person "carol") was unbanned from direct messages')
+    expect(may("carol", "bob") == "yes", "a proposal can unban a person")
+    -- A person's menu offers to propose a ban
     local function offered(viewer, who, label)
         for _, section in ipairs(game:menu(viewer, '(Person "' .. who .. '")') or {}) do
             for _, part in ipairs(section.name == "Direct messages" and section.parts or {}) do
@@ -443,10 +443,10 @@ test("direct messages", function()
             end
         end
     end
-    expect(offered("alice", "bob", "Propose barring from direct messages"),
-        "a person's menu has a button that proposes barring the person")
-    expect(not offered("alice", "alice", "Propose barring from direct messages"),
-        "a person's own menu doesn't offer a bar")
+    expect(offered("alice", "bob", "Propose banning from direct messages"),
+        "a person's menu has a button that proposes banning the person")
+    expect(not offered("alice", "alice", "Propose banning from direct messages"),
+        "a person's own menu doesn't offer a ban")
     -- A block isn't in the game, so the rules can't see it
     game:dm_block("alice", "bob", true)
     expect(may("bob", "alice") == "yes", "the rules don't know about blocks")
@@ -498,9 +498,9 @@ test("reports of direct messages", function()
             end
         end
     end
-    local bar = button(reviewer, "Propose barring from direct messages")
-    expect(bar and not button("alice", "Propose barring from direct messages"), "only reviewers can propose barring")
-    expect(bar and string.find(bar.fill, "# For (Report 1)", 1, true), "the proposal to bar names the report")
+    local ban = button(reviewer, "Propose banning from direct messages")
+    expect(ban and not button("alice", "Propose banning from direct messages"), "only reviewers can propose banning")
+    expect(ban and string.find(ban.fill, "# For (Report 1)", 1, true), "the proposal to ban names the report")
 end)
 
 test("a thread's older messages", function()

@@ -86,8 +86,9 @@ proposal that doesn't call the majority's code.
 
 The rules decide who may message whom (see `($sender may message $recipient)` in
 KERNEL.md). A person blocks and unblocks other people with no approval, and a block stops
-messages in both directions. The kernel keeps blocks, and the rules never see them. `($person was barred from direct messages by $source)` and
-`($person was allowed direct messages again)` need majority approval. A barred person can't
+messages in both directions. The kernel keeps blocks, and the rules never see them.
+`($person was banned from direct messages by $source)` and
+`($person was unbanned from direct messages)` need majority approval. A banned person can't
 message anyone.
 
 A report of a direct message is an event that only the kernel records. The rules decide

@@ -429,7 +429,7 @@ export function initDirectMessages() {
     if (blocking && !confirm(`Block ${fullNameOf(current)}? Neither of you will be able to message the other.`)) return;
     sendDMBlock(current, blocking);
   });
-  // The person's menu has the rules' buttons, like proposing a bar (see
+  // The person's menu has the rules' buttons, like proposing a ban (see
   // rules/25-direct-messages.nom)
   $("dm-menu-button").addEventListener("click", () => {
     if (current !== null) openMenu(personReference(current), $("dm-menu-button"));

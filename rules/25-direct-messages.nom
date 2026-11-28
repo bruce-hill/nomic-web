@@ -1,51 +1,51 @@
 # Direct messages are private messages between two people. The server keeps them apart
 # from the game, so the rules never see a direct message. Before each one, the kernel asks
-# ($sender may message $recipient), and the rules decide who may message whom with bars. A
+# ($sender may message $recipient), and the rules decide who may message whom with bans. A
 # person can also block another person. The server keeps blocks apart from the game too,
 # so only the blocker knows about a block. The server refuses messages between the two
 # people before it asks the rules. A person can report a direct message that someone sent
 # them. A report is the only way that a direct message gets into the game.
 
-# A proposal with majority approval can bar a person from direct messages, or allow them
-# again. $source is the rule or the proposal that barred the person, or nil.
-($person was barred from direct messages by $source) is an event with checks:
-    unless ($person is a person): deny "Only a person can be barred."
-    if ($person is barred from direct messages):
-        deny "$person is already barred."
+# A proposal with majority approval can ban a person from direct messages, or unban them.
+# $source is the rule or the proposal that banned the person, or nil.
+($person was banned from direct messages by $source) is an event with checks:
+    unless ($person is a person): deny "Only a person can be banned."
+    if ($person is banned from direct messages):
+        deny "$person is already banned."
 
     require majority approval
 
-($person was allowed direct messages again) is an event with checks:
-    unless ($person is barred from direct messages):
-        deny "$person isn't barred."
+($person was unbanned from direct messages) is an event with checks:
+    unless ($person is banned from direct messages):
+        deny "$person isn't banned."
 
     require majority approval
 
-($person is barred from direct messages) is true from
-..($person was barred from direct messages by (?)) until
-..($person was allowed direct messages again)
+($person is banned from direct messages) is true from
+..($person was banned from direct messages by (?)) until
+..($person was unbanned from direct messages)
 
 # The kernel calls this before it stores a direct message. The result is yes, or the
 # action denies with the reason that the sender sees.
 ($sender may message $recipient) means:
-    if ($sender is barred from direct messages):
-        deny "You're barred from direct messages."
+    if ($sender is banned from direct messages):
+        deny "You're banned from direct messages."
 
     return (yes)
 
-# A person's menu has a button to propose barring the person from direct messages, or to
-# propose allowing them again
+# A person's menu has a button to propose banning the person from direct messages, or to
+# propose unbanning them
 menu "Direct messages" on (Person $who) for $viewer:
     unless (($viewer is a person) and ($viewer != $who)): return
-    if ($who is barred from direct messages):
-        button "Propose allowing direct messages" fills (
+    if ($who is banned from direct messages):
+        button "Propose unbanning from direct messages" fills (
             |propose:
-            |    $who was allowed direct messages again
+            |    $who was unbanned from direct messages
         )
     ..else:
-        button "Propose barring from direct messages" fills (
+        button "Propose banning from direct messages" fills (
             |propose:
-            |    $who was barred from direct messages by (this proposal)
+            |    $who was banned from direct messages by (this proposal)
         )
 
 # The kernel records this event when a person reports a direct message that someone sent
@@ -96,7 +96,7 @@ after ($reporter reported $sender with evidence $number) do
     deny "Only the reporter and the reviewers can read the evidence."
 
 # The kernel adds the evidence to the menu for the people who can read it. Reviewers can
-# propose barring the reported person.
+# propose banning the reported person.
 menu "Report" on (Report $id) for $viewer:
     $report = (Report $id)
     unless ($report is a report): return
@@ -104,8 +104,8 @@ menu "Report" on (Report $id) for $viewer:
     unless (($viewer == $reporter) or ($viewer reviews $report)): return
     show "$reporter reported $sender."
     if ($viewer reviews $report):
-        button "Propose barring from direct messages" fills (
+        button "Propose banning from direct messages" fills (
             |propose:
             |    # For $report
-            |    $sender was barred from direct messages by (this proposal)
+            |    $sender was banned from direct messages by (this proposal)
         )
