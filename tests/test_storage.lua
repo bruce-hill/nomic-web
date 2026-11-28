@@ -200,6 +200,7 @@ chatty:set_profile("alice", {username="alice"})
 chatty:set_profile("bob", {username="bob"})
 expect(chatty:dm_send("alice", "bob", "private words"), "a game with a database sends a direct message")
 chatty:dm_read("bob", "alice", 1)
+chatty:dm_block("bob", "alice", true)
 local journal_has_it = false
 for entry in storage.db:urows("SELECT entry FROM journal") do
     if string.find(entry, "private words", 1, true) then journal_has_it = true end
@@ -212,6 +213,7 @@ local restarted = Game.new({history=storage:history(), rules=RULES, tell=ignore,
 local conversation = restarted:dm_history("bob", "alice")
 expect(#conversation == 1 and conversation[1].text == "private words"
     and restarted:dm_list("bob")[1].unread == 0, "a restart keeps the direct messages and what people read")
+expect(restarted:dm_blocks("bob")[1] == "alice", "a restart keeps the blocks")
 storage:close()
 
 clean()

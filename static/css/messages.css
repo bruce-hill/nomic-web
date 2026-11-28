@@ -42,6 +42,7 @@
 #dm-who { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 #dm-who .avatar { width: 32px; height: 32px; font-size: 14px; }
 #dm-who .name { font-size: 15px; }
+#dm-block { padding: 4px 10px; font-size: 12px; background: var(--bg); color: var(--text); border: 1px solid var(--border); }
 #dm-menu-button { padding: 0 8px; background: none; color: var(--muted); font-size: 18px; }
 #dm-menu-button:hover { color: var(--text); }
 #dm-privacy { margin: 0; padding: 6px 16px; color: var(--muted); font-size: 12px; text-align: center;

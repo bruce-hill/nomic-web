@@ -65,6 +65,12 @@ export const sendDMRead = (person, seq) => sendJSON({dm_read: person, seq});
 // report was sent.
 export const sendDMReport = (person, seq, note) => sendJSON({dm_report: person, seq, note});
 
+// Block direct messages between the person and another person, by the other person's ID,
+// or unblock them if `blocked` is false (see Game:dm_block). The server answers with the
+// person's list of direct messages, or with {type="dm_problem"}. Return whether the
+// request was sent.
+export const sendDMBlock = (person, blocked) => sendJSON({dm_block: person, blocked});
+
 // Tell the server that the person closed the menu that a request opened. The server then
 // stops sending updates to that menu.
 export const sendClosedMenu = (request) => sendJSON({closed_menu: request});

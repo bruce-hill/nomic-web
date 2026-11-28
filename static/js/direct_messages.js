@@ -1,5 +1,5 @@
 import {$, element} from "./dom.js";
-import {sendDM, sendDMHistory, sendDMRead, sendDMReport} from "./connection.js";
+import {sendDM, sendDMHistory, sendDMRead, sendDMReport, sendDMBlock} from "./connection.js";
 import {myId, nameOf, fullNameOf, isKnown, everyone, hueOf, avatarNode, nameNode, personReference} from "./people.js";
 import {formatMessage, withReferences} from "./format.js";
 import {timeElement} from "./log.js";
@@ -23,6 +23,9 @@ import {withDisplayText} from "./refs.js";
 // conversation's last message as {seq, sender, time, text}, and `unread` is the number of
 // messages from the other person that you haven't read.
 let conversations = new Map();
+// The IDs of the people that you blocked. Only you know about your blocks (see
+// Game:dm_block).
+let blocked = new Set();
 // The messages that the page has of each conversation, by the other person's ID. The
 // format is {messages, more, asked, loading}. `messages` maps the messages' numbers to
 // the messages (see Game:dm_history). `more` is whether the conversation has older
@@ -234,10 +237,17 @@ function showPane() {
   const who = $("dm-who");
   who.replaceChildren(avatarNode(current), nameNode(current, "name"));
   who.style.setProperty("--hue", hueOf(current));
+  const name = fullNameOf(current), blocking = blocked.has(current);
   const privacy = $("dm-privacy");
-  privacy.textContent = why || `Only you and ${fullNameOf(current)} can see these messages. The rules can't read them.`;
-  $("dm-editor").classList.toggle("hidden", !!why);
+  if (why) privacy.textContent = why;
+  else if (blocking) privacy.textContent = `You blocked ${name}. Neither of you can message the other. ${name} isn't notified.`;
+  else privacy.textContent = `Only you and ${name} can see these messages. The rules can't read them.`;
+  $("dm-editor").classList.toggle("hidden", !!why || blocking);
   $("dm-menu-button").classList.toggle("hidden", !!why);
+  const block = $("dm-block");
+  block.classList.toggle("hidden", !!why);
+  block.textContent = blocking ? "Unblock" : "Block";
+  block.title = blocking ? `Let ${name} and you message each other again` : `Stop messages between ${name} and you`;
   document.title = `${fullNameOf(current)} · Nomic.party`;
   if (why) return $("dm-log-body").replaceChildren();
   showConversation();
@@ -266,13 +276,16 @@ function markRead() {
   if (sendDMRead(current, seq)) readSent.set(current, seq);
 }
 
-// Set the list of conversations (see Game:dm_list). A reconnect can leave the current
-// conversation without messages that came in the meantime, so the page asks for its
-// latest page again.
-export function setConversations(list) {
+// Set the list of conversations (see Game:dm_list) and the people that you blocked (see
+// Game:dm_blocks). A reconnect can leave the current conversation without messages that
+// came in the meantime, so the page asks for its latest page again.
+export function setConversations(list, blockedIds) {
   conversations = new Map((Array.isArray(list) ? list : []).map((conversation) => [conversation.with, conversation]));
+  const wasBlocking = current !== null && blocked.has(current);
+  blocked = new Set(Array.isArray(blockedIds) ? blockedIds : []);
   showUnreadCount();
   showList();
+  if (current !== null && wasBlocking !== blocked.has(current)) showPane();
   if (current !== null) {
     const conversation = conversations.get(current);
     if (conversation && !stateOf(current).messages.has(conversation.last.seq)) ask(current);
@@ -410,7 +423,13 @@ export function initDirectMessages() {
   $("dm-report-cancel").addEventListener("click", () => $("dm-report").close());
   $("dm-new").addEventListener("click", () => toggleNew($("dm-picker").classList.contains("hidden")));
   $("dm-find").addEventListener("input", showMatches);
-  // The person's menu has the rules' buttons, like Block (see
+  $("dm-block").addEventListener("click", () => {
+    if (current === null) return;
+    const blocking = !blocked.has(current);
+    if (blocking && !confirm(`Block ${fullNameOf(current)}? Neither of you will be able to message the other.`)) return;
+    sendDMBlock(current, blocking);
+  });
+  // The person's menu has the rules' buttons, like proposing a bar (see
   // rules/25-direct-messages.nom)
   $("dm-menu-button").addEventListener("click", () => {
     if (current !== null) openMenu(personReference(current), $("dm-menu-button"));

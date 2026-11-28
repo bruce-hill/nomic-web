@@ -10,6 +10,10 @@
 --   dm_reads: one row for each person and other person who have exchanged messages. A row
 --             has the `seq` of the last message from the other person that the person
 --             read.
+--   dm_blocks: one row for each person (`blocker`) and each person that they blocked
+--              (`blocked`). Neither person can message the other while the block lasts.
+--              Only the blocker knows about a block, so blocks are here and not in the
+--              game.
 -- Like events.open, this module prepares every statement when it opens, so it has to open
 -- outside any transaction. The module never writes while the sandbox works out a view,
 -- because that transaction is always rolled back.
@@ -32,6 +36,8 @@ local SCHEMA = {
     "CREATE INDEX IF NOT EXISTS dm_messages_by_high ON dm_messages (high, low, seq)",
     "CREATE TABLE IF NOT EXISTS dm_reads (person TEXT NOT NULL, other TEXT NOT NULL, last_read INTEGER NOT NULL, "
         .. "PRIMARY KEY (person, other)) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS dm_blocks (blocker TEXT NOT NULL, blocked TEXT NOT NULL, "
+        .. "PRIMARY KEY (blocker, blocked)) WITHOUT ROWID",
 }
 
 local DirectMessages = {}
@@ -53,6 +59,11 @@ function direct_messages.open(db)
     self.select_last_read = self:prepare("SELECT last_read FROM dm_reads WHERE person = ?1 AND other = ?2")
     self.upsert_read = self:prepare("INSERT INTO dm_reads (person, other, last_read) VALUES (?1, ?2, ?3) "
         .. "ON CONFLICT (person, other) DO UPDATE SET last_read = MAX(last_read, excluded.last_read)")
+    self.insert_block = self:prepare("INSERT OR IGNORE INTO dm_blocks (blocker, blocked) VALUES (?1, ?2)")
+    self.delete_block = self:prepare("DELETE FROM dm_blocks WHERE blocker = ?1 AND blocked = ?2")
+    self.select_blocks = self:prepare("SELECT blocked FROM dm_blocks WHERE blocker = ?1 ORDER BY blocked")
+    self.select_blocked = self:prepare("SELECT 1 FROM dm_blocks WHERE (blocker = ?1 AND blocked = ?2) "
+        .. "OR (blocker = ?2 AND blocked = ?1)")
     -- Each pair that has a message with the person in it, with the pair's last message
     -- and the number of messages from the other person that the person hasn't read
     self.select_list = self:prepare("SELECT m.low, m.high, m.seq, m.sender, m.time, "
@@ -166,6 +177,24 @@ function DirectMessages:read(person, other, seq)
     local last = self:rows(self.select_last, low, high)[1][1]
     if last == 0 or math.type(seq) ~= "integer" or seq < 1 then return end
     self:rows(self.upsert_read, person, other, math.min(seq, last))
+end
+
+-- Block or unblock a person. `blocked` is true to block the other person, or false to
+-- unblock them. Blocking a person twice is the same as once.
+function DirectMessages:block(person, other, blocked)
+    self:rows(blocked and self.insert_block or self.delete_block, person, other)
+end
+
+-- The IDs of the people that a person blocked, in sorted order
+function DirectMessages:blocks(person)
+    local list = {}
+    for _, row in ipairs(self:rows(self.select_blocks, person)) do list[#list + 1] = row[1] end
+    return list
+end
+
+-- Whether either of two people blocked the other
+function DirectMessages:is_blocked_between(a, b)
+    return self:rows(self.select_blocked, a, b)[1] ~= nil
 end
 
 -- Finalize the store's statements. If the store owns its database, close the database too

@@ -97,7 +97,7 @@ function join(name) {
     } else if (msg.type === "notifications") {
       setNotifications(msg.notifications, msg.unread);
     } else if (msg.type === "dm_list") {
-      setConversations(msg.list);
+      setConversations(msg.list, msg.blocked);
     } else if (msg.type === "dm") {
       addDirectMessage(msg.with, msg.message);
     } else if (msg.type === "dm_history") {

@@ -68,8 +68,11 @@ People are everyone who has come to the game.
   that the sender sees (see `(deny $reason)`). An action that returns nothing else counts
   as a refusal. If the rules don't define the action, people may message each other. The
   kernel asks in a transaction that's always rolled back, so the question leaves nothing
-  in the game. The question has only the two people in it, never the message. The kernel
-  also refuses a message to oneself, to someone who hasn't come to the game, and a blank
+  in the game. The question has only the two people in it, never the message. A person
+  can block another person, and then the kernel refuses messages between them before it
+  asks the rules. The kernel keeps blocks in its own tables, so the rules never see them,
+  and the refusal doesn't say who blocked whom. The kernel also refuses a message to
+  oneself, to someone who hasn't come to the game, and a blank
   message, a message that isn't valid UTF-8 or a message of more than 4000 bytes. Each
   person can make 30 tries a minute, including the tries that the rules refuse. A server
   setting limits tries, because the rules can't see direct messages.

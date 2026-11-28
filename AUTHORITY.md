@@ -86,7 +86,7 @@ proposal that doesn't call the majority's code.
 
 The rules decide who may message whom (see `($sender may message $recipient)` in
 KERNEL.md). A person blocks and unblocks other people with no approval, and a block stops
-messages in both directions. `($person was barred from direct messages by $source)` and
+messages in both directions. The kernel keeps blocks, and the rules never see them. `($person was barred from direct messages by $source)` and
 `($person was allowed direct messages again)` need majority approval. A barred person can't
 message anyone.
 

@@ -417,8 +417,8 @@ test("notifications", function()
 end)
 
 test("direct messages", function()
-    -- The rules decide who may message whom, with blocks and bars (see
-    -- rules/25-direct-messages.nom). The server keeps the messages themselves.
+    -- The rules decide who may message whom with bars (see rules/25-direct-messages.nom).
+    -- The server keeps the messages and the blocks.
     local game = game_with({"alice", "bob", "carol"})
     local function may(sender, recipient)
         return inspect(game, 'print ((Person "' .. sender .. '") may message (Person "' .. recipient .. '"))')
@@ -426,26 +426,6 @@ test("direct messages", function()
     expect(may("alice", "bob") == "yes", "two people may message each other")
     expect(string.find(may("alice", "alice"), "You can't message yourself.", 1, true),
         "a person can't message themselves")
-    -- A block stops messages in both directions, and unblocking allows them again
-    game:submit("alice", 'block messages from (Person "bob")', reply)
-    expect(string.find(may("alice", "bob"), 'You can\'t message (Person "bob").', 1, true),
-        "a person can't message someone they blocked")
-    expect(string.find(may("bob", "alice"), 'You can\'t message (Person "alice").', 1, true),
-        "a person can't message someone who blocked them")
-    expect(may("carol", "bob") == "yes", "a block doesn't affect other people")
-    out.replies = {}
-    game:submit("alice", 'block messages from (Person "bob")', reply)
-    expect(has(out.replies, 'You already blocked @"bob".'), "a person blocks someone once")
-    game:submit("alice", 'block messages from (Person "alice")', reply)
-    expect(has(out.replies, "You can't block yourself."), "a person can't block themselves")
-    game:submit("alice", 'block messages from "bob"', reply)
-    expect(has(out.replies, "You can only block people."), "only people can be blocked")
-    game:submit("carol", 'unblock messages from (Person "bob")', reply)
-    expect(has(out.replies, 'You haven\'t blocked @"bob".'), "a person can only unblock someone they blocked")
-    expect(string.find(inspect(game, '(Person "bob") blocked (Person "carol")'), "lacks a request to block this person",
-        1, true), "only a person's own request blocks someone")
-    game:submit("alice", 'unblock messages from (Person "bob")', reply)
-    expect(may("alice", "bob") == "yes", "unblocking allows messages again")
     -- A bar needs a proposal with majority approval
     expect(inspect(game, 'print ((Person "carol") is barred from direct messages)') == "no",
         "nobody starts out barred")
@@ -457,7 +437,7 @@ test("direct messages", function()
     expect(may("bob", "carol") == "yes", "people can still message a barred person")
     enact(game, "alice", '    (Person "carol") was allowed direct messages again')
     expect(may("carol", "bob") == "yes", "a proposal can allow a barred person again")
-    -- A person's menu offers to block the person and to propose a bar
+    -- A person's menu offers to propose a bar
     local function offered(viewer, who, label)
         for _, section in ipairs(game:menu(viewer, '(Person "' .. who .. '")') or {}) do
             for _, part in ipairs(section.name == "Direct messages" and section.parts or {}) do
@@ -465,16 +445,13 @@ test("direct messages", function()
             end
         end
     end
-    expect(offered("alice", "bob", "Block") and not offered("alice", "bob", "Unblock"),
-        "a person's menu has a button that blocks the person")
     expect(offered("alice", "bob", "Propose barring from direct messages"),
         "a person's menu has a button that proposes barring the person")
-    game:submit("alice", 'block messages from (Person "bob")', reply)
-    expect(offered("alice", "bob", "Unblock") and not offered("alice", "bob", "Block"),
-        "the menu of a blocked person has a button that unblocks them")
-    expect(not offered("bob", "alice", "Unblock") and offered("bob", "alice", "Block"),
-        "a block shows only in the blocker's menu")
-    expect(not offered("alice", "alice", "Block"), "a person's own menu doesn't offer a block or a bar")
+    expect(not offered("alice", "alice", "Propose barring from direct messages"),
+        "a person's own menu doesn't offer a bar")
+    -- A block isn't in the game, so the rules can't see it
+    game:dm_block("alice", "bob", true)
+    expect(may("bob", "alice") == "yes", "the rules don't know about blocks")
 end)
 
 test("reports of direct messages", function()

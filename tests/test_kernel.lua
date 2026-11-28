@@ -2116,6 +2116,33 @@ test("direct messages", function()
         "an older page has the messages before the given one")
 end)
 
+test("blocks of direct messages", function()
+    -- A block stops messages in both directions. Only the blocker knows about it (see
+    -- Game:dm_block).
+    local game = game_with({"alice", "bob", "carol"})
+    game:dm_send("bob", "alice", "hello")
+    local events, entries = game.sandbox.event_count, #game.history
+    expect(game:dm_block("alice", "bob", true), "a person blocks another person")
+    expect(game.sandbox.event_count == events and #game.history == entries,
+        "a block isn't an event or an entry of the history")
+    local BLOCKED = 'You can\'t message (Person "%s").'
+    expect(select(2, game:dm_send("alice", "bob", "hi")) == string.format(BLOCKED, "bob"),
+        "a person can't message someone they blocked")
+    expect(select(2, game:dm_send("bob", "alice", "hi")) == string.format(BLOCKED, "alice"),
+        "a person can't message someone who blocked them")
+    expect(game:dm_send("carol", "bob", "hi"), "a block doesn't affect other people")
+    expect(#game:dm_history("alice", "bob") == 1, "a block keeps the earlier messages")
+    expect(table.concat(game:dm_blocks("alice"), ",") == "bob" and #game:dm_blocks("bob") == 0,
+        "only the blocker's list has the block")
+    expect(game:dm_block("alice", "bob", true) and #game:dm_blocks("alice") == 1, "blocking twice is the same as once")
+    expect(select(2, game:dm_block("alice", "alice", true)) == "You can't block yourself.",
+        "a person can't block themselves")
+    expect(select(2, game:dm_block("alice", "nobody", true)) == "That isn't anyone who has come to the game.",
+        "a person can only block someone who has come to the game")
+    expect(game:dm_block("alice", "bob", false), "a person unblocks another person")
+    expect(game:dm_send("bob", "alice", "hi again"), "unblocking allows messages again")
+end)
+
 test("a person can't send many direct messages at once", function()
     local game = h.new_game(nil, function() return 1000000000000 end)
     join(game, "alice")

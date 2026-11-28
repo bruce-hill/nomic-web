@@ -230,9 +230,10 @@ local function broadcast_users()
     broadcast({type="users", users=user_order, profiles=game:profiles()})
 end
 
--- A person's list of direct messages, as it's sent to the page (see Game:dm_list)
+-- A person's list of direct messages, and the IDs of the people that the person blocked,
+-- as they're sent to the page (see Game:dm_list and Game:dm_blocks)
 local function dm_list_json(id)
-    return {type="dm_list", list=game:dm_list(id)}
+    return {type="dm_list", list=game:dm_list(id), blocked=game:dm_blocks(id)}
 end
 
 -- Sends a direct message to the people in it who are online, and their lists of direct
@@ -350,7 +351,7 @@ local function play(server, ws, id, profile)
     queue_json(conn, {type="notifications", notifications=notifications, unread=unread})
     queue_json(conn, dm_list_json(id))
 
-    -- The client sends ten kinds of messages:
+    -- The client sends eleven kinds of messages:
     -- - {code, thread} is code to run (see Game:submit). Only the sender sees the code
     --   and the code's errors. `thread` is the thread that the code came from, or nil for
     --   the home page.
@@ -372,6 +373,10 @@ local function play(server, ws, id, profile)
     -- - {dm_report, seq, note} reports the direct message numbered `seq` from the person whose
     --   ID is `dm_report` (see Game:dm_report). The server answers with {type="dm_reported"},
     --   or with {type="dm_problem"}.
+    -- - {dm_block, blocked} blocks the person whose ID is `dm_block` if `blocked` is
+    --   true, or unblocks them if it's false (see Game:dm_block). The server answers with
+    --   the person's new {type="dm_list"}, or with {type="dm_problem"}. The other person
+    --   isn't told.
     -- - {revert, reason} comes from an admin.
     -- - {ping=true} comes from the page every 25 seconds. The pings let the server drop a
     --   connection that has gone quiet, like a connection from a laptop that went to
@@ -449,6 +454,15 @@ local function play(server, ws, id, profile)
             end
             if reported then queue_json(conn, {type="dm_reported", with=message.dm_report})
             else queue_json(conn, {type="dm_problem", with=message.dm_report, text=problem}) end
+        elseif type(message) == "table" and type(message.dm_block) == "string" then
+            local worked, blocked, problem = xpcall(game.dm_block, debug.traceback, game, id, message.dm_block,
+                message.blocked)
+            if not worked then
+                log("internal error:", tostring(blocked))
+                blocked, problem = nil, "That person couldn't be blocked."
+            end
+            if blocked then queue_json(conn, dm_list_json(id))
+            else queue_json(conn, {type="dm_problem", with=message.dm_block, text=problem}) end
         elseif type(message) == "table" and message.closed_menu ~= nil then
             game:close_menu(id, math.tointeger(message.closed_menu))
         elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then

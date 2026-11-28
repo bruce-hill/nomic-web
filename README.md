@@ -72,8 +72,10 @@ and run `make clean`, which deletes the database.
 Players can send each other private direct messages from the Messages page. The server
 keeps direct messages in its own tables in the database. They are never part of the game's
 history or events, so no rule and no vote can read them, and putting the game back as it was
-leaves them alone. The rules only decide who may message whom, with blocks and with bars
-that need a majority. A person who was sent a message can report it. A report puts that
+leaves them alone. A person can block another person, and then neither of them can
+message the other. Only the blocker knows about a block, so the server keeps blocks in
+its own tables too. The rules only decide who may message whom with bars that need a
+majority. A person who was sent a message can report it. A report puts that
 message and the five before it in the game, and the rules decide who reads it. The server's
 operator can read all direct messages in the database.
 
