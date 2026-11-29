@@ -351,8 +351,9 @@ end
 -- numbers after `after` and up to `upto`. `mask` has a character for each argument. "="
 -- means that the argument has to equal its value in `values`. "?" means that the query
 -- captures the argument. "_" means that the argument can be anything. The query uses the
--- index of the first argument that has to be equal, if there is one. The query also checks
--- the other arguments that have to be equal.
+-- index of the last argument that has to be equal, if there is one. The query also checks
+-- the other arguments that have to be equal. Events are named like sentences, with the
+-- person first and the target last, and the target has fewer events than the person.
 local function query(self, kind, stub, mask, values, id_of, after, upto)
     self:note_read(stub)
     local params, indexed = {stub=stub, after=after, upto=upto}, 0
@@ -365,7 +366,7 @@ local function query(self, kind, stub, mask, values, id_of, after, upto)
                     .. "not a table.", 0)
             end
             params["value" .. i] = codec.encode(value, id_of)
-            if indexed == 0 then indexed = i end
+            indexed = i
         end
         params["bound" .. i] = bound and 1 or 0
     end
