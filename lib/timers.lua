@@ -1,6 +1,6 @@
 -- Timers. A timer runs an action that rules define, later, in the game's sandbox. A timer
 -- goes off once, or again and again, with the arguments that were given when it was
--- scheduled. Timers are events (see KERNEL_SHAPED in sandbox.lua). Scheduling a timer
+-- scheduled. Timers are events (see KERNEL_SHAPED in kernel.lua). Scheduling a timer
 -- makes ($action with $arguments was scheduled for $due every $interval) happen. The
 -- rules define that event, and the event's handle is the timer's handle, like (Timer 3).
 -- The kernel records ($timer went off at $time) each time a timer runs. Cancelling a

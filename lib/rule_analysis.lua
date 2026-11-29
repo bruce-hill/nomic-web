@@ -7,7 +7,6 @@ local NOMSU_DIRECTORY = require("nomsu_install")
 local Text = require("text")
 local tree_to_inline_nomsu = require("nomsu_printer").tree_to_inline_nomsu
 local find_suggestions = require("error_handling").find_suggestions
-local macros = require("kernel_macros")
 
 local analysis = {}
 
@@ -265,6 +264,27 @@ local function plain_text(tree)
     end
 end
 
+-- A listener's key and label. A listener does a call of an action after an event, like
+-- (arrest $b) after ($a bribed $b). Each of the call's arguments is one of the event's
+-- variables. The key has the action's stub and the position of the event's argument that
+-- each of the call's arguments gets, like "arrest <- 2". So variables' names don't
+-- matter: (arrest $y) after ($x bribed $y) has the same key. The label is the call as
+-- it's written, like "arrest $b". The third result is the list of positions. If one of
+-- the call's arguments isn't one of the event's variables, the result is nil and that
+-- argument.
+function analysis.listener_key(event, call)
+    local positions = {}
+    for i, arg in ipairs(event:get_args()) do
+        if arg.type == "Var" and not positions[arg:as_var()] then positions[arg:as_var()] = i end
+    end
+    local mapped = {}
+    for i, arg in ipairs(call:get_args()) do
+        mapped[i] = arg.type == "Var" and positions[arg:as_var()]
+        if not mapped[i] then return nil, arg end
+    end
+    return call:get_stub() .. " <- " .. table.concat(mapped, " "), tree_to_inline_nomsu(call):text(), mapped
+end
+
 -- The keys of the listeners that do a call after some events (see keys_of). The events
 -- are one event or a list of events, like {(a), (b)}.
 local function listener_keys(events, call)
@@ -276,7 +296,7 @@ local function listener_keys(events, call)
     end
     if type(call) ~= "table" or call.type ~= "Action" then return keys end
     for _, event in ipairs(events) do
-        local key = type(event) == "table" and event.type == "Action" and macros.listener_key(event, call)
+        local key = type(event) == "table" and event.type == "Action" and analysis.listener_key(event, call)
         if key then keys[#keys + 1] = "listener " .. event:get_stub() .. ": " .. key end
     end
     return keys
@@ -285,7 +305,7 @@ end
 -- The keys that a top-level statement defines, from the statement's syntax alone. Each
 -- key is a kind and a name, like "action greet 1", "event 1 waved", "handler approve",
 -- "panel Scoreboard", "menu Message: Reply", "title Proposal", "clickable Post" and
--- "listener 1 voted: tally <- 2" (see macros.listener_key). A definition defines an
+-- "listener 1 voted: tally <- 2" (see analysis.listener_key). A definition defines an
 -- action (see DEFINERS), an event, a request's handler, a panel, a section of a menu, a
 -- title, a clickable action, or a listener for events. The first result is empty for a
 -- statement that isn't a definition. The second result is true for a statement that

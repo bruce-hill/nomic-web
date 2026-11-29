@@ -2,12 +2,12 @@
 -- calls an action with literal arguments, like (Person "guest:alice"), (Message 42),
 -- (Timestamp 1763560000) or (Rule 6). The game keeps, sends and pastes references in this
 -- form, and a reference means the same in table talk as in code. The page shows the
--- references that it knows as pills, like a person's name (see the clickable
--- actions in sandbox.lua). Text with references still works without the pills. Anyone can
--- write any reference, so a reference in text shows nothing that the text's writer
--- couldn't have shown anyway. A message reference shows only the parts of the message
--- that the server sent to the page. So a quote of a message shows the message's text only
--- to the people who were sent the message.
+-- references that it knows as pills, like a person's name (see the clickable actions in
+-- kernel.lua). Text with references still works without the pills. Anyone can write any
+-- reference, so a reference in text shows nothing that the text's writer couldn't have
+-- shown anyway. A message reference shows only the parts of the message that the server
+-- sent to the page. So a quote of a message shows the message's text only to the people
+-- who were sent the message.
 local references = {}
 
 -- Whether some text can be in a reference as quoted text. Nomsu's quoted text can't have
@@ -57,7 +57,7 @@ references.rule = numbered("Rule", "rule")
 references.proposal = numbered("Proposal", "proposal")
 
 -- A time that an event happened, by the event's number among all events, as text, like
--- "(Event 12)" (see kernel_fire in sandbox.lua)
+-- "(Event 12)" (see Sandbox:fire)
 references.event = numbered("Event", "event")
 
 -- A call of an action with some arguments, as text, like "(Proposal 15)". `pattern` is the

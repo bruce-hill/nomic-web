@@ -31,7 +31,7 @@ end
 -- The rows that a statement gives with some values, as lists. A nil value is NULL. This
 -- method resets the statement first. The limits of the running code can stop the
 -- statement's last use partway through, after a step and before the reset (see the event
--- queries in sandbox.lua).
+-- queries in kernel.lua).
 function SqliteQueries:rows(statement, ...)
     statement:reset()
     local values = table.pack(...)

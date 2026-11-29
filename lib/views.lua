@@ -6,6 +6,8 @@ local LuaCode = require("code_obj").LuaCode
 local references = require("references")
 local SyntaxTree = require("syntax_tree")
 local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
+local plain_data = require("plain_data")
+local tables = require("tables")
 
 local views = {}
 
@@ -24,11 +26,11 @@ function views.trimmed(text)
 end
 
 -- A short summary of some code, for a title. The summary is the code's first line that
--- isn't blank, without a comment's "#". If the line starts a block, the summary has "…" in
--- place of the block, like "when $p says (foo)…" for "when $p says (foo): do something".
--- If the summary shows more than `limit` codepoints, this function cuts it short at a
--- word. This function takes time linear in the code's length, since the rules can call it
--- (see stdlib.lua).
+-- isn't blank, without a comment's "#". If the line starts a block, the summary has "…"
+-- in place of the block, like "when $p says (foo)…" for "when $p says (foo): do
+-- something". If the summary shows more than `limit` codepoints, this function cuts it
+-- short at a word. This function takes time linear in the code's length, since the rules
+-- can call it (see the stdlib in kernel.lua).
 function views.summary(code, limit)
     local line = ""
     for each in string.gmatch(code, "[^\n]+") do
@@ -277,6 +279,35 @@ function views.button_code(sandbox, templates, values)
         lines[i] = views.code_text(call)
     end
     return table.concat(lines, "\n")
+end
+
+-- The item with a name in a list of {name, fn}, like the panels, and its index
+function views.named(list, name) return tables.find_by(list, "name", name) end
+
+-- Define an item with a name in a list of {name, fn}. A new function for a name replaces
+-- the old one in the same place. A new name goes at the end.
+function views.define_named(list, name, fn)
+    local item = views.named(list, name)
+    if item then
+        item.fn = fn
+    else
+        list[#list + 1] = {name=name, fn=fn}
+    end
+end
+
+-- Remove the item with a name from a list of {name, fn}, if an item has the name
+function views.remove_named(list, name)
+    local _, i = views.named(list, name)
+    if i then table.remove(list, i) end
+end
+
+local MAX_PANEL = 16 * 1024   -- the most bytes in one panel's contents for one person
+
+-- Fail unless a value fits in MAX_PANEL bytes as data. The error is `what` and the
+-- problem.
+function views.check_size(value, what)
+    local ok, serialized = pcall(plain_data.serialize, value)
+    if not ok or #serialized > MAX_PANEL then error(what .. (ok and "it's too big" or serialized), 0) end
 end
 
 return views

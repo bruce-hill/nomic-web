@@ -200,7 +200,7 @@ People are everyone who has come to the game.
 
 ## The stdlib
 
-lib/stdlib.lua has general-purpose actions for text, lists and lengths of time. Nothing in
+The stdlib in lib/kernel.lua has general-purpose actions for text, lists and lengths of time. Nothing in
 the stdlib is about the game. The stdlib gives the rules these actions so the rules don't
 have to define them. The rules' limits count the stdlib's instructions, and the kernel
 doesn't check the stdlib's actions. Nomsu's core library has more actions, like

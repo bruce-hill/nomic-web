@@ -1,6 +1,6 @@
--- The record of every time an event happened (see kernel_fire in sandbox.lua). The record
--- is kept only in SQLite tables, and queries of the record run in SQLite (see the event
--- queries in sandbox.lua):
+-- The record of every time an event happened (see Sandbox:fire). The record is kept only
+-- in SQLite tables, and queries of the record run in SQLite (see the event queries in
+-- kernel.lua):
 --   stubs: each stub that an event has had, like "1 won the game", with a number
 --   events: one row for each time an event happened. A row has the event's sequence
 --           number. The sequence numbers count every event in the game. A row also has
@@ -10,9 +10,9 @@
 --           to a column (a1 to a8). Each argument position has an index with the stub, so
 --           a query that matches any argument can use an index. Every row and every index
 --           has the stub, so the table keeps the stub as a number. A row's `ordinal` is
---           the number in the time's handle (see kernel_fire in sandbox.lua). An event
---           with a name, like (Proposal $n), numbers its own times from 1. Any other
---           event's ordinal is its sequence number.
+--           the number in the time's handle (see Sandbox:fire). An event with a name,
+--           like (Proposal $n), numbers its own times from 1. Any other event's ordinal
+--           is its sequence number.
 --   texts: each long argument, by the SHA-256 hash of the argument as it's kept, in hex.
 --          An argument that's kept as more than INLINE bytes goes in this table, and the
 --          event's row keeps "h" and the hash. So the rows and their indexes stay small,

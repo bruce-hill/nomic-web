@@ -148,13 +148,12 @@
     $query = (saying query $pattern)
     return (Lua "kernel_is_saying($($person as lua expr), $query)")
 
-# Do an action after some events, like
-# (after ($person voted $vote on $prop) do (check the outcome of $prop)). Each of the
-# event's arguments is a different variable, and each of the action's arguments is one of
-# them. Rules define the action like any other action, so a rule can redefine it. The
-# kernel calls the action by its stub. Doing the same action with the same arguments
-# after the same event again changes nothing (see macros.listener_key). The actions run
-# in the order they were first added.
+# Do an action after some events, like (after ($person voted $vote on $prop) do (check the
+# outcome of $prop)). Each of the event's arguments is a different variable, and each of
+# the action's arguments is one of them. Rules define the action like any other action, so
+# a rule can redefine it. The kernel calls the action by its stub. Doing the same action
+# with the same arguments after the same event again changes nothing (see
+# analysis.listener_key). The actions run in the order they were first added.
 (after $events do $call) compiles to:
     $example = "an event, like (after ($$player voted $$vote on $$prop) do (check the outcome of $$prop))"
     $statements = {}
@@ -166,9 +165,9 @@
     with $lua: concat add $statements (newline)
     return $lua
 
-# Queries of the events (see kernel_macros.lua), like (the last time ($person submitted
-# proposal (?) with ID ?$id)). The result is the handle of the last time, like "(Event
-# 12)", or nil. The query also sets the captured variables.
+# Queries of the events (see kernel.lua), like (the last time ($person submitted proposal
+# (?) with ID ?$id)). The result is the handle of the last time, like "(Event 12)", or
+# nil. The query also sets the captured variables.
 (the last time $event) compiles to:
     $example = "an event, like (the last time ($$player voted $$vote))"
     $query = (match query (nomsu environment) $event $example)
