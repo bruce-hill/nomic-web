@@ -1,28 +1,8 @@
--- The people who can connect to the game, and the files that the server serves (see
--- server.lua).
+-- The people who can connect to the game (see server.lua and draft.lua).
 local http_util = require("http.util")
 local session = require("session")
 
 local access = {}
-
-local CONTENT_TYPES = {
-    html="text/html; charset=utf-8",
-    css="text/css; charset=utf-8",
-    js="text/javascript; charset=utf-8",
-    svg="image/svg+xml",
-    txt="text/plain; charset=utf-8",
-}
-
--- The file for a request's path and the file's content type. The file's path is relative
--- to static/, like "/index.html". The result is nil if the path isn't one of the page's
--- files. A path can only have plain names, so ".." can't reach outside of static/.
-function access.static_file(path)
-    if path == "/" then path = "/index.html" end
-    if path == "/.well-known/security.txt" then path = "/security.txt" end
-    local ext = string.match(path, "^/[%w_-]+[%w_/-]*%.(%w+)$")
-    if not (ext and CONTENT_TYPES[ext]) then return nil end
-    return path, CONTENT_TYPES[ext]
-end
 
 -- Whether a request comes from this site's own page. This function compares the
 -- request's Origin header with the host that the request was sent to. The check stops

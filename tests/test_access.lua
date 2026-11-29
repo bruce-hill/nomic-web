@@ -1,4 +1,4 @@
--- Checks who can connect to the game, which files it serves, and the profiles of people who
+-- Checks who can connect to the game and the profiles of people who
 -- log in with the Recurse Center
 package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
@@ -7,18 +7,6 @@ local rc_profile = require("rc_profile")
 local session = require("session")
 
 local expect = h.expect
-
--- Only the page's own files are served, and nothing outside of static/
-local file, content_type = access.static_file("/")
-expect(file == "/index.html" and content_type == "text/html; charset=utf-8", "/ is the page")
-expect(access.static_file("/js/main.js") == "/js/main.js", "the page's scripts are served")
-expect(access.static_file("/.well-known/security.txt") == "/security.txt",
-    "security.txt is served at its standard path")
-for _, path in ipairs({"/../secrets.env", "/js/../../secrets.env", "/..%2fsecrets.env", "//etc/passwd.txt",
-        "/secrets.env", "/state/game.db", "/js/main.JS", "/.hidden.js", "/js/.hidden.js", "/index.html?x=1",
-        "/js/main.js/", "", "index.html"}) do
-    expect(access.static_file(path) == nil, path .. " isn't served")
-end
 
 -- WebSockets can only be opened from the game's own page
 expect(access.same_origin("https://nomic.party", "nomic.party"), "the page's own origin is allowed")

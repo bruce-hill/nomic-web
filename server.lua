@@ -268,10 +268,22 @@ local function respond(stream, status, content_type, body)
     stream:write_chunk(body, true)
 end
 
--- The page and the files that the page loads, from static/
+local CONTENT_TYPES = {
+    html="text/html; charset=utf-8",
+    css="text/css; charset=utf-8",
+    js="text/javascript; charset=utf-8",
+    svg="image/svg+xml",
+    txt="text/plain; charset=utf-8",
+}
+
+-- The page and the files that the page loads, from static/. A path can only have plain
+-- names, so ".." can't reach outside of static/.
 local function serve_static(stream, path)
-    local file, content_type = access.static_file(path)
-    local f = file and io.open(dir .. "static" .. file, "rb")
+    if path == "/" then path = "/index.html" end
+    if path == "/.well-known/security.txt" then path = "/security.txt" end
+    local ext = string.match(path, "^/[%w_-]+[%w_/-]*%.(%w+)$")
+    local content_type = ext and CONTENT_TYPES[ext]
+    local f = content_type and io.open(dir .. "static" .. path, "rb")
     local body = f and f:read("a")
     if f then f:close() end
     if not body then return respond(stream, "404", "text/plain", "Not found\n") end
