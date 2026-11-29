@@ -11,21 +11,19 @@ feed "Top" for $viewer:
 
 ($feed was ranked as $order) is an event with checks: do nothing
 
-# A post's score starts at the starting score. Each 👍 on the post's opening message adds
-# 1, and each 👎 takes 1 away. The starting score and each reaction decay by the same
-# factor every hour.
+# A post's score starts at the starting score. Each 👍 on the post adds 1, and each 👎 takes
+# 1 away. The starting score and each reaction decay by the same factor every hour.
 (starting score) means 1
 (decay per hour) means 0.9
 
 (the top score of $post at $time) means:
     $score = ((starting score) * (the decay since $post at $time))
-    $opening = (the opening message of $post)
-    for $person in (the people who reacted "👍" to $opening):
-        $reaction = (the last time ($person reacted "👍" to $opening))
+    for $person in (the people who reacted "👍" to $post):
+        $reaction = (the last time ($person reacted "👍" to $post))
         $score += (the decay since $reaction at $time)
 
-    for $person in (the people who reacted "👎" to $opening):
-        $reaction = (the last time ($person reacted "👎" to $opening))
+    for $person in (the people who reacted "👎" to $post):
+        $reaction = (the last time ($person reacted "👎" to $post))
         $score -= (the decay since $reaction at $time)
 
     return $score
@@ -60,4 +58,4 @@ feed "Top" for $viewer:
     unless ($timer and ($timer is pending)):
         schedule (rank the top feed) every (10 minutes)
 
-after ($author posted $topic) do (start ranking the top feed)
+after ($author posted $topic saying $body) do (start ranking the top feed)

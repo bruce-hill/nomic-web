@@ -76,11 +76,13 @@ each listener on its stack. If any answer isn't true, a lack for a proposal is a
 and the listener's caller swallows the error. So a majority can't add a requirement to a
 proposal that doesn't call the majority's code.
 
-## Hiding messages
+## Hiding messages and posts
 
-`($message was hidden $why by $source)` and `($message was shown again)` need majority approval.
-`($message is hidden)` is true from the first event until the second. The rules'
-`(what $player sees of $message)` shows the reason in place of a hidden message.
+`($target was hidden $why by $source)` and `($target was shown again)` need majority
+approval. The target is a message or a post. `($target is hidden)` is true from the first
+event until the second. The rules' `(what $player sees of $message)` shows the reason in
+place of a hidden message. A hidden post leaves the feeds, and the post's title doesn't
+show the post's topic.
 
 ## Direct messages
 

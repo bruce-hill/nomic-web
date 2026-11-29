@@ -77,8 +77,8 @@ propose:
     game:submit("bob", [[
 propose:
     (greeting) means "hi"]], reply)
-    expect(has(out.announced, "Voting on (Proposal 2) is open."),
-        "proposals are announced in their posts, with their numbers")
+    expect(has(out.replies, "You proposed (Proposal 2).") and #out.announced == 0,
+        "the author is told the proposal's number, and the game doesn't announce the proposal")
     expect(inspect(game, "print (greeting)") ~= "hi", "proposals aren't enacted before the vote")
     out.replies = {}
     approve(game, "bob")
@@ -232,15 +232,17 @@ test("posts", function()
     expect(#threads == 2, "two posts with the same topic get two threads")
     local titles = game:titles()
     expect(titles["(Post 1)"] == "cats" and titles["(Post 2)"] == "cats", "a post's title is its topic")
-    local function first_text(thread)
-        return game:thread_messages("alice", thread)[1].text
-    end
-    expect(first_text("(Post 1)") == "cats", "a post without a body opens with its topic")
-    expect(first_text("(Post 2)") == "Look at this cat.", "a post with a body opens with its body")
+    expect(#game:thread_messages("alice", "(Post 1)") == 0 and #game:thread_messages("alice", "(Post 2)") == 0,
+        "a post's body isn't a message in its thread")
+    expect(inspect(game, "print (the body of (Post 1))") == "", "a post can have no body")
+    expect(inspect(game, "print (the body of (Post 2))") == "Look at this cat.", "a post has its body")
+    game:submit("alice", 'start a post about "idea" saying "" proposing:\n    do nothing', reply)
+    expect(inspect(game, "print (the body of (Post 3))") == "", "a post with a proposal and no description has no body")
     out.replies = {}
     game:submit("bob", "hello?", reply)
     expect(has(out.replies, "error: Every message goes in a thread."), "table talk outside a thread is refused")
-    expect(string.find(inspect(game, '(Person "bob") posted "forged"'), "lacks a request to start this post", 1, true),
+    expect(string.find(inspect(game, '(Person "bob") posted "forged" saying ""'),
+        "lacks a request to start this post", 1, true),
         "only the author's own request makes a post")
 end)
 
@@ -249,6 +251,7 @@ test("reactions", function()
     -- reactions (see rules/03-reactions.nom)
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'start a post about "hello"', reply)
+    game:submit("alice", "hello", reply, "(Post 1)")
     local message = "(Message " .. game.sandbox:latest_message() .. ")"
     local function reactions(person)
         for _, shown in ipairs(game:recent(person)) do
@@ -274,7 +277,7 @@ test("reactions", function()
     expect(has(out.replies, "You haven't reacted to " .. message .. " with 🎉."),
         "a person can only take back their own reaction")
     expect(string.find(inspect(game, '(Person "bob") reacted "🎉" to ' .. message),
-        "lacks a request to react to this message", 1, true), "only a person's own request reacts")
+        "lacks a request to react to this", 1, true), "only a person's own request reacts")
     -- Taking a reaction back lowers the count, and online people see the change on their
     -- page
     out.marked = {}
@@ -314,16 +317,36 @@ test("feeds", function()
     expect(#feeds == 2 and feeds[1].name == "New" and feeds[2].name == "Top", "the rules define two feeds")
     game:submit("alice", 'start a post about "first"', reply)
     time = time + MINUTE
-    game:submit("bob", 'start a post about "second"', reply)
+    game:submit("bob", 'start a post about "second" saying "Second post."', reply)
     expect(order("carol", "New") == "(Post 2) (Post 1)", "the New feed lists the newest post first")
     expect(order("carol", "Top") == "(Post 2) (Post 1)",
         "before the first ranking, the Top feed lists the newest posts")
-    local openings = select(2, game:feeds("carol"))
-    expect(openings["(Post 1)"] and openings["(Post 1)"].text == "first", "each post in a feed has its opening message")
+    -- A feed has each post's author, body and reactions
+    local function feed_of(person, name)
+        for _, feed in ipairs(game:feeds(person)) do
+            if feed.name == name then return feed end
+        end
+    end
+    local new = feed_of("carol", "New")
+    expect(new.authors["(Post 1)"] == "alice" and new.bodies["(Post 1)"] == nil
+            and new.bodies["(Post 2)"] == "Second post.", "a feed has each post's author and body")
+    local function counts(reactions)
+        local list = {}
+        for _, r in ipairs(reactions or {}) do list[#list + 1] = r.emoji .. r.count .. (r.mine and "*" or "") end
+        return table.concat(list, " ")
+    end
+    expect(counts(new.reactions["(Post 1)"]) == "👍0 👎0", "a post shows 👍 and 👎 before anyone reacts")
+    expect(counts(feed_of("alice", "New").reactions["(Post 1)"]) == "",
+        "a post's author can't react to the post, so the post shows no reactions to choose")
+    out.replies = {}
+    game:submit("alice", 'react "👍" to (Post 1)', reply)
+    expect(has(out.replies, "You can't react to (Post 1)."), "a post's author can't react to the post")
     -- A reaction doesn't change the Top feed until the next ranking
-    local opening = "(Message " .. openings["(Post 1)"].id .. ")"
-    game:submit("bob", 'react "👍" to ' .. opening, reply)
-    game:submit("carol", 'react "👍" to ' .. opening, reply)
+    game:submit("bob", 'react "👍" to (Post 1)', reply)
+    game:submit("carol", 'react "👍" to (Post 1)', reply)
+    game:submit("carol", 'react "🎉" to (Post 1)', reply)
+    expect(counts(feed_of("carol", "New").reactions["(Post 1)"]) == "👍2* 👎0 🎉1*",
+        "a feed shows the reactions to each post")
     expect(order("carol", "Top") == "(Post 2) (Post 1)", "a reaction doesn't reorder the Top feed at once")
     local function rankings()
         return inspect(game, "print (the number of times ((?) was ranked as (?)))")
@@ -345,13 +368,52 @@ test("feeds", function()
     game:run_due()
     expect(order("alice", "Top") == "(Post 1) (Post 3) (Post 2)",
         "a new post ranks below a post with reactions and above an older post without any")
-    -- A post whose opening message is hidden leaves the feeds. (The proposal that hides
-    -- the message is a post too.)
-    enact(game, "alice", "    " .. opening .. ' was hidden "spam" by (this proposal)')
+    -- A post's menu has the reactions and a button that proposes hiding the post
+    local function section(person, name)
+        for _, shown in ipairs(game:menu(person, "(Post 1)") or {}) do
+            if shown.name == name then return shown end
+        end
+    end
+    -- A post's page shows its byline and body first, and then its actions
+    local function names(person, post)
+        local list = {}
+        for _, shown in ipairs(game:menu(person, post) or {}) do list[#list + 1] = shown.name end
+        return table.concat(list, ", ")
+    end
+    expect(names("bob", "(Post 1)") == "Post, React, Hide, Notifications",
+        "a post's page shows its details, its reactions and then its other actions")
+    local details = section("bob", "Post").parts
+    expect(#details == 2 and details[1].kind == "heading" and details[1].text == "first"
+            and details[2].text:find("/From ", 1, true) == 1 and details[2].text:find("alice", 1, true),
+        "a post without a body shows its title and its byline")
+    expect(game:menu("bob", "(Post 2)")[1].parts[3].text == "Second post.",
+        "a post shows its body after its byline")
+    local function labels(person)
+        local list = {}
+        local react = section(person, "React")
+        if react.error then return "error: " .. react.error end
+        for _, part in ipairs(react.parts) do
+            list[#list + 1] = part.label .. (part.disabled and " (disabled)" or "")
+        end
+        return table.concat(list, ", ")
+    end
+    expect(labels("bob") == "👍 2 ✓, 👎, ❤️, 😂, 🤔, 🎉 1", "a post's menu shows the counts and the viewer's reactions")
+    expect(labels("alice") == "👍 2 (disabled), 👎 (disabled), ❤️ (disabled), 😂 (disabled), 🤔 (disabled), "
+        .. "🎉 1 (disabled)", "a post's author sees the reactions but can't click them")
+    local hide = section("bob", "Hide")
+    expect(hide and hide.parts[1].fill == 'propose:\n    (Post 1) was hidden "" by (this proposal)',
+        "a post's menu fills in a proposal to hide the post")
+    -- A hidden post leaves the feeds, and its topic isn't shown. (The proposal that hides
+    -- the post is a post too.)
+    enact(game, "alice", '    (Post 1) was hidden "spam" by (this proposal)')
     time = time + 11 * MINUTE
     game:run_due()
     expect(order("bob", "New") == "(Post 4) (Post 3) (Post 2)" and order("bob", "Top") == "(Post 4) (Post 3) (Post 2)",
-        "a post whose opening message is hidden isn't in the feeds")
+        "a hidden post isn't in the feeds")
+    expect(game:titles()["(Post 1)"] == "A hidden post", "a hidden post's topic isn't shown")
+    out.replies = {}
+    game:submit("bob", 'react "👎" to (Post 1)', reply)
+    expect(has(out.replies, "You can't react to (Post 1)."), "a hidden post takes no reactions")
 end)
 
 test("notifications", function()
@@ -519,8 +581,8 @@ test("a thread's older messages", function()
         page, more = game:thread_messages("alice", topic, page[1].id)
         table.insert(pages, 1, page)
     end
-    expect(#pages == 3 and #pages[1] == 21 and pages[1][1].text == "history"
-        and pages[1][21].text == "post 20", "the last page of a thread has its first message")
+    expect(#pages == 3 and #pages[1] == 20 and pages[1][1].text == "post 1"
+        and pages[1][20].text == "post 20", "the last page of a thread has its first message")
     local hidden_thread = game:thread_messages("alice", "(Post 99)")
     expect(#hidden_thread == 0, "a thread without a title has no messages")
     local oldest = pages[1][2]
@@ -539,7 +601,8 @@ test("threads", function()
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'propose:\n    # A greeting\n    (greeting) means "hi"', reply)
     local threads = game:threads("carol")
-    expect(#threads == 1 and threads[1].thread == "(Post 1)", "a proposal's post's thread starts as voting opens")
+    expect(#threads == 1 and threads[1].thread == "(Post 1)",
+        "a proposal's post's thread is listed before it has messages")
     expect(game:titles({"(Proposal 1)"})["(Proposal 1)"] == "Proposal 1: A greeting (open)",
         "a proposal is titled with its first line and its status")
     -- Table talk from a thread's page goes in the thread
@@ -553,13 +616,11 @@ test("threads", function()
     game:submit("bob", "looks good", reply, "(Post 1)")
     local first = game.sandbox:latest_message()
     game:submit("bob", "but why?", reply, "(Post 1)")
-    expect(texts("carol", "(Post 1)")
-        == "A greeting\nVoting on (Proposal 1) is open. Discuss it here.\nlooks good\nbut why?",
-        "table talk from a thread goes in the thread")
+    expect(texts("carol", "(Post 1)") == "looks good\nbut why?", "table talk from a thread goes in the thread")
     threads = game:threads("carol")
     expect(#threads == 1 and threads[1].thread == "(Post 1)" and threads[1].last > first,
         "each thread says when someone last spoke in it")
-    expect(threads[1].count == 4 and threads[1].first_from == "alice" and threads[1].last_from == "bob"
+    expect(threads[1].count == 2 and threads[1].first_from == "bob" and threads[1].last_from == "bob"
         and threads[1].time > 0, "each thread has a summary of its messages")
     out.replies = {}
     game:submit("bob", "and this rule?", reply, "(Rule 1)")
@@ -572,7 +633,7 @@ test("threads", function()
         "someone who joins later can read a thread")
     expect(game:threads("dave")[1].last > 0, "someone who joins later sees when someone last spoke in a thread")
     for _, t in ipairs(game:threads("dave")) do
-        if t.thread == "(Post 1)" then expect(t.count == 4, "a thread's summary counts its messages") end
+        if t.thread == "(Post 1)" then expect(t.count == 2, "a thread's summary counts its messages") end
     end
     local in_thread
     for _, message in ipairs(game:recent("dave")) do
@@ -602,9 +663,8 @@ test("threads", function()
     game:submit("carol", 'start a post about "' .. string.rep("🐱", 81) .. '"', reply)
     expect(has(out.replies, "error: A post's topic can be at most 80 codepoints."), "a topic can't be too long")
     game:submit("carol", 'start a post about "cat photos"', reply)
-    expect(game:threads("dave")[1].thread == "(Post 2)" and game:titles()["(Post 2)"] == "cat photos"
-        and string.find(texts("dave", "(Post 2)"), "cat photos", 1, true),
-        "starting a post puts its thread in everyone's list")
+    expect(game:threads("dave")[1].thread == "(Post 2)" and game:threads("dave")[1].count == 0
+        and game:titles()["(Post 2)"] == "cat photos", "starting a post puts its thread in everyone's list")
     -- Only a reference with a title has a thread. So the rules' checks on posts hold even
     -- for a post from a thread's page.
     out.replies = {}
@@ -646,7 +706,7 @@ test("rejecting proposals", function()
     game:submit("alice", [[
 propose:
     (greeting) means "bye"]], reply)
-    expect(has(out.announced, "Voting on (Proposal 2) is open."), "proposals are announced in their posts")
+    expect(has(out.replies, "You proposed (Proposal 2)."), "the author is told the proposal's number")
     vote_no(game, "bob")
     expect(not has(out.announced, "was rejected"), "a proposal isn't rejected while undecided players could pass it")
     vote_no(game, "carol")
@@ -1147,7 +1207,8 @@ test("winning", function()
     local won = game_with({"alice", "bob", "carol"})
     won:submit("alice", "propose:\n    give (Person \"bob\") 100 points", reply)
     approve(won, "bob")
-    expect(has(out.announced, "The winner is: @\"bob\"") and inspect(won, "print (the winner)") == "@\"bob\"",
+    expect(string.find(inspect(won, "print (the body of (Post 2))"), "The winner is: @\"bob\"", 1, true)
+            and inspect(won, "print (the winner)") == "@\"bob\"",
         "a player wins when their points go over the winning points")
     -- Each change in points notifies the player, with the reason and the rule that made
     -- it
@@ -1479,6 +1540,7 @@ end)
 test("messages' menus and hiding", function()
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'start a post about "hello there"', reply)
+    game:submit("alice", "hello there", reply, "(Post 1)")
     local id = game.sandbox:latest_message()
     local post = "(Post 1)"
     -- Dave joins after alice's message. A message for everyone is for people who join later

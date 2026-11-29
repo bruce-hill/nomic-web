@@ -168,21 +168,22 @@ function menuButton(id) {
   return button;
 }
 
-// The reactions under a message, as small buttons with an emoji and a count, or null for
-// a message without reactions. The message format has `reactions`, a list of {emoji,
-// count, mine}. Clicking a button reacts with the emoji, or takes the reaction back if
-// the person reacted with it (see rules/03-reactions.nom). Themes style the buttons.
-export function reactionsElement(msg) {
-  if (!Array.isArray(msg.reactions) || !msg.reactions.length || msg.id === undefined) return null;
+// The reactions on a message or a post, as small buttons with an emoji and a count, or
+// null for no reactions. `reactions` is a list of {emoji, count, mine}, and `reference`
+// is the message's or the post's reference. A button with a count of 0 shows only the
+// emoji. Clicking a button reacts with the emoji, or takes the reaction back if the
+// person reacted with it (see rules/03-reactions.nom). Themes style the buttons.
+export function reactionsElement(reactions, reference) {
+  if (!Array.isArray(reactions) || !reactions.length) return null;
   const list = element("div", "reactions");
-  for (const {emoji, count, mine} of msg.reactions) {
+  for (const {emoji, count, mine} of reactions) {
     const button = element("button", "reaction" + (mine ? " mine" : ""));
     button.type = "button";
     button.dataset.emoji = emoji;
     button.setAttribute("aria-pressed", String(!!mine));
     button.title = mine ? `Take back ${emoji}` : `React with ${emoji}`;
-    button.append(element("span", "reaction-emoji", emoji), element("span", "reaction-count", String(count)));
-    const reference = messageReference(msg.id);
+    button.append(element("span", "reaction-emoji", emoji));
+    if (count > 0) button.append(element("span", "reaction-count", String(count)));
     button.addEventListener("click", () => send(`${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`));
     list.append(button);
   }
@@ -245,7 +246,7 @@ function messageRow(msg, grouped) {
     text.append(formatMessage(reply ? msg.text.slice(reply.length) : msg.text));
   }
   body.append(text);
-  const reactions = reactionsElement(msg);
+  const reactions = msg.id !== undefined && reactionsElement(msg.reactions, messageReference(msg.id));
   if (reactions) body.append(reactions);
   row.append(gutter, body);
   if (msg.id !== undefined) row.append(menuButton(msg.id));

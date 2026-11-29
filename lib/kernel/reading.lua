@@ -1,6 +1,7 @@
 -- What people can read: messages, threads, reactions, evidence and notifications. The
 -- rules say who sees what, and these methods ask the rules.
 local Text = require("text")
+local references = require("references")
 local views = require("kernel.views")
 local errors = require("errors")
 local actions = require("kernel.actions")
@@ -20,6 +21,10 @@ local MAY_MESSAGE, CAN_READ_EVIDENCE = "1 may message", "1 can read the evidence
 -- The rules' action that lists the reactions that a person sees on a message (see
 -- Kernel:reactions_seen), and the most reactions that a message shows
 local REACTIONS, MAX_REACTIONS = "the reactions 1 sees on", 20
+-- The rules' actions that give a post's body and the post's author (see
+-- Kernel:post_preview and Kernel:post_author)
+local BODY, AUTHOR = "the body of", "the author of the post"
+local MAX_PREVIEW = 600 -- the most bytes of a post's body that a feed shows
 -- The events that change the reactions on a message (see Kernel:reacted_messages)
 local REACTED, TOOK_BACK = "1 reacted 2 to", "1 took back 2 from"
 -- The events that notify a person and mark notifications read (see Kernel:notifications)
@@ -127,11 +132,13 @@ function methods:can_read_evidence(person, handle)
     return self:permits(CAN_READ_EVIDENCE, {self:person(person), handle}, false)
 end
 
--- The reactions that a person sees on a message, as a list of {emoji, count, mine}, or
--- nil if the rules don't define (the reactions $viewer sees on $message). `handle` is the
--- message's handle. The second result is the problem if the rules' action fails or gives
--- something else. The list has at most MAX_REACTIONS items. `emoji` is text of at most 32
--- bytes, `count` is a whole number above 0, and `mine` is true or false.
+-- The reactions that a person sees on a message or a post, as a list of {emoji, count,
+-- mine}, or nil if the rules don't define (the reactions $viewer sees on $target).
+-- `handle` is the message's or the post's handle. The second result is the problem if the
+-- rules' action fails or gives something else. The list has at most MAX_REACTIONS items.
+-- `emoji` is text of at most 32 bytes, `count` is a whole number of at least 0, and
+-- `mine` is true or false. The page shows a count of 0 as a reaction that nobody chose
+-- yet.
 function methods:reactions_seen(person, handle)
     local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(REACTIONS))
     if type(fn) ~= "function" then return nil end
@@ -146,12 +153,43 @@ function methods:reactions_seen(person, handle)
     local reactions = {}
     for _, item in ipairs(listed) do
         local emoji, count = type(item) == "table" and item.emoji, type(item) == "table" and item.count
-        if type(emoji) ~= "string" or #emoji > 32 or math.type(count) ~= "integer" or count < 1 then
+        if type(emoji) ~= "string" or #emoji > 32 or math.type(count) ~= "integer" or count < 0 then
             return nil, "the reactions on " .. handle .. " have an item that isn't {emoji, count, mine}"
         end
         reactions[#reactions + 1] = {emoji=emoji, count=count, mine=item.mine == true}
     end
     return reactions
+end
+
+-- The result of one of the rules' actions that takes a post, or nil if the action fails
+-- or the rules don't define it. `stub` is the action's stub, and `post` is the post's
+-- reference. The action runs like the other actions that say what people see.
+local function about_post(self, stub, post)
+    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
+    if type(fn) ~= "function" then return nil end
+    self.viewing = {fn=function(_, given) return fn(given) end, message=post}
+    local ok, result = self:run("return (kernel view message)", self.VIEWING)
+    self.viewing = nil
+    if ok then return result end
+end
+
+-- The start of a post's body for a feed, or nil if the post has no body or the rules
+-- don't define (the body of $post). `post` is the post's reference. The start has at most
+-- MAX_PREVIEW bytes, and it doesn't cut a codepoint in two.
+function methods:post_preview(post)
+    local body = about_post(self, BODY, post)
+    if type(body) ~= "string" then return nil end
+    if #body <= MAX_PREVIEW then return body end
+    local cut = MAX_PREVIEW
+    while cut > 0 and string.byte(body, cut + 1) >= 0x80 and string.byte(body, cut + 1) < 0xC0 do cut = cut - 1 end
+    return string.sub(body, 1, cut) .. "…"
+end
+
+-- The ID of a post's author, or nil for a post from the game or if the rules don't define
+-- (the author of the post $post). `post` is the post's reference.
+function methods:post_author(post)
+    local author = about_post(self, AUTHOR, post)
+    if type(author) == "string" then return references.person_id(author) end
 end
 
 -- The handles of the messages whose reactions changed after the event numbered `after`. A
@@ -217,10 +255,26 @@ function methods:changed_what_people_see(after)
 end
 
 -- The reference of every thread that has a message, whoever the message is for (see
--- EventLog:thread_names)
+-- EventLog:thread_names), and the handle of every time of an event with a name that the
+-- rules give titles to, like "(Post 3)". So a post has a title before its thread has
+-- messages.
 function methods:thread_names()
-    if not self.events[SENT] then return {} end
-    return self.event_log:thread_names(SENT, self.event_count)
+    local names = self.events[SENT] and self.event_log:thread_names(SENT, self.event_count) or {}
+    local listed = {}
+    for _, name in ipairs(names) do listed[name] = true end
+    for name, stub in next, self.named_events do
+        local clickable = self.clickables[name]
+        if clickable and clickable.title and self.events[stub] then
+            for ordinal = 1, self.event_log:next_ordinal(stub) - 1 do
+                local handle = self:handle_of(stub, nil, ordinal)
+                if not listed[handle] then
+                    listed[handle] = true
+                    names[#names + 1] = handle
+                end
+            end
+        end
+    end
+    return names
 end
 
 -- A summary of each thread that has messages for everyone (see EventLog:threads)
@@ -253,6 +307,15 @@ end
 function methods:latest_message()
     if not self.events[SENT] or self.setting_up then return 0 end
     return self.event_log:next_ordinal(SENT) - 1
+end
+
+-- The number of the last message before an event, or 0. `handle` is the event's handle,
+-- like "(Post 3)".
+function methods:last_message_before(handle)
+    local sequence = self:occurrence(handle)
+    if not sequence or not self.events[SENT] then return 0 end
+    local _, ordinal = self.event_log:last(SENT, "", {n=0}, self.id_of, nil, 0, sequence)
+    return ordinal or 0
 end
 
 -- The handles of the messages that the rules can see after the event numbered `after`, if
@@ -298,16 +361,6 @@ function methods:notifications(person_id, limit)
         list[#list + 1] = {id=ordinal, text=Text(text), ref=Text(ref), time=time, unread=sequence > read_through}
     end
     return list, unread
-end
-
--- The handle of the first message in a thread, like "(Message 12)", or nil if the thread
--- has no messages. `thread` is the thread's reference. A post's first message is the
--- post's opening message.
-function methods:first_message(thread)
-    if not self.events[SENT] then return nil end
-    local sequence, ordinal = self.event_log:first(SENT, "___=", {n=4, [4]=thread}, self.id_of, nil, 0,
-        self.event_count)
-    return sequence and self:handle_of(SENT, sequence, ordinal) or nil
 end
 
 return reading

@@ -32,6 +32,12 @@
                background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
 #thread-menu:empty { display: none; }
 #thread-menu .menu-section h3 { display: none; }
+#thread-menu .heading { font-size: 20px; font-weight: 700; line-height: 1.25; }
+/* A row of buttons in the card: the groups of buttons, like a post's reactions and its
+   other actions, flow as one row with some space between the groups */
+.menu-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.menu-actions .buttons { display: contents; }
+.menu-actions .buttons + .buttons > button:first-child { margin-left: 12px; }
 .row { display: flex; gap: 12px; padding: 2px 16px; }
 .row:hover { background: var(--hover-tint); }
 .row.first { margin-top: 8px; padding-top: 6px; }

@@ -1,0 +1,37 @@
+# The sections of a post's menu that come after the post's details and the proposal. The
+# order of the files is the order of the sections.
+
+# Each reaction shows its count. A reaction that the viewer chose ends with a check mark,
+# and clicking the reaction takes it back. The post's author sees the counts but can't
+# react.
+menu "React" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless ($post is a post): return
+    if ($post is hidden): return
+    for $emoji in (the reactions to choose from):
+        show the reaction $emoji on $post for $viewer
+
+(show the reaction $emoji on $post for $viewer) means:
+    $count = (length of (the people who reacted $emoji to $post))
+    $label = $emoji
+    if ($count > 0): $label = "$emoji $count"
+    $id = ($post as a reference to "Post")
+    if ($viewer has reacted $emoji to $post):
+        button "$label ✓": take back $emoji from (Post $id)
+        return
+
+    unless ($viewer can react to $post):
+        disabled button $label because "You can't react to your own post."
+        return
+
+    button $label: react $emoji to (Post $id)
+
+# Players can propose hiding a post
+menu "Hide" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless ($post is a post): return
+    if ($post is hidden): return
+    button "Hide post" fills (
+        |propose:
+        |    $post was hidden "" by (this proposal)
+    )

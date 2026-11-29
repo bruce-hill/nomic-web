@@ -1,26 +1,29 @@
-# A proposal's menu shows on the proposal and on its post
+# A proposal's menu shows on the proposal and on its post. The proposal's own menu starts
+# with the proposal's author and description. The post's menu already shows the post's
+# author and body.
 menu "Proposal" on (Proposal $id) for $viewer:
     $prop = (Proposal $id)
-    if ($prop is a proposal): show the menu of the proposal $prop for $viewer
+    unless ($prop is a proposal): return
+    $author = (the author of $prop)
+    $when = (the time of $prop)
+    show "$author proposed $prop $(Timestamp $when):"
+    $description = (the body of (the post of $prop))
+    if $description: show $description
+    show the menu of the proposal $prop for $viewer
 
 menu "Proposal" on (Post $id) for $viewer:
     $prop = (the proposal of (Post $id))
     if $prop: show the menu of the proposal $prop for $viewer
 
 (show the menu of the proposal $prop for $viewer) means:
-    show proposal $prop
+    show the changes of the proposal $prop
     if ($prop is open): show what $prop needs
     show the vote bars of $prop
     show the vote on $prop for $viewer
     show the button that revises $prop
 
 # An open proposal shows its changes to the rules, and a decided one shows its code
-(show proposal $prop) means:
-    $author = (the author of $prop)
-    $when = (the time of $prop)
-    show "$author proposed $prop $(Timestamp $when):"
-    $description = (the body of (the post of $prop))
-    if $description: show $description
+(show the changes of the proposal $prop) means:
     if ($prop is open): show changes (the code of $prop)
     ..else: show code (the code of $prop)
 
@@ -34,9 +37,11 @@ menu "Proposal" on (Post $id) for $viewer:
 
 (show the button that revises $prop) means:
     $post = (the post of $prop)
+    $description = (the body of $post)
+    unless $description: $description = ""
     button "Revise" opens the proposal editor with {
         .title = (the topic of $post)
-        .description = (the body of $post)
+        .description = $description
         .code = (the code of $prop)
     }
 

@@ -214,14 +214,9 @@ local function marked(messages)
     end
 end
 
--- A person's feeds as they're sent to the page. The openings are the first messages of
--- the posts in the feeds, by the posts' references (see Game:feed_openings).
-local function feeds_json(feeds, openings)
-    local opened = {}
-    for thread, message in next, openings do
-        opened[thread] = message_json(message.from and "chat" or "announce", message.text, message)
-    end
-    return {type="feeds", feeds=feeds, openings=opened}
+-- A person's feeds as they're sent to the page (see Game:feeds)
+local function feeds_json(feeds)
+    return {type="feeds", feeds=feeds}
 end
 
 -- Sends everyone the list of people who are online and the profiles of everyone who has
@@ -356,8 +351,6 @@ local function play(server, ws, id, profile)
     -- messages
     broadcast_users()
     for _, message in ipairs(game:recent(id)) do tell(id, message) end
-    -- The feeds come after the messages, since Game:recent forgets the messages that the
-    -- person was shown, including the posts' opening messages (see Game:feed_openings)
     queue_json(conn, feeds_json(game:feeds(id)))
     local notifications, unread = game:notifications(id)
     queue_json(conn, {type="notifications", notifications=notifications, unread=unread})
@@ -568,8 +561,8 @@ game = Game.new({
     panels_changed=function(id, panels)
         if by_id[id] then queue_json(by_id[id], {type="panels", panels=panels}) end
     end,
-    feeds_changed=function(id, feeds, openings)
-        if by_id[id] then queue_json(by_id[id], feeds_json(feeds, openings)) end
+    feeds_changed=function(id, feeds)
+        if by_id[id] then queue_json(by_id[id], feeds_json(feeds)) end
     end,
     notifications_changed=function(id, notifications, unread)
         if by_id[id] then queue_json(by_id[id], {type="notifications", notifications=notifications, unread=unread}) end

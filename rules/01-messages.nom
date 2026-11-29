@@ -4,7 +4,6 @@
 ($sender sent $content to $audience in $thread) is an event called (Message $n)
 ..with checks:
     unless ($thread is a post): deny "Messages go in posts, not in $thread."
-
     unless ($audience deeply equals (the audience of $thread)):
         deny "A message in $thread has to be for (the audience of $thread)."
 
@@ -12,12 +11,9 @@
     unless ($sender is asking to send $content in $thread):
         $sender lacks "a request to send this message"
 
-# A person sends a message by saying it or by starting a post
+# A person sends a message by saying it
 ($sender is asking to send $content in $thread) means:
-    if ($sender is saying (say $content)): return (yes)
-    return (
-        ($thread is a post) and ($sender is starting a post saying $content)
-    )
+    return ($sender is saying (say $content))
 
 (the audience of $thread) means "everyone"
 

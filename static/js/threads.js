@@ -71,7 +71,8 @@ function markSeen() {
   save("nomic-seen-threads", JSON.stringify(seen));
 }
 
-const unseen = (t) => summaries.get(t).last > (seen[t] || 0);
+// A thread without messages, like a post without a body, has nothing to see
+const unseen = (t) => summaries.get(t).count > 0 && summaries.get(t).last > (seen[t] || 0);
 
 // The name of a thread, like "📝 Proposal 7". The threads can come before the clickable
 // actions that the rules define (see setClickables in refs.js). Until then, the reference's

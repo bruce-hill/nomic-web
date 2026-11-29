@@ -80,7 +80,7 @@ after (proposal $prop was rejected) do (announce the rejection of $prop)
 title of (Proposal $id):
     $prop = (Proposal $id)
     unless ($prop is a proposal): return (nil)
-    $topic = (the topic of (the post of $prop))
+    $topic = (the shown topic of (the post of $prop))
     $status = (the status of the proposal $prop)
     unless $topic: return "Proposal $id ($status)"
     return "Proposal $id: $topic ($status)"

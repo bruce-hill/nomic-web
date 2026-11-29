@@ -11,7 +11,7 @@ import {knownMessages} from "./messages.js";
 import {showMenu} from "./menus.js";
 import {showRules, initRules} from "./rules.js";
 import {showPanels, setPanelDefinitions} from "./panels.js";
-import {setFeeds, showFeeds, markFeedMessage} from "./feeds.js";
+import {setFeeds, showFeeds} from "./feeds.js";
 import {setNotifications, initNotifications} from "./notifications.js";
 import {initDirectMessages, setConversations, addDirectMessage, addDirectHistory, showDirectProblem, refreshMessages,
   showDirectReported} from "./direct_messages.js";
@@ -107,7 +107,7 @@ function join(name) {
     } else if (msg.type === "dm_reported") {
       showDirectReported(msg.with, msg.problem);
     } else if (msg.type === "feeds") {
-      setFeeds(msg.feeds, msg.openings);
+      setFeeds(msg.feeds);
     } else if (msg.type === "actions") {
       setClickables(msg.clickables);
       setActions(msg.actions, msg.rule_actions || []);
@@ -144,7 +144,6 @@ function join(name) {
       lastMessage = Math.min(lastMessage, Math.min(...msg.ids) - 1);
     } else if (msg.type === "marked") {
       markMessage(msg);
-      markFeedMessage(msg);
     } else if (msg.type === "menu") {
       showMenu(msg);
     } else if (msg.type === "done") {

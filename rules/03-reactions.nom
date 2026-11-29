@@ -1,64 +1,77 @@
-# A reaction is an emoji on a message, like 👍. Only a person's own request reacts or takes
-# a reaction back.
-($person reacted $emoji to $message) is an event with checks:
-    unless ($person is saying (react $emoji to $message)):
-        $person lacks "a request to react to this message"
+# A reaction is an emoji on a message or a post, like 👍. Only a person's own request
+# reacts or takes a reaction back.
+($person reacted $emoji to $target) is an event with checks:
+    unless ($person is saying (react $emoji to $target)):
+        $person lacks "a request to react to this"
 
-    unless ($message is a message):
-        deny "You can only react to a message, like (Message 3)."
+    unless (($target is a message) or ($target is a post)):
+        deny (
+            |You can only react to a message or a post, like (Message 3) or
+            .. (Post 3).
+        )
 
     unless ((the reactions to choose from) contains $emoji):
         deny "You can't react with $emoji."
 
-    unless ($person can react to $message): deny "You can't react to $message."
-    if ($person has reacted $emoji to $message):
-        deny "You already reacted to $message with $emoji."
+    unless ($person can react to $target): deny "You can't react to $target."
+    if ($person has reacted $emoji to $target):
+        deny "You already reacted to $target with $emoji."
 
-($person took back $emoji from $message) is an event with checks:
-    unless ($person is saying (take back $emoji from $message)):
+($person took back $emoji from $target) is an event with checks:
+    unless ($person is saying (take back $emoji from $target)):
         $person lacks "a request to take back this reaction"
 
-    unless ($person has reacted $emoji to $message):
-        deny "You haven't reacted to $message with $emoji."
+    unless ($person has reacted $emoji to $target):
+        deny "You haven't reacted to $target with $emoji."
 
-($person has reacted $emoji to $message) is true from
-..($person reacted $emoji to $message) until
-..($person took back $emoji from $message)
+($person has reacted $emoji to $target) is true from
+..($person reacted $emoji to $target) until
+..($person took back $emoji from $target)
 
-when $person says (react $emoji to $message): $person reacted $emoji to $message
+when $person says (react $emoji to $target): $person reacted $emoji to $target
 
-when $person says (take back $emoji from $message):
-    $person took back $emoji from $message
+when $person says (take back $emoji from $target):
+    $person took back $emoji from $target
 
 (the reactions to choose from) means {
     "👍", "👎", "❤️", "😂", "🤔", "🎉"
 }
 
-($person can react to $message) means:
-    if ($message is hidden): return (no)
-    # You can't react to your own messages
-    if ($message is the time ($person sent (?) to (?) in (?))): return (no)
-    return ((what $person sees of $message) != (nil))
+# A post shows these reactions to the people who can react to the post, even before anyone
+# reacts with them
+(the reactions that a post always shows) means {"👍", "👎"}
+
+# You can't react to your own messages and posts
+($person can react to $target) means:
+    if ($target is hidden): return (no)
+    if ($target is a post): return ($person != (the author of the post $target))
+    if ($target is the time ($person sent (?) to (?) in (?))): return (no)
+    return ((what $person sees of $target) != (nil))
 
 # The people are in the order of their first reactions.
-(the people who reacted $emoji to $message) means:
+(the people who reacted $emoji to $target) means:
     $people = {}
-    for $time in times (?$person reacted $emoji to $message):
+    for $time in times (?$person reacted $emoji to $target):
         if (
-            ($person has reacted $emoji to $message) and
+            ($person has reacted $emoji to $target) and
             ..(not ($people contains $person))
         ): add $person to $people
 
     return $people
 
-# The item format is {.emoji, .count, .mine}. The game asks this for each message that it
-# shows.
-(the reactions $viewer sees on $message) means:
+# The item format is {.emoji, .count, .mine}. A count can be 0 only for a reaction that a
+# post always shows. The game asks this for each message that it shows, and for each post
+# in a feed.
+(the reactions $viewer sees on $target) means:
     $reactions = {}
-    if ($message is hidden): return $reactions
+    if ($target is hidden): return $reactions
+    $always = {}
+    if (($target is a post) and ($viewer can react to $target)):
+        $always = (the reactions that a post always shows)
+
     for $emoji in (the reactions to choose from):
-        $people = (the people who reacted $emoji to $message)
-        unless ($people is empty):
+        $people = (the people who reacted $emoji to $target)
+        if ((not ($people is empty)) or ($always contains $emoji)):
             add {
                 .emoji = $emoji
                 .count = (length of $people)

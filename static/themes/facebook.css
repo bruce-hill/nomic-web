@@ -96,6 +96,8 @@ button.feed-tab[aria-selected=true] { background: var(--accent); color: #fff; }
 .thread-tab[aria-current=page] { display: block; max-width: none; background: none; box-shadow: none; color: var(--text);
                                  font-size: 20px; font-weight: 700; }
 .thread-tab[aria-current=page]:hover { text-decoration: none; }
+/* A post's card shows the post's title, so the title doesn't show twice */
+body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child) { display: none; }
 /* The list's first tab goes to the home page, so it's the link back to the feed above
    the post's title. */
 .thread-tab:first-child { display: inline-block; margin-bottom: 4px; font-size: 0; }
@@ -103,6 +105,8 @@ button.feed-tab[aria-selected=true] { background: var(--accent); color: #fff; }
 .thread-tab:first-child:hover { text-decoration: underline; text-decoration-color: var(--muted); }
 #thread-menu { width: auto; max-width: none; margin: 0; padding: 4px 16px 12px; border: 0; border-radius: 0;
                background: #fff; font-size: 15px; }
+#thread-menu .heading { font-size: 24px; }
+#thread-menu .menu-actions { padding-top: 8px; border-top: 1px solid var(--border); }
 .feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: #fff; border-top: 1px solid var(--border); }
 .feed > button.older { margin: 8px 0; padding: 0; background: none; border: 0; color: var(--muted); font-weight: 600; }
 .feed > button.older:hover { text-decoration: underline; }

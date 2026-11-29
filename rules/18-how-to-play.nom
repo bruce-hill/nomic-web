@@ -11,7 +11,7 @@ panel "How to play" for $viewer: show (how to play)
         .. a body and, if you like, a proposal. Switch between feeds, like "New"
         .. and "Top", with the tabs on the home page. Open a post to discuss it
         .. in its thread. Plain text that you type in a thread is sent as a
-        .. message in the thread, and you can react to any message with an
+        .. message in the thread. You can react to a post or a message with an
         .. emoji. Code written in [Nomsu](https://nomsu.bruce-hill.com) is run
         .. on the server.
         |

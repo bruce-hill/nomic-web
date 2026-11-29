@@ -396,10 +396,14 @@ function methods:work_out_kept(time, wanted)
     for i, want in ipairs(stale) do want.kept[want.key] = worked[i] end
 end
 
--- One feed's posts for one person. The format is {name, posts}, or {name, error} if the
--- feed failed. `posts` is a list of at most MAX_FEED references, like "(Post 3)", from
--- best to worst. The feed has to return references of clickable actions, and the page
--- shows each reference as an item.
+-- One feed's posts for one person. The format is {name, posts, authors, bodies,
+-- reactions}, or {name, error} if the feed failed. `posts` is a list of at most MAX_FEED
+-- references, like "(Post 3)", from best to worst. The feed has to return references of
+-- clickable actions, and the page shows each reference as an item. `authors` has the ID
+-- of each post's author, for the posts that have one (see Kernel:post_author). `bodies`
+-- has the start of each post's body, for the posts that have one (see
+-- Kernel:post_preview). `reactions` has the reactions that the person sees on each post
+-- (see Kernel:reactions_seen). The three are by the post's reference.
 function methods:view_feed(feed, viewer)
     self.viewing = {fn=feed.fn, viewer=viewer}
     local ok, result = self:run("return (kernel view feed)", self.VIEWING)
@@ -417,7 +421,13 @@ function methods:view_feed(feed, viewer)
         end
     end
     if not ok then return {name=feed.name, error=short(result)} end
-    return {name=feed.name, posts=result}
+    local authors, bodies, reactions = {}, {}, {}
+    for _, post in ipairs(result) do
+        authors[post] = self:post_author(post)
+        bodies[post] = self:post_preview(post)
+        reactions[post] = self:reactions_seen(viewer, post)
+    end
+    return {name=feed.name, posts=result, authors=authors, bodies=bodies, reactions=reactions}
 end
 
 -- The views of some definitions, like the panels, that some people see, by ID. Each

@@ -210,7 +210,7 @@ function next() {
 function postRequest() {
   const topic = title.value.trim(), body = description.value.trim(), proposal = proposalCode();
   if (proposal.trim()) {
-    return `start a post about ${nomsuText(topic)} saying ${nomsuText(body || topic)} proposing:\n` + indent(proposal);
+    return `start a post about ${nomsuText(topic)} saying ${nomsuText(body)} proposing:\n` + indent(proposal);
   }
   return body ? `start a post about ${nomsuText(topic)} saying ${nomsuText(body)}` : `start a post about ${nomsuText(topic)}`;
 }

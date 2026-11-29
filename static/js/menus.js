@@ -68,6 +68,35 @@ export function fillStandingMenu(box, reference) {
   box.replaceChildren();
 }
 
+// A section of a menu, with its name above its widgets
+function sectionElement(section) {
+  const div = element("section", "menu-section");
+  div.append(element("h3", null, String(section.name)));
+  if (section.error !== undefined) div.append(element("div", "problem", String(section.error)));
+  else div.append(...widgetElements(section.parts));
+  return div;
+}
+
+// The blocks of a thread's page above its messages. A thread's page doesn't show the
+// sections' names. A run of sections that have only buttons, like a post's reactions and
+// its other actions, is one row of buttons. The other sections are blocks of their own,
+// like a post's byline and body.
+function threadMenuBlocks(sections) {
+  const blocks = [];
+  let actions = null;
+  for (const section of sections) {
+    const parts = Array.isArray(section.parts) ? section.parts : [];
+    if (section.error === undefined && parts.length && parts.every((part) => part.kind === "button")) {
+      if (!actions) blocks.push(actions = element("div", "menu-actions"));
+      actions.append(...widgetElements(parts));
+      continue;
+    }
+    actions = null;
+    blocks.push(sectionElement(section));
+  }
+  return blocks;
+}
+
 // Show the server's answer to a request for a menu, or the menu's new contents after a
 // change. The first answer says whether the menu's reference has a thread (`discuss`).
 export function showMenu(msg) {
@@ -81,14 +110,9 @@ export function showMenu(msg) {
   if (msg.error !== undefined && !menu.empty) menu.box.replaceChildren();
   else if (msg.error !== undefined) menu.box.replaceChildren(element("div", "problem", String(msg.error)));
   else if (!sections.length) menu.box.replaceChildren(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
+  else if (menu.box.id === "thread-menu") menu.box.replaceChildren(...threadMenuBlocks(sections));
   else {
-    menu.box.replaceChildren(...sections.map((section) => {
-      const div = element("section", "menu-section");
-      div.append(element("h3", null, String(section.name)));
-      if (section.error !== undefined) div.append(element("div", "problem", String(section.error)));
-      else div.append(...widgetElements(section.parts));
-      return div;
-    }));
+    menu.box.replaceChildren(...sections.map(sectionElement));
   }
   if (menu.shown) settle(menu.box);
   menu.shown = true;

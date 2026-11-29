@@ -159,8 +159,8 @@ end
 -- to the references that threads are about, like a proposal (see (title of $call $body)
 -- in kernel.nom). Only a reference with a title has a thread (see Game:has_thread). The
 -- rules work out the titles of the references in `threads`. Without `threads`, the rules
--- work out the titles of every thread that has a message. This function works out the
--- titles as of the last entry, so it doesn't read the clock.
+-- work out the titles of the references in Kernel:thread_names. This function works out
+-- the titles as of the last entry, so it doesn't read the clock.
 function Game:titles(threads)
     local titles = {}
     for reference, title in next, self:rule_titles() do titles[reference] = title end
@@ -196,21 +196,39 @@ function Game:has_thread(thread)
 end
 
 -- The threads that have messages for everyone, with a summary of each thread's messages
--- for everyone (see EventLog:threads). The thread format is {thread, last, count, time,
--- first_from, last_from}. `thread` is the reference that the thread is about, like "(Post
--- 7)". `last` is the number of the thread's last message. The page lists the threads by
--- `last`. A thread without a title isn't listed (see Game:has_thread). `titles` is from
--- Game:titles. If `titles` is nil, this function calls Game:titles.
-function Game:threads(_, titles)
+-- for everyone (see EventLog:threads), and the threads of the posts in a person's feeds.
+-- The thread format is {thread, last, count, time, first_from, last_from}. `thread` is
+-- the reference that the thread is about, like "(Post 7)". `last` is the number of the
+-- thread's last message. The page lists the threads by `last`. A post's thread without
+-- messages has a count of 0, and its `last` is the last message before the post. A thread
+-- without a title isn't listed (see Game:has_thread). `titles` is from Game:titles. If
+-- `titles` is nil, this function calls Game:titles.
+function Game:threads(person, titles)
     titles = titles or self:titles()
-    local list = {}
+    local list, listed = {}, {}
     for thread, summary in next, self.sandbox:threads() do
         if titles[thread] then
-            summary.thread = thread
+            summary.thread, listed[thread] = thread, true
             list[#list + 1] = summary
         end
     end
-    table.sort(list, function(a, b) return a.last > b.last end)
+    local feeds = person and self.sandbox:profile(person) and Limits.run_unlimited(function()
+        return self.sandbox:view_feeds({person}, self.last_time or 0)
+    end)[person] or {}
+    for _, feed in ipairs(feeds) do
+        for _, post in ipairs(feed.posts or {}) do
+            if titles[post] and not listed[post] then
+                listed[post] = true
+                local last = Limits.run_unlimited(function() return self.sandbox:last_message_before(post) end)
+                list[#list + 1] = {thread=post, last=last, count=0}
+            end
+        end
+    end
+    -- A post without messages comes before the thread of the last message before the post
+    table.sort(list, function(a, b)
+        if a.last ~= b.last then return a.last > b.last end
+        return a.count < b.count
+    end)
     return list
 end
 
@@ -420,8 +438,8 @@ end
 --           list of the IDs of the people who see it this way.
 --   panels_changed: fn(person, panels), optional, called with a person's panels when the
 --                   panels change (see Game:panels)
---   feeds_changed: fn(person, feeds, openings), optional, called with a person's feeds
---                  when the feeds change (see Game:feeds)
+--   feeds_changed: fn(person, feeds), optional, called with a person's feeds when the
+--                  feeds change (see Game:feeds)
 --   notifications_changed: fn(person, notifications, unread), optional, called with a
 --                          person's notifications when they change (see
 --                          Game:notifications)
@@ -634,10 +652,10 @@ function Game:handle_entry(entry, who, reply)
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
             return false
         end
-        -- If the titles changed, send the threads and titles before the messages. Then the
-        -- messages that mention titled things show the titles. A new rule, a new proposal
-        -- or a new thread can change the titles. The page adds a new thread to its list
-        -- when the thread's first message comes.
+        -- If the titles changed, send the threads and titles before the messages. Then
+        -- the messages that mention titled things show the titles. A new rule, a new
+        -- proposal or a new post can change the titles. The page adds a new thread to its
+        -- list when it gets the threads.
         local titles = plain_data.serialize(self:titles())
         if titles ~= self.titles_sent then
             self.titles_sent = titles
@@ -866,55 +884,20 @@ function Game:show_feeds(person)
     local ok, text = pcall(plain_data.serialize, views[person])
     if ok and text ~= self.shown_feeds[person] then
         self.shown_feeds[person] = text
-        self.feeds_changed(person, views[person], self:feed_openings(person, views[person]))
+        self.feeds_changed(person, views[person])
     end
 end
 
--- A person's feeds, in order, and the opening message of each post in the feeds, as the
--- person sees it, by the post's reference (see Game:feed_openings). The feed format is
--- {name, posts}, or {name, error} if working out the feed failed. `posts` is a list of
--- references, best first. The list of feeds is empty for someone who hasn't come to the
--- game. Feeds can't change the game (see Kernel:view_feeds).
+-- A person's feeds, in order. The feed format is {name, posts, authors, bodies,
+-- reactions}, or {name, error} if working out the feed failed (see Kernel:view_feed).
+-- `posts` is a list of references, best first. The list of feeds is empty for someone who
+-- hasn't come to the game. Feeds can't change the game (see Kernel:view_feeds).
 function Game:feeds(person)
-    if not self.sandbox:profile(person) then return {}, {} end
+    if not self.sandbox:profile(person) then return {} end
     local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
     local ok, text = pcall(plain_data.serialize, views[person])
     if ok then self.shown_feeds[person] = text end
-    return views[person], self:feed_openings(person, views[person])
-end
-
--- The opening message of each post in some feeds, as a person sees it (see Kernel:seen),
--- by the post's reference. The game keeps what the person was shown, so the person's page
--- hears when a reaction changes (see Game:tell_reactions). A post whose opening message
--- the person doesn't see has no opening.
-function Game:feed_openings(person, feeds)
-    local found = Limits.run_unlimited(function()
-        -- (The list is made in the transaction, since the transaction undoes changes to
-        -- tables that were made outside it. See Kernel:worked_out.)
-        return self.sandbox:worked_out(self.last_time or 0, function()
-            local handles, asked = {}, {}
-            for _, feed in ipairs(feeds) do
-                for _, post in ipairs(feed.posts or {}) do
-                    if not asked[post] then
-                        asked[post] = true
-                        handles[#handles + 1] = self.sandbox:first_message(post)
-                    end
-                end
-            end
-            return handles
-        end)
-    end)
-    local openings = {}
-    if #found == 0 then return openings end
-    local shown = self.chat_shown[person] or {}
-    self.chat_shown[person] = shown
-    for _, message in ipairs(self:seen_by({person}, found)[person]) do
-        if message.thread and not openings[message.thread] then
-            openings[message.thread] = message
-            shown[message.id] = plain_data.serialize(message)
-        end
-    end
-    return openings
+    return views[person]
 end
 
 -- The panels that a person sees now, in order. The panel format is {name, parts}, or

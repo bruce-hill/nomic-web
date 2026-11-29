@@ -42,12 +42,13 @@ People are everyone who has come to the game.
   person's recent messages again. It tells them about the messages that changed or that
   they don't see any more. Other events don't change older messages on open pages until
   the person connects again.
-- `(the reactions $viewer sees on $message)`: The rules define this action, and the kernel
+- `(the reactions $viewer sees on $target)`: The rules define this action, and the kernel
   calls it for each message that it shows a person, after `(what $player sees of
-  $message)`. The result is a list of at most 20 items like {.emoji, .count, .mine}.
-  `.emoji` is text of at most 32 bytes, `.count` is a whole number above 0, and `.mine` is
-  yes or no. The message format has the list as `reactions`. A hidden message has no
-  reactions. If the action fails, or the rules don't define it, the message has no
+  $message)`. The kernel also calls it for each post in a person's feeds. The result is a
+  list of at most 20 items like {.emoji, .count, .mine}. `.emoji` is text of at most 32
+  bytes, `.count` is a whole number of at least 0, and `.mine` is yes or no. The page
+  shows an item with a count of 0 as a reaction that nobody chose yet. The message format
+  has the list as `reactions`. A hidden message has no reactions. If the action fails, or the rules don't define it, the message has no
   reactions, and the game logs the failure. After an entry that made ($person reacted
   $emoji to $message) or ($person took back $emoji from $message) happen, the game sends
   each online person who was shown the message the message's new version. A reaction marks
@@ -90,10 +91,12 @@ People are everyone who has come to the game.
 - Threads: A thread is a discussion. Each thread is about a
   reference to a clickable action, like (Proposal 7). Only a reference with a title has a
   thread (see `title of $call: ...`). A rule's title comes from the kernel, and the rules
-  define the other titles. A thread starts with its first message for everyone. A
-  thread's page shows the reference's menu at the top and the thread's messages below.
+  define the other titles. The game works out the title of every time of an event that
+  has a name and a title, like (Post 3), so a post has a title before its thread has
+  messages. A thread's page shows the reference's menu at the top and the thread's messages below.
   The page lists threads by their last messages for everyone, and shows each thread by the
-  reference's title. A reference that loses its title loses its thread. Then the page
+  reference's title. The page also lists the threads of the posts in a person's feeds
+  before the threads have messages, from where each post started. A reference that loses its title loses its thread. Then the page
   doesn't list the thread or show the thread's messages, and people can't post in the
   thread. The rules can post in any thread, so the rules have to check titles themselves.
 - `post to $audience in $thread: ...`: Send a message from the game that's a view (see
@@ -293,10 +296,13 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   old one, in its place. The game works out a feed like a panel, so nothing that the feed
   does lasts, and the game works out a feed again only after a new rule or a new event of a
   kind that the feed read. So a feed that reads reaction events runs again on every
-  reaction. A feed that reads only post and ranking events doesn't. The game sends each
-  person the feeds, with the opening message of each post in the feeds as the person sees
-  it. The page fills in each item's reply count from the post's thread, and the reactions
-  from the opening message, so the counts stay live without working the feed out again.
+  reaction. A feed that reads only post and ranking events doesn't. For each post in a
+  feed, the game also asks the rules for the post's author with `(the author of the post
+  $post)`, the post's body with `(the body of $post)`, and the reactions that the person
+  sees on the post (see `(the reactions $viewer sees on $target)`). These count as the
+  feed's reads. So a reaction to a post works the feed out again. The game sends each
+  person the feeds, with each post's author, the start of each post's body and each post's
+  reactions. The page fills in each item's reply count from the post's thread.
 - `(remove feed $name)`: Stop showing a feed.
 - `($call is clickable)`: Make calls of an action clickable, like (Proposal $n). The page
   shows a call of the action with literal arguments, like (Proposal 15), as a pill
@@ -345,8 +351,8 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   event's sequence number, like "(Event 12)".
 - The kernel reads some events by their stubs: ($author proposed $code), ($definer
   defined the $kind $name as $code), ($action with $arguments was scheduled for $due
-  every $interval), ($timer was cancelled), ($message was hidden $why by $source), ($message was
-  shown again), ($person reacted $emoji to $message), ($person took back $emoji from
+  every $interval), ($timer was cancelled), ($target was hidden $why by $source), ($target was
+  shown again), ($person reacted $emoji to $target), ($person took back $emoji from
   $message), ($person was notified $text about $ref), ($person read notifications up to
   $notification) and ($sender sent $content to $audience in $thread). A rule can't define
   one of them with another number of arguments. Only the kernel defines (proposal $prop

@@ -9,26 +9,19 @@ import {threadAddress, threadSummary} from "./threads.js";
 // KERNEL.md). The home page shows a tab for each feed, in the order that the rules define
 // them. The first feed is the default, and the page remembers the tab that you chose. A
 // feed's order changes only when the server sends the feeds again. The counts on each
-// item stay live: the reply count comes from the thread's summary (see threads.js), and
-// the reactions come from the post's opening message (see markFeedMessage). A theme can
+// item stay live: the reply count comes from the thread's summary (see threads.js). The
+// server sends the feeds again when a post's reactions or body change. A theme can
 // restyle the tabs and the items, like one that looks like a forum or a link aggregator.
 
 const SELECTED_KEY = "nomic-feed";
-// The feeds as the server sent them: a list of {name, posts} or {name, error}
+// The feeds as the server sent them: a list of {name, posts, authors, bodies, reactions}
+// or {name, error} (see Game:feeds). `authors`, `bodies` and `reactions` are by the
+// post's reference.
 let feeds = [];
-// The opening message of each post in the feeds, by the post's reference
-const openings = new Map();
 let selected = load(SELECTED_KEY);
 
-// Set the feeds, and the opening messages of the posts in the feeds (see Game:feeds)
-export function setFeeds(list, opened) {
+export function setFeeds(list) {
   feeds = Array.isArray(list) ? list.filter((feed) => feed && typeof feed.name === "string") : [];
-  openings.clear();
-  // The openings stay out of knownMessages, since a thread's history skips the messages
-  // in knownMessages (see addHistory in log.js)
-  for (const [post, message] of Object.entries(opened && typeof opened === "object" ? opened : {})) {
-    openings.set(post, message);
-  }
   showFeeds();
 }
 
@@ -57,29 +50,30 @@ function tabs(current) {
   return bar;
 }
 
-// An item for a post. The item shows the post's topic as a link to the post's thread, the
-// post's starter, the number of replies, the time of the last message, the start of the
-// post's body and the opening message's reactions.
-function postItem(post) {
-  const opening = openings.get(post), summary = threadSummary(post);
+// An item for a post in a feed. The item shows the post's topic as a link to the post's
+// thread, the post's starter, the number of replies, the time of the last message, the
+// start of the post's body and the post's reactions.
+function postItem(feed, post) {
+  const summary = threadSummary(post), bodyText = feed.bodies && feed.bodies[post];
   const item = element("article", "feed-item");
   const title = element("a", "feed-title", fullTitle(post) || post);
   title.href = threadAddress(post);
   const meta = element("div", "feed-meta");
-  meta.append(opening && opening.from ? nameNode(opening.from, "feed-starter") : element("span", "feed-starter", "Game"));
-  const replies = summary && summary.count ? Math.max(0, summary.count - 1) : 0;
+  const author = feed.authors && feed.authors[post];
+  meta.append(author ? nameNode(author, "feed-starter") : element("span", "feed-starter", "Game"));
+  const replies = summary && summary.count ? summary.count : 0;
   meta.append(element("span", "feed-replies", replies === 1 ? "1 reply" : `${replies} replies`));
   if (summary && summary.time) {
     meta.append(element("time", "feed-last", new Date(summary.time).toLocaleString([],
       {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})));
   }
   item.append(title, meta);
-  if (opening && typeof opening.text === "string" && opening.text !== fullTitle(post) && !opening.censored) {
+  if (typeof bodyText === "string") {
     const body = element("div", "feed-body");
-    body.append(formatMessage(opening.text));
+    body.append(formatMessage(bodyText));
     item.append(body);
   }
-  const reactions = opening && reactionsElement(opening);
+  const reactions = reactionsElement(feed.reactions && feed.reactions[post], post);
   if (reactions) item.append(reactions);
   return item;
 }
@@ -90,20 +84,6 @@ export function showFeeds() {
   const items = element("div", "feed-items");
   if (current.error) items.append(element("p", "feed-problem", `This feed failed: ${current.error}`));
   else if (!current.posts || !current.posts.length) items.append(element("p", "feed-empty", "There are no posts yet."));
-  else items.append(...current.posts.map(postItem));
+  else items.append(...current.posts.map((post) => postItem(current, post)));
   section.replaceChildren(tabs(current), items);
-}
-
-// Update an opening message after it was hidden or shown again, or after its reactions
-// changed, and show the feeds again. The update format is {id, text, parts, censored,
-// reactions} (see markMessage in log.js).
-export function markFeedMessage(update) {
-  let changed = false;
-  for (const message of openings.values()) {
-    if (message.id !== update.id) continue;
-    Object.assign(message, {text: update.text, parts: update.parts, censored: update.censored,
-      reactions: update.reactions});
-    changed = true;
-  }
-  if (changed) showFeeds();
 }

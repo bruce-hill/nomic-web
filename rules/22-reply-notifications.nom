@@ -19,6 +19,7 @@ after ($sender sent $content to $audience in $thread) do
     if ((the last time ($person sent (?) to (?) in $thread)) != (nil)):
         return (yes)
 
+    if ((the last time ($person reacted (?) to $thread)) != (nil)): return (yes)
     if ($person reacted to a message in $thread): return (yes)
     $prop = (the proposal of $thread)
     return (

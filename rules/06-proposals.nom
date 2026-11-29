@@ -31,7 +31,9 @@
 # A request that starts a post proposes in the post that it started
 ($author is asking to propose in $post) means:
     if ($author is saying (propose in $post: ?)): return (yes)
-    unless ($post == (the last time ($author posted (?)))): return (no)
+    unless ($post == (the last time ($author posted (?) saying (?)))):
+        return (no)
+
     return (
         ($author is saying (propose: ?)) or
         ..($author is saying (start a post about (?) saying (?) proposing: ?))
@@ -55,11 +57,12 @@
     the last time (?$prop was proposed in $post)
     return $prop
 
-# A proposal that's made on its own starts a post about a summary of the code
+# A proposal that's made on its own starts a post about a summary of the code, without a
+# body
 when $person says (propose: $code):
     $topic = (the summary of the code $code in 48 codepoints)
     if ($topic == ""): $topic = "A proposal"
-    $post = (start a post about $topic by $person saying $topic)
+    $post = (start a post about $topic by $person saying "")
     propose $code by $person in $post
 
 when $person says (start a post about $topic saying $body proposing: $code):
@@ -80,8 +83,3 @@ when $person says (propose in $post: $code): propose $code by $person in $post
 
 (check that $person can propose $code) means:
     if (the game is over): deny "The game is over."
-
-after ($prop was proposed in $post) do (open the discussion of $prop in $post)
-
-(open the discussion of $prop in $post) means:
-    announce "Voting on $prop is open. Discuss it here." in $post
