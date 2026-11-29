@@ -28,8 +28,6 @@
   --row1: #efefef; --row2: #dee3e7; --row3: #d1d7dc; --line: #98aab1; --hover-link: #dd6900;
   --author: 150px;
 }
-.bar[data-meaning=yes] { --bar: var(--result); }
-.bar[data-meaning=no] { --bar: var(--error); }
 
 /* The page is a white board on a grey background. The window scrolls the whole board. */
 body { display: block; height: auto; min-height: 100%; font: 12px/1.4 var(--sans); background: #e5e5e5;
@@ -57,8 +55,7 @@ form#editor { grid-column: 1; grid-row: 5; }
 /* The Messages page fills the board, and its log scrolls inside the page */
 #messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch; height: calc(100vh - 150px); min-height: 420px; }
 #sidebar-resizer { display: none; }
-#sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; overflow: visible; position: sticky; top: 0;
-           max-height: 100vh; overflow-y: auto; }
+#sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 0; max-height: 100vh; }
 a:hover { color: var(--hover-link); }
 button { background: linear-gradient(#fff, #d6d6d6); color: #000; border: 1px solid #555; border-radius: 2px;
          font: bold 11px var(--sans); }
@@ -136,7 +133,6 @@ button.feed-tab[aria-selected=true] { color: #000; }
                                      calc(var(--author) + 1px), var(--row1) calc(var(--author) + 1px)); }
 .group > .row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: start; gap: 0 6px;
                 margin: 0; padding: 0 8px; }
-.group > .row:hover { background: var(--hover-tint); }
 .group > .row:last-child { padding-bottom: 8px; }
 /* The first message's sender goes in the authors' column */
 .group > .row.first .name { position: absolute; top: 6px; left: 8px; width: calc(var(--author) - 16px);
@@ -159,7 +155,7 @@ button.feed-tab[aria-selected=true] { color: #000; }
                font: bold 28px var(--serif); text-shadow: 1px 1px 0 #000;
                background: linear-gradient(135deg, hsl(var(--hue) 45% 45%), hsl(var(--hue) 50% 25%)); }
 .row.game .name { color: var(--error); }
-.row.game .avatar { border-radius: 0; color: #fff; border-color: #888; font-family: var(--serif);
+.row.game .avatar { border-radius: 0; color: #fff; border-color: #888;
                     background: linear-gradient(135deg, #c0392b, #6d1a12); }
 .group > .row.mentioned { background: #fff7d6; box-shadow: inset 3px 0 var(--announce); }
 .group > .row.private { background: #f3eafa; padding-left: 5px; box-shadow: none; }
@@ -171,8 +167,7 @@ button.feed-tab[aria-selected=true] { color: #000; }
 .feed > .row:not(.system) .gutter { display: none; }
 .text { font-size: 12px; }
 .text code, .text pre.fenced { border-color: #c2cdd6; border-radius: 0; background: #fafafa; color: #006600; }
-:is(.widgets, .panel-body, .menu-section) pre.code, .menu-section pre.code { background: #fafafa; border-color: #c2cdd6;
-                                                                            border-radius: 0; }
+:is(.widgets, .panel-body, .menu-section) pre.code { background: #fafafa; border-color: #c2cdd6; border-radius: 0; }
 button.quote { border-radius: 0; background: #fafafa; border: 1px solid #c2cdd6; font: 11px var(--sans);
                border-left: 3px solid hsl(var(--hue, 40) 55% var(--quote-edge-lightness)); }
 
@@ -191,7 +186,7 @@ button.quote { border-radius: 0; background: #fafafa; border: 1px solid #c2cdd6;
 
 /* Bars are the poll's meters, with rounded ends */
 .bars { font-size: 12px; font-weight: bold; }
-.bar-track { height: 13px; border-radius: 0; border: 1px solid #555; border-width: 1px 3px; border-color: #555; }
+.bar-track { height: 13px; border-radius: 0; border: 1px solid #555; border-width: 1px 3px; }
 .bar-fill { background: linear-gradient(color-mix(in srgb, var(--bar) 45%, #fff), var(--bar) 60%,
                                         color-mix(in srgb, var(--bar) 75%, #000)); }
 .bar-count { color: var(--text); }
@@ -200,7 +195,6 @@ button.quote { border-radius: 0; background: #fafafa; border: 1px solid #c2cdd6;
 
 /* The side panel is a column of tables, each with a blue header */
 #sidebar { background: #fff; padding: 10px 10px 10px 0; }
-#sidebar-resizer { border-left: 0; }
 .panel { border: 1px solid var(--line); border-radius: 0; background: var(--row1); }
 .panel summary { padding: 5px 8px; font-size: 11px; color: #fff; background: linear-gradient(var(--head), var(--head2)); }
 button.panel-edit { border-radius: 2px; font: bold 9px var(--sans); line-height: 16px; color: #333;
@@ -216,7 +210,7 @@ button.panel-edit { border-radius: 2px; font: bold 9px var(--sans); line-height:
 
 /* The editor is the box for posting a reply, at the end of the topic */
 form#editor { margin: 10px 10px 0; border: 1px solid var(--line); background: var(--row2); }
-#completions, #reply-bar { border: 1px solid var(--line); }
+#completions, #reply-bar { border: 1px solid var(--line); background: var(--row1); }
 #reply-bar { margin: 10px 10px -11px; }
 form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -16px 6px; padding: 5px 16px;
                       color: #fff; font-weight: bold; font-size: 11px;
@@ -227,8 +221,6 @@ form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -
 #completions, #reply-bar { background: var(--row1); }
 
 /* The rules are the board's sticky topics */
-#rules { background: #fff; }
-#rules-head { background: #fff; }
 #rules h2 { font: bold 18px "Trebuchet MS", var(--sans); }
 #rules-search { border-radius: 0; border-color: #555; background: #fff; }
 .rule-card, .rule-changes > li, .event-card { border-radius: 0; background: var(--row1); }

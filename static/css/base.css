@@ -43,10 +43,6 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: 
 #new-proposal { display: flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 13px; font-weight: 600;
                 white-space: nowrap; }
 #new-proposal svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-@media (max-width: 600px) {
-  #new-proposal { padding: 5px; }
-  #new-proposal span { display: none; }
-}
 /* The sidebar is part of the chat page, so its toggle does nothing on the rules page */
 body:has(#rules:not(.hidden)) #toggle-sidebar { visibility: hidden; }
 /* A choice of page: the chat or the rules. On a narrow screen, the sidebar covers the log.
@@ -92,6 +88,8 @@ button:disabled { opacity: .4; cursor: default; }
 #settings .buttons button { padding: 8px 16px; }
 @media (max-width: 600px) {
   button { padding: 10px; }
+  #new-proposal { padding: 5px; }
+  #new-proposal span { display: none; }
   #users { display: none; }
   #views { margin-left: auto; }
   #views button { padding: 6px 10px; }
@@ -147,12 +145,15 @@ button:disabled { opacity: .4; cursor: default; }
 .menu-section pre.code { background: var(--bg); }
 /* Bars (see bar in js/widgets.js). Consecutive bars share columns, so their tracks line
    up. Each bar shows its count, and a theme can show its percentage instead. A bar's
-   data-meaning says what the bar means, like "yes", and the theme colors each meaning by
-   setting --bar. A bar with another meaning, or with none, has the color --bar-other. */
+   data-meaning says what the bar means, like "yes". The bar's --bar is the color of the
+   meaning. This stylesheet colors the meanings that the starting rules show. A theme can
+   color other meanings. A bar with another meaning, or with none, has the color
+   --bar-other. */
 .bars { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; font-size: 13px; }
-.bar { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.bar { --bar: var(--bar-other); display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.bar[data-meaning=yes] { --bar: var(--result); }
+.bar[data-meaning=no] { --bar: var(--error); }
 .bar-track { height: 8px; border-radius: 4px; overflow: hidden; background: var(--bar-track); }
-.bar { --bar: var(--bar-other); }
 .bar-fill { display: block; height: 100%; width: calc(var(--fraction) * 100%); background: var(--bar); }
 .bar-count { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
 .bar-percent { display: none; }
