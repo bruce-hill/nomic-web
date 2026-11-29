@@ -76,16 +76,16 @@ local QUERIES = {
     newest=SELECTED .. "%s ORDER BY sequence DESC LIMIT " .. PAGE,
 }
 
--- A query of some kind. The query's first parameters are the stub, the event number that
--- the events come after, and the event number that the events go up to. Then each
--- argument has two parameters (see query). The first is 1 if the argument has to equal a
--- value, or 0 if it doesn't. The second is that value. The query uses the index of
--- argument number `indexed`, or the index of the stub alone if `indexed` is 0.
+-- A query of some kind. The query's parameters are :stub, :after and :upto, which pick
+-- the events with a stub, after one event number and up to another. Each argument i also
+-- has :bound<i>, which is 1 if the argument has to equal a value or 0 if it doesn't, and
+-- :value<i>, which is that value (see query). The query uses the index of argument number
+-- `indexed`, or the index of the stub alone if `indexed` is 0.
 local function where(text, indexed)
-    local conditions = {"stub = (SELECT id FROM stubs WHERE stub = ?1) AND sequence > ?2 AND sequence <= ?3"}
-    if indexed > 0 then conditions[2] = "a" .. indexed .. " IS ?" .. (3 + 2 * indexed) end
+    local conditions = {"stub = (SELECT id FROM stubs WHERE stub = :stub) AND sequence > :after AND sequence <= :upto"}
+    if indexed > 0 then conditions[2] = string.format("a%d IS :value%d", indexed, indexed) end
     for i = 1, MAX_ARGUMENTS do
-        conditions[#conditions + 1] = "(?" .. (2 + 2 * i) .. " = 0 OR a" .. i .. " IS ?" .. (3 + 2 * i) .. ")"
+        conditions[#conditions + 1] = string.format("(:bound%d = 0 OR a%d IS :value%d)", i, i, i)
     end
     return string.format(text, table.concat(conditions, " AND "))
 end
@@ -335,16 +335,16 @@ function EventLog:by_ordinal(stub, ordinal)
     return row and row[1]
 end
 
--- The statement and parameters for a query of some kind (see QUERIES). The query picks
--- the events with a stub, with arguments that match a pattern, and with numbers after
--- `after` and up to `upto`. `mask` has a character for each argument. "=" means that the
--- argument has to equal its value in `values`. "?" means that the query captures the
--- argument. "_" means that the argument can be anything. The query uses the index of the
--- first argument that has to be equal, if there is one. The query also checks the other
--- arguments that have to be equal.
+-- The statement and its parameters for a query of some kind (see QUERIES and where). The
+-- query picks the events with a stub, with arguments that match a pattern, and with
+-- numbers after `after` and up to `upto`. `mask` has a character for each argument. "="
+-- means that the argument has to equal its value in `values`. "?" means that the query
+-- captures the argument. "_" means that the argument can be anything. The query uses the
+-- index of the first argument that has to be equal, if there is one. The query also checks
+-- the other arguments that have to be equal.
 local function query(self, kind, stub, mask, values, id_of, after, upto)
     self:note_read(stub)
-    local given, indexed = {stub, after, upto}, 0
+    local params, indexed = {stub=stub, after=after, upto=upto}, 0
     for i = 1, MAX_ARGUMENTS do
         local bound = string.sub(mask, i, i) == "="
         if bound then
@@ -353,12 +353,12 @@ local function query(self, kind, stub, mask, values, id_of, after, upto)
                 error("An event's arguments can only be matched with text, numbers, yes or no, people or nil, "
                     .. "not a table.", 0)
             end
-            given[3 + 2 * i] = codec.encode(value, id_of)
+            params["value" .. i] = codec.encode(value, id_of)
             if indexed == 0 then indexed = i end
         end
-        given[2 + 2 * i] = bound and 1 or 0
+        params["bound" .. i] = bound and 1 or 0
     end
-    return self.queries[kind][indexed], table.unpack(given, 1, 3 + 2 * MAX_ARGUMENTS)
+    return self.queries[kind][indexed], params
 end
 
 -- The decoded arguments of a row that a mask captures, with nil for the other arguments.
@@ -399,17 +399,16 @@ end
 -- The iterator reads the events a page at a time. So the loop's body can query the events
 -- too, or add more events. The iterator doesn't visit the added events.
 function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
-    local given = table.pack(query(self, newest_first and "newest" or "oldest", stub, mask, values, id_of, 0, upto))
+    local statement, params = query(self, newest_first and "newest" or "oldest", stub, mask, values, id_of, 0, upto)
     local page, i = {}, 0
     return function()
         i = i + 1
         if i > #page then
             if #page > 0 and #page < PAGE then return nil end
             local last = page[#page]
-            -- (The next page starts after this page's last row. given[1] is the
-            -- statement.)
-            if last and newest_first then given[4] = last[1] - 1 elseif last then given[3] = last[1] end
-            page, i = self:rows(table.unpack(given, 1, given.n)), 1
+            -- The next page starts after this page's last row.
+            if last and newest_first then params.upto = last[1] - 1 elseif last then params.after = last[1] end
+            page, i = self:rows(statement, params), 1
             if #page == 0 then return nil end
         end
         local row = page[i]

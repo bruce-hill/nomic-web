@@ -28,14 +28,20 @@ function SqliteQueries:prepare(text)
     return statement
 end
 
--- The rows that a statement gives with some values, as lists. A nil value is NULL. This
--- method resets the statement first. The limits of the running code can stop the
--- statement's last use partway through, after a step and before the reset (see the event
--- queries in kernel/actions.lua).
+-- The rows that a statement gives with some values, as lists. A nil value is NULL. If
+-- the only value is a table, the statement has named parameters (like :after), and the
+-- table has each parameter's value by the name without the colon. A parameter that the
+-- table leaves out is NULL. This method resets the statement first. The limits of the
+-- running code can stop the statement's last use partway through, after a step and before
+-- the reset (see the event queries in kernel/actions.lua).
 function SqliteQueries:rows(statement, ...)
     statement:reset()
     local values = table.pack(...)
-    for i = 1, values.n do SqliteQueries.check(self.db, statement:bind(i, values[i]), "Using " .. self.what) end
+    if type(values[1]) == "table" then
+        SqliteQueries.check(self.db, statement:bind_names(values[1]), "Using " .. self.what)
+    else
+        for i = 1, values.n do SqliteQueries.check(self.db, statement:bind(i, values[i]), "Using " .. self.what) end
+    end
     local rows = {}
     while true do
         local code = statement:step()
