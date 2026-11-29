@@ -153,17 +153,17 @@ end
 function views.text_of(parts)
     local lines = {}
     for i, part in ipairs(parts) do
-        if part.kind == "text" or part.kind == "heading" then lines[#lines + 1] = part.text end
+        local kind = part.kind
+        if kind == "text" or kind == "heading" then lines[#lines + 1] = part.text end
         -- A collapsed section's text is its summary, so a message's text stays short
-        if part.kind == "details" then lines[#lines + 1] = part.summary end
-        if part.kind == "code" then lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```" end
-        if part.kind == "change" and (parts[i - 1] or {}).kind == "change" then
+        if kind == "details" then lines[#lines + 1] = part.summary end
+        if kind == "change" and (parts[i - 1] or {}).kind == "change" then
             lines[#lines] = string.sub(lines[#lines], 1, -5) .. part.code .. "\n```"
-        elseif part.kind == "change" then
+        elseif kind == "code" or kind == "change" then
             lines[#lines + 1] = "```nomsu\n" .. part.code .. "\n```"
         end
-        if part.kind == "rule" then lines[#lines + 1] = references.rule(part.number) end
-        if part.kind == "bar" then
+        if kind == "rule" then lines[#lines + 1] = references.rule(part.number) end
+        if kind == "bar" then
             lines[#lines + 1] = part.label .. ": " .. (math.tointeger(part.count) or part.count)
                 .. " of " .. (math.tointeger(part.total) or part.total)
         end

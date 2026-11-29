@@ -55,11 +55,6 @@ local function list_marker(text, indent)
     return text:match("^[-*+] ") or text:match("^%d+[.)] ") or (indent > 0 and text:match("^[%w_]+: ") or nil)
 end
 
--- Whether a line that starts with `word` would look like the start of a list item
-local function looks_like_marker(word, indent)
-    return list_marker(word .. " ", indent) ~= nil
-end
-
 -- The comment lines of a file. Each comment line is {indent, prefix, inner, text}.
 -- `indent` is the whitespace before the prefix. `inner` is the number of spaces after
 -- "prefix ". `text` is the rest of the line. A line that isn't a comment line is nil.
@@ -127,7 +122,7 @@ local function wrapped_paragraph(comment, words, hang)
     for _, word in ipairs(words) do
         if #line > 0 and columns(prefix() .. table.concat(line, " ") .. " " .. word) > WIDTH then
             local next_line = {word}
-            while #line > 1 and looks_like_marker(next_line[1], hang) do
+            while #line > 1 and list_marker(next_line[1] .. " ", hang) do
                 table.insert(next_line, 1, table.remove(line))
             end
             table.insert(wrapped, prefix() .. table.concat(line, " "))

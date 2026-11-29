@@ -5,42 +5,37 @@
 --   events: one row for each time an event happened. A row has the event's sequence
 --           number. The sequence numbers count every event in the game. A row also has
 --           the number of the history entry that the event happened in (`entry`), and the
---           event's time in milliseconds since 1970, like an entry's time. A row also has
---           the number of the event's stub from `stubs`, and the event's arguments, one
---           to a column (a1 to a8). Each argument position has an index with the stub, so
---           a query that matches any argument can use an index. Every row and every index
---           has the stub, so the table keeps the stub as a number. A row's `ordinal` is
---           the number in the time's handle (see kernel_fire in sandbox.lua). An event
---           with a name, like (Proposal $n), numbers its own times from 1. Any other
---           event's ordinal is its sequence number.
---   texts: each long argument, by the SHA-256 hash of the argument as it's kept, in hex.
+--           event's time in milliseconds since 1970. A row also has the number of the
+--           event's stub from `stubs`, and the event's arguments, one to a column (a1 to
+--           a8). Each argument position has an index with the stub, so a query that
+--           matches any argument can use an index. Every row and every index has the
+--           stub, so the table keeps the stub as a number. A row's `ordinal` is the
+--           number in the time's handle (see kernel_fire in sandbox.lua). An event with a
+--           name, like (Proposal $n), numbers its own times from 1. Any other event's
+--           ordinal is its sequence number.
+--   texts: each long argument, by the SHA-256 hash in hex of the argument as it's kept.
 --          An argument that's kept as more than INLINE bytes goes in this table, and the
---          event's row keeps "h" and the hash. So the rows and their indexes stay small,
---          and the same long text is kept once, however many events have it.
--- Each argument is kept as it was when the event happened. Later changes to the value
--- don't affect the record. The rules only ever get copies of arguments, so they can't
--- change the past. Numbers are kept as SQLite numbers, so
--- 1 is equal to 1.0, as in Lua. Other values are kept as text that starts with a letter
--- for the value's type:
+--          event's row keeps "h" and the hash. So the rows and indexes stay small, and
+--          the same long text is kept once.
+-- Each argument is kept as it was when the event happened, so the rules can't change the
+-- past. Numbers are kept as SQLite numbers, so 1 is equal to 1.0, as in Lua. Other values
+-- are kept as text that starts with a letter for the value's type:
 --   s: text, followed by the text
 --   p: a person, followed by the person's ID
 --   y or n: yes or no
 --   x: a number that SQLite can't keep, like 1/0, followed by the number
 --   t: a table, followed by the table as store.serialize_args saves it
 --   h: a long argument, followed by its hash in `texts`
--- An argument that equals another one is kept the same way, so a query can match an
--- argument by what's kept, even a long argument.
+-- Equal arguments are kept the same way, so a query can match an argument by what's kept.
 --
 -- Writes to the record join the transactions of the game's sandbox (see
--- EventLog:transaction). So when a transaction is rolled back, the events that happened
--- in that transaction are rolled back too.
+-- EventLog:transaction). So a rollback undoes the events of the transaction too.
 --
--- lsqlite3 keeps Lua tables of its own for each database and statement, and it changes
--- those tables when statements are prepared and finalized. A transaction that's rolled
--- back puts those tables back as they were. So events.open prepares every statement
--- outside any transaction, and EventLog:close finalizes them. (The fork of Lua
--- doesn't run finalizers in a transaction, so the garbage collector can safely collect a
--- record that's never closed.)
+-- lsqlite3 keeps Lua tables of its own for each database and statement, and a rollback
+-- puts those tables back as they were. So events.open prepares every statement outside
+-- any transaction, and EventLog:close finalizes them. (The fork of Lua doesn't run
+-- finalizers in a transaction, so the garbage collector can safely collect a record
+-- that's never closed.)
 local sqlite3 = require("lsqlite3")
 local digest = require("openssl.digest")
 local sql = require("sql")
@@ -61,10 +56,12 @@ events.MAX_ARGUMENTS = MAX_ARGUMENTS
 local COLUMNS = {}
 for i = 1, MAX_ARGUMENTS do COLUMNS[i] = "a" .. i end
 local ARGUMENTS = table.concat(COLUMNS, ", ")
+-- The number of the stub that parameter ?n gives
+local function stub_id(n) return "(SELECT id FROM stubs WHERE stub = ?" .. (n or "") .. ")" end
 
 local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub TEXT NOT NULL UNIQUE)",
     "CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, "
-    .. "stub INTEGER NOT NULL, " .. table.concat(COLUMNS, ", ") .. ", ordinal INTEGER NOT NULL)",
+    .. "stub INTEGER NOT NULL, " .. ARGUMENTS .. ", ordinal INTEGER NOT NULL)",
     "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)",
     "CREATE INDEX IF NOT EXISTS events_by_ordinal ON events (stub, ordinal)",
     "CREATE INDEX IF NOT EXISTS events_by_entry ON events (entry)",
@@ -72,6 +69,49 @@ local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub 
 for i = 1, MAX_ARGUMENTS do
     SCHEMA[#SCHEMA + 1] = "CREATE INDEX IF NOT EXISTS events_by_a" .. i .. " ON events (stub, a" .. i .. ", sequence)"
 end
+
+-- The general chat and the threads that have messages for everyone, with a summary of
+-- each one's messages for everyone (see EventLog:threads). ?1 is the message event's
+-- stub. The general chat's thread (a4) is NULL.
+local FOR_EVERYONE = "m.stub = e.stub AND m.a4 IS e.a4 AND m.a3 = 'severyone' AND m.sequence <= ?2"
+-- The timers that are still scheduled (see EventLog:pending). ?1 is the scheduling
+-- event's stub, ?2 the stub of the event that a timer went off, and ?3 the stub of the
+-- event that a timer was cancelled. A timer's handle is ?4, the ordinal, and ?5, as the
+-- record keeps the handle. A timer without an interval (a4) that went off isn't pending.
+local HANDLE = "?4 || s.ordinal || ?5"
+local WENT_OFF = "SELECT %s FROM events o WHERE o.stub = " .. stub_id(2) .. " AND o.a1 = " .. HANDLE
+
+-- The statements that each record prepares, by name
+local STATEMENTS = {
+    insert_stub="INSERT OR IGNORE INTO stubs (stub) VALUES (?)",
+    insert="INSERT INTO events (sequence, entry, time, stub, ordinal, " .. ARGUMENTS .. ") VALUES (?, ?, ?, "
+        .. stub_id() .. ", ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")",
+    select_next_ordinal="SELECT COALESCE(MAX(ordinal), 0) + 1 FROM events WHERE stub = " .. stub_id(),
+    select_by_sequence="SELECT s.stub, e.ordinal, e.time, e.entry FROM events e "
+        .. "JOIN stubs s ON s.id = e.stub WHERE e.sequence = ?",
+    select_threads="SELECT e.a4, MAX(e.ordinal), COUNT(*), MAX(e.time), "
+        .. "(SELECT m.a1 FROM events m WHERE " .. FOR_EVERYONE .. " ORDER BY m.sequence LIMIT 1), "
+        .. "(SELECT m.a1 FROM events m WHERE " .. FOR_EVERYONE .. " ORDER BY m.sequence DESC LIMIT 1) "
+        .. "FROM events e WHERE e.stub = " .. stub_id(1) .. " AND e.a3 = 'severyone' "
+        .. "AND e.sequence <= ?2 GROUP BY e.a4",
+    select_by_ordinal="SELECT sequence FROM events WHERE stub = " .. stub_id() .. " AND ordinal = ?",
+    select_arguments="SELECT " .. ARGUMENTS .. " FROM events WHERE sequence = ?",
+    delete_all="DELETE FROM events",
+    select_latest_second="SELECT a2 FROM events WHERE stub = " .. stub_id()
+        .. " AND a1 = ? AND sequence <= ? ORDER BY sequence DESC LIMIT 1",
+    select_firsts="SELECT a1 FROM events WHERE stub = " .. stub_id()
+        .. " AND sequence <= ? GROUP BY a1 ORDER BY MIN(sequence)",
+    select_pending="SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3, s.a4, ("
+        .. string.format(WENT_OFF, "MAX(o.a2)") .. ") FROM events s WHERE s.stub = " .. stub_id(1)
+        .. " AND NOT EXISTS (SELECT 1 FROM events c WHERE c.stub = " .. stub_id(3) .. " AND c.a1 = " .. HANDLE .. ")"
+        .. " AND (s.a4 IS NOT NULL OR NOT EXISTS (" .. string.format(WENT_OFF, "1") .. ")) ORDER BY s.sequence",
+    select_latest="SELECT COALESCE(MAX(sequence), 0) FROM events",
+    select_stubs_between="SELECT DISTINCT s.stub FROM events e JOIN stubs s ON s.id = e.stub "
+        .. "WHERE e.sequence > ? AND e.sequence <= ?",
+    insert_text="INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)",
+    select_text="SELECT kept FROM texts WHERE hash = ?",
+    delete_after="DELETE FROM events WHERE entry > ?",
+}
 
 -- The kinds of queries, as SQL that where() completes
 local SELECTED = "SELECT sequence, time, " .. ARGUMENTS .. ", ordinal FROM events WHERE "
@@ -89,7 +129,7 @@ local QUERIES = {
 -- value, or 0 if it doesn't. The second is that value. The query uses the index of
 -- argument number `indexed`, or the index of the stub alone if `indexed` is 0.
 local function where(text, indexed)
-    local conditions = {"stub = (SELECT id FROM stubs WHERE stub = ?1) AND sequence > ?2 AND sequence <= ?3"}
+    local conditions = {"stub = " .. stub_id(1) .. " AND sequence > ?2 AND sequence <= ?3"}
     if indexed > 0 then conditions[2] = "a" .. indexed .. " IS ?" .. (3 + 2 * indexed) end
     for i = 1, MAX_ARGUMENTS do
         conditions[#conditions + 1] = "(?" .. (2 + 2 * i) .. " = 0 OR a" .. i .. " IS ?" .. (3 + 2 * i) .. ")"
@@ -113,50 +153,7 @@ function events.open(db)
     if next(columns) and not columns.ordinal then error(events.OLD_DATABASE, 0) end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
     local self = setmetatable({db=db, statements={}, info=game_info.open(db)}, EventLog)
-    self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
-    self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, ordinal, " .. ARGUMENTS
-        .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?), ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
-    self.select_next_ordinal = self:prepare("SELECT COALESCE(MAX(ordinal), 0) + 1 FROM events "
-        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?)")
-    self.select_by_sequence = self:prepare("SELECT s.stub, e.ordinal, e.time, e.entry FROM events e "
-        .. "JOIN stubs s ON s.id = e.stub WHERE e.sequence = ?")
-    -- The general chat and the threads that have messages for everyone, with a summary of
-    -- each one's messages for everyone (see EventLog:threads). ?1 is the message event's
-    -- stub. The general chat's thread (a4) is NULL.
-    local for_everyone = "m.stub = e.stub AND m.a4 IS e.a4 AND m.a3 = 'severyone' AND m.sequence <= ?2"
-    self.select_threads = self:prepare("SELECT e.a4, MAX(e.ordinal), COUNT(*), MAX(e.time), "
-        .. "(SELECT m.a1 FROM events m WHERE " .. for_everyone .. " ORDER BY m.sequence LIMIT 1), "
-        .. "(SELECT m.a1 FROM events m WHERE " .. for_everyone .. " ORDER BY m.sequence DESC LIMIT 1) "
-        .. "FROM events e WHERE e.stub = (SELECT id FROM stubs WHERE stub = ?1) AND e.a3 = 'severyone' "
-        .. "AND e.sequence <= ?2 GROUP BY e.a4")
-    self.select_by_ordinal = self:prepare("SELECT sequence FROM events "
-        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ?")
-    self.select_arguments = self:prepare("SELECT " .. ARGUMENTS .. " FROM events WHERE sequence = ?")
-    self.delete_all = self:prepare("DELETE FROM events")
-    self.select_latest_second = self:prepare("SELECT a2 FROM events WHERE stub = (SELECT id FROM stubs WHERE stub = ?) "
-        .. "AND a1 = ? AND sequence <= ? ORDER BY sequence DESC LIMIT 1")
-    self.select_firsts = self:prepare("SELECT a1 FROM events WHERE stub = (SELECT id FROM stubs WHERE stub = ?) "
-        .. "AND sequence <= ? GROUP BY a1 ORDER BY MIN(sequence)")
-    -- The timers that are still scheduled (see EventLog:pending). ?1 is the scheduling
-    -- event's stub, ?2 the stub of the event that a timer went off, and ?3 the stub of the
-    -- event that a timer was cancelled. A timer's handle is ?4, the ordinal, and ?5, as
-    -- the record keeps the handle. A timer without an interval (a4) that went off isn't
-    -- pending.
-    local handle = "?4 || s.ordinal || ?5"
-    local went_off = "SELECT %s FROM events o WHERE o.stub = (SELECT id FROM stubs WHERE stub = ?2) AND o.a1 = "
-        .. handle
-    self.select_pending = self:prepare("SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3, s.a4, ("
-        .. string.format(went_off, "MAX(o.a2)") .. ") FROM events s "
-        .. "WHERE s.stub = (SELECT id FROM stubs WHERE stub = ?1) "
-        .. "AND NOT EXISTS (SELECT 1 FROM events c WHERE c.stub = (SELECT id FROM stubs WHERE stub = ?3) "
-        .. "AND c.a1 = " .. handle .. ") "
-        .. "AND (s.a4 IS NOT NULL OR NOT EXISTS (" .. string.format(went_off, "1") .. ")) ORDER BY s.sequence")
-    self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
-    self.select_stubs_between = self:prepare("SELECT DISTINCT s.stub FROM events e JOIN stubs s ON s.id = e.stub "
-        .. "WHERE e.sequence > ? AND e.sequence <= ?")
-    self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
-    self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
-    self.delete_after = self:prepare("DELETE FROM events WHERE entry > ?")
+    for name, text in pairs(STATEMENTS) do self[name] = self:prepare(text) end
     -- The prepared queries (see where), by kind and by the number of the argument whose
     -- index the query uses, or 0
     self.queries = {}
@@ -231,12 +228,12 @@ local function encode(value, id_of)
 end
 
 -- An argument as it was, decoded from the form that the record keeps. person(id) gives
--- the person with each ID, and text(hash) gives a long argument as `texts` keeps it.
+-- the person with each ID.
 local SPECIAL = {y=true, n=false, ["x0/0"]=0/0, ["x1/0"]=1/0, ["x-1/0"]=-1/0}
-local function decode(kept, person, text)
+local function decode(self, kept, person)
     if type(kept) ~= "string" then return kept end
     local kind, rest = string.sub(kept, 1, 1), string.sub(kept, 2)
-    if kind == "h" then return decode(text(rest), person, text) end
+    if kind == "h" then return decode(self, self:rows(self.select_text, rest)[1][1], person) end
     if kind == "s" then return rest end
     if kind == "p" then return person(rest) end
     if kind == "t" then return store.deserialize_args(rest, person) end
@@ -314,9 +311,8 @@ end
 -- with each ID.
 function EventLog:arguments(sequence, person)
     local row = self:rows(self.select_arguments, sequence)[1] or {}
-    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local args = {}
-    for i = 1, MAX_ARGUMENTS do args[i] = decode(row[i], person, text) end
+    for i = 1, MAX_ARGUMENTS do args[i] = decode(self, row[i], person) end
     return table.unpack(args, 1, MAX_ARGUMENTS)
 end
 
@@ -326,9 +322,8 @@ end
 function EventLog:latest_second(stub, id, upto, person)
     self:note_read(stub)
     local row = self:rows(self.select_latest_second, stub, "p" .. id, upto)[1]
-    if not row then return nil end
-    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
-    return decode(row[1], person, text)
+    if row then return decode(self, row[1], person) end
+    return nil
 end
 
 -- The IDs of the people who are the first argument of an event with a stub, up to number
@@ -353,11 +348,10 @@ function EventLog:pending(scheduled, went_off, cancelled, before, after, person)
     self:note_read(scheduled)
     self:note_read(went_off)
     self:note_read(cancelled)
-    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local timers = {}
     for _, row in ipairs(self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after)) do
-        timers[#timers + 1] = {sequence=row[1], ordinal=row[2], entry=row[3], action=decode(row[4], person, text),
-            args=decode(row[5], person, text), due=row[6], interval=row[7], last=row[8]}
+        timers[#timers + 1] = {sequence=row[1], ordinal=row[2], entry=row[3], action=decode(self, row[4], person),
+            args=decode(self, row[5], person), due=row[6], interval=row[7], last=row[8]}
     end
     return timers
 end
@@ -372,10 +366,9 @@ end
 -- The statement and parameters for a query of some kind (see QUERIES). The query picks
 -- the events with a stub, with arguments that match a pattern, and with numbers after
 -- `after` and up to `upto`. `mask` has a character for each argument. "=" means that the
--- argument has to equal its value in `values`. "?" means that the query
--- captures the argument. "_" means that the argument can be anything. The query uses the
--- index of the first argument that has to be equal, if there is one. The query also
--- checks the other arguments that have to be equal.
+-- argument has to equal its value in `values`. "?" means that the query captures the
+-- argument. "_" means that the argument can be anything. The query uses the index of the
+-- first argument that has to be equal, if there is one, and checks the others too.
 local function query(self, kind, stub, mask, values, id_of, after, upto)
     self:note_read(stub)
     local given, indexed = {stub, after, upto}, 0
@@ -395,15 +388,15 @@ local function query(self, kind, stub, mask, values, id_of, after, upto)
     return self.queries[kind][indexed], table.unpack(given, 1, 3 + 2 * MAX_ARGUMENTS)
 end
 
--- The decoded arguments of a row that a mask captures, with nil for the other arguments.
--- A row's arguments start at its third column.
+-- A selected row's sequence number and ordinal, and then the decoded arguments that a
+-- mask captures, with nil for the other arguments. A row's arguments start at its third
+-- column.
 local function captured(self, row, mask, person)
-    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local args = {}
     for i = 1, #mask do
-        if string.sub(mask, i, i) == "?" then args[i] = decode(row[2 + i], person, text) end
+        if string.sub(mask, i, i) == "?" then args[i] = decode(self, row[2 + i], person) end
     end
-    return table.unpack(args, 1, #mask)
+    return row[1], row[ORDINAL], table.unpack(args, 1, #mask)
 end
 
 -- The last of the query's events after number `after` and up to number `upto`. Returns
@@ -411,8 +404,7 @@ end
 -- such event.
 function EventLog:last(stub, mask, values, id_of, person, after, upto)
     local row = self:rows(query(self, "last", stub, mask, values, id_of, after, upto))[1]
-    if not row then return end
-    return row[1], row[ORDINAL], captured(self, row, mask, person)
+    if row then return captured(self, row, mask, person) end
 end
 
 -- How many of the query's events there are, after number `after` and up to `upto`
@@ -422,9 +414,8 @@ end
 
 -- An iterator over the query's events up to number `upto`, in chronological order or
 -- newest first. The iterator gives each event's sequence number, ordinal and captured
--- arguments.
--- The iterator reads the events a page at a time. So the loop's body can query the events
--- too, or add more events. The iterator doesn't visit the added events.
+-- arguments. The iterator reads the events a page at a time. So the loop's body can query
+-- the events too, or add more events. The iterator doesn't visit the added events.
 function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
     local given = table.pack(query(self, newest_first and "newest" or "oldest", stub, mask, values, id_of, 0, upto))
     local page, i = {}, 0
@@ -438,8 +429,7 @@ function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
             page, i = self:rows(table.unpack(given, 1, given.n)), 1
             if #page == 0 then return nil end
         end
-        local row = page[i]
-        return row[1], row[ORDINAL], captured(self, row, mask, person)
+        return captured(self, page[i], mask, person)
     end
 end
 
@@ -450,9 +440,9 @@ end
 
 -- Forget the events of the history entries after entry `entry`. Replaying the entries
 -- records the events again. With 0 for `entry`, the starting rules' events are forgotten
--- too, so that a new game can start (see Sandbox.start).
+-- too, so that a new game can start (see Sandbox.start). The starting rules' events have
+-- no entry.
 function EventLog:forget_after(entry)
-    -- The starting rules' events have no entry (see Sandbox.start)
     if entry == 0 then self:rows(self.delete_all) else self:rows(self.delete_after, entry) end
 end
 
