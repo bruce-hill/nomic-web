@@ -27,8 +27,6 @@
   --rail: #1e1f22; --userbar: #232428; --bright: #f2f3f5; --selected: #404249; --hovered: #35373c;
   --rail-width: 72px; --channels: 220px; --members: 240px;
 }
-.bar[data-meaning=yes] { --bar: var(--result); }
-.bar[data-meaning=no] { --bar: var(--error); }
 
 /* The rail and the list of channels are columns that the page's background paints. The
    rail has the server's icon, with a pill beside it that marks the server that's open. */
@@ -56,7 +54,6 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 #views button:hover { background: var(--hovered); color: var(--text); filter: none; }
 #views button[aria-pressed=true] { background: var(--selected); color: var(--bright); box-shadow: none; }
 #users { font-size: 14px; }
-#toggle-sidebar { color: var(--muted); }
 #toggle-sidebar:hover { background: none; color: var(--text); filter: none; }
 #toggle-sidebar[aria-expanded=true] { color: var(--bright); }
 
@@ -96,10 +93,10 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 /* The chat. Each group of messages starts with the sender's round picture and name. */
 #log { padding: 0 0 16px; }
 .feed { max-width: none; }
-.row { gap: 16px; padding: 2px 16px; }
+.row { gap: 16px; }
 .row.first { margin-top: 17px; padding-top: 2px; }
 .gutter { width: 40px; }
-.avatar { width: 40px; height: 40px; border-radius: 50%; font-size: 16px; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; }
 .name { font-size: 16px; font-weight: 500; }
 .row time { font-size: 12px; }
 .gutter time { font-size: 11px; padding-top: 4px; }
@@ -129,7 +126,7 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 #thread-menu { margin: 16px auto 8px; border: 0; border-left: 4px solid var(--accent); border-radius: 4px; }
 
 /* The side panel is the member list */
-#sidebar { width: var(--members); padding: 0 8px 8px; background: var(--panel); }
+#sidebar { width: var(--members); padding: 0 8px 8px; }
 #sidebar-resizer { display: none; }
 .panel { background: none; border: 0; border-radius: 0; }
 .panel summary { padding: 12px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 700;
@@ -160,7 +157,6 @@ form#editor { position: relative; padding: 0 16px 24px; border-top: 0; backgroun
 #login form, #settings, #propose { border-radius: 8px; border-color: var(--rail); background: var(--bg); }
 .setting select, #login input { background: var(--rail); border-color: var(--rail); }
 .rule-card, .rule-changes > li, .event-card { border-radius: 8px; border-color: var(--rail); }
-#rules-head { background: var(--bg); }
 
 /* A screen that isn't wide has no room for the rail, since the rail only shows the one
    server */

@@ -1,10 +1,10 @@
 /* The rules page shows in place of the log and the sidebar. The page scrolls at the
-   window's edge, and its contents are in a column down the middle. */
-#rules { flex: 1; min-height: 0; overflow-y: auto; padding: 20px max(16px, calc((100% - 960px) / 2)) 24px; }
+   window's edge, and its contents are in a column down the middle. The title, the choice
+   of view and the search stay at the top as the rules scroll. Scrolling to a target keeps
+   the target out from under them. */
+#rules { flex: 1; min-height: 0; overflow-y: auto; padding: 20px max(16px, calc((100% - 960px) / 2)) 24px;
+         scroll-padding-top: 96px; }
 #rules:focus-visible { outline-offset: -2px; }
-/* The title, the choice of view and the search stay at the top as the rules scroll.
-   Scrolling to a target keeps it out from under them. */
-#rules { scroll-padding-top: 96px; }
 #rules-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; position: sticky; top: -20px;
               z-index: 1; background: var(--bg); padding: 8px 0; margin-top: -8px; }
 #rules h2 { font-size: 18px; margin: 0; }

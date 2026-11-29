@@ -25,9 +25,6 @@
   /* The group's own colors: comment bubbles, hovered controls, and the cards' shadow */
   --bubble: #f0f2f5; --control: #e4e6eb; --card-shadow: 0 1px 2px rgba(0,0,0,.2);
 }
-/* A poll's options fill with a light color for each answer */
-.bar[data-meaning=yes] { --bar: var(--result); }
-.bar[data-meaning=no] { --bar: var(--error); }
 
 /* The window scrolls the whole page. The feed and the posts are a column in the middle,
    and the side panel is a column on the right. The side panel spans the main column's
@@ -51,9 +48,8 @@ form#editor { grid-column: 1; grid-row: 5; }
 #private-hint { border-radius: 8px 8px 0 0; background: color-mix(in srgb, var(--whisper) 10%, #fff); }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
 #sidebar-resizer { display: none; }
-#sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; padding: 0; overflow-y: auto; background: none;
+#sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; padding: 0; background: none;
            position: sticky; top: 16px; max-height: calc(100vh - 32px); }
-a { color: var(--accent); }
 button { background: var(--control); color: var(--text); border-radius: 6px; font: 600 15px var(--sans); }
 button:hover:not(:disabled) { filter: brightness(.95); }
 
@@ -74,7 +70,7 @@ header h1::after { content: "Group · Changing the rules is how you play"; displ
                                    border-bottom-color: var(--accent); }
 #status, #users { font-size: 13px; }
 #toggle-sidebar, #open-settings { background: var(--control); color: var(--text); border-radius: 50%; padding: 8px; }
-#toggle-sidebar:hover, #open-settings:hover { background: var(--control); filter: brightness(.95); }
+#toggle-sidebar:hover, #open-settings:hover { background: var(--control); }
 
 /* The home page is the group's feed. Each thread is a post card. The meta line under the
    title has who posted it, the number of comments, and the last comment. */
@@ -152,8 +148,7 @@ header h1::after { content: "Group · Changing the rules is how you play"; displ
                                                border-left: 3px dashed color-mix(in srgb, var(--whisper) 70%, #fff); }
 .row.private .text { color: var(--text); }
 .row.system { margin: 12px 0; }
-.text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code {
-  background: #fff; border-color: var(--border); border-radius: 6px; }
+.text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { background: #fff; border-radius: 6px; }
 button.quote { background: rgba(0,0,0,.05); border-radius: 6px; }
 
 /* People and references are bold names, like links */
@@ -169,10 +164,8 @@ button.quote { background: rgba(0,0,0,.05); border-radius: 6px; }
 .bar-track { position: absolute; inset: 0; height: auto; border-radius: 0; background: none; }
 .bar-fill { background: color-mix(in srgb, var(--bar) 18%, #fff); }
 .bar-label, .bar-count { position: relative; z-index: 1; font-weight: 600; }
-.bar-count { color: var(--muted); }
 .bar-count::after { content: " votes"; font-weight: 400; }
 :is(.widgets, .panel-body, .menu-section) .buttons button { padding: 6px 12px; font-size: 15px; line-height: 20px; }
-#thread-menu .menu-section h3 { display: none; }
 
 /* The box for writing a comment, with a round send button in its corner */
 form#editor { position: relative; margin: 0; padding: 8px 16px 16px; border-top: 0; border-radius: 0 0 8px 8px;
@@ -193,7 +186,7 @@ form#editor { position: relative; margin: 0; padding: 8px 16px 16px; border-top:
 .panel summary { padding: 12px 16px 4px; font-size: 17px; font-weight: 700; }
 button.panel-edit { font: 600 12px var(--sans); background: var(--control); border: 0; }
 .panel-body { padding: 4px 16px 16px; font-size: 15px; }
-:is(.widgets, .panel-body, .menu-section) th { border: 0; color: var(--muted); font-weight: 600; }
+:is(.widgets, .panel-body, .menu-section) th { border: 0; font-weight: 600; }
 :is(.widgets, .panel-body, .menu-section) td { padding: 6px 6px 6px 0; }
 :is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--accent); font-weight: 600; }
 .panel-body .buttons button.fill { width: 100%; background: var(--control); border: 0; }
@@ -201,10 +194,8 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
 /* Popups, dialogs and the rules are white cards */
 #profile, #menu { border: 0; border-radius: 8px; }
 #login form, #settings, #propose { border: 0; border-radius: 8px; background: #fff; box-shadow: var(--raised-shadow); }
-.setting select, #login input, #rules-search, #proposal-title, #proposal-description {
-  border-radius: 6px; background: var(--bubble); border-color: var(--border); }
+.setting select, #login input, #rules-search, #proposal-title, #proposal-description { background: var(--bubble); }
 #login button, #settings .buttons button, #rc-login { background: var(--accent); color: #fff; }
-#rules-head { background: var(--bg); }
 .rule-card, .rule-changes > li, .event-card { border: 0; border-radius: 8px; box-shadow: var(--card-shadow); }
 .rule-card pre, .event-card pre { background: var(--bubble); border: 0; }
 
@@ -218,7 +209,7 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
   header h1::after { content: none; }
   #views { margin-left: 0; }
   #views button { padding: 0 10px; }
-  #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 8px; background: var(--bg); }
+  #sidebar { position: absolute; inset: 0; max-height: none; padding: 8px; background: var(--bg); }
   :is(#thread-list, form#editor, #thread-index tr) { border-radius: 0; }
   #thread-index::before { padding: 0 16px; }
 }

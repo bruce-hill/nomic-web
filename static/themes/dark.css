@@ -39,6 +39,3 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
   --serif: Georgia, serif;
 }
-/* The meanings of the bars that the starting rules show */
-.bar[data-meaning=yes] { --bar: var(--result); }
-.bar[data-meaning=no] { --bar: var(--error); }

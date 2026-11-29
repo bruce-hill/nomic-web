@@ -9,7 +9,6 @@
 #propose h2 { margin: 0; padding: 18px 20px 4px; font-size: 17px; }
 .propose-step { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
                 padding: 4px 20px 16px; }
-.propose-step.hidden { display: none; }
 @media (max-width: 600px) {
   #propose { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; }
 }
@@ -55,6 +54,5 @@
 #propose .buttons { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px;
                     border-top: 1px solid var(--border); }
 #propose .buttons button { padding: 8px 16px; }
-#propose .buttons .hidden { display: none; }
 #proposal-discard { margin-right: auto; }
 button.secondary { background: none; color: var(--text); border: 1px solid var(--border); }
