@@ -571,6 +571,38 @@ function Sandbox.new(event_log, time, starting)
         for i, value in ipairs({...}) do list[i] = Text(value) end
         return list
     end
+    -- Define or remove a feed or a panel, by its kind ("feed" or "panel")
+    local VIEW_GRANTS = {feed="Feeds", panel="Panels"}
+    local function define_view(kind, name, fn)
+        self:may_define(VIEW_GRANTS[kind], fn)
+        if type(name) ~= "string" or type(fn) ~= "function" then
+            error("A " .. kind .. " needs a name and a function.", 0)
+        end
+        define_named(self[kind .. "s"], name, fn)
+        changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. " " .. name)
+    end
+    local function remove_view(kind, name)
+        self:may_define(VIEW_GRANTS[kind])
+        if named(self[kind .. "s"], name) then
+            changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. " " .. name)
+        end
+        remove_named(self[kind .. "s"], name)
+    end
+    local function text_or_nil(value) return value ~= nil and Text(value) or nil end
+    local function show_bar(label, count, total, meaning)
+        add_part({kind="bar", label=Text(label), count=count, total=total, meaning=text_or_nil(meaning)})
+    end
+    local function show_editor_button(label, draft)
+        if draft == nil then draft = {} end
+        if type(draft) ~= "table" then
+            error("A proposal editor's draft is a table, like {.title, .description, .code}.", 0)
+        end
+        add_part({kind="button", label=Text(label), opens="proposal editor", proposal_title=text_or_nil(draft.title),
+            proposal_description=text_or_nil(draft.description), proposal_code=text_or_nil(draft.code)})
+    end
+    local function show_disabled_button(label, reason)
+        add_part({kind="button", label=Text(label), disabled=true, reason=text_or_nil(reason)})
+    end
     -- The actions that the kernel gives the rules, by stub (see KERNEL.md). Each action's
     -- pattern comes from the stub and the names of the function's parameters.
     local actions = {
@@ -612,46 +644,19 @@ function Sandbox.new(event_log, time, starting)
         ["show rule"]=function(number) add_part({kind="rule", number=number}) end,
         ["show header"]=function(...) add_part({kind="header", cells=texts(...)}) end,
         ["show row"]=function(...) add_part({kind="row", cells=texts(...)}) end,
-        ["show bar 1 at 2 of"]=function(label, count, total)
-            add_part({kind="bar", label=Text(label), count=count, total=total})
-        end,
-        ["show bar 1 at 2 of 3 as"]=function(label, count, total, meaning)
-            add_part({kind="bar", label=Text(label), count=count, total=total, meaning=Text(meaning)})
-        end,
+        ["show bar 1 at 2 of"]=show_bar,
+        ["show bar 1 at 2 of 3 as"]=show_bar,
         ["show changes"]=function(code)
             if type(code) ~= "string" then error("Only code (as text) can be shown as changes.", 0) end
             for _, part in ipairs(self:changes(code)) do add_part(part) end
         end,
         ["button 1 fills"]=function(label, text) add_part({kind="button", label=Text(label), fill=Text(text)}) end,
-        ["button 1 opens the proposal editor"]=function(label)
-            add_part({kind="button", label=Text(label), opens="proposal editor"})
-        end,
-        ["button 1 opens the proposal editor with"]=function(label, draft)
-            if type(draft) ~= "table" then
-                error("A proposal editor's draft is a table, like {.title, .description, .code}.", 0)
-            end
-            local function text(value) return value ~= nil and Text(value) or nil end
-            add_part({kind="button", label=Text(label), opens="proposal editor", proposal_title=text(draft.title),
-                proposal_description=text(draft.description), proposal_code=text(draft.code)})
-        end,
-        ["disabled button"]=function(label) add_part({kind="button", label=Text(label), disabled=true}) end,
-        ["disabled button 1 because"]=function(label, reason)
-            add_part({kind="button", label=Text(label), disabled=true, reason=Text(reason)})
-        end,
-        ["remove feed"]=function(name)
-            self:may_define("Feeds")
-            if named(self.feeds, name) then
-                changed_definition('feed "' .. name .. '"', nil, nil, "feed " .. name)
-            end
-            remove_named(self.feeds, name)
-        end,
-        ["remove panel"]=function(name)
-            self:may_define("Panels")
-            if named(self.panels, name) then
-                changed_definition('panel "' .. name .. '"', nil, nil, "panel " .. name)
-            end
-            remove_named(self.panels, name)
-        end,
+        ["button 1 opens the proposal editor"]=show_editor_button,
+        ["button 1 opens the proposal editor with"]=show_editor_button,
+        ["disabled button"]=show_disabled_button,
+        ["disabled button 1 because"]=show_disabled_button,
+        ["remove feed"]=function(name) remove_view("feed", name) end,
+        ["remove panel"]=function(name) remove_view("panel", name) end,
         -- Cancel a timer, and ask whether a timer is still scheduled (see timers.lua)
         ["cancel"]=function(timer) self:cancel(timer) end,
         ["1 is pending"]=function(timer) return self:is_pending(timer) end,
@@ -792,22 +797,8 @@ function Sandbox.new(event_log, time, starting)
             self.player_actions[stub] = fn
             self.quoted[stub] = quoted
         end,
-        feed=function(name, fn)
-            self:may_define("Feeds", fn)
-            if type(name) ~= "string" or type(fn) ~= "function" then
-                error("A feed needs a name and a function.", 0)
-            end
-            define_named(self.feeds, name, fn)
-            changed_definition('feed "' .. name .. '"', nil, nil, "feed " .. name)
-        end,
-        panel=function(name, fn)
-            self:may_define("Panels", fn)
-            if type(name) ~= "string" or type(fn) ~= "function" then
-                error("A panel needs a name and a function.", 0)
-            end
-            define_named(self.panels, name, fn)
-            changed_definition('panel "' .. name .. '"', nil, nil, "panel " .. name)
-        end,
+        feed=function(name, fn) define_view("feed", name, fn) end,
+        panel=function(name, fn) define_view("panel", name, fn) end,
         -- A call of a clickable action gives the call's text, like "(Proposal 15)",
         -- unless something defines the action. People's sandboxes work the same way. So
         -- the rules can write a reference as a call.
