@@ -47,9 +47,7 @@ function timers.schedule(sandbox, stub, args, delay, interval)
     if delay == nil then delay = interval end
     if not can_schedule(sandbox, stub) then return nil end
     local wait = milliseconds(delay)
-    if not wait then
-        error("A timer's delay has to be a number of seconds, at least 0.", 0)
-    end
+    if not wait then error("A timer's delay has to be a number of seconds, at least 0.", 0) end
     if interval ~= nil and (not milliseconds(interval) or interval < MIN_INTERVAL) then
         error("A timer can go off again at most once every 10 minutes.", 0)
     end
@@ -87,10 +85,9 @@ function timers.pending(sandbox)
         function(id) return sandbox:person(id) end)
     for _, timer in ipairs(list) do
         timer.handle = sandbox:handle_of(SCHEDULED, timer.sequence, timer.ordinal)
+        timer.next = timer.due
         if timer.last and timer.interval then
             timer.next = timer.due + ((timer.last - timer.due) // timer.interval + 1) * timer.interval
-        else
-            timer.next = timer.due
         end
     end
     table.sort(list, function(a, b)
@@ -140,10 +137,8 @@ function timers.run(sandbox)
         local next_timer
         for _, timer in ipairs(timers.pending(sandbox)) do
             if timer.next > now then break end
-            if timer.entry < entry and not ran[timer.handle] then
-                next_timer = timer
-                break
-            end
+            next_timer = timer.entry < entry and not ran[timer.handle] and timer or nil
+            if next_timer then break end
         end
         if not next_timer then break end
         ran[next_timer.handle] = true

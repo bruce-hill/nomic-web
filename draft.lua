@@ -86,21 +86,17 @@ for _, name in ipairs(needed) do
 end
 local completions_url = string.gsub(secrets.LLM_URL, "/$", "") .. "/chat/completions"
 
--- The documentation that the language model gets with each request
-local docs
-do
-    local function read(name)
-        local f = assert(io.open(dir .. name, "r"))
-        local text = f:read("a")
-        f:close()
-        return text
-    end
-    docs = assert(drafting.writing_rules(read("README.md")), "README.md has no \"## Writing rules\"")
-        .. "\n\n" .. read("KERNEL.md")
+local function read(name)
+    local f = assert(io.open(dir .. name, "r"))
+    local text = f:read("a")
+    f:close()
+    return text
 end
+-- The documentation that the language model gets with each request
+local docs = assert(drafting.writing_rules(read("README.md")), "README.md has no \"## Writing rules\"")
+    .. "\n\n" .. read("KERNEL.md")
 
-local limiter = drafting.limiter({per_hour=config.per_hour, per_day=config.per_day,
-    total_per_day=config.total_per_day})
+local limiter = drafting.limiter(config)
 
 local function log(...)
     io.stderr:write(os.date("[%H:%M:%S] draft: "), table.concat({...}, " "), "\n")

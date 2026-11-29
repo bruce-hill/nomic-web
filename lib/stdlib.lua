@@ -81,13 +81,9 @@ stdlib["how long 1 is"] = function(seconds)
     for _, unit in ipairs(UNITS) do
         local word, size = unit[1], unit[2]
         local n = left // size
-        if n > 0 then
-            parts[#parts + 1] = n .. " " .. word .. (n == 1 and "" or "s")
-            left = left - n * size
-        end
+        if n > 0 then parts[#parts + 1], left = n .. " " .. word .. (n == 1 and "" or "s"), left - n * size end
     end
-    if #parts == 0 then return "0 seconds" end
-    return table.concat(parts, ", ")
+    return #parts == 0 and "0 seconds" or table.concat(parts, ", ")
 end
 
 return stdlib
