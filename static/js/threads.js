@@ -115,19 +115,15 @@ function showThreadList() {
 // of replies, and the last message's time and sender. A message from the game has no
 // person. The row of a thread with unseen messages is marked.
 function showThreadIndex(threads) {
-  const table = element("table"), head = element("thead"), headings = element("tr"), body = element("tbody");
-  for (const name of ["Topic", "Started by", "Replies", "Last post"]) {
+  const headings = ["Topic", "Started by", "Replies", "Last post"].map((name) => {
     const th = element("th", null, name);
     th.scope = "col";
-    headings.append(th);
-  }
-  head.append(headings);
+    return th;
+  });
   const sender = (id) => id ? nameNode(id, "") : element("span", "game-name", "Game");
   const row = (t, label, address) => {
-    const summary = summaries.get(t), tr = element("tr", t !== null && summary && unseen(t) ? "unseen" : null);
-    const topic = element("td", "topic"), link = element("a", null, label);
+    const summary = summaries.get(t), link = element("a", null, label);
     link.href = address;
-    topic.append(link);
     const starter = element("td", "starter"), replies = element("td", "replies"), latest = element("td", "latest");
     if (summary && summary.count) {
       starter.append(sender(summary.first_from));
@@ -135,13 +131,12 @@ function showThreadIndex(threads) {
       latest.append(element("time", null, new Date(summary.time).toLocaleString([],
         {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})), " by ", sender(summary.last_from));
     }
-    tr.append(topic, starter, replies, latest);
-    return tr;
+    return element("tr", t !== null && summary && unseen(t) ? "unseen" : null, element("td", "topic", link), starter,
+                   replies, latest);
   };
-  body.append(row(null, "General chat", "#general"),
-    ...threads.map((t) => row(t, fullTitle(t) || threadName(t), threadAddress(t))));
-  table.append(head, body);
-  $("thread-index").replaceChildren(table);
+  $("thread-index").replaceChildren(element("table", null, element("thead", null, element("tr", null, ...headings)),
+    element("tbody", null, row(null, "General chat", "#general"),
+            ...threads.map((t) => row(t, fullTitle(t) || threadName(t), threadAddress(t))))));
 }
 
 // Set the thread and the kind of page that the address names

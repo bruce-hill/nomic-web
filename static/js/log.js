@@ -1,4 +1,4 @@
-import {$, element} from "./dom.js";
+import {$, element, button, hidden} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {formatMessage, withReferences, quoteNode} from "./format.js";
 import {editAgain} from "./input.js";
@@ -67,11 +67,10 @@ export function addHistory(page) {
   for (const msg of Array.isArray(page.messages) ? page.messages : []) {
     if (!Number.isInteger(msg.id) || knownMessages.has(msg.id)) continue;
     knownMessages.set(msg.id, msg);
-    const time = timeOf(msg), sender = senderOf(msg);
-    const grouped = previous && previous.sender === sender && time - previous.time < GROUP_SECONDS;
+    const time = timeOf(msg), sender = senderOf(msg), grouped = joins(previous, sender, time);
     const row = messageRow(msg, grouped);
-    if (grouped) groups[groups.length - 1].append(row);
-    else groups.push(groupWith(row));
+    if (grouped) groups.at(-1).append(row);
+    else groups.push(element("div", "group", row));
     previous = {sender, time, row};
   }
   if (history.button) history.button.remove();
@@ -79,28 +78,18 @@ export function addHistory(page) {
   // A feed that had no messages continues the page's last group
   if (previous && !lastGroups.has(feed)) lastGroups.set(feed, previous);
   if (history.more) {
-    history.button ||= olderButton(feed);
+    history.button ||= button("older", "Show older messages", () => askOlder(feed));
     history.button.disabled = false;
     feed.prepend(history.button);
   }
 }
 
-function olderButton(feed) {
-  const button = element("button", "older", "Show older messages");
-  button.type = "button";
-  button.addEventListener("click", () => askOlder(feed));
-  return button;
-}
 // The last message's sender, time, and row in each feed. The next message from the same
 // sender joins the last message's group if it comes soon after and nothing else came
 // between. Each group of messages is in a .group element, so a theme can lay out a group
 // as one post. The first row of a group has the sender's name and picture.
 const lastGroups = new WeakMap();
-const groupWith = (row) => {
-  const group = element("div", "group");
-  group.append(row);
-  return group;
-};
+const joins = (last, sender, time) => !!last && last.sender === sender && time - last.time < GROUP_SECONDS;
 // The code that you're running and its problems. `run` is set from when the server shows
 // the code as "input" until it says that the code is "done". The format is {code,
 // problems, replies, done}. `done` is non-nil only for a run that another part of the
@@ -144,49 +133,36 @@ function timeElement(seconds) {
 }
 
 // A button for admins that puts the game back in its state before the entry with this seq
-function revertButton(seq) {
-  const button = element("button", "revert", "Revert");
-  button.type = "button";
-  button.title = "Put the game back as it was before this";
-  button.addEventListener("click", () => {
-    const reason = prompt("Put the game back as it was before this, for everyone? Why:");
-    // The game state before this entry equals the state after the previous entry
-    if (reason !== null) sendRevert(seq - 1, reason.trim() || undefined);
-  });
-  return button;
-}
+const revertButton = (seq) => button("revert", "Revert", () => {
+  const reason = prompt("Put the game back as it was before this, for everyone? Why:");
+  // The game state before this entry equals the state after the previous entry
+  if (reason !== null) sendRevert(seq - 1, reason.trim() || undefined);
+}, "Put the game back as it was before this");
 
 // A button that opens a message's menu (see menus.js). The button shows when the message's
 // row is hovered.
 function menuButton(id) {
-  const button = element("button", "message-menu", "⋯");
-  button.type = "button";
-  button.title = "What you can do with this message";
-  button.setAttribute("aria-haspopup", "dialog");
-  button.addEventListener("click", () => openMenu(messageReference(id), button));
-  return button;
+  const node = button("message-menu", "⋯", () => openMenu(messageReference(id), node),
+                      "What you can do with this message");
+  node.setAttribute("aria-haspopup", "dialog");
+  return node;
 }
 
 // The sender of a message. All the messages in a group have the same sender.
-function senderOf(msg) {
-  return msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
-}
+const senderOf = (msg) => msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
 
 // The server's times are in milliseconds, and the log's are in seconds
-function timeOf(msg) {
-  return (msg.time || Date.now()) / 1000;
-}
+const timeOf = (msg) => (msg.time || Date.now()) / 1000;
 
 // A row for a message from the server. The message format is {text, from, private, time,
 // id, seq, parts, censored}. People are their IDs. A message with `from` is chat that the
 // person `from` said. Private chat is just for some people. A message without `from` is
-// from the game. A game message with widgets
-// (see widgets.js) shows them in place of its text. Only the game's messages show
-// widgets, so nobody's chat has buttons that do something that it doesn't say. A message
-// that starts with another message is a reply. A reply first shows a quote of the message
-// that it replies to. A hidden message shows the reason for the hiding in place of its
-// text. A row that's `grouped` with the previous row has no header, only the
-// message's time.
+// from the game. A game message with widgets (see widgets.js) shows them in place of its
+// text. Only the game's messages show widgets, so nobody's chat has buttons that do
+// something that it doesn't say. A message that starts with another message is a reply. A
+// reply first shows a quote of the message that it replies to. A hidden message shows the
+// reason for the hiding in place of its text. A row that's `grouped` with the previous
+// row has no header, only the message's time.
 function messageRow(msg, grouped) {
   const time = timeOf(msg);
   const row = element("div", "row " + (msg.from ? "chat" : "game"));
@@ -198,17 +174,9 @@ function messageRow(msg, grouped) {
     gutter.append(timeElement(time));
   } else {
     row.classList.add("first");
-    if (msg.from) gutter.append(avatarNode(msg.from));
-    else {
-      const avatar = element("div", "avatar", "§");
-      avatar.setAttribute("aria-hidden", "true");
-      gutter.append(avatar);
-    }
-    const head = element("div", "head");
-    head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
-    if (msg.private) head.append(element("span", "tag", "private"));
-    head.append(timeElement(time));
-    body.append(head);
+    gutter.append(msg.from ? avatarNode(msg.from) : hidden(element("div", "avatar", "§")));
+    body.append(element("div", "head", msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"),
+                        msg.private ? element("span", "tag", "private") : null, timeElement(time)));
   }
   const text = element("div", "text");
   if (typeof msg.censored === "string") {
@@ -237,17 +205,14 @@ function messageRow(msg, grouped) {
 export function addMessage(msg) {
   if (msg.id !== undefined) knownMessages.set(msg.id, msg);
   const feed = feedOf(msg.thread);
-  changeLog(feed, () => appendMessage(feed, msg));
-}
-
-function appendMessage(feed, msg) {
-  const time = timeOf(msg), sender = senderOf(msg), last = lastGroups.get(feed);
-  const grouped = last && last.sender === sender && time - last.time < GROUP_SECONDS
-    && last.row.parentElement === feed.lastElementChild;
-  const row = messageRow(msg, grouped);
-  if (grouped) last.row.parentElement.append(row);
-  else feed.append(groupWith(row));
-  lastGroups.set(feed, {sender, time, row});
+  changeLog(feed, () => {
+    const time = timeOf(msg), sender = senderOf(msg), last = lastGroups.get(feed);
+    const grouped = joins(last, sender, time) && last.row.parentElement === feed.lastElementChild;
+    const row = messageRow(msg, grouped);
+    if (grouped) last.row.parentElement.append(row);
+    else feed.append(element("div", "group", row));
+    lastGroups.set(feed, {sender, time, row});
+  });
 }
 
 // Replace a row with a remade row. If the old row was the last group's row, the remade row
@@ -256,6 +221,13 @@ function replaceRow(row, remade) {
   const last = lastGroups.get(row.closest(".feed"));
   row.replaceWith(remade);
   if (last && last.row === row) last.row = remade;
+}
+
+// Remake the quotes of a message, like after the message changes
+function remakeQuotes(id) {
+  for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(id)}"]`)) {
+    quote.replaceWith(quoteNode(id, messageReference(id)));
+  }
 }
 
 // Show a thread's feed (see threads.js), or the general chat's
@@ -280,9 +252,7 @@ export function markMessage(update) {
   const row = messageRowOf(update.id);
   changeLog(row ? row.closest(".feed") : shown, () => {
     if (row) replaceRow(row, messageRow(msg, !row.classList.contains("first")));
-    for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(update.id)}"]`)) {
-      quote.replaceWith(quoteNode(update.id, messageReference(update.id)));
-    }
+    remakeQuotes(update.id);
   });
 }
 
@@ -333,41 +303,26 @@ export function finishRun() {
     for (const reply of replies) justYouRow(reply.title, replyElement(reply));
     return;
   }
-  const text = element("div", "text");
-  text.append(formatMessage("```nomsu\n" + code + "\n```"));
-  const edit = element("button", "edit-run", "Edit");
-  edit.type = "button";
-  edit.title = "Put this code in the editor";
-  edit.addEventListener("click", () => editAgain(code));
-  justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit);
+  justYouRow("Your code", element("div", "text", formatMessage("```nomsu\n" + code + "\n```")),
+    ...replies.map(replyElement), ...problems.map(problemElement),
+    button("edit-run", "Edit", () => editAgain(code), "Put this code in the editor"));
 }
 
 // A row that's just for you, with a name in its header
 function justYouRow(name, ...contents) {
   changeLog(shown, () => {
-    const row = element("div", "row private first run"), gutter = element("div", "gutter");
-    const body = element("div", "body"), head = element("div", "head");
+    const row = element("div", "row private first run", element("div", "gutter", avatarNode(myId)),
+      element("div", "body", element("div", "head", element("span", "name", name), element("span", "tag", "just you"),
+                                     timeElement(Date.now() / 1000)), ...contents));
     row.style.setProperty("--hue", hueOf(myId));
-    gutter.append(avatarNode(myId));
-    head.append(element("span", "name", name), element("span", "tag", "just you"), timeElement(Date.now() / 1000));
-    body.append(head, ...contents);
-    row.append(gutter, body);
-    shown.append(groupWith(row));
+    shown.append(element("div", "group", row));
   });
 }
 
 // A reply's view. The reply format is {title, parts}.
-function replyElement(reply) {
-  const view = element("div", "widgets");
-  view.append(...widgetElements(reply.parts));
-  return view;
-}
+const replyElement = (reply) => element("div", "widgets", ...widgetElements(reply.parts));
 
-function problemElement(text) {
-  const problem = element("div", "out error");
-  problem.append(...withReferences(text));
-  return problem;
-}
+const problemElement = (text) => element("div", "out error", ...withReferences(text));
 
 // A problem with text that you sent. The problem waits to show with the code that you're
 // running (see finishRun). If no code is running, like for a problem with table talk, the
@@ -379,12 +334,8 @@ export function addProblem(text) {
     captured = null;
     return done({problems: [text], replies: []});
   }
-  changeLog(shown, () => {
-    const row = element("div", "row first"), body = element("div", "body");
-    body.append(problemElement(text));
-    row.append(element("div", "gutter"), body);
-    shown.append(row);
-  });
+  changeLog(shown, () => shown.append(element("div", "row first", element("div", "gutter"),
+                                              element("div", "body", problemElement(text)))));
 }
 
 // A view that the rules sent back for code that you ran. The reply format is {title,
@@ -412,9 +363,7 @@ export function removeMessages(ids) {
       const nextMsg = next && row.classList.contains("first") && knownMessages.get(Number(next.dataset.id));
       if (nextMsg) replaceRow(next, messageRow(nextMsg, false));
     }
-    for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(id)}"]`)) {
-      quote.replaceWith(quoteNode(id, messageReference(id)));
-    }
+    remakeQuotes(id);
   }
 }
 
