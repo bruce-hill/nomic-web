@@ -51,7 +51,7 @@ function timers.schedule(sandbox, stub, args, delay, interval)
     if interval ~= nil and (not milliseconds(interval) or interval < MIN_INTERVAL) then
         error("A timer can go off again at most once every 10 minutes.", 0)
     end
-    return sandbox.fire(SCHEDULED, stub, args, sandbox.now + wait, interval and milliseconds(interval))
+    return sandbox:fire(SCHEDULED, stub, args, sandbox.now + wait, interval and milliseconds(interval))
 end
 
 -- Schedule an action to run once, `delay` seconds after `start`. `start` is the handle of
@@ -68,7 +68,7 @@ function timers.schedule_after(sandbox, stub, args, delay, start)
         error("A timer can only start from a time that an event happened, like (Proposal 3), or from a number of "
             .. "seconds since 1970.", 0)
     end
-    return sandbox.fire(SCHEDULED, stub, args, from + wait, nil)
+    return sandbox:fire(SCHEDULED, stub, args, from + wait, nil)
 end
 
 -- The timers that are still scheduled, with each one's handle and next due time (see
@@ -111,7 +111,7 @@ function timers.cancel(sandbox, handle)
     -- While the rules run again, cancelling does nothing, like scheduling
     if sandbox.setting_up then return end
     if not timers.is_pending(sandbox, handle) then error(tostring(handle) .. " isn't pending.", 0) end
-    sandbox.fire(CANCELLED, handle)
+    sandbox:fire(CANCELLED, handle)
 end
 
 -- When the next timer is due, or nil if none is scheduled

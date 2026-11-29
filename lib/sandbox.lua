@@ -329,9 +329,9 @@ local compiled, compiled_count = {children={}}, 0
 -- the cache (the replay invariant). `self.compiling` is the node of the code that ran
 -- last, and while it's set, compiled code comes from the cache. The cache relies on
 -- Sandbox.new running the same code in the same order every time. clickable_call adds the
--- calls that compiling makes clickable to `self.recording`. `clickable` makes a call
--- clickable again when the compiled code comes from the cache.
-local function compiling_run(self, run, clickable, clickables)
+-- calls that compiling makes clickable to `self.recording`. Sandbox:clickable makes a
+-- call clickable again when the compiled code comes from the cache.
+local function compiling_run(self, run)
     local function compile(env, code)
         local tree = env._1_parsed(code)
         if tree == nil then return true, nil end
@@ -345,12 +345,13 @@ local function compiling_run(self, run, clickable, clickables)
         local header = "-- File: " .. filename:gsub("\n.*", "...") .. "\n"
         local parent, key = self.compiling, nil
         if parent then
-            key = table.concat(sorted_keys(clickables), "\0") .. "\0\0" .. tostring(self.current_rule) .. "\0" .. text
+            key = table.concat(sorted_keys(self.clickables), "\0") .. "\0\0" .. tostring(self.current_rule) .. "\0"
+                .. text
         end
         local node = parent and parent.children[key]
         if node and node.lua then
             self.compiling = node
-            for _, call in ipairs(node.clickables) do clickable(call[1], call[2]) end
+            for _, call in ipairs(node.clickables) do self:clickable(call[1], call[2]) end
             local lua_text = node.lua
             if filename ~= node.filename then
                 lua_text = lua_text:gsub(node.filename:gsub("%p", "%%%0"), (filename:gsub("%%", "%%%%")))
@@ -384,6 +385,77 @@ local function compiling_run(self, run, clickable, clickables)
         if node then node.maps, node.chunk = env.SOURCE_MAP, tostring(lua.source) end
         return run(env, lua)
     end
+end
+
+-- Fail unless ($event is an event) declared the event with this stub
+function Sandbox:check_is_event(stub)
+    if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
+end
+
+-- Note that the running enactment changes a definition that isn't an action, like 'panel
+-- "Scoreboard"' (see Sandbox:finish_enactment). The definition as code is `before`, then
+-- the label of the action `stub` if `stub` is non-nil, and then `after`.
+function Sandbox:changed_definition(before, stub, after, key)
+    if key and self.statement_changes then self.statement_changes[key] = true end
+    if not (self.enactment and self.enactment.before) then return end
+    local label = stub and Limits.run_unlimited(self.label, self, stub) or ""
+    self.enactment.definitions[before .. label .. (after or "")] = true
+end
+
+-- The clickable entry for a stub. A stub that isn't clickable yet becomes clickable.
+function Sandbox:clickable(stub, pattern)
+    if type(stub) ~= "string" or type(pattern) ~= "string" then error("Only an action can be clickable.", 0) end
+    if not self.clickables[stub] then
+        self.clickables[stub] = {pattern=pattern, sections={}}
+        self:changed_definition("", stub, " is clickable", "clickable " .. stub)
+    end
+    return self.clickables[stub]
+end
+
+-- Make an event happen after its checks (see Sandbox:guard), and return the handle of the
+-- time that it happened. The log keeps the event's number among all events, its ordinal,
+-- time and arguments (see events.lua) before any listener runs. The handle is the event's
+-- name with the ordinal, like "(Proposal 7)", or "(Event 12)" with the number for an
+-- event without a name. Each listener gets the original arguments, and runs atomically,
+-- even if an earlier listener failed. While the rules run in Sandbox.new, the log already
+-- has the events, so it doesn't keep them again, and there's no handle.
+function Sandbox:fire(stub, ...)
+    self:check_is_event(stub)
+    if stub == SENT then self:check_message(...) end
+    self:guard(stub, ...)
+    local handle, args = nil, table.pack(...)
+    if not self.setting_up then
+        local sequence = self.event_count + 1
+        local ordinal = self.event_names[stub] and self.event_log:next_ordinal(stub) or sequence
+        self.event_log:add(sequence, self.entry_number, self.now, stub, ordinal, self.id_of, args.n, ...)
+        self.event_count = sequence
+        handle = self:handle_of(stub, sequence, ordinal)
+        if self.dry_run then
+            local text = Limits.run_unlimited(self.event_text, self, stub, args)
+            table.insert(self.dry_run.events, {handle=handle, text=text})
+        end
+    end
+    -- Each listener calls its action by stub, with the event's arguments in the listener's
+    -- positions. The listener is on the stack while the action runs.
+    local function run(listener)
+        local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(listener.action))
+        if type(fn) ~= "function" then error("(" .. listener.label .. ") isn't an action.", 0) end
+        if not listener.rule then error("(" .. listener.label .. ") isn't done by any rule.", 0) end
+        local mapped = {}
+        for i, position in ipairs(listener.positions) do mapped[i] = args[position] end
+        table.insert(self.listener_stack, stub .. ": " .. listener.key)
+        local done = table.pack(pcall(fn, table.unpack(mapped, 1, #listener.positions)))
+        table.remove(self.listener_stack)
+        if not done[1] then error(done[2], 0) end
+    end
+    for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
+        local ok, err = pcall(self.atomically, self, run, listener)
+        if not ok then
+            if type(err) == "table" and err.limit then error(err, 0) end
+            self:listener_failed(stub, listener, err)
+        end
+    end
+    return handle
 end
 
 -- A sandbox for the game. The sandbox records events in `event_log` (see events.lua), and
@@ -427,6 +499,7 @@ function Sandbox.new(event_log, time, starting)
     -- listener_stack: the keys of the listeners whose actions are running, innermost last.
     --                 A key is the event's stub and the listener's key, like
     --                 "1 voted 2 on: decide <- 3" (see kernel_fire).
+    -- handlers: the handler for each type of request, from (when $player says ...)
     -- timing: how many timers' actions are running (see timers.run)
     -- proposal: the proposal whose code is running, or nil (see Sandbox:enact_proposal)
     -- dry_run: the dry run that's running, or nil (see Sandbox:dry_run_of)
@@ -445,41 +518,16 @@ function Sandbox.new(event_log, time, starting)
     -- reads: what the running view has read so far, or nil (see Sandbox:noting_reads)
     -- views_kept: the views that the sandbox keeps (see Sandbox:kept_views)
     local self
-    local known = new_people(function(id) return self:profile(id) end)
-    local clickables = {}
     self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},
-        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, feeds={}, clickables=clickables,
+        quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, feeds={}, clickables={},
         events={}, event_checks={}, event_names={}, named_events={}, listener_stack={}, timing=0,
-        statement_defines={},
-        event_log=event_log, event_count=event_log:latest(), people=known, enacting=0,
+        statement_defines={}, handlers={},
+        event_log=event_log, event_count=event_log:latest(), enacting=0,
+        people=new_people(function(id) return self:profile(id) end),
         building={}}, Sandbox)
-    -- Fails unless ($event is an event) declared the event with this stub
-    local function check_is_event(stub)
-        if not self.events[stub] then error("(" .. analysis.event_pattern(self, stub) .. ") isn't an event.", 0) end
-    end
     -- The ID of a person, and the person with an ID, for the event log
-    local function id_of(value) return known.ids[value] end
-    local function person_with_id(id) return self:person(id) end
-    self.id_of, self.person_of = id_of, person_with_id
-    -- Note that the running enactment changes a definition that isn't an action, like
-    -- 'panel "Scoreboard"' (see Sandbox:finish_enactment). The definition as code is
-    -- `before`, then the label of the action `stub` if `stub` is non-nil, and then
-    -- `after`.
-    local function changed_definition(before, stub, after, key)
-        if key and self.statement_changes then self.statement_changes[key] = true end
-        if not (self.enactment and self.enactment.before) then return end
-        local label = stub and Limits.run_unlimited(self.label, self, stub) or ""
-        self.enactment.definitions[before .. label .. (after or "")] = true
-    end
-    -- The clickable entry for a stub. A stub that isn't clickable yet becomes clickable.
-    local function clickable(stub, pattern)
-        if type(stub) ~= "string" or type(pattern) ~= "string" then error("Only an action can be clickable.", 0) end
-        if not clickables[stub] then
-            clickables[stub] = {pattern=pattern, sections={}}
-            changed_definition("", stub, " is clickable", "clickable " .. stub)
-        end
-        return clickables[stub]
-    end
+    self.id_of = function(value) return self.people.ids[value] end
+    self.person_of = function(id) return self:person(id) end
     -- Define a clickable call's action, unless something defines it, as the function that
     -- gives the call's text, like "(Proposal 15)"
     local function define_reference(stub, pattern)
@@ -497,7 +545,7 @@ function Sandbox.new(event_log, time, starting)
     -- return the number of the last event that the query can see (see
     -- Sandbox:visible_count)
     local function query(stub, cost)
-        check_is_event(stub)
+        self:check_is_event(stub)
         charge(cost)
         return self:visible_count()
     end
@@ -507,55 +555,6 @@ function Sandbox.new(event_log, time, starting)
         for i, id in ipairs(self:everyone_ids()) do list[i] = self:person(id) end
         return list
     end
-    -- Make an event happen after its checks (see Sandbox:guard), and return the handle of
-    -- the time that it happened. The log keeps the event's number among all events, its
-    -- ordinal, time and arguments (see events.lua) before any listener runs. The handle
-    -- is the event's name with the ordinal, like "(Proposal 7)", or "(Event 12)" with the
-    -- number for an event without a name. Each listener gets the original arguments, and
-    -- runs atomically, even if an earlier listener failed. While the rules run in
-    -- Sandbox.new, the log already has the events, so it doesn't keep them again, and
-    -- there's no handle.
-    local function fire(stub, ...)
-        check_is_event(stub)
-        if stub == SENT then self:check_message(...) end
-        self:guard(stub, ...)
-        local handle, args = nil, table.pack(...)
-        if not self.setting_up then
-            local sequence = self.event_count + 1
-            local ordinal = self.event_names[stub] and self.event_log:next_ordinal(stub) or sequence
-            self.event_log:add(sequence, self.entry_number, self.now, stub, ordinal, id_of, args.n, ...)
-            self.event_count = sequence
-            handle = self:handle_of(stub, sequence, ordinal)
-            if self.dry_run then
-                local text = Limits.run_unlimited(self.event_text, self, stub, args)
-                table.insert(self.dry_run.events, {handle=handle, text=text})
-            end
-        end
-        -- Each listener calls its action by stub, with the event's arguments in the
-        -- listener's positions. The listener is on the stack while the action runs.
-        local function run(listener)
-            local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(listener.action))
-            if type(fn) ~= "function" then error("(" .. listener.label .. ") isn't an action.", 0) end
-            if not listener.rule then error("(" .. listener.label .. ") isn't done by any rule.", 0) end
-            local mapped = {}
-            for i, position in ipairs(listener.positions) do mapped[i] = args[position] end
-            table.insert(self.listener_stack, stub .. ": " .. listener.key)
-            local done = table.pack(pcall(fn, table.unpack(mapped, 1, #listener.positions)))
-            table.remove(self.listener_stack)
-            if not done[1] then error(done[2], 0) end
-        end
-        for _, listener in ipairs({table.unpack(self.events[stub] or {})}) do
-            local ok, err = pcall(self.atomically, self, run, listener)
-            if not ok then
-                if type(err) == "table" and err.limit then error(err, 0) end
-                self:listener_failed(stub, listener, err)
-            end
-        end
-        return handle
-    end
-    -- The handler for each type of request, from (when $player says ...)
-    local handlers = {}
-    self.handlers = handlers
     -- The kernel's widgets go in the view that the sandbox is computing (see
     -- Sandbox:collect)
     local function add_part(part)
@@ -579,12 +578,12 @@ function Sandbox.new(event_log, time, starting)
             error("A " .. kind .. " needs a name and a function.", 0)
         end
         define_named(self[kind .. "s"], name, fn)
-        changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. " " .. name)
+        self:changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. " " .. name)
     end
     local function remove_view(kind, name)
         self:may_define(VIEW_GRANTS[kind])
         if named(self[kind .. "s"], name) then
-            changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. " " .. name)
+            self:changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. " " .. name)
         end
         remove_named(self[kind .. "s"], name)
     end
@@ -709,7 +708,7 @@ function Sandbox.new(event_log, time, starting)
             -- The rules can change $event, so the kernel uses its own copy of the request
             event = self.handling
             local request = event.request
-            local handler = type(request) == "table" and handlers[request.type]
+            local handler = type(request) == "table" and self.handlers[request.type]
             if not handler then
                 local kind = type(request) == "table" and tostring(request.type) or type(request)
                 local id = self.people.ids[event.person]
@@ -728,10 +727,10 @@ function Sandbox.new(event_log, time, starting)
     end
     -- Note a change to a menu's section or to a listener (see changed_definition)
     local function changed_menu(stub, name)
-        changed_definition('menu "' .. name .. '" on ', stub, nil, "menu " .. stub .. ": " .. name)
+        self:changed_definition('menu "' .. name .. '" on ', stub, nil, "menu " .. stub .. ": " .. name)
     end
     local function changed_listener(stub, label, key)
-        changed_definition("after ", stub, " do (" .. label .. ")", "listener " .. stub .. ": " .. key)
+        self:changed_definition("after ", stub, " do (" .. label .. ")", "listener " .. stub .. ": " .. key)
     end
     -- The functions that the Lua code of the kernel's macros calls, by name. Each function
     -- is a global with "kernel_" before its name, like kernel_fire. In Nomsu, kernel_fire
@@ -748,7 +747,7 @@ function Sandbox.new(event_log, time, starting)
             local parts = self:collect(fn)
             if #parts == 0 then return end
             check_size(parts, "This message can't be posted: ")
-            return self.fire(SENT, nil, {parts=parts}, audience, thread)
+            return self:fire(SENT, nil, {parts=parts}, audience, thread)
         end,
         -- What a person sees of the message that the game is working out (see Sandbox:seen)
         view_message=function()
@@ -787,7 +786,7 @@ function Sandbox.new(event_log, time, starting)
         -- The handler for a type of request (see (when $person says ...))
         set_handler=function(type, handler)
             self:may_define("What players can say", handler)
-            handlers[type] = handler
+            self.handlers[type] = handler
         end,
         player_action=function(stub, fn, quoted)
             self:may_define("What players can say", fn)
@@ -804,7 +803,7 @@ function Sandbox.new(event_log, time, starting)
         -- the rules can write a reference as a call.
         clickable=function(stub, pattern)
             self:may_define("What's clickable")
-            clickable(stub, pattern)
+            self:clickable(stub, pattern)
             -- The kernel makes its own clickable actions before the sandbox exists, and
             -- defines those actions itself.
             define_reference(stub, pattern)
@@ -814,19 +813,19 @@ function Sandbox.new(event_log, time, starting)
             if type(name) ~= "string" or type(fn) ~= "function" then
                 error("A section of a menu needs a name and a function.", 0)
             end
-            define_named(clickable(stub, pattern).sections, name, fn)
+            define_named(self:clickable(stub, pattern).sections, name, fn)
             changed_menu(stub, name)
         end,
         title_of=function(stub, pattern, fn)
             self:may_define("Titles", fn)
-            clickable(stub, pattern).title = fn
-            changed_definition("title of ", stub, nil, "title " .. stub)
+            self:clickable(stub, pattern).title = fn
+            self:changed_definition("title of ", stub, nil, "title " .. stub)
         end,
         remove_menu=function(stub, _, name)
             self:may_define("Menus")
-            if clickables[stub] and named(clickables[stub].sections, name) then
+            if self.clickables[stub] and named(self.clickables[stub].sections, name) then
                 changed_menu(stub, name)
-                remove_named(clickables[stub].sections, name)
+                remove_named(self.clickables[stub].sections, name)
             end
         end,
         -- Define an event with its checks, or nil for the kernel's own events. `name` and
@@ -864,14 +863,14 @@ function Sandbox.new(event_log, time, starting)
             end
             if name and not old_name then
                 self.event_names[stub], self.named_events[name] = {stub=name, pattern=pattern}, stub
-                clickable(name, pattern)
+                self:clickable(name, pattern)
                 define_reference(name, pattern)
             end
             self.events[stub] = self.events[stub] or {}
             self.event_checks[stub] = checks
             return fn
         end,
-        fire=fire,
+        fire=function(...) return self:fire(...) end,
         -- Do an action after an event, with the event's arguments in some positions (see
         -- macros.listener_of). The listener is plain data, and the kernel calls the
         -- action by stub. The listener's rule is the rule whose code declares it. Doing
@@ -879,7 +878,7 @@ function Sandbox.new(event_log, time, starting)
         -- listener.
         after=function(stub, action, positions, label)
             self:may_define("What's done after an event")
-            check_is_event(stub)
+            self:check_is_event(stub)
             if type(action) ~= "string" or type(positions) ~= "table" or type(label) ~= "string" then
                 error("What's done after an event needs an action, positions and a label.", 0)
             end
@@ -913,14 +912,15 @@ function Sandbox.new(event_log, time, starting)
         -- nils.
         last_time=function(stub, mask, values, set, after)
             local upto = query(stub, QUERY_COST)
-            local found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, after or 0, upto))
+            local found = table.pack(self.event_log:last(stub, mask, values, self.id_of, self.person_of, after or 0,
+                upto))
             if set then set(table.unpack(found, 3, 2 + #mask)) end
             return found[1] and self:handle_of(stub, found[1], found[2])
         end,
         -- The number of the last time an event happened, or 0 if it hasn't
         last_sequence=function(stub, mask, values)
             local upto = query(stub, QUERY_COST)
-            return (self.event_log:last(stub, mask, values, id_of, person_with_id, 0, upto)) or 0
+            return (self.event_log:last(stub, mask, values, self.id_of, self.person_of, 0, upto)) or 0
         end,
         -- The greatest of some event numbers (see macros.since_query)
         latest=function(...)
@@ -935,7 +935,7 @@ function Sandbox.new(event_log, time, starting)
             local sequence, found_stub = self:occurrence(handle)
             local found = {}
             if sequence and found_stub == stub and sequence <= upto then
-                found = table.pack(self.event_log:last(stub, mask, values, id_of, person_with_id, sequence - 1,
+                found = table.pack(self.event_log:last(stub, mask, values, self.id_of, self.person_of, sequence - 1,
                     sequence))
             end
             if set then set(table.unpack(found, 3, 2 + #mask)) end
@@ -944,13 +944,13 @@ function Sandbox.new(event_log, time, starting)
         -- How many times an event has happened after the event numbered `since`, if given
         count_times=function(stub, mask, values, since)
             local upto = query(stub, QUERY_COST)
-            return self.event_log:count(stub, mask, values, id_of, since or 0, upto)
+            return self.event_log:count(stub, mask, values, self.id_of, since or 0, upto)
         end,
         -- An iterator over each time an event happened, oldest or newest first. The
         -- iterator gives each time's handle and captured arguments.
         each_time=function(stub, mask, values, newest_first)
             local upto = query(stub, QUERY_COST)
-            local next_time = self.event_log:each(stub, mask, values, id_of, person_with_id, upto, newest_first)
+            local next_time = self.event_log:each(stub, mask, values, self.id_of, self.person_of, upto, newest_first)
             return function()
                 query(stub, VISIT_COST)
                 local found = table.pack(next_time())
@@ -1020,7 +1020,7 @@ function Sandbox.new(event_log, time, starting)
         -- The proposal whose code Nomsu is compiling as it's enacted or tried, or nil
         proposal_being_compiled=function() return self.proposal end,
         -- The Lua code that a button runs (see views.button_lua)
-        button_code_for=function(body) return views.button_lua(self.nomsu.environment, body, clickables) end,
+        button_code_for=function(body) return views.button_lua(self.nomsu.environment, body, self.clickables) end,
         -- The stub and pattern of a call that's made clickable, as Lua code. If `now` is
         -- set and a rule is being enacted, the call is clickable at once. Then the rest
         -- of the rule can use the call, like a button that calls (vote yes on (Proposal
@@ -1041,7 +1041,7 @@ function Sandbox.new(event_log, time, starting)
                 end
             end
             if now and self.enacting > 0 then
-                clickable(call:get_stub(), table.concat(parts, " "))
+                self:clickable(call:get_stub(), table.concat(parts, " "))
                 if self.recording then table.insert(self.recording, {call:get_stub(), table.concat(parts, " ")}) end
             end
             return Text.as_lua(call:get_stub()) .. ", " .. Text.as_lua(table.concat(parts, " "))
@@ -1104,7 +1104,6 @@ function Sandbox.new(event_log, time, starting)
     for name, fn in pairs(internals) do environment["kernel_" .. name] = fn end
     for stub, fn in pairs(actions) do environment[Text.as_lua_id(stub)] = fn end
     for stub, fn in pairs(stdlib) do environment[Text.as_lua_id(stub)] = fn end
-    self.fire = fire
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment=environment,
@@ -1117,7 +1116,7 @@ function Sandbox.new(event_log, time, starting)
     for name, fn in pairs(compile_helpers) do self.nomsu.root[name] = fn end
     self.limits = REPLAYED_LIMITS
     local root = self.nomsu.root
-    root.run = compiling_run(self, root.run, clickable, clickables)
+    root.run = compiling_run(self, root.run)
     self.nomsu.environment.run = root.run
     self.compiling = compiled
     -- Random numbers that rules use have to come out the same in every replay (the replay
@@ -1135,7 +1134,7 @@ function Sandbox.new(event_log, time, starting)
     -- (say $message) in place of Nomsu's (say), which writes to the server's output.
     --
     -- An error or a yield inside a coroutine would leave a listener on the stack of the
-    -- listeners that are running (see fire). Then other code would run as that listener.
+    -- listeners that are running (see Sandbox:fire). Then other code would run as that listener.
     -- So the rules can't use coroutines.
     local runtime = self.nomsu.environment.RUNTIME_ENV
     for _, name in ipairs({"ask", "exit", "quit", "say", "say_1_inline", "yield", "resume", "coroutine_status_of",
@@ -1386,7 +1385,7 @@ end
 -- Record one of the events that only the kernel records (see Sandbox:guard)
 function Sandbox:record_own(stub, ...)
     self.recording_own = true
-    local ok, result = pcall(self.fire, stub, ...)
+    local ok, result = pcall(self.fire, self, stub, ...)
     self.recording_own = nil
     if not ok then error(result, 0) end
     return result
