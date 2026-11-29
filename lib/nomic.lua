@@ -1,24 +1,11 @@
 -- A game of Nomic, played with Nomsu. The game keeps its history and handles people who
 -- come to the game, send it code, or put it back as it was.
 --
--- The rules run in the game's sandbox (see sandbox.lua). Code that's tried, like a
--- proposal, also runs in the game's sandbox, in a transaction that's undone (see
--- trial.lua).
---
--- The game has one persistent sandbox, and that sandbox runs everything that happens in
--- the game, once. Code that a person submits runs in a separate sandbox for that person.
--- The person's sandbox has none of the game in it: only Nomsu
--- without printing, (Person $id), and the request-sending actions that
--- (when $person says ...) rules define. The game handles a request with (handle $event)
--- as soon as the action sends it. The action returns the result of
--- (handle $event) as plain data, like a score. Requests are the only way to affect the
--- game. Apart from the rules, which are public, requests are also the only way to learn
--- about the game. Text that a person sends that isn't code (see PlayerSandbox:is_code),
--- like "nice proposal!", is table talk. The game handles table talk as a (say $message)
--- request.
---
--- A person in a request, an answer or a panel leaves a sandbox as plain text. The
--- person's text comes back into a sandbox as the same person.
+-- The rules run in the game's one persistent sandbox (see sandbox.lua). Code that a person
+-- submits runs in a separate sandbox (see Game:submit). Requests that the person's code
+-- sends are the only way to affect the game. Apart from the rules, which are public,
+-- requests are also the only way to learn about the game. A person leaves a sandbox as
+-- plain text, and the text comes back into a sandbox as the same person.
 --
 -- Replaying the history has to give the same results every time. So everything that gets
 -- replayed runs with limits that don't depend on the server's speed.
@@ -49,34 +36,32 @@ local references = require("references")
 local mention = references.person
 local function ignore() end
 
--- The system's time as a whole number of milliseconds since 1970. Each entry of the
--- history records the time that the entry happened with this clock, so that the rules can
--- tell the time (see Game:now).
+-- The system's time as a whole number of milliseconds since 1970 (see Game:now)
 local posix_time = require("posix.time")
 local function system_clock()
     local t = posix_time.clock_gettime(posix_time.CLOCK_REALTIME)
     return t.tv_sec * 1000 + t.tv_nsec // 1000000
 end
 
--- The indices of the history's entries after entry `from` that make the game as it is
--- after entry `last`, in order. `from` defaults to 0. The result is nil if a revert after
--- `from` goes back to before `from`. A revert entry {revert_to=N} puts the game back as it
--- was after entry N, except that people's profiles stay as they are. So a revert entry
--- stands for the entries that make the game as it was after entry N, followed by the
--- profile entries after N. This function reads only the entries after `from`, so a game
--- that starts from its database doesn't read its whole history.
+-- The entry that entry `i` reverts to, or nil if entry `i` isn't a revert. An entry that
+-- was edited by hand might not go back, so clamping keeps the loops below finite.
+local function revert_target(history, i)
+    local to = history[i].revert_to
+    return to and math.max(0, math.min(math.tointeger(to) or 0, i - 1))
+end
+
+-- The indices of the history's entries after entry `from` (default: 0) that make the game
+-- as it is after entry `last`, in order. The result is nil if a revert after `from` goes
+-- back to before `from`. A revert entry {revert_to=N} stands for the entries that make the
+-- game as it was after entry N, followed by the profile entries after N. Profiles survive
+-- reverts. This function reads only the entries after `from`.
 local function effective(history, last, from)
     from = from or 0
     local backward = {}
     local i = last
     while i > from do
-        local to = history[i].revert_to
+        local to = revert_target(history, i)
         if to then
-            -- Game:revert only makes revert entries that go back to an earlier entry. This
-            -- entry comes from the database, though, and an entry that was edited by hand
-            -- might not go back. Clamping `to` keeps this loop from running forever or
-            -- going before the start.
-            to = math.max(0, math.min(math.tointeger(to) or 0, i - 1))
             if to < from then return nil end
             for j = i - 1, to + 1, -1 do
                 if history[j].profile then backward[#backward + 1] = j end
@@ -99,8 +84,7 @@ end
 local function trusted_entry(history, entry)
     local i = entry + 1
     while i <= #history do
-        local to = history[i].revert_to
-        to = to and math.max(0, math.min(math.tointeger(to) or 0, i - 1))
+        local to = revert_target(history, i)
         if to and to < entry then
             entry, i = to, to + 1
         else
@@ -113,23 +97,44 @@ end
 local Game = {}
 Game.__index = Game
 
--- Try enacting a proposal in the game, and then undo the code's work (see trial.lua).
--- Returns the problem with enacting the proposal, or nil if there isn't one.
-function Game:trial(prop)
-    return trial(self.sandbox, prop, self.log)
+-- fn(self)'s result, kept in self[key] until the rules change
+local function kept_until_rules_change(self, key, fn)
+    local sandbox, kept = self.sandbox, self[key]
+    if not (kept and kept.sandbox == sandbox and kept.count == sandbox:rule_count()) then
+        kept = {sandbox=sandbox, count=sandbox:rule_count(), value=fn(self)}
+        self[key] = kept
+    end
+    return kept.value
 end
 
--- Do the work of an entry of the history with fn(), and then add the entry to the
--- history and save it. All of this happens in a transaction that the record of
--- events joins (see EventLog:transaction). So the entry is saved with its events,
--- including its messages. If saving the entry fails, like when the disk is full, the game
--- stays as it was and the entry never happened. The error then propagates. Saving is the
--- last step, so the entry is saved only if everything else worked. This function returns
--- fn's results.
+-- fn's result, worked out as of the last entry and then rolled back (see
+-- Sandbox:worked_out). The result's `problems` lists the problems with the rules' (what
+-- $player sees of $message). The game logs the first problem.
+local function worked_out(self, fn)
+    local found = Limits.run_unlimited(function() return self.sandbox:worked_out(self.last_time or 0, fn) end)
+    if #found.problems > 0 then self.log("working out what people see of messages failed: " .. found.problems[1]) end
+    return found
+end
+
+-- The IDs of the online people who have come to the game and pass the optional keep(id)
+local function online_people(self, keep)
+    local joined, ids = {}, {}
+    for _, id in ipairs(self:everyone_ids()) do joined[id] = true end
+    for _, id in ipairs(self.online()) do
+        if joined[id] and (not keep or keep(id)) then ids[#ids + 1] = id end
+    end
+    return ids
+end
+
+-- Do the work of an entry with fn(), and then add the entry to the history and save it,
+-- all in one transaction of the record of events (see EventLog:transaction). If saving
+-- fails, the game stays as it was, the entry never happened, and the error propagates.
+-- Returns fn's results.
 function Game:commit(entry, fn)
     return self.event_log:transaction(function()
         local results = table.pack(fn())
-        self:note(entry)
+        table.insert(self.history, entry)
+        self.last_time = math.tointeger(entry.time)
         -- The database's data now includes this entry (see game_info.lua)
         self.event_log.info:set("head", #self.history)
         self.record(entry)
@@ -137,29 +142,27 @@ function Game:commit(entry, fn)
     end)
 end
 
--- Add an entry to the history (see Game:commit). An entry's request can be any plain data,
--- like a number, not just a table.
-function Game:note(entry)
-    table.insert(self.history, entry)
-    self.last_time = math.tointeger(entry.time)
-end
-
 -- The IDs of everyone who has come to the game
 function Game:everyone_ids()
     return self.sandbox:everyone_ids()
 end
 
--- The titles of references, by the references' text. The page shows each reference's
--- title. A rule's title is a summary of its code, like "Rule 7: (winning points) means
--- 100" (see Sandbox.summary), or "Rule 7" if the summary is empty. The rules give titles to
--- the references that threads are about, like a proposal (see (title of $call $body) in
--- kernel.nom). Only a reference with a title has a thread (see Game:has_thread). The
--- rules work out the titles of the references in `threads`. Without `threads`, the rules
--- work out the titles of every thread that has a message. This function works out the
--- titles as of the last entry, so it doesn't read the clock.
+-- The titles of references, by the references' text. A rule's title is like "Rule 7:
+-- (winning points) means 100" (see Sandbox.summary), or "Rule 7". The rules give titles to
+-- other references, like a proposal (see (title of $call $body) in kernel.nom). The rules
+-- work out the titles of `threads`, or of every thread with a message if `threads` is nil.
+-- The titles are as of the last entry, so this function doesn't read the clock.
 function Game:titles(threads)
     local titles = {}
-    for reference, title in next, self:rule_titles() do titles[reference] = title end
+    local rule_titles = kept_until_rules_change(self, "rule_titles_kept", function()
+        local kept = {}
+        for i, code in ipairs(self.sandbox:rule_texts()) do
+            local summary = Sandbox.summary(code)
+            kept[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or "Rule " .. i
+        end
+        return kept
+    end)
+    for reference, title in next, rule_titles do titles[reference] = title end
     local defined = Limits.run_unlimited(function()
         local all = {}
         for thread in next, (self.sandbox:threads()) do all[#all + 1] = thread end
@@ -170,36 +173,17 @@ function Game:titles(threads)
     return titles
 end
 
--- The rules' titles, by the rules' references (see Game:titles). The game works out the
--- titles again only when the rules change, like Game:rule_info.
-function Game:rule_titles()
-    local sandbox, cached = self.sandbox, self.rule_titles_cache
-    if not (cached and cached.sandbox == sandbox and cached.count == sandbox:rule_count()) then
-        cached = {sandbox=sandbox, count=sandbox:rule_count(), titles={}}
-        for i, code in ipairs(sandbox:rule_texts()) do
-            local summary = Sandbox.summary(code)
-            cached.titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or "Rule " .. i
-        end
-        self.rule_titles_cache = cached
-    end
-    return cached.titles
-end
-
 -- Whether people can post in the thread about a reference. Only a reference with a title
--- has a thread. So the rules decide which threads exist, and the rules can hide a thread by
--- taking away the reference's title.
+-- has a thread, so the rules decide which threads exist.
 function Game:has_thread(thread)
     return self:titles({thread})[thread] ~= nil
 end
 
--- The threads that have messages for everyone, with a summary of each thread's messages
--- for everyone (see EventLog:threads). The thread format is {thread, last, count, time,
--- first_from, last_from}. `thread` is the reference that the thread is about, like
--- "(Proposal 7)". `last` is the number of the thread's last message. The page lists the
--- threads by `last`. A thread without a title isn't listed (see Game:has_thread). The
--- second result is the general chat's summary, without `thread`, or nil if the general
--- chat has no messages for everyone. `titles` is from Game:titles. If `titles` is nil,
--- this function calls Game:titles.
+-- The threads with a title that have messages for everyone, newest first (see
+-- EventLog:threads). The thread format is {thread, last, count, time, first_from,
+-- last_from}. `thread` is the thread's reference, like "(Proposal 7)". `last` is the
+-- number of the thread's last message. The second result is the general chat's summary,
+-- without `thread`, or nil. `titles` defaults to Game:titles().
 function Game:threads(_, titles)
     titles = titles or self:titles()
     local list = {}
@@ -215,21 +199,16 @@ function Game:threads(_, titles)
 end
 
 -- A page of the messages in a thread that a person sees, in chronological order (max:
--- THREAD_PAGE). `thread` is the thread's reference, or nil for the general chat. If
--- `before` is given, the page has the messages before message number `before`. Otherwise,
--- the page has the thread's latest messages. The second result says whether the thread
--- has older messages. A thread without a title has no messages (see Game:has_thread). The
--- message format is like Game:recent's, and the game keeps what the person was shown in
--- the same way.
+-- THREAD_PAGE). `thread` is the thread's reference, or nil for the general chat. The page
+-- has the messages before message number `before`, or the latest messages if `before` is
+-- nil. The second result says whether the thread has older messages. The message format
+-- is like Game:recent's, and the game keeps what the person was shown in the same way.
 function Game:thread_messages(person, thread, before)
     if thread and not self:has_thread(thread) then return {}, false end
-    local found = Limits.run_unlimited(function()
-        return self.sandbox:worked_out(self.last_time or 0, function()
-            local messages, more, problems = self.sandbox:thread_messages(person, thread, before, THREAD_PAGE)
-            return {messages=messages, more=more, problems=problems}
-        end)
+    local found = worked_out(self, function()
+        local messages, more, problems = self.sandbox:thread_messages(person, thread, before, THREAD_PAGE)
+        return {messages=messages, more=more, problems=problems}
     end)
-    if #found.problems > 0 then self.log("working out what people see of messages failed: " .. found.problems[1]) end
     local list, shown = {}, self.chat_shown[person] or {}
     self.chat_shown[person] = shown
     for i = #found.messages, 1, -1 do
@@ -240,100 +219,85 @@ function Game:thread_messages(person, thread, before)
     return list, found.more
 end
 
--- Some messages as each of some people sees them, by the people's IDs, in a transaction
--- that's always rolled back (see Sandbox:seen). `handles` lists the messages' handles. The
--- game logs the problems with the rules' (what $player sees of $message).
+-- Some messages as each of some people sees them, by the people's IDs (see Sandbox:seen).
+-- `handles` lists the messages' handles.
 function Game:seen_by(ids, handles)
-    local result = Limits.run_unlimited(function()
-        return self.sandbox:worked_out(self.last_time or 0, function()
-            local seen, problems = {}, {}
-            for _, id in ipairs(ids) do
-                local list = {}
-                for _, handle in ipairs(handles) do
-                    local message, problem = self.sandbox:seen(id, handle)
-                    if message then list[#list + 1] = message end
-                    if problem then problems[#problems + 1] = problem end
-                end
-                seen[id] = list
+    return worked_out(self, function()
+        local seen, problems = {}, {}
+        for _, id in ipairs(ids) do
+            local list = {}
+            for _, handle in ipairs(handles) do
+                local message, problem = self.sandbox:seen(id, handle)
+                if message then list[#list + 1] = message end
+                if problem then problems[#problems + 1] = problem end
             end
-            return {seen=seen, problems=problems}
-        end)
-    end)
-    if #result.problems > 0 then self.log("working out what people see of messages failed: " .. result.problems[1]) end
-    return result.seen
+            seen[id] = list
+        end
+        return {seen=seen, problems=problems}
+    end).seen
 end
 
--- The most recent messages that a person sees, in chronological order (max: MAX_RECENT).
--- The messages are from the general chat and from every thread that has a title (see
--- Game:has_thread). A person sees these messages on connecting. The message format is
--- {id, seq, time, text, from, private, parts, thread, censored} (see Sandbox:seen). The game
--- keeps what the person was shown, so it can tell when the messages change (see
--- Game:refresh_chat).
+-- The most recent messages that a person sees on connecting, in chronological order (max:
+-- MAX_RECENT), from the general chat and the threads with titles. The message format is
+-- {id, seq, time, text, from, private, parts, thread, censored} (see Sandbox:seen). The
+-- game keeps what the person was shown (see Game:refresh_chat).
 function Game:recent(person)
-    local found = Limits.run_unlimited(function()
-        return self.sandbox:worked_out(self.last_time or 0, function()
-            local messages, problems = self.sandbox:recent_messages(person, MAX_RECENT)
-            return {messages=messages, problems=problems}
-        end)
+    local found = worked_out(self, function()
+        local messages, problems = self.sandbox:recent_messages(person, MAX_RECENT)
+        return {messages=messages, problems=problems}
     end)
-    if #found.problems > 0 then self.log("working out what people see of messages failed: " .. found.problems[1]) end
-    local titles, list = self:titles(), {}
+    local titles, list, shown = self:titles(), {}, {}
     for i = #found.messages, 1, -1 do
         local message = found.messages[i]
-        if not message.thread or titles[message.thread] then list[#list + 1] = message end
+        if not message.thread or titles[message.thread] then
+            list[#list + 1] = message
+            shown[message.id] = store.serialize(message)
+        end
     end
-    local shown = {}
-    for _, message in ipairs(list) do shown[message.id] = store.serialize(message) end
     self.chat_shown[person] = shown
     return list
 end
 
--- Work out again the messages that each person was shown, and tell them what changed (see
--- Game:recent). A message changes when it's hidden, for example. A message that a person
--- no longer sees is removed, like the messages of the entries that a revert undid. The
--- game works out the person's recent messages again, and then the older messages that the
--- person was shown, like a thread's older messages (see Game:thread_messages). `ids`
--- lists the people's IDs.
+-- Work out again the messages that each of the people in `ids` was shown. Then tell them
+-- which messages changed, like a hidden message, and which they no longer see, like the
+-- messages of the entries that a revert undid. The older messages are the ones that the
+-- person was shown before their recent messages (see Game:thread_messages).
 function Game:refresh_chat(ids)
     local titles
     for _, id in ipairs(ids) do
         local before = self.chat_shown[id]
         if before then
-            local changed, removed, now, oldest = {}, {}, {}, math.huge
-            for _, message in ipairs(self:recent(id)) do
-                local text = store.serialize(message)
-                now[message.id], oldest = text, math.min(oldest, message.id)
+            local changed, now, oldest = {}, {}, math.huge
+            local function compare(message, text)
                 if before[message.id] and before[message.id] ~= text then
                     message.to = {id}
                     changed[#changed + 1] = message
                 end
             end
+            for _, message in ipairs(self:recent(id)) do
+                local text = store.serialize(message)
+                now[message.id], oldest = text, math.min(oldest, message.id)
+                compare(message, text)
+            end
             local older = {}
             for message_id in next, before do
-                if message_id < oldest then
-                    older[#older + 1] = references.message(message_id)
-                elseif not now[message_id] then
-                    removed[#removed + 1] = message_id
-                end
+                if message_id < oldest then older[#older + 1] = references.message(message_id) end
             end
             -- Game:recent forgot the older messages, so the game keeps the ones that the
             -- person still sees
-            local still = {}
             if #older > 0 then
                 titles = titles or self:titles()
                 for _, message in ipairs(self:seen_by({id}, older)[id]) do
                     if not message.thread or titles[message.thread] then
                         local text = store.serialize(message)
-                        still[message.id], self.chat_shown[id][message.id] = true, text
-                        if before[message.id] ~= text then
-                            message.to = {id}
-                            changed[#changed + 1] = message
-                        end
+                        now[message.id], self.chat_shown[id][message.id] = text, text
+                        compare(message, text)
                     end
                 end
             end
+            local removed = {}
             for message_id in next, before do
-                if message_id < oldest and not still[message_id] then removed[#removed + 1] = message_id end
+                if not now[message_id] then removed[#removed + 1] = message_id end
             end
             table.sort(removed)
             if #removed > 0 then self.removed(id, removed) end
@@ -342,11 +306,9 @@ function Game:refresh_chat(ids)
     end
 end
 
--- The menu that a person sees on clicking something. `reference` names the clicked thing
--- (see references.lua). The reference can be like "(Proposal 15)", or it can name a
--- message that the person was sent, like "(Message 42)". The reference can also name a
--- person who has come to the game, like '(Person "guest:alice")'. The menu is a list of
--- the sections that show something, and each section is like a panel (see Sandbox:menu).
+-- The menu that a person sees on clicking a reference, like "(Proposal 15)", a message
+-- that the person was sent, or a person who has come to the game (see references.lua).
+-- The menu is a list of sections, and each section is like a panel (see Sandbox:menu).
 -- Returns nil and the problem if the clicked thing has no menu. Menus can't change the
 -- game.
 function Game:menu(person, reference)
@@ -364,11 +326,9 @@ function Game:menu(person, reference)
     end)
 end
 
--- Open a menu for a person (see Game:menu). Whenever the game changes, it works out
--- the menu again with the person's panels (see Game:show_panels). The game stops when the
--- person closes the menu or opens another one. `request` is the page's name for the menu.
--- The game sends `request` to the page with each change. Returns the menu, or nil and the
--- problem, like Game:menu.
+-- Open a menu for a person, and return it like Game:menu. The game works out the menu
+-- again with the person's panels until the person closes it (see Game:show_panels).
+-- `request` is the page's name for the menu, and the game sends it with each change.
 function Game:open_menu(person, reference, request)
     local reads, sections, problem = self.sandbox:noting_reads(self.menu, self, person, reference)
     self.menus[person] = {reference=reference, request=request, shown=store.serialize({sections, problem}),
@@ -376,8 +336,7 @@ function Game:open_menu(person, reference, request)
     return sections, problem
 end
 
--- Close the menu that a person has open if `request` opened that menu. If `request` is
--- nil, close any menu that the person has open.
+-- Close the person's open menu if `request` opened it, or if `request` is nil
 function Game:close_menu(person, request)
     local open = self.menus[person]
     if open and (request == nil or open.request == request) then self.menus[person] = nil end
@@ -385,32 +344,21 @@ end
 
 -- opts:
 --   history: the entries that earlier sessions passed to `record`, as a list or as an
---            object that acts like a list (see Storage:history). The game adds new
---            entries to the end of the history. Without `history`, the game starts with
---            an empty list.
+--            object that acts like a list (see Storage:history). The default is {}.
 --   tell: fn(recipient, message), called with each message that the game sends to a
---         person. A message is the rules' event ($sender sent $content to $audience in
---         $thread), as the person sees it (see Sandbox:seen). The format is {id, text,
---         from, private, parts, thread, seq, time, censored}. `id` is the message's
---         number, and `seq` is the position of the message's entry in the history. `time`
---         is the message's time in milliseconds since 1970 (see Game:now). A notice from
---         the kernel, like a revert's announcement, has only `text`, and it isn't kept.
---   record: fn(entry), called with each new entry. `record` must save the entry so that
---           the game can replay it later. If `record` can't save the entry, it
---           raises an error, and the entry didn't happen.
---   event_log: the record of the game's events (see events.lua). If the entries are
---              saved, the record of events is in the same database as the entries. So an
---              entry and its events are saved together (see Game:commit). Without
---              `event_log`, the game keeps a record of events in memory, and that record
---              isn't saved.
+--         person (see Game:recent). `id` is the message's number, and `seq` is the
+--         position of the message's entry in the history. A notice from the kernel, like
+--         a revert's announcement, has only `text`, and it isn't kept.
+--   record: fn(entry), called with each new entry. `record` saves the entry or raises an
+--           error. After an error, the entry didn't happen.
+--   event_log: the record of the game's events (see events.lua), in the same database as
+--              the entries (see Game:commit). The default keeps the events in memory.
 --   rules_changed: fn(rules), called with the list of rules when a rule is enacted or the
 --                  game is put back as it was
---   threads_changed: fn(), optional, called when the titles change or the game is put
---                    back as it was. The titles can change (see Game:titles), and people's
---                    lists of threads can change after a revert (see Game:threads).
+--   threads_changed: fn(), optional, called when the titles change (see Game:titles) or
+--                    the game is put back as it was
 --   removed: fn(person, ids), optional, called with the numbers of the messages that a
---            person was shown and doesn't see any more, like the messages of the entries
---            that a revert undid (see Game:refresh_chat)
+--            person was shown and doesn't see any more (see Game:refresh_chat)
 --   marked: fn(messages), optional, called with the messages that people were shown and
 --           now see differently, like a message that was hidden. Each message has `to`, a
 --           list of the IDs of the people who see it this way.
@@ -420,21 +368,16 @@ end
 --                 contents of a person's open menu when the menu changes (see
 --                 Game:open_menu)
 --   online: fn(), optional, which returns the IDs of the people whose panels the game
---           works out when it changes. Without `online`, the game works out the
---           panels of everyone who has come to the game.
---   schedule_changed: fn(), optional, called when the game has changed. The time that the
---                     next timer is due might have changed too (see Game:next_due).
+--           works out. The default is everyone who has come to the game.
+--   schedule_changed: fn(), optional, called when the game has changed, since the next
+--                     timer's time might have changed too (see Game:next_due)
 --   panels_due: fn(), optional, called when the game has changed, so that the caller can
---               run Game:show_panels later. Without `panels_due`, the game runs
---               Game:show_panels at once. The server waits a little before running
---               Game:show_panels, so that people see many changes together.
---   log: fn(text), optional, called with the whole text of each error to help debug the
---        error. The game also calls `log` with the text that the game's sandbox prints.
---   clock: fn(), optional, which returns the time as a whole number of milliseconds since
---          1970. The default is the system's clock. A test can pass a clock of its own to
---          choose the time.
+--               run Game:show_panels later. The default runs Game:show_panels at once.
+--   log: fn(text), optional, called with the whole text of each error and with the text
+--        that the game's sandbox prints
+--   clock: fn(), optional, which returns the time in whole milliseconds since 1970. The
+--          default is the system's clock.
 --   rules: optional, a list of the starting rules' code (see Sandbox.starting_rules). The
---          game runs the starting rules when it starts over (see Game:rebuild). The
 --          default is the starting rules in rules/*.nom.
 --   replay: if true, the game replays the whole history, even if the database already
 --           has the game's data (see Game:rebuild)
@@ -448,15 +391,14 @@ function Game.new(opts)
     self.clock = opts.clock or system_clock
     self.starting_rules = opts.rules
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
-    self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
-    self.menu_changed, self.threads_changed = opts.menu_changed or ignore, opts.threads_changed or ignore
-    self.removed, self.marked = opts.removed or ignore, opts.marked or ignore
+    for _, name in ipairs({"panels_changed", "log", "menu_changed", "threads_changed", "removed", "marked",
+            "schedule_changed"}) do
+        self[name] = opts[name] or ignore
+    end
     self.online = opts.online or function() return self:everyone_ids() end
     self.panels_due = opts.panels_due or function() self:show_panels() end
-    self.schedule_changed = opts.schedule_changed or ignore
-    -- The serialized panels that each person was last shown, so that the game can tell when
-    -- they change. `shown_at` has the number of times that the game had changed when
-    -- each person was last shown panels (see Game:changed).
+    -- The serialized panels that each person was last shown, and the value of `changes`
+    -- then (see Game:changed)
     self.shown, self.shown_at, self.changes = {}, {}, 0
     -- The menu that each person has open, by their ID (see Game:open_menu)
     self.menus = {}
@@ -465,9 +407,8 @@ function Game.new(opts)
     -- some of them differently now (see Game:refresh_chat)
     self.chat_shown, self.chat_stale = {}, false
     -- The database usually has the game's data as it was after the whole history (see
-    -- game_info.lua). Then the game replays nothing. The game replays the whole history if
-    -- the data was made with other code, or if the database has data from entries that
-    -- the history doesn't have.
+    -- game_info.lua). The game replays the whole history if other code made the data, or
+    -- if the data has entries that the history doesn't have.
     local info = self.event_log.info
     if info:get("version") and info:get("format") ~= code_version.format then
         error(events.OLD_DATABASE, 0)
@@ -478,11 +419,9 @@ function Game.new(opts)
     return self
 end
 
--- The time to record for a new entry of the history, in milliseconds since 1970. The
--- events that happen while the game handles the entry have the entry's time. The rules
--- never read a clock, so replaying the history gives them the same times. The system's
--- clock can go backward, like when the clock is corrected. The history's times never go
--- backward, though: an entry is never earlier than the entry before it.
+-- The time to record for a new entry, in milliseconds since 1970. The entry's events have
+-- this time, so a replay gives the rules the same times. The history's times never go
+-- backward, even when the system's clock does.
 function Game:now()
     local time = self.clock()
     if math.type(time) ~= "integer" then error("The game's clock has to give a whole number of milliseconds.") end
@@ -491,22 +430,18 @@ function Game:now()
     return time
 end
 
--- Note that the game has changed. People's panels and the time that the next timer is due
--- might have changed too.
+-- Note that the game has changed, so people's panels and the next timer might have changed
 function Game:changed()
     self.changes = self.changes + 1
     self.panels_due()
     self.schedule_changed()
 end
 
--- Make the game's sandbox from the game's database, as the game was after entry `from` of
--- the history. First, the database forgets what the entries after `from` did (see
--- EventLog:forget_after). Then the game replays the entries after `from` that are in
--- effect (see effective). The game starts over if `from` is 0, if a revert after `from`
--- went back to before it, or if the rules in the database don't run. Then the game runs
--- the starting rules and replays the whole history. All of this happens in one
--- transaction of the database. Afterward, the database has the game's data as it is after
--- the whole history.
+-- Make the game's sandbox from the game's database as it was after entry `from`, and then
+-- replay the entries after `from` that are in effect (see effective). The game starts
+-- over from the starting rules if `from` is 0, if a revert after `from` went back to
+-- before it, or if the rules in the database don't run. All of this happens in one
+-- transaction of the database.
 function Game:rebuild(from)
     local _ <close> = self.event_log:savepoint()
     local indices = from > 0 and effective(self.history, #self.history, from)
@@ -538,16 +473,12 @@ function Game:rebuild(from)
         .. " failures")
 end
 
--- Put the game back as it was after entry `to` of the history. `to` is the entry's seq.
--- A revert can undo a rule that broke the game in a way that the rules might not be able
--- to fix, like a rule that makes every proposal fail. The game forgets the data of the
--- entries that the revert undoes (see Game:rebuild). A later revert that puts those
--- entries back makes their data again by replaying them. A revert is the kernel's work, not
--- the rules' work, so broken rules can't stop it. A revert is an entry of its own,
--- so nothing is lost from the history. A later revert to an entry before this revert
--- undoes this revert. Messages are events, so a revert forgets the messages of the
--- entries that it undoes, and the game tells people (see Game:refresh_chat). The game
--- tells everyone who has come to the game about the revert, in a notice.
+-- Put the game back as it was after entry `to` of the history, like to undo a rule that
+-- makes every proposal fail. A revert is the kernel's work, so broken rules can't stop it.
+-- A revert is an entry of its own, so nothing is lost from the history, and a later
+-- revert to an earlier entry undoes it. The game forgets the data and the messages of the
+-- entries that the revert undoes (see Game:refresh_chat), and it tells everyone who has
+-- come to the game about the revert in a notice.
 function Game:revert(person, to, reason)
     if math.type(to) ~= "integer" or to < 0 or to >= #self.history then
         error("The game can only be put back to an earlier entry of its history.", 0)
@@ -567,16 +498,13 @@ function Game:revert(person, to, reason)
     self:changed()
 end
 
--- The game handles an entry of the history, saves it, and sends people its
--- messages. The entry is a request or the alarm for timers that are due. `who`
--- describes the entry in the log, like "alice's request". The first result is whether
--- the entry was saved. An entry that wasn't saved didn't happen. The second result is
--- whether the sandbox handled the entry, and the third result is the answer or the
--- problem. Handling the entry is the game's work. So if some person's code is running,
--- the game's work doesn't count against that code's limits. The game's sandbox gets
--- limits of its own instead. If the rules handle the entry, the game sends each view that
--- the rules reply with to reply(text, "view", view). The view format is {title, parts}
--- (see the effects in sandbox.lua). `reply` is optional.
+-- The game handles an entry of the history, saves it, and sends people its messages. The
+-- entry is a request or the alarm for timers that are due. `who` describes the entry in
+-- the log, like "alice's request". The results are whether the entry was saved, whether
+-- the sandbox handled the entry, and the answer or the problem. The game's work doesn't
+-- count against the limits of a person's running code. The game sends each view that the
+-- rules reply with to the optional reply(text, "view", view). The view format is {title,
+-- parts} (see the effects in sandbox.lua).
 function Game:handle_entry(entry, who, reply)
     return Limits.run_unlimited(function()
         local printed, notices, replies = Buffer.new(), {}, {}
@@ -592,7 +520,7 @@ function Game:handle_entry(entry, who, reply)
             notice=function(recipient, text) notices[#notices + 1] = {to=recipient, text=text} end,
             reply=function(view) replies[#replies + 1] = view end,
             send=ignore,
-            try=function(prop) return self:trial(prop) end,
+            try=function(prop) return trial(self.sandbox, prop, self.log) end,
         }
         local saved, sent, run_ok, result, output = pcall(self.commit, self, entry, function()
             local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)
@@ -611,19 +539,14 @@ function Game:handle_entry(entry, who, reply)
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
             return false
         end
-        -- If the titles changed, send the threads and titles before the messages. Then the
-        -- messages that mention titled things show the titles. A new rule, a new proposal
-        -- or a new thread can change the titles. The page adds a new thread to its list
-        -- when the thread's first message comes.
+        -- If the titles changed, send the threads and titles before the messages, so the
+        -- messages that mention titled things show the titles
         local titles = store.serialize(self:titles())
         if titles ~= self.titles_sent then
             self.titles_sent = titles
             self.threads_changed()
         end
-        if run_ok then
-            self:tell_new_messages(before)
-            if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
-        end
+        if run_ok then self:tell_new_messages(before) end
         for _, notice in ipairs(run_ok and notices or {}) do self.tell(notice.to, {text=notice.text}) end
         if run_ok and reply then
             for _, view in ipairs(replies) do reply(view_text(view.parts), "view", view) end
@@ -640,35 +563,40 @@ function Game:handle_entry(entry, who, reply)
     end)
 end
 
--- Tell the people who are online the new messages that they see. The new messages are
--- the messages after the event numbered `before` (see Game:seen_by).
+-- Tell the people who are online the messages after the event numbered `before`. If those
+-- events might change what people see of older messages, the game works out the older
+-- messages again later (see Game:show_panels).
 function Game:tell_new_messages(before)
     local handles = self.sandbox:message_handles(before, false)
-    if #handles == 0 then return end
-    local ids, joined = {}, {}
-    for _, id in ipairs(self:everyone_ids()) do joined[id] = true end
-    for _, id in ipairs(self.online()) do
-        if joined[id] then ids[#ids + 1] = id end
-    end
-    local seen = self:seen_by(ids, handles)
-    for _, id in ipairs(ids) do
-        local shown = self.chat_shown[id] or {}
-        self.chat_shown[id] = shown
-        for _, message in ipairs(seen[id]) do
-            shown[message.id] = store.serialize(message)
-            self.tell(id, message)
+    if #handles > 0 then
+        local ids = online_people(self)
+        local seen = self:seen_by(ids, handles)
+        for _, id in ipairs(ids) do
+            local shown = self.chat_shown[id] or {}
+            self.chat_shown[id] = shown
+            for _, message in ipairs(seen[id]) do
+                shown[message.id] = store.serialize(message)
+                self.tell(id, message)
+            end
         end
     end
+    if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
 end
 
--- The game handles a request. `thread` is the thread that the request came from, or nil
--- (see Game:submit). Returns whether the game handled the request, followed by the answer
--- or the problem as text. The rules' replies go to `reply` (see Game:handle_entry).
+-- Whether `value` is plain data of at most `max` bytes. The second result is the problem
+-- otherwise.
+local function sendable(value, max)
+    local ok, text = pcall(store.serialize, value)
+    if ok and #text <= max then return true end
+    return false, ok and "it's too big" or text
+end
+
+-- The game handles a request from a thread, or from the general chat if `thread` is nil.
+-- Returns whether the game handled the request, followed by the answer or the problem as
+-- text. The rules' replies go to `reply` (see Game:handle_entry).
 function Game:answer(person, request, thread, reply)
-    local ok, request_text = pcall(store.serialize, request)
-    if not ok or #request_text > MAX_REQUEST then
-        return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
-    end
+    local ok, why = sendable(request, MAX_REQUEST)
+    if not ok then return false, "That request can't be sent: " .. why end
     -- Timers that are already due run first, so the history stays in chronological order
     self:run_due()
     local kind = type(request) == "table" and tostring(request.type) or type(request)
@@ -679,13 +607,8 @@ function Game:answer(person, request, thread, reply)
     if not saved then return false, "The game couldn't save that, so it didn't happen." end
     if not run_ok and is_denial(result) then return false, short(result) end
     if not run_ok then return false, "The game had an error: " .. short(result) end
-    if result ~= nil then
-        local serialized_ok, serialized = pcall(store.serialize, result)
-        if not serialized_ok or #serialized > MAX_ANSWER then
-            local why = serialized_ok and "it's too big" or serialized
-            return false, "The game's answer can't be sent: " .. why
-        end
-    end
+    ok, why = sendable(result, MAX_ANSWER)
+    if result ~= nil and not ok then return false, "The game's answer can't be sent: " .. why end
     return true, result
 end
 
@@ -697,9 +620,8 @@ function Game:next_due()
     return due
 end
 
--- If any timers are due, add an alarm entry to the history. The alarm entry runs the
--- timers that are due (see Sandbox:handle). The server calls this function when the next
--- timer is due. Game:answer and Game:set_profile also call this function before they add
+-- If any timers are due, add an alarm entry that runs them to the history (see
+-- Sandbox:handle). Game:answer and Game:set_profile call this function before they add
 -- their own entries.
 function Game:run_due()
     local due = self:next_due()
@@ -707,25 +629,17 @@ function Game:run_due()
     local time = self:now()
     if due > time then return end
     self:handle_entry({alarm=true, time=time}, "the timers that were due")
-    -- Timers that are still due wait ALARM_RETRY milliseconds before the game tries them
-    -- again, so that they don't keep the server busy. Timers can still be due after an
-    -- alarm because the alarm failed, or because a run scheduled them, like a timer that
-    -- schedules itself again right away.
+    -- Timers that are still due, like after a failed alarm or a timer that schedules
+    -- itself again at once, wait ALARM_RETRY milliseconds so they don't keep the server busy
     local still_due = self.sandbox:next_due()
     self.alarm_retry = still_due and still_due <= time and time + ALARM_RETRY or nil
 end
 
 -- Work out the panels of each person who is online, if the game has changed since the
 -- person was last shown panels. Call panels_changed for each person whose panels changed
--- (see Game:panels). Call menu_changed for each person whose open menu changed (see
--- Game:open_menu). Each panel was serialized when it was worked out, so the whole
--- view can be serialized too.
+-- (see Game:panels), and menu_changed for each person whose open menu changed.
 function Game:show_panels()
-    local joined, ids = {}, {}
-    for _, id in ipairs(self:everyone_ids()) do joined[id] = true end
-    for _, id in ipairs(self.online()) do
-        if joined[id] and self.shown_at[id] ~= self.changes then ids[#ids + 1] = id end
-    end
+    local ids = online_people(self, function(id) return self.shown_at[id] ~= self.changes end)
     -- Working out people's recent messages again is slow, so the game does it only when an
     -- entry might have changed what people see of older messages (see
     -- Sandbox:changed_what_people_see)
@@ -764,16 +678,12 @@ function Game:show_panels()
     end
 end
 
--- The panels that a person sees now, in order. The panel format is {name, parts}, or
--- {name, error} if working out the panel failed. `parts` is a list of tables like
--- {text=...}, and it's empty if the panel is hidden. The list of panels is empty for
--- someone who hasn't come to the game. Panels can't change the game (see Sandbox:view).
+-- The panels that a person sees now, in order, or {} for someone who hasn't come to the
+-- game. The panel format is {name, parts}, or {name, error} if working out the panel
+-- failed. `parts` is a list of tables like {text=...}, and it's empty for a hidden panel.
 function Game:panels(person)
     if not self.sandbox:profile(person) then return {} end
-    local views = Limits.run_unlimited(function()
-        return self.sandbox:view({person}, self:now())
-    end)
-    local view = views[person]
+    local view = Limits.run_unlimited(function() return self.sandbox:view({person}, self:now()) end)[person]
     local ok, text = pcall(store.serialize, view)
     if ok then self.shown[person], self.shown_at[person] = text, self.changes end
     return view
@@ -785,32 +695,12 @@ function Game:rules()
     return self.sandbox:rule_texts()
 end
 
--- Each rule, for the rules page, by number. Each rule is a definition event (see
--- Sandbox.rules). The format is {versions, in_force}. `versions` lists the rules that
--- defined the same thing up to this rule, in order, ending with this rule. The version
--- format is {code, kind, enactment}. `kind` is "definition", or "removal" for a rule that
--- removed a definition. `enactment` is the number of the version's enactment (see
--- Game:enactments).
-function Game:rule_list()
-    local sandbox, list, history, enactments = self.sandbox, {}, {}, self:enactment_numbers()
-    for number, rule in ipairs(sandbox.rules) do
-        local versions = history[rule.key] or {}
-        versions = {table.unpack(versions)}
-        versions[#versions + 1] = {code=rule.code or "", kind=rule.code and "definition" or "removal",
-            enactment=enactments[number]}
-        history[rule.key] = versions
-        list[number] = {versions=versions, in_force=sandbox:rule_in_force(number)}
-    end
-    return list
-end
-
 -- The groups of rules that came from the same proposal, or from the starting rules, in
--- the order that the rules were defined. The format is {list, numbers}. `list` has each
--- group as {definer, time, rules}. `rules` lists the group's rules as {number, version}.
--- `numbers` has each rule's group number, by the rule's number.
+-- order. Each group is {definer, time, rules}. `rules` lists the group's rules as
+-- {number, version}. The second result has each rule's group number, by the rule's number.
 function Game:enactment_groups()
-    local sandbox, list, numbers, versions = self.sandbox, {}, {}, {}
-    for number, rule in ipairs(sandbox.rules) do
+    local list, numbers, versions = {}, {}, {}
+    for number, rule in ipairs(self.sandbox.rules) do
         versions[rule.key] = (versions[rule.key] or 0) + 1
         local last = list[#list]
         if not last or last.definer ~= rule.definer then
@@ -823,17 +713,27 @@ function Game:enactment_groups()
     return list, numbers
 end
 
--- Each rule's enactment number, by the rule's number (see Game:enactments)
-function Game:enactment_numbers()
-    local _, numbers = self:enactment_groups()
-    return numbers
+-- Each rule, for the rules page, by number (see Sandbox.rules). The format is {versions,
+-- in_force}. `versions` lists the rules that defined the same thing, in order, up to this
+-- rule. The version format is {code, kind, enactment}. `kind` is "definition" or
+-- "removal". `enactment` is the number of the version's enactment (see Game:enactments).
+function Game:rule_list()
+    local sandbox, list, history = self.sandbox, {}, {}
+    local _, enactments = self:enactment_groups()
+    for number, rule in ipairs(sandbox.rules) do
+        local versions = {table.unpack(history[rule.key] or {})}
+        versions[#versions + 1] = {code=rule.code or "", kind=rule.code and "definition" or "removal",
+            enactment=enactments[number]}
+        history[rule.key] = versions
+        list[number] = {versions=versions, in_force=sandbox:rule_in_force(number)}
+    end
+    return list
 end
 
 -- Each enactment: the rules that one proposal defined, or the starting rules. The format
--- is {author, proposal, time, rules}. `author` is the ID of the person who proposed the
--- code, or false. `proposal` is the proposal's reference, or false. `time` is the time
--- that the proposal was enacted, in milliseconds since 1970, or false for the starting
--- rules. `rules` lists the enactment's rules in order, as {number, version}.
+-- is {author, proposal, time, rules}. `author` is the proposer's ID, `proposal` is the
+-- proposal's reference, and `time` is the enactment's time. Each of them is false for the
+-- starting rules. `rules` lists the enactment's rules in order, as {number, version}.
 function Game:enactments()
     local list = {}
     for i, group in ipairs((self:enactment_groups())) do
@@ -852,17 +752,14 @@ end
 function Game:rule_links()
     local links, definitions, rules = {}, {}, self:rules()
     for i, rule in ipairs(rules) do definitions[i] = analysis.definitions(self.sandbox, rule) end
-    for i, rule in ipairs(rules) do
-        links[i] = analysis.rule_links(self.sandbox, rule, i, definitions)
-    end
+    for i, rule in ipairs(rules) do links[i] = analysis.rule_links(self.sandbox, rule, i, definitions) end
     return links
 end
 
 -- The events that the rules declared, sorted by pattern. The format is {pattern, rule,
--- listeners}. `rule` is the number of the rule that declares the event, or false.
--- `listeners` lists what happens after the event, in order, as {rule, label}. `rule` is
--- the number of the listener's rule, and `label` is the listener's call, like "check the
--- outcome of $prop".
+-- listeners}. `rule` is the declaring rule's number, or false. `listeners` lists the
+-- event's listeners in order as {rule, label}. `label` is the listener's call, like
+-- "check the outcome of $prop".
 function Game:events()
     local sandbox, list = self.sandbox, {}
     for stub, listeners in next, sandbox.events do
@@ -875,8 +772,7 @@ function Game:events()
     return list
 end
 
--- The definitions of the panels that are in force now. The item format is {name, code}.
--- `code` is the code of the panel's rule. People can edit the definition.
+-- The panels that are in force now, as {name, code}. `code` is the panel's rule's code.
 function Game:panel_definitions()
     local sandbox, definitions = self.sandbox, {}
     for _, panel in ipairs(sandbox.panels) do
@@ -896,32 +792,21 @@ function Game:rule_actions()
     return analysis.actions(self.sandbox)
 end
 
--- The actions that people can use and that rules define, sorted by pattern. The format is
--- {pattern, rule}, like "vote yes on $prop" and the number of the rule that defines it.
-function Game:commands()
-    local list = {}
-    for _, action in ipairs(self:actions()) do
-        if action.rule then list[#list + 1] = {pattern=action.pattern, rule=action.rule} end
-    end
-    return list
-end
-
--- The rules and the information that the game works out from the rules, for showing
--- people. The format is {rules, enactments, links, events, commands, panels, actions,
--- rule_actions, clickables}. `rules` comes from Game:rule_list. The other fields come from the methods
--- above and from Sandbox:clickable_list. Working out the fields takes a while. So the game works them
--- out again only when the rules change, like when a rule is enacted or the game is
--- put back.
+-- The rules and the information that the game works out from them, for showing people.
+-- The format is {rules, enactments, links, events, commands, panels, actions,
+-- rule_actions, clickables}. The fields come from the methods above and from
+-- Sandbox:clickable_list. `commands` lists the actions that people can use and that rules
+-- define as {pattern, rule}, like "vote yes on $prop" and its rule's number.
 function Game:rule_info()
-    local sandbox, cached = self.sandbox, self.rule_info_cache
-    if not (cached and cached.sandbox == sandbox and cached.count == sandbox:rule_count()) then
-        cached = {sandbox=sandbox, count=sandbox:rule_count(), info={rules=self:rule_list(),
-            enactments=self:enactments(), links=self:rule_links(), events=self:events(), commands=self:commands(),
-            panels=self:panel_definitions(), actions=self:actions(), rule_actions=self:rule_actions(),
-            clickables=sandbox:clickable_list()}}
-        self.rule_info_cache = cached
-    end
-    return cached.info
+    return kept_until_rules_change(self, "rule_info_kept", function()
+        local actions, commands = self:actions(), {}
+        for _, action in ipairs(actions) do
+            if action.rule then commands[#commands + 1] = {pattern=action.pattern, rule=action.rule} end
+        end
+        return {rules=self:rule_list(), enactments=self:enactments(), links=self:rule_links(), events=self:events(),
+            commands=commands, panels=self:panel_definitions(), actions=actions, rule_actions=self:rule_actions(),
+            clickables=self.sandbox:clickable_list()}
+    end)
 end
 
 -- Each person's profile, like the person's username, by the person's ID (see
@@ -930,9 +815,9 @@ function Game:profiles()
     return self.sandbox:profiles()
 end
 
--- Set a person's profile, like the person's username. The rules can read a profile's
--- fields, like $person.username. A profile is a table of text keyed by text. A change to a
--- profile is an entry of the history, so replaying the history gives the same game.
+-- Set a person's profile, a table of text keyed by text, like {username=...}. The rules
+-- can read the fields, like $person.username. A change to a profile is an entry of the
+-- history.
 function Game:set_profile(person, profile)
     local fields, copy = 0, {}
     for k, v in pairs(profile) do
@@ -942,30 +827,23 @@ function Game:set_profile(person, profile)
         end
         copy[k] = v
     end
-    profile = copy
     local current = self.sandbox:profile(person)
-    if current and store.serialize(current) == store.serialize(profile) then return end
+    if current and store.serialize(current) == store.serialize(copy) then return end
     self:run_due()
-    local entry = {person=person, profile=profile, time=self:now()}
+    local entry = {person=person, profile=copy, time=self:now()}
     local before = self.sandbox.event_count
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
     -- The listeners of ($person set their profile to $profile) can send messages
     self:tell_new_messages(before)
-    if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
     self:changed()
 end
 
--- The recipients and the message of some private table talk. The first result is a list
--- of the recipients' IDs, and the second result is the message. Private table talk
--- starts with the recipients and a colon. The recipients are people like
--- '(Person "guest:alice")', separated by commas or spaces. An example is
--- '(Person "guest:alice"), (Person "guest:bob"): hi'. "psst" can go before the
--- recipients. After "psst", braces can surround the recipients, like
--- 'psst {(Person "guest:alice"), (Person "guest:bob")}: hi'. The page lets people type a
--- recipient as @alice. Returns nil if the text isn't private table talk. This function
--- doesn't parse the text as Nomsu, because Nomsu would read the message after the colon
--- as code and change the message. For example, Nomsu would change "ok? (sure" to
--- "ok? (sure)".
+-- The recipients' IDs and the message of some private table talk, or nil if the text
+-- isn't private table talk. Private table talk starts with people separated by commas or
+-- spaces, and then a colon, like '(Person "guest:alice"), (Person "guest:bob"): hi'.
+-- "psst" can go before the people, and after "psst", braces can surround them. This
+-- function doesn't parse the text as Nomsu, because Nomsu would change the message, like
+-- "ok? (sure" to "ok? (sure)".
 local function private_talk(text)
     local rest, braced = string.gsub(text, "^psst%s*{", "", 1)
     if braced == 0 then rest = string.gsub(text, "^psst%s+", "", 1) end
@@ -981,34 +859,29 @@ local function private_talk(text)
     return people, said
 end
 
--- Answer a table talk request with Game:answer, and reply with the problem if the request
--- fails
-function Game:talk(person, request, reply, thread)
-    local ok, problem = self:answer(person, request, thread, reply)
-    if not ok then reply(problem, "error") end
-end
-
--- A person submits some code. The code runs in a separate sandbox for the person (see
--- PlayerSandbox.new). The game reports back to the person with reply(text, kind, view).
--- The kind is "input", "error" or "view". `view` is non-nil only for a view that the
--- rules reply with (see Game:handle_entry). The game handles each request as soon as the
--- code sends it. The code gets the answer, or it fails with the problem.
--- If the submitted text isn't code (see PlayerSandbox:is_code), the text is table talk.
--- The game handles table talk as a (say $message) request, so people don't have to quote
--- what they say. If table talk starts with recipients (see private_talk), the game
--- handles it as a (psst $people $message) request. Table talk that replies to
--- a message starts with the message's reference, like "(Message 42) hi". The reference
--- comes before anything else, like the recipients. The game checks whether the text
--- after the reference is code or private table talk. Code doesn't reply to anything. The
--- message of private table talk starts with the reference of the message that the talk
--- replies to. The game shows code back to the person first with reply(code, "input").
--- Other people don't see the code. A person can submit text from the thread about a
--- reference, like "(Proposal 7)". The messages of text from a thread go in that thread (see
--- Sandbox:handle).
+-- A person submits some text from a thread, or from the general chat if `thread` is nil.
+-- The game reports back to the person with reply(text, kind, view). The kind is "input",
+-- "error" or "view". `view` is non-nil only for a view that the rules reply with.
+--
+-- Code runs in a separate sandbox for the person (see PlayerSandbox.new). That sandbox
+-- has only Nomsu without printing, (Person $id), and the request-sending actions that
+-- (when $person says ...) rules define. The game handles each request as soon as the
+-- code sends it, and the code gets the answer as plain data or fails with the problem.
+-- The game first shows the code back to the person alone with reply(code, "input").
+--
+-- Text that isn't code (see PlayerSandbox:is_code), like "nice proposal!", is table talk.
+-- The game handles table talk as a (say $message) request, or as a (psst $people
+-- $message) request if the talk starts with recipients (see private_talk). Table talk
+-- that replies to a message starts with the message's reference, like "(Message 42) hi",
+-- before any recipients. Code doesn't reply to anything.
 function Game:submit(person, code, reply, thread)
     if thread ~= nil and not self:has_thread(thread) then
         reply("There's no thread about " .. tostring(thread) .. ", so that wasn't sent.", "error")
         return
+    end
+    local function talk(request)
+        local ok, problem = self:answer(person, request, thread, reply)
+        if not ok then reply(problem, "error") end
     end
     local said = string.match(code, "^%s*(.-)%s*$")
     local replying, rest = string.match(said, "^(" .. references.MESSAGE_PATTERN .. ")%s*(.*)$")
@@ -1024,12 +897,10 @@ function Game:submit(person, code, reply, thread)
             end
             people[i] = mention(id)
         end
-        return self:talk(person, {type=PRIVATE_CHAT, args={n=2, people, private}}, reply, thread)
+        return talk({type=PRIVATE_CHAT, args={n=2, people, private}})
     end
     local sandbox = PlayerSandbox.new(self.sandbox)
-    if not sandbox:is_code(code) then
-        return self:talk(person, {type=CHAT, args={n=1, said}}, reply, thread)
-    end
+    if not sandbox:is_code(code) then return talk({type=CHAT, args={n=1, said}}) end
     reply(code, "input")
     -- A request that failed is already in the log (see Game:handle_entry)
     local requests, request_failed = 0, false

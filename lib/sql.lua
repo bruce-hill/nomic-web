@@ -1,6 +1,5 @@
 -- Code that the parts of the game's SQLite database share (see storage.lua, events.lua
--- and game_info.lua). This module checks SQLite's result codes and keeps prepared statements.
--- Each part prepares statements when it opens and finalizes them when it closes.
+-- and game_info.lua): checking SQLite's result codes and keeping prepared statements.
 local sqlite3 = require("lsqlite3")
 
 local sql = {}
@@ -13,8 +12,7 @@ end
 -- Gives a class the methods below. The class's objects have `db`, an lsqlite3 connection,
 -- and a list of `statements`. `what` names the class's data in errors, like "the chat".
 function sql.statements(class, what)
-    -- A prepared statement. class:finalize finalizes the statement with the object's
-    -- other statements.
+    -- A prepared statement, which class:finalize finalizes
     function class:prepare(text)
         local statement = self.db:prepare(text)
         if not statement then error("Preparing a query of " .. what .. " failed: " .. self.db:errmsg(), 0) end
@@ -43,7 +41,6 @@ function sql.statements(class, what)
         end
     end
 
-    -- Finalize the statements
     function class:finalize()
         for _, statement in ipairs(self.statements) do statement:finalize() end
         self.statements = {}

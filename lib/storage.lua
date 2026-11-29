@@ -1,19 +1,14 @@
 -- The database where the game is saved, so that the server can start the game again. The
 -- database is one SQLite file, plus the -wal and -shm files that SQLite keeps beside it.
 -- The database has these tables:
---   journal: the game's history, with one row for each entry, in order. A row has the
---            entry's sequence number and time (see Game:now). The sequence number is the
---            entry's position in the history. A row also has the entry as plain data (see
---            store.lua).
---   events: every event that happened in the entries that are in effect (see events.lua).
---           This table is the only record of those events. Definitions, timers and
---           people's profiles are events too (see Sandbox:load_definitions, timers.lua and
---           Sandbox:profile). The game adds an entry's
---           events as they happen, in the transaction that saves the entry (see
---           Game:commit). When the game replays entries, like after a revert, it first
---           forgets their events. Replaying the entries records the events again.
---   game_info: facts about the game's data, like the number of entries that the data
---              includes (see game_info.lua)
+--   journal: the game's history, with one row for each entry. A row has the entry's
+--            position in the history (`seq`), its time (see Game:now), and the entry as
+--            plain data (see store.lua).
+--   events: every event that happened in the entries that are in effect (see events.lua),
+--           including definitions, timers and profiles. The game adds an entry's events in
+--           the transaction that saves the entry (see Game:commit). Before the game
+--           replays entries, like after a revert, it forgets their events.
+--   game_info: facts about the game's data (see game_info.lua)
 --
 -- The database is in write-ahead-log mode, and a commit doesn't wait for the disk. So a
 -- crash of the machine can lose the last few entries. A crash never leaves part of an
@@ -37,16 +32,13 @@ CREATE TABLE IF NOT EXISTS journal (
 );
 ]]
 
-local check = sql.check
-
--- Returns the database at a path, and makes it if there isn't one. The database reads
--- entries only when they're needed (see Storage:history). The database's record of events
--- is self.events. The chat's messages are events too.
+-- Returns the database at a path, and makes it if there isn't one. The database's record
+-- of events is self.events.
 function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
     local self = setmetatable({db=db, path=path, added={}, count=0, statements={}}, Storage)
-    check(db, db:exec(SCHEMA), "Setting up " .. path)
+    sql.check(db, db:exec(SCHEMA), "Setting up " .. path)
     self.select_entry = self:prepare("SELECT entry FROM journal WHERE seq = ?")
     self.insert = self:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
     local count, last = table.unpack(self:rows(self:prepare(
@@ -64,10 +56,10 @@ function Storage:entry(seq)
     return store.deserialize(row[1])
 end
 
--- The history as an object that acts like a list of its entries. # gives the number of
--- entries. The object reads each entry from the database only when it's needed, and it
--- doesn't keep the entry. Game:note adds entries to the end before Storage:append saves
--- them. The object keeps an added entry until Storage:append saves it.
+-- The history as an object that acts like a list of its entries. The object reads each
+-- entry from the database when it's needed, and it doesn't keep the entry. Game:commit
+-- adds entries to the end, and the object keeps an added entry until Storage:append
+-- saves it.
 function Storage:history()
     local storage = self
     return setmetatable({}, {
@@ -84,14 +76,12 @@ function Storage:history()
     })
 end
 
--- Save an entry of the history as entry number `seq`. Raises an error if saving the entry
--- fails. The entry's events are saved in the same transaction. The game opens that
--- transaction (see Game:commit), so if the entry isn't saved, its events aren't either.
+-- Save an entry of the history as entry number `seq`, or raise an error. The entry's
+-- events are saved in the same transaction (see Game:commit).
 function Storage:append(seq, entry)
     local text = store.serialize(entry)
     self:rows(self.insert, seq, math.tointeger(entry.time) or 0, text)
-    -- (The history's added entry is saved now, so the history reads the entry from the
-    -- database from now on.)
+    -- From now on, the history reads the entry from the database
     if seq == self.count + 1 then
         self.count = seq
         if self.added[1] ~= nil then table.remove(self.added, 1) end

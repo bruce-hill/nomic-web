@@ -35,8 +35,7 @@ local function problem_with(sandbox, prop)
     return {}
 end
 
--- The result of problem_with. Nothing that the code does lasts (see
--- Sandbox:rolled_back).
+-- The result of problem_with, rolled back so that nothing the code does lasts
 local function tried(sandbox, prop, log)
     local results = table.pack(pcall(sandbox.rolled_back, sandbox, problem_with, sandbox, prop))
     if results[1] then return results[3] end
@@ -44,12 +43,10 @@ local function tried(sandbox, prop, log)
     return {"Trying that didn't work."}
 end
 
--- Try enacting a proposal in the game, and return the problem with it, or nil if there
--- isn't one. The code runs in the game's sandbox as the sandbox is at the time, which can
--- be partway through an entry. Nothing that the code does lasts (see tried). Trying a
--- proposal is the kernel's work, so it doesn't count against the limits of the running
--- code. The code that's tried has limits of its own. The whole text of the problem goes
--- to log(text).
+-- Try enacting a proposal in the game's sandbox as it is now, which can be partway through
+-- an entry, and return the problem with the proposal, or nil. Trying is the kernel's work,
+-- so it doesn't count against the running code's limits. The tried code has limits of its
+-- own. The whole text of the problem goes to log(text).
 return function(sandbox, prop, log)
     local result = Limits.run_unlimited(tried, sandbox, prop, log)
     if result[2] then log("trying a proposal failed: " .. tostring(result[2])) end
