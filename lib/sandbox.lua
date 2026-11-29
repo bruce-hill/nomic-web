@@ -1652,18 +1652,16 @@ end
 -- the kernel's, so it doesn't count against the limits.
 function Sandbox:reach(roots)
     return Limits.run_unlimited(function()
-        local reached, queue, list = {}, {}, {}
+        local reached, queue = {}, {}
         for _, key in ipairs(type(roots) == "table" and roots or {roots}) do queue[#queue + 1] = key end
         while #queue > 0 do
             local key = table.remove(queue)
             if type(key) == "string" and string.find(key, " ") and not reached[key] then
                 reached[key] = true
-                list[#list + 1] = key
                 for called in next, self:calls_of_key(key) do queue[#queue + 1] = called end
             end
         end
-        table.sort(list)
-        return list
+        return sorted_keys(reached)
     end)
 end
 
@@ -2371,7 +2369,7 @@ end
 function Sandbox:evidence_number(handle)
     local sequence, stub = self:occurrence(handle)
     if stub ~= REPORTED then return nil end
-    local _, _, evidence = self.event_log:arguments(sequence, function(id) return self:person(id) end)
+    local _, _, evidence = self.event_log:arguments(sequence, self.person_of)
     return math.tointeger(evidence)
 end
 
@@ -2415,10 +2413,9 @@ end
 -- events by their stubs, and the message is each event's last argument.
 function Sandbox:reacted_messages(after)
     local list, listed = {}, {}
-    local function id_of(value) return self.people.ids[value] end
     for _, stub in ipairs({REACTED, TOOK_BACK}) do
         if self.events[stub] then
-            local next_event = self.event_log:each(stub, "__?", {n=0}, id_of, nil, self.event_count, true)
+            local next_event = self.event_log:each(stub, "__?", {n=0}, self.id_of, nil, self.event_count, true)
             while #list < MAX_SCANNED do
                 local sequence, _, _, _, message = next_event()
                 if not sequence or sequence <= after then break end
@@ -2539,17 +2536,15 @@ end
 function Sandbox:notifications(person_id, limit)
     if not self.events[NOTIFIED] then return {}, 0 end
     local person = self:person(person_id)
-    local function id_of(value) return self.people.ids[value] end
-    local function person_of(id) return self:person(id) end
     local read_through = 0
     if self.events[READ_UPTO] then
-        local _, _, _, handle = self.event_log:last(READ_UPTO, "=?", {n=2, person}, id_of, person_of, 0,
+        local _, _, _, handle = self.event_log:last(READ_UPTO, "=?", {n=2, person}, self.id_of, self.person_of, 0,
             self.event_count)
         read_through = handle and self:occurrence(handle) or 0
     end
-    local unread = self.event_log:count(NOTIFIED, "=__", {n=3, person}, id_of, read_through, self.event_count)
+    local unread = self.event_log:count(NOTIFIED, "=__", {n=3, person}, self.id_of, read_through, self.event_count)
     local list = {}
-    local each = self.event_log:each(NOTIFIED, "=??", {n=3, person}, id_of, person_of, self.event_count, true)
+    local each = self.event_log:each(NOTIFIED, "=??", {n=3, person}, self.id_of, self.person_of, self.event_count, true)
     while #list < limit do
         local sequence, ordinal, _, text, ref = each()
         if not sequence then break end
@@ -2564,8 +2559,8 @@ end
 -- post's opening message.
 function Sandbox:first_message(thread)
     if not self.events[SENT] then return nil end
-    local function id_of(value) return self.people.ids[value] end
-    local sequence, ordinal = self.event_log:first(SENT, "___=", {n=4, [4]=thread}, id_of, nil, 0, self.event_count)
+    local sequence, ordinal = self.event_log:first(SENT, "___=", {n=4, [4]=thread}, self.id_of, nil, 0,
+        self.event_count)
     return sequence and self:handle_of(SENT, sequence, ordinal) or nil
 end
 
