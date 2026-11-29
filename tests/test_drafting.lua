@@ -1,14 +1,9 @@
 -- Checks the drafting helper's requests, limits, prompt and answers (see lib/drafting.lua)
-package.path = "lib/?.lua;" .. package.path
+package.path = "tests/?.lua;" .. package.path
+local h = require("harness")
 local drafting = require("drafting")
 
-local failures = 0
-local function expect(cond, what)
-    if not cond then
-        failures = failures + 1
-        print("FAIL " .. what)
-    end
-end
+local expect = h.expect
 
 -- Requests
 local request = drafting.request({description="Win at 25 points.", code="  ", problems={"x"}})
@@ -86,5 +81,4 @@ expect(#pieces == 2 and pieces[1].content == "means 3" and pieces[2].done and un
 pieces = drafting.read_events('data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n')
 expect(#pieces == 1 and pieces[1].finish == "length", "reads the reason that the answer stopped")
 
-if failures > 0 then os.exit(1) end
-print("drafting: ok")
+h.finish("drafting")

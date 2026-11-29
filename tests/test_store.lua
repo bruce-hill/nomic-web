@@ -1,14 +1,9 @@
 -- Checks that plain data survives a round trip through the serializer
-package.path = "lib/?.lua;" .. package.path
+package.path = "tests/?.lua;" .. package.path
+local h = require("harness")
 local store = require("store")
 
-local failures = 0
-local function expect(cond, what)
-    if not cond then
-        failures = failures + 1
-        print("FAIL " .. what)
-    end
-end
+local expect = h.expect
 
 local original = {
     ["end"]="keyword key", ["with space"]=1, [true]=false, [1.5]="float key",
@@ -146,8 +141,4 @@ do
     expect(took < 2, "a state of 80,000 values is saved and loaded quickly (" .. took .. " seconds)")
 end
 
-if failures > 0 then
-    print(failures .. " store test(s) failed")
-    os.exit(1)
-end
-print("store: ok")
+h.finish("store")

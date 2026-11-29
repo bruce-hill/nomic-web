@@ -1,17 +1,12 @@
 -- Checks who can connect to the game, which files it serves, and the profiles of people who
 -- log in with the Recurse Center
-package.path = "lib/?.lua;" .. package.path
+package.path = "tests/?.lua;" .. package.path
+local h = require("harness")
 local access = require("access")
 local rc_profile = require("rc_profile")
 local session = require("session")
 
-local failures = 0
-local function expect(cond, what)
-    if not cond then
-        failures = failures + 1
-        print("FAIL " .. what)
-    end
-end
+local expect = h.expect
 
 -- Only the page's own files are served, and nothing outside of static/
 local file, content_type = access.static_file("/")
@@ -73,8 +68,4 @@ for _, me in ipairs({{}, {id=1.5}, {id="x"}, "me"}) do
     expect(rc_profile.from(me) == nil, "a profile without a whole-number ID isn't anyone")
 end
 
-if failures > 0 then
-    print(failures .. " access test(s) failed")
-    os.exit(1)
-end
-print("access: ok")
+h.finish("access")

@@ -1,19 +1,14 @@
 -- Checks that the game is saved in its database, and that an entry that can't be saved
 -- never happened
-package.path = "lib/?.lua;" .. package.path
+package.path = "tests/?.lua;" .. package.path
+local h = require("harness")
 local Storage = require("storage")
 local Game = require("nomic")
 -- The games in these tests play the kernel's test rules, so they don't depend on the
 -- game's own starting rules (see tests/test_kernel.lua)
-local RULES = require("sandbox").starting_rules("tests/rules")
+h.rules = require("sandbox").starting_rules("tests/rules")
 
-local failures = 0
-local function expect(cond, what)
-    if not cond then
-        failures = failures + 1
-        print("FAIL " .. what)
-    end
-end
+local expect = h.expect
 
 -- The events that are saved, as {sequence, time, stub}, in order. People's profiles,
 -- messages and the starting rules' definitions are events too, and this list leaves them
@@ -64,16 +59,14 @@ storage:close()
 
 -- A game that's saved replays as it was
 clean()
-local function ignore() end
--- A game that replays a copy of some entries. The game adds entries to its history, so
--- the game gets a copy.
+local ignore = h.ignore
+-- A game that replays a copy of some entries
 local function new_game(from, record)
-    return Game.new({rules=RULES, history={table.unpack(from)}, tell=ignore, rules_changed=ignore, record=record})
+    return Game.new(h.options({history=h.history_from(from), record=record}))
 end
 storage = Storage.open(path)
 local game
-game = Game.new({rules=RULES, tell=ignore, rules_changed=ignore, event_log=storage.events,
-    record=function(entry) storage:append(#game.history, entry) end})
+game = Game.new(h.options({event_log=storage.events, record=function(entry) storage:append(#game.history, entry) end}))
 for _, name in ipairs({"alice", "bob"}) do game:set_profile(name, {username=name}) end
 game:submit("bob", 'say "hi"', ignore)
 game:submit("alice", 'enact the code:\n    give (Person "alice") 2 points\n    give (Person "bob") 3 points', ignore)
@@ -99,9 +92,9 @@ storage:close()
 storage = Storage.open(path)
 local last = #storage:history()
 local told_removed = {}
-game = Game.new({rules=RULES, history=storage:history(), tell=ignore, rules_changed=ignore, event_log=storage.events,
+game = Game.new(h.options({history=storage:history(), event_log=storage.events,
     record=function(entry) storage:append(#game.history, entry) end,
-    removed=function(person, ids) told_removed[person] = ids end})
+    removed=function(person, ids) told_removed[person] = ids end}))
 game:recent("bob")
 game:revert("alice", 2, "test")
 local undone = saved_events(storage)
@@ -121,15 +114,11 @@ expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[
 do
     local long_path = path .. "-long"
     local long = Storage.open(long_path)
-    local function options(extra)
-        local opts = {rules=RULES, tell=ignore, rules_changed=ignore, history=long:history(),
-            record=function(entry) long:append(#long:history(), entry) end,
-            event_log=long.events}
-        for k, v in pairs(extra or {}) do opts[k] = v end
-        return opts
+    local function options(clock)
+        return h.options({history=long:history(), record=function(entry) long:append(#long:history(), entry) end,
+            event_log=long.events, clock=clock})
     end
-    local hour = 0
-    local playing = Game.new(options({clock=function() hour = hour + 3600000 return hour end}))
+    local playing = Game.new(options(h.hourly()))
     for _, name in ipairs({"alice", "bob"}) do playing:set_profile(name, {username=name}) end
     for i = 1, 300 do playing:submit(i % 2 == 0 and "alice" or "bob", 'say "message ' .. i .. '"', ignore) end
     local entries_then = #playing.history
@@ -186,8 +175,4 @@ expect(#fragile.history == before + 1 and fragile:profiles().carol ~= nil,
 storage:close()
 
 clean()
-if failures > 0 then
-    print(failures .. " storage test(s) failed")
-    os.exit(1)
-end
-print("storage: ok")
+h.finish("storage")

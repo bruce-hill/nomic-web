@@ -1,5 +1,5 @@
--- Helpers for the tests that play games of Nomic. Each test file runs its tests with
--- `test`, checks them with `expect`, and calls `finish` at the end.
+-- Helpers for the tests. Each test file checks things with `expect` and calls `finish` at
+-- the end. A test file that plays games of Nomic runs its tests with `test`.
 --
 -- When a test ends, the harness replays every game that the test made with `new_game`. A
 -- replayed game has to have the same data as the live game (the replay invariant). So
@@ -20,7 +20,13 @@ harness.rules = nil
 -- empty a list again, like `out.replies = {}`.
 local out = {}
 harness.out = out
-local LISTS = {"announced", "replies", "saved", "rule_updates", "told", "logged", "inputs", "marked"}
+-- The lists of what the games said. `harness.clear` empties these lists and keeps
+-- `out.saved` and `out.rule_updates`.
+local SAID = {"announced", "replies", "told", "logged", "inputs", "marked"}
+
+function harness.clear()
+    for _, list in ipairs(SAID) do out[list] = {} end
+end
 
 -- Shows each person as @ and the person's ID, like '@"alice"'. In these tests, each
 -- person's ID is their username.
@@ -38,6 +44,14 @@ function harness.hourly()
         time = time + 3600000
         return time
     end
+end
+
+-- The options of a game that tells nobody anything and saves nothing, with some other
+-- options
+function harness.options(extra)
+    local options = {rules=harness.rules, tell=ignore, record=ignore, rules_changed=ignore}
+    for key, value in pairs(extra or {}) do options[key] = value end
+    return options
 end
 
 -- A copy of a game's history, or an empty history. A game adds entries to its history, so
@@ -130,9 +144,9 @@ function harness.new_game(entries, clock, restart)
     return game
 end
 
--- A new game that these people have joined
-function harness.game_with(names)
-    local g = harness.new_game()
+-- A new game that these people have joined, with a clock or the hourly clock
+function harness.game_with(names, clock)
+    local g = harness.new_game(nil, clock)
     for _, name in ipairs(names) do harness.join(g, name) end
     return g
 end
@@ -163,6 +177,13 @@ function harness.reply(text, kind, view)
     out.replies[#out.replies + 1] = kind .. ": " .. rendered(table.concat(lines, "\n"))
 end
 
+-- Someone sends some text, like table talk or code, after the lists of what the games
+-- said are emptied. A thread's page can send the text (see Game:submit).
+function harness.send(g, person, text, thread)
+    harness.clear()
+    g:submit(person, text, harness.reply, thread)
+end
+
 -- The game handles a request as if someone's code sent it. If the request fails, the
 -- problem is a reply.
 function harness.handle(g, person, request)
@@ -174,6 +195,20 @@ end
 function harness.last_said(g, person)
     local recent = g:recent(person)
     return recent[#recent] and recent[#recent].text
+end
+
+-- The items of a list whose `key` is `value`, in order. A nil list has no items.
+function harness.filter(list, key, value)
+    local found = {}
+    for _, item in ipairs(list or {}) do
+        if item[key] == value then found[#found + 1] = item end
+    end
+    return found
+end
+
+-- The first item of a list whose `key` is `value`, or nil
+function harness.find(list, key, value)
+    return harness.filter(list, key, value)[1]
 end
 
 -- Whether a line of a list contains some text
@@ -214,6 +249,8 @@ local failures, current = 0, nil
 function harness.expect(cond, what)
     if not cond then
         failures = failures + 1
+        -- (A test file without games checks things outside of `test`)
+        if not current then return print("FAIL " .. what) end
         print("FAIL " .. current .. ": " .. what)
         print("  announced: " .. table.concat(out.announced, "\n  "))
         print("  replies: " .. table.concat(out.replies, "\n  "))
@@ -224,9 +261,9 @@ end
 -- same data as the game
 local function check_replays()
     for i, g in ipairs(made) do
-        local replayed = Game.new({history=harness.history_from(g.history),
+        local replayed = Game.new(harness.options({history=harness.history_from(g.history),
             event_log=harness.copy_of_events(g.event_log), rules=g.starting_rules, replay=true,
-            clock=harness.hourly(), tell=ignore, record=ignore, rules_changed=ignore})
+            clock=harness.hourly()}))
         local live, again = harness.fingerprint(g), harness.fingerprint(replayed)
         if live ~= again then
             local live_lines, again_lines = {}, {}
@@ -246,7 +283,8 @@ end
 --     lua tests/test_nomic.lua panels
 function harness.test(name, fn)
     if only and not string.find(name, only, 1, true) then return end
-    for _, list in ipairs(LISTS) do out[list] = {} end
+    harness.clear()
+    out.saved, out.rule_updates = {}, {}
     made = {}
     current = name
     local ok, err = xpcall(fn, debug.traceback)
