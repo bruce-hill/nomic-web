@@ -9,7 +9,7 @@ local json = {}
 
 local REPLACEMENT = "\239\191\189" -- U+FFFD
 
-function json.utf8_sanitize(s)
+local function utf8_sanitize(s)
     local out, start = {}, 1
     while true do
         local len, bad = utf8.len(s, start)
@@ -23,7 +23,7 @@ function json.utf8_sanitize(s)
 end
 
 function json.encode(v)
-    return json.utf8_sanitize(cjson.encode(v))
+    return utf8_sanitize(cjson.encode(v))
 end
 
 -- The value that some JSON text encodes, or nil if it isn't valid
