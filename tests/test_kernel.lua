@@ -1065,7 +1065,7 @@ print ($rolls joined with ",")]])
         "a game restarted after a revert has the data as it was after the revert")
     -- Data that older code made isn't used, and the game replays everything
     local older = copy_of_events(live.event_log)
-    older.info:set("version", "older code")
+    older:set_fact("version", "older code")
     out.logged = {}
     local upgraded = Game.new(options({history=history_from(live.history), event_log=older, clock=hourly(),
         log=function(text) out.logged[#out.logged + 1] = text end}))
@@ -1662,7 +1662,7 @@ end)
 test("old databases", function()
     -- The game refuses a database from before the guarded events
     local log = require("events").in_memory()
-    log.info:set("version", "an old version")
+    log:set_fact("version", "an old version")
     local ok, err = pcall(Game.new, options({event_log=log}))
     expect(not ok and tostring(err) == "This database is from an older version of Nomic Web. Start a new game "
         .. "with a new database.", "an old database is refused")

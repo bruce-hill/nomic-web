@@ -45,7 +45,6 @@ local sqlite3 = require("lsqlite3")
 local digest = require("openssl.digest")
 local sql = require("sql")
 local store = require("store")
-local game_info = require("game_info")
 
 local events = {}
 
@@ -58,6 +57,16 @@ local INLINE = 256              -- bytes of an argument that an event's row keep
 local PAGE = 64                 -- rows that (for each time ...) reads at once
 events.MAX_ARGUMENTS = MAX_ARGUMENTS
 
+local SECRET_BYTES = 32
+
+-- Random text for a new game's secret, as hexadecimal
+local function new_secret()
+    local f = assert(io.open("/dev/urandom", "rb"))
+    local bytes = f:read(SECRET_BYTES)
+    f:close()
+    return (string.gsub(bytes, ".", function(c) return string.format("%02x", string.byte(c)) end))
+end
+
 local COLUMNS = {}
 for i = 1, MAX_ARGUMENTS do COLUMNS[i] = "a" .. i end
 local ARGUMENTS = table.concat(COLUMNS, ", ")
@@ -68,7 +77,8 @@ local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub 
     "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)",
     "CREATE INDEX IF NOT EXISTS events_by_ordinal ON events (stub, ordinal)",
     "CREATE INDEX IF NOT EXISTS events_by_entry ON events (entry)",
-    "CREATE TABLE IF NOT EXISTS texts (hash TEXT PRIMARY KEY, kept TEXT NOT NULL) WITHOUT ROWID"}
+    "CREATE TABLE IF NOT EXISTS texts (hash TEXT PRIMARY KEY, kept TEXT NOT NULL) WITHOUT ROWID",
+    "CREATE TABLE IF NOT EXISTS game_info (name TEXT PRIMARY KEY, value TEXT NOT NULL)"}
 for i = 1, MAX_ARGUMENTS do
     SCHEMA[#SCHEMA + 1] = "CREATE INDEX IF NOT EXISTS events_by_a" .. i .. " ON events (stub, a" .. i .. ", sequence)"
 end
@@ -105,15 +115,17 @@ local check = sql.check
 
 -- The record of events in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the record's table and indexes if the database doesn't have them yet.
--- The record's `info` is kept in the same database (see game_info.lua). It joins the
--- record's transactions.
+-- The record also keeps the game's facts in the same database (see EventLog:fact). Writes
+-- to the facts join the record's transactions.
 function events.open(db)
     -- An older record of events has no ordinals, so the new indexes can't be made
     local columns = {}
     for column in db:nrows("PRAGMA table_info(events)") do columns[column.name] = true end
     if next(columns) and not columns.ordinal then error(events.OLD_DATABASE, 0) end
     for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
-    local self = setmetatable({db=db, statements={}, info=game_info.open(db)}, EventLog)
+    local self = setmetatable({db=db, statements={}}, EventLog)
+    self.select_fact = self:prepare("SELECT value FROM game_info WHERE name = ?")
+    self.insert_fact = self:prepare("INSERT OR REPLACE INTO game_info (name, value) VALUES (?, ?)")
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
     self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, ordinal, " .. ARGUMENTS
         .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?), ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
@@ -167,6 +179,7 @@ function events.open(db)
         self.queries[kind] = {}
         for indexed = 0, MAX_ARGUMENTS do self.queries[kind][indexed] = self:prepare(where(text, indexed)) end
     end
+    if not self:fact("secret") then self:set_fact("secret", new_secret()) end
     return self
 end
 
@@ -477,11 +490,32 @@ function EventLog:forget_after(entry)
     if entry == 0 then self:rows(self.delete_all) else self:rows(self.delete_after, entry) end
 end
 
--- Finalize the record's statements, and the statements of the game's facts. If the record
--- owns its database, close the database too (see events.in_memory).
+-- The text of one of the game's facts about its database as a whole, or nil if the
+-- database doesn't have the fact. The facts are:
+--   secret: random text that seeds each entry's random numbers with the entry's number
+--           (see Sandbox:handle). So a replay gives the same random numbers, and nobody
+--           can predict them without the secret. Nothing else reads the secret.
+--   version: the version of the code that made the game's data (see code_version.lua).
+--            The game replays the whole history when the code's version changes.
+--   format: the format of the game's data. The game refuses a database whose data has
+--           another format.
+--   head: the number of entries of the history that the game's data includes. The game
+--         saves the head with each entry, and a game that starts with a longer history
+--         replays the entries after the head (see Game.new).
+function EventLog:fact(name)
+    local row = self:rows(self.select_fact, name)[1]
+    return row and row[1]
+end
+
+-- Set a fact's text
+function EventLog:set_fact(name, value)
+    self:rows(self.insert_fact, name, tostring(value))
+end
+
+-- Finalize the record's statements. If the record owns its database, close the database
+-- too (see events.in_memory).
 function EventLog:close()
     self:finalize()
-    self.info:finalize()
     if self.owns_db then self.db:close() end
 end
 

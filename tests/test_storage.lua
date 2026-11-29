@@ -49,12 +49,12 @@ storage:close()
 
 clean()
 
--- A database keeps its game's secret (see game_info.lua)
+-- A database keeps its game's secret (see EventLog:fact)
 storage = Storage.open(path)
-local secret = storage.events.info:get("secret")
+local secret = storage.events:fact("secret")
 storage:close()
 storage = Storage.open(path)
-expect(secret and #secret == 64 and storage.events.info:get("secret") == secret, "a database keeps its game's secret")
+expect(secret and #secret == 64 and storage.events:fact("secret") == secret, "a database keeps its game's secret")
 storage:close()
 
 -- A game that's saved replays as it was

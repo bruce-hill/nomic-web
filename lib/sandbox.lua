@@ -2662,7 +2662,7 @@ function Sandbox:handle(entry, effects, number)
     self.now, self.thread, self.entry_number = entry.time, entry.thread, number
     -- Each entry's random numbers come from the game's secret and the entry's number, so
     -- a replay gives the same random numbers
-    local seed = hmac.new(self.event_log.info:get("secret"), "sha256"):final(tostring(number))
+    local seed = hmac.new(self.event_log:fact("secret"), "sha256"):final(tostring(number))
     self.nomsu.environment.RANDOM.seed(string.unpack(">I4", seed))
     local ok, result = pcall(self.transaction, self, function()
         local code = entry.alarm and "kernel run timers" or "return (handle $event)"

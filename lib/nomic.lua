@@ -133,8 +133,8 @@ function Game:commit(entry, fn)
     return self.event_log:transaction(function()
         local results = table.pack(fn())
         self:note(entry)
-        -- The database's data now includes this entry (see game_info.lua)
-        self.event_log.info:set("head", #self.history)
+        -- The database's data now includes this entry (see EventLog:fact)
+        self.event_log:set_fact("head", #self.history)
         self.record(entry)
         return table.unpack(results, 1, results.n)
     end)
@@ -484,15 +484,15 @@ function Game.new(opts)
     -- some of them differently now (see Game:refresh_chat)
     self.chat_shown, self.chat_stale = {}, false
     -- The database usually has the game's data as it was after the whole history (see
-    -- game_info.lua). Then the game replays nothing. The game replays the whole history if
+    -- EventLog:fact). Then the game replays nothing. The game replays the whole history if
     -- the data was made with other code, or if the database has data from entries that
     -- the history doesn't have.
-    local info = self.event_log.info
-    if info:get("version") and info:get("format") ~= code_version.format then
+    local log = self.event_log
+    if log:fact("version") and log:fact("format") ~= code_version.format then
         error(events.OLD_DATABASE, 0)
     end
-    local head = math.tointeger(tonumber(info:get("head") or "")) or 0
-    if opts.replay or info:get("version") ~= code_version.hash or head > #self.history then head = 0 end
+    local head = math.tointeger(tonumber(log:fact("head") or "")) or 0
+    if opts.replay or log:fact("version") ~= code_version.hash or head > #self.history then head = 0 end
     self:rebuild(trusted_entry(self.history, head))
     return self
 end
@@ -550,9 +550,9 @@ function Game:rebuild(from)
     self.replayed_from = from
     local failures = self.sandbox:replay(self.history, indices)
     self.sandbox:work_out_calls()
-    self.event_log.info:set("head", #self.history)
-    self.event_log.info:set("version", code_version.hash)
-    self.event_log.info:set("format", code_version.format)
+    self.event_log:set_fact("head", #self.history)
+    self.event_log:set_fact("version", code_version.hash)
+    self.event_log:set_fact("format", code_version.format)
     self.log("Replaying " .. #indices .. " entries after entry " .. from .. " finished with " .. #failures
         .. " failures")
 end

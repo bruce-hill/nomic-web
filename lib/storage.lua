@@ -13,7 +13,7 @@
 --           Game:commit). When the game replays entries, like after a revert, it first
 --           forgets their events. Replaying the entries records the events again.
 --   game_info: facts about the game's data, like the number of entries that the data
---              includes (see game_info.lua)
+--              includes (see EventLog:fact)
 --   dm_messages, dm_reads, dm_blocks, dm_reports: the direct messages between people, their
 --   blocks and the evidence of reports
 --   (see direct_messages.lua).
