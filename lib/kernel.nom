@@ -1,38 +1,22 @@
 # Views are the widgets that panels, menus and messages from the game show (see
 # views.lua). A view's code adds widgets to the view in order.
 (panel $name for $viewer $body) compiles to:
-    return (
-        Lua (
-            string "kernel_panel($($name as lua expr), "
-            ..(\(func $viewer \$body) as lua) ")"
-        )
-    )
+    $fn = \(func $viewer \$body)
+    return (Lua "kernel_panel($($name as lua expr), $($fn as lua))")
 
 # A feed is a list of posts for one viewer, like (feed "New" for $viewer: ...). The body
 # returns a list of references, best first (see Sandbox:view_feed).
 (feed $name for $viewer $body) compiles to:
-    return (
-        Lua (
-            string "kernel_feed($($name as lua expr), "
-            ..(\(func $viewer \$body) as lua) ")"
-        )
-    )
+    $fn = \(func $viewer \$body)
+    return (Lua "kernel_feed($($name as lua expr), $($fn as lua))")
 
 (post to $people in $thread $body) compiles to:
-    return (
-        Lua (
-            string "kernel_post_view($($people as lua expr), "
-            ..(\(func \$body) as lua) ", $($thread as lua expr))"
-        )
-    )
+    $fn = \(func \$body)
+    return (Lua "kernel_post_view($($people as lua expr), $($fn as lua), $($thread as lua expr))")
 
 (reply $title to the request $body) compiles to:
-    return (
-        Lua (
-            string "kernel_reply_view($($title as lua expr), "
-            ..(\(func \$body) as lua) ")"
-        )
-    )
+    $fn = \(func \$body)
+    return (Lua "kernel_reply_view($($title as lua expr), $($fn as lua))")
 
 # A collapsed section of a view, like (show details "What it would do": show "..."). The
 # view shows the summary, and the section's widgets show when someone opens the section.
@@ -213,8 +197,8 @@
     $setter = ($query.setter or "nil")
     return (Lua "kernel_is_the_time($($reference as lua expr), $call, $setter)")
 
-(($event) never happened) parses as ((the last time $event) == (nil))
-(($event) happened) parses as ((the last time $event) != (nil))
+($event never happened) parses as ((the last time $event) == (nil))
+($event happened) parses as ((the last time $event) != (nil))
 
 (the number of times $event) compiles to:
     $example = "an event, like (the number of times ($$player voted $$vote))"
@@ -309,7 +293,8 @@
 
 (when $person says $pattern $body) compiles to:
     $params = {$person}
-    ($names $quoted) = ({} {})
+    $names = {}
+    $quoted = {}
     for $arg in (with $pattern: get args):
         # An argument that's a block of just a variable, like (propose: $code), is code. The
         # action gets the code as text.
