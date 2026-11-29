@@ -109,7 +109,6 @@ local function where(text, indexed)
 end
 
 local EventLog = SqliteQueries.subclass("the record of events")
-local check = SqliteQueries.check
 
 -- The record of events in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the record's table and indexes if the database doesn't have them yet.
@@ -120,7 +119,9 @@ function events.open(db)
     local columns = {}
     for column in db:nrows("PRAGMA table_info(events)") do columns[column.name] = true end
     if next(columns) and not columns.ordinal then error(events.OLD_DATABASE, 0) end
-    for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the record of events") end
+    for _, statement in ipairs(SCHEMA) do
+        SqliteQueries.check(db, db:exec(statement), "Setting up the record of events")
+    end
     local self = setmetatable({db=db, statements={}}, EventLog)
     self.select_fact = self:prepare("SELECT value FROM game_info WHERE name = ?")
     self.insert_fact = self:prepare("INSERT OR REPLACE INTO game_info (name, value) VALUES (?, ?)")
@@ -194,10 +195,10 @@ end
 local Savepoint = {__close=function(savepoint, err)
     local db = savepoint.db
     if err ~= nil then db:exec("ROLLBACK TO events") end
-    check(db, db:exec("RELEASE events"), "Saving the events")
+    SqliteQueries.check(db, db:exec("RELEASE events"), "Saving the events")
 end}
 function EventLog:savepoint()
-    check(self.db, self.db:exec("SAVEPOINT events"), "Starting to save the events")
+    SqliteQueries.check(self.db, self.db:exec("SAVEPOINT events"), "Starting to save the events")
     return setmetatable({db=self.db}, Savepoint)
 end
 

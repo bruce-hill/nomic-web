@@ -50,12 +50,13 @@ local SCHEMA = {
 }
 
 local DirectMessages = SqliteQueries.subclass("the direct messages")
-local check = SqliteQueries.check
 
 -- The direct messages in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the tables if the database doesn't have them yet.
 function direct_messages.open(db)
-    for _, statement in ipairs(SCHEMA) do check(db, db:exec(statement), "Setting up the direct messages") end
+    for _, statement in ipairs(SCHEMA) do
+        SqliteQueries.check(db, db:exec(statement), "Setting up the direct messages")
+    end
     local self = setmetatable({db=db, statements={}, tries={}}, DirectMessages)
     self.insert = self:prepare("INSERT INTO dm_messages (low, high, seq, sender, time, text) "
         .. "SELECT ?1, ?2, COALESCE(MAX(seq), 0) + 1, ?3, ?4, ?5 FROM dm_messages WHERE low = ?1 AND high = ?2 "

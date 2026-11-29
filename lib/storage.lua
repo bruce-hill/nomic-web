@@ -41,8 +41,6 @@ CREATE TABLE IF NOT EXISTS journal (
 );
 ]]
 
-local check = SqliteQueries.check
-
 -- Returns the database at a path, and makes it if there isn't one. The database reads
 -- entries only when they're needed (see Storage:history). The database's record of events
 -- is self.events. The chat's messages are events too.
@@ -50,7 +48,7 @@ function Storage.open(path)
     local db, _, message = sqlite3.open(path)
     if not db then error("Opening " .. path .. " failed: " .. tostring(message), 0) end
     local self = setmetatable({db=db, path=path, added={}, count=0, statements={}}, Storage)
-    check(db, db:exec(SCHEMA), "Setting up " .. path)
+    SqliteQueries.check(db, db:exec(SCHEMA), "Setting up " .. path)
     self.select_entry = self:prepare("SELECT entry FROM journal WHERE seq = ?")
     self.insert = self:prepare("INSERT INTO journal (seq, time, entry) VALUES (?, ?, ?)")
     local count, last = table.unpack(self:rows(self:prepare(
