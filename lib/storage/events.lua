@@ -13,22 +13,8 @@
 --           the number in the time's handle (see Kernel:fire). An event with a name, like
 --           (Proposal $n), numbers its own times from 1. Any other event's ordinal is its
 --           sequence number.
---   texts: each long argument, by the SHA-256 hash of the argument as it's kept, in hex.
---          An argument that's kept as more than INLINE bytes goes in this table, and the
---          event's row keeps "h" and the hash. So the rows and their indexes stay small,
---          and the same long text is kept once, however many events have it.
--- Each argument is kept as it was when the event happened. Later changes to the value
--- don't affect the record. The rules only ever get copies of arguments, so they can't
--- change the past. Numbers are kept as SQLite numbers, so 1 is equal to 1.0, as in Lua.
--- Other values are kept as text that starts with a letter for the value's type:
---   s: text, followed by the text
---   p: a person, followed by the person's ID
---   y or n: yes or no
---   x: a number that SQLite can't keep, like 1/0, followed by the number
---   t: a table, followed by the table as plain_data.serialize saves it
---   h: a long argument, followed by its hash in `texts`
--- An argument that equals another one is kept the same way, so a query can match an
--- argument by what's kept, even a long argument.
+--   texts: each long argument, by its hash (see storage/argument_codec.lua, which also
+--          says how each argument is kept)
 --
 -- Writes to the record join the transactions of the game's sandbox (see
 -- EventLog:transaction). So when a transaction is rolled back, the events that happened
@@ -41,9 +27,8 @@
 -- run finalizers in a transaction, so the garbage collector can safely collect a record
 -- that's never closed.)
 local sqlite3 = require("lsqlite3")
-local digest = require("openssl.digest")
 local SqliteQueries = require("storage.sqlite_queries")
-local plain_data = require("plain_data")
+local codec = require("storage.argument_codec")
 
 local events = {}
 
@@ -51,8 +36,6 @@ local events = {}
 events.OLD_DATABASE = "This database is from an older version of Nomic Web. Start a new game with a new database."
 
 local MAX_ARGUMENTS = 8         -- arguments that an event can have
-local MAX_KEPT = 64 * 1024      -- bytes of an argument as it's kept, like text or a table
-local INLINE = 256              -- bytes of an argument that an event's row keeps itself
 local PAGE = 64                 -- rows that (for each time ...) reads at once
 events.MAX_ARGUMENTS = MAX_ARGUMENTS
 
@@ -169,6 +152,12 @@ function events.open(db)
         .. "WHERE e.sequence > ? AND e.sequence <= ?")
     self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
     self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
+    -- A long argument as `texts` keeps it, by its hash (see codec.decode)
+    self.long_text = function(hash)
+        local row = self:rows(self.select_text, hash)[1]
+        if not row then error("The record has no text with hash " .. hash .. ".", 0) end
+        return row[1]
+    end
     self.delete_after = self:prepare("DELETE FROM events WHERE entry > ?")
     -- The prepared queries (see where), by kind and by the number of the argument whose
     -- index the query uses, or 0
@@ -212,51 +201,6 @@ function EventLog:transaction(fn, ...)
     return transaction(joined, self, fn, ...)
 end
 
--- An argument as the record keeps it. id_of(v) is the ID of the person v, or nil if v
--- isn't a person. For a long argument, the result is "h" and the hash, and then the
--- argument as `texts` keeps it.
-local NOT_KEPT = {[1/0]="x1/0", [-1/0]="x-1/0"}
-local function encode(value, id_of)
-    local t, kept = type(value), nil
-    if t == "nil" then return nil end
-    if t == "number" then
-        if value ~= value then return "x0/0" end
-        return NOT_KEPT[value] or value
-    end
-    if t == "boolean" then return value and "y" or "n" end
-    local id = t == "table" and id_of(value)
-    if id then return "p" .. id end
-    if t == "string" then
-        kept = "s" .. value
-    elseif t == "table" then
-        local ok, text = pcall(plain_data.serialize, value, id_of)
-        if not ok then error("An event's arguments can only be data: " .. text, 0) end
-        kept = "t" .. text
-    else
-        error("An event's arguments can only be data, not a " .. t .. ".", 0)
-    end
-    if #kept <= INLINE then return kept end
-    if #kept > MAX_KEPT then
-        error("An event's argument can be at most " .. MAX_KEPT .. " bytes, as text or as a table.", 0)
-    end
-    local hash = string.gsub(digest.new("sha256"):final(kept), ".",
-        function(c) return string.format("%02x", string.byte(c)) end)
-    return "h" .. hash, kept
-end
-
--- An argument as it was, decoded from the form that the record keeps. person(id) gives
--- the person with each ID, and text(hash) gives a long argument as `texts` keeps it.
-local SPECIAL = {y=true, n=false, ["x0/0"]=0/0, ["x1/0"]=1/0, ["x-1/0"]=-1/0}
-local function decode(kept, person, text)
-    if type(kept) ~= "string" then return kept end
-    local kind, rest = string.sub(kept, 1, 1), string.sub(kept, 2)
-    if kind == "h" then return decode(text(rest), person, text) end
-    if kind == "s" then return rest end
-    if kind == "p" then return person(rest) end
-    if kind == "t" then return plain_data.deserialize(rest, person) end
-    return SPECIAL[kept]
-end
-
 -- Record that an event happened. The record keeps the event's sequence number, the number
 -- of the history entry that it happened in, its time, its stub, its ordinal, and n
 -- arguments (...). `entry` is nil for an event that happens outside an entry, like in a
@@ -265,7 +209,7 @@ function EventLog:add(sequence, entry, time, stub, ordinal, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
     local values = {sequence, entry, time, stub, ordinal}
     for i = 1, n do
-        local kept, long = encode((select(i, ...)), id_of)
+        local kept, long = codec.encode((select(i, ...)), id_of)
         if long then self:rows(self.insert_text, string.sub(kept, 2), long) end
         values[5 + i] = kept
     end
@@ -338,9 +282,8 @@ end
 -- with each ID.
 function EventLog:arguments(sequence, person)
     local row = self:rows(self.select_arguments, sequence)[1] or {}
-    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local args = {}
-    for i = 1, MAX_ARGUMENTS do args[i] = decode(row[i], person, text) end
+    for i = 1, MAX_ARGUMENTS do args[i] = codec.decode(row[i], person, self.long_text) end
     return table.unpack(args, 1, MAX_ARGUMENTS)
 end
 
@@ -351,8 +294,7 @@ function EventLog:latest_second(stub, id, upto, person)
     self:note_read(stub)
     local row = self:rows(self.select_latest_second, stub, "p" .. id, upto)[1]
     if not row then return nil end
-    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
-    return decode(row[1], person, text)
+    return codec.decode(row[1], person, self.long_text)
 end
 
 -- The IDs of the people who are the first argument of an event with a stub, up to number
@@ -377,11 +319,11 @@ function EventLog:pending(scheduled, went_off, cancelled, before, after, person)
     self:note_read(scheduled)
     self:note_read(went_off)
     self:note_read(cancelled)
-    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local timers = {}
     for _, row in ipairs(self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after)) do
-        timers[#timers + 1] = {sequence=row[1], ordinal=row[2], entry=row[3], action=decode(row[4], person, text),
-            args=decode(row[5], person, text), due=row[6], interval=row[7], last=row[8]}
+        timers[#timers + 1] = {sequence=row[1], ordinal=row[2], entry=row[3],
+            action=codec.decode(row[4], person, self.long_text), args=codec.decode(row[5], person, self.long_text),
+            due=row[6], interval=row[7], last=row[8]}
     end
     return timers
 end
@@ -411,7 +353,7 @@ local function query(self, kind, stub, mask, values, id_of, after, upto)
                 error("An event's arguments can only be matched with text, numbers, yes or no, people or nil, "
                     .. "not a table.", 0)
             end
-            given[3 + 2 * i] = encode(value, id_of)
+            given[3 + 2 * i] = codec.encode(value, id_of)
             if indexed == 0 then indexed = i end
         end
         given[2 + 2 * i] = bound and 1 or 0
@@ -422,10 +364,9 @@ end
 -- The decoded arguments of a row that a mask captures, with nil for the other arguments.
 -- A row's arguments start at its third column.
 local function captured(self, row, mask, person)
-    local function text(hash) return self:rows(self.select_text, hash)[1][1] end
     local args = {}
     for i = 1, #mask do
-        if string.sub(mask, i, i) == "?" then args[i] = decode(row[2 + i], person, text) end
+        if string.sub(mask, i, i) == "?" then args[i] = codec.decode(row[2 + i], person, self.long_text) end
     end
     return table.unpack(args, 1, #mask)
 end

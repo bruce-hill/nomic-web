@@ -24,7 +24,7 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   in and out. Nothing in the folder depends on the kernel.
 - `lib/storage/`: the game's SQLite database. `init.lua` keeps the journal of entries,
   `events.lua` keeps the events, and `direct_messages.lua` keeps the direct messages.
-  `sqlite_queries.lua` is the base class of the three. Nothing in the folder depends on the
+  `argument_codec.lua` says how an event's argument is kept. `sqlite_queries.lua` is the base class of the three. Nothing in the folder depends on the
   kernel.
 - `lib/nomic.lua`: the game, which keeps the kernel and the history of entries.
 - `static/css/*.css`: the core stylesheets, which lay out the page. `static/themes/*.css`:
