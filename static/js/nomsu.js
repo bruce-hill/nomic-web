@@ -45,14 +45,16 @@ export function highlightNomsu(src, {links, ranges} = {}) {
   const match = (re, pos = i) => { re.lastIndex = pos; const m = re.exec(src); return m ? m[0].length : 0; };
   // A person in code (see people.js). The person shows as their name, except in the
   // editor. References in text, like "(Person "guest:alice")" in quotes, show as written.
-  const person = (re) => {
-    if (editing) return false;
-    re.lastIndex = i;
-    const m = re.exec(src);
-    if (!m) return false;
-    html += personHTML(m[1], m[0]);
-    i += m[0].length;
-    return true;
+  const person = () => {
+    PERSON_CODE.lastIndex = i;
+    const m = !editing && PERSON_CODE.exec(src);
+    if (m) { html += personHTML(m[1], m[0]); i += m[0].length; }
+    return !!m;
+  };
+  // A reference of the kind `kind` that ends at `end`
+  const reference = (kind, end) => {
+    html += `<span class="nt-ref" data-kind="${escapeHTML(kind)}">${escapeHTML(src.slice(i, end))}</span>`;
+    i = end;
   };
   // A run of text up to one of `stops`
   const textRun = (stops) => take("text", Math.max(1, src.slice(i).search(stops)));
@@ -89,9 +91,7 @@ export function highlightNomsu(src, {links, ranges} = {}) {
     while (nextRange < ranges.length && ranges[nextRange].start < i) nextRange++;
     const range = ranges[nextRange];
     if (range && range.start === i) {
-      const kind = referenceAt(range.text, 0)?.kind || "";
-      html += `<span class="nt-ref" data-kind="${escapeHTML(kind)}">${escapeHTML(src.slice(range.start, range.end))}</span>`;
-      i = range.end;
+      reference(referenceAt(range.text, 0)?.kind || "", range.end);
       continue;
     }
     const top = stack[stack.length - 1], c = src[i];
@@ -118,11 +118,8 @@ export function highlightNomsu(src, {links, ranges} = {}) {
         take("punct", 1);
         if ((n = match(NOMSU_WORD)) && !/[0-9]/.test(src[i])) take("key", n);
       }
-      else if (c === "(" && person(PERSON_CODE)) { /* person() took it */ }
-      else if (c === "(" && (n = referenceAt(src, i))) {
-        html += `<span class="nt-ref" data-kind="${escapeHTML(n.kind)}">${escapeHTML(n.text)}</span>`;
-        i += n.length;
-      }
+      else if (c === "(" && person()) { /* person() took it */ }
+      else if (c === "(" && (n = referenceAt(src, i))) reference(n.kind, i + n.length);
       else if (c === "(" && top.cls) take("punct", 1);
       else if (c === "(" || c === "{") { take("punct", 1); stack.push({mode: "code", close: c === "(" ? ")" : "}"}); }
       else if ((c === ")" || c === "}") && top.close === c) { take(top.cls || "punct", 1); stack.pop(); }

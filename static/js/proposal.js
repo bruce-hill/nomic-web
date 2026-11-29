@@ -38,6 +38,8 @@ let failed = null;
 let busy = null;
 // The controller that stops the drafting helper's answer, while the helper is answering
 let controller = null;
+// The draft that the browser keeps, as JSON
+let saved = null;
 
 const indent = (text) => text.replace(/^(?=.)/gm, "    ");
 // The code with its references, without blank lines or spaces at the end
@@ -51,9 +53,6 @@ function nomsuText(text) {
   return "(\n" + lines.map((line) => "    |" + line.replaceAll("$", () => "$$")).join("\n") + "\n)";
 }
 
-// The draft that the browser keeps, as JSON
-let saved = null;
-
 // Keep the draft in the browser. Returns whether the draft changed.
 function saveDraft() {
   const draft = JSON.stringify({title: title.value, description: description.value, code: code.text()});
@@ -63,19 +62,13 @@ function saveDraft() {
   return true;
 }
 
-function loadDraft() {
-  let draft = null;
-  try { draft = JSON.parse(load(DRAFT_KEY) || "null"); } catch {}
-  title.value = String(draft?.title || "");
-  description.value = String(draft?.description || "");
-  code.setText(String(draft?.code || ""));
-}
-
-// Put some code in the editor in place of its code. Undo brings the old code back.
-function replaceCode(text) {
-  code.area.focus();
-  code.area.select();
-  code.typeWithReferences(text);
+// Put a draft in the editor. The format is {title, description, code}, and a field that
+// isn't text is empty.
+function setDraft(draft) {
+  const text = (value) => typeof value === "string" ? value : "";
+  title.value = text(draft?.title);
+  description.value = text(draft?.description);
+  code.setText(text(draft?.code));
 }
 
 // The line under the code says what the editor is doing, or what the player has to do
@@ -84,7 +77,8 @@ function setStatus(text, working = false) {
   $("proposal-status").classList.toggle("working", working);
 }
 
-function updateButtons() {
+function setBusy(kind) {
+  busy = kind;
   const next = $("proposal-next"), drafting = $("proposal-draft-code");
   next.textContent = busy === "check" ? "Checking…" : proposalCode().trim() ? "Next" : "Post";
   next.disabled = !!busy;
@@ -96,49 +90,29 @@ function updateButtons() {
 // renderEditors in editor.js). Only a change to the draft clears the status.
 function changed() {
   if (!saveDraft()) return;
-  updateButtons();
+  setBusy(busy);
   if (!busy) setStatus("");
 }
 
 // Send a request and wait for its result (see captureRun). Returns whether the request
 // was sent.
 function request(kind, text, done) {
-  busy = kind;
-  updateButtons();
+  setBusy(kind);
   captureRun(text, (result) => {
-    busy = null;
-    updateButtons();
+    setBusy(null);
     done(result);
   });
   if (send(text)) return true;
   captureRun(null);
-  busy = null;
-  updateButtons();
+  setBusy(null);
   setStatus("You're offline. Reconnect, and then try again.");
   return false;
 }
 
-// A check's report has the rules' replies, without the buttons that put code in the
-// chat's editor
-function replyElements(replies) {
-  return replies.map((reply) => {
-    const view = element("div", "widgets");
-    view.append(...widgetElements((reply.parts || []).filter((part) => !(part.kind === "button" && part.fill))));
-    return view;
-  });
-}
-
-function problemElements(problems) {
-  return problems.map((text) => {
-    const problem = element("div", "problem");
-    problem.append(...withReferences(text));
-    return problem;
-  });
-}
-
-// Show a step of the dialog: "edit" or "preview". The preview's buttons depend on the
-// preview (see showProblems and showPreview).
-function showStep(step) {
+// Show a step of the dialog: "edit" or "preview". The preview has the heading `heading`
+// and the elements `shown`. The preview's Publish button shows if `publishing` is true.
+// The Fix button shows for a check's problems (see showProblems).
+function showStep(step, heading = "New proposal", shown = [], publishing = false, fixing = false) {
   const editing = step === "edit";
   $("propose-edit").classList.toggle("hidden", !editing);
   $("propose-preview").classList.toggle("hidden", editing);
@@ -151,18 +125,16 @@ function showStep(step) {
   }
 }
 
-// Show some problems, and a way back to editing
+// Show some problems, and a way back to editing. Only a check's problems are in the code,
+// so only a check's problems can be fixed.
 function showProblems(heading, problems) {
-  $("propose-title").textContent = heading;
-  $("propose-preview").replaceChildren(...problemElements(problems));
-  showStep("preview");
-  $("proposal-publish").classList.add("hidden");
-  // Only a check's problems are in the code, so only a check's problems can be fixed
-  $("proposal-fix").classList.toggle("hidden", !url || !failed);
+  showStep("preview", heading, problems.map((text) => element("div", "problem", ...withReferences(text))), false,
+           !!url && !!failed);
   $("proposal-back").focus();
 }
 
-// Show a preview of the proposal and the button that publishes it
+// Show a preview of the proposal and the button that publishes it. The preview has the
+// rules' replies to the check, without the buttons that put code in the chat's editor.
 function showPreview(replies) {
   const heading = element("h3", "proposal-preview-name", title.value.trim());
   const proposing = element("p", null, "This post has a proposal, and everyone can vote on it.");
@@ -232,9 +204,8 @@ function publish() {
 }
 
 function clear() {
-  title.value = description.value = "";
+  setDraft(null);
   failed = null;
-  code.setText("");
 }
 
 // The drafting helper takes at most 8KB of problems (see MAX_PROBLEMS in
@@ -293,9 +264,8 @@ async function draft(fix) {
   const start = proposalCode();
   const body = {description: wanted, code: start || undefined,
     problems: fix && failed && failed.code === start ? trimProblems(failed.problems) : undefined};
-  busy = "draft";
   controller = new AbortController();
-  updateButtons();
+  setBusy("draft");
   setStatus("Asking the language model for a draft.", true);
   const preview = $("proposal-ai-preview");
   preview.replaceChildren();
@@ -312,14 +282,16 @@ async function draft(fix) {
   } catch (e) {
     answer = e.name === "AbortError" ? {stopped: true} : {error: "The drafting helper stopped answering. Try again later."};
   }
-  busy = controller = null;
+  controller = null;
   preview.classList.add("hidden");
-  updateButtons();
+  setBusy(null);
   if (!answer.code) {
-    setStatus(answer.stopped ? "" : answer.error || "The drafting helper didn't send a draft. Try again.");
-    return;
+    return setStatus(answer.stopped ? "" : answer.error || "The drafting helper didn't send a draft. Try again.");
   }
-  replaceCode(answer.code);
+  // Put the code in the editor in place of its code. Undo brings the old code back.
+  code.area.focus();
+  code.area.select();
+  code.typeWithReferences(answer.code);
   setStatus("The language model wrote the code. Read the code, and then click Next.");
 }
 
@@ -335,8 +307,7 @@ export function setDraftURL(helperURL, id) {
 export function stopWaitingForServer() {
   if (busy !== "check" && busy !== "publish") return;
   captureRun(null);
-  busy = null;
-  updateButtons();
+  setBusy(null);
   showStep("edit");
   setStatus("The connection closed. Reconnect, and then try again.");
 }
@@ -353,19 +324,15 @@ function open() {
 }
 
 // Open the editor, with the cursor in the first field. A draft from a button, like a
-// button that revises a proposal, replaces the editor's draft. The format is {title,
-// description, code}, and a field that isn't text is empty. The person can keep a draft
-// that has something in it.
+// button that revises a proposal, replaces the editor's draft (see setDraft). The person
+// can keep a draft that has something in it.
 export function openProposalEditor(draft) {
-  const text = (value) => typeof value === "string" ? value : "";
   if (draft && (title.value.trim() || description.value.trim() || proposalCode().trim())
       && !confirm("Replace the draft in the composer? You can't get the old draft back.")) return;
   open();
   if (draft) {
-    title.value = text(draft.title);
-    description.value = text(draft.description);
+    setDraft(draft);
     failed = null;
-    code.setText(text(draft.code));
   }
   showProposal();
   title.focus();
@@ -409,9 +376,8 @@ export function initProposalEditor() {
   $("proposal-cancel").addEventListener("click", () => dialog.close());
   // Discarding the draft closes the dialog too
   $("proposal-discard").addEventListener("click", () => {
-    if (title.value || description.value || code.area.value) {
-      if (!confirm("Discard this draft? You can't get it back.")) return;
-    }
+    const written = title.value || description.value || code.area.value;
+    if (written && !confirm("Discard this draft? You can't get it back.")) return;
     clear();
     dialog.close();
   });

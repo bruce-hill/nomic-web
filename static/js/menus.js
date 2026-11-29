@@ -82,13 +82,9 @@ export function showMenu(msg) {
   else if (msg.error !== undefined) menu.box.replaceChildren(element("div", "problem", String(msg.error)));
   else if (!sections.length) menu.box.replaceChildren(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
   else {
-    menu.box.replaceChildren(...sections.map((section) => {
-      const div = element("section", "menu-section");
-      div.append(element("h3", null, String(section.name)));
-      if (section.error !== undefined) div.append(element("div", "problem", String(section.error)));
-      else div.append(...widgetElements(section.parts));
-      return div;
-    }));
+    menu.box.replaceChildren(...sections.map((section) => element("section", "menu-section",
+      element("h3", null, String(section.name)), ...section.error !== undefined
+        ? [element("div", "problem", String(section.error))] : widgetElements(section.parts))));
   }
   if (menu.shown) settle(menu.box);
   menu.shown = true;

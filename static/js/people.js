@@ -1,4 +1,4 @@
-import {element, escapeHTML, selectedByDrag} from "./dom.js";
+import {element, escapeHTML, selectedByDrag, actAsButton, hidden, newTabLink} from "./dom.js";
 import {fillMenu, popup, onHover, isShownBeside} from "./menus.js";
 import {messagesAddress} from "./messages.js";
 
@@ -49,23 +49,8 @@ function profileUrl(id) {
 // link to the person's page if they have one, so that it can still open in a new tab.
 // Otherwise, the element is a span.
 function profileTrigger(id) {
-  const url = profileUrl(id);
-  let node;
-  if (url) {
-    node = element("a");
-    node.href = url;
-    node.target = "_blank";
-    node.rel = "noopener";
-  } else {
-    node = element("span");
-    node.tabIndex = 0;
-    node.setAttribute("role", "button");
-    node.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      e.preventDefault();
-      showProfile(id, node, true);
-    });
-  }
+  const url = profileUrl(id), node = url ? newTabLink(url) : element("span");
+  if (!url) actAsButton(node, () => showProfile(id, node, true));
   node.setAttribute("aria-haspopup", "dialog");
   node.addEventListener("click", (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
@@ -93,14 +78,13 @@ export function personHTML(id, raw) {
 
 // Like personHTML, but as a node that shows the person's profile when clicked
 export function personNode(id, raw) {
-  const node = profileTrigger(id), span = element("span", "raw", raw), who = element("span", "who");
+  const node = profileTrigger(id), who = element("span", "who");
   node.className = id === myId ? "nt-mention person-pill me" : "nt-mention person-pill";
   node.dataset.id = id;
   who.dataset.name = fullNameOf(id);
   // CSS shows the name, and not every tool reads CSS
   node.setAttribute("aria-label", "@" + fullNameOf(id));
-  span.setAttribute("aria-hidden", "true");
-  node.append(who, span);
+  node.append(who, hidden(element("span", "raw", raw)));
   return node;
 }
 
@@ -121,11 +105,10 @@ export function avatarNode(id) {
   const node = profileTrigger(id);
   node.className = "avatar";
   node.tabIndex = -1;
-  node.setAttribute("aria-hidden", "true");
-  fillAvatar(node, id);
-  return node;
+  return fillAvatar(hidden(node), id);
 }
 
+// Show a person's picture or the first letter of their name in `node`, and return `node`
 function fillAvatar(node, id) {
   const image = profiles[id] && profiles[id].image;
   if (typeof image === "string" && image.startsWith("https://")) {
@@ -136,6 +119,7 @@ function fillAvatar(node, id) {
   } else {
     node.textContent = [...fullNameOf(id)][0].toUpperCase();
   }
+  return node;
 }
 
 // The popup with a person's picture, name, other profile facts, and menu, beside
@@ -150,10 +134,30 @@ export function showProfile(id, anchor, focus, hover = false) {
     profilePopup.node.setAttribute("aria-labelledby", "profile-name");
   }
   const node = profilePopup.node;
-  if (isShownBeside(anchor)) {
-    profilePopup.show(anchor, hover);
-    if (focus) node.focus({preventScroll: true});
-    return;
+  if (!isShownBeside(anchor)) {
+    const profile = profiles[id] || {}, url = profileUrl(id);
+    const name = element("div", "profile-name", fullNameOf(id));
+    name.id = "profile-name";
+    const sub = element("div", "profile-sub", ["@" + nameOf(id), profile.pronouns].filter(Boolean).join(" · "));
+    const facts = element("dl");
+    const fact = (label, value) => {
+      if (typeof value === "string" && value) facts.append(element("dt", null, label), element("dd", null, value));
+    };
+    fact(profile.batches && profile.batches.includes(";") ? "Batches" : "Batch", profile.batches);
+    fact("Location", profile.location);
+    if (!url) fact("Playing as", "a guest");
+    const links = element("div", "profile-links");
+    if (url) links.append(newTabLink(url, "Recurse profile ↗"));
+    if (typeof profile.github === "string" && /^[A-Za-z0-9-]+$/.test(profile.github)) {
+      links.append(newTabLink(`https://github.com/${profile.github}`, "GitHub ↗"));
+    }
+    node.style.setProperty("--hue", hueOf(id));
+    node.replaceChildren(fillAvatar(element("div", "avatar"), id), name, sub);
+    if (facts.childElementCount) node.append(facts);
+    if (links.childElementCount) node.append(links);
+    const menu = element("div", "profile-menu");
+    node.append(menu);
+    fillMenu(menu, personReference(id), undefined, hover);
   }
   const profile = profiles[id] || {}, url = profileUrl(id);
   const picture = element("div", "avatar");

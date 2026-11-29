@@ -1,4 +1,4 @@
-import {$, element} from "./dom.js";
+import {$, element, button, hidden} from "./dom.js";
 import {mentionsMe} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
@@ -18,48 +18,38 @@ const isText = (v) => typeof v === "string";
 const cells = (w) => Array.isArray(w.cells) ? w.cells : [];
 
 function tableRow(tag, values) {
-  const tr = element("tr");
-  tr.append(...values.map((value) => {
-    const cell = element(tag);
+  return element("tr", null, ...values.map((value) => {
+    const cell = element(tag, null, ...isText(value) ? formatInline(value) : []);
     if (tag === "th") cell.scope = "col";
-    if (isText(value)) cell.append(...formatInline(value));
     return cell;
   }));
-  return tr;
 }
 
 // A button runs its code as if you'd typed it, puts its text in the editor, or opens the
 // proposal editor. Hovering over a button that runs code or puts text in the editor shows
-// the code or text. A disabled button can't be clicked, even when
-// other buttons are enabled again (see setStatus in main.js). Hovering over the disabled
-// button's wrapper shows the reason, if the widget gives one. The reason goes on the
-// wrapper because some browsers don't show the titles of disabled buttons.
-function button(w) {
+// the code or text. A disabled button can't be clicked, even when other buttons are
+// enabled again (see setStatus in main.js). Hovering over the disabled button's wrapper
+// shows the reason, if the widget gives one. The reason goes on the wrapper because some
+// browsers don't show the titles of disabled buttons.
+function buttonWidget(w) {
   if (w.disabled === true) {
-    const node = element("button", "unavailable", isText(w.label) ? w.label : "");
-    node.type = "button";
+    const node = button("unavailable", isText(w.label) ? w.label : "");
     node.disabled = true;
-    const box = element("span", "unavailable-button");
+    const box = element("span", "unavailable-button", node);
     if (isText(w.reason)) box.title = w.reason;
-    box.append(node);
     return box;
   }
   if (w.opens === "proposal editor") {
-    const node = element("button", "opens", isText(w.label) ? w.label : "Propose");
-    node.type = "button";
     const fields = [w.proposal_title, w.proposal_description, w.proposal_code];
     const draft = fields.some(isText)
       ? {title: w.proposal_title, description: w.proposal_description, code: w.proposal_code} : null;
-    node.addEventListener("click", () => openProposalEditor(draft));
-    return node;
+    return button("opens", isText(w.label) ? w.label : "Propose", () => openProposalEditor(draft));
   }
   const runs = isText(w.run), text = runs ? w.run : w.fill;
   if (!isText(text)) return null;
-  const node = element("button", runs ? "run" : "fill", isText(w.label) ? w.label : text);
-  node.type = "button";
+  const label = isText(w.label) ? w.label : text;
+  const node = button(runs ? "run" : "fill", label, () => runs ? run(text) : editAgain(text), text);
   node.disabled = $("send").disabled;
-  node.title = text;
-  node.addEventListener("click", () => runs ? run(text) : editAgain(text));
   return node;
 }
 
@@ -112,7 +102,7 @@ const codeLine = (html, kind) => {
 
 // The tokens that wordChanges compares lines by. A token is a word, a run of spaces, or
 // another character.
-const tokensOf = (line) => line.match(/\s+|[\w$'\u0080-\uFFFF]+|[^]/g) || [];
+const tokensOf = (line) => line.match(/\s+|[\w$'\u0080-￿]+|[^]/g) || [];
 
 // The differences between a line and the line that replaces it, or null if they have too
 // little in common for word changes to help. The result has a list of [start, stop]
@@ -123,7 +113,7 @@ function wordChanges(a, b) {
   // Where each token starts in its line
   const starts = tokens.map((list) => {
     const at = [0];
-    for (const t of list) at.push(at[at.length - 1] + t.length);
+    for (const t of list) at.push(at.at(-1) + t.length);
     return at;
   });
   let same = 0;
@@ -131,7 +121,7 @@ function wordChanges(a, b) {
     const side = kind === "del" ? 0 : 1, token = tokens[side][i];
     if (!token.trim()) continue;
     if (kind === "same") { same++; continue; }
-    const text = side ? b : a, list = ranges[side], last = list[list.length - 1], start = starts[side][i];
+    const text = side ? b : a, list = ranges[side], last = list.at(-1), start = starts[side][i];
     if (last && !text.slice(last[1], start).trim()) last[1] = start + token.length;
     else list.push([start, start + token.length]);
   }
@@ -205,39 +195,26 @@ function change(w, prev) {
   }
   // Each line starts with its sign from the diff format. The signs are hidden, but copies
   // of the lines include them. markRanges needs the lines without signs.
-  for (const row of rows) {
-    const sign = element("span", "sign", {del: "-", ins: "+"}[row.kind] || " ");
-    sign.setAttribute("aria-hidden", "true");
-    row.node.prepend(sign);
-  }
-  if (text) {
-    const note = element("div", "change-note");
-    note.append(...formatInline(text));
-    node.append(note);
-  }
+  for (const row of rows) row.node.prepend(hidden(element("span", "sign", {del: "-", ins: "+"}[row.kind] || " ")));
+  if (text) node.append(element("div", "change-note", ...formatInline(text)));
   node.append(...rows.map((row) => row.node));
   return node;
 }
 
+// A widget that shows `text`, or null if `text` isn't text
+const textWidget = (text, show) => isText(text) ? show(text) : null;
+
+// A block of highlighted code
+function codeBlock(code) {
+  const pre = element("pre", "code");
+  pre.innerHTML = highlightNomsu(code);
+  return pre;
+}
+
 const WIDGETS = {
-  text: {show: (w) => {
-    if (!isText(w.text)) return null;
-    const node = element("div", "text");
-    node.append(formatMessage(w.text));
-    return node;
-  }},
-  heading: {show: (w) => {
-    if (!isText(w.text)) return null;
-    const node = element("div", "heading");
-    node.append(...formatInline(w.text));
-    return node;
-  }},
-  code: {show: (w) => {
-    if (!isText(w.code)) return null;
-    const pre = element("pre", "code");
-    pre.innerHTML = highlightNomsu(w.code);
-    return pre;
-  }},
+  text: {show: (w) => textWidget(w.text, (text) => element("div", "text", formatMessage(text)))},
+  heading: {show: (w) => textWidget(w.text, (text) => element("div", "heading", ...formatInline(text)))},
+  code: {show: (w) => textWidget(w.code, codeBlock)},
   rule: {show: (w) => Number.isInteger(w.number) ? ruleView(w.number) : null},
   change: {group: "changes", show: change},
   header: {group: "table", starts: true, show: (w) => tableRow("th", cells(w))},
@@ -247,16 +224,12 @@ const WIDGETS = {
     return tr;
   }},
   bar: {group: "bars", show: bar},
-  button: {group: "buttons", show: button},
+  button: {group: "buttons", show: buttonWidget},
   // A collapsed section, with its summary and its own widgets
   details: {show: (w) => {
     if (!isText(w.summary) || !Array.isArray(w.parts)) return null;
-    const node = element("details", "details"), summary = element("summary");
-    summary.append(...formatInline(w.summary));
-    const body = element("div", "widgets");
-    body.append(...widgetElements(w.parts));
-    node.append(summary, body);
-    return node;
+    return element("details", "details", element("summary", null, ...formatInline(w.summary)),
+                   element("div", "widgets", ...widgetElements(w.parts)));
   }},
 };
 
@@ -268,21 +241,15 @@ const WIDGETS = {
 function bar(w) {
   if (!isText(w.label) || !Number.isFinite(w.count) || !Number.isFinite(w.total)) return null;
   const fraction = w.total > 0 ? Math.min(1, Math.max(0, w.count / w.total)) : 0;
-  const node = element("div", "bar");
-  node.setAttribute("role", "meter");
-  node.setAttribute("aria-label", withDisplayText(w.label));
-  node.setAttribute("aria-valuemin", 0);
-  node.setAttribute("aria-valuemax", w.total);
-  node.setAttribute("aria-valuenow", Math.min(w.count, w.total));
+  const node = element("div", "bar", element("span", "bar-label", ...formatInline(w.label)),
+                       element("span", "bar-track", element("span", "bar-fill")),
+                       element("span", "bar-count", String(w.count)),
+                       element("span", "bar-percent", Math.round(fraction * 100) + "%"));
+  const attributes = {"role": "meter", "aria-label": withDisplayText(w.label), "aria-valuemin": 0,
+                      "aria-valuemax": w.total, "aria-valuenow": Math.min(w.count, w.total)};
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   node.style.setProperty("--fraction", fraction);
   if (isText(w.meaning)) node.dataset.meaning = w.meaning;
-  const track = element("span", "bar-track"), fill = element("span", "bar-fill");
-  track.append(fill);
-  const label = element("span", "bar-label");
-  label.append(...formatInline(w.label));
-  node.append(label, track,
-              element("span", "bar-count", String(w.count)),
-              element("span", "bar-percent", Math.round(fraction * 100) + "%"));
   return node;
 }
 
@@ -302,14 +269,9 @@ export function widgetElements(parts) {
   for (const w of Array.isArray(parts) ? parts : []) {
     const kind = w && typeof w === "object" && Object.hasOwn(WIDGETS, w.kind) ? WIDGETS[w.kind] : null;
     const node = kind && kind.show(w, group && group.kind === kind.group ? group.last : undefined);
-    if (!node) {
+    if (!node || !kind.group) {
       group = null;
-      out.push(element("div", "problem", "This shows something that this page can't show."));
-      continue;
-    }
-    if (!kind.group) {
-      group = null;
-      out.push(node);
+      out.push(node || element("div", "problem", "This shows something that this page can't show."));
       continue;
     }
     if (!group || group.kind !== kind.group || (kind.starts && group.node.childElementCount)) {
