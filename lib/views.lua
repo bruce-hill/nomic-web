@@ -8,6 +8,8 @@ local SyntaxTree = require("syntax_tree")
 local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
 local plain_data = require("plain_data")
 local tables = require("tables")
+local short = require("errors").short
+local analysis = require("rule_analysis")
 
 local views = {}
 
@@ -302,6 +304,8 @@ function views.remove_named(list, name)
 end
 
 local MAX_PANEL = 16 * 1024   -- the most bytes in one panel's contents for one person
+local MAX_FEED = 200          -- the most posts that a feed shows
+local MAX_KEPT_TITLES = 10000 -- the most titles that the sandbox keeps (see methods:titles)
 
 -- Fail unless a value fits in MAX_PANEL bytes as data. The error is `what` and the
 -- problem.
@@ -309,5 +313,263 @@ function views.check_size(value, what)
     local ok, serialized = pcall(plain_data.serialize, value)
     if not ok or #serialized > MAX_PANEL then error(what .. (ok and "it's too big" or serialized), 0) end
 end
+
+-- Add the reads of some code to the reads of the code that runs it (see
+-- methods:noting_reads)
+function views.merge_reads(into, reads)
+    for stub in pairs(reads.stubs) do into.stubs[stub] = true end
+    into.every = into.every or reads.every
+end
+
+-- The methods that this module adds to the sandbox (see sandbox.lua)
+local methods = {}
+views.methods = methods
+
+-- The list of widgets that a view adds as fn(...) runs, in order (see WIDGETS in
+-- views.lua). A view can compute another view, like a menu that posts a view.
+function methods:collect(fn, ...)
+    local parts = {}
+    table.insert(self.building, parts)
+    local ok, err = pcall(fn, ...)
+    table.remove(self.building)
+    if not ok then error(err, 0) end
+    return parts
+end
+
+-- One panel's contents for one person. The format is {name, parts}, or {name, error} if
+-- the panel failed. `parts` is the list of the panel's widgets, empty for a hidden panel.
+function methods:view_panel(panel, viewer)
+    self.viewing = {fn=panel.fn, viewer=viewer}
+    local ok, result = self:run("return (kernel view panel)", self.VIEWING)
+    self.viewing = nil
+    if ok then
+        local fits, problem = pcall(views.check_size, result, "What this panel shows can't be sent: ")
+        if not fits then ok, result = false, problem end
+    end
+    if not ok then return {name=panel.name, error=short(result)} end
+    return {name=panel.name, parts=result}
+end
+
+-- The result of fn(). fn runs the same way that panels run, in a transaction that's
+-- always rolled back (see Sandbox:view).
+function methods:worked_out(time, fn)
+    local _, result = self:rolled_back(function()
+        self.now = time
+        return fn()
+    end)
+    return result
+end
+
+-- The views that the sandbox keeps until a rule changes. The format is {rules, panels,
+-- titles, title_count}. `rules` is the number of rules when the sandbox started keeping
+-- the views. `panels` has each person's panels by ID and then by panel. `titles` has the
+-- titles by the references' text. Each kept view is {reads, result}.
+function methods:kept_views()
+    local kept = self.views_kept
+    if not (kept and kept.rules == #self.rules) then
+        kept = {rules=#self.rules, panels={}, feeds={}, titles={}, title_count=0}
+        self.views_kept = kept
+    end
+    return kept
+end
+
+-- Work out the views that the sandbox doesn't keep, and the kept views that might have
+-- changed (the view-reads invariant). `wanted` lists the views as {kept, key, fn}. fn()
+-- gives the view's result, and it runs like a panel. Afterward, kept[key] is the view
+-- with its reads.
+function methods:work_out_kept(time, wanted)
+    local stale = {}
+    for _, want in ipairs(wanted) do
+        local old = want.kept[want.key]
+        if not old or self:changed_since(old.reads) then stale[#stale + 1] = want end
+    end
+    if #stale == 0 then return end
+    local worked = self:worked_out(time, function()
+        local list = {}
+        for i, want in ipairs(stale) do
+            local reads, result = self:noting_reads(want.fn)
+            list[i] = {reads=reads, result=result}
+        end
+        return list
+    end)
+    for i, want in ipairs(stale) do want.kept[want.key] = worked[i] end
+end
+
+-- One feed's posts for one person. The format is {name, posts}, or {name, error} if the
+-- feed failed. `posts` is a list of at most MAX_FEED references, like "(Post 3)", from
+-- best to worst. The feed has to return references of clickable actions, and the page
+-- shows each reference as an item.
+function methods:view_feed(feed, viewer)
+    self.viewing = {fn=feed.fn, viewer=viewer}
+    local ok, result = self:run("return (kernel view feed)", self.VIEWING)
+    self.viewing = nil
+    if ok then
+        local plain_ok, posts = pcall(self.plain, self, result)
+        local valid = plain_ok and type(posts) == "table" and #posts <= MAX_FEED
+        for i = 1, valid and #posts or 0 do
+            if type(posts[i]) ~= "string" or not self:reference(posts[i]) then valid = false end
+        end
+        if not valid then
+            ok, result = false, "A feed has to return a list of at most " .. MAX_FEED .. " references."
+        else
+            result = posts
+        end
+    end
+    if not ok then return {name=feed.name, error=short(result)} end
+    return {name=feed.name, posts=result}
+end
+
+-- The views of some definitions, like the panels, that some people see, by ID. Each
+-- person's view is a list with view_one(self, definition, viewer) for each definition.
+-- `kept` has the kept views by the person's ID, and then by the definition (see
+-- Sandbox:kept_views).
+function methods:view_each(kept, definitions, view_one, ids, time)
+    local wanted = {}
+    for _, id in ipairs(ids) do
+        kept[id] = kept[id] or {}
+        for _, definition in ipairs(definitions) do
+            wanted[#wanted + 1] = {kept=kept[id], key=definition,
+                fn=function() return view_one(self, definition, self:person(id)) end}
+        end
+    end
+    self:work_out_kept(time, wanted)
+    local shown = {}
+    for _, id in ipairs(ids) do
+        local view = {}
+        for _, definition in ipairs(definitions) do view[#view + 1] = kept[id][definition].result end
+        shown[id] = view
+    end
+    return shown
+end
+
+-- The feeds that some people see, by ID, as lists of {name, posts} (see
+-- Sandbox:view_feed). Feeds work like panels: they run in a transaction that's always
+-- rolled back, and the sandbox keeps each feed until a new rule or a new event of a kind
+-- that the feed read.
+function methods:view_feeds(ids, time)
+    return self:view_each(self:kept_views().feeds, self.feeds, methods.view_feed, ids, time)
+end
+
+function methods:view(ids, time)
+    return self:view_each(self:kept_views().panels, self.panels, methods.view_panel, ids, time)
+end
+
+-- What fn(...) reads, followed by fn's results. The reads format is {stubs, every, upto,
+-- rules, sandbox}. `stubs` is the set of the stubs of the events that fn queries. `every`
+-- is true if any new event might change fn's results, like for an unnamed event that
+-- hasn't happened yet. `upto` is the number of the last event, and `rules` is the number
+-- of rules. The reads of the code that runs fn include fn's reads.
+function methods:noting_reads(fn, ...)
+    local outer, log = self.reads, self.event_log
+    local watch = log.watch
+    local reads = {stubs={}, every=false, upto=self.event_count, rules=#self.rules, sandbox=self}
+    self.reads, log.watch = reads, function(stub) reads.stubs[stub] = true end
+    local _ <close> = setmetatable({}, {__close=function()
+        self.reads, log.watch = outer, watch
+        if outer then views.merge_reads(outer, reads) end
+    end})
+    return reads, fn(...)
+end
+
+-- Whether something that some code read might have changed since the code ran. `reads` is
+-- the code's reads, or nil. A new rule or a new sandbox can change anything. Otherwise,
+-- only a new event that the code queried can change what the code read. If nothing
+-- changed, the next check looks only at newer events.
+function methods:changed_since(reads)
+    if not reads or reads.sandbox ~= self or reads.rules ~= #self.rules then return true end
+    local upto = self.event_count
+    if reads.upto == upto then return false end
+    if reads.every then return true end
+    -- The stubs of the new events are kept until another event happens, since many reads
+    -- are usually checked after each entry
+    local new = self.new_stubs
+    if not (new and new.upto == upto) then
+        new = {upto=upto, after={}}
+        self.new_stubs = new
+    end
+    new.after[reads.upto] = new.after[reads.upto] or self.event_log:stubs_between(reads.upto, upto)
+    for stub in pairs(reads.stubs) do
+        if new.after[reads.upto][stub] then return true end
+    end
+    reads.upto = upto
+    return false
+end
+
+-- The menu that a person sees when they click a reference, worked out like panels.
+-- `viewer` is the person's ID. The menu lists the sections that show something, in the
+-- same format as panels. A person's menu gets the person, and a message's menu gets the
+-- message's handle, like "(Message 12)".
+function methods:menu(stub, args, viewer, time)
+    return self:worked_out(time, function()
+        local clickable = self.clickables[stub]
+        if not clickable then error("That isn't clickable.", 0) end
+        local targets = {table.unpack(args)}
+        if stub == "Message" then
+            targets[1] = references.message(args[1])
+        elseif stub == "Person" then
+            targets[1] = self:person(args[1])
+        end
+        local sections = {}
+        for _, section in ipairs(clickable.sections) do
+            local function fn(v)
+                local given = {table.unpack(targets, 1, #args)}
+                given[#args + 1] = v
+                return section.fn(table.unpack(given, 1, #args + 1))
+            end
+            local shown = self:view_panel({name=section.name, fn=fn}, self:person(viewer))
+            if shown.error or #shown.parts > 0 then sections[#sections + 1] = shown end
+        end
+        return sections
+    end)
+end
+
+-- The titles of some references, by the references' text (see (title of $call $body)).
+-- The sandbox works out and keeps titles like panels. A reference has no title if nothing
+-- titles it, or if the title fails or isn't text.
+function methods:titles(references_list, time)
+    local all = self:kept_views()
+    -- Anyone can ask about the title of any reference, like a thread that someone posts
+    -- in. So the sandbox starts over once it keeps too many titles.
+    if all.title_count > MAX_KEPT_TITLES then all.titles, all.title_count = {}, 0 end
+    local kept = all.titles
+    local wanted = {}
+    for _, reference in ipairs(references_list) do
+        local stub, args = self:reference(reference)
+        local clickable = stub and self.clickables[stub]
+        if clickable and clickable.title then
+            if not kept[reference] then all.title_count = all.title_count + 1 end
+            wanted[#wanted + 1] = {kept=kept, key=reference, fn=function()
+                self.viewing = {fn=function() return clickable.title(table.unpack(args)) end}
+                local ok, title = self:run("return (kernel view title)", self.VIEWING)
+                self.viewing = nil
+                if ok and type(title) == "string" and #title <= self.MAX_FIELD then return title end
+            end}
+        end
+    end
+    self:work_out_kept(time, wanted)
+    local titles = {}
+    for _, want in ipairs(wanted) do titles[want.key] = kept[want.key].result end
+    return titles
+end
+
+-- The clickable actions, sorted by stub (see Sandbox:clickable). The entry format is
+-- {stub, pattern, rule}. `rule` is the rule that defines the first section of the
+-- action's menu, or nil if no rule does.
+function methods:clickable_list()
+    local list = {}
+    for stub, clickable in next, self.clickables do
+        local first = clickable.sections[1]
+        list[#list + 1] = {stub=stub, pattern=clickable.pattern, rule=first and analysis.rule_of(self, first.fn)}
+    end
+    table.sort(list, function(a, b) return a.stub < b.stub end)
+    return list
+end
+
+-- Fail if a rule has made a variable that holds data, like $scores, or replaced a global
+-- in self.base. The game keeps its data in events (the no-rule-variables invariant). Each
+-- change to Nomsu's globals is checked in the transaction that makes it, so this check
+-- only looks at the globals that the innermost transaction changed. A variable has the
+-- same name as an action with one word, like $handle and (handle $event). So this check
+-- also stops a rule from replacing an action with data.
 
 return views

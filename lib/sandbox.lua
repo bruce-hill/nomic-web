@@ -31,7 +31,6 @@ local MAX_FIELD = 1024        -- the most bytes in a person's ID or in one field
 local MAX_REFERENCE = 4096    -- the most bytes in a reference, like (Person "guest:alice")
 local SUMMARY_LENGTH = 48     -- the most codepoints in a summary of code for a title
 local MAX_SCANNED = 1000      -- the most messages that the kernel looks at for one person's chat
-local MAX_KEPT_TITLES = 10000 -- the most titles that the sandbox keeps (see Sandbox:titles)
 local REPLAYED_LIMITS = {instructions=1e6, memory=256 * 1024}
 
 -- The events that only the kernel records, so only the kernel defines them (see
@@ -61,8 +60,6 @@ local REACTIONS, MAX_REACTIONS = "the reactions 1 sees on", 20
 local REACTED, TOOK_BACK = "1 reacted 2 to", "1 took back 2 from"
 -- The events that notify a person and mark notifications read (see Sandbox:notifications)
 local NOTIFIED, READ_UPTO = "1 was notified 2 about", "1 read notifications up to"
--- The most posts that a feed shows (see Sandbox:view_feed)
-local MAX_FEED = 200
 -- The rules' action that says whether a definition is protected, and its number of
 -- arguments (see Sandbox:unprotected_listener)
 local PROTECTED, PROTECTED_ARGUMENTS = "the 1 2 is protected", 2
@@ -206,13 +203,6 @@ function Sandbox:from_plain(value)
     local copy = {}
     for k, v in pairs(value) do copy[self:from_plain(k)] = self:from_plain(v) end
     return copy
-end
-
--- Add the reads of some code to the reads of the code that runs it (see
--- Sandbox:noting_reads)
-local function merge_reads(into, reads)
-    for stub in pairs(reads.stubs) do into.stubs[stub] = true end
-    into.every = into.every or reads.every
 end
 
 -- The Lua code that Sandbox.new compiled, shared by every sandbox in this process. Each
@@ -1054,7 +1044,7 @@ function Sandbox:dry_run_of(prop)
     local key, kept = self:state_key(), self.dry_runs
     if kept and kept.key == key and kept.reports[prop] then
         -- Code that gets a kept report depends on what the dry run read
-        if self.reads then merge_reads(self.reads, kept.reads[prop]) end
+        if self.reads then views.merge_reads(self.reads, kept.reads[prop]) end
         return kept.reports[prop]
     end
     local reads, report = self:noting_reads(Limits.run_unlimited, function()
@@ -1284,176 +1274,6 @@ function Sandbox:run(code, effects)
     return pcall(self.plain, self, b)
 end
 
--- The list of widgets that a view adds as fn(...) runs, in order (see WIDGETS in
--- views.lua). A view can compute another view, like a menu that posts a view.
-function Sandbox:collect(fn, ...)
-    local parts = {}
-    table.insert(self.building, parts)
-    local ok, err = pcall(fn, ...)
-    table.remove(self.building)
-    if not ok then error(err, 0) end
-    return parts
-end
-
--- One panel's contents for one person. The format is {name, parts}, or {name, error} if
--- the panel failed. `parts` is the list of the panel's widgets, empty for a hidden panel.
-function Sandbox:view_panel(panel, viewer)
-    self.viewing = {fn=panel.fn, viewer=viewer}
-    local ok, result = self:run("return (kernel view panel)", VIEWING)
-    self.viewing = nil
-    if ok then
-        local fits, problem = pcall(views.check_size, result, "What this panel shows can't be sent: ")
-        if not fits then ok, result = false, problem end
-    end
-    if not ok then return {name=panel.name, error=short(result)} end
-    return {name=panel.name, parts=result}
-end
-
--- The result of fn(). fn runs the same way that panels run, in a transaction that's
--- always rolled back (see Sandbox:view).
-function Sandbox:worked_out(time, fn)
-    local _, result = self:rolled_back(function()
-        self.now = time
-        return fn()
-    end)
-    return result
-end
-
--- The views that the sandbox keeps until a rule changes. The format is {rules, panels,
--- titles, title_count}. `rules` is the number of rules when the sandbox started keeping
--- the views. `panels` has each person's panels by ID and then by panel. `titles` has the
--- titles by the references' text. Each kept view is {reads, result}.
-function Sandbox:kept_views()
-    local kept = self.views_kept
-    if not (kept and kept.rules == #self.rules) then
-        kept = {rules=#self.rules, panels={}, feeds={}, titles={}, title_count=0}
-        self.views_kept = kept
-    end
-    return kept
-end
-
--- Work out the views that the sandbox doesn't keep, and the kept views that might have
--- changed (the view-reads invariant). `wanted` lists the views as {kept, key, fn}. fn()
--- gives the view's result, and it runs like a panel. Afterward, kept[key] is the view
--- with its reads.
-function Sandbox:work_out_kept(time, wanted)
-    local stale = {}
-    for _, want in ipairs(wanted) do
-        local old = want.kept[want.key]
-        if not old or self:changed_since(old.reads) then stale[#stale + 1] = want end
-    end
-    if #stale == 0 then return end
-    local worked = self:worked_out(time, function()
-        local list = {}
-        for i, want in ipairs(stale) do
-            local reads, result = self:noting_reads(want.fn)
-            list[i] = {reads=reads, result=result}
-        end
-        return list
-    end)
-    for i, want in ipairs(stale) do want.kept[want.key] = worked[i] end
-end
-
--- One feed's posts for one person. The format is {name, posts}, or {name, error} if the
--- feed failed. `posts` is a list of at most MAX_FEED references, like "(Post 3)", from
--- best to worst. The feed has to return references of clickable actions, and the page
--- shows each reference as an item.
-function Sandbox:view_feed(feed, viewer)
-    self.viewing = {fn=feed.fn, viewer=viewer}
-    local ok, result = self:run("return (kernel view feed)", VIEWING)
-    self.viewing = nil
-    if ok then
-        local plain_ok, posts = pcall(self.plain, self, result)
-        local valid = plain_ok and type(posts) == "table" and #posts <= MAX_FEED
-        for i = 1, valid and #posts or 0 do
-            if type(posts[i]) ~= "string" or not self:reference(posts[i]) then valid = false end
-        end
-        if not valid then
-            ok, result = false, "A feed has to return a list of at most " .. MAX_FEED .. " references."
-        else
-            result = posts
-        end
-    end
-    if not ok then return {name=feed.name, error=short(result)} end
-    return {name=feed.name, posts=result}
-end
-
--- The views of some definitions, like the panels, that some people see, by ID. Each
--- person's view is a list with view_one(self, definition, viewer) for each definition.
--- `kept` has the kept views by the person's ID, and then by the definition (see
--- Sandbox:kept_views).
-function Sandbox:view_each(kept, definitions, view_one, ids, time)
-    local wanted = {}
-    for _, id in ipairs(ids) do
-        kept[id] = kept[id] or {}
-        for _, definition in ipairs(definitions) do
-            wanted[#wanted + 1] = {kept=kept[id], key=definition,
-                fn=function() return view_one(self, definition, self:person(id)) end}
-        end
-    end
-    self:work_out_kept(time, wanted)
-    local shown = {}
-    for _, id in ipairs(ids) do
-        local view = {}
-        for _, definition in ipairs(definitions) do view[#view + 1] = kept[id][definition].result end
-        shown[id] = view
-    end
-    return shown
-end
-
--- The feeds that some people see, by ID, as lists of {name, posts} (see
--- Sandbox:view_feed). Feeds work like panels: they run in a transaction that's always
--- rolled back, and the sandbox keeps each feed until a new rule or a new event of a kind
--- that the feed read.
-function Sandbox:view_feeds(ids, time)
-    return self:view_each(self:kept_views().feeds, self.feeds, Sandbox.view_feed, ids, time)
-end
-
-function Sandbox:view(ids, time)
-    return self:view_each(self:kept_views().panels, self.panels, Sandbox.view_panel, ids, time)
-end
-
--- What fn(...) reads, followed by fn's results. The reads format is {stubs, every, upto,
--- rules, sandbox}. `stubs` is the set of the stubs of the events that fn queries. `every`
--- is true if any new event might change fn's results, like for an unnamed event that
--- hasn't happened yet. `upto` is the number of the last event, and `rules` is the number
--- of rules. The reads of the code that runs fn include fn's reads.
-function Sandbox:noting_reads(fn, ...)
-    local outer, log = self.reads, self.event_log
-    local watch = log.watch
-    local reads = {stubs={}, every=false, upto=self.event_count, rules=#self.rules, sandbox=self}
-    self.reads, log.watch = reads, function(stub) reads.stubs[stub] = true end
-    local _ <close> = setmetatable({}, {__close=function()
-        self.reads, log.watch = outer, watch
-        if outer then merge_reads(outer, reads) end
-    end})
-    return reads, fn(...)
-end
-
--- Whether something that some code read might have changed since the code ran. `reads` is
--- the code's reads, or nil. A new rule or a new sandbox can change anything. Otherwise,
--- only a new event that the code queried can change what the code read. If nothing
--- changed, the next check looks only at newer events.
-function Sandbox:changed_since(reads)
-    if not reads or reads.sandbox ~= self or reads.rules ~= #self.rules then return true end
-    local upto = self.event_count
-    if reads.upto == upto then return false end
-    if reads.every then return true end
-    -- The stubs of the new events are kept until another event happens, since many reads
-    -- are usually checked after each entry
-    local new = self.new_stubs
-    if not (new and new.upto == upto) then
-        new = {upto=upto, after={}}
-        self.new_stubs = new
-    end
-    new.after[reads.upto] = new.after[reads.upto] or self.event_log:stubs_between(reads.upto, upto)
-    for stub in pairs(reads.stubs) do
-        if new.after[reads.upto][stub] then return true end
-    end
-    reads.upto = upto
-    return false
-end
-
 -- The argument of a reference of the kind `stub`, like 42 for "(Message 42)", or `value`
 -- itself if it isn't a reference. This function fails for a reference of another kind.
 function Sandbox:referred(value, stub)
@@ -1497,63 +1317,6 @@ function Sandbox:literal_args(call)
         end
     end
     return args
-end
-
--- The menu that a person sees when they click a reference, worked out like panels.
--- `viewer` is the person's ID. The menu lists the sections that show something, in the
--- same format as panels. A person's menu gets the person, and a message's menu gets the
--- message's handle, like "(Message 12)".
-function Sandbox:menu(stub, args, viewer, time)
-    return self:worked_out(time, function()
-        local clickable = self.clickables[stub]
-        if not clickable then error("That isn't clickable.", 0) end
-        local targets = {table.unpack(args)}
-        if stub == "Message" then
-            targets[1] = references.message(args[1])
-        elseif stub == "Person" then
-            targets[1] = self:person(args[1])
-        end
-        local sections = {}
-        for _, section in ipairs(clickable.sections) do
-            local function fn(v)
-                local given = {table.unpack(targets, 1, #args)}
-                given[#args + 1] = v
-                return section.fn(table.unpack(given, 1, #args + 1))
-            end
-            local shown = self:view_panel({name=section.name, fn=fn}, self:person(viewer))
-            if shown.error or #shown.parts > 0 then sections[#sections + 1] = shown end
-        end
-        return sections
-    end)
-end
-
--- The titles of some references, by the references' text (see (title of $call $body)).
--- The sandbox works out and keeps titles like panels. A reference has no title if nothing
--- titles it, or if the title fails or isn't text.
-function Sandbox:titles(references_list, time)
-    local all = self:kept_views()
-    -- Anyone can ask about the title of any reference, like a thread that someone posts
-    -- in. So the sandbox starts over once it keeps too many titles.
-    if all.title_count > MAX_KEPT_TITLES then all.titles, all.title_count = {}, 0 end
-    local kept = all.titles
-    local wanted = {}
-    for _, reference in ipairs(references_list) do
-        local stub, args = self:reference(reference)
-        local clickable = stub and self.clickables[stub]
-        if clickable and clickable.title then
-            if not kept[reference] then all.title_count = all.title_count + 1 end
-            wanted[#wanted + 1] = {kept=kept, key=reference, fn=function()
-                self.viewing = {fn=function() return clickable.title(table.unpack(args)) end}
-                local ok, title = self:run("return (kernel view title)", VIEWING)
-                self.viewing = nil
-                if ok and type(title) == "string" and #title <= MAX_FIELD then return title end
-            end}
-        end
-    end
-    self:work_out_kept(time, wanted)
-    local titles = {}
-    for _, want in ipairs(wanted) do titles[want.key] = kept[want.key].result end
-    return titles
 end
 
 -- A message as a person sees it, or nil if the person doesn't see it. `handle` is the
@@ -1835,25 +1598,6 @@ function Sandbox:first_message(thread)
     return sequence and self:handle_of(SENT, sequence, ordinal) or nil
 end
 
--- The clickable actions, sorted by stub (see Sandbox.new). The entry format is {stub,
--- pattern, rule}. `rule` is the rule that defines the first section of the action's menu,
--- or nil if no rule does.
-function Sandbox:clickable_list()
-    local list = {}
-    for stub, clickable in next, self.clickables do
-        local first = clickable.sections[1]
-        list[#list + 1] = {stub=stub, pattern=clickable.pattern, rule=first and analysis.rule_of(self, first.fn)}
-    end
-    table.sort(list, function(a, b) return a.stub < b.stub end)
-    return list
-end
-
--- Fail if a rule has made a variable that holds data, like $scores, or replaced a global
--- in self.base. The game keeps its data in events (the no-rule-variables invariant). Each
--- change to Nomsu's globals is checked in the transaction that makes it, so this check
--- only looks at the globals that the innermost transaction changed. A variable has the
--- same name as an action with one word, like $handle and (handle $event). So this check
--- also stops a rule from replacing an action with data.
 function Sandbox:check_variables()
     local runtime = self.nomsu.environment.RUNTIME_ENV
     for _, name in ipairs(changedkeys(runtime)) do
@@ -1966,14 +1710,14 @@ Sandbox.schedule, Sandbox.schedule_after, Sandbox.cancel, Sandbox.is_pending, Sa
     timers.schedule, timers.schedule_after, timers.cancel, timers.is_pending, timers.next_due, timers.run
 
 -- Values that the game, people's sandboxes, and trials of code use
-Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MAX_FIELD
+Sandbox.SILENT, Sandbox.VIEWING, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, VIEWING, LIVE_LIMITS, MAX_FIELD
 -- The kernel's library reads these (see kernel.lua)
 Sandbox.SENT, Sandbox.DEFINED, Sandbox.KERNEL_ONLY = SENT, DEFINED, KERNEL_ONLY
 Sandbox.KERNEL = kernel_code
 
 -- The sandbox's methods that other files define, by the part of the game that they're
 -- about
-for _, module in ipairs({analysis}) do
+for _, module in ipairs({analysis, views}) do
     for name, fn in pairs(module.methods) do
         assert(Sandbox[name] == nil, name)
         Sandbox[name] = fn
