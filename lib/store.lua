@@ -10,9 +10,8 @@ local store = {}
 local MAX_DEPTH = 100
 
 local keywords = {}
-local KEYWORDS = "and break do else elseif end false for function global goto if in local nil not or repeat return"
-    .. " then true until while"
-for word in string.gmatch(KEYWORDS, "%S+") do
+for word in string.gmatch("and break do else elseif end false for function global goto if in local nil not or repeat"
+        .. " return then true until while", "%S+") do
     keywords[word] = true
 end
 
@@ -35,6 +34,14 @@ local function format_number(n)
     return string.find(text, "^-?%d+$") and text .. ".0" or text
 end
 
+-- A string, number or boolean as Lua source, or nil for any other value
+local function scalar_source(v)
+    local t = type(v)
+    if t == "string" then return string.format("%q", v)
+    elseif t == "number" then return format_number(v)
+    elseif t == "boolean" then return tostring(v) end
+end
+
 local key_type_order = {boolean=1, number=2, string=3}
 local function key_less(a, b)
     local ta, tb = type(a), type(b)
@@ -48,13 +55,9 @@ end
 function store.serialize(value)
     local out, seen = {}, {}
     local function write(v, path, depth)
-        local t = type(v)
-        if t == "string" then
-            out[#out + 1] = string.format("%q", v)
-        elseif t == "number" then
-            out[#out + 1] = format_number(v)
-        elseif t == "boolean" then
-            out[#out + 1] = tostring(v)
+        local t, scalar = type(v), scalar_source(v)
+        if scalar then
+            out[#out + 1] = scalar
         elseif t == "table" then
             if seen[v] then
                 error(path .. " is the same table as " .. seen[v]
@@ -124,8 +127,7 @@ end
 function store.serialize_args(value, id_of, name)
     name = name or "value"
     -- The place where each table was first reached, as the number of the parent table and
-    -- the table's key in the parent. The function builds the path as text only for an
-    -- error, because the path can be long.
+    -- the table's key in the parent. The path is built as text only for an error.
     local numbers, tables, parents, keys = {}, {}, {}, {}
     local function path_of(n)
         local chain = {}
@@ -150,12 +152,8 @@ function store.serialize_args(value, id_of, name)
     -- 'where' is the number of the table that holds v, or nil for the root value. 'key' is
     -- v's key in that table. If 'is_key' is true, v is the key itself.
     local function expression(v, where, key, is_key)
-        local t = type(v)
-        if t == "string" or t == "number" or t == "boolean" then
-            if t == "string" then return string.format("%q", v)
-            elseif t == "number" then return format_number(v)
-            else return tostring(v) end
-        end
+        local t, scalar = type(v), scalar_source(v)
+        if scalar then return scalar end
         local function path()
             if not where then return name end
             if is_key then return path_of(where) .. " (a key)" end
@@ -181,12 +179,12 @@ function store.serialize_args(value, id_of, name)
     local root = expression(value)
     local sets = {}
     local i = 1
+    -- `tables` grows as the loop reaches new tables
     while i <= #tables do
         for k, v in next, tables[i] do
             local key = expression(k, i, nil, true)
-            local val = expression(v, i, k)
             local target = is_identifier(k) and "T[" .. i .. "]." .. k or "T[" .. i .. "][" .. key .. "]"
-            sets[#sets + 1] = target .. " = " .. val
+            sets[#sets + 1] = target .. " = " .. expression(v, i, k)
         end
         i = i + 1
     end

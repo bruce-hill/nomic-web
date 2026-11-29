@@ -33,18 +33,12 @@ function rc_profile.from(me)
     -- JSON numbers are floats, like 1234.0
     local id = type(me) == "table" and math.tointeger(me.id)
     if not id then return nil end
-    local profile = {username=rc_profile.username(me)}
-    if type(me.name) == "string" then profile.name = me.name end
-    if type(me.image_path) == "string" and string.match(me.image_path, "^https://") then
-        profile.image = me.image_path
-    end
-    if type(me.pronouns) == "string" and me.pronouns ~= "" then profile.pronouns = me.pronouns end
-    if type(me.github) == "string" and me.github ~= "" then profile.github = me.github end
-    if type(me.current_location) == "table" and type(me.current_location.name) == "string" then
-        profile.location = me.current_location.name
-    end
-    profile.batches = rc_profile.batches(me)
-    return "rc:" .. id, profile
+    local function text(v) return type(v) == "string" and v or nil end
+    local function filled(v) return text(v) ~= "" and text(v) or nil end
+    local location = type(me.current_location) == "table" and me.current_location.name
+    return "rc:" .. id, {username=rc_profile.username(me), name=text(me.name), pronouns=filled(me.pronouns),
+        image=text(me.image_path) and string.match(me.image_path, "^https://") and me.image_path or nil,
+        github=filled(me.github), location=text(location), batches=rc_profile.batches(me)}
 end
 
 return rc_profile
