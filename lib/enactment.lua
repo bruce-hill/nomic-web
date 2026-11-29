@@ -4,11 +4,11 @@ local Text = require("text")
 local Limits = require("nomsu_limits")
 local analysis = require("rule_analysis")
 local views = require("views")
-local kernel = require("kernel")
+local actions = require("actions")
 local tables = require("tables")
 local short = require("errors").short
 local sorted_keys = tables.sorted_keys
-local DEFINED, ENACTED = kernel.DEFINED, kernel.ENACTED
+local DEFINED, ENACTED = actions.DEFINED, actions.ENACTED
 
 local MAX_TRIES = 2       -- the most uses of (try enacting) in one run (see methods:try_enacting)
 local SUMMARY_LENGTH = 48 -- the most codepoints in a summary of code for a title
@@ -347,13 +347,13 @@ function methods:check_new_actions()
 end
 
 -- Fail if a definition captures data (see captured_data). This check skips functions that
--- sandbox.lua and kernel.lua make, since those files make them the same way when the
+-- sandbox.lua and actions.lua make, since those files make them the same way when the
 -- rules run again.
-local KERNEL_SOURCE = debug.getinfo(kernel.library, "S").source
+local ACTIONS_SOURCE = debug.getinfo(actions.of, "S").source
 function methods:check_captures(what, fn)
     if type(fn) ~= "function" then return end
     local info = debug.getinfo(fn, "S")
-    if info.what ~= "Lua" or info.source == self.SOURCE or info.source == KERNEL_SOURCE then return end
+    if info.what ~= "Lua" or info.source == self.SOURCE or info.source == ACTIONS_SOURCE then return end
     local name = captured_data(fn, {})
     if name then
         error(what .. " can't use the local variable $" .. Text.from_lua_id(name) .. " from outside itself, "

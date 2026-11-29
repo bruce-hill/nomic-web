@@ -9,7 +9,7 @@ local Limits = require("nomsu_limits")
 local code_obj = require("code_obj")
 local references = require("references")
 local errors = require("errors")
-local kernel = require("kernel")
+local actions = require("actions")
 local reading = require("reading")
 local enactment = require("enactment")
 local tables = require("tables")
@@ -17,9 +17,9 @@ local views = require("views")
 local timers = require("timers")
 local hmac = require("openssl.hmac")
 local find_by, copy_of, sorted_keys = tables.find_by, tables.copy_of, tables.sorted_keys
-local PROPOSED, ENACTED, DEFINED, PROFILED = kernel.PROPOSED, kernel.ENACTED, kernel.DEFINED, kernel.PROFILED
-local SENT, REPORTED, KERNEL_ONLY, KERNEL_RECORDED = kernel.SENT, kernel.REPORTED, kernel.KERNEL_ONLY,
-    kernel.KERNEL_RECORDED
+local PROPOSED, ENACTED, DEFINED, PROFILED = actions.PROPOSED, actions.ENACTED, actions.DEFINED, actions.PROFILED
+local SENT, REPORTED, KERNEL_ONLY, KERNEL_RECORDED = actions.SENT, actions.REPORTED, actions.KERNEL_ONLY,
+    actions.KERNEL_RECORDED
 local short, describe, for_log = errors.short, errors.describe, errors.for_log
 local NomsuCode, LuaCode, Source = code_obj.NomsuCode, code_obj.LuaCode, code_obj.Source
 local enhance_error = require("error_handling").enhance_error
@@ -384,11 +384,11 @@ function Sandbox.new(event_log, time, starting)
     -- The ID of a person, and the person with an ID, for the event log
     self.id_of = function(value) return self.people.ids[value] end
     self.person_of = function(id) return self:person(id) end
-    local library = kernel.library(self)
-    local actions, internals, compile_helpers = library.actions, library.internals, library.compile_helpers
+    local built = actions.of(self)
+    local stub_actions, internals, compile_helpers = built.actions, built.internals, built.compile_helpers
     local environment = {}
     for name, fn in pairs(internals) do environment["kernel_" .. name] = fn end
-    for stub, fn in pairs(actions) do environment[Text.as_lua_id(stub)] = fn end
+    for stub, fn in pairs(stub_actions) do environment[Text.as_lua_id(stub)] = fn end
     self.nomsu = nomsu.Runtime{
         print=function(text) self.effects.print(text) end,
         environment=environment,
@@ -442,7 +442,7 @@ function Sandbox.new(event_log, time, starting)
     -- globals would change the constitution unseen. The call graph does see the calls of
     -- the kernel's actions and the stdlib's actions, so rules can redefine those.
     self.base = copy_of(runtime)
-    for stub in pairs(actions) do self.base[Text.as_lua_id(stub)] = nil end
+    for stub in pairs(stub_actions) do self.base[Text.as_lua_id(stub)] = nil end
     -- The calls in each chunk of code, by the chunk's text (see calls_in in
     -- rule_analysis.lua)
     self.calls = {}
@@ -802,7 +802,7 @@ function Sandbox:occurrence(handle)
 end
 
 -- The person who sent the request that the game is handling, if the request matches a
--- pattern (see kernel.lua). `stub` is the request's type. The result is nil while code
+-- pattern (see actions.lua). `stub` is the request's type. The result is nil while code
 -- other than the request's handler runs, like a listener, a timer or a proposal's code.
 function Sandbox:saying(stub, mask, values)
     local handling = self.handling

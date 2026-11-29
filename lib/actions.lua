@@ -1,8 +1,8 @@
--- The kernel's library: everything that the game's Nomsu code can call (see KERNEL.md).
--- The library has three parts. The stdlib's actions and the kernel's actions are by stub,
--- and the rules can redefine them. The kernel's internals are globals with "kernel_"
--- before their names, which the Lua code of the kernel's macros calls (see kernel.nom).
--- The compile-time helpers build that Lua code as Nomsu compiles the macros.
+-- Everything that the game's Nomsu code can call (see KERNEL.md). There are three parts.
+-- The stdlib's actions and the kernel's actions are by stub, and the rules can redefine
+-- them. The kernel's internals are globals with "kernel_" before their names, which the
+-- Lua code of the kernel's macros calls (see kernel.nom). The compile-time helpers build
+-- that Lua code as Nomsu compiles the macros.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local analysis = require("rule_analysis")
@@ -53,7 +53,7 @@ local function report_copy(value, people)
     return c
 end
 
-local kernel = {}
+local actions = {}
 
 -- The events that only the kernel records, so only the kernel defines them (see
 -- kernel.nom)
@@ -67,8 +67,8 @@ local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 de
 local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
 -- The event that the kernel records for a report of direct messages (see Game:dm_report)
 local REPORTED = "1 reported 2 with evidence"
-kernel.PROPOSED, kernel.ENACTED, kernel.DEFINED, kernel.PROFILED = PROPOSED, ENACTED, DEFINED, PROFILED
-kernel.SENT, kernel.REPORTED, kernel.KERNEL_ONLY, kernel.KERNEL_RECORDED = SENT, REPORTED, KERNEL_ONLY,
+actions.PROPOSED, actions.ENACTED, actions.DEFINED, actions.PROFILED = PROPOSED, ENACTED, DEFINED, PROFILED
+actions.SENT, actions.REPORTED, actions.KERNEL_ONLY, actions.KERNEL_RECORDED = SENT, REPORTED, KERNEL_ONLY,
     KERNEL_RECORDED
 
 -- The stdlib: general-purpose actions for text, lists and lengths of time, by stub.
@@ -161,8 +161,7 @@ end
 -- the Nomsu environment that's compiling the code. Each function fails with a compile
 -- error at the wrong code. The error shows a correct use, like `example`. A sealed
 -- sandbox compiles code with the values on Nomsu's root, so the compile-time helpers wrap
--- these functions (see kernel.library). Functions that kernel.nom defines aren't on the
--- root.
+-- these functions (see actions.of). Functions that kernel.nom defines aren't on the root.
 local macros = {}
 
 -- Fails unless some code is a call of an action
@@ -385,11 +384,11 @@ function macros.stubs_of(env, block, example, named)
     return "{" .. table.concat(stubs, ", ") .. "}"
 end
 
--- The library of a sandbox. The result is {actions, internals, compile_helpers}.
+-- The actions of a sandbox. The result is {actions, internals, compile_helpers}.
 -- `actions` has the kernel's actions and the stdlib's actions, by stub. `internals` has
 -- the kernel's internals, by name without "kernel_". `compile_helpers` has the functions
 -- that go on Nomsu's root, by name.
-function kernel.library(self)
+function actions.of(self)
     -- Define a clickable call's action, unless something defines it, as the function that
     -- gives the call's text, like "(Proposal 15)"
     local function define_reference(stub, pattern)
@@ -466,7 +465,7 @@ function kernel.library(self)
     end
     -- The actions that the kernel gives the rules, by stub (see KERNEL.md). Each action's
     -- pattern comes from the stub and the names of the function's parameters.
-    local actions = {
+    local stub_actions = {
         -- The text that the rules print goes to the server's log
         ["print"]=function(...) self.effects.print(Text(...) .. "\n") end,
         -- Code refers to people by their IDs, never by their names. People's names can
@@ -963,8 +962,8 @@ function kernel.library(self)
         lua:add(");")
         return lua
     end
-    for stub, fn in pairs(stdlib) do actions[stub] = fn end
-    return {actions=actions, internals=internals, compile_helpers=compile_helpers}
+    for stub, fn in pairs(stdlib) do stub_actions[stub] = fn end
+    return {actions=stub_actions, internals=internals, compile_helpers=compile_helpers}
 end
 
-return kernel
+return actions

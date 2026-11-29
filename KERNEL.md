@@ -1,7 +1,7 @@
 # The kernel
 
 The kernel gives the rules abilities that a sandbox doesn't have on its own. The kernel is
-lib/kernel.nom and the actions that lib/kernel.lua gives the rules. The Lua code that the
+lib/kernel.nom and the actions that lib/actions.lua gives the rules. The Lua code that the
 kernel's macros compile to calls the kernel's own actions, like `(kernel fire $stub $...)`. Rules don't need those actions. People's sandboxes have only
 the references, like `(Person $id)`. README.md says how rules use the kernel, and why some
 parts of the kernel work the way they do.
@@ -199,7 +199,7 @@ People are everyone who has come to the game.
 
 ## The stdlib
 
-The stdlib in lib/kernel.lua has general-purpose actions for text, lists and lengths of time. Nothing in
+The stdlib in lib/actions.lua has general-purpose actions for text, lists and lengths of time. Nothing in
 the stdlib is about the game. The stdlib gives the rules these actions so the rules don't
 have to define them. The rules' limits count the stdlib's instructions, and the kernel
 doesn't check the stdlib's actions. Nomsu's core library has more actions, like

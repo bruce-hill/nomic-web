@@ -3,9 +3,9 @@
 local Text = require("text")
 local views = require("views")
 local errors = require("errors")
-local kernel = require("kernel")
+local actions = require("actions")
 local short, describe = errors.short, errors.describe
-local SENT, REPORTED, DEFINED = kernel.SENT, kernel.REPORTED, kernel.DEFINED
+local SENT, REPORTED, DEFINED = actions.SENT, actions.REPORTED, actions.DEFINED
 
 local MAX_SCANNED = 1000 -- the most messages that the kernel looks at for one person's chat
 -- The events after which people might see older messages differently: hiding a message,

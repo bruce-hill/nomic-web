@@ -32,7 +32,7 @@ end
 -- in place of the block, like "when $p says (foo)…" for "when $p says (foo): do
 -- something". If the summary shows more than `limit` codepoints, this function cuts it
 -- short at a word. This function takes time linear in the code's length, since the rules
--- can call it (see the stdlib in kernel.lua).
+-- can call it (see the stdlib in actions.lua).
 function views.summary(code, limit)
     local line = ""
     for each in string.gmatch(code, "[^\n]+") do

@@ -165,7 +165,7 @@
     with $lua: concat add $statements (newline)
     return $lua
 
-# Queries of the events (see kernel.lua), like (the last time ($person submitted proposal
+# Queries of the events (see actions.lua), like (the last time ($person submitted proposal
 # (?) with ID ?$id)). The result is the handle of the last time, like "(Event 12)", or
 # nil. The query also sets the captured variables.
 (the last time $event) compiles to:

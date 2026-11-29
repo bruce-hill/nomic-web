@@ -16,8 +16,9 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
   methods to the sandbox by the part of the game that they're about. `lib/enactment.lua` enacts
   proposals, `lib/reading.lua` says what people can read, `lib/views.lua` works out panels,
   feeds, menus and titles, and `lib/rule_analysis.lua` has the call graph.
-- `lib/kernel.lua`: the kernel's library. The library has the kernel's actions, the stdlib's
-  general-purpose actions for text, lists and time, and the Lua code of the kernel's macros.
+- `lib/actions.lua`: everything that the rules' code can call. That's the kernel's actions,
+  the stdlib's general-purpose actions for text, lists and time, and the Lua code of the
+  kernel's macros.
 - `static/css/*.css`: the core stylesheets, which lay out the page. `static/themes/*.css`:
   the themes. A theme sets the colors and fonts that the core reads, and it can restyle
   anything else. The theme link in `static/index.html` lists the themes, and people pick
