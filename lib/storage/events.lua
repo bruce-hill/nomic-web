@@ -82,13 +82,20 @@ local QUERIES = {
 -- :value<i>, which is that value (see query). The query uses the index of argument number
 -- `indexed`, or the index of the stub alone if `indexed` is 0.
 local function where(text, indexed)
-    local conditions = {"stub = (SELECT id FROM stubs WHERE stub = :stub) AND sequence > :after AND sequence <= :upto"}
+    -- Without the unary +, SQLite picks the stub's index for the sequence range, and a
+    -- query for an argument that few events have scans every event with the stub.
+    local range = indexed > 0 and "+sequence" or "sequence"
+    local conditions = {"stub = (SELECT id FROM stubs WHERE stub = :stub) AND " .. range .. " > :after AND "
+        .. range .. " <= :upto"}
     if indexed > 0 then conditions[2] = string.format("a%d IS :value%d", indexed, indexed) end
     for i = 1, MAX_ARGUMENTS do
         conditions[#conditions + 1] = string.format("(:bound%d = 0 OR a%d IS :value%d)", i, i, i)
     end
     return string.format(text, table.concat(conditions, " AND "))
 end
+
+-- The kinds of queries (see QUERIES), as SQL
+function events.query_sql(kind, indexed) return where(QUERIES[kind], indexed) end
 
 local EventLog = SqliteQueries.subclass("the record of events")
 
@@ -162,9 +169,11 @@ function events.open(db)
     -- The prepared queries (see where), by kind and by the number of the argument whose
     -- index the query uses, or 0
     self.queries = {}
-    for kind, text in pairs(QUERIES) do
+    for kind in pairs(QUERIES) do
         self.queries[kind] = {}
-        for indexed = 0, MAX_ARGUMENTS do self.queries[kind][indexed] = self:prepare(where(text, indexed)) end
+        for indexed = 0, MAX_ARGUMENTS do
+            self.queries[kind][indexed] = self:prepare(events.query_sql(kind, indexed))
+        end
     end
     if not self:fact("secret") then self:set_fact("secret", new_secret()) end
     return self
