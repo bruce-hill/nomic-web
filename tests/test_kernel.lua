@@ -124,7 +124,7 @@ test("titles", function()
     -- A title's summary of some code is the code's first line, without a comment's "#". A
     -- block that the line starts becomes "…". A long line is cut short at a word outside
     -- of parentheses and quotes, and ends with "…".
-    local summary = require("views").summary
+    local summary = require("kernel.views").summary
     for code, expected in pairs({
         ["when $p says (foo): do something"]="when $p says (foo)…",
         ["(winning points) means 100"]="(winning points) means 100",
@@ -142,7 +142,7 @@ test("titles", function()
     expect(summary(greeting, 13) == 'greet (Person "guest:ñandú")…' and summary("ñandú ñandú", 5) == "ñandú…",
         "a summary counts codepoints (got " .. summary(greeting, 13) .. ")")
     -- Trimming takes time linear in the text's length, even with long runs of whitespace
-    local trimmed = require("views").trimmed
+    local trimmed = require("kernel.views").trimmed
     expect(trimmed(" \t a b \n") == "a b" and trimmed(" \n ") == "" and trimmed("") == "",
         "trimming removes whitespace at the start and the end")
     local spaces = string.rep(" ", 200000)
@@ -927,7 +927,7 @@ test("referring to rules", function()
     expect(string.find(inspect(referring, 'post to (everyone) in (Rule 1): show bar "Yes" at "2" of 3'),
             "has to be a number that isn't negative", 1, true),
         "a bar's count has to be a number")
-    local views = require("views")
+    local views = require("kernel.views")
     expect(views.text_of({views.widget({kind = "bar", label = "Yes", count = 2.0, total = 3})}) == "Yes: 2 of 3",
         "a message's text has each bar's label and counts")
     enact(referring, "alice", '    do:\n        announce "enacted by $(this proposal)"')
@@ -1663,7 +1663,7 @@ end)
 
 test("old databases", function()
     -- The game refuses a database from before the guarded events
-    local log = require("events").in_memory()
+    local log = require("storage.events").in_memory()
     log:set_fact("version", "an old version")
     local ok, err = pcall(Game.new, options({event_log=log}))
     expect(not ok and tostring(err) == "This database is from an older version of Nomic Web. Start a new game "
@@ -1671,8 +1671,9 @@ test("old databases", function()
     -- A record of events from before the events had ordinals is refused the same way
     local db = require("lsqlite3").open_memory()
     db:exec("CREATE TABLE events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, stub INTEGER)")
-    ok, err = pcall(require("events").open, db)
-    expect(not ok and tostring(err) == require("events").OLD_DATABASE, "an old record of events is refused (got "
+    local event_logs = require("storage.events")
+    ok, err = pcall(event_logs.open, db)
+    expect(not ok and tostring(err) == event_logs.OLD_DATABASE, "an old record of events is refused (got "
         .. tostring(err) .. ")")
 end)
 
@@ -1908,7 +1909,7 @@ end)
 
 test("direct messages", function()
     -- Direct messages are between two people. The kernel keeps them apart from the game,
-    -- and asks the rules before it stores each one (see lib/direct_messages.lua).
+    -- and asks the rules before it stores each one (see lib/storage/direct_messages.lua).
     local game = game_with({"alice", "bob", "carol", "dave"})
     local function texts(list)
         local result = {}

@@ -23,7 +23,7 @@ ADMIN_FLAGS := $(foreach id,$(ADMINS),--admin $(id))
 export LUA_PATH := $(shell luarocks --lua-version=5.5 path --lr-path);;
 export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 
-LUA_SOURCES := server.lua auth.lua draft.lua $(wildcard lib/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
+LUA_SOURCES := server.lua auth.lua draft.lua $(wildcard lib/*.lua) $(wildcard lib/*/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
 TESTS := $(wildcard tests/test_*.lua)
 
 .PHONY: run live check fmt claude-hooks test clean lua

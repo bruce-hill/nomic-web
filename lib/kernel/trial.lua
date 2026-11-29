@@ -1,6 +1,6 @@
 -- Trying a proposal in the game, to find the problem with enacting it.
 local Sandbox = require("sandbox")
-local analysis = require("rule_analysis")
+local analysis = require("kernel.analysis")
 local Limits = require("nomsu_limits")
 
 local SILENT, LIVE_LIMITS = Sandbox.SILENT, Sandbox.LIVE_LIMITS
@@ -24,7 +24,8 @@ local function problem_with(sandbox, prop)
     local function checks()
         sandbox:check_new_actions()
         sandbox:check_variables()
-        -- Calling an action that isn't defined is a mistake, like code that doesn't compile
+        -- Calling an action that isn't defined is a mistake, like code that doesn't
+        -- compile
         local problem = analysis.problem_with_calls(sandbox, calls, code)
         if problem then error(problem, 0) end
     end
@@ -43,10 +44,10 @@ local function tried(sandbox, prop, log)
     return {"Trying that didn't work."}
 end
 
--- Try enacting a proposal in the game's sandbox as it is now, which can be partway through
--- an entry, and return the problem with the proposal, or nil. Trying is the kernel's work,
--- so it doesn't count against the running code's limits. The tried code has limits of its
--- own. The whole text of the problem goes to log(text).
+-- Try enacting a proposal in the game's sandbox as it is now, which can be partway
+-- through an entry, and return the problem with the proposal, or nil. Trying is the
+-- kernel's work, so it doesn't count against the running code's limits. The tried code
+-- has limits of its own. The whole text of the problem goes to log(text).
 return function(sandbox, prop, log)
     local result = Limits.run_unlimited(tried, sandbox, prop, log)
     if result[2] then log("trying a proposal failed: " .. tostring(result[2])) end

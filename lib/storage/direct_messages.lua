@@ -25,7 +25,7 @@
 -- outside any transaction. The module never writes while the sandbox works out a view,
 -- because that transaction is always rolled back.
 local sqlite3 = require("lsqlite3")
-local SqliteQueries = require("sqlite_queries")
+local SqliteQueries = require("storage.sqlite_queries")
 
 local direct_messages = {}
 
@@ -114,8 +114,8 @@ end
 
 -- Whether a person has tried to send too many messages in the last minute. If not, this
 -- method counts a try at `time`, which is in milliseconds since 1970. With `most` and
--- `milliseconds`, the limit is that many tries in that long. The key can be any text, like
--- "report " and a person's ID, to limit another kind of try. A person's tries
+-- `milliseconds`, the limit is that many tries in that long. The key can be any text,
+-- like "report " and a person's ID, to limit another kind of try. A person's tries
 -- include the ones that the rules refused, so refused tries can't use up the game's time.
 function DirectMessages:is_too_fast(person, time, most, milliseconds)
     most, milliseconds = most or MAX_PER_MINUTE, milliseconds or 60000

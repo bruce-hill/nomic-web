@@ -9,7 +9,7 @@ local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
 local plain_data = require("plain_data")
 local tables = require("tables")
 local short = require("errors").short
-local analysis = require("rule_analysis")
+local analysis = require("kernel.analysis")
 
 local views = {}
 
@@ -32,7 +32,7 @@ end
 -- in place of the block, like "when $p says (foo)…" for "when $p says (foo): do
 -- something". If the summary shows more than `limit` codepoints, this function cuts it
 -- short at a word. This function takes time linear in the code's length, since the rules
--- can call it (see the stdlib in actions.lua).
+-- can call it (see the stdlib in kernel/actions.lua).
 function views.summary(code, limit)
     local line = ""
     for each in string.gmatch(code, "[^\n]+") do
@@ -78,8 +78,8 @@ function views.summary(code, limit)
     return views.trimmed(text) .. "…"
 end
 
--- The text of some code that's passed to an action, like the block in (propose: ...).
--- The text is formatted like a rule's file, without the block's indentation.
+-- The text of some code that's passed to an action, like the block in (propose: ...). The
+-- text is formatted like a rule's file, without the block's indentation.
 function views.code_text(tree)
     return tree_to_nomsu(tree, CODE_WIDTH):text()
 end
@@ -99,8 +99,8 @@ local WIDGETS = {
     bar={label="text", count="number", total="number", meaning="text?"},
 }
 
--- A copy of a widget with only its fields (see WIDGETS). This function raises an
--- error if `part` isn't a widget.
+-- A copy of a widget with only its fields (see WIDGETS). This function raises an error if
+-- `part` isn't a widget.
 function views.widget(part)
     local fields = type(part) == "table" and WIDGETS[part.kind]
     if not fields then error("Only a widget, like (show $text), can be shown.", 0) end
@@ -194,7 +194,8 @@ function views.button_lua(env, body, clickables)
                 parts[i] = template(part)
             elseif part.type == "Action" and type(part[1]) == "string" and string.match(part[1], "^%u")
                 and #part:get_args() > 0 then
-                -- An action like (Proposal $id) that looks clickable but isn't clickable yet
+                -- An action like (Proposal $id) that looks clickable but isn't clickable
+                -- yet
                 fail(part, "Compile error: A button can only use (" .. part:get_stub() .. ") once it's"
                     .. " clickable, like ((Proposal $n) is clickable), which has to come first.")
             elseif part.type == "Block" then
@@ -221,10 +222,10 @@ function views.button_lua(env, body, clickables)
     return lua
 end
 
--- A syntax tree of Nomsu code that means some plain data, like (yes), 15, "hi" or
--- {1, .x = 2}. A person, a message, or text that's a reference becomes a reference, like
--- (Person "guest:alice") or (Proposal 15). This function raises an error if the value
--- isn't plain data.
+-- A syntax tree of Nomsu code that means some plain data, like (yes), 15, "hi" or {1, .x
+-- = 2}. A person, a message, or text that's a reference becomes a reference, like (Person
+-- "guest:alice") or (Proposal 15). This function raises an error if the value isn't plain
+-- data.
 function views.literal(sandbox, value, seen)
     local kind = type(value)
     if value == nil or kind == "boolean" then
@@ -260,8 +261,8 @@ end
 
 -- The code that a button runs (see views.button_lua). The code comes from the button's
 -- templates and the values of the templates' holes. Each value is written as a literal
--- (see views.literal). The code has one call per line. Each call has to be an action
--- that players can say.
+-- (see views.literal). The code has one call per line. Each call has to be an action that
+-- players can say.
 function views.button_code(sandbox, templates, values)
     local function tree(template)
         local call = {type="Action"}
@@ -321,12 +322,12 @@ function views.merge_reads(into, reads)
     into.every = into.every or reads.every
 end
 
--- The methods that this module adds to the kernel (see kernel.lua)
+-- The methods that this module adds to the kernel (see kernel/init.lua)
 local methods = {}
 views.methods = methods
 
 -- The list of widgets that a view adds as fn(...) runs, in order (see WIDGETS in
--- views.lua). A view can compute another view, like a menu that posts a view.
+-- kernel/views.lua). A view can compute another view, like a menu that posts a view.
 function methods:collect(fn, ...)
     local parts = {}
     table.insert(self.building, parts)

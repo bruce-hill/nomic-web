@@ -5,11 +5,11 @@
 -- that Lua code as Nomsu compiles the macros.
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
-local analysis = require("rule_analysis")
+local analysis = require("kernel.analysis")
 local Limits = require("nomsu_limits")
-local MAX_ARGUMENTS = require("events").MAX_ARGUMENTS
+local MAX_ARGUMENTS = require("storage.events").MAX_ARGUMENTS
 local references = require("references")
-local views = require("views")
+local views = require("kernel.views")
 local tables = require("tables")
 local find_by, sorted_keys = tables.find_by, tables.sorted_keys
 local define_named, remove_named = views.define_named, views.remove_named
@@ -218,11 +218,11 @@ end
 -- ?$var captures an argument. Any other argument has to equal the event's argument. The
 -- query format is {stub, call, captures, vars, setter}. `stub` is the event's stub.
 -- `call` is Lua code for three values: the stub, a mask with a character for each
--- argument, and a table of the values that arguments have to equal (see events.lua).
--- `captures` has the Lua names of the variables for the captured arguments, by position.
--- `vars` is the list of those Lua names. `setter` is Lua code for a function that takes
--- the event's arguments and puts the captured arguments in their variables. `setter` is
--- nil if the query captures no arguments.
+-- argument, and a table of the values that arguments have to equal (see
+-- storage/events.lua). `captures` has the Lua names of the variables for the captured
+-- arguments, by position. `vars` is the list of those Lua names. `setter` is Lua code for
+-- a function that takes the event's arguments and puts the captured arguments in their
+-- variables. `setter` is nil if the query captures no arguments.
 function macros.match_query(env, event, example)
     check_action(env, event, example)
     local args = event:get_args()
@@ -517,7 +517,8 @@ function actions.of(self)
         ["disabled button 1 because"]=show_disabled_button,
         ["remove feed"]=function(name) remove_view("feed", name) end,
         ["remove panel"]=function(name) remove_view("panel", name) end,
-        -- Cancel a timer, and ask whether a timer is still scheduled (see timers.lua)
+        -- Cancel a timer, and ask whether a timer is still scheduled (see
+        -- kernel/timers.lua)
         ["cancel"]=function(timer) self:cancel(timer) end,
         ["1 is pending"]=function(timer) return self:is_pending(timer) end,
         ["enact the proposal"]=function(prop) self:enact_proposal(prop) end,
@@ -538,7 +539,8 @@ function actions.of(self)
             args = type(args) == "table" and args or {}
             return fn(table.unpack(args, 1, args.n or #args))
         end,
-        -- Some definitions and everything that they call (see reach in rule_analysis.lua)
+        -- Some definitions and everything that they call (see reach in
+        -- kernel/analysis.lua)
         ["everything that 1 calls"]=function(keys) return self:reach(keys) end,
         -- The actions that a rule's code calls, as a sorted list of stubs. A rule is a
         -- number or a reference, like (Rule 6).

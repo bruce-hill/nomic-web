@@ -28,11 +28,11 @@
 -- rules, but the game runs the starting rules again when it replays the whole history. So
 -- give the same --rules each time that the server starts.
 --
--- The server saves everything that happens in the game in a database (see storage.lua).
--- The database keeps the game's data along with the history, so the server starts by
--- running the rules in the database, and it replays nothing (see Game.new). After the
--- server's code changes, the server replays the whole history once. Delete the database
--- with `make clean` to start a fresh game.
+-- The server saves everything that happens in the game in a database (see
+-- storage/init.lua). The database keeps the game's data along with the history, so the
+-- server starts by running the rules in the database, and it replays nothing (see
+-- Game.new). After the server's code changes, the server replays the whole history once.
+-- Delete the database with `make clean` to start a fresh game.
 if not transaction then
     io.stderr:write("The server needs the fork of Lua in vendor/lua (see README.md). "
         .. "Build it with `make lua` and run the server with vendor/lua/lua.\n")
@@ -40,7 +40,7 @@ if not transaction then
 end
 
 local dir = string.match(arg[0], "^(.*/)") or "./"
-package.path = dir .. "lib/?.lua;" .. package.path
+package.path = dir .. "lib/?.lua;" .. dir .. "lib/?/init.lua;" .. package.path
 
 local http_server = require("http.server")
 local http_headers = require("http.headers")
@@ -182,7 +182,7 @@ end
 -- The seq is the position in the game's history of the entry that posted the message.
 -- Older messages can be censored (see Game:recent). A message from the game that's a view
 -- has `parts`. The parts are the widgets that the view shows (see kernel_post_view in
--- sandbox.lua). A message has the reference of its thread.
+-- kernel/actions.lua). A message has the reference of its thread.
 local function send(id, text, kind, message)
     local conn = by_id[id]
     if not conn then return false end

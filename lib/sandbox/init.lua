@@ -1,7 +1,7 @@
 -- A sandbox, where code runs as Nomsu code with limits, in transactions that can roll
 -- back, and with no way out except its effects. People are the only values that aren't
--- plain data. The game's kernel is a sandbox (see kernel.lua), and so is each person's
--- sandbox (see player_sandbox.lua).
+-- plain data. The game's kernel is a sandbox (see kernel/init.lua), and so is each
+-- person's sandbox (see kernel/player_sandbox.lua).
 require("nomsu_install")
 local nomsu = require("nomsu")
 local Text = require("text")
@@ -144,7 +144,8 @@ end
 --     undoes Nomsu's count of instructions too, so this function lowers the limit by the
 --     number of instructions that the rollback gave back.
 --   - The results of fn's tries stay recorded, because a replay asks for them in order.
---   - The kernel keeps a dry run's lacks too (see kept_by_rollback in enactment.lua).
+--   - The kernel keeps a dry run's lacks too (see kept_by_rollback in
+--     kernel/enactment.lua).
 -- An error from going over a limit passes through, and Nomsu's (try) doesn't catch it. If
 -- the lowered limit is below the instructions that the run has used, Nomsu stops the code
 -- at its next check.
@@ -153,7 +154,8 @@ function Sandbox:atomically(fn, ...)
     local ok, err = pcall(self.transaction, self, function(...)
         local worked, problem = pcall(fn, ...)
         if not worked then
-            -- This error table is made inside the transaction, so it survives the rollback.
+            -- This error table is made inside the transaction, so it survives the
+            -- rollback.
             error({UNDONE, problem, self:kept_by_rollback()}, 0)
         end
     end, ...)

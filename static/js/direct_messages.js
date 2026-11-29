@@ -11,12 +11,12 @@ import {messagesAddress} from "./messages.js";
 import {withDisplayText} from "./refs.js";
 
 // Direct messages are private messages between two people. The server keeps them apart
-// from the game (see lib/direct_messages.lua), and the rules only decide who may message
-// whom. The Messages page lists the people that you've exchanged messages with, and shows
-// your messages with one of them beside the list. The address of the page is "#messages",
-// and the address of your messages with a person is "#messages/" and the person's ID (see
-// messagesAddress). The header's link to the page shows how many people sent you messages
-// that you haven't read.
+// from the game (see lib/storage/direct_messages.lua), and the rules only decide who may
+// message whom. The Messages page lists the people that you've exchanged messages with,
+// and shows your messages with one of them beside the list. The address of the page is
+// "#messages", and the address of your messages with a person is "#messages/" and the
+// person's ID (see messagesAddress). The header's link to the page shows how many people
+// sent you messages that you haven't read.
 
 // The people that you've exchanged messages with, as the server sent them, by ID, with
 // the latest conversation first. The format is {with, last, unread}. `last` is the

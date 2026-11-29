@@ -13,7 +13,7 @@
 -- Center sends people back to /auth/callback, and the app's redirect URI has to be that
 -- path. The game server serves every other path (see the Makefile's tunnel).
 local dir = string.match(arg[0], "^(.*/)") or "./"
-package.path = dir .. "lib/?.lua;" .. package.path
+package.path = dir .. "lib/?.lua;" .. dir .. "lib/?/init.lua;" .. package.path
 
 local http_server = require("http.server")
 local http_headers = require("http.headers")

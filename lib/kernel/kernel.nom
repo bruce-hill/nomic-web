@@ -1,5 +1,5 @@
 # Views are the widgets that panels, menus and messages from the game show (see
-# views.lua). A view's code adds widgets to the view in order.
+# kernel/views.lua). A view's code adds widgets to the view in order.
 (panel $name for $viewer $body) compiles to:
     $fn = \(func $viewer \$body)
     return (Lua "kernel_panel($($name as lua expr), $($fn as lua))")
@@ -25,7 +25,7 @@
     return (Lua "kernel_show_details($($summary as lua expr), $fn)")
 
 # The game writes out the code that a button runs when it shows the button (see
-# views.lua).
+# kernel/views.lua).
 (button $label $body) compiles to:
     $run = (button code for $body)
     return (Lua "kernel_add_part({kind = 'button', label = tostring($($label as lua)), run = $run})")
@@ -63,9 +63,9 @@
     return (Lua "kernel_title_of($call_lua, $fn);")
 
 # The rule that some code is in, as a reference to the rule, like "(Rule 6)". Each
-# top-level statement is a rule. The kernel finds the rule when Nomsu compiles the code. So
-# (this rule) gives the rule of the statement that (this rule) is written in. Only code in
-# a definition has a rule, so a proposal's one-time code can't use (this rule).
+# top-level statement is a rule. The kernel finds the rule when Nomsu compiles the code.
+# So (this rule) gives the rule of the statement that (this rule) is written in. Only code
+# in a definition has a rule, so a proposal's one-time code can't use (this rule).
 (this rule) compiles to:
     $rule = (definition rule of (this tree))
     unless $rule:
@@ -87,17 +87,15 @@
 
     return (Lua (quote $prop))
 
-# What an action would return if it ran, like
-# (what (check $code as a proposal by $person) would return if it ran). The kernel runs
-# the action and then undoes everything that it did. The result is plain data, so a person
-# in it is the person's reference.
+# What an action would return if it ran, like (what (check $code as a proposal by $person)
+# would return if it ran). The kernel runs the action and then undoes everything that it
+# did. The result is plain data, so a person in it is the person's reference.
 (what $action would return if it ran) compiles to:
     return (Lua "kernel_undone(function() return $($action as lua expr) end)")
 
-# Refuse something that someone tried to do, like (deny "You've already voted."). A
-# denial fails like (fail $msg), with the title "Denied". The server's log keeps only the
-# reason of a denial, because a denial is part of playing the game (see
-# errors.is_denial).
+# Refuse something that someone tried to do, like (deny "You've already voted."). A denial
+# fails like (fail $msg), with the title "Denied". The server's log keeps only the reason
+# of a denial, because a denial is part of playing the game (see errors.is_denial).
 (deny $reason) compiles to:
     $source = (quote (this tree).source)
     return (Lua "at_1_fail($source, 'Denied: ' .. $($reason as lua expr))")
@@ -165,9 +163,9 @@
     with $lua: concat add $statements (newline)
     return $lua
 
-# Queries of the events (see actions.lua), like (the last time ($person submitted proposal
-# (?) with ID ?$id)). The result is the handle of the last time, like "(Event 12)", or
-# nil. The query also sets the captured variables.
+# Queries of the events (see kernel/actions.lua), like (the last time ($person submitted
+# proposal (?) with ID ?$id)). The result is the handle of the last time, like "(Event
+# 12)", or nil. The query also sets the captured variables.
 (the last time $event) compiles to:
     $example = "an event, like (the last time ($$player voted $$vote))"
     $query = (match query (nomsu environment) $event $example)
@@ -270,15 +268,15 @@
     with $lua: add "}, " ($delay as lua) ", " ($start as lua) ")"
     return $lua
 
-# The kernel records this event each time a timer goes off (see timers.lua). $time is the
-# time of the alarm entry that ran the timer, in milliseconds since 1970.
+# The kernel records this event each time a timer goes off (see kernel/timers.lua). $time
+# is the time of the alarm entry that ran the timer, in milliseconds since 1970.
 ($timer went off at $time) is an event
 
 # The kernel records this event when it handles a profile entry (see Game:set_profile)
 ($person set their profile to $profile) is an event
 
-# Stop doing an action after some events, like
-# (stop doing (check the outcome of $prop) after ($person voted $vote on $prop))
+# Stop doing an action after some events, like (stop doing (check the outcome of $prop)
+# after ($person voted $vote on $prop))
 (stop doing $call after $events) compiles to:
     $example = "an event, like (stop doing (check the outcome of $$prop) after ($$player voted $$vote on $$prop))"
     $statements = {}
@@ -295,8 +293,8 @@
     $names = {}
     $quoted = {}
     for $arg in (with $pattern: get args):
-        # An argument that's a block of just a variable, like (propose: $code), is code. The
-        # action gets the code as text.
+        # An argument that's a block of just a variable, like (propose: $code), is code.
+        # The action gets the code as text.
         $is_code = (
             ($arg.type == "Block") and ((length of $arg) == 1) and ($arg.1.type == "Var")
         )
@@ -325,10 +323,10 @@
     $tree = ($call.1 if (($call.type == "Block") and ((length of $call) == 1)) else $call)
     return (Lua (stub of $tree "an action, like (action: censor $$message $$why)"))
 
-# The stubs of some actions, as a list, like {"vote yes on", "vote no on"} for
-# (actions: vote yes on $prop, vote no on $prop)
+# The stubs of some actions, as a list, like {"vote yes on", "vote no on"} for (actions:
+# vote yes on $prop, vote no on $prop)
 (actions $calls) compiles to: return (Lua (stubs of $calls))
 
-# The kernel records this event after it enacts a proposal's code (see
-# (enact the proposal $prop)). Only the kernel records it, so it has no checks.
+# The kernel records this event after it enacts a proposal's code (see (enact the proposal
+# $prop)). Only the kernel records it, so it has no checks.
 (proposal $prop was enacted) is an event

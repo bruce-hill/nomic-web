@@ -1,7 +1,7 @@
 # The kernel
 
 The kernel gives the rules abilities that a sandbox doesn't have on its own. The kernel is
-lib/kernel.nom and the actions that lib/actions.lua gives the rules. The Lua code that the
+lib/kernel/kernel.nom and the actions that lib/kernel/actions.lua gives the rules. The Lua code that the
 kernel's macros compile to calls the kernel's own actions, like `(kernel fire $stub $...)`. Rules don't need those actions. People's sandboxes have only
 the references, like `(Person $id)`. README.md says how rules use the kernel, and why some
 parts of the kernel work the way they do.
@@ -60,7 +60,7 @@ People are everyone who has come to the game.
   event names. `id` is the notification's number, like 3 for (Notification 3). The
   game sends the person the notifications again whenever they change.
 - Direct messages are private messages between two people. The kernel keeps them in its
-  own tables (see lib/direct_messages.lua), apart from the history and the events, so the
+  own tables (see lib/storage/direct_messages.lua), apart from the history and the events, so the
   rules never see them and a replay never touches them. The rules decide only who may
   message whom. The rules define `($sender may message $recipient)`, and the kernel calls
   it before it stores each message. The action returns yes, or it denies with a reason
@@ -199,7 +199,7 @@ People are everyone who has come to the game.
 
 ## The stdlib
 
-The stdlib in lib/actions.lua has general-purpose actions for text, lists and lengths of time. Nothing in
+The stdlib in lib/kernel/actions.lua has general-purpose actions for text, lists and lengths of time. Nothing in
 the stdlib is about the game. The stdlib gives the rules these actions so the rules don't
 have to define them. The rules' limits count the stdlib's instructions, and the kernel
 doesn't check the stdlib's actions. Nomsu's core library has more actions, like
@@ -329,7 +329,7 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   event without any checks says `with checks: do nothing`. A definition without checks is
   a compile error. Defining the event again replaces its checks, and keeps its listeners
   and the times it happened. An event has at most 8 arguments, and each argument is at
-  most 64 KB, as text or as a table (see events.lua). The game keeps a long argument once,
+  most 64 KB, as text or as a table (see storage/events.lua). The game keeps a long argument once,
   by its hash, however many events have it.
 - Making an event happen returns the handle of the time it happened. A handle is a
   reference, like "(Event 12)". The number is the event's sequence number among all

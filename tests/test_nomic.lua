@@ -2,7 +2,7 @@
 package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
 local Game = require("nomic")
-local analysis = require("rule_analysis")
+local analysis = require("kernel.analysis")
 local plain_data = require("plain_data")
 
 local out, test, expect, has, inspect = h.out, h.test, h.expect, h.has, h.inspect

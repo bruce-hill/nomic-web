@@ -1,6 +1,6 @@
 -- The record of every time an event happened (see Kernel:fire). The record is kept only
 -- in SQLite tables, and queries of the record run in SQLite (see the event queries in
--- actions.lua):
+-- kernel/actions.lua):
 --   stubs: each stub that an event has had, like "1 won the game", with a number
 --   events: one row for each time an event happened. A row has the event's sequence
 --           number. The sequence numbers count every event in the game. A row also has
@@ -19,9 +19,8 @@
 --          and the same long text is kept once, however many events have it.
 -- Each argument is kept as it was when the event happened. Later changes to the value
 -- don't affect the record. The rules only ever get copies of arguments, so they can't
--- change the past. Numbers are kept as SQLite numbers, so
--- 1 is equal to 1.0, as in Lua. Other values are kept as text that starts with a letter
--- for the value's type:
+-- change the past. Numbers are kept as SQLite numbers, so 1 is equal to 1.0, as in Lua.
+-- Other values are kept as text that starts with a letter for the value's type:
 --   s: text, followed by the text
 --   p: a person, followed by the person's ID
 --   y or n: yes or no
@@ -38,12 +37,12 @@
 -- lsqlite3 keeps Lua tables of its own for each database and statement, and it changes
 -- those tables when statements are prepared and finalized. A transaction that's rolled
 -- back puts those tables back as they were. So events.open prepares every statement
--- outside any transaction, and EventLog:close finalizes them. (The fork of Lua
--- doesn't run finalizers in a transaction, so the garbage collector can safely collect a
--- record that's never closed.)
+-- outside any transaction, and EventLog:close finalizes them. (The fork of Lua doesn't
+-- run finalizers in a transaction, so the garbage collector can safely collect a record
+-- that's never closed.)
 local sqlite3 = require("lsqlite3")
 local digest = require("openssl.digest")
-local SqliteQueries = require("sqlite_queries")
+local SqliteQueries = require("storage.sqlite_queries")
 local plain_data = require("plain_data")
 
 local events = {}
@@ -152,10 +151,10 @@ function events.open(db)
     self.select_firsts = self:prepare("SELECT a1 FROM events WHERE stub = (SELECT id FROM stubs WHERE stub = ?) "
         .. "AND sequence <= ? GROUP BY a1 ORDER BY MIN(sequence)")
     -- The timers that are still scheduled (see EventLog:pending). ?1 is the scheduling
-    -- event's stub, ?2 the stub of the event that a timer went off, and ?3 the stub of the
-    -- event that a timer was cancelled. A timer's handle is ?4, the ordinal, and ?5, as
-    -- the record keeps the handle. A timer without an interval (a4) that went off isn't
-    -- pending.
+    -- event's stub, ?2 the stub of the event that a timer went off, and ?3 the stub of
+    -- the event that a timer was cancelled. A timer's handle is ?4, the ordinal, and ?5,
+    -- as the record keeps the handle. A timer without an interval (a4) that went off
+    -- isn't pending.
     local handle = "?4 || s.ordinal || ?5"
     local went_off = "SELECT %s FROM events o WHERE o.stub = (SELECT id FROM stubs WHERE stub = ?2) AND o.a1 = "
         .. handle
@@ -190,8 +189,8 @@ function events.in_memory()
     return log
 end
 
--- A savepoint. Closing the savepoint releases it. If an error closes the savepoint,
--- it's rolled back first (see EventLog:transaction).
+-- A savepoint. Closing the savepoint releases it. If an error closes the savepoint, it's
+-- rolled back first (see EventLog:transaction).
 local Savepoint = {__close=function(savepoint, err)
     local db = savepoint.db
     if err ~= nil then db:exec("ROLLBACK TO events") end
@@ -397,10 +396,10 @@ end
 -- The statement and parameters for a query of some kind (see QUERIES). The query picks
 -- the events with a stub, with arguments that match a pattern, and with numbers after
 -- `after` and up to `upto`. `mask` has a character for each argument. "=" means that the
--- argument has to equal its value in `values`. "?" means that the query
--- captures the argument. "_" means that the argument can be anything. The query uses the
--- index of the first argument that has to be equal, if there is one. The query also
--- checks the other arguments that have to be equal.
+-- argument has to equal its value in `values`. "?" means that the query captures the
+-- argument. "_" means that the argument can be anything. The query uses the index of the
+-- first argument that has to be equal, if there is one. The query also checks the other
+-- arguments that have to be equal.
 local function query(self, kind, stub, mask, values, id_of, after, upto)
     self:note_read(stub)
     local given, indexed = {stub, after, upto}, 0
@@ -466,7 +465,8 @@ function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
         if i > #page then
             if #page > 0 and #page < PAGE then return nil end
             local last = page[#page]
-            -- (The next page starts after this page's last row. given[1] is the statement.)
+            -- (The next page starts after this page's last row. given[1] is the
+            -- statement.)
             if last and newest_first then given[4] = last[1] - 1 elseif last then given[3] = last[1] end
             page, i = self:rows(table.unpack(given, 1, given.n)), 1
             if #page == 0 then return nil end
@@ -494,8 +494,9 @@ end
 --   secret: random text that seeds each entry's random numbers with the entry's number
 --           (see Kernel:handle). So a replay gives the same random numbers, and nobody
 --           can predict them without the secret. Nothing else reads the secret.
---   version: the version of the code that made the game's data (see code_version.lua).
---            The game replays the whole history when the code's version changes.
+--   version: the version of the code that made the game's data (see
+--            kernel/code_version.lua). The game replays the whole history when the code's
+--            version changes.
 --   format: the format of the game's data. The game refuses a database whose data has
 --           another format.
 --   head: the number of entries of the history that the game's data includes. The game

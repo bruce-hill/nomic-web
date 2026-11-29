@@ -1,9 +1,9 @@
 -- What people can read: messages, threads, reactions, evidence and notifications. The
 -- rules say who sees what, and these methods ask the rules.
 local Text = require("text")
-local views = require("views")
+local views = require("kernel.views")
 local errors = require("errors")
-local actions = require("actions")
+local actions = require("kernel.actions")
 local short, describe = errors.short, errors.describe
 local SENT, REPORTED, DEFINED = actions.SENT, actions.REPORTED, actions.DEFINED
 
@@ -27,7 +27,7 @@ local NOTIFIED, READ_UPTO = "1 was notified 2 about", "1 read notifications up t
 
 local reading = {}
 
--- The methods that this module adds to the kernel (see kernel.lua)
+-- The methods that this module adds to the kernel (see kernel/init.lua)
 local methods = {}
 reading.methods = methods
 

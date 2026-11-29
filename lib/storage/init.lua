@@ -5,18 +5,17 @@
 --            entry's sequence number and time (see Game:now). The sequence number is the
 --            entry's position in the history. A row also has the entry as plain data (see
 --            plain_data.lua).
---   events: every event that happened in the entries that are in effect (see events.lua).
---           This table is the only record of those events. Definitions, timers and
---           people's profiles are events too (see Kernel:load_definitions, timers.lua and
---           Kernel:profile). The game adds an entry's events as they happen, in the
---           transaction that saves the entry (see Game:commit). When the game replays
---           entries, like after a revert, it first forgets their events. Replaying the
---           entries records the events again.
+--   events: every event that happened in the entries that are in effect (see
+--           storage/events.lua). This table is the only record of those events.
+--           Definitions, timers and people's profiles are events too (see
+--           Kernel:load_definitions, kernel/timers.lua and Kernel:profile). The game adds
+--           an entry's events as they happen, in the transaction that saves the entry
+--           (see Game:commit). When the game replays entries, like after a revert, it
+--           first forgets their events. Replaying the entries records the events again.
 --   game_info: facts about the game's data, like the number of entries that the data
 --              includes (see EventLog:fact)
---   dm_messages, dm_reads, dm_blocks, dm_reports: the direct messages between people, their
---   blocks and the evidence of reports
---   (see direct_messages.lua).
+--   dm_messages, dm_reads, dm_blocks, dm_reports: the direct messages between people,
+--   their blocks and the evidence of reports (see storage/direct_messages.lua).
 --                          Nothing about them is in the journal or in the events, so a
 --                          replay and a revert leave them as they are.
 --
@@ -24,10 +23,10 @@
 -- crash of the machine can lose the last few entries. A crash never leaves part of an
 -- entry, and it never leaves the file in a state that SQLite can't read.
 local sqlite3 = require("lsqlite3")
-local SqliteQueries = require("sqlite_queries")
+local SqliteQueries = require("storage.sqlite_queries")
 local plain_data = require("plain_data")
-local events = require("events")
-local direct_messages = require("direct_messages")
+local events = require("storage.events")
+local direct_messages = require("storage.direct_messages")
 
 local Storage = SqliteQueries.subclass("the database")
 

@@ -4,10 +4,10 @@
 -- When a test ends, the harness replays every game that the test made with `new_game`. A
 -- replayed game has to have the same data as the live game (the replay invariant). So
 -- each test checks replays without saying so.
-package.path = "lib/?.lua;" .. package.path
+package.path = "lib/?.lua;lib/?/init.lua;" .. package.path
 local Game = require("nomic")
 local plain_data = require("plain_data")
-local event_logs = require("events")
+local event_logs = require("storage.events")
 local sqlite3 = require("lsqlite3")
 
 local harness = {}
@@ -168,7 +168,7 @@ function harness.reply(text, kind, view)
     local function add_details(parts)
         for _, part in ipairs(parts or {}) do
             if part.kind == "details" then
-                lines[#lines + 1] = require("views").text_of(part.parts)
+                lines[#lines + 1] = require("kernel.views").text_of(part.parts)
                 add_details(part.parts)
             end
         end

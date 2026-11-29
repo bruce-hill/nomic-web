@@ -1,23 +1,23 @@
 -- The game's kernel, where the rules run as Nomsu code that players can change. The
--- kernel is a sandbox (see sandbox.lua) that keeps the rules, their definitions and the
--- events, and that handles the entries of the history. The kernel's Nomsu code is
--- kernel.nom, and actions.lua has what the kernel gives the rules. Other files add
+-- kernel is a sandbox (see sandbox/init.lua) that keeps the rules, their definitions and
+-- the events, and that handles the entries of the history. The kernel's Nomsu code is
+-- kernel.nom, and kernel/actions.lua has what the kernel gives the rules. Other files add
 -- methods to the kernel by the part of the game that they're about. KERNEL.md lists the
 -- kernel's powers.
 local Sandbox = require("sandbox")
 local nomsu = require("nomsu")
 local Text = require("text")
-local analysis = require("rule_analysis")
+local analysis = require("kernel.analysis")
 local Limits = require("nomsu_limits")
 local code_obj = require("code_obj")
 local references = require("references")
 local errors = require("errors")
-local actions = require("actions")
-local reading = require("reading")
-local enactment = require("enactment")
+local actions = require("kernel.actions")
+local reading = require("kernel.reading")
+local enactment = require("kernel.enactment")
 local tables = require("tables")
-local views = require("views")
-local timers = require("timers")
+local views = require("kernel.views")
+local timers = require("kernel.timers")
 local hmac = require("openssl.hmac")
 local find_by, copy_of, sorted_keys = tables.find_by, tables.copy_of, tables.sorted_keys
 local PROPOSED, ENACTED, DEFINED, PROFILED = actions.PROPOSED, actions.ENACTED, actions.DEFINED, actions.PROFILED
@@ -60,7 +60,7 @@ local function starting_rules(dir)
     return rules
 end
 
-local default_rules = starting_rules(HERE .. "../rules")
+local default_rules = starting_rules(HERE .. "../../rules")
 
 -- The Lua code that Kernel.new compiled, shared by every sandbox in this process. Each
 -- node is the code that Kernel.new ran after the code of the node's parent. The node
@@ -155,11 +155,11 @@ end
 
 -- Make an event happen after its checks (see Kernel:guard), and return the handle of the
 -- time that it happened. The log keeps the event's number among all events, its ordinal,
--- time and arguments (see events.lua) before any listener runs. The handle is the event's
--- name with the ordinal, like "(Proposal 7)", or "(Event 12)" with the number for an
--- event without a name. Each listener gets the original arguments, and runs atomically,
--- even if an earlier listener failed. While the rules run in Kernel.new, the log already
--- has the events, so it doesn't keep them again, and there's no handle.
+-- time and arguments (see storage/events.lua) before any listener runs. The handle is the
+-- event's name with the ordinal, like "(Proposal 7)", or "(Event 12)" with the number for
+-- an event without a name. Each listener gets the original arguments, and runs
+-- atomically, even if an earlier listener failed. While the rules run in Kernel.new, the
+-- log already has the events, so it doesn't keep them again, and there's no handle.
 function Kernel:fire(stub, ...)
     self:check_is_event(stub)
     if stub == SENT then self:check_message(...) end
@@ -199,14 +199,14 @@ function Kernel:fire(stub, ...)
     return handle
 end
 
--- A sandbox for the game. The sandbox records events in `event_log` (see events.lua), and
--- it runs the code of the log's definition events in order. The game starts again this
--- way (see Game:rebuild). `starting` is a list of the starting rules' code for a new
--- game, or nil (see Kernel.start). While the rules run, `time` is the sandbox's time. A
--- rule that fails doesn't stop the other rules, and self.problems lists the failed rule's
--- problem. While the rules run in Kernel.new, the sandbox records no events, and the
--- rules see no events and nobody's profile. So each rule defines the same things as when
--- it was enacted.
+-- A sandbox for the game. The sandbox records events in `event_log` (see
+-- storage/events.lua), and it runs the code of the log's definition events in order. The
+-- game starts again this way (see Game:rebuild). `starting` is a list of the starting
+-- rules' code for a new game, or nil (see Kernel.start). While the rules run, `time` is
+-- the sandbox's time. A rule that fails doesn't stop the other rules, and self.problems
+-- lists the failed rule's problem. While the rules run in Kernel.new, the sandbox records
+-- no events, and the rules see no events and nobody's profile. So each rule defines the
+-- same things as when it was enacted.
 function Kernel.new(event_log, time, starting)
     -- rule_numbers: each rule's number, by the text of the rule's code rules: each rule,
     -- by number. A rule is a definition event, ($definer defined the
@@ -248,8 +248,8 @@ function Kernel.new(event_log, time, starting)
     -- run that's running, or nil (see Kernel:dry_run_of) statement_defines: whether each
     -- statement defines something, by the statement's
     --                    text (see Kernel:run_rule)
-    -- event_log: the record of every event that happened (see events.lua). The database
-    -- of
+    -- event_log: the record of every event that happened (see storage/events.lua). The
+    -- database of
     --            the record also keeps the proposals, the rules, the timers and
     --            people's profiles.
     -- event_count: how many events of every kind have happened. This count is the number
@@ -332,7 +332,7 @@ function Kernel.new(event_log, time, starting)
     self.base = copy_of(runtime)
     for stub in pairs(stub_actions) do self.base[Text.as_lua_id(stub)] = nil end
     -- The calls in each chunk of code, by the chunk's text (see calls_in in
-    -- rule_analysis.lua)
+    -- kernel/analysis.lua)
     self.calls = {}
     self.problems, self.now, self.setting_up = {}, time, true
     -- The rules' random numbers are the same each time that the rules run again
@@ -626,8 +626,9 @@ function Kernel:occurrence(handle)
 end
 
 -- The person who sent the request that the game is handling, if the request matches a
--- pattern (see actions.lua). `stub` is the request's type. The result is nil while code
--- other than the request's handler runs, like a listener, a timer or a proposal's code.
+-- pattern (see kernel/actions.lua). `stub` is the request's type. The result is nil while
+-- code other than the request's handler runs, like a listener, a timer or a proposal's
+-- code.
 function Kernel:saying(stub, mask, values)
     local handling = self.handling
     if not handling or #self.listener_stack > 0 or self.timing > 0 or self.proposal then return nil end
@@ -745,12 +746,12 @@ function Kernel:replay(history, indices)
     return failures
 end
 
--- Timers (see timers.lua)
+-- Timers (see kernel/timers.lua)
 Kernel.schedule, Kernel.schedule_after, Kernel.cancel, Kernel.is_pending, Kernel.next_due, Kernel.run_timers =
     timers.schedule, timers.schedule_after, timers.cancel, timers.is_pending, timers.next_due, timers.run
 
 Kernel.starting_rules, Kernel.KERNEL = starting_rules, kernel_code
--- The capture check skips the functions that this file makes (see enactment.lua)
+-- The capture check skips the functions that this file makes (see kernel/enactment.lua)
 Kernel.SOURCE = debug.getinfo(1, "S").source
 
 -- The kernel's methods that other files define, by the part of the game that they're

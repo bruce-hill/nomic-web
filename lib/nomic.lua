@@ -1,9 +1,9 @@
 -- A game of Nomic, played with Nomsu. The game keeps its history and handles people who
 -- come to the game, send it code, or put it back as it was.
 --
--- The rules run in the game's sandbox (see sandbox.lua). Code that's tried, like a
+-- The rules run in the game's kernel (see kernel/init.lua). Code that's tried, like a
 -- proposal, also runs in the game's sandbox, in a transaction that's undone (see
--- trial.lua).
+-- kernel/trial.lua).
 --
 -- The game has one persistent sandbox, and that sandbox runs everything that happens in
 -- the game, once. Code that a person submits runs in a separate sandbox for that person.
@@ -23,15 +23,15 @@
 -- Replaying the history has to give the same results every time. So everything that gets
 -- replayed runs with limits that don't depend on the server's speed.
 local Kernel = require("kernel")
-local PlayerSandbox = require("player_sandbox")
-local code_version = require("code_version")
-local trial = require("trial")
-local analysis = require("rule_analysis")
+local PlayerSandbox = require("kernel.player_sandbox")
+local code_version = require("kernel.code_version")
+local trial = require("kernel.trial")
+local analysis = require("kernel.analysis")
 local Limits = require("nomsu_limits")
 local plain_data = require("plain_data")
-local events = require("events")
-local direct_messages = require("direct_messages")
-local view_text = require("views").text_of
+local events = require("storage.events")
+local direct_messages = require("storage.direct_messages")
+local view_text = require("kernel.views").text_of
 
 local MAX_REQUEST = 64 * 1024
 local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
@@ -116,8 +116,9 @@ end
 local Game = {}
 Game.__index = Game
 
--- Try enacting a proposal in the game, and then undo the code's work (see trial.lua).
--- Returns the problem with enacting the proposal, or nil if there isn't one.
+-- Try enacting a proposal in the game, and then undo the code's work (see
+-- kernel/trial.lua). Returns the problem with enacting the proposal, or nil if there
+-- isn't one.
 function Game:trial(prop)
     return trial(self.sandbox, prop, self.log)
 end
@@ -401,9 +402,9 @@ end
 --   record: fn(entry), called with each new entry. `record` must save the entry so that
 --           the game can replay it later. If `record` can't save the entry, it
 --           raises an error, and the entry didn't happen.
---   event_log: the record of the game's events (see events.lua). If the entries are
---              saved, the record of events is in the same database as the entries. So an
---              entry and its events are saved together (see Game:commit). Without
+--   event_log: the record of the game's events (see storage/events.lua). If the entries
+--              are saved, the record of events is in the same database as the entries. So
+--              an entry and its events are saved together (see Game:commit). Without
 --              `event_log`, the game keeps a record of events in memory, and that record
 --              isn't saved.
 --   rules_changed: fn(rules), called with the list of rules when a rule is enacted or the
@@ -441,10 +442,10 @@ end
 --   clock: fn(), optional, which returns the time as a whole number of milliseconds since
 --          1970. The default is the system's clock. A test can pass a clock of its own to
 --          choose the time.
---   direct_messages: the store of the direct messages (see direct_messages.lua). If the
---                    messages are saved, the store is in the same database as the entries.
---                    Without `direct_messages`, the game keeps the messages in memory, and
---                    they aren't saved.
+--   direct_messages: the store of the direct messages (see storage/direct_messages.lua).
+--                    If the messages are saved, the store is in the same database as the
+--                    entries. Without `direct_messages`, the game keeps the messages in
+--                    memory, and they aren't saved.
 --   rules: optional, a list of the starting rules' code (see Kernel.starting_rules). The
 --          game runs the starting rules when it starts over (see Game:rebuild). The
 --          default is the starting rules in rules/*.nom.
@@ -593,16 +594,16 @@ local function flush_printed(parts)
     return (string.gsub(text, "\n$", ""))
 end
 
--- The game handles an entry of the history, saves it, and sends people its
--- messages. The entry is a request or the alarm for timers that are due. `who`
--- describes the entry in the log, like "alice's request". The first result is whether
--- the entry was saved. An entry that wasn't saved didn't happen. The second result is
--- whether the sandbox handled the entry, and the third result is the answer or the
--- problem. Handling the entry is the game's work. So if some person's code is running,
--- the game's work doesn't count against that code's limits. The game's sandbox gets
--- limits of its own instead. If the rules handle the entry, the game sends each view that
--- the rules reply with to reply(text, "view", view). The view format is {title, parts}
--- (see the effects in sandbox.lua). `reply` is optional.
+-- The game handles an entry of the history, saves it, and sends people its messages. The
+-- entry is a request or the alarm for timers that are due. `who` describes the entry in
+-- the log, like "alice's request". The first result is whether the entry was saved. An
+-- entry that wasn't saved didn't happen. The second result is whether the sandbox handled
+-- the entry, and the third result is the answer or the problem. Handling the entry is the
+-- game's work. So if some person's code is running, the game's work doesn't count against
+-- that code's limits. The game's sandbox gets limits of its own instead. If the rules
+-- handle the entry, the game sends each view that the rules reply with to reply(text,
+-- "view", view). The view format is {title, parts} (see the effects in sandbox/init.lua).
+-- `reply` is optional.
 function Game:handle_entry(entry, who, reply)
     return Limits.run_unlimited(function()
         local printed, notices, replies = {}, {}, {}
@@ -743,7 +744,7 @@ function Game:answer(person, request, thread, reply)
     return true, result
 end
 
--- When the next timer is due (see timers.lua), in milliseconds since 1970, or nil
+-- When the next timer is due (see kernel/timers.lua), in milliseconds since 1970, or nil
 -- if none is scheduled
 function Game:next_due()
     local due = self.sandbox:next_due()

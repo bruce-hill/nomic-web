@@ -1,9 +1,10 @@
 -- Conversion of plain data to Lua source, and back exactly. Plain data is strings,
 -- numbers, booleans and tables of plain data, with no cycles, shared tables or
--- metatables. The history is saved this way (see storage.lua). The game also uses this
--- module to check and measure the values that leave the game's sandbox, like requests,
--- answers and panels. The tables that the rules keep in events and timers need more than
--- plain data, so they have functions of their own (see plain_data.serialize_args).
+-- metatables. The history is saved this way (see storage/init.lua). The game also uses
+-- this module to check and measure the values that leave the game's sandbox, like
+-- requests, answers and panels. The tables that the rules keep in events and timers need
+-- more than plain data, so they have functions of their own (see
+-- plain_data.serialize_args).
 local plain_data = {}
 
 -- Lua can't parse table literals nested ~200 deep
@@ -105,8 +106,8 @@ function plain_data.serialize(value)
 end
 
 -- Conversion of the rules' tables to Lua source, and back, with the same shape (see the
--- replay invariant, and the table arguments in events.lua). The tables can share tables,
--- have cycles, and have people in them.
+-- replay invariant, and the table arguments in storage/events.lua). The tables can share
+-- tables, have cycles, and have people in them.
 --   plain_data.serialize_args(value, id_of, name) gives the text. id_of(v) is the ID of the
 --   person v, or nil if v isn't a person. The text has each person's ID in place of the
 --   person.

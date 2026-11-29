@@ -1,7 +1,7 @@
--- The base class of the parts of the game's SQLite database (see storage.lua, events.lua
--- and direct_messages.lua). It checks SQLite's result codes and keeps prepared
--- statements. An object of a subclass has `db`, an lsqlite3 connection, and a list of
--- `statements`.
+-- The base class of the parts of the game's SQLite database (see storage/init.lua,
+-- storage/events.lua and storage/direct_messages.lua). It checks SQLite's result codes
+-- and keeps prepared statements. An object of a subclass has `db`, an lsqlite3
+-- connection, and a list of `statements`.
 local sqlite3 = require("lsqlite3")
 
 local SqliteQueries = {}
@@ -31,7 +31,7 @@ end
 -- The rows that a statement gives with some values, as lists. A nil value is NULL. This
 -- method resets the statement first. The limits of the running code can stop the
 -- statement's last use partway through, after a step and before the reset (see the event
--- queries in actions.lua).
+-- queries in kernel/actions.lua).
 function SqliteQueries:rows(statement, ...)
     statement:reset()
     local values = table.pack(...)

@@ -3,9 +3,9 @@
 local Text = require("text")
 local Sandbox = require("sandbox")
 local Limits = require("nomsu_limits")
-local analysis = require("rule_analysis")
-local views = require("views")
-local actions = require("actions")
+local analysis = require("kernel.analysis")
+local views = require("kernel.views")
+local actions = require("kernel.actions")
 local tables = require("tables")
 local short = require("errors").short
 local sorted_keys = tables.sorted_keys
@@ -19,7 +19,7 @@ local PROTECTED, PROTECTED_ARGUMENTS = "the 1 2 is protected", 2
 
 local enactments = {}
 
--- The methods that this module adds to the kernel (see kernel.lua)
+-- The methods that this module adds to the kernel (see kernel/init.lua)
 local methods = {}
 enactments.methods = methods
 
@@ -253,7 +253,8 @@ end
 -- Run some code as the next enactment would run it, and return the code's report (see
 -- Kernel:finish_enactment), or nil and the error. Each statement runs as a rule. run(fn)
 -- calls fn, and returns whether fn worked and then fn's error. checks() makes more checks
--- after the code has run, and fails with the problem. trial.lua runs code this way too.
+-- after the code has run, and fails with the problem. kernel/trial.lua runs code this way
+-- too.
 function methods:run_as_enactment(code, run, checks)
     local plan = self:plan(code)
     self.enacting = self.enacting + 1
@@ -361,8 +362,8 @@ function methods:check_new_actions()
 end
 
 -- Fail if a definition captures data (see captured_data). This check skips functions that
--- sandbox.lua and actions.lua make, since those files make them the same way when the
--- rules run again.
+-- sandbox/init.lua and kernel/actions.lua make, since those files make them the same way
+-- when the rules run again.
 local ACTIONS_SOURCE = debug.getinfo(actions.of, "S").source
 function methods:check_captures(what, fn)
     if type(fn) ~= "function" then return end
@@ -376,8 +377,9 @@ function methods:check_captures(what, fn)
     end
 end
 
--- Try enacting a proposal, and return the problem, or nil (see trial.lua). self.tried
--- keeps the result of each try in a run, and the entry records the results for replays.
+-- Try enacting a proposal, and return the problem, or nil (see kernel/trial.lua).
+-- self.tried keeps the result of each try in a run, and the entry records the results for
+-- replays.
 function methods:try_enacting(prop)
     if self.enactment or self.proposal then
         error("Code that's being enacted or tried can't try enacting anything.", 0)

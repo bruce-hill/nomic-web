@@ -8,12 +8,12 @@ import {withDisplayText} from "./refs.js";
 import {openProposalEditor} from "./proposal.js";
 
 // The widgets of a view. Panels, menus, and messages from the game show views (see the
-// views in lib/sandbox.lua). A view is a list of widgets, like {kind: "text", text}, and
-// the page shows them in order. Consecutive widgets of a grouped kind go in one element,
-// like the rows of a table or a bar of buttons. Each kind has an entry in WIDGETS. The
-// entry's show(widget) makes the widget's element. The entry's `group`, if any, names the
-// kind of element that the widget goes in (see GROUPS). A widget whose kind has `starts`
-// starts a new group, like a header starts a new table.
+// views in lib/kernel/views.lua). A view is a list of widgets, like {kind: "text", text},
+// and the page shows them in order. Consecutive widgets of a grouped kind go in one
+// element, like the rows of a table or a bar of buttons. Each kind has an entry in
+// WIDGETS. The entry's show(widget) makes the widget's element. The entry's `group`, if
+// any, names the kind of element that the widget goes in (see GROUPS). A widget whose
+// kind has `starts` starts a new group, like a header starts a new table.
 const isText = (v) => typeof v === "string";
 const cells = (w) => Array.isArray(w.cells) ? w.cells : [];
 

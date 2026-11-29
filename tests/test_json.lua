@@ -1,5 +1,5 @@
 -- Checks JSON encoding
-package.path = "lib/?.lua;" .. package.path
+package.path = "lib/?.lua;lib/?/init.lua;" .. package.path
 local json = require("json")
 
 assert(json.encode({text="a\"\n\255\1"}) == '{"text":"a\\"\\n\239\191\189\\u0001"}', "json encoding")

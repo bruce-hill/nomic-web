@@ -3,14 +3,14 @@
 -- the actions that players can use in the game's sandbox. Those actions send the same
 -- requests in a person's sandbox as in the game's sandbox, but a person's sandbox has
 -- nothing else of the game (the player-sandbox invariant). Otherwise, a person's sandbox
--- is like the game's sandbox (see sandbox.lua).
+-- is like the game's sandbox (see sandbox/init.lua).
 local nomsu = require("nomsu")
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local Sandbox = require("sandbox")
-local analysis = require("rule_analysis")
+local analysis = require("kernel.analysis")
 local references = require("references")
-local views = require("views")
+local views = require("kernel.views")
 local Limits = require("nomsu_limits")
 
 local PlayerSandbox = setmetatable({}, {__index=Sandbox})
@@ -34,10 +34,10 @@ function PlayerSandbox.new(game)
     }
     self.limits = Sandbox.LIVE_LIMITS
     self.nomsu:seal()
-    -- Players can only use actions, not define actions. Players' code can't print, ask for
-    -- input or exit. Players' code shows things to people with the actions that the rules
-    -- give players, like (say $message). If the rules define (say $message), the rules'
-    -- action replaces Nomsu's (say).
+    -- Players can only use actions, not define actions. Players' code can't print, ask
+    -- for input or exit. Players' code shows things to people with the actions that the
+    -- rules give players, like (say $message). If the rules define (say $message), the
+    -- rules' action replaces Nomsu's (say).
     local rules = self.nomsu.environment.COMPILE_RULES
     rules["1 means"] = nil
     local runtime = self.nomsu.environment.RUNTIME_ENV
@@ -72,8 +72,8 @@ function PlayerSandbox.new(game)
         self.origins[action] = fn
     end
     -- A call of an action that the rules made clickable gives the call's text, like
-    -- "(Proposal 15)". The rules read that text (see ($text as a reference to $name)). The
-    -- kernel's own references are in the sandbox's environment.
+    -- "(Proposal 15)". The rules read that text (see ($text as a reference to $name)).
+    -- The kernel's own references are in the sandbox's environment.
     for stub, clickable in pairs(game.clickables) do
         local id = Text.as_lua_id(stub)
         if not game.player_actions[stub] and rawget(runtime, id) == nil then
