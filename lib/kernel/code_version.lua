@@ -3,8 +3,7 @@
 -- paths in FILES are relative to this file.
 -- When the version changes, the game replays the whole history with the new code (see
 -- Game.new). Change FORMAT by hand when the game's data changes in a way that the code's
--- text doesn't show. The game refuses a database whose data has another format. The
--- result is {hash, format}. `hash` is the version as hexadecimal text.
+-- text doesn't show. The result is {hash}, which is the version as hexadecimal text.
 local Kernel = require("kernel")
 local digest = require("openssl.digest")
 
@@ -21,5 +20,4 @@ for _, name in ipairs(FILES) do
 end
 
 local hash = digest.new("sha256"):final(table.concat(parts, "\0"))
-return {hash=(string.gsub(hash, ".", function(c) return string.format("%02x", string.byte(c)) end)),
-    format=tostring(FORMAT)}
+return {hash=(string.gsub(hash, ".", function(c) return string.format("%02x", string.byte(c)) end))}

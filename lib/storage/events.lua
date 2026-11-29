@@ -32,9 +32,6 @@ local codec = require("storage.argument_codec")
 
 local events = {}
 
--- The error for a database whose data has an older format (see Game.new)
-events.OLD_DATABASE = "This database is from an older version of Nomic Web. Start a new game with a new database."
-
 local MAX_ARGUMENTS = 8         -- arguments that an event can have
 local PAGE = 64                 -- rows that (for each time ...) reads at once
 events.MAX_ARGUMENTS = MAX_ARGUMENTS
@@ -104,10 +101,6 @@ local EventLog = SqliteQueries.subclass("the record of events")
 -- The record also keeps the game's facts in the same database (see EventLog:fact). Writes
 -- to the facts join the record's transactions.
 function events.open(db)
-    -- An older record of events has no ordinals, so the new indexes can't be made
-    local columns = {}
-    for column in db:nrows("PRAGMA table_info(events)") do columns[column.name] = true end
-    if next(columns) and not columns.ordinal then error(events.OLD_DATABASE, 0) end
     for _, statement in ipairs(SCHEMA) do
         SqliteQueries.check(db, db:exec(statement), "Setting up the record of events")
     end
@@ -449,8 +442,6 @@ end
 --   version: the version of the code that made the game's data (see
 --            kernel/code_version.lua). The game replays the whole history when the code's
 --            version changes.
---   format: the format of the game's data. The game refuses a database whose data has
---           another format.
 --   head: the number of entries of the history that the game's data includes. The game
 --         saves the head with each entry, and a game that starts with a longer history
 --         replays the entries after the head (see Game.new).

@@ -489,9 +489,6 @@ function Game.new(opts)
     -- the data was made with other code, or if the database has data from entries that
     -- the history doesn't have.
     local log = self.event_log
-    if log:fact("version") and log:fact("format") ~= code_version.format then
-        error(events.OLD_DATABASE, 0)
-    end
     local head = math.tointeger(tonumber(log:fact("head") or "")) or 0
     if opts.replay or log:fact("version") ~= code_version.hash or head > #self.history then head = 0 end
     self:rebuild(trusted_entry(self.history, head))
@@ -553,7 +550,6 @@ function Game:rebuild(from)
     self.sandbox:work_out_calls()
     self.event_log:set_fact("head", #self.history)
     self.event_log:set_fact("version", code_version.hash)
-    self.event_log:set_fact("format", code_version.format)
     self.log("Replaying " .. #indices .. " entries after entry " .. from .. " finished with " .. #failures
         .. " failures")
 end

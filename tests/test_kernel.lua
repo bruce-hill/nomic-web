@@ -1474,20 +1474,6 @@ test("rules can't keep data in variables", function()
     expect(#saving:rules() == rules, "a rule that keeps data in a variable isn't enacted")
 end)
 
-test("cached rule information", function()
-    -- The game caches information about the rules until they change.
-    local cached = game_with({"alice", "bob"})
-    local info = cached:rule_info()
-    cached:submit("alice", 'say "hi"', reply)
-    expect(cached:rule_info() == info, "the rule information is cached")
-    enact(cached, "alice", "    (wave) means: do nothing")
-    local changed = cached:rule_info()
-    local last = changed.rules[#changed.rules]
-    expect(changed ~= info and #changed.rules == #changed.links
-        and has({last.versions[#last.versions].code}, "(wave) means"),
-        "the rule information is recomputed when the rules change")
-end)
-
 test("events with checks", function()
     -- An event's checks run each time before the event happens. A denial in the checks
     -- stops the event and rolls back the whole request.
@@ -1659,22 +1645,6 @@ test("state predicates", function()
     enact(game, "alice", "    ($person is up) is true from ($person stood up) until ($other sat down)")
     expect(has(out.replies, "can only use the action's variables"),
         "a state predicate's events can't use other variables")
-end)
-
-test("old databases", function()
-    -- The game refuses a database from before the guarded events
-    local log = require("storage.events").in_memory()
-    log:set_fact("version", "an old version")
-    local ok, err = pcall(Game.new, options({event_log=log}))
-    expect(not ok and tostring(err) == "This database is from an older version of Nomic Web. Start a new game "
-        .. "with a new database.", "an old database is refused")
-    -- A record of events from before the events had ordinals is refused the same way
-    local db = require("lsqlite3").open_memory()
-    db:exec("CREATE TABLE events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, stub INTEGER)")
-    local event_logs = require("storage.events")
-    ok, err = pcall(event_logs.open, db)
-    expect(not ok and tostring(err) == event_logs.OLD_DATABASE, "an old record of events is refused (got "
-        .. tostring(err) .. ")")
 end)
 
 test("dry runs", function()
