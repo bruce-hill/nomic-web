@@ -50,7 +50,7 @@ local condition = require("cqueues.condition")
 local cqueues_errno = require("cqueues.errno")
 local cqueues_socket = require("cqueues.socket")
 local json = require("json")
-local access = require("access")
+local connection = require("connection")
 local read_secrets = require("secrets")
 local Game = require("nomic")
 local Sandbox = require("sandbox")
@@ -514,7 +514,7 @@ local function on_stream(server, stream)
 
     if path ~= "/ws" then return serve_static(stream, path) end
 
-    if not access.same_origin(request:get("origin"), request:get(":authority")) then
+    if not connection.same_origin(request:get("origin"), request:get(":authority")) then
         return respond(stream, "403", "text/plain", "Forbidden\n")
     end
     local ws = websocket.new_from_stream(stream, request)
@@ -522,7 +522,7 @@ local function on_stream(server, stream)
     assert(ws:accept())
     limit_messages(ws)
 
-    local id, profile = access.identify(request:get("cookie"), query,
+    local id, profile = connection.identify(request:get("cookie"), query,
         config.session_key, config.guests)
     local problem = not id and profile
     -- Anyone can claim to be any guest, so a guest can't replace a connection (see play)

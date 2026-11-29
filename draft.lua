@@ -32,7 +32,7 @@ local http_request = require("http.request")
 local cqueues = require("cqueues")
 local sqlite3 = require("lsqlite3")
 local json = require("json")
-local access = require("access")
+local connection = require("connection")
 local drafting = require("drafting")
 local read_secrets = require("secrets")
 
@@ -235,7 +235,7 @@ end
 local function draft(stream, request, query)
     local origin = request:get("origin")
     local cross = origin and config.page_origins[origin] and origin or nil
-    if not (cross or access.same_origin(origin, request:get(":authority"))) then
+    if not (cross or connection.same_origin(origin, request:get(":authority"))) then
         log("refused a request from the origin", tostring(origin))
         return respond(stream, "403", {error="Drafts can only be asked for from the game's page."})
     end
@@ -248,7 +248,7 @@ local function draft(stream, request, query)
     local body = stream:get_body_chars(length, config.timeout)
     local parsed, problem = drafting.request(json.decode(body or ""))
     if not parsed then return respond(stream, "400", {error=problem}, cross) end
-    local id = access.identify(request:get("cookie"), query, secrets.SESSION_KEY, config.guests)
+    local id = connection.identify(request:get("cookie"), query, secrets.SESSION_KEY, config.guests)
     if not id then return respond(stream, "401", {error="Join the game before you ask for a draft."}, cross) end
 
     local started

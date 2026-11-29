@@ -2,12 +2,12 @@
 local http_util = require("http.util")
 local session = require("session")
 
-local access = {}
+local connection = {}
 
 -- Whether a request comes from this site's own page. This function compares the
 -- request's Origin header with the host that the request was sent to. The check stops
 -- other sites' pages from connecting with the cookies of the people who visit those pages.
-function access.same_origin(origin, host)
+function connection.same_origin(origin, host)
     return origin ~= nil and host ~= nil and string.match(origin, "^https?://(.*)$") == host
 end
 
@@ -16,7 +16,7 @@ end
 -- `guests` is true, the person can be a guest with the name in the query of the
 -- WebSocket's URL. The result is the person's ID and profile (see Game:set_profile), or
 -- nil and the problem. The problem is "" if the person hasn't tried to log in.
-function access.identify(cookie_header, query, session_key, guests)
+function connection.identify(cookie_header, query, session_key, guests)
     if session_key then
         local value = session.cookie(cookie_header, "session")
         local id, profile = session.verify(session_key, value or "")
@@ -33,4 +33,4 @@ function access.identify(cookie_header, query, session_key, guests)
     return "guest:" .. name, {username=name}
 end
 
-return access
+return connection

@@ -2,38 +2,38 @@
 -- log in with the Recurse Center
 package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
-local access = require("access")
+local connection = require("connection")
 local rc_profile = require("rc_profile")
 local session = require("session")
 
 local expect = h.expect
 
 -- WebSockets can only be opened from the game's own page
-expect(access.same_origin("https://nomic.party", "nomic.party"), "the page's own origin is allowed")
-expect(access.same_origin("http://127.0.0.1:8080", "127.0.0.1:8080"), "the origin can be plain http")
-expect(not access.same_origin("https://evil.example", "nomic.party"), "other sites can't connect")
-expect(not access.same_origin("https://nomic.party.evil.example", "nomic.party"), "other sites can't connect")
-expect(not access.same_origin("null", "nomic.party"), "pages with no origin can't connect")
-expect(not access.same_origin(nil, "nomic.party") and not access.same_origin("https://nomic.party", nil),
+expect(connection.same_origin("https://nomic.party", "nomic.party"), "the page's own origin is allowed")
+expect(connection.same_origin("http://127.0.0.1:8080", "127.0.0.1:8080"), "the origin can be plain http")
+expect(not connection.same_origin("https://evil.example", "nomic.party"), "other sites can't connect")
+expect(not connection.same_origin("https://nomic.party.evil.example", "nomic.party"), "other sites can't connect")
+expect(not connection.same_origin("null", "nomic.party"), "pages with no origin can't connect")
+expect(not connection.same_origin(nil, "nomic.party") and not connection.same_origin("https://nomic.party", nil),
     "a request without an origin or host can't connect")
 
 -- A person is whoever their session cookie says. When guests are allowed, a person without
 -- a valid cookie can say who they are.
 local key, now = "test key", os.time()
 local cookie = "session=" .. session.sign(key, "rc:1", {username="Alice"}, now + 60)
-local id, profile = access.identify("theme=dark; " .. cookie, "", key, false)
+local id, profile = connection.identify("theme=dark; " .. cookie, "", key, false)
 expect(id == "rc:1" and profile.username == "Alice", "a session cookie says who someone is")
-expect(access.identify(cookie, "name=mallory", key, true) == "rc:1", "a session cookie comes before a guest's name")
-local _, problem = access.identify("session=" .. session.sign("other key", "rc:1", {}, now + 60), "", key, false)
+expect(connection.identify(cookie, "name=mallory", key, true) == "rc:1", "a session cookie comes before a guest's name")
+local _, problem = connection.identify("session=" .. session.sign("other key", "rc:1", {}, now + 60), "", key, false)
 expect(problem == "", "a forged cookie isn't anyone")
-_, problem = access.identify("session=" .. session.sign(key, "rc:1", {}, now - 1), "", key, false)
+_, problem = connection.identify("session=" .. session.sign(key, "rc:1", {}, now - 1), "", key, false)
 expect(problem == "", "an expired cookie isn't anyone")
-expect(access.identify(cookie, "", nil, false) == nil, "cookies aren't checked without a session key")
-expect(access.identify(nil, "name=alice", key, false) == nil, "people can't be guests unless guests are allowed")
-id, profile = access.identify(nil, "name=alice", nil, true)
+expect(connection.identify(cookie, "", nil, false) == nil, "cookies aren't checked without a session key")
+expect(connection.identify(nil, "name=alice", key, false) == nil, "people can't be guests unless guests are allowed")
+id, profile = connection.identify(nil, "name=alice", nil, true)
 expect(id == "guest:alice" and profile.username == "alice", "guests are who they say")
 for _, name in ipairs({"", "has space", "a.b", "x" .. string.rep("y", 20), "%F0%93%8A%86"}) do
-    local _, why = access.identify(nil, "name=" .. name, nil, true)
+    local _, why = connection.identify(nil, "name=" .. name, nil, true)
     expect(why and why ~= "", "'" .. name .. "' isn't a guest's name")
 end
 
@@ -56,4 +56,4 @@ for _, me in ipairs({{}, {id=1.5}, {id="x"}, "me"}) do
     expect(rc_profile.from(me) == nil, "a profile without a whole-number ID isn't anyone")
 end
 
-h.finish("access")
+h.finish("connection")
