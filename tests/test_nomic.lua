@@ -1451,6 +1451,32 @@ test("open menus change with the game", function()
         "a rule's buttons can use calls that the rule makes clickable")
 end)
 
+test("an open post menu shows new reactions", function()
+    local changes = {}
+    local g = Game.new({clock=hourly(), tell=ignore, record=ignore, rules_changed=ignore,
+        menu_changed=function(person, request, sections)
+            changes[#changes + 1] = {person=person, request=request, sections=sections}
+        end})
+    for _, name in ipairs({"alice", "bob", "carol"}) do join(g, name) end
+    g:submit("alice", 'start a post about "cats"', reply)
+    g:open_menu("carol", "(Post 1)", 3)
+    g:show_panels()
+    expect(#changes == 0, "a post's menu that hasn't changed isn't sent again")
+    g:submit("bob", 'react "👍" to (Post 1)', reply)
+    g:show_panels()
+    expect(#changes == 1 and changes[1].person == "carol", "an open post menu is sent again after a reaction")
+    local function labels(sections)
+        local list = {}
+        for _, section in ipairs(sections) do
+            for _, part in ipairs(section.parts) do
+                if part.kind == "button" then list[#list + 1] = part.label end
+            end
+        end
+        return table.concat(list, ",")
+    end
+    expect(string.find(labels(changes[1].sections), "👍 1", 1, true), "the new menu shows the reaction's count")
+end)
+
 test("several open proposals", function()
     -- Several proposals can be open at once, and a player can have several open proposals
     local game = game_with({"alice", "bob", "carol"})

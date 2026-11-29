@@ -380,8 +380,12 @@ function Game:menu(person, reference)
     if not self.sandbox:profile(person) then return nil, "Only people who have come to the game have menus." end
     local time = self:now()
     return Limits.run_unlimited(function()
-        local sections = self.sandbox:menu(stub, args, person, time)
-        local evidence = self.sandbox:worked_out(time, function() return self:evidence_section(person, reference) end)
+        local sections, menu_reads = self.sandbox:menu(stub, args, person, time)
+        local evidence, evidence_reads = self.sandbox:worked_out_noting_reads(time, function()
+            return self:evidence_section(person, reference)
+        end)
+        self.sandbox:add_reads(menu_reads)
+        self.sandbox:add_reads(evidence_reads)
         if evidence then sections[#sections + 1] = evidence end
         return sections
     end)

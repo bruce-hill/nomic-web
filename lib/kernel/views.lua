@@ -498,12 +498,30 @@ function methods:changed_since(reads)
     return false
 end
 
--- The menu that a person sees when they click a reference, worked out like panels.
--- `viewer` is the person's ID. The menu lists the sections that show something, in the
--- same format as panels. A person's menu gets the person, and a message's menu gets the
--- message's handle, like "(Message 12)".
+-- Like worked_out, with fn's reads as the second result (see Kernel:noting_reads). The
+-- transaction undoes changes to tables that were made outside it, so the reads have to be
+-- noted inside it.
+function methods:worked_out_noting_reads(time, fn)
+    local worked = self:worked_out(time, function()
+        local reads, result = self:noting_reads(fn)
+        return {reads=reads, result=result}
+    end)
+    return worked.result, worked.reads
+end
+
+-- Add the reads of some finished code to the reads of the code that's running now, if the
+-- running code is noting its reads
+function methods:add_reads(reads)
+    if self.reads then views.merge_reads(self.reads, reads) end
+end
+
+-- The menu that a person sees when they click a reference, worked out like panels. The
+-- second result is the reads of the work (see Kernel:noting_reads). `viewer` is the
+-- person's ID. The menu lists the sections that show something, in the same format as
+-- panels. A person's menu gets the person, and a message's menu gets the message's
+-- handle, like "(Message 12)".
 function methods:menu(stub, args, viewer, time)
-    return self:worked_out(time, function()
+    return self:worked_out_noting_reads(time, function()
         local clickable = self.clickables[stub]
         if not clickable then error("That isn't clickable.", 0) end
         local targets = {table.unpack(args)}
