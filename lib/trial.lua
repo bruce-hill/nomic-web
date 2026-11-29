@@ -10,7 +10,7 @@ local short, describe = errors.short, errors.describe
 -- The problem with enacting a proposal, as {problem, description}, or {} if there's no
 -- problem. This function finds the problem by running the proposal's code in the sandbox,
 -- and it leaves the sandbox as the code left it. The code runs like a dry run (see
--- Sandbox:dry_run_of). So the proposal's own lacks count as met, and the trial finds the
+-- Kernel:dry_run_of). So the proposal's own lacks count as met, and the trial finds the
 -- problems that the code would have once the proposal has what it lacks.
 local function problem_with(sandbox, prop)
     sandbox.limits = LIVE_LIMITS

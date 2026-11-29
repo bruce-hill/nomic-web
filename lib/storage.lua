@@ -7,11 +7,11 @@
 --            plain_data.lua).
 --   events: every event that happened in the entries that are in effect (see events.lua).
 --           This table is the only record of those events. Definitions, timers and
---           people's profiles are events too (see Sandbox:load_definitions, timers.lua and
---           Sandbox:profile). The game adds an entry's
---           events as they happen, in the transaction that saves the entry (see
---           Game:commit). When the game replays entries, like after a revert, it first
---           forgets their events. Replaying the entries records the events again.
+--           people's profiles are events too (see Kernel:load_definitions, timers.lua and
+--           Kernel:profile). The game adds an entry's events as they happen, in the
+--           transaction that saves the entry (see Game:commit). When the game replays
+--           entries, like after a revert, it first forgets their events. Replaying the
+--           entries records the events again.
 --   game_info: facts about the game's data, like the number of entries that the data
 --              includes (see EventLog:fact)
 --   dm_messages, dm_reads, dm_blocks, dm_reports: the direct messages between people, their

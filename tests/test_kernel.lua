@@ -4,10 +4,10 @@
 package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
 local Game = require("nomic")
-local Sandbox = require("sandbox")
+local Kernel = require("kernel")
 local plain_data = require("plain_data")
 
-h.rules = Sandbox.starting_rules("tests/rules")
+h.rules = Kernel.starting_rules("tests/rules")
 
 -- Every message goes in a thread. A test that gives no thread talks in (Room 1) (see
 -- tests/rules/01-basics.nom).

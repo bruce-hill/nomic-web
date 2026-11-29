@@ -26,8 +26,8 @@ end
 -- Whether a timer can be scheduled now. The result is false while the rules run again
 -- (see Game:rebuild), because the database already has the timers that the rules
 -- scheduled. This function fails if timers can't be scheduled at all, or if `stub` isn't
--- a defined action. A new game's starting rules run without a time (see Sandbox.start),
--- so they can't schedule anything.
+-- a defined action. A new game's starting rules run without a time (see Kernel.start), so
+-- they can't schedule anything.
 local function can_schedule(sandbox, stub)
     if not sandbox.now then error("Timers can only be scheduled while the game handles something.", 0) end
     if sandbox.setting_up then return false end
@@ -145,7 +145,7 @@ function timers.run(sandbox)
         sandbox:record_own(WENT_OFF, next_timer.handle, now)
         sandbox.now = next_timer.next
         local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(next_timer.action))
-        -- While the timer's action runs, no request is being said (see Sandbox:saying)
+        -- While the timer's action runs, no request is being said (see Kernel:saying)
         local ok, err = pcall(sandbox.atomically, sandbox, function()
             if type(fn) ~= "function" then error("The action isn't defined anymore.", 0) end
             -- Each run reads its own copy of the arguments from the database, so the

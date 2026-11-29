@@ -10,24 +10,24 @@ local SENT, REPORTED, DEFINED = actions.SENT, actions.REPORTED, actions.DEFINED
 local MAX_SCANNED = 1000 -- the most messages that the kernel looks at for one person's chat
 -- The events after which people might see older messages differently: hiding a message,
 -- showing it again, and changing a definition, like the rules' (what $player sees of
--- $message) (see Sandbox:changed_what_people_see)
+-- $message) (see Kernel:changed_what_people_see)
 local SEEING = {"1 was hidden 2 by", "1 was shown again", DEFINED}
--- The rules' action that says what a person sees of a message (see Sandbox:seen)
+-- The rules' action that says what a person sees of a message (see Kernel:seen)
 local SEES = "what 1 sees of"
 -- The rules' actions that say whether a person may message another person, and whether a
--- person can read the evidence of a report (see Sandbox:permits)
+-- person can read the evidence of a report (see Kernel:permits)
 local MAY_MESSAGE, CAN_READ_EVIDENCE = "1 may message", "1 can read the evidence of"
 -- The rules' action that lists the reactions that a person sees on a message (see
--- Sandbox:reactions_seen), and the most reactions that a message shows
+-- Kernel:reactions_seen), and the most reactions that a message shows
 local REACTIONS, MAX_REACTIONS = "the reactions 1 sees on", 20
--- The events that change the reactions on a message (see Sandbox:reacted_messages)
+-- The events that change the reactions on a message (see Kernel:reacted_messages)
 local REACTED, TOOK_BACK = "1 reacted 2 to", "1 took back 2 from"
--- The events that notify a person and mark notifications read (see Sandbox:notifications)
+-- The events that notify a person and mark notifications read (see Kernel:notifications)
 local NOTIFIED, READ_UPTO = "1 was notified 2 about", "1 read notifications up to"
 
 local reading = {}
 
--- The methods that this module adds to the sandbox (see sandbox.lua)
+-- The methods that this module adds to the kernel (see kernel.lua)
 local methods = {}
 reading.methods = methods
 
@@ -37,12 +37,12 @@ reading.methods = methods
 -- person sees: the content, nil, or {hidden} for a hidden message, with the reason. If
 -- the rules' action fails, or the rules don't define it, the person sees the content if
 -- they're the sender or in the audience. Then the second result is the problem. This
--- function runs in a transaction like a panel's (see Sandbox:worked_out). The format is
+-- function runs in a transaction like a panel's (see Kernel:worked_out). The format is
 -- {id, seq, time, from, private, thread, text, parts, censored}. `id` is the message's
 -- number, and `seq` is the number of the entry that sent it. `from` is the sender's ID,
 -- or nil. `private` is true for a message from a person that isn't for everyone. `parts`
 -- is non-nil only for a view. `censored` is the reason that a hidden message was hidden.
--- `reactions` is the list from Sandbox:reactions_seen, or nil for a hidden message.
+-- `reactions` is the list from Kernel:reactions_seen, or nil for a hidden message.
 function methods:seen(viewer, handle)
     local sequence, stub, time = self:occurrence(handle)
     if not sequence or stub ~= SENT then return nil end
@@ -89,7 +89,7 @@ end
 -- Otherwise, the result is false and the reason that the person sees. If the rules don't
 -- define the action, the result is `default`. If the action fails for another reason than
 -- a denial, the third result is the problem for the server's log. This function has to
--- run in a transaction like a panel's (see Sandbox:worked_out), so the question leaves
+-- run in a transaction like a panel's (see Kernel:worked_out), so the question leaves
 -- nothing in the game.
 function methods:permits(action, args, default)
     local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(action))
@@ -104,8 +104,8 @@ function methods:permits(action, args, default)
 end
 
 -- Whether the rules let a person send a direct message to another person, with ($sender
--- may message $recipient) (see Sandbox:permits). `sender` and `recipient` are the
--- people's IDs. If the rules don't define the action, people may message each other.
+-- may message $recipient) (see Kernel:permits). `sender` and `recipient` are the people's
+-- IDs. If the rules don't define the action, people may message each other.
 function methods:may_message(sender, recipient)
     return self:permits(MAY_MESSAGE, {self:person(sender), self:person(recipient)}, true)
 end
@@ -120,7 +120,7 @@ function methods:evidence_number(handle)
 end
 
 -- Whether the rules let a person read the evidence of a report, with ($person can read
--- the evidence of $report) (see Sandbox:permits). `person` is the person's ID, and
+-- the evidence of $report) (see Kernel:permits). `person` is the person's ID, and
 -- `handle` is the report's handle. If the rules don't define the action, nobody can read
 -- the evidence.
 function methods:can_read_evidence(person, handle)
@@ -175,7 +175,7 @@ function methods:reacted_messages(after)
     return list
 end
 
--- The messages that a person sees, newest first, as Sandbox:seen gives them (max:
+-- The messages that a person sees, newest first, as Kernel:seen gives them (max:
 -- `limit`). The kernel looks at no more than MAX_SCANNED messages. The second result
 -- lists the problems with the rules' (what $player sees of $message).
 function methods:recent_messages(viewer, limit)
@@ -187,7 +187,7 @@ function methods:recent_messages(viewer, limit)
     return list, problems
 end
 
--- The messages that a person sees, as Sandbox:seen gives them (max: `limit`), from the
+-- The messages that a person sees, as Kernel:seen gives them (max: `limit`), from the
 -- handles that next_handle() gives until it gives nil. The kernel looks at no more than
 -- MAX_SCANNED messages. The second result says whether more handles were left. The third
 -- result lists the problems with the rules' (what $player sees of $message).
@@ -229,7 +229,7 @@ function methods:threads()
     return self.event_log:threads(SENT, self.event_count)
 end
 
--- The messages in a thread that a person sees, newest first, as Sandbox:seen gives them
+-- The messages in a thread that a person sees, newest first, as Kernel:seen gives them
 -- (max: `limit`). `thread` is the thread's reference. If `before` is given, only the
 -- messages before message number `before` count. The kernel looks at no more than
 -- MAX_SCANNED messages. The second result says whether the thread has older messages. The

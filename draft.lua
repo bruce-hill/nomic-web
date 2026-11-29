@@ -103,14 +103,15 @@ local function log(...)
 end
 
 -- The rules in force in the game's database, in order. Each rule is a definition event
--- (see Sandbox.rules), and a rule is in force while it's the latest definition of its kind
--- and name. The format is {number, code, proposal}. `proposal` is nil for a starting rule.
--- The events keep text with "s" before it, and long text by its hash (see events.lua).
--- Variants of one action have the same code, and the list has the code once. In
--- draft.sh's sandbox, the helper can read the database only while the game server runs.
--- SQLite needs the -wal and -shm files that the server keeps beside the database, and the
--- helper can't make them. The helper reads only the events and their texts. It must never
--- read the direct messages in the same database (see the sealed-dms invariant).
+-- (see Kernel.rules), and a rule is in force while it's the latest definition of its kind
+-- and name. The format is {number, code, proposal}. `proposal` is nil for a starting
+-- rule. The events keep text with "s" before it, and long text by its hash (see
+-- events.lua). Variants of one action have the same code, and the list has the code once.
+-- In draft.sh's sandbox, the helper can read the database only while the game server
+-- runs. SQLite needs the -wal and -shm files that the server keeps beside the database,
+-- and the helper can't make them. The helper reads only the events and their texts. It
+-- must never read the direct messages in the same database (see the sealed-dms
+-- invariant).
 local RULES_IN_FORCE = [[
 SELECT e.ordinal, e.a1, COALESCE(t.kept, e.a4) FROM events e
 JOIN stubs s ON s.id = e.stub

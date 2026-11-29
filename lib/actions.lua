@@ -404,7 +404,7 @@ function actions.of(self)
     end
     -- Charge a query of the events against the limits of the code that runs it, and
     -- return the number of the last event that the query can see (see
-    -- Sandbox:visible_count)
+    -- Kernel:visible_count)
     local function query(stub, cost)
         self:check_is_event(stub)
         charge(cost)
@@ -417,7 +417,7 @@ function actions.of(self)
         return list
     end
     -- The kernel's widgets go in the view that the sandbox is computing (see
-    -- Sandbox:collect)
+    -- Kernel:collect)
     local function add_part(part)
         local building = self.building[#self.building]
         if not building then
@@ -521,11 +521,11 @@ function actions.of(self)
         ["cancel"]=function(timer) self:cancel(timer) end,
         ["1 is pending"]=function(timer) return self:is_pending(timer) end,
         ["enact the proposal"]=function(prop) self:enact_proposal(prop) end,
-        -- What enacting a proposal would do now, as a report (see Sandbox:dry_run_of)
+        -- What enacting a proposal would do now, as a report (see Kernel:dry_run_of)
         ["the effects of enacting the proposal"]=function(prop)
             return report_copy(self:dry_run_of(prop), self.people)
         end,
-        -- The problem with enacting a proposal now, or nil (see Sandbox:try_enacting)
+        -- The problem with enacting a proposal now, or nil (see Kernel:try_enacting)
         ["try enacting the proposal"]=function(prop) return self:try_enacting(prop) end,
         -- The proposal whose code is running, or nil. A dry run sets it too.
         ["the proposal being enacted"]=function() return self.proposal end,
@@ -580,7 +580,7 @@ function actions.of(self)
             return handler(event.person, table.unpack(args, 1, args.n or #args))
         end,
     }
-    -- The view that the game is working out (see Sandbox:view_panel). `what` names the
+    -- The view that the game is working out (see Kernel:view_panel). `what` names the
     -- view's kind, for the error outside a view.
     local function viewing(what)
         if not self.viewing then error(what .. " can only be worked out by the game.", 0) end
@@ -599,7 +599,7 @@ function actions.of(self)
     -- Rules can't replace these functions (see Sandbox:check_variables).
     local internals = {
         -- Send a message from the game that's a view, to "everyone" or a list of people.
-        -- fn() adds the view's widgets (see Sandbox:collect). The message is the rules'
+        -- fn() adds the view's widgets (see Kernel:collect). The message is the rules'
         -- event ($sender sent $content to $audience in $thread), with no sender and
         -- {parts} as the content. If the view has no widgets, this function sends
         -- nothing.
@@ -610,7 +610,7 @@ function actions.of(self)
             return self:fire(SENT, nil, {parts=parts}, audience, thread)
         end,
         -- What a person sees of the message that the game is working out (see
-        -- Sandbox:seen)
+        -- Kernel:seen)
         view_message=function()
             local view = viewing("Messages")
             return view.fn(view.viewer, view.message)
@@ -618,7 +618,7 @@ function actions.of(self)
         -- Send a view with a title back to the person whose request the game is handling,
         -- like post_view. The sandbox checks the limits itself, so a replay fails in the
         -- same places as the first run (the replay invariant). A replay doesn't run the
-        -- code that the first run tried (see Sandbox:try_enacting). So a reply from code
+        -- code that the first run tried (see Kernel:try_enacting). So a reply from code
         -- that's being tried doesn't count, and goes nowhere.
         reply_view=function(title, fn)
             if self.effects == self.SILENT then return end
@@ -820,7 +820,7 @@ function actions.of(self)
             end
         end,
         -- The person whose request matches a pattern, and whether a person's request does
-        -- (see Sandbox:saying)
+        -- (see Kernel:saying)
         saying=function(stub, mask, values) return self:saying(stub, mask, values) end,
         is_saying=function(person, stub, mask, values)
             return person ~= nil and self:saying(stub, mask, values) == person
@@ -848,8 +848,8 @@ function actions.of(self)
         end,
         schedule=function(stub, args, delay, interval) return self:schedule(stub, args, delay, interval) end,
         schedule_after=function(stub, args, delay, start) return self:schedule_after(stub, args, delay, start) end,
-        -- The sandbox runs these functions as the rules' code (see Sandbox:handle and
-        -- Sandbox:view_panel).
+        -- The sandbox runs these functions as the rules' code (see Kernel:handle and
+        -- Kernel:view_panel).
         run_timers=function() self:run_timers() end,
         view_panel=function()
             local view = viewing("Panels")

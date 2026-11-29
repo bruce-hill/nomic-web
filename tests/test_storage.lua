@@ -6,7 +6,7 @@ local Storage = require("storage")
 local Game = require("nomic")
 -- The games in these tests play the kernel's test rules, so they don't depend on the
 -- game's own starting rules (see tests/test_kernel.lua)
-h.rules = require("sandbox").starting_rules("tests/rules")
+h.rules = require("kernel").starting_rules("tests/rules")
 
 local expect = h.expect
 

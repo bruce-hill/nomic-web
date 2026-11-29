@@ -1,4 +1,4 @@
--- The record of every time an event happened (see Sandbox:fire). The record is kept only
+-- The record of every time an event happened (see Kernel:fire). The record is kept only
 -- in SQLite tables, and queries of the record run in SQLite (see the event queries in
 -- actions.lua):
 --   stubs: each stub that an event has had, like "1 won the game", with a number
@@ -10,9 +10,9 @@
 --           to a column (a1 to a8). Each argument position has an index with the stub, so
 --           a query that matches any argument can use an index. Every row and every index
 --           has the stub, so the table keeps the stub as a number. A row's `ordinal` is
---           the number in the time's handle (see Sandbox:fire). An event with a name,
---           like (Proposal $n), numbers its own times from 1. Any other event's ordinal
---           is its sequence number.
+--           the number in the time's handle (see Kernel:fire). An event with a name, like
+--           (Proposal $n), numbers its own times from 1. Any other event's ordinal is its
+--           sequence number.
 --   texts: each long argument, by the SHA-256 hash of the argument as it's kept, in hex.
 --          An argument that's kept as more than INLINE bytes goes in this table, and the
 --          event's row keeps "h" and the hash. So the rows and their indexes stay small,
@@ -276,7 +276,7 @@ end
 
 -- Note that a query reads the events with a stub. The record calls watch(stub) if `watch`
 -- is set. A sandbox sets `watch` to learn which events a view depends on (see
--- Sandbox:noting_reads). Each query of the events by stub notes the stub. A query by
+-- Kernel:noting_reads). Each query of the events by stub notes the stub. A query by
 -- sequence number notes nothing, since an event never changes once it has happened.
 function EventLog:note_read(stub)
     if self.watch then self.watch(stub) end
@@ -303,7 +303,7 @@ function EventLog:by_sequence(sequence)
 end
 
 -- A summary of the messages for everyone in each thread, by the reference that each
--- thread is about. A message is the event with the stub `sent` (see Sandbox:seen). Only
+-- thread is about. A message is the event with the stub `sent` (see Kernel:seen). Only
 -- the events up to number `upto` count. The summary format is {last, count, time,
 -- first_from, last_from}. `last` is the number of the last message, and `count` is the
 -- number of messages. `time` is the last message's time in milliseconds since 1970.
@@ -483,16 +483,16 @@ end
 
 -- Forget the events of the history entries after entry `entry`. Replaying the entries
 -- records the events again. With 0 for `entry`, the starting rules' events are forgotten
--- too, so that a new game can start (see Sandbox.start).
+-- too, so that a new game can start (see Kernel.start).
 function EventLog:forget_after(entry)
-    -- The starting rules' events have no entry (see Sandbox.start)
+    -- The starting rules' events have no entry (see Kernel.start)
     if entry == 0 then self:rows(self.delete_all) else self:rows(self.delete_after, entry) end
 end
 
 -- The text of one of the game's facts about its database as a whole, or nil if the
 -- database doesn't have the fact. The facts are:
 --   secret: random text that seeds each entry's random numbers with the entry's number
---           (see Sandbox:handle). So a replay gives the same random numbers, and nobody
+--           (see Kernel:handle). So a replay gives the same random numbers, and nobody
 --           can predict them without the secret. Nothing else reads the secret.
 --   version: the version of the code that made the game's data (see code_version.lua).
 --            The game replays the whole history when the code's version changes.

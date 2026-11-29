@@ -181,7 +181,7 @@ end
 -- call of a clickable action is a template itself. Any other argument is {hole = $n}. A
 -- hole stands for the nth value, and the game computes the values when it shows the
 -- button. kernel_button_code makes the code from the templates and values with
--- views.button_code (see Sandbox.new).
+-- views.button_code (see Kernel.new).
 function views.button_lua(env, body, clickables)
     local fail = env.at_1_fail
     local values = {}
@@ -321,7 +321,7 @@ function views.merge_reads(into, reads)
     into.every = into.every or reads.every
 end
 
--- The methods that this module adds to the sandbox (see sandbox.lua)
+-- The methods that this module adds to the kernel (see kernel.lua)
 local methods = {}
 views.methods = methods
 
@@ -351,7 +351,7 @@ function methods:view_panel(panel, viewer)
 end
 
 -- The result of fn(). fn runs the same way that panels run, in a transaction that's
--- always rolled back (see Sandbox:view).
+-- always rolled back (see Kernel:view).
 function methods:worked_out(time, fn)
     local _, result = self:rolled_back(function()
         self.now = time
@@ -422,7 +422,7 @@ end
 -- The views of some definitions, like the panels, that some people see, by ID. Each
 -- person's view is a list with view_one(self, definition, viewer) for each definition.
 -- `kept` has the kept views by the person's ID, and then by the definition (see
--- Sandbox:kept_views).
+-- Kernel:kept_views).
 function methods:view_each(kept, definitions, view_one, ids, time)
     local wanted = {}
     for _, id in ipairs(ids) do
@@ -443,7 +443,7 @@ function methods:view_each(kept, definitions, view_one, ids, time)
 end
 
 -- The feeds that some people see, by ID, as lists of {name, posts} (see
--- Sandbox:view_feed). Feeds work like panels: they run in a transaction that's always
+-- Kernel:view_feed). Feeds work like panels: they run in a transaction that's always
 -- rolled back, and the sandbox keeps each feed until a new rule or a new event of a kind
 -- that the feed read.
 function methods:view_feeds(ids, time)
@@ -552,7 +552,7 @@ function methods:titles(references_list, time)
     return titles
 end
 
--- The clickable actions, sorted by stub (see Sandbox:clickable). The entry format is
+-- The clickable actions, sorted by stub (see Kernel:clickable). The entry format is
 -- {stub, pattern, rule}. `rule` is the rule that defines the first section of the
 -- action's menu, or nil if no rule does.
 function methods:clickable_list()

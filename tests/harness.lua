@@ -238,7 +238,7 @@ function harness.inspect(g, code)
 end
 
 -- The number of the rule that defines a key now, like "action winning points" (see
--- Sandbox:plan)
+-- Kernel:plan)
 function harness.rule_defining(g, key)
     return g.sandbox.owners[key]
 end

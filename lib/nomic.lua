@@ -22,7 +22,7 @@
 --
 -- Replaying the history has to give the same results every time. So everything that gets
 -- replayed runs with limits that don't depend on the server's speed.
-local Sandbox = require("sandbox")
+local Kernel = require("kernel")
 local PlayerSandbox = require("player_sandbox")
 local code_version = require("code_version")
 local trial = require("trial")
@@ -45,7 +45,7 @@ local MAX_PROFILE = 16        -- fields in a person's profile
 local MAX_NOTE = 1000         -- bytes in the note of a report of direct messages
 local MAX_REPORTS = 5         -- reports that one person can make in an hour
 local ALARM_RETRY = 60000     -- milliseconds that timers wait if they're still due after an alarm
-local MAX_FIELD = Sandbox.MAX_FIELD
+local MAX_FIELD = Kernel.MAX_FIELD
 local errors = require("errors")
 local short, describe, is_denial = errors.short, errors.describe, errors.is_denial
 local references = require("references")
@@ -154,9 +154,9 @@ end
 
 -- The titles of references, by the references' text. The page shows each reference's
 -- title. A rule's title is a summary of its code, like "Rule 7: (winning points) means
--- 100" (see Sandbox.summary), or "Rule 7" if the summary is empty. The rules give titles to
--- the references that threads are about, like a proposal (see (title of $call $body) in
--- kernel.nom). Only a reference with a title has a thread (see Game:has_thread). The
+-- 100" (see Kernel.summary), or "Rule 7" if the summary is empty. The rules give titles
+-- to the references that threads are about, like a proposal (see (title of $call $body)
+-- in kernel.nom). Only a reference with a title has a thread (see Game:has_thread). The
 -- rules work out the titles of the references in `threads`. Without `threads`, the rules
 -- work out the titles of every thread that has a message. This function works out the
 -- titles as of the last entry, so it doesn't read the clock.
@@ -179,7 +179,7 @@ function Game:rule_titles()
     if not (cached and cached.sandbox == sandbox and cached.count == sandbox:rule_count()) then
         cached = {sandbox=sandbox, count=sandbox:rule_count(), titles={}}
         for i, code in ipairs(sandbox:rule_texts()) do
-            local summary = Sandbox.summary(code)
+            local summary = Kernel.summary(code)
             cached.titles[references.rule(i)] = summary ~= "" and "Rule " .. i .. ": " .. summary or "Rule " .. i
         end
         self.rule_titles_cache = cached
@@ -239,7 +239,7 @@ function Game:thread_messages(person, thread, before)
 end
 
 -- Some messages as each of some people sees them, by the people's IDs, in a transaction
--- that's always rolled back (see Sandbox:seen). `handles` lists the messages' handles. The
+-- that's always rolled back (see Kernel:seen). `handles` lists the messages' handles. The
 -- game logs the problems with the rules' (what $player sees of $message).
 function Game:seen_by(ids, handles)
     local result = Limits.run_unlimited(function()
@@ -264,8 +264,8 @@ end
 -- The most recent messages that a person sees, in chronological order (max: MAX_RECENT).
 -- The messages are from every thread that has a title (see Game:has_thread). A person
 -- sees these messages on connecting. The message format is {id, seq, time, text, from,
--- private, parts, thread, censored} (see Sandbox:seen). The game keeps what the person
--- was shown, so it can tell when the messages change (see Game:refresh_chat).
+-- private, parts, thread, censored} (see Kernel:seen). The game keeps what the person was
+-- shown, so it can tell when the messages change (see Game:refresh_chat).
 function Game:recent(person)
     local found = Limits.run_unlimited(function()
         return self.sandbox:worked_out(self.last_time or 0, function()
@@ -343,7 +343,7 @@ end
 -- (see references.lua). The reference can be like "(Proposal 15)", or it can name a
 -- message that the person was sent, like "(Message 42)". The reference can also name a
 -- person who has come to the game, like '(Person "guest:alice")'. The menu is a list of
--- the sections that show something, and each section is like a panel (see Sandbox:menu).
+-- the sections that show something, and each section is like a panel (see Kernel:menu).
 -- The kernel adds the evidence of a report for the people who can read it (see
 -- Game:evidence_section).
 -- Returns nil and the problem if the clicked thing has no menu. Menus can't change the
@@ -393,7 +393,7 @@ end
 --            an empty list.
 --   tell: fn(recipient, message), called with each message that the game sends to a
 --         person. A message is the rules' event ($sender sent $content to $audience in
---         $thread), as the person sees it (see Sandbox:seen). The format is {id, text,
+--         $thread), as the person sees it (see Kernel:seen). The format is {id, text,
 --         from, private, parts, thread, seq, time, censored}. `id` is the message's
 --         number, and `seq` is the position of the message's entry in the history. `time`
 --         is the message's time in milliseconds since 1970 (see Game:now). A notice from
@@ -445,7 +445,7 @@ end
 --                    messages are saved, the store is in the same database as the entries.
 --                    Without `direct_messages`, the game keeps the messages in memory, and
 --                    they aren't saved.
---   rules: optional, a list of the starting rules' code (see Sandbox.starting_rules). The
+--   rules: optional, a list of the starting rules' code (see Kernel.starting_rules). The
 --          game runs the starting rules when it starts over (see Game:rebuild). The
 --          default is the starting rules in rules/*.nom.
 --   replay: if true, the game replays the whole history, even if the database already
@@ -532,7 +532,7 @@ function Game:rebuild(from)
     if indices then
         self.event_log:forget_after(from)
         local time = math.tointeger(self.history[from].time) or 0
-        local ok, sandbox = pcall(Sandbox.new, self.event_log, time)
+        local ok, sandbox = pcall(Kernel.new, self.event_log, time)
         if ok then
             self.sandbox = sandbox
             for _, problem in ipairs(sandbox.problems) do self.log("running the rules again: " .. problem) end
@@ -544,7 +544,7 @@ function Game:rebuild(from)
     if not indices then
         from, indices = 0, effective(self.history, #self.history)
         self.event_log:forget_after(0)
-        self.sandbox = Sandbox.start(self.event_log, self.starting_rules)
+        self.sandbox = Kernel.start(self.event_log, self.starting_rules)
     end
     -- The entry after which the game replayed the history, for the log and the tests
     self.replayed_from = from
@@ -610,9 +610,9 @@ function Game:handle_entry(entry, who, reply)
         entry.recorded = recorded
         local rule_count, before = self.sandbox:rule_count(), self.sandbox.event_count
         local effects = {
-            -- If the rules fail, Sandbox:handle undoes everything here along with the
+            -- If the rules fail, Kernel:handle undoes everything here along with the
             -- rules' work. The table that `failed` returns survives, because
-            -- Sandbox:handle carries it out of the transaction.
+            -- Kernel:handle carries it out of the transaction.
             failed=function() return {printed=flush_printed(printed)} end,
             print=function(text) printed[#printed + 1] = text end,
             notice=function(recipient, text) notices[#notices + 1] = {to=recipient, text=text} end,
@@ -727,7 +727,7 @@ function Game:answer(person, request, thread, reply)
     self:run_due()
     local kind = type(request) == "table" and tostring(request.type) or type(request)
     -- The rules can read the messages that were posted before this request (see
-    -- Sandbox:message_handles)
+    -- Kernel:message_handles)
     local entry = {person=person, request=request, time=self:now(), thread=thread}
     local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request", reply)
     if not saved then return false, "The game couldn't save that, so it didn't happen." end
@@ -752,7 +752,7 @@ function Game:next_due()
 end
 
 -- If any timers are due, add an alarm entry to the history. The alarm entry runs the
--- timers that are due (see Sandbox:handle). The server calls this function when the next
+-- timers that are due (see Kernel:handle). The server calls this function when the next
 -- timer is due. Game:answer and Game:set_profile also call this function before they add
 -- their own entries.
 function Game:run_due()
@@ -780,9 +780,9 @@ function Game:show_panels()
     for _, id in ipairs(self.online()) do
         if joined[id] and self.shown_at[id] ~= self.changes then ids[#ids + 1] = id end
     end
-    -- Working out people's recent messages again is slow, so the game does it only when an
-    -- entry might have changed what people see of older messages (see
-    -- Sandbox:changed_what_people_see)
+    -- Working out people's recent messages again is slow, so the game does it only when
+    -- an entry might have changed what people see of older messages (see
+    -- Kernel:changed_what_people_see)
     if self.chat_stale then
         self.chat_stale = false
         self:refresh_chat(self.online())
@@ -800,7 +800,7 @@ function Game:show_panels()
         self:show_feeds(id)
         self:show_notifications(id)
         -- A menu is worked out again only if something that the menu read might have
-        -- changed (see Sandbox:changed_since)
+        -- changed (see Kernel:changed_since)
         local open = self.menus[id]
         if open and self.sandbox:changed_since(open.reads) then
             local sandbox = self.sandbox
@@ -821,16 +821,16 @@ function Game:show_panels()
 end
 
 -- A person's latest notifications, newest first, and the number that the person hasn't
--- read (see Sandbox:notifications). The game keeps the reads of the work, so that it
--- works out the notifications again only after an event of a kind that the work read
--- (see Game:show_notifications).
+-- read (see Kernel:notifications). The game keeps the reads of the work, so that it works
+-- out the notifications again only after an event of a kind that the work read (see
+-- Game:show_notifications).
 function Game:work_out_notifications(person)
     self.notification_reads[person] = nil
     if not self.sandbox:profile(person) then return {}, 0 end
     local sandbox = self.sandbox
     local found = Limits.run_unlimited(function()
         -- (The reads are made in the transaction, since the transaction undoes changes to
-        -- tables that were made outside it. See Sandbox:worked_out.)
+        -- tables that were made outside it. See Kernel:worked_out.)
         return sandbox:worked_out(self.last_time or 0, function()
             local reads, list, unread = sandbox:noting_reads(sandbox.notifications, sandbox, person, MAX_NOTIFICATIONS)
             return {reads=reads, list=list, unread=unread}
@@ -863,7 +863,7 @@ end
 
 -- Work out a person's feeds, and call feeds_changed if they changed since the person was
 -- last shown them. The sandbox keeps each feed until the feed's reads change (see
--- Sandbox:view_feeds), so this is quick when nothing that a feed read has changed.
+-- Kernel:view_feeds), so this is quick when nothing that a feed read has changed.
 function Game:show_feeds(person)
     local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
     local ok, text = pcall(plain_data.serialize, views[person])
@@ -877,7 +877,7 @@ end
 -- person sees it, by the post's reference (see Game:feed_openings). The feed format is
 -- {name, posts}, or {name, error} if working out the feed failed. `posts` is a list of
 -- references, best first. The list of feeds is empty for someone who hasn't come to the
--- game. Feeds can't change the game (see Sandbox:view_feeds).
+-- game. Feeds can't change the game (see Kernel:view_feeds).
 function Game:feeds(person)
     if not self.sandbox:profile(person) then return {}, {} end
     local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
@@ -886,14 +886,14 @@ function Game:feeds(person)
     return views[person], self:feed_openings(person, views[person])
 end
 
--- The opening message of each post in some feeds, as a person sees it (see Sandbox:seen),
+-- The opening message of each post in some feeds, as a person sees it (see Kernel:seen),
 -- by the post's reference. The game keeps what the person was shown, so the person's page
 -- hears when a reaction changes (see Game:tell_reactions). A post whose opening message
 -- the person doesn't see has no opening.
 function Game:feed_openings(person, feeds)
     local found = Limits.run_unlimited(function()
         -- (The list is made in the transaction, since the transaction undoes changes to
-        -- tables that were made outside it. See Sandbox:worked_out.)
+        -- tables that were made outside it. See Kernel:worked_out.)
         return self.sandbox:worked_out(self.last_time or 0, function()
             local handles, asked = {}, {}
             for _, feed in ipairs(feeds) do
@@ -923,7 +923,7 @@ end
 -- The panels that a person sees now, in order. The panel format is {name, parts}, or
 -- {name, error} if working out the panel failed. `parts` is a list of tables like
 -- {text=...}, and it's empty if the panel is hidden. The list of panels is empty for
--- someone who hasn't come to the game. Panels can't change the game (see Sandbox:view).
+-- someone who hasn't come to the game. Panels can't change the game (see Kernel:view).
 function Game:panels(person)
     if not self.sandbox:profile(person) then return {} end
     local views = Limits.run_unlimited(function()
@@ -936,13 +936,13 @@ function Game:panels(person)
 end
 
 -- The code of each rule, in order of the rules' numbers. The list includes the rules that
--- aren't in force any more (see Sandbox:rule_in_force). A removal's code is "".
+-- aren't in force any more (see Kernel:rule_in_force). A removal's code is "".
 function Game:rules()
     return self.sandbox:rule_texts()
 end
 
 -- Each rule, for the rules page, by number. Each rule is a definition event (see
--- Sandbox.rules). The format is {versions, in_force}. `versions` lists the rules that
+-- Kernel.rules). The format is {versions, in_force}. `versions` lists the rules that
 -- defined the same thing up to this rule, in order, ending with this rule. The version
 -- format is {code, kind, enactment}. `kind` is "definition", or "removal" for a rule that
 -- removed a definition. `enactment` is the number of the version's enactment (see
@@ -1064,10 +1064,10 @@ end
 
 -- The rules and the information that the game works out from the rules, for showing
 -- people. The format is {rules, enactments, links, events, commands, panels, actions,
--- rule_actions, clickables}. `rules` comes from Game:rule_list. The other fields come from the methods
--- above and from Sandbox:clickable_list. Working out the fields takes a while. So the game works them
--- out again only when the rules change, like when a rule is enacted or the game is
--- put back.
+-- rule_actions, clickables}. `rules` comes from Game:rule_list. The other fields come
+-- from the methods above and from Kernel:clickable_list. Working out the fields takes a
+-- while. So the game works them out again only when the rules change, like when a rule is
+-- enacted or the game is put back.
 function Game:rule_info()
     local sandbox, cached = self.sandbox, self.rule_info_cache
     if not (cached and cached.sandbox == sandbox and cached.count == sandbox:rule_count()) then
@@ -1081,7 +1081,7 @@ function Game:rule_info()
 end
 
 -- Each person's profile, like the person's username, by the person's ID (see
--- Sandbox:profiles)
+-- Kernel:profiles)
 function Game:profiles()
     return self.sandbox:profiles()
 end
@@ -1106,7 +1106,7 @@ function Game:set_profile(person, profile)
 end
 
 -- Commit an entry that the kernel records as an event, like a profile or a report (see
--- Sandbox:handle). The event's listeners can send messages. If the rules' checks deny the
+-- Kernel:handle). The event's listeners can send messages. If the rules' checks deny the
 -- event, this function raises the denial, and the entry didn't happen.
 function Game:commit_kernel_entry(entry)
     local before = self.sandbox.event_count
@@ -1143,11 +1143,11 @@ end
 
 -- Send a direct message from a person to another person. The person has to have come to
 -- the game. Neither person can have blocked the other, and the rules have to allow the
--- message (see Sandbox:may_message). The refusal for a block doesn't say who blocked
--- whom. The rules answer in a transaction that's always rolled back, and they never see
--- the message or the blocks. The result is the message as {seq, sender, time, text}. If
--- the message isn't sent, the result is nil and the problem that the sender sees. A
--- direct message isn't an entry of the history, so a replay doesn't send it again.
+-- message (see Kernel:may_message). The refusal for a block doesn't say who blocked whom.
+-- The rules answer in a transaction that's always rolled back, and they never see the
+-- message or the blocks. The result is the message as {seq, sender, time, text}. If the
+-- message isn't sent, the result is nil and the problem that the sender sees. A direct
+-- message isn't an entry of the history, so a replay doesn't send it again.
 function Game:dm_send(person, other, text)
     local problem = direct_messages.problem_with(text)
     if problem then return nil, problem end
@@ -1178,7 +1178,7 @@ end
 -- Report a direct message that a person was sent. The kernel keeps the report's evidence:
 -- the reported message, up to 5 messages before it, and the reporter's note (see
 -- DirectMessages:evidence). The report is an entry of the history, and the kernel records
--- ($reporter reported $sender with evidence $number) (see Sandbox:handle). Neither the
+-- ($reporter reported $sender with evidence $number) (see Kernel:handle). Neither the
 -- entry nor the event has the messages or the note. The kernel shows the evidence only to
 -- the people that the rules allow (see Game:menu). The rules define the event and its
 -- checks. The result is true, or nil and the problem that the reporter sees.
@@ -1210,9 +1210,9 @@ function Game:dm_report(person, other, seq, note)
 end
 
 -- The section of a report's menu that shows the report's evidence, or nil if the person
--- can't read it (see Sandbox:can_read_evidence). The section is like a panel (see
--- Sandbox:view_panel). This function has to run in a transaction like a panel's (see
--- Sandbox:worked_out).
+-- can't read it (see Kernel:can_read_evidence). The section is like a panel (see
+-- Kernel:view_panel). This function has to run in a transaction like a panel's (see
+-- Kernel:worked_out).
 function Game:evidence_section(person, reference)
     local number = self.sandbox:evidence_number(reference)
     local evidence = number and self.direct_messages:evidence(number)
@@ -1259,8 +1259,8 @@ end
 -- is code. Code doesn't reply to anything. The game shows code back to the person first
 -- with reply(code, "input").
 -- Other people don't see the code. A person can submit text from the thread about a
--- reference, like "(Proposal 7)". The messages of text from a thread go in that thread (see
--- Sandbox:handle).
+-- reference, like "(Proposal 7)". The messages of text from a thread go in that thread
+-- (see Kernel:handle).
 function Game:submit(person, code, reply, thread)
     if thread ~= nil and not self:has_thread(thread) then
         reply("There's no thread about " .. tostring(thread) .. ", so that wasn't sent.", "error")

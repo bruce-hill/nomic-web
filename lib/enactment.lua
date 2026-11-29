@@ -1,6 +1,7 @@
 -- Enacting proposals: the rules that a proposal's code makes, dry runs and trials of
 -- proposals, and the authority that each definition needs (see AUTHORITY.md).
 local Text = require("text")
+local Sandbox = require("sandbox")
 local Limits = require("nomsu_limits")
 local analysis = require("rule_analysis")
 local views = require("views")
@@ -18,9 +19,22 @@ local PROTECTED, PROTECTED_ARGUMENTS = "the 1 2 is protected", 2
 
 local enactments = {}
 
--- The methods that this module adds to the sandbox (see sandbox.lua)
+-- The methods that this module adds to the kernel (see kernel.lua)
 local methods = {}
 enactments.methods = methods
+
+-- In a dry run, a rollback also keeps the proposal's lacks (see Sandbox:atomically). In
+-- the real run, each lack is a denial, so the dry run's report has to list it.
+function methods:kept_by_rollback()
+    local kept = Sandbox.kept_by_rollback(self)
+    kept.lacks = self.dry_run and {table.unpack(self.dry_run.lacks)}
+    return kept
+end
+
+function methods:keep_after_rollback(kept)
+    Sandbox.keep_after_rollback(self, kept)
+    for _, text in ipairs(kept.lacks or {}) do self:add_lack(text) end
+end
 
 -- Add a reason to the running dry run's lacks, unless the lacks already have it (see
 -- kernel_lacks)
@@ -33,7 +47,7 @@ function methods:add_lack(text)
 end
 
 -- Note that the running enactment changes a definition that isn't an action, like 'panel
--- "Scoreboard"' (see Sandbox:finish_enactment). The definition as code is `before`, then
+-- "Scoreboard"' (see Kernel:finish_enactment). The definition as code is `before`, then
 -- the label of the action `stub` if `stub` is non-nil, and then `after`.
 function methods:changed_definition(before, stub, after, key)
     if key and self.statement_changes then self.statement_changes[key] = true end
@@ -43,7 +57,7 @@ function methods:changed_definition(before, stub, after, key)
 end
 
 -- Enact a proposal's code, from the proposal's event ($author proposed $code). Each of
--- the code's top-level statements becomes a rule (see Sandbox:plan). Then the kernel
+-- the code's top-level statements becomes a rule (see Kernel:plan). Then the kernel
 -- records (proposal $prop was enacted). If the code fails or doesn't compile, it has done
 -- nothing, and none of its statements are rules (the definitions-are-rules invariant).
 -- The caller gets the error. A caller that catches the error carries on, and the steps
@@ -78,7 +92,7 @@ end
 
 -- Run a proposal's code as an enactment in the running code's limits, and then record
 -- (proposal $prop was enacted). The listeners of that event run after the enactment. This
--- function fails with the code's problem (see Sandbox:run_as_enactment).
+-- function fails with the code's problem (see Kernel:run_as_enactment).
 function methods:enact_code(prop, code, checks)
     local enacted, err = self:run_as_enactment(code, function(fn) return self.run_in_limits(self.nomsu, fn) end, checks)
     if not enacted then error(err, 0) end
@@ -114,7 +128,7 @@ function methods:run_rule(planned)
     local _ <close> = setmetatable({sandbox=self, outer=self.current_rule}, rule_closer)
     self.current_rule = number
     -- The statement runs in a transaction of its own, so the kernel can see what it
-    -- changed (see Sandbox:changed_definitions)
+    -- changed (see Kernel:changed_definitions)
     self:transaction(function()
         self.statement_changes = {}
         self.nomsu.environment:run(planned.text)
@@ -205,7 +219,7 @@ end
 -- The code runs in a transaction that's always rolled back. The code's limits don't
 -- depend on time, so a replay computes the same answer. The code's work doesn't count
 -- against the limits of the code that asks. The sandbox keeps each report while the game
--- stays the same (see Sandbox:state_key).
+-- stays the same (see Kernel:state_key).
 function methods:dry_run_of(prop)
     if self.enactment or self.proposal then
         error("A dry run can't start while code is being enacted or tried.", 0)
@@ -237,7 +251,7 @@ function methods:dry_run_of(prop)
 end
 
 -- Run some code as the next enactment would run it, and return the code's report (see
--- Sandbox:finish_enactment), or nil and the error. Each statement runs as a rule. run(fn)
+-- Kernel:finish_enactment), or nil and the error. Each statement runs as a rule. run(fn)
 -- calls fn, and returns whether fn worked and then fn's error. checks() makes more checks
 -- after the code has run, and fails with the problem. trial.lua runs code this way too.
 function methods:run_as_enactment(code, run, checks)
@@ -280,7 +294,7 @@ function methods:finish_enactment(enactment)
 end
 
 -- The stubs of the actions that the running enactment changed, as a set. Each caller of
--- Sandbox:start_enactment opens a transaction just before it, so the innermost
+-- Kernel:start_enactment opens a transaction just before it, so the innermost
 -- transaction's writes are the code's changes (see changedkeys in
 -- vendor/lua/CHANGES-FROM-LUA.md). An action changes with its function in Nomsu's
 -- globals, or with the kernel's record of the action, like an event's checks.
@@ -332,7 +346,7 @@ local function captured_data(fn, seen)
 end
 
 -- Fail if an action that the innermost transaction defined captures data. The code that
--- defines the actions runs in that transaction (see Sandbox:enact_proposal).
+-- defines the actions runs in that transaction (see Kernel:enact_proposal).
 function methods:check_new_actions()
     local runtime = self.nomsu.environment.RUNTIME_ENV
     for _, name in ipairs(changedkeys(runtime)) do

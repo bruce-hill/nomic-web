@@ -53,7 +53,7 @@ local json = require("json")
 local connection = require("connection")
 local read_secrets = require("secrets")
 local Game = require("nomic")
-local Sandbox = require("sandbox")
+local Kernel = require("kernel")
 local Storage = require("storage")
 
 local config = {
@@ -542,7 +542,7 @@ end
 local storage = Storage.open(config.database)
 game = Game.new({
     history=storage:history(),
-    rules=config.rules and Sandbox.starting_rules(config.rules),
+    rules=config.rules and Kernel.starting_rules(config.rules),
     tell=tell,
     -- By now, the entry is the last entry of game.history
     record=function(entry) storage:append(#game.history, entry) end,

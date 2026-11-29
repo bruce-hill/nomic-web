@@ -370,9 +370,8 @@ local function keys_of(statement)
     return unique, removes, several
 end
 
--- The top-level statements of some code. Each statement becomes a rule (see
--- Sandbox:plan). The statement format is {start, stop, text, keys, comment, lasting,
--- removes, several}.
+-- The top-level statements of some code. Each statement becomes a rule (see Kernel:plan).
+-- The statement format is {start, stop, text, keys, comment, lasting, removes, several}.
 -- `start` and `stop` are byte offsets, counting from 0, and `stop` is just past the
 -- statement's end. `text` is the statement's code. The statement includes the comment just
 -- before it, unless a blank line comes between the comment and the statement. `keys` is
@@ -518,7 +517,7 @@ function analysis.problem_with_calls(sandbox, calls, code)
     return problem
 end
 
--- The methods that this module adds to the sandbox (see sandbox.lua)
+-- The methods that this module adds to the kernel (see kernel.lua)
 local methods = {}
 analysis.methods = methods
 

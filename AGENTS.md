@@ -1,8 +1,8 @@
 # Notes for agents
 
 Nomic Web is a game of Nomic where the rules are Nomsu code that players can change. A Lua
-server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web page
-(`static/`) shows it.
+server (`server.lua`) runs the game's kernel (`lib/kernel.lua`), and a web page (`static/`)
+shows it. The rules run in the kernel's sandbox (`lib/sandbox.lua`).
 
 ## Where things are
 
@@ -12,13 +12,16 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `AUTHORITY.md`: approval, protection, and what each change to the game needs.
 - `rules/*.nom`: the starting rules. Each definition is a rule, numbered in order across
   the files by its definition event. A file's number only orders the files.
-- `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game. Other files add
-  methods to the sandbox by the part of the game that they're about. `lib/enactment.lua` enacts
+- `lib/kernel.lua`: the kernel, which keeps the rules, their definitions and the events, and
+  handles each entry of the history. `lib/kernel.nom` has the kernel's macros, and
+  `lib/actions.lua` has everything that the rules' code can call. Other files add methods to
+  the kernel by the part of the game that they're about. `lib/enactment.lua` enacts
   proposals, `lib/reading.lua` says what people can read, `lib/views.lua` works out panels,
   feeds, menus and titles, and `lib/rule_analysis.lua` has the call graph.
-- `lib/actions.lua`: everything that the rules' code can call. That's the kernel's actions,
-  the stdlib's general-purpose actions for text, lists and time, and the Lua code of the
-  kernel's macros.
+- `lib/sandbox.lua`: the sandbox that the kernel and people's code run in. The sandbox has
+  the limits, the transactions and their rollbacks, the effects, and the copies of values
+  that go in and out.
+- `lib/nomic.lua`: the game, which keeps the kernel and the history of entries.
 - `static/css/*.css`: the core stylesheets, which lay out the page. `static/themes/*.css`:
   the themes. A theme sets the colors and fonts that the core reads, and it can restyle
   anything else. The theme link in `static/index.html` lists the themes, and people pick
