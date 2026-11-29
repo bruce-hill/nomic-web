@@ -29,7 +29,6 @@ local trial = require("trial")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
 local store = require("store")
-local Buffer = require("buffer")
 local events = require("events")
 local direct_messages = require("direct_messages")
 local view_text = require("views").text_of
@@ -38,6 +37,7 @@ local MAX_REQUEST = 64 * 1024
 local MAX_ANSWER = 64 * 1024  -- bytes of the answer to one request
 local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_RECENT = 100        -- messages shown to people when they connect
+local MAX_PRINTED = 64 * 1024  -- bytes of printed text that the log keeps
 local THREAD_PAGE = 50        -- messages in each page of a thread's older messages
 local MAX_NOTIFICATIONS = 50   -- notifications shown to a person
 local CHAT = "say"            -- the type of request for table talk, like (say $message)
@@ -586,6 +586,13 @@ function Game:revert(person, to, reason)
     self:changed()
 end
 
+-- The text that the sandbox printed, cut to MAX_PRINTED bytes and without its final
+-- newline. Nomsu's (say $text) ends each line with a newline.
+local function flush_printed(parts)
+    local text = string.sub(table.concat(parts), 1, MAX_PRINTED)
+    return (string.gsub(text, "\n$", ""))
+end
+
 -- The game handles an entry of the history, saves it, and sends people its
 -- messages. The entry is a request or the alarm for timers that are due. `who`
 -- describes the entry in the log, like "alice's request". The first result is whether
@@ -598,7 +605,7 @@ end
 -- (see the effects in sandbox.lua). `reply` is optional.
 function Game:handle_entry(entry, who, reply)
     return Limits.run_unlimited(function()
-        local printed, notices, replies = Buffer.new(), {}, {}
+        local printed, notices, replies = {}, {}, {}
         local recorded = {}
         entry.recorded = recorded
         local rule_count, before = self.sandbox:rule_count(), self.sandbox.event_count
@@ -606,8 +613,8 @@ function Game:handle_entry(entry, who, reply)
             -- If the rules fail, Sandbox:handle undoes everything here along with the
             -- rules' work. The table that `failed` returns survives, because
             -- Sandbox:handle carries it out of the transaction.
-            failed=function() return {printed=printed:flush()} end,
-            print=function(text) printed:write(text) end,
+            failed=function() return {printed=flush_printed(printed)} end,
+            print=function(text) printed[#printed + 1] = text end,
             notice=function(recipient, text) notices[#notices + 1] = {to=recipient, text=text} end,
             reply=function(view) replies[#replies + 1] = view end,
             send=ignore,
@@ -617,7 +624,7 @@ function Game:handle_entry(entry, who, reply)
             local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)
             if handled then
                 for i, problem in ipairs(self.sandbox.handled_tries) do recorded[i] = problem end
-                return nil, true, answer, printed:flush()
+                return nil, true, answer, flush_printed(printed)
             end
             -- An entry that the rules failed to handle did nothing, and replays skip the
             -- entry. The entry is still part of the history, because the history records
