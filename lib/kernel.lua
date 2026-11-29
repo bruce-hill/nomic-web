@@ -523,7 +523,7 @@ function kernel.library(self)
             args = type(args) == "table" and args or {}
             return fn(table.unpack(args, 1, args.n or #args))
         end,
-        -- Some definitions and everything that they call (see Sandbox:reach)
+        -- Some definitions and everything that they call (see reach in rule_analysis.lua)
         ["everything that 1 calls"]=function(keys) return self:reach(keys) end,
         -- The actions that a rule's code calls, as a sorted list of stubs. A rule is a
         -- number or a reference, like (Rule 6).

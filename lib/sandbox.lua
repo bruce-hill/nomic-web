@@ -501,7 +501,8 @@ function Sandbox.new(event_log, time, starting)
     -- the kernel's actions and the stdlib's actions, so rules can redefine those.
     self.base = copy_of(runtime)
     for stub in pairs(actions) do self.base[Text.as_lua_id(stub)] = nil end
-    -- The calls in each chunk of code, by the chunk's text (see Sandbox:calls_in)
+    -- The calls in each chunk of code, by the chunk's text (see calls_in in
+    -- rule_analysis.lua)
     self.calls = {}
     self.problems, self.now, self.setting_up = {}, time, true
     -- The rules' random numbers are the same each time that the rules run again
@@ -933,76 +934,6 @@ function Sandbox:implied_by(key, allowed)
         if kind == "action" and other_kind == "clickable" and other_name == name then return true end
     end
     return false
-end
-
--- The calls of each definition in some code (see analysis.calls_by_definition), kept by
--- the code's text
-function Sandbox:calls_in(code)
-    local calls = self.calls[code]
-    if not calls then
-        calls = analysis.calls_by_definition(self, code)
-        self.calls[code] = calls
-    end
-    return calls
-end
-
--- Work out the calls of every rule once, outside any transaction, after the game runs the
--- rules. A trial's rollback forgets the calls that the trial worked out, so each trial
--- would work out the same calls again.
-function Sandbox:work_out_calls()
-    Limits.run_unlimited(function()
-        for number = 1, self:rule_count() do self:calls_in(self:rule_code(number) or "") end
-    end)
-end
-
--- The current calls of an action's definition, as a set of stubs, from the Nomsu code
--- that defines the action. A function written in Lua has no calls here. An event's calls
--- are the calls in its checks. A request's handler has the calls of the request's stub.
-function Sandbox:calls_of(stub)
-    local calls = {}
-    local fn = self.player_actions[stub] or rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
-    if type(fn) ~= "function" then return calls end
-    local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
-    local code = chunk and self.nomsu.environment.SOURCES[chunk]
-    if type(code) ~= "string" then return calls end
-    for called in next, self:calls_in(code)[stub] or {} do calls[called] = true end
-    return calls
-end
-
--- The keys of the definitions that a definition calls, as a set. A key is like "action
--- decide 1" (see analysis.split). A listener calls its action. Panels, menus, titles and
--- clickable actions call nothing here.
-function Sandbox:calls_of_key(key)
-    local kind, name = string.match(key, "^(%S+) (.*)$")
-    local stubs = {}
-    if kind == "action" or kind == "event" or kind == "handler" then
-        stubs = self:calls_of(name)
-    elseif kind == "listener" then
-        local event, listener_key = string.match(name, "^(.-): (.*)$")
-        local listener = find_by(event and self.events[event] or {}, "key", listener_key)
-        if listener then stubs[listener.action] = true end
-    end
-    local keys = {}
-    for stub in next, stubs do keys[(self.events[stub] and "event " or "action ") .. stub] = true end
-    return keys
-end
-
--- Some definitions and everything that they call, directly or not, as a sorted list of
--- keys (see Sandbox:calls_of_key). `roots` is a list of keys, or one key. This work is
--- the kernel's, so it doesn't count against the limits.
-function Sandbox:reach(roots)
-    return Limits.run_unlimited(function()
-        local reached, queue = {}, {}
-        for _, key in ipairs(type(roots) == "table" and roots or {roots}) do queue[#queue + 1] = key end
-        while #queue > 0 do
-            local key = table.remove(queue)
-            if type(key) == "string" and string.find(key, " ") and not reached[key] then
-                reached[key] = true
-                for called in next, self:calls_of_key(key) do queue[#queue + 1] = called end
-            end
-        end
-        return sorted_keys(reached)
-    end)
 end
 
 -- Run an event's checks before the event happens. The checks stop the event by failing.
@@ -2039,5 +1970,14 @@ Sandbox.SILENT, Sandbox.LIVE_LIMITS, Sandbox.MAX_FIELD = SILENT, LIVE_LIMITS, MA
 -- The kernel's library reads these (see kernel.lua)
 Sandbox.SENT, Sandbox.DEFINED, Sandbox.KERNEL_ONLY = SENT, DEFINED, KERNEL_ONLY
 Sandbox.KERNEL = kernel_code
+
+-- The sandbox's methods that other files define, by the part of the game that they're
+-- about
+for _, module in ipairs({analysis}) do
+    for name, fn in pairs(module.methods) do
+        assert(Sandbox[name] == nil, name)
+        Sandbox[name] = fn
+    end
+end
 
 return Sandbox

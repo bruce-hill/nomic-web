@@ -7,6 +7,8 @@ local NOMSU_DIRECTORY = require("nomsu_install")
 local Text = require("text")
 local tree_to_inline_nomsu = require("nomsu_printer").tree_to_inline_nomsu
 local find_suggestions = require("error_handling").find_suggestions
+local Limits = require("nomsu_limits")
+local tables = require("tables")
 
 local analysis = {}
 
@@ -514,6 +516,80 @@ function analysis.problem_with_calls(sandbox, calls, code)
         problem = problem .. " Maybe you meant " .. table.concat(suggestions, " or ") .. "?"
     end
     return problem
+end
+
+-- The methods that this module adds to the sandbox (see sandbox.lua)
+local methods = {}
+analysis.methods = methods
+
+-- The calls of each definition in some code (see analysis.calls_by_definition), kept by
+-- the code's text
+function methods:calls_in(code)
+    local calls = self.calls[code]
+    if not calls then
+        calls = analysis.calls_by_definition(self, code)
+        self.calls[code] = calls
+    end
+    return calls
+end
+
+-- Work out the calls of every rule once, outside any transaction, after the game runs the
+-- rules. A trial's rollback forgets the calls that the trial worked out, so each trial
+-- would work out the same calls again.
+function methods:work_out_calls()
+    Limits.run_unlimited(function()
+        for number = 1, self:rule_count() do self:calls_in(self:rule_code(number) or "") end
+    end)
+end
+
+-- The current calls of an action's definition, as a set of stubs, from the Nomsu code
+-- that defines the action. A function written in Lua has no calls here. An event's calls
+-- are the calls in its checks. A request's handler has the calls of the request's stub.
+function methods:calls_of(stub)
+    local calls = {}
+    local fn = self.player_actions[stub] or rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
+    if type(fn) ~= "function" then return calls end
+    local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
+    local code = chunk and self.nomsu.environment.SOURCES[chunk]
+    if type(code) ~= "string" then return calls end
+    for called in next, self:calls_in(code)[stub] or {} do calls[called] = true end
+    return calls
+end
+
+-- The keys of the definitions that a definition calls, as a set. A key is like "action
+-- decide 1" (see analysis.split). A listener calls its action. Panels, menus, titles and
+-- clickable actions call nothing here.
+function methods:calls_of_key(key)
+    local kind, name = string.match(key, "^(%S+) (.*)$")
+    local stubs = {}
+    if kind == "action" or kind == "event" or kind == "handler" then
+        stubs = self:calls_of(name)
+    elseif kind == "listener" then
+        local event, listener_key = string.match(name, "^(.-): (.*)$")
+        local listener = tables.find_by(event and self.events[event] or {}, "key", listener_key)
+        if listener then stubs[listener.action] = true end
+    end
+    local keys = {}
+    for stub in next, stubs do keys[(self.events[stub] and "event " or "action ") .. stub] = true end
+    return keys
+end
+
+-- Some definitions and everything that they call, directly or not, as a sorted list of
+-- keys (see methods:calls_of_key). `roots` is a list of keys, or one key. This work is
+-- the kernel's, so it doesn't count against the limits.
+function methods:reach(roots)
+    return Limits.run_unlimited(function()
+        local reached, queue = {}, {}
+        for _, key in ipairs(type(roots) == "table" and roots or {roots}) do queue[#queue + 1] = key end
+        while #queue > 0 do
+            local key = table.remove(queue)
+            if type(key) == "string" and string.find(key, " ") and not reached[key] then
+                reached[key] = true
+                for called in next, self:calls_of_key(key) do queue[#queue + 1] = called end
+            end
+        end
+        return tables.sorted_keys(reached)
+    end)
 end
 
 return analysis
