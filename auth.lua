@@ -22,7 +22,7 @@ local http_util = require("http.util")
 local rand = require("openssl.rand")
 local json = require("json")
 local session = require("session")
-local rc_profile = require("rc_profile")
+local recurse_profile = require("recurse_profile")
 local read_secrets = require("secrets")
 
 local RC = "https://www.recurse.com"
@@ -145,7 +145,7 @@ local function callback(stream, request, query)
     end
     local me
     me, err = fetch_json(RC .. "/api/v1/profiles/me", nil, token.access_token)
-    local id, profile = rc_profile.from(me)
+    local id, profile = recurse_profile.from(me)
     if not id then return fail(stream, err or "the Recurse Center didn't say who you are") end
     local max_age = config.session_days * 24 * 60 * 60
     log(id, profile.username, "logged in")

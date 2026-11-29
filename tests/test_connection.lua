@@ -3,7 +3,7 @@
 package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
 local connection = require("connection")
-local rc_profile = require("rc_profile")
+local recurse_profile = require("recurse_profile")
 local session = require("session")
 
 local expect = h.expect
@@ -38,7 +38,7 @@ for _, name in ipairs({"", "has space", "a.b", "x" .. string.rep("y", 20), "%F0%
 end
 
 -- Recurse Center profiles
-id, profile = rc_profile.from({id=1234.0, name="Alice Aardvark", image_path="https://example.com/a.png",
+id, profile = recurse_profile.from({id=1234.0, name="Alice Aardvark", image_path="https://example.com/a.png",
     pronouns="she/her", github="alice", current_location={name="NYC"},
     stints={{batch={name="Fall 2, 2024"}}, {batch={name="Summer 1, 2025"}}, {}}})
 expect(id == "rc:1234", "an ID is the Recurse Center's number (got " .. tostring(id) .. ")")
@@ -46,14 +46,14 @@ expect(profile.username == "Alice Aardvark" and profile.name == "Alice Aardvark"
     and profile.github == "alice" and profile.location == "NYC" and profile.image == "https://example.com/a.png",
     "a profile has what the Recurse Center says")
 expect(profile.batches == "Fall 2, 2024; Summer 1, 2025", "a profile lists the batches someone was in")
-_, profile = rc_profile.from({id=1, first_name="Bo", last_name="O'Neil", image_path="http://example.com/a.png",
+_, profile = recurse_profile.from({id=1, first_name="Bo", last_name="O'Neil", image_path="http://example.com/a.png",
     pronouns="", stints="none"})
 expect(profile.username == "Bo ONeil" and profile.image == nil and profile.pronouns == nil and profile.batches == nil,
     "without a name, the username is from the first and last names, and unsafe or empty fields are left out")
-expect(rc_profile.username({id=7, name="李 小龍"}) == "rc7", "a username can fall back to the ID")
-expect(#rc_profile.username({id=1, name=string.rep("a", 100)}) == 40, "usernames are at most 40 characters")
+expect(recurse_profile.username({id=7, name="李 小龍"}) == "rc7", "a username can fall back to the ID")
+expect(#recurse_profile.username({id=1, name=string.rep("a", 100)}) == 40, "usernames are at most 40 characters")
 for _, me in ipairs({{}, {id=1.5}, {id="x"}, "me"}) do
-    expect(rc_profile.from(me) == nil, "a profile without a whole-number ID isn't anyone")
+    expect(recurse_profile.from(me) == nil, "a profile without a whole-number ID isn't anyone")
 end
 
 h.finish("connection")
