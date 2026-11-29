@@ -216,7 +216,8 @@ function Game:threads(person, titles)
         return self.sandbox:view_feeds({person}, self.last_time or 0)
     end)[person] or {}
     for _, feed in ipairs(feeds) do
-        for _, post in ipairs(feed.posts or {}) do
+        for _, item in ipairs(feed.items or {}) do
+            local post = item.post
             if titles[post] and not listed[post] then
                 listed[post] = true
                 local last = Limits.run_unlimited(function() return self.sandbox:last_message_before(post) end)
@@ -888,10 +889,11 @@ function Game:show_feeds(person)
     end
 end
 
--- A person's feeds, in order. The feed format is {name, posts, authors, bodies,
--- reactions}, or {name, error} if working out the feed failed (see Kernel:view_feed).
--- `posts` is a list of references, best first. The list of feeds is empty for someone who
--- hasn't come to the game. Feeds can't change the game (see Kernel:view_feeds).
+-- A person's feeds, in order. The feed format is {name, items}, or {name, error} if
+-- working out the feed failed (see Kernel:view_feed). `items` is a list of the rules'
+-- tables, best first. Each item has a `post` reference. The list of feeds is empty for
+-- someone who hasn't come to the game. Feeds can't change the game (see
+-- Kernel:view_feeds).
 function Game:feeds(person)
     if not self.sandbox:profile(person) then return {} end
     local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)

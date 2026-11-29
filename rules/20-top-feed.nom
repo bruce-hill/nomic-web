@@ -2,12 +2,17 @@
 # ranking, it lists the newest posts.
 feed "Top" for $viewer:
     the last time ("Top" was ranked as ?$order)
-    unless $order: return (the newest (the most posts in a feed) posts)
+    unless $order:
+        return (
+            the feed items of (the newest (the most posts in a feed) posts) for
+            ..$viewer
+        )
+
     $posts = {}
     for $post in $order:
         if ($post is shown in feeds): add $post to $posts
 
-    return $posts
+    return (the feed items of $posts for $viewer)
 
 ($feed was ranked as $order) is an event with checks: do nothing
 

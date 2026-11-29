@@ -299,6 +299,14 @@ test("reactions", function()
     expect(has(out.replies, "You can't react to " .. message .. "."), "a hidden message takes no reactions")
 end)
 
+test("feed item bodies", function()
+    local game = new_game()
+    join(game, "alice")
+    game:submit("alice", 'start a post about "long" saying "' .. string.rep("word ", 200) .. '"', reply)
+    local item = game:feeds("alice")[1].items[1]
+    expect(#item.body < 700 and string.sub(item.body, -3) == "…", "a feed item's body is cut short")
+end)
+
 test("feeds", function()
     -- The "New" feed lists posts newest first. The "Top" feed lists posts in the order of
     -- the latest ranking, which the rules redo on a timer (see rules/19-new-feed.nom and
@@ -310,7 +318,11 @@ test("feeds", function()
     local function order(person, name)
         local feeds = game:feeds(person)
         for _, feed in ipairs(feeds) do
-            if feed.name == name then return table.concat(feed.posts or {}, " ") end
+            if feed.name == name then
+                local posts = {}
+                for _, item in ipairs(feed.items or {}) do posts[#posts + 1] = item.post end
+                return table.concat(posts, " ")
+            end
         end
     end
     local feeds = game:feeds("carol")
@@ -321,22 +333,27 @@ test("feeds", function()
     expect(order("carol", "New") == "(Post 2) (Post 1)", "the New feed lists the newest post first")
     expect(order("carol", "Top") == "(Post 2) (Post 1)",
         "before the first ranking, the Top feed lists the newest posts")
-    -- A feed has each post's author, body and reactions
+    -- A feed's items have each post's author, body and reactions
     local function feed_of(person, name)
         for _, feed in ipairs(game:feeds(person)) do
             if feed.name == name then return feed end
         end
     end
     local new = feed_of("carol", "New")
-    expect(new.authors["(Post 1)"] == "alice" and new.bodies["(Post 1)"] == nil
-            and new.bodies["(Post 2)"] == "Second post.", "a feed has each post's author and body")
+    local function item_of(feed, post)
+        for _, item in ipairs(feed.items) do
+            if item.post == post then return item end
+        end
+    end
+    expect(item_of(new, "(Post 1)").author == '(Person "alice")' and item_of(new, "(Post 1)").body == nil
+            and item_of(new, "(Post 2)").body == "Second post.", "a feed item has the post's author and body")
     local function counts(reactions)
         local list = {}
         for _, r in ipairs(reactions or {}) do list[#list + 1] = r.emoji .. r.count .. (r.mine and "*" or "") end
         return table.concat(list, " ")
     end
-    expect(counts(new.reactions["(Post 1)"]) == "👍0 👎0", "a post shows 👍 and 👎 before anyone reacts")
-    expect(counts(feed_of("alice", "New").reactions["(Post 1)"]) == "",
+    expect(counts(item_of(new, "(Post 1)").reactions) == "👍0 👎0", "a post shows 👍 and 👎 before anyone reacts")
+    expect(counts(item_of(feed_of("alice", "New"), "(Post 1)").reactions) == "",
         "a post's author can't react to the post, so the post shows no reactions to choose")
     out.replies = {}
     game:submit("alice", 'react "👍" to (Post 1)', reply)
@@ -345,7 +362,7 @@ test("feeds", function()
     game:submit("bob", 'react "👍" to (Post 1)', reply)
     game:submit("carol", 'react "👍" to (Post 1)', reply)
     game:submit("carol", 'react "🎉" to (Post 1)', reply)
-    expect(counts(feed_of("carol", "New").reactions["(Post 1)"]) == "👍2* 👎0 🎉1*",
+    expect(counts(item_of(feed_of("carol", "New"), "(Post 1)").reactions) == "👍2* 👎0 🎉1*",
         "a feed shows the reactions to each post")
     expect(order("carol", "Top") == "(Post 2) (Post 1)", "a reaction doesn't reorder the Top feed at once")
     local function rankings()

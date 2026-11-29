@@ -14,9 +14,11 @@ import {threadAddress, threadSummary} from "./threads.js";
 // restyle the tabs and the items, like one that looks like a forum or a link aggregator.
 
 const SELECTED_KEY = "nomic-feed";
-// The feeds as the server sent them: a list of {name, posts, authors, bodies, reactions}
-// or {name, error} (see Game:feeds). `authors`, `bodies` and `reactions` are by the
-// post's reference.
+// A person as the server sends the person, like (Person "guest:alice")
+const PERSON = /^\(Person "([^"]+)"\)$/;
+// The feeds as the server sent them: a list of {name, items} or {name, error} (see
+// Game:feeds). An item is {post, author, body, reactions}. The rules decide an item's
+// fields (see rules/05-posts.nom), and only `post` is required.
 let feeds = [];
 let selected = load(SELECTED_KEY);
 
@@ -53,14 +55,14 @@ function tabs(current) {
 // An item for a post in a feed. The item shows the post's topic as a link to the post's
 // thread, the post's starter, the number of replies, the time of the last message, the
 // start of the post's body and the post's reactions.
-function postItem(feed, post) {
-  const summary = threadSummary(post), bodyText = feed.bodies && feed.bodies[post];
+function postItem({post, author, body: bodyText, reactions: reacted}) {
+  const summary = threadSummary(post);
   const item = element("article", "feed-item");
   const title = element("a", "feed-title", fullTitle(post) || post);
   title.href = threadAddress(post);
   const meta = element("div", "feed-meta");
-  const author = feed.authors && feed.authors[post];
-  meta.append(author ? nameNode(author, "feed-starter") : element("span", "feed-starter", "Game"));
+  const authorId = typeof author === "string" && author.match(PERSON)?.[1];
+  meta.append(authorId ? nameNode(authorId, "feed-starter") : element("span", "feed-starter", "Game"));
   const replies = summary && summary.count ? summary.count : 0;
   meta.append(element("span", "feed-replies", replies === 1 ? "1 reply" : `${replies} replies`));
   if (summary && summary.time) {
@@ -73,7 +75,7 @@ function postItem(feed, post) {
     body.append(formatMessage(bodyText));
     item.append(body);
   }
-  const reactions = reactionsElement(feed.reactions && feed.reactions[post], post);
+  const reactions = reactionsElement(reacted, post);
   if (reactions) item.append(reactions);
   return item;
 }
@@ -83,7 +85,7 @@ export function showFeeds() {
   if (!current) return section.replaceChildren();
   const items = element("div", "feed-items");
   if (current.error) items.append(element("p", "feed-problem", `This feed failed: ${current.error}`));
-  else if (!current.posts || !current.posts.length) items.append(element("p", "feed-empty", "There are no posts yet."));
-  else items.append(...current.posts.map((post) => postItem(current, post)));
+  else if (!current.items || !current.items.length) items.append(element("p", "feed-empty", "There are no posts yet."));
+  else items.append(...current.items.map(postItem));
   section.replaceChildren(tabs(current), items);
 }

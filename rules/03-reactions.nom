@@ -60,8 +60,8 @@ when $person says (take back $emoji from $target):
     return $people
 
 # The item format is {.emoji, .count, .mine}. A count can be 0 only for a reaction that a
-# post always shows. The game asks this for each message that it shows, and for each post
-# in a feed.
+# post always shows. The game asks this for each message that it shows, and the feed items
+# ask it for each post (see rules/05-posts.nom).
 (the reactions $viewer sees on $target) means:
     $reactions = {}
     if ($target is hidden): return $reactions

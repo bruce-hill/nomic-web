@@ -90,6 +90,29 @@ title of (Post $id):
     return $posts
 
 (the most posts in a feed) means 100
+(the most bytes of a body in a feed) means 600
+
+# A feed's item for a post. The item format is {.post, .author, .body, .reactions}.
+# `.author` is nil for a post from the game, and `.body` is nil for a post without a body.
+# The body is cut short, with "…" at its end, for a feed, and `.reactions` is the list
+# that the viewer sees (see rules/03-reactions.nom).
+(the feed item of $post for $viewer) means:
+    $body = (the body of $post)
+    if $body:
+        $cut = ($body cut short to (the most bytes of a body in a feed) bytes)
+        if ($cut != $body): $body = "$($cut)…"
+
+    return {
+        .post = $post
+        .author = (the author of the post $post)
+        .body = $body
+        .reactions = (the reactions $viewer sees on $post)
+    }
+
+(the feed items of $posts for $viewer) means:
+    $items = {}
+    for $post in $posts: add (the feed item of $post for $viewer) to $items
+    return $items
 
 # The post's title, byline and body come first on the post's page. The proposal's votes, the
 # reactions and the other actions follow (see rules/16-proposal-menu.nom and

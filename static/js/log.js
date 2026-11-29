@@ -176,7 +176,7 @@ function menuButton(id) {
 export function reactionsElement(reactions, reference) {
   if (!Array.isArray(reactions) || !reactions.length) return null;
   const list = element("div", "reactions");
-  for (const {emoji, count, mine} of reactions) {
+  for (const {emoji, count, mine} of reactions.filter((r) => r && typeof r.emoji === "string")) {
     const button = element("button", "reaction" + (mine ? " mine" : ""));
     button.type = "button";
     button.dataset.emoji = emoji;

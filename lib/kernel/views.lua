@@ -305,7 +305,7 @@ function views.remove_named(list, name)
 end
 
 local MAX_PANEL = 16 * 1024   -- the most bytes in one panel's contents for one person
-local MAX_FEED = 200          -- the most posts that a feed shows
+local MAX_FEED = 200          -- the most items that a feed shows
 local MAX_KEPT_TITLES = 10000 -- the most titles that the sandbox keeps (see methods:titles)
 
 -- Fail unless a value fits in MAX_PANEL bytes as data. The error is `what` and the
@@ -396,38 +396,30 @@ function methods:work_out_kept(time, wanted)
     for i, want in ipairs(stale) do want.kept[want.key] = worked[i] end
 end
 
--- One feed's posts for one person. The format is {name, posts, authors, bodies,
--- reactions}, or {name, error} if the feed failed. `posts` is a list of at most MAX_FEED
--- references, like "(Post 3)", from best to worst. The feed has to return references of
--- clickable actions, and the page shows each reference as an item. `authors` has the ID
--- of each post's author, for the posts that have one (see Kernel:post_author). `bodies`
--- has the start of each post's body, for the posts that have one (see
--- Kernel:post_preview). `reactions` has the reactions that the person sees on each post
--- (see Kernel:reactions_seen). The three are by the post's reference.
+-- One feed's items for one person. The format is {name, items}, or {name, error} if the
+-- feed failed. `items` is a list of at most MAX_FEED plain tables, from best to worst.
+-- The rules decide each item's fields, and the page shows the fields that it knows. Each
+-- item has a `post`, a reference of a clickable action, like "(Post 3)".
 function methods:view_feed(feed, viewer)
     self.viewing = {fn=feed.fn, viewer=viewer}
     local ok, result = self:run("return (kernel view feed)", self.VIEWING)
     self.viewing = nil
     if ok then
-        local plain_ok, posts = pcall(self.plain, self, result)
-        local valid = plain_ok and type(posts) == "table" and #posts <= MAX_FEED
-        for i = 1, valid and #posts or 0 do
-            if type(posts[i]) ~= "string" or not self:reference(posts[i]) then valid = false end
+        local plain_ok, items = pcall(self.plain, self, result)
+        local valid = plain_ok and type(items) == "table" and #items <= MAX_FEED
+        for i = 1, valid and #items or 0 do
+            local post = type(items[i]) == "table" and items[i].post
+            if type(post) ~= "string" or not self:reference(post) then valid = false end
         end
         if not valid then
-            ok, result = false, "A feed has to return a list of at most " .. MAX_FEED .. " references."
+            ok, result = false, "A feed has to return a list of at most " .. MAX_FEED
+                .. " items, each a table with a .post that is a reference."
         else
-            result = posts
+            result = items
         end
     end
     if not ok then return {name=feed.name, error=short(result)} end
-    local authors, bodies, reactions = {}, {}, {}
-    for _, post in ipairs(result) do
-        authors[post] = self:post_author(post)
-        bodies[post] = self:post_preview(post)
-        reactions[post] = self:reactions_seen(viewer, post)
-    end
-    return {name=feed.name, posts=result, authors=authors, bodies=bodies, reactions=reactions}
+    return {name=feed.name, items=result}
 end
 
 -- The views of some definitions, like the panels, that some people see, by ID. Each

@@ -1340,8 +1340,9 @@ test("which changes make panels and titles be worked out again", function()
 end)
 
 test("feeds", function()
-    -- A feed lists references for a viewer. The sandbox keeps each feed until a new rule
-    -- or a new event that the feed read, like it keeps panels.
+    -- A feed lists items for a viewer. Each item has a post reference and any other
+    -- fields. The sandbox keeps each feed until a new rule or a new event that the feed
+    -- read, like it keeps panels.
     local g = game_with({"alice", "bob"})
     enact(g, "alice", [[
     ($person waved) is an event with checks: do nothing
@@ -1349,33 +1350,36 @@ test("feeds", function()
     (Wave $n) is clickable
     feed "Waves" for $viewer:
         $list = {}
-        for $i in (1 to (the number of times ((?) waved))): add (Wave $i) to $list
+        for $i in (1 to (the number of times ((?) waved))): add {.post = (Wave $i), .note = "hi"} to $list
         return $list
     feed "Bad" for $viewer: return "nope"
-    feed "Unclickable" for $viewer: return {"(Nothing 1)"}]])
+    feed "Unclickable" for $viewer: return {{.post = "(Nothing 1)"}}
+    feed "Bare" for $viewer: return {"(Wave 1)"}]])
     local function feed_named(name)
         for _, feed in ipairs(g:feeds("bob")) do
             if feed.name == name then return feed end
         end
     end
     local waves = feed_named("Waves")
-    expect(waves and #waves.posts == 0, "a feed lists references")
-    expect(feed_named("Bad").error and string.find(feed_named("Bad").error, "list of at most 200 references", 1, true),
+    expect(waves and #waves.items == 0, "a feed lists items")
+    expect(feed_named("Bad").error and string.find(feed_named("Bad").error, "list of at most 200 items", 1, true),
         "a feed has to return a list")
-    expect(feed_named("Unclickable").error, "a feed has to list references of clickable actions")
+    expect(feed_named("Unclickable").error, "a feed item's post has to be a reference of a clickable action")
+    expect(feed_named("Bare").error, "a feed item has to be a table")
     expect(feed_named("Waves") == waves, "a feed isn't worked out again when nothing has changed")
     handle(g, "alice", {type="say", args={"hi"}})
     expect(feed_named("Waves") == waves, "a feed isn't worked out again after an event that it didn't read")
     handle(g, "bob", {type="wave"})
     local waved = feed_named("Waves")
-    expect(waved ~= waves and waved.posts[1] == "(Wave 1)", "a feed is worked out again after an event that it read")
+    expect(waved ~= waves and waved.items[1].post == "(Wave 1)" and waved.items[1].note == "hi",
+        "a feed is worked out again after an event that it read, and an item keeps the rules' fields")
     expect(#g:feeds("nobody") == 0, "someone who hasn't come to the game has no feeds")
     enact(g, "alice", '    remove feed "Bad"')
     expect(feed_named("Bad") == nil and feed_named("Waves") ~= waved, "a feed can be removed")
     enact(g, "alice", [[
     feed "Waves" for $viewer: return {}]])
     local replaced = g:feeds("bob")
-    expect(replaced[1].name == "Waves" and #replaced[1].posts == 0, "a new feed replaces the feed with the same name")
+    expect(replaced[1].name == "Waves" and #replaced[1].items == 0, "a new feed replaces the feed with the same name")
 end)
 
 test("the record of events", function()

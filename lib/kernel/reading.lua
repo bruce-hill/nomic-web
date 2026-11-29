@@ -1,7 +1,6 @@
 -- What people can read: messages, threads, reactions, evidence and notifications. The
 -- rules say who sees what, and these methods ask the rules.
 local Text = require("text")
-local references = require("references")
 local views = require("kernel.views")
 local errors = require("errors")
 local actions = require("kernel.actions")
@@ -21,10 +20,6 @@ local MAY_MESSAGE, CAN_READ_EVIDENCE = "1 may message", "1 can read the evidence
 -- The rules' action that lists the reactions that a person sees on a message (see
 -- Kernel:reactions_seen), and the most reactions that a message shows
 local REACTIONS, MAX_REACTIONS = "the reactions 1 sees on", 20
--- The rules' actions that give a post's body and the post's author (see
--- Kernel:post_preview and Kernel:post_author)
-local BODY, AUTHOR = "the body of", "the author of the post"
-local MAX_PREVIEW = 600 -- the most bytes of a post's body that a feed shows
 -- The events that change the reactions on a message (see Kernel:reacted_messages)
 local REACTED, TOOK_BACK = "1 reacted 2 to", "1 took back 2 from"
 -- The events that notify a person and mark notifications read (see Kernel:notifications)
@@ -159,37 +154,6 @@ function methods:reactions_seen(person, handle)
         reactions[#reactions + 1] = {emoji=emoji, count=count, mine=item.mine == true}
     end
     return reactions
-end
-
--- The result of one of the rules' actions that takes a post, or nil if the action fails
--- or the rules don't define it. `stub` is the action's stub, and `post` is the post's
--- reference. The action runs like the other actions that say what people see.
-local function about_post(self, stub, post)
-    local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
-    if type(fn) ~= "function" then return nil end
-    self.viewing = {fn=function(_, given) return fn(given) end, message=post}
-    local ok, result = self:run("return (kernel view message)", self.VIEWING)
-    self.viewing = nil
-    if ok then return result end
-end
-
--- The start of a post's body for a feed, or nil if the post has no body or the rules
--- don't define (the body of $post). `post` is the post's reference. The start has at most
--- MAX_PREVIEW bytes, and it doesn't cut a codepoint in two.
-function methods:post_preview(post)
-    local body = about_post(self, BODY, post)
-    if type(body) ~= "string" then return nil end
-    if #body <= MAX_PREVIEW then return body end
-    local cut = MAX_PREVIEW
-    while cut > 0 and string.byte(body, cut + 1) >= 0x80 and string.byte(body, cut + 1) < 0xC0 do cut = cut - 1 end
-    return string.sub(body, 1, cut) .. "…"
-end
-
--- The ID of a post's author, or nil for a post from the game or if the rules don't define
--- (the author of the post $post). `post` is the post's reference.
-function methods:post_author(post)
-    local author = about_post(self, AUTHOR, post)
-    if type(author) == "string" then return references.person_id(author) end
 end
 
 -- The handles of the messages whose reactions changed after the event numbered `after`. A

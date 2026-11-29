@@ -4,8 +4,9 @@
     $fn = \(func $viewer \$body)
     return (Lua "kernel_panel($($name as lua expr), $($fn as lua))")
 
-# A feed is a list of posts for one viewer, like (feed "New" for $viewer: ...). The body
-# returns a list of references, best first (see Kernel:view_feed).
+# A feed is a list of items for one viewer, like (feed "New" for $viewer: ...). The body
+# returns a list of tables, best first. Each table has a .post reference (see
+# Kernel:view_feed).
 (feed $name for $viewer $body) compiles to:
     $fn = \(func $viewer \$body)
     return (Lua "kernel_feed($($name as lua expr), $($fn as lua))")

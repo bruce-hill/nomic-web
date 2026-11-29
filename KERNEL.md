@@ -44,11 +44,11 @@ People are everyone who has come to the game.
   the person connects again.
 - `(the reactions $viewer sees on $target)`: The rules define this action, and the kernel
   calls it for each message that it shows a person, after `(what $player sees of
-  $message)`. The kernel also calls it for each post in a person's feeds. The result is a
-  list of at most 20 items like {.emoji, .count, .mine}. `.emoji` is text of at most 32
-  bytes, `.count` is a whole number of at least 0, and `.mine` is yes or no. The page
-  shows an item with a count of 0 as a reaction that nobody chose yet. The message format
-  has the list as `reactions`. A hidden message has no reactions. If the action fails, or the rules don't define it, the message has no
+  $message)`. The result is a list of at most 20 items like {.emoji, .count, .mine}.
+  `.emoji` is text of at most 32 bytes, `.count` is a whole number of at least 0, and
+  `.mine` is yes or no. The page shows an item with a count of 0 as a reaction that nobody
+  chose yet. The message format has the list as `reactions`. A hidden message has no
+  reactions. If the action fails, or the rules don't define it, the message has no
   reactions, and the game logs the failure. After an entry that made ($person reacted
   $emoji to $message) or ($person took back $emoji from $message) happen, the game sends
   each online person who was shown the message the message's new version. A reaction marks
@@ -289,20 +289,18 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   can't read a clock, so a panel shows a time as a `(Timestamp $time)`. The page keeps the
   timestamp up to date.
 - `(remove panel $name)`: Stop showing a panel.
-- `feed $name for $viewer: ...`: Define a feed, a list of posts for one viewer. The body
-  returns a list of at most 200 references of clickable actions, like (Post 3), best first.
-  The page shows each feed as a tab, in the order that the rules first defined the feeds,
-  and the first feed is the default. A new feed with an existing feed's name replaces the
-  old one, in its place. The game works out a feed like a panel, so nothing that the feed
-  does lasts, and the game works out a feed again only after a new rule or a new event of a
+- `feed $name for $viewer: ...`: Define a feed, a list of items for one viewer. The body
+  returns a list of at most 200 tables, best first. Each table has a `.post`, a reference
+  of a clickable action, like (Post 3). The rules decide the table's other fields. The
+  page knows `.author` (a person), `.body` (text) and `.reactions` (a list like the list
+  of `(the reactions $viewer sees on $target)`), and it ignores other fields. The page
+  shows each feed as a tab, in the order that the rules first defined the feeds, and the
+  first feed is the default. A new feed with an existing feed's name replaces the old one,
+  in its place. The game works out a feed like a panel, so nothing that the feed does
+  lasts, and the game works out a feed again only after a new rule or a new event of a
   kind that the feed read. So a feed that reads reaction events runs again on every
-  reaction. A feed that reads only post and ranking events doesn't. For each post in a
-  feed, the game also asks the rules for the post's author with `(the author of the post
-  $post)`, the post's body with `(the body of $post)`, and the reactions that the person
-  sees on the post (see `(the reactions $viewer sees on $target)`). These count as the
-  feed's reads. So a reaction to a post works the feed out again. The game sends each
-  person the feeds, with each post's author, the start of each post's body and each post's
-  reactions. The page fills in each item's reply count from the post's thread.
+  reaction. A feed that reads only post and ranking events doesn't. The page fills in each
+  item's reply count from the post's thread.
 - `(remove feed $name)`: Stop showing a feed.
 - `($call is clickable)`: Make calls of an action clickable, like (Proposal $n). The page
   shows a call of the action with literal arguments, like (Proposal 15), as a pill
