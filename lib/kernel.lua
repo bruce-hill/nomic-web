@@ -55,6 +55,22 @@ end
 
 local kernel = {}
 
+-- The events that only the kernel records, so only the kernel defines them (see
+-- kernel.nom)
+local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true}
+-- The events that only the kernel records, but that the rules define with their own
+-- checks. The kernel runs the checks before it records the event, like any event's
+-- checks.
+local KERNEL_RECORDED = {["1 reported 2 with evidence"]=true}
+-- The stubs of the events that the kernel reads (see KERNEL_SHAPED)
+local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
+local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
+-- The event that the kernel records for a report of direct messages (see Game:dm_report)
+local REPORTED = "1 reported 2 with evidence"
+kernel.PROPOSED, kernel.ENACTED, kernel.DEFINED, kernel.PROFILED = PROPOSED, ENACTED, DEFINED, PROFILED
+kernel.SENT, kernel.REPORTED, kernel.KERNEL_ONLY, kernel.KERNEL_RECORDED = SENT, REPORTED, KERNEL_ONLY,
+    KERNEL_RECORDED
+
 -- The stdlib: general-purpose actions for text, lists and lengths of time, by stub.
 -- Nothing in the stdlib is about the game, so the rules can use these actions without
 -- defining them. The rules' limits count these functions' instructions like the rules'
@@ -592,7 +608,7 @@ function kernel.library(self)
             local parts = self:collect(fn)
             if #parts == 0 then return end
             views.check_size(parts, "This message can't be posted: ")
-            return self:fire(self.SENT, nil, {parts=parts}, audience, thread)
+            return self:fire(SENT, nil, {parts=parts}, audience, thread)
         end,
         -- What a person sees of the message that the game is working out (see
         -- Sandbox:seen)
@@ -685,7 +701,7 @@ function kernel.library(self)
             if count > MAX_ARGUMENTS then
                 error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0)
             end
-            if self.KERNEL_ONLY[stub] and not self.loading_kernel then
+            if KERNEL_ONLY[stub] and not self.loading_kernel then
                 error("Only the kernel defines (" .. analysis.event_pattern(self, stub) .. "), since only the "
                     .. "kernel records it.", 0)
             end
@@ -693,11 +709,11 @@ function kernel.library(self)
                 error("The kernel reads (" .. dollars(stub) .. ") with " .. KERNEL_SHAPED[stub] .. " arguments, "
                     .. "so the event has to have " .. KERNEL_SHAPED[stub] .. " arguments.", 0)
             end
-            if stub == self.DEFINED and name ~= "Rule" then
+            if stub == DEFINED and name ~= "Rule" then
                 error("The kernel numbers the rules by (" .. dollars(stub) .. "), so the event has to be called "
                     .. "(Rule $n).", 0)
             end
-            if KERNEL_REFERENCES[name] and not (stub == self.DEFINED and name == "Rule") then
+            if KERNEL_REFERENCES[name] and not (stub == DEFINED and name == "Rule") then
                 error("The kernel's references already use (" .. name .. " $n), so pick another name.", 0)
             end
             local old_name = self.event_names[stub]
