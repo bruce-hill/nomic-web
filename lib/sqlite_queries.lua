@@ -4,24 +4,24 @@
 -- `statements`.
 local sqlite3 = require("lsqlite3")
 
-local Statements = {}
-Statements.__index = Statements
+local SqliteQueries = {}
+SqliteQueries.__index = SqliteQueries
 
 -- A class that inherits the methods below. `what` names the class's data in errors, like
 -- "the chat".
-function Statements.subclass(what)
-    local class = setmetatable({what=what}, {__index=Statements})
+function SqliteQueries.subclass(what)
+    local class = setmetatable({what=what}, {__index=SqliteQueries})
     class.__index = class
     return class
 end
 
 -- Raises an error with SQLite's message, unless `code` is OK or `allowed`
-function Statements.check(db, code, what, allowed)
+function SqliteQueries.check(db, code, what, allowed)
     if code ~= sqlite3.OK and code ~= allowed then error(what .. " failed: " .. db:errmsg(), 0) end
 end
 
--- A prepared statement, which Statements:finalize finalizes
-function Statements:prepare(text)
+-- A prepared statement, which SqliteQueries:finalize finalizes
+function SqliteQueries:prepare(text)
     local statement = self.db:prepare(text)
     if not statement then error("Preparing a query of " .. self.what .. " failed: " .. self.db:errmsg(), 0) end
     self.statements[#self.statements + 1] = statement
@@ -32,10 +32,10 @@ end
 -- method resets the statement first. The limits of the running code can stop the
 -- statement's last use partway through, after a step and before the reset (see the event
 -- queries in sandbox.lua).
-function Statements:rows(statement, ...)
+function SqliteQueries:rows(statement, ...)
     statement:reset()
     local values = table.pack(...)
-    for i = 1, values.n do Statements.check(self.db, statement:bind(i, values[i]), "Using " .. self.what) end
+    for i = 1, values.n do SqliteQueries.check(self.db, statement:bind(i, values[i]), "Using " .. self.what) end
     local rows = {}
     while true do
         local code = statement:step()
@@ -49,9 +49,9 @@ function Statements:rows(statement, ...)
     end
 end
 
-function Statements:finalize()
+function SqliteQueries:finalize()
     for _, statement in ipairs(self.statements) do statement:finalize() end
     self.statements = {}
 end
 
-return Statements
+return SqliteQueries

@@ -25,7 +25,7 @@
 -- outside any transaction. The module never writes while the sandbox works out a view,
 -- because that transaction is always rolled back.
 local sqlite3 = require("lsqlite3")
-local Statements = require("statements")
+local SqliteQueries = require("sqlite_queries")
 
 local direct_messages = {}
 
@@ -49,8 +49,8 @@ local SCHEMA = {
         .. "sender TEXT NOT NULL, seq INTEGER NOT NULL, note TEXT NOT NULL, time INTEGER NOT NULL)",
 }
 
-local DirectMessages = Statements.subclass("the direct messages")
-local check = Statements.check
+local DirectMessages = SqliteQueries.subclass("the direct messages")
+local check = SqliteQueries.check
 
 -- The direct messages in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the tables if the database doesn't have them yet.

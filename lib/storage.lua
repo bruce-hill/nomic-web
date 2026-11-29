@@ -24,12 +24,12 @@
 -- crash of the machine can lose the last few entries. A crash never leaves part of an
 -- entry, and it never leaves the file in a state that SQLite can't read.
 local sqlite3 = require("lsqlite3")
-local Statements = require("statements")
+local SqliteQueries = require("sqlite_queries")
 local store = require("store")
 local events = require("events")
 local direct_messages = require("direct_messages")
 
-local Storage = Statements.subclass("the database")
+local Storage = SqliteQueries.subclass("the database")
 
 local SCHEMA = [[
 PRAGMA journal_mode = WAL;
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS journal (
 );
 ]]
 
-local check = Statements.check
+local check = SqliteQueries.check
 
 -- Returns the database at a path, and makes it if there isn't one. The database reads
 -- entries only when they're needed (see Storage:history). The database's record of events

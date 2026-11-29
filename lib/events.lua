@@ -43,7 +43,7 @@
 -- record that's never closed.)
 local sqlite3 = require("lsqlite3")
 local digest = require("openssl.digest")
-local Statements = require("statements")
+local SqliteQueries = require("sqlite_queries")
 local store = require("store")
 
 local events = {}
@@ -108,8 +108,8 @@ local function where(text, indexed)
     return string.format(text, table.concat(conditions, " AND "))
 end
 
-local EventLog = Statements.subclass("the record of events")
-local check = Statements.check
+local EventLog = SqliteQueries.subclass("the record of events")
+local check = SqliteQueries.check
 
 -- The record of events in a SQLite database, given as an lsqlite3 connection. This
 -- function makes the record's table and indexes if the database doesn't have them yet.
