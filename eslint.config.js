@@ -1,6 +1,14 @@
 // Settings for ESLint, which `make check` runs on the page's scripts
 import js from "@eslint/js";
-import globals from "globals";
+
+// The browser globals that the page's scripts use. A script that uses another one needs it
+// added here.
+const browserGlobals = Object.fromEntries([
+  "AbortController", "CSS", "DOMParser", "Highlight", "Node", "NodeFilter", "TextDecoderStream",
+  "URLSearchParams", "WebSocket", "clearInterval", "clearTimeout", "confirm", "document", "fetch",
+  "history", "localStorage", "location", "matchMedia", "prompt", "setInterval", "setTimeout",
+  "window",
+].map(name => [name, "readonly"]));
 
 export default [
   js.configs.recommended,
@@ -8,7 +16,7 @@ export default [
     files: ["static/js/**/*.js"],
     languageOptions: {
       sourceType: "module",
-      globals: globals.browser,
+      globals: browserGlobals,
     },
     rules: {
       // The page uses empty catch blocks for errors that the page can ignore. For example,
