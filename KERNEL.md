@@ -1,9 +1,8 @@
 # The kernel
 
 The kernel gives the rules abilities that a sandbox doesn't have on its own. The kernel is
-lib/kernel.nom and the actions that `Sandbox.new` (lib/sandbox.lua) gives the rules. The
-Lua code that the kernel's macros compile to calls the kernel's own actions, like
-`(kernel fire $stub $...)`. Rules don't need those actions. People's sandboxes have only
+lib/kernel.nom and the actions that lib/kernel.lua gives the rules. The Lua code that the
+kernel's macros compile to calls the kernel's own actions, like `(kernel fire $stub $...)`. Rules don't need those actions. People's sandboxes have only
 the references, like `(Person $id)`. README.md says how rules use the kernel, and why some
 parts of the kernel work the way they do.
 

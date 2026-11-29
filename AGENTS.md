@@ -12,13 +12,16 @@ server (`server.lua`) runs the game in a sandbox (`lib/sandbox.lua`), and a web 
 - `AUTHORITY.md`: approval, protection, and what each change to the game needs.
 - `rules/*.nom`: the starting rules. Each definition is a rule, numbered in order across
   the files by its definition event. A file's number only orders the files.
-- `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game.
+- `lib/kernel.nom`, `lib/sandbox.lua`: the kernel. `lib/nomic.lua`: the game. Other files add
+  methods to the sandbox by the part of the game that they're about. `lib/enactment.lua` enacts
+  proposals, `lib/reading.lua` says what people can read, `lib/views.lua` works out panels,
+  feeds, menus and titles, and `lib/rule_analysis.lua` has the call graph.
+- `lib/kernel.lua`: the kernel's library. The library has the kernel's actions, the stdlib's
+  general-purpose actions for text, lists and time, and the Lua code of the kernel's macros.
 - `static/css/*.css`: the core stylesheets, which lay out the page. `static/themes/*.css`:
   the themes. A theme sets the colors and fonts that the core reads, and it can restyle
   anything else. The theme link in `static/index.html` lists the themes, and people pick
   one in the settings (`static/js/settings.js`).
-- `lib/kernel.lua`: the kernel's library. The library has the kernel's actions, the stdlib's
-  general-purpose actions for text, lists and time, and the Lua code of the kernel's macros.
 - `draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The
   helper runs outside the game and only reads the game's database.
 - `tests/test_*.lua`: the tests. `tests/test_kernel.lua` tests the kernel with the small
