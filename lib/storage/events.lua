@@ -146,10 +146,12 @@ function events.open(db)
     -- as the record keeps the handle. A timer without an interval (a4) that went off
     -- isn't pending.
     local handle = "?4 || s.ordinal || ?5"
+    -- (Without the unary + in MAX(+o.a2), SQLite reads the whole index of a2 to find the
+    -- maximum, so a timer that never went off costs a scan of every time that a timer did.)
     local went_off = "SELECT %s FROM events o WHERE o.stub = (SELECT id FROM stubs WHERE stub = ?2) AND o.a1 = "
         .. handle
     self.select_pending = self:prepare("SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3, s.a4, ("
-        .. string.format(went_off, "MAX(o.a2)") .. ") FROM events s "
+        .. string.format(went_off, "MAX(+o.a2)") .. ") FROM events s "
         .. "WHERE s.stub = (SELECT id FROM stubs WHERE stub = ?1) "
         .. "AND NOT EXISTS (SELECT 1 FROM events c WHERE c.stub = (SELECT id FROM stubs WHERE stub = ?3) "
         .. "AND c.a1 = " .. handle .. ") "
