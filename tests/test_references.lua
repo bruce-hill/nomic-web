@@ -1,14 +1,9 @@
 -- Checks how references are written as text
-package.path = "lib/?.lua;" .. package.path
+package.path = "tests/?.lua;" .. package.path
+local h = require("harness")
 local references = require("references")
 
-local failures = 0
-local function expect(cond, what)
-    if not cond then
-        failures = failures + 1
-        print("FAIL " .. what)
-    end
-end
+local expect = h.expect
 
 expect(references.person("guest:alice") == '(Person "guest:alice")', "a person is their ID")
 expect(references.person_id('(Person "guest:alice")') == "guest:alice", "a person's ID can be read back")
@@ -35,8 +30,4 @@ for _, bad in ipairs({'say "hi"', "a\nb", "$x", {}, -1, 1/0, 0/0, 1e20}) do
 end
 expect(references.is_quotable("rc:1234") and not references.is_quotable('a"b'), "IDs have to fit in quotes")
 
-if failures > 0 then
-    print(failures .. " reference test(s) failed")
-    os.exit(1)
-end
-print("references: ok")
+h.finish("references")

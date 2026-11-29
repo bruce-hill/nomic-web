@@ -1,15 +1,10 @@
 -- Checks session cookies and reading secrets files
-package.path = "lib/?.lua;" .. package.path
+package.path = "tests/?.lua;" .. package.path
+local h = require("harness")
 local session = require("session")
 local read_secrets = require("secrets")
 
-local failures = 0
-local function expect(cond, what)
-    if not cond then
-        failures = failures + 1
-        print("FAIL " .. what)
-    end
-end
+local expect = h.expect
 
 local key, now = "test key", 1000
 local cookie = session.sign(key, "rc:1", {username="alice", name="Alice A"}, now + 60)
@@ -49,5 +44,4 @@ expect(secrets.D == "abc123", "comment after a value")
 expect(secrets.E == "", "empty value")
 expect(secrets.F == "x#y", "# inside a value")
 
-if failures > 0 then os.exit(1) end
-print("session: ok")
+h.finish("session")
