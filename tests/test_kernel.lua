@@ -1443,10 +1443,10 @@ test("the record of events", function()
     replayed:submit("bob", "report", reply)
     expect(has(out.announced, "Noted: 1 by @\"bob\", 2 by @\"alice\"") and has(out.announced, "Last noted at 7"),
         "replaying gives the same records")
-    -- An event has at most 8 arguments
+    -- An event has at most 6 arguments
     time = 60000
-    enact(recording, "alice", "    ($a $b $c $d $e $f $g $h $i were noted) is an event with checks: do nothing")
-    expect(has(out.replies, "An event can have at most 8 arguments."), "an event has at most 8 arguments")
+    enact(recording, "alice", "    ($a $b $c $d $e $f $g were noted) is an event with checks: do nothing")
+    expect(has(out.replies, "An event can have at most 6 arguments."), "an event has at most 6 arguments")
 end)
 
 test("long references", function()

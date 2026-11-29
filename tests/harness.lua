@@ -87,7 +87,7 @@ end
 -- the rules' data is kept in, and which rules are in force. Messages are events, so they're
 -- part of it.
 local DATA = {
-    "SELECT e.sequence, e.entry, e.time, s.stub, e.a1, e.a2, e.a3, e.a4, e.a5, e.a6, e.a7, e.a8 "
+    "SELECT e.sequence, e.entry, e.time, s.stub, e.a1, e.a2, e.a3, e.a4, e.a5, e.a6 "
         .. "FROM events e JOIN stubs s ON s.id = e.stub ORDER BY e.sequence",
     "SELECT * FROM texts ORDER BY hash",
 }

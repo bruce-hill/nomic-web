@@ -32,7 +32,7 @@ local codec = require("storage.argument_codec")
 
 local events = {}
 
-local MAX_ARGUMENTS = 8         -- arguments that an event can have
+local MAX_ARGUMENTS = 6         -- arguments that an event can have
 local PAGE = 64                 -- rows that (for each time ...) reads at once
 events.MAX_ARGUMENTS = MAX_ARGUMENTS
 

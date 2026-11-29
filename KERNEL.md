@@ -328,7 +328,7 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   the checks' calls as the event's calls. Checks don't run while the rules run again. An
   event without any checks says `with checks: do nothing`. A definition without checks is
   a compile error. Defining the event again replaces its checks, and keeps its listeners
-  and the times it happened. An event has at most 8 arguments, and each argument is at
+  and the times it happened. An event has at most 6 arguments, and each argument is at
   most 64 KB, as text or as a table (see storage/events.lua). The game keeps a long argument once,
   by its hash, however many events have it.
 - Making an event happen returns the handle of the time it happened. A handle is a
