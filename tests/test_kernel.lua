@@ -5,7 +5,7 @@ package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
 local Game = require("nomic")
 local Sandbox = require("sandbox")
-local store = require("store")
+local plain_data = require("plain_data")
 
 h.rules = Sandbox.starting_rules("tests/rules")
 
@@ -347,7 +347,7 @@ test("replaying history", function()
     enact(game, "bob", '    (greeting) means "hi"\n    give (Person "bob") 13 points')
     game:submit("carol", 'say "hello"', reply)
     local entries = {}
-    for i, text in ipairs(out.saved) do entries[i] = store.deserialize(text) end
+    for i, text in ipairs(out.saved) do entries[i] = plain_data.deserialize(text) end
     local count = #game:rules()
     local state = [[print (greeting) " " ((Person "bob")'s points)]]
     local live_state = inspect(game, state)
@@ -609,7 +609,9 @@ test("requests that aren't tables", function()
     local count = "print (the number of times (a request was handled))"
     local live_events = inspect(odd, count)
     local entries = {}
-    for _, entry in ipairs(odd.history) do entries[#entries + 1] = store.deserialize(store.serialize(entry)) end
+    for _, entry in ipairs(odd.history) do
+        entries[#entries + 1] = plain_data.deserialize(plain_data.serialize(entry))
+    end
     local replayed_events = inspect(new_game(entries), count)
     expect(live_events == "3" and replayed_events == live_events,
         "replaying requests that aren't tables gives the same state (live "

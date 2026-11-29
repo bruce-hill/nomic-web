@@ -4,7 +4,7 @@
 require("nomsu_install")
 local nomsu = require("nomsu")
 local Text = require("text")
-local store = require("store")
+local plain_data = require("plain_data")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
 local code_obj = require("code_obj")
@@ -282,7 +282,7 @@ local function dollars(stub) return (string.gsub(stub, "%f[%w]%d+%f[%W]", "$")) 
 -- Fail unless a value fits in MAX_PANEL bytes as data. The error is `what` and the
 -- problem.
 local function check_size(value, what)
-    local ok, serialized = pcall(store.serialize, value)
+    local ok, serialized = pcall(plain_data.serialize, value)
     if not ok or #serialized > MAX_PANEL then error(what .. (ok and "it's too big" or serialized), 0) end
 end
 

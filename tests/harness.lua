@@ -6,7 +6,7 @@
 -- each test checks replays without saying so.
 package.path = "lib/?.lua;" .. package.path
 local Game = require("nomic")
-local store = require("store")
+local plain_data = require("plain_data")
 local event_logs = require("events")
 local sqlite3 = require("lsqlite3")
 
@@ -132,7 +132,7 @@ function harness.new_game(entries, clock, restart)
             out.told[#out.told + 1] = recipient .. ": " .. text
         end,
         log=function(text) out.logged[#out.logged + 1] = rendered(text) end,
-        record=function(entry) out.saved[#out.saved + 1] = store.serialize(entry) end,
+        record=function(entry) out.saved[#out.saved + 1] = plain_data.serialize(entry) end,
         rules_changed=function(rules) out.rule_updates[#out.rule_updates + 1] = #rules end,
         marked=function(messages)
             for _, message in ipairs(messages) do out.marked[#out.marked + 1] = message end

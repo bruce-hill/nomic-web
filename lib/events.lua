@@ -26,7 +26,7 @@
 --   p: a person, followed by the person's ID
 --   y or n: yes or no
 --   x: a number that SQLite can't keep, like 1/0, followed by the number
---   t: a table, followed by the table as store.serialize_args saves it
+--   t: a table, followed by the table as plain_data.serialize_args saves it
 --   h: a long argument, followed by its hash in `texts`
 -- An argument that equals another one is kept the same way, so a query can match an
 -- argument by what's kept, even a long argument.
@@ -44,7 +44,7 @@
 local sqlite3 = require("lsqlite3")
 local digest = require("openssl.digest")
 local SqliteQueries = require("sqlite_queries")
-local store = require("store")
+local plain_data = require("plain_data")
 
 local events = {}
 
@@ -230,7 +230,7 @@ local function encode(value, id_of)
     if t == "string" then
         kept = "s" .. value
     elseif t == "table" then
-        local ok, text = pcall(store.serialize_args, value, id_of)
+        local ok, text = pcall(plain_data.serialize_args, value, id_of)
         if not ok then error("An event's arguments can only be data: " .. text, 0) end
         kept = "t" .. text
     else
@@ -254,7 +254,7 @@ local function decode(kept, person, text)
     if kind == "h" then return decode(text(rest), person, text) end
     if kind == "s" then return rest end
     if kind == "p" then return person(rest) end
-    if kind == "t" then return store.deserialize_args(rest, person) end
+    if kind == "t" then return plain_data.deserialize_args(rest, person) end
     return SPECIAL[kept]
 end
 

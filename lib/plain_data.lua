@@ -3,8 +3,8 @@
 -- metatables. The history is saved this way (see storage.lua). The game also uses this
 -- module to check and measure the values that leave the game's sandbox, like requests,
 -- answers and panels. The tables that the rules keep in events and timers need more than
--- plain data, so they have functions of their own (see store.serialize_args).
-local store = {}
+-- plain data, so they have functions of their own (see plain_data.serialize_args).
+local plain_data = {}
 
 -- Lua can't parse table literals nested ~200 deep
 local MAX_DEPTH = 100
@@ -52,7 +52,7 @@ end
 
 -- Some plain data as Lua source. If the value isn't plain data, raises an error that
 -- names the place that isn't plain, like "value.f is a function".
-function store.serialize(value)
+function plain_data.serialize(value)
     local out, seen = {}, {}
     local function write(v, path, depth)
         local t, scalar = type(v), scalar_source(v)
@@ -107,10 +107,10 @@ end
 -- Conversion of the rules' tables to Lua source, and back, with the same shape (see the
 -- replay invariant, and the table arguments in events.lua). The tables can share tables,
 -- have cycles, and have people in them.
---   store.serialize_args(value, id_of, name) gives the text. id_of(v) is the ID of the
+--   plain_data.serialize_args(value, id_of, name) gives the text. id_of(v) is the ID of the
 --   person v, or nil if v isn't a person. The text has each person's ID in place of the
 --   person.
---   store.deserialize_args(text, person) gives the value again. person(id) is the person
+--   plain_data.deserialize_args(text, person) gives the value again. person(id) is the person
 --   with the ID `id`.
 -- The text makes every table first, in the order that the tables are first reached,
 -- breadth first. Then the text sets the tables' keys. It sets each table's keys in the
@@ -122,9 +122,9 @@ end
 --     T[2][1] = P("rc:1234")
 --     ...
 --     return T[1]
--- store.serialize_args raises an error that names the place that can't be saved, like
+-- plain_data.serialize_args raises an error that names the place that can't be saved, like
 -- "value.f is a function". The error uses `name` in place of "value" if `name` is given.
-function store.serialize_args(value, id_of, name)
+function plain_data.serialize_args(value, id_of, name)
     name = name or "value"
     -- The place where each table was first reached, as the number of the parent table and
     -- the table's key in the parent. The path is built as text only for an error.
@@ -196,7 +196,7 @@ end
 -- a few instructions for each byte. serialize_args never writes text that runs much
 -- more, like a loop that never ends. So this function stops such text with an error.)
 local INSTRUCTIONS_PER_BYTE = 10
-function store.deserialize_args(text, person)
+function plain_data.deserialize_args(text, person)
     local fn, err = load(text, "=args", "t", {P=person})
     if not fn then error("corrupt arguments: " .. err, 0) end
     local runner = coroutine.create(fn)
@@ -208,7 +208,7 @@ function store.deserialize_args(text, person)
     return value
 end
 
-function store.deserialize(text)
+function plain_data.deserialize(text)
     local fn, err = load("return " .. text, "=data", "t", {})
     if not fn then error("corrupt data: " .. err, 0) end
     local value = fn()
@@ -216,4 +216,4 @@ function store.deserialize(text)
     return value
 end
 
-return store
+return plain_data

@@ -28,7 +28,7 @@ local code_version = require("code_version")
 local trial = require("trial")
 local analysis = require("rule_analysis")
 local Limits = require("nomsu_limits")
-local store = require("store")
+local plain_data = require("plain_data")
 local events = require("events")
 local direct_messages = require("direct_messages")
 local view_text = require("views").text_of
@@ -232,7 +232,7 @@ function Game:thread_messages(person, thread, before)
     self.chat_shown[person] = shown
     for i = #found.messages, 1, -1 do
         local message = found.messages[i]
-        shown[message.id] = store.serialize(message)
+        shown[message.id] = plain_data.serialize(message)
         list[#list + 1] = message
     end
     return list, found.more
@@ -280,7 +280,7 @@ function Game:recent(person)
         if titles[message.thread] then list[#list + 1] = message end
     end
     local shown = {}
-    for _, message in ipairs(list) do shown[message.id] = store.serialize(message) end
+    for _, message in ipairs(list) do shown[message.id] = plain_data.serialize(message) end
     self.chat_shown[person] = shown
     return list
 end
@@ -298,7 +298,7 @@ function Game:refresh_chat(ids)
         if before then
             local changed, removed, now, oldest = {}, {}, {}, math.huge
             for _, message in ipairs(self:recent(id)) do
-                local text = store.serialize(message)
+                local text = plain_data.serialize(message)
                 now[message.id], oldest = text, math.min(oldest, message.id)
                 if before[message.id] and before[message.id] ~= text then
                     message.to = {id}
@@ -320,7 +320,7 @@ function Game:refresh_chat(ids)
                 titles = titles or self:titles()
                 for _, message in ipairs(self:seen_by({id}, older)[id]) do
                     if titles[message.thread] then
-                        local text = store.serialize(message)
+                        local text = plain_data.serialize(message)
                         still[message.id], self.chat_shown[id][message.id] = true, text
                         if before[message.id] ~= text then
                             message.to = {id}
@@ -374,7 +374,7 @@ end
 -- problem, like Game:menu.
 function Game:open_menu(person, reference, request)
     local reads, sections, problem = self.sandbox:noting_reads(self.menu, self, person, reference)
-    self.menus[person] = {reference=reference, request=request, shown=store.serialize({sections, problem}),
+    self.menus[person] = {reference=reference, request=request, shown=plain_data.serialize({sections, problem}),
         reads=reads}
     return sections, problem
 end
@@ -641,7 +641,7 @@ function Game:handle_entry(entry, who, reply)
         -- messages that mention titled things show the titles. A new rule, a new proposal
         -- or a new thread can change the titles. The page adds a new thread to its list
         -- when the thread's first message comes.
-        local titles = store.serialize(self:titles())
+        local titles = plain_data.serialize(self:titles())
         if titles ~= self.titles_sent then
             self.titles_sent = titles
             self.threads_changed()
@@ -682,7 +682,7 @@ function Game:tell_new_messages(before)
         local shown = self.chat_shown[id] or {}
         self.chat_shown[id] = shown
         for _, message in ipairs(seen[id]) do
-            shown[message.id] = store.serialize(message)
+            shown[message.id] = plain_data.serialize(message)
             self.tell(id, message)
         end
     end
@@ -705,7 +705,7 @@ function Game:tell_reactions(before)
     for _, id in ipairs(ids) do
         local shown = self.chat_shown[id] or {}
         for _, message in ipairs(seen[id]) do
-            local text = store.serialize(message)
+            local text = plain_data.serialize(message)
             if shown[message.id] and shown[message.id] ~= text then
                 shown[message.id], message.to = text, {id}
                 changed[#changed + 1] = message
@@ -719,7 +719,7 @@ end
 -- (see Game:submit). Returns whether the game handled the request, followed by the answer
 -- or the problem as text. The rules' replies go to `reply` (see Game:handle_entry).
 function Game:answer(person, request, thread, reply)
-    local ok, request_text = pcall(store.serialize, request)
+    local ok, request_text = pcall(plain_data.serialize, request)
     if not ok or #request_text > MAX_REQUEST then
         return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
     end
@@ -734,7 +734,7 @@ function Game:answer(person, request, thread, reply)
     if not run_ok and is_denial(result) then return false, short(result) end
     if not run_ok then return false, "The game had an error: " .. short(result) end
     if result ~= nil then
-        local serialized_ok, serialized = pcall(store.serialize, result)
+        local serialized_ok, serialized = pcall(plain_data.serialize, result)
         if not serialized_ok or #serialized > MAX_ANSWER then
             local why = serialized_ok and "it's too big" or serialized
             return false, "The game's answer can't be sent: " .. why
@@ -792,7 +792,7 @@ function Game:show_panels()
     for _, id in ipairs(ids) do
         local view = views[id]
         self.shown_at[id] = self.changes
-        local ok, text = pcall(store.serialize, view)
+        local ok, text = pcall(plain_data.serialize, view)
         if ok and text ~= self.shown[id] then
             self.shown[id] = text
             self.panels_changed(id, view)
@@ -811,7 +811,7 @@ function Game:show_panels()
                 reads, sections, problem = nil, nil, "That menu couldn't be worked out."
             end
             open.reads = reads
-            local shown = store.serialize({sections, problem})
+            local shown = plain_data.serialize({sections, problem})
             if shown ~= open.shown then
                 open.shown = shown
                 self.menu_changed(id, open.request, sections, problem)
@@ -844,7 +844,7 @@ end
 -- keeps what the person was shown, so that it can tell when the notifications change.
 function Game:notifications(person)
     local list, unread = self:work_out_notifications(person)
-    local ok, text = pcall(store.serialize, {list, unread})
+    local ok, text = pcall(plain_data.serialize, {list, unread})
     if ok then self.shown_notifications[person] = text end
     return list, unread
 end
@@ -854,7 +854,7 @@ end
 function Game:show_notifications(person)
     if not self.sandbox:changed_since(self.notification_reads[person]) then return end
     local list, unread = self:work_out_notifications(person)
-    local ok, text = pcall(store.serialize, {list, unread})
+    local ok, text = pcall(plain_data.serialize, {list, unread})
     if ok and text ~= self.shown_notifications[person] then
         self.shown_notifications[person] = text
         self.notifications_changed(person, list, unread)
@@ -866,7 +866,7 @@ end
 -- Sandbox:view_feeds), so this is quick when nothing that a feed read has changed.
 function Game:show_feeds(person)
     local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
-    local ok, text = pcall(store.serialize, views[person])
+    local ok, text = pcall(plain_data.serialize, views[person])
     if ok and text ~= self.shown_feeds[person] then
         self.shown_feeds[person] = text
         self.feeds_changed(person, views[person], self:feed_openings(person, views[person]))
@@ -881,7 +881,7 @@ end
 function Game:feeds(person)
     if not self.sandbox:profile(person) then return {}, {} end
     local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
-    local ok, text = pcall(store.serialize, views[person])
+    local ok, text = pcall(plain_data.serialize, views[person])
     if ok then self.shown_feeds[person] = text end
     return views[person], self:feed_openings(person, views[person])
 end
@@ -914,7 +914,7 @@ function Game:feed_openings(person, feeds)
     for _, message in ipairs(self:seen_by({person}, found)[person]) do
         if message.thread and not openings[message.thread] then
             openings[message.thread] = message
-            shown[message.id] = store.serialize(message)
+            shown[message.id] = plain_data.serialize(message)
         end
     end
     return openings
@@ -930,7 +930,7 @@ function Game:panels(person)
         return self.sandbox:view({person}, self:now())
     end)
     local view = views[person]
-    local ok, text = pcall(store.serialize, view)
+    local ok, text = pcall(plain_data.serialize, view)
     if ok then self.shown[person], self.shown_at[person] = text, self.changes end
     return view
 end
@@ -1100,7 +1100,7 @@ function Game:set_profile(person, profile)
     end
     profile = copy
     local current = self.sandbox:profile(person)
-    if current and store.serialize(current) == store.serialize(profile) then return end
+    if current and plain_data.serialize(current) == plain_data.serialize(profile) then return end
     self:run_due()
     self:commit_kernel_entry({person=person, profile=profile, time=self:now()})
 end

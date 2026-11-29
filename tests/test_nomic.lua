@@ -3,7 +3,7 @@ package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
 local Game = require("nomic")
 local analysis = require("rule_analysis")
-local store = require("store")
+local plain_data = require("plain_data")
 
 local out, test, expect, has, inspect = h.out, h.test, h.expect, h.has, h.inspect
 local new_game, game_with, join, reply = h.new_game, h.game_with, h.join, h.reply
@@ -979,7 +979,7 @@ test("panels", function()
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
     expect(string.find(part("alice", "How to play", "text").text, "Open proposals", 1, true),
         "the guide mentions the open proposals panel")
-    expect(store.serialize(shown:panels("bob")) == store.serialize(seen.bob),
+    expect(plain_data.serialize(shown:panels("bob")) == plain_data.serialize(seen.bob),
         "a player who connects gets their panels")
 
     changes = {}

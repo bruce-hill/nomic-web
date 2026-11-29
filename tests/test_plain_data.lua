@@ -1,7 +1,7 @@
 -- Checks that plain data survives a round trip through the serializer
 package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
-local store = require("store")
+local plain_data = require("plain_data")
 
 local expect = h.expect
 
@@ -13,8 +13,8 @@ local original = {
     int=3, float=3.0, negzero=-0.0, maxint=math.maxinteger, minint=math.mininteger,
     global="reserved in some Lua 5.5 builds",
 }
-local text = store.serialize(original)
-local copy = store.deserialize(text)
+local text = plain_data.serialize(original)
+local copy = plain_data.deserialize(text)
 expect(copy["end"] == "keyword key" and copy["with space"] == 1 and copy[true] == false
     and copy[1.5] == "float key", "keys")
 expect(copy.big == 2^60 and copy.small == -0.1 and copy.inf == math.huge and copy.ninf == -math.huge
@@ -24,10 +24,10 @@ expect(math.type(copy.int) == "integer" and math.type(copy.float) == "float" and
     and 1 / copy.negzero == -math.huge and copy.maxint == math.maxinteger and copy.minint == math.mininteger
     and copy.global == original.global, "integers and floats")
 expect(copy.list[3][2][1] == 4, "nested lists")
-expect(store.serialize(copy) == text, "serializing is deterministic")
+expect(plain_data.serialize(copy) == text, "serializing is deterministic")
 
 local function rejects(value, message)
-    local ok, err = pcall(store.serialize, value)
+    local ok, err = pcall(plain_data.serialize, value)
     expect(not ok and string.find(err, message, 1, true), "rejects " .. message .. " (got " .. tostring(err) .. ")")
 end
 local cycle = {}
@@ -52,8 +52,8 @@ do
         return objects[id]
     end
     local function id_of(v) return ids[v] end
-    local function save(v) return store.serialize_args(v, id_of) end
-    local function load_args(saved) return store.deserialize_args(saved, person) end
+    local function save(v) return plain_data.serialize_args(v, id_of) end
+    local function load_args(saved) return plain_data.deserialize_args(saved, person) end
     local alice, bob = person("rc:1"), person("guest:bob")
 
     local shared = {1, 2}
@@ -117,7 +117,7 @@ do
     expect(string.find(problem({[print]=1}), "value (a key) is a function", 1, true), "a function can't be a key")
 
     -- Loading stops text that does much more work than saved arguments would, like a loop.
-    local function loads(source) return (pcall(store.deserialize_args, source, person)) end
+    local function loads(source) return (pcall(plain_data.deserialize_args, source, person)) end
     expect(not loads("while true do end") and not loads("local t = {} for i = 1, 1e9 do t[i] = i end return t"),
         "text that does too much isn't loaded")
     expect(not loads("return os.exit()") and loads("return P('rc:1')"),
@@ -141,4 +141,4 @@ do
     expect(took < 2, "a state of 80,000 values is saved and loaded quickly (" .. took .. " seconds)")
 end
 
-h.finish("store")
+h.finish("plain_data")

@@ -4,7 +4,7 @@
 --   journal: the game's history, with one row for each entry, in order. A row has the
 --            entry's sequence number and time (see Game:now). The sequence number is the
 --            entry's position in the history. A row also has the entry as plain data (see
---            store.lua).
+--            plain_data.lua).
 --   events: every event that happened in the entries that are in effect (see events.lua).
 --           This table is the only record of those events. Definitions, timers and
 --           people's profiles are events too (see Sandbox:load_definitions, timers.lua and
@@ -25,7 +25,7 @@
 -- entry, and it never leaves the file in a state that SQLite can't read.
 local sqlite3 = require("lsqlite3")
 local SqliteQueries = require("sqlite_queries")
-local store = require("store")
+local plain_data = require("plain_data")
 local events = require("events")
 local direct_messages = require("direct_messages")
 
@@ -64,7 +64,7 @@ end
 function Storage:entry(seq)
     local row = self:rows(self.select_entry, seq)[1]
     if not row then error(self.path .. " has no entry " .. seq .. " of the history", 0) end
-    return store.deserialize(row[1])
+    return plain_data.deserialize(row[1])
 end
 
 -- The history as an object that acts like a list of its entries. # gives the number of
@@ -91,7 +91,7 @@ end
 -- fails. The entry's events are saved in the same transaction. The game opens that
 -- transaction (see Game:commit), so if the entry isn't saved, its events aren't either.
 function Storage:append(seq, entry)
-    local text = store.serialize(entry)
+    local text = plain_data.serialize(entry)
     self:rows(self.insert, seq, math.tointeger(entry.time) or 0, text)
     -- (The history's added entry is saved now, so the history reads the entry from the
     -- database from now on.)

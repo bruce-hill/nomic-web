@@ -9,7 +9,7 @@ local digest = require("openssl.digest")
 
 local FORMAT = 5
 local FILES = {"sandbox.lua", "kernel_macros.lua", "stdlib.lua", "rule_analysis.lua", "views.lua", "timers.lua",
-    "events.lua", "store.lua"}
+    "events.lua", "plain_data.lua"}
 local HERE = string.match(debug.getinfo(1, "S").source, "^@(.*/)") or "./"
 
 local parts = {"format " .. FORMAT, Sandbox.KERNEL, table.concat(require("nomsu_version"), "."), _VERSION}
