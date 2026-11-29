@@ -1,4 +1,4 @@
-import {element, button, actAsButton, hidden, newTabLink, scrollBehavior} from "./dom.js";
+import {element, scrollBehavior} from "./dom.js";
 import {personNode, hueOf} from "./people.js";
 import {highlightNomsu} from "./nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
@@ -48,10 +48,17 @@ function referenceNode(ref) {
   else {
     // A span that acts like a button. A button's text can't be selected, so the reference in
     // a button couldn't be copied.
-    node = element("span", "ref-pill", element("span", "ref-name", displayText(ref)), rawText(ref.text));
-    actAsButton(node, () => openMenu(ref.text, node));
+    node = element("span", "ref-pill");
+    node.tabIndex = 0;
+    node.setAttribute("role", "button");
+    node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
     node.setAttribute("aria-haspopup", "dialog");
     node.addEventListener("click", () => openMenu(ref.text, node));
+    node.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      openMenu(ref.text, node);
+    });
     menuOnHover(node, ref.text);
   }
   node.dataset.ref = ref.text;
@@ -77,15 +84,28 @@ export function renameReferences() {
 }
 
 // The hidden text of a reference. The text is in the page so that selections include it.
-const rawText = (raw) => hidden(element("span", "raw", raw));
+function rawText(raw) {
+  const span = element("span", "raw", raw);
+  span.setAttribute("aria-hidden", "true");
+  return span;
+}
 
 // A quote of a message, by its number. The quote shows the message's author and the start
 // of its text. Clicking the quote scrolls to the message, if it's still in the log. A
 // quote of a message that the server didn't send the page says that the message isn't in
 // the log. `raw` is the quote's reference.
 export function quoteNode(id, raw) {
-  const msg = knownMessages.get(id);
-  const node = button("quote", null, () => {
+  const msg = knownMessages.get(id), node = element("button", "quote");
+  node.type = "button";
+  node.dataset.id = id;
+  node.dataset.ref = raw;
+  if (msg && msg.from) node.style.setProperty("--hue", hueOf(msg.from));
+  const who = element("span", "quote-who", quoteWho(msg));
+  const said = element("span", "quote-text");
+  said.append(...withReferences(quoted(msg)));
+  node.append(who, said, rawText(raw));
+  node.title = msg ? "Go to this message" : "This message isn't in the log";
+  node.addEventListener("click", () => {
     const row = messageRowOf(id);
     if (!row) return;
     row.scrollIntoView({block: "center", behavior: scrollBehavior()});
@@ -93,12 +113,6 @@ export function quoteNode(id, raw) {
     void row.offsetWidth;
     row.classList.add("flash");
   });
-  node.dataset.id = id;
-  node.dataset.ref = raw;
-  if (msg && msg.from) node.style.setProperty("--hue", hueOf(msg.from));
-  node.title = msg ? "Go to this message" : "This message isn't in the log";
-  node.append(element("span", "quote-who", quoteWho(msg)),
-              element("span", "quote-text", ...withReferences(quoted(msg))), rawText(raw));
   return node;
 }
 
@@ -108,17 +122,19 @@ export function quoteNode(id, raw) {
 function relativeTime(seconds, raw) {
   const date = new Date(seconds * 1000);
   if (Number.isNaN(date.getTime())) return element("span", null, raw);
-  const node = element("time", "relative", element("span", "when", formatRelative(seconds)), rawText(raw));
+  const node = element("time", "relative");
+  node.append(element("span", "when", formatRelative(seconds)), rawText(raw));
   node.dateTime = date.toISOString();
   node.title = date.toLocaleString();
   node.dataset.seconds = String(seconds);
   return node;
 }
-setInterval(function keepTimesFresh() {
+function keepTimesFresh() {
   for (const node of document.querySelectorAll("time.relative > .when")) {
     node.textContent = formatRelative(Number(node.parentNode.dataset.seconds));
   }
-}, 30000);
+}
+setInterval(keepTimesFresh, 30000);
 
 const INLINE_CODE = /`([^`\n]+)`/y;
 const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/y;
@@ -130,7 +146,13 @@ const EMPHASIS = {"*": "strong", "/": "em", "_": "u"};
 const BEFORE_EMPHASIS = /[\s([{"']/, AFTER_EMPHASIS = /[\s.,;:!?)\]}"'-]/;
 const MAX_EMPHASIS = 1000; // characters, so that long lines of markers don't take long
 
-const linkElement = (url, label) => newTabLink(url, label, "noopener noreferrer nofollow");
+function linkElement(url, label) {
+  const a = element("a", null, label);
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer nofollow";
+  return a;
+}
 
 // The code, link, or reference at i in some text, or null. The format is {length, node}.
 // formatInline doesn't look for formatting inside code, links, and references, and emphasis
@@ -170,7 +192,9 @@ function emphasisAt(text, i, budget) {
     if (skip) { k += skip.length - 1; continue; }
     if (text[k] === marker && k > i + 1 && !/\s/.test(text[k - 1])
         && (k + 1 === text.length || AFTER_EMPHASIS.test(text[k + 1]) || isMarker(text[k + 1]))) {
-      return {length: k - i + 1, node: element(tag, null, ...formatInline(text.slice(i + 1, k), budget))};
+      const node = element(tag);
+      node.append(...formatInline(text.slice(i + 1, k), budget));
+      return {length: k - i + 1, node};
     }
   }
   return null;

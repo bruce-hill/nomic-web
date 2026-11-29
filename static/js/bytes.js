@@ -18,8 +18,13 @@ export function indexesOfBytes(text) {
 export function rangeOfBytes(node, start, stop) {
   const at = indexesOfBytes(node.textContent);
   if (!at.has(start) || !at.has(stop)) return null;
-  let from = at.get(start), to = at.get(stop), text;
+  return rangeOfIndexes(node, at.get(start), at.get(stop));
+}
+
+// The Range of some text in an element, from indexes in its text, or null
+export function rangeOfIndexes(node, from, to) {
   const range = document.createRange(), walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let text;
   while ((text = walker.nextNode())) {
     const length = text.data.length;
     if (from >= 0 && from <= length) range.setStart(text, from);

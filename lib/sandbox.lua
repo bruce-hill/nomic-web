@@ -1000,24 +1000,20 @@ function Sandbox.new(event_log, time, starting)
         -- Sandbox:view_panel).
         run_timers=function() self:run_timers() end,
         view_panel=function()
-            local viewing = self.viewing
-            if not viewing then error("Panels can only be worked out by the game.", 0) end
-            return self:collect(viewing.fn, viewing.viewer)
+            local view = viewing("Panels")
+            return self:collect(view.fn, view.viewer)
         end,
         view_feed=function()
-            local viewing = self.viewing
-            if not viewing then error("Feeds can only be worked out by the game.", 0) end
-            return viewing.fn(viewing.viewer)
+            local view = viewing("Feeds")
+            return view.fn(view.viewer)
         end,
         view_title=function()
-            local viewing = self.viewing
-            if not viewing then error("Titles can only be worked out by the game.", 0) end
-            return viewing.fn()
+            local view = viewing("Titles")
+            return view.fn()
         end,
         view_permission=function()
-            local viewing = self.viewing
-            if not viewing then error("Permissions can only be worked out by the game.", 0) end
-            return viewing.fn()
+            local view = viewing("Permissions")
+            return view.fn()
         end,
     }
     -- The functions that the kernel's macros call as Nomsu compiles code (see kernel.nom).

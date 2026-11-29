@@ -11,17 +11,6 @@ local macros = require("kernel_macros")
 
 local analysis = {}
 
--- The stub of a syntax tree that's an action, or nil
-local function stub_of(t)
-    return type(t) == "table" and t.type == "Action" and t:get_stub() or nil
-end
-
--- The syntax tree of some code, false for code that's empty, or nil if the code can't be
--- parsed
-local function parsed(sandbox, code)
-    local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
-    if ok then return tree or false end
-end
 
 -- The usage pattern of an action that a function defines, like "greet $who nicely". The
 -- pattern comes from the action's stub, like "greet 1 nicely", and the names of the
@@ -122,7 +111,8 @@ function analysis.actions(sandbox)
         if seen[pattern] then return end
         seen[pattern] = true
         local rule = origin and analysis.rule_of(sandbox.game, origin) or analysis.rule_of(sandbox, fn)
-        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_games_function(fn), rule=rule}
+        found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_games_function(fn),
+            rule=rule}
     end)
     table.sort(found, function(a, b) return a.pattern < b.pattern end)
     return found
@@ -155,6 +145,10 @@ local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1
 -- statements aren't definitions, like a statement that schedules a repeating task
 local LASTING = {["schedule 1 every"]=true}
 
+-- The stub of the statement that defines a section of a menu, like
+-- (menu "Vote" on (Proposal $n) for $viewer: ...)
+local MENU_STUB = "menu 1 on 2 for"
+
 -- The actions that a defining action defines. The result is each variant of the defining
 -- action's first argument that is an action. For example, ({a, b} means ...) defines (a)
 -- and (b), and ((give $n {point, points}) means ...) defines both variants of (give $n).
@@ -169,24 +163,24 @@ local function defined_by(definer)
     return {}
 end
 
--- Call visit(action) for each action that a syntax tree defines anywhere inside itself
-local function each_defined(t, visit)
-    if type(t) ~= "table" then return end
-    if DEFINERS[stub_of(t)] then
-        for _, action in ipairs(defined_by(t)) do visit(action) end
-    end
-    for _, child in ipairs(t) do each_defined(child, visit) end
-end
-
 -- The locations of the actions that some code defines, by stub. The location format is
 -- {start, stop}. `start` and `stop` are the defined action's byte offsets, counting from
 -- 0, and `stop` is just past the action's end. If the code defines an action more than
 -- once, the location is the last definition's.
 function analysis.definitions(sandbox, code)
+    local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
+    if not ok or not tree then return {} end
     local found = {}
-    each_defined(parsed(sandbox, code), function(action)
-        found[action:get_stub()] = {action.source.start - 1, action.source.stop - 1}
-    end)
+    local function walk(t)
+        if type(t) ~= "table" then return end
+        if t.type == "Action" and DEFINERS[t:get_stub()] then
+            for _, action in ipairs(defined_by(t)) do
+                found[action:get_stub()] = {action.source.start - 1, action.source.stop - 1}
+            end
+        end
+        for _, child in ipairs(t) do walk(child) end
+    end
+    walk(tree)
     return found
 end
 
@@ -195,16 +189,16 @@ end
 -- outside the code's definitions. If the code can't be parsed, the result has only the key
 -- "", with an empty set.
 function analysis.calls_by_definition(sandbox, code)
-    local tree, found = parsed(sandbox, code), {[""] = {}}
-    if type(tree) ~= "table" then return found end
+    local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
+    local found = {[""] = {}}
+    if not ok or type(tree) ~= "table" then return found end
     local collect
     -- A pattern names an event or a request without calling it, like ($person voted (?))
     -- in a query. The pattern's arguments are code that runs, so their calls count. A
     -- list of patterns, like {($p resigned), ($p left)}, is patterns too.
     local function collect_pattern(t, into)
-        local stub = stub_of(t)
-        if not stub then return collect(t, into) end
-        if stub == "table" then
+        if type(t) ~= "table" or t.type ~= "Action" then return collect(t, into) end
+        if t:get_stub() == "table" then
             for _, item in ipairs(t[2] or {}) do collect_pattern(item, into) end
             return
         end
@@ -212,31 +206,40 @@ function analysis.calls_by_definition(sandbox, code)
     end
     collect = function(t, into)
         if type(t) ~= "table" then return end
-        local stub = stub_of(t)
-        if stub then into[stub] = true end
-        if PATTERNS[stub] then
-            for i, arg in ipairs(t:get_args()) do
-                if arg.type == "Block" or (i == 1 and SUBJECTS[stub]) then
-                    collect(arg, into)
-                else
-                    collect_pattern(arg, into)
+        if t.type == "Action" then
+            local stub = t:get_stub()
+            into[stub] = true
+            if PATTERNS[stub] then
+                for i, arg in ipairs(t:get_args()) do
+                    if arg.type == "Block" or (i == 1 and SUBJECTS[stub]) then
+                        collect(arg, into)
+                    else
+                        collect_pattern(arg, into)
+                    end
                 end
+                return
             end
-            return
         end
         for _, child in ipairs(t) do collect(child, into) end
     end
+    -- The stubs of the actions that a tree defines inside itself. Those definitions are
+    -- local, so a call of one of them isn't a call of the global action.
+    local function locals(t, into)
+        if type(t) ~= "table" then return end
+        if t.type == "Action" and DEFINERS[t:get_stub()] then
+            for _, action in ipairs(defined_by(t)) do into[action:get_stub()] = true end
+        end
+        for _, child in ipairs(t) do locals(child, into) end
+    end
     local function walk(t, into)
         if type(t) ~= "table" then return end
-        local stub = stub_of(t)
-        if DEFINERS[stub] then
+        local stub = t.type == "Action" and t:get_stub()
+        if stub and DEFINERS[stub] then
             local defined, calls, own = defined_by(t), {}, {}
             for _, arg in ipairs(t) do
                 if type(arg) == "table" and arg ~= defined.tree then
                     if stub == "1 is true from 2 until" then collect_pattern(arg, calls) else collect(arg, calls) end
-                    -- The actions that the argument defines are local, so a call of one
-                    -- of them isn't a call of the global action
-                    each_defined(arg, function(action) own[action:get_stub()] = true end)
+                    locals(arg, own)
                 end
             end
             for name in next, own do calls[name] = nil end
@@ -266,10 +269,14 @@ end
 -- are one event or a list of events, like {(a), (b)}.
 local function listener_keys(events, call)
     local keys = {}
-    events = stub_of(events) == "table" and (events[2] or {}) or {events}
-    if not stub_of(call) then return keys end
+    if type(events) == "table" and events.type == "Action" and events:get_stub() == "table" then
+        events = events[2] or {}
+    else
+        events = {events}
+    end
+    if type(call) ~= "table" or call.type ~= "Action" then return keys end
     for _, event in ipairs(events) do
-        local key = stub_of(event) and macros.listener_key(event, call)
+        local key = type(event) == "table" and event.type == "Action" and macros.listener_key(event, call)
         if key then keys[#keys + 1] = "listener " .. event:get_stub() .. ": " .. key end
     end
     return keys
@@ -329,13 +336,16 @@ local function keys_of(statement)
         if name and type(call) == "table" and call.type == "Action" then
             keys[1] = "menu " .. call:get_stub() .. ": " .. name
         end
+    elseif stub == "after 1 do" then
+        keys = listener_keys(statement[2], statement[4])
+        several = #keys > 1
     end
     table.sort(keys)
     local unique = {}
     for _, key in ipairs(keys) do
         if unique[#unique] ~= key then unique[#unique + 1] = key end
     end
-    return unique, form and form.removes == true, form and form.events ~= nil and #keys > 1
+    return unique, removes, several
 end
 
 -- The top-level statements of some code. Each statement becomes a rule (see
@@ -351,8 +361,8 @@ end
 -- the statement defines several things (see keys_of). The result is nil if the code can't
 -- be parsed.
 function analysis.split(sandbox, code)
-    local tree = parsed(sandbox, code)
-    if tree == nil then return nil end
+    local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
+    if not ok then return nil end
     if not tree then return {} end
     -- A file with one statement parses as that statement
     if tree.type ~= "Block" and tree.type ~= "File" then tree = {tree} end
@@ -369,7 +379,7 @@ function analysis.split(sandbox, code)
             if not comment then keys, removes, several = keys_of(node) end
             statements[#statements + 1] = {start, stop, text=string.sub(code, start + 1, stop), keys=keys,
                 comment=comment, removes=removes == true, several=several == true,
-                lasting=LASTING[stub_of(node)] == true}
+                lasting=type(node) == "table" and node.type == "Action" and LASTING[node:get_stub()] == true}
             first = i + 1
         end
     end
@@ -386,11 +396,14 @@ end
 -- `definitions` has the result of analysis.definitions for each rule. The list leaves out
 -- the words in an action's own definition. The list is empty if the code can't be parsed.
 function analysis.rule_links(sandbox, code, number, definitions)
+    local env = sandbox.nomsu.environment
+    local ok, tree = pcall(env._1_parsed, code)
+    if not ok or not tree then return {} end
     local links = {}
     local function walk(t)
         if type(t) ~= "table" then return end
-        local stub = stub_of(t)
-        if stub then
+        if t.type == "Action" then
+            local stub = t:get_stub()
             local fn = definition_of(sandbox, stub)
             local rule = fn and analysis.rule_of(sandbox, fn)
             local defined = rule and definitions[rule] and definitions[rule][stub] or {}
@@ -412,7 +425,7 @@ function analysis.rule_links(sandbox, code, number, definitions)
         end
         for _, child in ipairs(t) do walk(child) end
     end
-    walk(parsed(sandbox, code))
+    walk(tree)
     return links
 end
 

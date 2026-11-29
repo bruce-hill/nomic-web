@@ -39,57 +39,16 @@ function setStatus(online, text) {
     .forEach((b) => b.disabled = !online);
 }
 
-// What the page does with each type of message from the server, other than the messages
-// about joining (see join)
-const HANDLERS = {
-  // Who's online, by ID, and everyone's profiles
-  users: (msg) => {
-    setPeople(msg.profiles);
-    renderEditors();
-    $("users").replaceChildren("Online: ",
-      ...msg.users.flatMap((id, i) => [i ? ", " : "", element("b", null, nameNode(id, ""))]));
-  },
-  rules: (msg) => {
-    showRules(msg.rules || [], msg.enactments || [], msg.links || [], msg.events || [], msg.commands || []);
-    setPanelDefinitions(msg.panels);
-  },
-  panels: (msg) => showPanels(msg.panels),
-  actions: (msg) => {
-    setClickables(msg.clickables);
-    setActions(msg.actions, msg.rule_actions || []);
-    updateHints();
-  },
-  message: (msg) => {
-    if (msg.id !== undefined) {
-      // The server sends a known message again after a reconnect. Since the page showed
-      // the message, the message might have been hidden or shown again. A revert lets a
-      // new message take an old message's number, so a message with another event number
-      // or time replaces the old message.
-      const known = knownMessages.get(msg.id);
-      if (known && known.seq === msg.seq && known.time === msg.time) return markMessage(msg);
-      if (known) removeMessages([msg.id]);
-      lastMessage = Math.max(lastMessage, msg.id);
-    }
-    if (msg.kind === "chat" || msg.kind === "announce") {
-      addMessage(msg);
-      threadMessage(msg);
-    } else if (msg.kind === "input") startRun(msg);
-    else if (msg.kind === "error") addProblem(msg.text);
-    else if (msg.kind === "view" && Array.isArray(msg.parts)) addReply(msg);
-  },
-  history: addHistory,
-  threads: (msg) => setThreads(msg.threads, msg.general, msg.titles),
-  // The messages that you don't see any more, like the messages that a revert undid.
-  // Their numbers can be used again, so the page takes the next message with one of those
-  // numbers as new.
-  removed: (msg) => {
-    removeMessages(msg.ids);
-    lastMessage = Math.min(lastMessage, Math.min(...msg.ids) - 1);
-  },
-  marked: markMessage,
-  menu: showMenu,
-  done: () => finishRun(),
-};
+// Who's online, by ID
+function showUsers(users) {
+  $("users").replaceChildren("Online: ");
+  users.forEach((id, i) => {
+    if (i) $("users").append(", ");
+    const b = element("b");
+    b.append(nameNode(id, ""));
+    $("users").append(b);
+  });
+}
 
 // Connect as the person in the session cookie, or as a guest named `name`
 function join(name) {

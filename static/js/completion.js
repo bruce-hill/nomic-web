@@ -212,6 +212,8 @@ export function completeMention(ed, typedOnly = false, step = 0) {
   return {whole};
 }
 
+const wordBeforeCursor = (ed) => mentionBeforeCursor(ed) || emojiBeforeCursor(ed.area);
+
 // Replace the text that Tab typed before with the text of the action that Tab is at
 function choose(ed) {
   const {area, cycle} = ed;
@@ -227,7 +229,7 @@ function choose(ed) {
 // Show the actions that fit the text being typed, if only a few do
 export function updateHint(ed) {
   if (isCycling(ed)) return;
-  const word = mentionBeforeCursor(ed) || emojiBeforeCursor(ed.area);
+  const word = wordBeforeCursor(ed);
   if (word) return showActions(ed, word.fits.map((f) => f.action), -1);
   const found = fitsBeforeCursor(ed);
   showActions(ed, found && found.fits.length <= 5 ? found.fits.map((f) => f.action) : [], found && found.at);

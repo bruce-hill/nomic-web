@@ -77,12 +77,14 @@ export class NomsuEditor {
   constructor({area, highlight, hints, rulesOnly = false, submitOnEnter = false, onSubmit = null, onKeydown = null,
     onChange = null}) {
     Object.assign(this, {area, highlight, hints, rulesOnly, submitOnEnter, onSubmit, onKeydown, onChange});
-    // References in the editor that show as something else (see forEditor). The format is
-    // a list of {start, end, text} in order. `start` and `end` are the reference's place
-    // in the editor's text, and `text` is the reference. The ranges move with edits
-    // around them. Editing inside a range turns the range into the plain text that it
-    // showed. Messages and times stay as raw references, since their shown forms don't
-    // fit in a line.
+    // References in the editor that show as something else, like a person as "@Alice
+    // Aardvark" or (Proposal 15) as "Proposal 15". The format is a list of {start, end,
+    // text} in order. `start` and `end` are the reference's place in the editor's text,
+    // and `text` is the reference (see refs.js). The ranges move with edits around them.
+    // Editing inside a range turns the range into the plain text that it showed. The
+    // editor's text has the references in place of their shown text (see text()).
+    // Messages and times stay as raw references, since their shown forms don't fit in a
+    // line.
     this.refRanges = [];
     // The text when followEdit last moved refRanges to fit the text
     this.lastValue = "";
@@ -155,14 +157,19 @@ export class NomsuEditor {
     return text + this.area.value.slice(at);
   }
 
+  // A person as a reference range for addRanges
+  personRange(id, start) {
+    return {start, end: start + 1 + fullNameOf(id).length, text: personReference(id)};
+  }
+
   // Put a person in place of the text from `start` to the cursor. The person shows as "@"
   // and their name. Returns the index after the person.
   putPerson(id, start) {
     this.area.setSelectionRange(start, this.area.selectionStart);
     this.typeText("@" + fullNameOf(id));
-    const end = start + 1 + fullNameOf(id).length;
-    this.addRanges([{start, end, text: personReference(id)}]);
-    return end;
+    const range = this.personRange(id, start);
+    this.addRanges([range]);
+    return range.end;
   }
 
   // The editor edits references whole, like one character, and the cursor can't go inside
@@ -227,9 +234,11 @@ export class NomsuEditor {
     for (let open = before.lastIndexOf("("); open >= 0; open = open > 0 ? before.lastIndexOf("(", open - 1) : -1) {
       const ref = referenceAt(this.area.value, lineStart + open);
       if (!ref || lineStart + open + ref.length !== start) continue;
-      if (!forEditor(ref.text).ranges.length) return;
+      const shown = forEditor(ref.text);
+      if (!shown.ranges.length) return;
       this.area.setSelectionRange(lineStart + open, start);
-      return this.typeWithReferences(ref.text);
+      this.typeText(shown.text);
+      return this.addRanges(shown.ranges, lineStart + open);
     }
   }
 
@@ -354,11 +363,16 @@ export class NomsuEditor {
   paste(e) {
     const html = e.clipboardData.getData("text/html");
     const text = (html && referencesFromHTML(html)) || e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
-    const refs = forEditor(text).ranges.length;
-    if (!refs && !text.includes("\n")) return;
+    const shown = forEditor(text);
+    if (shown.ranges.length) {
+      e.preventDefault();
+      const at = this.area.selectionStart;
+      this.typeText(shown.text);
+      return this.addRanges(shown.ranges, at);
+    }
+    if (!text.includes("\n")) return;
     e.preventDefault();
-    if (refs) this.typeWithReferences(text);
-    else this.typeText(this.reindented(text));
+    this.typeText(this.reindented(text));
   }
 
   // Enter starts a new line with the line's indentation. After a line that opens a block

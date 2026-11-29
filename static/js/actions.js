@@ -1,4 +1,4 @@
-import {element, button} from "./dom.js";
+import {element} from "./dom.js";
 import {highlightNomsu, NOMSU_WORD_CHAR} from "./nomsu.js";
 import {showRule} from "./rules.js";
 
@@ -77,9 +77,11 @@ export function patternElement(action, at) {
   }
   span.innerHTML = html;
   if (action.rule) {
-    const link = button("rule-link", `rule ${action.rule}`, () => showRule(action.rule));
+    const link = element("button", "rule-link", `rule ${action.rule}`);
+    link.type = "button";
     // Keep the cursor in the editor
     link.addEventListener("mousedown", (e) => e.preventDefault());
+    link.addEventListener("click", () => showRule(action.rule));
     span.append(link);
   }
   return span;

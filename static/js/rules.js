@@ -1,4 +1,4 @@
-import {$, element, button, selectedByDrag, load, save, scrollBehavior, canHighlight} from "./dom.js";
+import {$, element, selectedByDrag, load, save, scrollBehavior} from "./dom.js";
 import {highlightNomsu} from "./nomsu.js";
 import {indexesOfBytes, rangeOfBytes} from "./bytes.js";
 import {showPage, page} from "./sidebar.js";
@@ -14,15 +14,16 @@ let usedBy = new Map();
 // The parts of the rules page. "changes" shows the enactments, newest first. "commands"
 // shows what players can do, and "events" shows what can happen. "all" shows every rule.
 // With `everyRule`, "all" also shows the rules that aren't in force.
+const VIEWS = ["changes", "commands", "events", "all"];
+let view = VIEWS.includes(load("nomic-rules-view")) ? load("nomic-rules-view") : "commands";
+let everyRule = load("nomic-rules-every") === "yes";
+let query = "";
 const NOTES = {
   changes: "Each proposal that passed changed some rules. The newest changes come first.",
   commands: "These are the things that players can do. Each one comes from a rule.",
   events: "The rules record these events. Other rules say what to do after each one.",
   all: "Each rule is one statement. A rule keeps its number when a proposal changes it.",
 };
-let view = Object.hasOwn(NOTES, load("nomic-rules-view")) ? load("nomic-rules-view") : "commands";
-let everyRule = load("nomic-rules-every") === "yes";
-let query = "";
 
 // Show the rules. The format of `rules` is a list of {versions, in_force}, with a version
 // format of {code, kind, enactment}. The format of `enactments` is a list of {author,
@@ -38,7 +39,10 @@ export function showRules(rules, enactments, links, events, commands) {
   info = {rules, enactments, links, events, commands};
   usedBy = new Map();
   rules.forEach((_, i) => {
-    for (const used of usesOf(i + 1)) usedBy.set(used, [...usedBy.get(used) || [], i + 1]);
+    for (const used of usesOf(i + 1)) {
+      if (!usedBy.has(used)) usedBy.set(used, []);
+      usedBy.get(used).push(i + 1);
+    }
   });
   const place = page === "rules" && readingPlace();
   renderRules();
@@ -49,43 +53,55 @@ export function showRules(rules, enactments, links, events, commands) {
   for (const shown of document.querySelectorAll("[data-rule-view]")) shown.replaceWith(ruleView(Number(shown.dataset.ruleView)));
 }
 
-const latestOf = (rule) => rule.versions.at(-1);
+const latestOf = (rule) => rule.versions[rule.versions.length - 1];
 const ruleAt = (number) => info && info.rules[number - 1];
 
 // The numbers of the other rules whose actions a rule uses, in increasing order
 function usesOf(number) {
-  const uses = new Set((info.links[number - 1] || []).map((link) => link[2]));
-  uses.delete(number);
+  const uses = new Set();
+  for (const link of info.links[number - 1] || []) if (link[2] !== number) uses.add(link[2]);
   return [...uses].sort((a, b) => a - b);
 }
 
-// The first sentence of the comment at the start of some code, without the "#" of each
-// line, or "" if there's no comment
-function description(code) {
+// The comment at the start of some code, without the "#" of each line
+function leadingComment(code) {
   const lines = [];
   for (const line of code.split("\n")) {
     const comment = line.match(/^#\s?(.*)$/);
     if (!comment) break;
     lines.push(comment[1]);
   }
-  const comment = lines.join(" ").trim(), sentence = comment.match(/^.*?[.?!](?=\s|$)/);
+  return lines.join(" ").trim();
+}
+
+// The first sentence of the comment at the start of some code, or "" if there's no comment
+function description(code) {
+  const comment = leadingComment(code);
+  const sentence = comment.match(/^.*?[.?!](?=\s|$)/);
   return sentence ? sentence[0] : comment;
 }
 
 // A button that goes to a rule
-const ruleButton = (number) => button("rule-ref", `Rule ${number}`, (e) => {
-  e.stopPropagation();
-  showRule(number);
-});
+function ruleButton(number) {
+  const button = element("button", "rule-ref", `Rule ${number}`);
+  button.type = "button";
+  button.addEventListener("click", (e) => {
+    e.stopPropagation();
+    showRule(number);
+  });
+  return button;
+}
 
 // The origin of a version of a rule. The game started with the version, or a proposal
 // enacted it. An enactment without a proposal was enacted some other way.
 function versionOrigin(version, verb) {
   const enactment = info.enactments[version.enactment - 1] || {};
+  const origin = element("span", "rule-origin");
   if (!enactment.proposal && !enactment.author) {
-    return element("span", "rule-origin", enactment.time ? `${verb} during the game` : "Starting rule");
+    origin.append(enactment.time ? `${verb} during the game` : "Starting rule");
+    return origin;
   }
-  const origin = element("span", "rule-origin", `${verb} by `);
+  origin.append(`${verb} by `);
   if (enactment.proposal) origin.append(...formatInline(enactment.proposal));
   if (enactment.author) origin.append(" from ", nameNode(enactment.author, "rule-author"));
   return origin;
@@ -95,11 +111,17 @@ function versionOrigin(version, verb) {
 function versionVerb(version, index) {
   if (version.kind === "removal") return "Repealed";
   if (index > 0) return "Changed";
-  return version.kind === "once" ? "Ran once" : "Added";
+  if (version.kind === "once") return "Ran once";
+  return "Added";
 }
 
-// The origin of a rule's latest version
-const latestOrigin = (rule) => versionOrigin(latestOf(rule), versionVerb(latestOf(rule), rule.versions.length - 1));
+// A label that says why a rule isn't in force, or null for a rule in force
+function statusBadge(rule) {
+  if (rule.in_force) return null;
+  const kind = latestOf(rule).kind;
+  const text = kind === "once" ? "Ran once" : kind === "removal" ? "Repealed" : "Replaced";
+  return element("span", "rule-badge", text);
+}
 
 // The code of a version of a rule, with each action's words linked to the action's
 // definition. Only the latest version has links.
@@ -117,16 +139,22 @@ function codeOf(number, code, linked) {
   return pre;
 }
 
-// Some code with syntax highlighting, in an element with the tag `tag`
-function highlighted(tag, cls, code) {
-  const node = element(tag, cls);
+// Some code inside a line of text, with syntax highlighting
+function inlineCode(code, cls = "") {
+  const node = element("code", cls);
   node.innerHTML = highlightNomsu(code);
   return node;
 }
 
 // A list of rules after a label, like "Used by: Rule 3, Rule 9"
 function ruleList(label, numbers) {
-  return element("div", "rule-uses", `${label}: `, ...numbers.flatMap((n, i) => [i > 0 ? " " : "", ruleButton(n)]));
+  const line = element("div", "rule-uses");
+  line.append(`${label}: `);
+  numbers.forEach((n, i) => {
+    if (i > 0) line.append(" ");
+    line.append(ruleButton(n));
+  });
+  return line;
 }
 
 // A rule as a card: the rule's number and origin, the rule's code, the rules that the
@@ -136,26 +164,29 @@ function ruleCard(number) {
   const rule = ruleAt(number), latest = latestOf(rule), card = element("article", "rule-card");
   card.dataset.rule = number;
   if (!rule.in_force) card.classList.add("not-in-force");
-  const head = element("div", "rule-head", element("strong", "", `Rule ${number}`), " · ", latestOrigin(rule));
-  // A label says why a rule isn't in force
-  if (!rule.in_force) {
-    head.append(element("span", "rule-badge", {once: "Ran once", removal: "Repealed"}[latest.kind] || "Replaced"));
-  }
+  const head = element("div", "rule-head");
+  head.append(element("strong", "", `Rule ${number}`), " · ",
+              versionOrigin(latest, versionVerb(latest, rule.versions.length - 1)));
+  const badge = statusBadge(rule);
+  if (badge) head.append(badge);
   if (rule.in_force && latest.kind === "definition") {
-    head.append(button("rule-edit", "Propose a change", () => proposeEdit(latest.code)));
+    const edit = element("button", "rule-edit", "Propose a change");
+    edit.type = "button";
+    edit.addEventListener("click", () => proposeEdit(latest.code));
+    head.append(edit);
   }
   card.append(head, codeOf(number, latest.code, true));
   const uses = usesOf(number), users = usedBy.get(number) || [];
   if (uses.length) card.append(ruleList("Uses", uses));
   if (users.length) card.append(ruleList("Used by", users));
-  const count = rule.versions.length - 1;
-  if (count > 0) {
-    const summary = element("summary", null, `${count} older version${count > 1 ? "s" : ""}`);
-    const older = element("details", "rule-versions", summary);
-    for (let i = count - 1; i >= 0; i--) {
-      const version = rule.versions[i];
-      older.append(element("div", "rule-version", versionOrigin(version, versionVerb(version, i)),
-                           codeOf(number, version.code, false)));
+  if (rule.versions.length > 1) {
+    const older = element("details", "rule-versions"), summary = element("summary");
+    summary.textContent = `${rule.versions.length - 1} older ${rule.versions.length > 2 ? "versions" : "version"}`;
+    older.append(summary);
+    for (let i = rule.versions.length - 2; i >= 0; i--) {
+      const version = rule.versions[i], item = element("div", "rule-version");
+      item.append(versionOrigin(version, versionVerb(version, i)), codeOf(number, version.code, false));
+      older.append(item);
     }
     card.append(older);
   }
@@ -165,9 +196,6 @@ function ruleCard(number) {
 // Whether some text matches the search, ignoring case
 const matches = (...texts) => !query || texts.some((t) => t && t.toLowerCase().includes(query));
 
-// A note that nothing matches the search
-const empty = (text) => element("p", "rules-empty", text);
-
 function renderChanges() {
   const list = element("ol", "rule-changes");
   for (let e = info.enactments.length - 1; e >= 0; e--) {
@@ -175,32 +203,39 @@ function renderChanges() {
     if (!enactment.proposal && !enactment.author && !enactment.time) continue;
     const changed = enactment.rules.filter(([n, v]) => matches(ruleAt(n).versions[v - 1].code));
     if (!changed.length) continue;
-    const head = element("div", "change-head", versionOrigin({enactment: e + 1}, "Enacted"));
+    const item = element("li"), head = element("div", "change-head");
+    head.append(versionOrigin({enactment: e + 1}, "Enacted"));
     if (enactment.time) head.append(element("span", "change-time", new Date(enactment.time).toLocaleString()));
-    const rows = changed.map(([number, index]) => {
-      const version = ruleAt(number).versions[index - 1];
-      const summary = version.code.split("\n").find((l) => !l.startsWith("#")) || "";
-      return element("li", null, `${versionVerb(version, index - 1)} `, ruleButton(number), " ",
-                     highlighted("code", "change-summary", summary));
-    });
-    list.append(element("li", null, head, element("ul", null, ...rows)));
+    const rows = element("ul");
+    for (const [number, index] of changed) {
+      const version = ruleAt(number).versions[index - 1], row = element("li");
+      row.append(`${versionVerb(version, index - 1)} `, ruleButton(number), " ",
+                 inlineCode(version.code.split("\n").find((l) => !l.startsWith("#")) || "", "change-summary"));
+      rows.append(row);
+    }
+    item.append(head, rows);
+    list.append(item);
   }
-  if (list.children.length) return list;
-  return empty(query ? "No changes match the search." : "No proposal has changed the rules yet.");
+  if (!list.children.length)
+    return element("p", "rules-empty", query ? "No changes match the search." : "No proposal has changed the rules yet.");
+  return list;
 }
 
 // A row of a table that opens to show a rule's card
 function openingRow(cells, number) {
-  const row = element("tr", "opens", ...cells);
+  const row = element("tr", "opens");
   row.tabIndex = 0;
   row.setAttribute("aria-expanded", "false");
+  row.append(...cells);
   const toggle = () => {
     const open = row.nextElementSibling && row.nextElementSibling.classList.contains("opened");
     if (open) row.nextElementSibling.remove();
     else {
-      const cell = element("td", null, ruleCard(number));
+      const shown = element("tr", "opened"), cell = element("td");
       cell.colSpan = cells.length;
-      row.after(element("tr", "opened", cell));
+      cell.append(ruleCard(number));
+      shown.append(cell);
+      row.after(shown);
     }
     row.setAttribute("aria-expanded", String(!open));
   };
@@ -211,18 +246,31 @@ function openingRow(cells, number) {
   return row;
 }
 
+// A table with a header row
+function table(headings, rows) {
+  const node = element("table", "rule-table"), head = element("tr"), body = element("tbody");
+  for (const heading of headings) head.append(element("th", "", heading));
+  const thead = element("thead");
+  thead.append(head);
+  body.append(...rows);
+  node.append(thead, body);
+  return node;
+}
+
 function renderCommands() {
   const rows = [];
   for (const {pattern, rule} of info.commands) {
     const code = latestOf(ruleAt(rule)).code, about = description(code);
     if (!matches(pattern, code)) continue;
-    rows.push(openingRow([element("td", null, highlighted("code", "", pattern)),
-      element("td", about ? "" : "rules-empty", about || "The rule doesn't say."),
-      element("td", null, ruleButton(rule))], rule));
+    const said = element("td"), what = element("td", about ? "" : "rules-empty");
+    said.append(inlineCode(pattern));
+    what.textContent = about || "The rule doesn't say.";
+    const where = element("td");
+    where.append(ruleButton(rule));
+    rows.push(openingRow([said, what, where], rule));
   }
-  if (!rows.length) return empty("No commands match the search.");
-  const head = element("tr", null, ...["Command", "What it does", "Rule"].map((h) => element("th", "", h)));
-  return element("table", "rule-table", element("thead", null, head), element("tbody", null, ...rows));
+  if (!rows.length) return element("p", "rules-empty", "No commands match the search.");
+  return table(["Command", "What it does", "Rule"], rows);
 }
 
 function renderEvents() {
@@ -230,14 +278,20 @@ function renderEvents() {
   for (const event of info.events) {
     const code = event.rule ? latestOf(ruleAt(event.rule)).code : "";
     if (!matches(event.pattern, code, ...event.listeners.map((l) => l.label))) continue;
-    const head = element("div", "rule-head", highlighted("code", "", event.pattern));
+    const card = element("article", "event-card"), head = element("div", "rule-head");
+    head.append(inlineCode(event.pattern));
     if (event.rule) head.append(" ", ruleButton(event.rule));
-    const card = element("article", "event-card", head), about = description(code);
+    card.append(head);
+    const about = description(code);
     if (about) card.append(element("p", "event-about", about));
     if (event.listeners.length) {
-      const after = element("ul", "event-after", ...event.listeners.map((listener) =>
-        element("li", null, "Then ", highlighted("code", "", listener.label),
-                ...listener.rule ? [" ", ruleButton(listener.rule)] : [])));
+      const after = element("ul", "event-after");
+      for (const listener of event.listeners) {
+        const item = element("li");
+        item.append("Then ", inlineCode(listener.label));
+        if (listener.rule) item.append(" ", ruleButton(listener.rule));
+        after.append(item);
+      }
       card.append(element("div", "rule-uses", "After the event:"), after);
     }
     const users = (event.rule && usedBy.get(event.rule) || [])
@@ -245,12 +299,12 @@ function renderEvents() {
     if (users.length) card.append(ruleList("Used by", users));
     list.append(card);
   }
-  if (!list.children.length) return empty("No events match the search.");
+  if (!list.children.length) return element("p", "rules-empty", "No events match the search.");
   return list;
 }
 
 function renderAll() {
-  const box = element("input");
+  const wrap = element("div"), toggle = element("label", "rules-every"), box = element("input");
   box.type = "checkbox";
   box.checked = everyRule;
   box.addEventListener("change", () => {
@@ -258,10 +312,16 @@ function renderAll() {
     save("nomic-rules-every", everyRule ? "yes" : "no");
     renderRules();
   });
-  const wrap = element("div", null, element("label", "rules-every", box, " Show the rules that aren't in force"));
-  const cards = info.rules.map((rule, i) => (rule.in_force || everyRule) && matches(...rule.versions.map((v) => v.code))
-    ? ruleCard(i + 1) : null).filter(Boolean);
-  wrap.append(...cards.length ? cards : [empty("No rules match the search.")]);
+  toggle.append(box, " Show the rules that aren't in force");
+  wrap.append(toggle);
+  let shown = 0;
+  info.rules.forEach((rule, i) => {
+    if ((rule.in_force || everyRule) && matches(...rule.versions.map((v) => v.code))) {
+      wrap.append(ruleCard(i + 1));
+      shown++;
+    }
+  });
+  if (!shown) wrap.append(element("p", "rules-empty", "No rules match the search."));
   return wrap;
 }
 
@@ -271,12 +331,6 @@ function renderRules() {
   if (!info) return;
   const render = {changes: renderChanges, commands: renderCommands, events: renderEvents, all: renderAll}[view];
   $("rules-body").replaceChildren(render());
-}
-
-// Show a part of the rules page
-function setView(name) {
-  view = name;
-  save("nomic-rules-view", view);
 }
 
 // The cards on the rules page that show a rule
@@ -296,8 +350,10 @@ function readingPlace() {
 
 // Scroll the card at a reading place back to its old position, if the card still shows
 function keepPlace(place) {
-  const card = cardsOf(place.rule)[0];
-  if (card) $("rules").scrollTop += card.getBoundingClientRect().top - $("rules").getBoundingClientRect().top - place.y;
+  const card = document.querySelector(`#rules-body .rule-card[data-rule="${place.rule}"]`);
+  if (!card) return;
+  const top = $("rules").getBoundingClientRect().top;
+  $("rules").scrollTop += card.getBoundingClientRect().top - top - place.y;
 }
 
 // Outline a card for a moment
@@ -316,9 +372,15 @@ export function ruleView(number) {
   // showRules uses this to update the view when the rules change
   shown.dataset.ruleView = number;
   if (!rule) return shown;
-  shown.append(element("div", "rule-origin", `Rule ${number} · `, latestOrigin(rule)),
-               highlighted("pre", "code", latestOf(rule).code),
-               element("div", "buttons", button("fill", "Go to the rule", () => showRule(number))));
+  const latest = latestOf(rule), pre = element("pre", "code");
+  pre.innerHTML = highlightNomsu(latest.code);
+  const buttons = element("div", "buttons"), go = element("button", "fill", "Go to the rule");
+  go.type = "button";
+  go.addEventListener("click", () => showRule(number));
+  buttons.append(go);
+  const head = element("div", "rule-origin");
+  head.append(`Rule ${number} · `, versionOrigin(latest, versionVerb(latest, rule.versions.length - 1)));
+  shown.append(head, pre, buttons);
   return shown;
 }
 
@@ -329,7 +391,8 @@ let flashed = null;
 export function showRule(number, defined) {
   const rule = ruleAt(number);
   if (!rule) return;
-  setView("all");
+  view = "all";
+  save("nomic-rules-view", view);
   if (!rule.in_force) everyRule = true;
   query = "";
   $("rules-search").value = "";
@@ -337,10 +400,11 @@ export function showRule(number, defined) {
   showPage("rules");
   const card = cardsOf(number)[0];
   if (!card) return;
-  const range = defined && rangeOfBytes(card.querySelector("pre.piece"), defined[0], defined[1]);
+  const pre = card.querySelector("pre.piece");
+  const range = defined && rangeOfBytes(pre, defined[0], defined[1]);
   clearTimeout(flashed);
   const behavior = scrollBehavior();
-  if (range && canHighlight()) {
+  if (range && window.CSS && CSS.highlights) {
     const box = $("rules"), top = range.getBoundingClientRect().top - box.getBoundingClientRect().top;
     box.scrollBy({top: top - box.clientHeight / 3, behavior});
     CSS.highlights.set("defined", new Highlight(range));
@@ -355,7 +419,8 @@ export function showRule(number, defined) {
 export function initRules() {
   for (const b of document.querySelectorAll("#rules-mode button")) {
     b.addEventListener("click", () => {
-      setView(b.dataset.view);
+      view = b.dataset.view;
+      save("nomic-rules-view", view);
       renderRules();
       $("rules").scrollTop = 0;
     });
@@ -375,12 +440,12 @@ export function initRules() {
   // Pointing at an action's word highlights the whole action, with its arguments
   body.addEventListener("mouseover", (e) => {
     const def = e.target.closest(".def");
-    if (!def || !canHighlight()) return;
+    if (!def || !window.CSS || !CSS.highlights) return;
     const [start, stop] = def.dataset.action.split(",").map(Number);
     const range = rangeOfBytes(def.closest(".piece"), start, stop);
     if (range) CSS.highlights.set("action", new Highlight(range));
   });
   body.addEventListener("mouseout", (e) => {
-    if (e.target.closest(".def") && canHighlight()) CSS.highlights.delete("action");
+    if (e.target.closest(".def") && window.CSS && CSS.highlights) CSS.highlights.delete("action");
   });
 }

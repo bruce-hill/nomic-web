@@ -119,27 +119,27 @@ export function displayText(ref) {
   return EMOJI[ref.kind] ? `${EMOJI[ref.kind]} ${name}` : name;
 }
 
-// Some text with each of the references `refs` replaced by `replace(ref)`, and the rest
-// of the text replaced by `plain(rest)`
-function replaceReferences(text, refs, replace, plain = (rest) => rest) {
+// Some text with each reference written as it's shown (see displayText)
+export function withDisplayText(text) {
   let out = "", at = 0;
-  for (const ref of refs) {
-    out += plain(text.slice(at, ref.index)) + replace(ref);
+  for (const ref of referencesIn(text)) {
+    out += text.slice(at, ref.index) + displayText(ref);
     at = ref.index + ref.length;
   }
-  return out + plain(text.slice(at));
+  return out + text.slice(at);
 }
-
-// Some text with each reference written as it's shown (see displayText)
-export const withDisplayText = (text) => replaceReferences(text, referencesIn(text), displayText);
 
 // Some text as HTML for the clipboard. Each reference becomes a span that marks it, like
 // <span data-ref='(Person "guest:alice")'>@Alice</span>. Pasting into the editor reads
 // the marks (see referencesFromHTML). Other programs read the shown text.
 export function referencesAsHTML(text, refs = referencesIn(text)) {
-  return replaceReferences(text, refs, (ref) =>
-    `<span data-ref="${escapeHTML(ref.text)}">${escapeHTML(ref.display ?? displayText(ref))}</span>`, escapeHTML)
-    .replace(/\n/g, "<br>");
+  let html = "", at = 0;
+  for (const ref of refs) {
+    html += escapeHTML(text.slice(at, ref.index))
+      + `<span data-ref="${escapeHTML(ref.text)}">${escapeHTML(ref.display ?? displayText(ref))}</span>`;
+    at = ref.index + ref.length;
+  }
+  return (html + escapeHTML(text.slice(at))).replace(/\n/g, "<br>");
 }
 
 // The text in some HTML from the clipboard, with each span that marks a reference (see

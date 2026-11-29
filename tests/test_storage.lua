@@ -182,9 +182,9 @@ storage:close()
 clean()
 storage = Storage.open(path)
 local chatty
-chatty = Game.new({history=storage:history(), rules=RULES, tell=ignore, rules_changed=ignore,
-    record=function(entry) storage:append(#chatty.history, entry) end, event_log=storage.events,
-    direct_messages=storage.direct_messages})
+chatty = Game.new(h.options({history=storage:history(), event_log=storage.events,
+    record=function(entry) storage:append(#chatty.history, entry) end,
+    direct_messages=storage.direct_messages}))
 chatty:set_profile("alice", {username="alice"})
 chatty:set_profile("bob", {username="bob"})
 expect(chatty:dm_send("alice", "bob", "private words"), "a game with a database sends a direct message")
@@ -197,8 +197,8 @@ end
 expect(not journal_has_it, "the journal doesn't have a direct message")
 storage:close()
 storage = Storage.open(path)
-local restarted = Game.new({history=storage:history(), rules=RULES, tell=ignore, rules_changed=ignore,
-    record=ignore, event_log=storage.events, direct_messages=storage.direct_messages, replay=true})
+local restarted = Game.new(h.options({history=storage:history(), event_log=storage.events,
+    direct_messages=storage.direct_messages, replay=true}))
 local conversation = restarted:dm_history("bob", "alice")
 expect(#conversation == 1 and conversation[1].text == "private words"
     and restarted:dm_list("bob")[1].unread == 0, "a restart keeps the direct messages and what people read")
