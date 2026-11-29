@@ -230,20 +230,25 @@ function methods:dry_run_of(prop)
         if self.reads then views.merge_reads(self.reads, kept.reads[prop]) end
         return kept.reports[prop]
     end
-    local reads, report = self:noting_reads(Limits.run_unlimited, function()
-        local _, result = self:rolled_back(function()
-            self.limits = self.REPLAYED_LIMITS
-            local ok, problem = self:run(function()
-                local code = self:unenacted_code(prop)
-                -- The dry run's own code isn't run by the listeners that asked for it
-                self.dry_run, self.proposal = {prop=prop, lacks={}, seen={}, events={}}, prop
-                self.listener_stack = {}
-                self:enact_code(prop, code)
-            end, self.SILENT)
-            if not ok then return {problem=short(problem)} end
-            return {lacks=self.dry_run.lacks, events=self.dry_run.events}
+    -- The reads are noted inside the rolled-back work, since the rollback undoes changes
+    -- to tables that were made outside it (see Kernel:worked_out_noting_reads)
+    local report, reads = Limits.run_unlimited(function()
+        local _, worked = self:rolled_back(function()
+            local reads, result = self:noting_reads(function()
+                self.limits = self.REPLAYED_LIMITS
+                local ok, problem = self:run(function()
+                    local code = self:unenacted_code(prop)
+                    -- The dry run's own code isn't run by the listeners that asked for it
+                    self.dry_run, self.proposal = {prop=prop, lacks={}, seen={}, events={}}, prop
+                    self.listener_stack = {}
+                    self:enact_code(prop, code)
+                end, self.SILENT)
+                if not ok then return {problem=short(problem)} end
+                return {lacks=self.dry_run.lacks, events=self.dry_run.events}
+            end)
+            return {reads=reads, result=result}
         end)
-        return result
+        return worked.result, worked.reads
     end)
     if not (self.dry_runs and self.dry_runs.key == key) then self.dry_runs = {key=key, reports={}, reads={}} end
     self.dry_runs.reports[prop], self.dry_runs.reads[prop] = report, reads
