@@ -1,14 +1,9 @@
--- Conversion of plain data to Lua source, and back exactly. Plain data is strings,
--- numbers, booleans and tables of plain data, with no cycles, shared tables or
--- metatables. The history is saved this way (see storage/init.lua). The game also uses
--- this module to check and measure the values that leave the game's sandbox, like
--- requests, answers and panels. The tables that the rules keep in events and timers need
--- more than plain data, so they have functions of their own (see
--- plain_data.serialize_args).
+-- Conversion of the game's data to Lua source, and back, with the same shape (see the
+-- replay invariant). The history, the rules' events and timers, and the values that leave
+-- the game's sandbox are all saved this way. Plain data is strings, numbers, booleans and
+-- tables of plain data. The rules' tables can also share tables, have cycles, and have
+-- people in them.
 local plain_data = {}
-
--- Lua can't parse table literals nested ~200 deep
-local MAX_DEPTH = 100
 
 local keywords = {}
 for word in string.gmatch("and break do else elseif end false for function global goto if in local nil not or repeat"
@@ -43,76 +38,12 @@ local function scalar_source(v)
     elseif t == "boolean" then return tostring(v) end
 end
 
-local key_type_order = {boolean=1, number=2, string=3}
-local function key_less(a, b)
-    local ta, tb = type(a), type(b)
-    if ta ~= tb then return key_type_order[ta] < key_type_order[tb] end
-    if ta == "boolean" then return not a and b end
-    return a < b
-end
-
--- Some plain data as Lua source. If the value isn't plain data, raises an error that
--- names the place that isn't plain, like "value.f is a function".
-function plain_data.serialize(value)
-    local out, seen = {}, {}
-    local function write(v, path, depth)
-        local t, scalar = type(v), scalar_source(v)
-        if scalar then
-            out[#out + 1] = scalar
-        elseif t == "table" then
-            if seen[v] then
-                error(path .. " is the same table as " .. seen[v]
-                    .. " (plain data can't share tables or have cycles)", 0)
-            end
-            if debug.getmetatable(v) ~= nil then
-                error(path .. " has a metatable (plain data can only have plain tables)", 0)
-            end
-            if depth > MAX_DEPTH then error(path .. " is nested too deeply", 0) end
-            seen[v] = path
-            local keys = {}
-            for k in next, v do
-                if not key_type_order[type(k)] then
-                    error(path .. " has a " .. type(k) .. " key (keys must be strings, numbers or booleans)", 0)
-                end
-                keys[#keys + 1] = k
-            end
-            if #keys == 0 then
-                out[#out + 1] = "{}"
-                return
-            end
-            table.sort(keys, key_less)
-            local indent = string.rep("  ", depth)
-            out[#out + 1] = "{\n"
-            for _, k in ipairs(keys) do
-                out[#out + 1] = indent .. "  "
-                if is_identifier(k) then
-                    out[#out + 1] = k
-                else
-                    out[#out + 1] = "["
-                    write(k, path, depth + 1)
-                    out[#out + 1] = "]"
-                end
-                out[#out + 1] = "="
-                write(rawget(v, k), path_to(path, k), depth + 1)
-                out[#out + 1] = ",\n"
-            end
-            out[#out + 1] = indent .. "}"
-        else
-            error(path .. " is a " .. t .. " (plain data can only be strings, numbers, booleans and tables)", 0)
-        end
-    end
-    write(value, "value", 0)
-    return table.concat(out)
-end
-
--- Conversion of the rules' tables to Lua source, and back, with the same shape (see the
--- replay invariant, and the table arguments in storage/events.lua). The tables can share
--- tables, have cycles, and have people in them.
---   plain_data.serialize_args(value, id_of, name) gives the text. id_of(v) is the ID of the
---   person v, or nil if v isn't a person. The text has each person's ID in place of the
---   person.
---   plain_data.deserialize_args(text, person) gives the value again. person(id) is the person
---   with the ID `id`.
+-- plain_data.serialize(value, id_of, name) gives the text. id_of(v) is the ID of the
+-- person v, or nil if v isn't a person. The text has each person's ID in place of the
+-- person. Without id_of, the value is plain data that goes to the browser, so a table
+-- can't be a key.
+-- plain_data.deserialize(text, person) gives the value again. person(id) is the person
+-- with the ID `id`.
 -- The text makes every table first, in the order that the tables are first reached,
 -- breadth first. Then the text sets the tables' keys. It sets each table's keys in the
 -- order that the fork of Lua visits them (see vendor/lua/CHANGES-FROM-LUA.md). So the
@@ -123,10 +54,12 @@ end
 --     T[2][1] = P("rc:1234")
 --     ...
 --     return T[1]
--- plain_data.serialize_args raises an error that names the place that can't be saved, like
+-- plain_data.serialize raises an error that names the place that can't be saved, like
 -- "value.f is a function". The error uses `name` in place of "value" if `name` is given.
-function plain_data.serialize_args(value, id_of, name)
+function plain_data.serialize(value, id_of, name)
     name = name or "value"
+    local plain = id_of == nil
+    id_of = id_of or function() end
     -- The place where each table was first reached, as the number of the parent table and
     -- the table's key in the parent. The path is built as text only for an error.
     local numbers, tables, parents, keys = {}, {}, {}, {}
@@ -164,6 +97,7 @@ function plain_data.serialize_args(value, id_of, name)
         end
         if t == "table" then
             local id = id_of(v)
+            if plain and is_key then error(path() .. " is a table (a key can't be a table)", 0) end
             if id ~= nil then return "P(" .. string.format("%q", id) .. ")" end
             if debug.getmetatable(v) ~= nil then
                 error(path() .. " has a metatable (only plain tables and people can be saved)", 0)
@@ -194,10 +128,10 @@ function plain_data.serialize_args(value, id_of, name)
 end
 
 -- (The text runs as Lua code. The code only makes tables and sets their keys, so it runs
--- a few instructions for each byte. serialize_args never writes text that runs much
+-- a few instructions for each byte. serialize never writes text that runs much
 -- more, like a loop that never ends. So this function stops such text with an error.)
 local INSTRUCTIONS_PER_BYTE = 10
-function plain_data.deserialize_args(text, person)
+function plain_data.deserialize(text, person)
     local fn, err = load(text, "=args", "t", {P=person})
     if not fn then error("corrupt arguments: " .. err, 0) end
     local runner = coroutine.create(fn)
@@ -206,14 +140,6 @@ function plain_data.deserialize_args(text, person)
     local ok, value = coroutine.resume(runner)
     if not ok then error(value, 0) end
     if coroutine.status(runner) ~= "dead" then error("corrupt arguments: they yield", 0) end
-    return value
-end
-
-function plain_data.deserialize(text)
-    local fn, err = load("return " .. text, "=data", "t", {})
-    if not fn then error("corrupt data: " .. err, 0) end
-    local value = fn()
-    if type(value) ~= "table" then error("corrupt data: not a table", 0) end
     return value
 end
 

@@ -1,4 +1,4 @@
--- Checks that plain data survives a round trip through the serializer
+-- Checks that data survives a round trip through the serializer
 package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
 local plain_data = require("plain_data")
@@ -30,15 +30,9 @@ local function rejects(value, message)
     local ok, err = pcall(plain_data.serialize, value)
     expect(not ok and string.find(err, message, 1, true), "rejects " .. message .. " (got " .. tostring(err) .. ")")
 end
-local cycle = {}
-cycle.self = cycle
-rejects(cycle, "value.self is the same table as value")
 rejects({f=print}, "value.f is a function")
-rejects({[{}]=1}, "has a table key")
+rejects({[{}]=1}, "value (a key) is a table")
 rejects({t=setmetatable({}, {})}, "value.t has a metatable")
-local deep = {}
-for _ = 1, 150 do deep = {deep} end
-rejects(deep, "nested too deeply")
 
 -- The rules' tables can share tables, have cycles, and have people in them.
 do
@@ -52,8 +46,8 @@ do
         return objects[id]
     end
     local function id_of(v) return ids[v] end
-    local function save(v) return plain_data.serialize_args(v, id_of) end
-    local function load_args(saved) return plain_data.deserialize_args(saved, person) end
+    local function save(v) return plain_data.serialize(v, id_of) end
+    local function load_args(saved) return plain_data.deserialize(saved, person) end
     local alice, bob = person("rc:1"), person("guest:bob")
 
     local shared = {1, 2}
@@ -117,7 +111,7 @@ do
     expect(string.find(problem({[print]=1}), "value (a key) is a function", 1, true), "a function can't be a key")
 
     -- Loading stops text that does much more work than saved arguments would, like a loop.
-    local function loads(source) return (pcall(plain_data.deserialize_args, source, person)) end
+    local function loads(source) return (pcall(plain_data.deserialize, source, person)) end
     expect(not loads("while true do end") and not loads("local t = {} for i = 1, 1e9 do t[i] = i end return t"),
         "text that does too much isn't loaded")
     expect(not loads("return os.exit()") and loads("return P('rc:1')"),
