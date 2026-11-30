@@ -120,6 +120,26 @@ test("limits and errors", function()
     expect(last_said(game, "alice") == "still here", "the game still works after errors")
 end)
 
+test("calling functions", function()
+    local game = game_with({"alice"})
+    expect(inspect(game, "print (1 < 2 < 3)") == "yes", "chained comparisons work")
+    expect(inspect(game, "print (call (func $x: return ($x + 1)) 2)") == "3", "code can call a function that it writes")
+    expect(trial(game, "(double $x) means ($x * 2)\n$f = (the action: double $x)") ~= nil,
+        "the rules can't get an action as a value")
+    expect(trial(game, "(double $x) means ($x * 2)\n(f $g) means (call $g 2)") ~= nil,
+        "the rules can't call a function in a variable")
+    expect(trial(game, "(double $x) means ($x * 2)\n(f $t) means (with $t: double 2)") ~= nil,
+        "the rules can't call methods")
+    expect(trial(game, "(boom $t $k) means 42\n(f $t) means (set $t's metatable to {.__index = $boom})") ~= nil,
+        "the rules can't set metatables")
+    expect(trial(game, "(f $t) means ($t's metatable)") ~= nil, "the rules can't get metatables")
+    expect(trial(game, "(f $it) means: for $v in iterator $it: do nothing") ~= nil,
+        "the rules can't loop over iterators")
+    expect(inspect(game, 'print ({3, 1, 2} sorted by $n -> -$n)') == "{3, 2, 1}", "sorting by a key works")
+    send(game, "alice", "do: $f = (func $x: $x)\nsay \"$(call $f 1)\"")
+    expect(has(out.replies, "error: "), "players can't call a function in a variable")
+end)
+
 test("titles", function()
     -- A title's summary of some code is the code's first line, without a comment's "#". A
     -- block that the line starts becomes "…". A long line is cut short at a word outside
@@ -160,6 +180,7 @@ test("stdlib", function()
     local game = game_with({"alice"})
     for code, expected in pairs({
         ['print ("  hi there $(newline)" with whitespace trimmed)']="hi there",
+        ['print ("a$(newline)b" indented)']="    a\n    b",
         ['print (the first nonblank line of "$(newline)  $(newline)  # Points  $(newline)more")']="# Points",
         ['print ((the first nonblank line of " $(newline) ") == (nil))']="yes",
         ['print (the number of codepoints in "ab🐱")']="3",
@@ -1447,7 +1468,7 @@ test("the record of events", function()
         ({.f = (func $x $x)}) was noted
     ($text was quoted) is an event with checks: do nothing
     when $person says (echo $text): $text was quoted
-    when $person says (echo a huge text): (with "x": rep 70000) was quoted
+    when $person says (echo a huge text): ("x" repeated 70000 times) was quoted
     when $person says (note and fail):
         {.n = 7} was noted
         fail "No."

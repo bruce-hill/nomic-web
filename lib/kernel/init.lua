@@ -304,7 +304,7 @@ function Kernel.new(event_log, time, starting)
     self.nomsu.limits, self.loading_kernel = nil, true
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu.limits, self.loading_kernel = REPLAYED_LIMITS, nil
-    self.nomsu:seal()
+    self:seal()
     -- The rules can't exit, and they can't ask for the server's input. Asking for input
     -- would stop the game while the server waits. The starting rules define the players'
     -- (say $message) in place of Nomsu's (say), which writes to the server's output.

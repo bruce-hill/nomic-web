@@ -77,6 +77,9 @@ local stdlib = {}
 -- Text without whitespace at the start or the end
 stdlib["1 with whitespace trimmed"] = function(text) return views.trimmed(Text(text)) end
 
+-- Text with four spaces at the start of each line
+stdlib["1 indented"] = function(text) return "    " .. (string.gsub(Text(text), "\n", "\n    ")) end
+
 -- The first line of some text that isn't blank, without whitespace at the start or the
 -- end, or nil if every line is blank
 stdlib["the first nonblank line of"] = function(text)
@@ -580,13 +583,6 @@ function actions.of(self)
         ["the proposal being enacted"]=function() return self.proposal end,
         -- An action as people write it, like "censor $message $why", from its stub
         ["the action pattern for"]=function(stub) return analysis.event_pattern(self, stub) end,
-        -- Call an action by its stub, with a list of arguments
-        ["call the action 1 with"]=function(stub, args)
-            local fn = type(stub) == "string" and rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
-            if type(fn) ~= "function" then error("(" .. tostring(stub) .. ") isn't an action.", 0) end
-            args = type(args) == "table" and args or {}
-            return fn(table.unpack(args, 1, args.n or #args))
-        end,
         -- Some definitions and everything that they call (see reach in
         -- kernel/analysis.lua)
         ["everything that 1 calls"]=function(keys) return self:reach(keys) end,

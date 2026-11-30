@@ -210,6 +210,7 @@ doesn't check the stdlib's actions. Nomsu's core library has more actions, like
 `(set of $list)`, `(keys in $table)`, `($list sorted)` and `($list is empty)`.
 
 - `($text with whitespace trimmed)`: Text without whitespace at the start or the end.
+- `($text indented)`: Text with four spaces at the start of each line.
 - `(the first nonblank line of $text)`: The first line that isn't blank, trimmed, or nil.
 - `(the number of codepoints in $text)`: The number of Unicode codepoints in some text,
   like 1 for "🐱" and 2 for "👍🏽". Each byte that isn't part of valid UTF-8 counts as one
@@ -509,6 +510,3 @@ rules/11-approval.nom and rules/13-protection.nom).
 - `(action: $call)`, `(actions: $calls)`: The stub of an action, like "censor" for
   `(action: censor $message $why)`, or a list of stubs, like {"vote yes on", "vote no
   on"} for `(actions: vote yes on $prop, vote no on $prop)`.
-- `(call the action $stub with $args)`: Call an action by its stub, with a list of
-  arguments. The call graph can't see these calls. So rules that limit what other rules
-  can do should limit where this action can happen too.

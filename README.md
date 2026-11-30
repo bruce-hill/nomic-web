@@ -130,6 +130,11 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
 - **A definition can't capture a local variable that holds data.** For example, a
   definition inside a loop can't use the loop's variable. After a restart, the variable
   would have another value. Keep the value in an event instead.
+- **Every call is in the code.** The rules decide who can do what with the call graph
+  (see `KERNEL.md`), so code can't call an action or a function without writing the call.
+  Code can't get an action as a value with `(the action: ...)`, call methods with
+  `(with $value: ...)`, use metatables, or loop over iterators. Code can only `(call ...)`
+  a function that it writes in place, like `(call (func $x: return ($x + 1)) 2)`.
 - **A failure does nothing.** The game undoes a request that fails. The game also undoes a
   rule that fails as it's enacted, and code that runs after an event and fails. The rest
   of the entry still happens.

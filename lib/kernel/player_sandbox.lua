@@ -33,7 +33,7 @@ function PlayerSandbox.new(game)
         limits=Sandbox.LIVE_LIMITS,
     }
     self.limits = Sandbox.LIVE_LIMITS
-    self.nomsu:seal()
+    self:seal()
     -- Players can only use actions, not define actions. Players' code can't print, ask
     -- for input or exit. Players' code shows things to people with the actions that the
     -- rules give players, like (say $message). If the rules define (say $message), the

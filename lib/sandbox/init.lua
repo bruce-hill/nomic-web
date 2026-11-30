@@ -209,6 +209,32 @@ function Sandbox:rolled_back(fn, ...)
     return err[2], table.unpack(err[3], 1, err[3].n)
 end
 
+-- Seal the sandbox's Nomsu runtime. Every call in sealed code is written in the code.
+-- Sealed code can't get an action as a value with (the action: ...), and it can't call
+-- methods with (with $value: ...). Sealed code can't use metatables or loops over
+-- iterators, since both call a function with no call in the code. Sealed code can only
+-- (call ...) a function that it writes in place with (func ...). Nomsu's chained
+-- comparisons, like (1 < $x < 3), compile to a call of a (func ...).
+function Sandbox:seal()
+    self.nomsu:seal()
+    local rules = self.nomsu.environment.COMPILE_RULES
+    local call = rules["call"]
+    for _, stub in ipairs({"the action", "with", "for 1 in iterator", "for 1 = 2 in iterator"}) do
+        rules[stub] = nil
+    end
+    local runtime = self.nomsu.environment.RUNTIME_ENV
+    for _, name in ipairs({"setmetatable", "getmetatable", "set_1_x27s_metatable_to", "_1_x27s_metatable"}) do
+        runtime[name] = nil
+    end
+    rules["call"] = function(env, tree, fn, ...)
+        if not (fn and fn.type == "Action" and fn:get_stub() == "func") then
+            env.at_1_fail(tree, "Compile error: Code can only call a function that it writes in place, like "
+                .. "(call (func $x: return ($x + 1)) 2). To call an action, write the action, like (greet $person).")
+        end
+        return call(env, tree, fn, ...)
+    end
+end
+
 -- Run some code, as text or as a function that runs code. Return whether the code worked,
 -- and then a plain copy of its result (see Sandbox:plain), or the error. A sealed runtime
 -- would copy the result with nomsu.plain_copy, which refuses people. So this function
