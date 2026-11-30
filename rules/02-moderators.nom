@@ -9,22 +9,18 @@
 
 ($person lost moderator powers) is an event with checks:
     unless ($person has moderator powers): deny "$person isn't a moderator."
-    if ($person is asking to give up moderator powers): return
+    if ($person is saying (give up moderator powers)): return
     require majority approval
 
 ($person has moderator powers) is true from ($person gained moderator powers)
 ..until ($person lost moderator powers)
 
 # A person gives up their own moderator powers by saying so
-($person is asking to give up moderator powers) means
-..($person is saying (give up moderator powers))
-
 when $person says (give up moderator powers): $person lost moderator powers
 
 # Each moderator action is a request from a moderator. The action's checks call this, so a
 # proposal can't act in a moderator's name.
 (check that $moderator has moderator powers) means:
-    unless ($moderator is a person): deny "Only a moderator can do this."
     unless ($moderator has moderator powers):
         $moderator lacks "moderator powers"
 
@@ -39,7 +35,6 @@ when $person says (give up moderator powers): $person lost moderator powers
 # taking the powers away. A moderator can also give up their own powers.
 menu "Moderator" on (Person $who) for $viewer:
     unless ($viewer is a person): return
-    unless ($who is a person): return
     if ($who has moderator powers):
         if ($viewer == $who):
             button "Give up moderator powers": give up moderator powers

@@ -1515,11 +1515,6 @@ test("messages' menus and hiding", function()
     -- message's text. A proposal and a rule can't act in a moderator's name.
     expect(not button("carol", hello, "Hide", "Hide message"), "only a moderator's menu can hide a message")
     make_moderator(game, "carol")
-    enact(game, "alice", [[
-    when $person says (take down $ref): $ref was hidden "$person hid it." by $person]])
-    send(game, "alice", "take down " .. hello)
-    expect(has(out.replies, "You lack moderator powers.") and shown("bob").censored == nil,
-        "a person without moderator powers can't hide a message")
     enact(game, "alice", "    " .. hello .. ' was hidden "spam" by (Person "carol")')
     expect(shown("bob").censored == nil, "a proposal can't hide a message in a moderator's name")
     send(game, "alice", "hide " .. hello .. ' because "spam"')

@@ -47,7 +47,6 @@ when $person says (unban $banned from direct messages):
 menu "Direct messages" on (Person $who) for $viewer:
     unless ($viewer is a person): return
     unless (($viewer != $who) and ($viewer has moderator powers)): return
-    unless ($who is a person): return
     if ($who is banned from direct messages):
         button "Unban from direct messages": unban $who from direct messages
     ..else:
