@@ -46,7 +46,7 @@ function inProposal(area) {
   }
   // Walk up through the blocks that the cursor's line is in
   let indent = Math.min(before.length, (text.slice(lineStart).match(/^[ \t]*/) || [""])[0].length);
-  for (let end = lineStart - 1; end >= 0 && indent > 0; ) {
+  for (let end = lineStart - 1; end > 0 && indent > 0; ) {
     const begin = text.lastIndexOf("\n", end - 1) + 1, line = text.slice(begin, end);
     end = begin - 1;
     if (!line.trim()) continue;
