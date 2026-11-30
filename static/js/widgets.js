@@ -1,6 +1,6 @@
 import {$, element} from "./dom.js";
-import {mentionsMe} from "./people.js";
-import {highlightNomsu} from "./nomsu.js";
+import {mentionsMe, personHTML} from "./people.js";
+import {highlightNomsu} from "./lib/nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
 import {run, editAgain} from "./input.js";
 import {ruleView} from "./rules.js";
@@ -68,7 +68,7 @@ function button(w) {
 // again on the next line.
 function highlightedLines(code) {
   const lines = [""], open = [];
-  for (const [token] of highlightNomsu(code).matchAll(/<span\b[^>]*>|<\/span>|\n|[^<\n]+/g)) {
+  for (const [token] of highlightNomsu(code, {personHTML}).matchAll(/<span\b[^>]*>|<\/span>|\n|[^<\n]+/g)) {
     if (token === "\n") {
       lines[lines.length - 1] += "</span>".repeat(open.length);
       lines.push(open.join(""));
@@ -235,7 +235,7 @@ const WIDGETS = {
   code: {show: (w) => {
     if (!isText(w.code)) return null;
     const pre = element("pre", "code");
-    pre.innerHTML = highlightNomsu(w.code);
+    pre.innerHTML = highlightNomsu(w.code, {personHTML});
     return pre;
   }},
   rule: {show: (w) => Number.isInteger(w.number) ? ruleView(w.number) : null},

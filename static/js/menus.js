@@ -1,5 +1,5 @@
 import {$, element} from "./dom.js";
-import {sendMenu, sendClosedMenu} from "./connection.js";
+import {on, sendMenu, sendClosedMenu} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 import {threadAddress} from "./threads.js";
 import {knownMessages, messagesAddress} from "./messages.js";
@@ -99,7 +99,7 @@ function threadMenuBlocks(sections) {
 
 // Show the server's answer to a request for a menu, or the menu's new contents after a
 // change. The first answer says whether the menu's reference has a thread (`discuss`).
-export function showMenu(msg) {
+function showMenu(msg) {
   const menu = current;
   if (!menu || menu.request !== msg.request) return;
   if (!menu.box.isConnected) return void (current = null);
@@ -240,3 +240,7 @@ export function openMenu(reference, anchor, hover = false) {
 
 // Open the menu of something (by its reference) when a mouse hovers over it
 export const menuOnHover = (node, reference) => onHover(node, () => openMenu(reference, node, true));
+
+export function initMenus() {
+  on("menu", showMenu);
+}

@@ -1,22 +1,25 @@
-import {escapeHTML} from "./dom.js";
-import {PERSON_CODE, personHTML} from "./people.js";
-import {referenceAt} from "./refs.js";
+import {escapeHTML} from "./html.js";
+import {referenceAt} from "./references.js";
 
-// Syntax highlighting for Nomsu 8 (see nomsu.8.peg). The highlighter is a lexer rather than
-// a parser. The lexer only tells words, operators, values, text, and comments apart. The
-// lexer tracks nesting well enough to know when text interpolations end.
+// Syntax highlighting for Nomsu 8 (see nomsu.8.peg). The highlighter is a lexer rather
+// than a parser. The lexer only tells words, operators, values, text, and comments apart.
+// The lexer tracks nesting well enough to know when text interpolations end.
 export const NOMSU_WORD_CHAR = "[A-Za-z0-9_\\u0080-\\u21FF\\u2300-\\u29FF\\u2B00-\\uFFFF]";
 // A variable's name, like the "x" in "$x"
 export const NOMSU_WORD = new RegExp(NOMSU_WORD_CHAR + "+", "y");
-// Apostrophes count as letters in words, but not in variable names, so "$user's" is $user and "'s"
+// Apostrophes count as letters in words, but not in variable names, so "$user's" is $user
+// and "'s"
 const NOMSU_PLAIN_WORD = new RegExp("(?:'|" + NOMSU_WORD_CHAR + ")+", "y");
 const NOMSU_OP = /[#'`~@^&*+=<>?/%!|\\\-\u2200-\u22FF\u2A00-\u2AFF]+/y;
 // There are no negative numbers: "-1" is the operator "-" and the number 1
 export const NOMSU_NUM = /0x[0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|[0-9]+(?:_+[0-9]+)*(?:\.[0-9]+(?:_+[0-9]+)*)?/y;
-// A number like ".5". This kind of number can't come right after a value, since a "." after
-// a value gets a key.
+// A number like ".5". This kind of number can't come right after a value, since a "."
+// after a value gets a key.
 const NOMSU_DOT_NUM = /\.[0-9]+(?:_+[0-9]+)*/y;
 const VALUE_END = /[A-Za-z0-9_)}"`'\u0080-\uFFFF]/;
+// A person in code, like (Person "guest:alice"). The match's first group is the person's
+// ID.
+const PERSON_CODE = /\(Person "([^"\n$]+)"\)/y;
 // `links` can be a Map. Each key of `links` is the start of some words, and each value's
 // format is {stop, rule, defined, action}. The words from the key to `stop` link to the
 // rule `rule`. `defined` is the place in the rule that defines the words, as a [start,
@@ -24,9 +27,10 @@ const VALUE_END = /[A-Za-z0-9_)}"`'\u0080-\uFFFF]/;
 // contains the words, in the same format. The editor passes `ranges` (see refRanges in
 // editor.js). In the editor, the shown text has to line up with the typed text. So a
 // range shows as a pill with the typed text, and so does every other reference, like
-// (Proposal 15). Elsewhere, a person shows as their name (see personHTML), and other
-// references show as pills.
-export function highlightNomsu(src, {links, ranges} = {}) {
+// (Proposal 15). Elsewhere, a person shows as the HTML that `personHTML(id, raw)` gives
+// (see people.js), and other references show as pills. Without `personHTML`, a person
+// shows as a pill too.
+export function highlightNomsu(src, {links, ranges, personHTML} = {}) {
   const editing = ranges !== undefined;
   ranges = ranges || [];
   let html = "", i = 0, nextRange = 0;
@@ -43,10 +47,10 @@ export function highlightNomsu(src, {links, ranges} = {}) {
     i += len;
   };
   const match = (re, pos = i) => { re.lastIndex = pos; const m = re.exec(src); return m ? m[0].length : 0; };
-  // A person in code (see people.js). The person shows as their name, except in the
-  // editor. References in text, like "(Person "guest:alice")" in quotes, show as written.
+  // A person in code. The person shows as `personHTML` makes them, except in the editor.
+  // References in text, like "(Person "guest:alice")" in quotes, show as written.
   const person = (re) => {
-    if (editing) return false;
+    if (editing || !personHTML) return false;
     re.lastIndex = i;
     const m = re.exec(src);
     if (!m) return false;
@@ -96,7 +100,8 @@ export function highlightNomsu(src, {links, ranges} = {}) {
     }
     const top = stack[stack.length - 1], c = src[i];
     if (top.mode === "text") {
-      // Text in quotes ends at the closing quote. Text after "|" ends at the end of the line.
+      // Text in quotes ends at the closing quote. Text after "|" ends at the end of the
+      // line.
       if (c === '"' && top.quote) { take("text", 1); stack.pop(); }
       else if (c === "\n") stack.pop(); // The end of "|" text, or text that's missing its closing quote
       else if (c === "$" && interpolation()) { /* interpolation() took it */ }
@@ -104,7 +109,8 @@ export function highlightNomsu(src, {links, ranges} = {}) {
     } else {
       let n;
       if (c === " " || c === "\n" || c === "\t" || c === "\r") take(null, 1);
-      // A comment is a line that starts with "#", or comes after a ":", "(", or "{" that ends a line
+      // A comment is a line that starts with "#", or comes after a ":", "(", or "{" that
+      // ends a line
       else if (c === "#" && !top.cls && /(^|[:({])\s*$/.test(src.slice(lineStart(i), i))) take("comment", eol(i) - i);
       else if (src.startsWith("..", i) && !src.slice(lineStart(i), i).trim()) take("punct", 2);
       else if (c === '"') { take("text", 1); stack.push({mode: "text", quote: true}); }

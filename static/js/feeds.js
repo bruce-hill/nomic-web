@@ -1,4 +1,5 @@
 import {$, element, load, save} from "./dom.js";
+import {on} from "./connection.js";
 import {formatMessage} from "./format.js";
 import {reactionsElement} from "./log.js";
 import {nameNode} from "./people.js";
@@ -22,7 +23,7 @@ const PERSON = /^\(Person "([^"]+)"\)$/;
 let feeds = [];
 let selected = load(SELECTED_KEY);
 
-export function setFeeds(list) {
+function setFeeds(list) {
   feeds = Array.isArray(list) ? list.filter((feed) => feed && typeof feed.name === "string") : [];
   showFeeds();
 }
@@ -80,7 +81,7 @@ function postItem({post, author, body: bodyText, reactions: reacted}) {
   return item;
 }
 
-export function showFeeds() {
+function showFeeds() {
   const section = $("post-feeds"), current = currentFeed();
   if (!current) return section.replaceChildren();
   const items = element("div", "feed-items");
@@ -88,4 +89,11 @@ export function showFeeds() {
   else if (!current.items || !current.items.length) items.append(element("p", "feed-empty", "There are no posts yet."));
   else items.append(...current.items.map(postItem));
   section.replaceChildren(tabs(current), items);
+}
+
+export function initFeeds() {
+  on("feeds", (msg) => setFeeds(msg.feeds));
+  // The counts on the items come from the threads' summaries (see threads.js)
+  on("threads", showFeeds);
+  on("message", (msg) => { if (msg.kind === "chat" || msg.kind === "announce") showFeeds(); });
 }

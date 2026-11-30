@@ -1,6 +1,7 @@
 import {$, element} from "./dom.js";
-import {sendDM, sendDMHistory, sendDMRead, sendDMReport, sendDMBlock} from "./connection.js";
-import {myId, nameOf, fullNameOf, isKnown, everyone, hueOf, avatarNode, nameNode, personReference} from "./people.js";
+import {on, sendDM, sendDMHistory, sendDMRead, sendDMReport, sendDMBlock} from "./connection.js";
+import {myId, nameOf, fullNameOf, isKnown, everyone, hueOf, avatarNode, nameNode} from "./people.js";
+import {personReference} from "./lib/references.js";
 import {formatMessage, withReferences} from "./format.js";
 import {timeElement} from "./log.js";
 import {openMenu} from "./menus.js";
@@ -177,7 +178,7 @@ function sendReport() {
 
 // The server's answer to a report. If the report was made, close the dialog and say so
 // above the editor. Otherwise, show the problem in the dialog.
-export function showDirectReported(person, problemText) {
+function showDirectReported(person, problemText) {
   if (problemText) {
     const problem = $("dm-report-problem");
     problem.replaceChildren(...withReferences(problemText));
@@ -287,7 +288,7 @@ function markRead() {
 // Set the list of conversations (see Game:dm_list) and the people that you blocked (see
 // Game:dm_blocks). A reconnect can leave the current conversation without messages that
 // came in the meantime, so the page asks for its latest page again.
-export function setConversations(list, blockedIds) {
+function setConversations(list, blockedIds) {
   conversations = new Map((Array.isArray(list) ? list : []).map((conversation) => [conversation.with, conversation]));
   const wasBlocking = current !== null && blocked.has(current);
   blocked = new Set(Array.isArray(blockedIds) ? blockedIds : []);
@@ -302,7 +303,7 @@ export function setConversations(list, blockedIds) {
 }
 
 // Add a message to a conversation (see Game:dm_send)
-export function addDirectMessage(person, message) {
+function addDirectMessage(person, message) {
   const state = stateOf(person);
   state.messages.set(message.seq, message);
   if (message.sender === myId) {
@@ -316,7 +317,7 @@ export function addDirectMessage(person, message) {
 }
 
 // Add a page of a conversation's older messages (see Game:dm_history)
-export function addDirectHistory(page) {
+function addDirectHistory(page) {
   const state = stateOf(page.with);
   state.loading = false;
   state.asked = true;
@@ -329,7 +330,7 @@ export function addDirectHistory(page) {
 }
 
 // Show why a message wasn't sent, and put the message back in the editor
-export function showDirectProblem(person, text) {
+function showDirectProblem(person, text) {
   if (person !== current) return;
   const problem = $("dm-problem");
   problem.replaceChildren(...withReferences(text));
@@ -383,7 +384,7 @@ export function showMessages(address) {
 
 // Show the people's names again, like after the server sends the profiles. The page can
 // get an address for a person before it has the person's profile.
-export function refreshMessages() {
+function refreshMessages() {
   if ($("messages").classList.contains("hidden")) return;
   showList();
   showPane();
@@ -414,6 +415,12 @@ function submit() {
 }
 
 export function initDirectMessages() {
+  on("users", refreshMessages);
+  on("dm_list", (msg) => setConversations(msg.list, msg.blocked));
+  on("dm", (msg) => addDirectMessage(msg.with, msg.message));
+  on("dm_history", addDirectHistory);
+  on("dm_problem", (msg) => showDirectProblem(msg.with, msg.text));
+  on("dm_reported", (msg) => showDirectReported(msg.with, msg.problem));
   editor = new NomsuEditor({
     area: $("dm-code"), highlight: $("dm-code-hl"), hints: $("dm-completions"), submitOnEnter: true,
     onSubmit: submit,

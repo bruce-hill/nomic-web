@@ -1,5 +1,8 @@
 import {element} from "./dom.js";
-import {highlightNomsu, NOMSU_WORD_CHAR} from "./nomsu.js";
+import {on} from "./connection.js";
+import {setClickables} from "./lib/references.js";
+import {highlightNomsu, NOMSU_WORD_CHAR} from "./lib/nomsu.js";
+import {personHTML} from "./people.js";
 import {showRule} from "./rules.js";
 
 // Completing actions. The server sends the actions that players can use and the ones that
@@ -13,7 +16,7 @@ export let actions = playerActions;
 // The tokens of an action's pattern. A token is an argument or a word.
 const PATTERN_TOKEN = new RegExp(String.raw`\$\([^)]*\)|\$(?:\.\.\.|${NOMSU_WORD_CHAR}*)|[^\s$]+`, "g");
 
-export function setActions(forPlayers, forRules) {
+function setActions(forPlayers, forRules) {
   const prepare = (list) => {
     // An action's words, with null for each argument
     const prepared = list.map((a) => ({...a, words: a.pattern.match(PATTERN_TOKEN).map((t) => t[0] === "$" ? null : t)}));
@@ -71,7 +74,7 @@ export function patternElement(action, at) {
   const span = element("span");
   let html = "", last = 0, i = 0;
   for (const m of action.pattern.matchAll(PATTERN_TOKEN)) {
-    const token = highlightNomsu(m[0]);
+    const token = highlightNomsu(m[0], {personHTML});
     html += action.pattern.slice(last, m.index) + (i++ === at ? `<span class="here">${token}</span>` : token);
     last = m.index + m[0].length;
   }
@@ -85,4 +88,11 @@ export function patternElement(action, at) {
     span.append(link);
   }
   return span;
+}
+
+export function initActions() {
+  on("actions", (msg) => {
+    setClickables(msg.clickables);
+    setActions(msg.actions, msg.rule_actions || []);
+  });
 }

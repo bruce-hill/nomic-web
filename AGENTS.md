@@ -27,6 +27,11 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   `argument_codec.lua` says how an event's argument is kept. `sqlite_queries.lua` is the base class of the three. Nothing in the folder depends on the
   kernel.
 - `lib/nomic.lua`: the game, which keeps the kernel and the history of entries.
+- `static/js/`: the page's scripts. `main.js` joins the game and starts each part of the
+  page. Each part handles the server's messages about that part with `on` (see
+  `connection.js`). `static/js/lib/` has the code that doesn't touch the page, like the
+  parsers and the highlighter. Code in `lib/` only imports other code in `lib/`. Node can
+  load it without a browser.
 - `static/css/*.css`: the core stylesheets, which lay out the page. `static/themes/*.css`:
   the themes. A theme sets the colors and fonts that the core reads, and it can restyle
   anything else. The theme link in `static/index.html` lists the themes, and people pick

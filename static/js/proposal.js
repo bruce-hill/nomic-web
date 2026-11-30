@@ -10,13 +10,13 @@
 // from the description, and it can fix the code after a check finds problems (see
 // draft.lua). The browser keeps the draft, so the draft survives a reload.
 import {$, element, load, save} from "./dom.js";
-import {send} from "./connection.js";
+import {on, send} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 import {formatMessage, withReferences} from "./format.js";
 import {captureRun} from "./log.js";
 import {showPage} from "./sidebar.js";
 import {NomsuEditor, forEditor} from "./editor.js";
-import {referencesIn} from "./refs.js";
+import {referencesIn} from "./lib/references.js";
 import {threadAddress} from "./threads.js";
 
 const title = $("proposal-title"), description = $("proposal-description");
@@ -325,14 +325,14 @@ async function draft(fix) {
 
 // Offer drafts from the helper at `helperURL`, or stop offering drafts if `helperURL` is
 // null. A guest's requests carry the guest's name, like the guest's connection does.
-export function setDraftURL(helperURL, id) {
+function setDraftURL(helperURL, id) {
   url = helperURL || null;
   if (url && id.startsWith("guest:")) url += `?name=${encodeURIComponent(id.slice("guest:".length))}`;
   $("proposal-draft-code").classList.toggle("hidden", !url);
 }
 
 // Stop waiting for the server, like after the connection closes
-export function stopWaitingForServer() {
+function stopWaitingForServer() {
   if (busy !== "check" && busy !== "publish") return;
   captureRun(null);
   busy = null;
@@ -389,6 +389,8 @@ export function proposeEdit(text) {
 }
 
 export function initProposalEditor() {
+  on("welcome", (msg) => setDraftURL(msg.draft_url, msg.id));
+  on("closed", stopWaitingForServer);
   code = new NomsuEditor({
     area: $("proposal-code"), highlight: $("proposal-code-hl"), hints: $("proposal-completions"), rulesOnly: true,
     onSubmit: next, onChange: changed,

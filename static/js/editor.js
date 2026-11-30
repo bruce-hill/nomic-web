@@ -1,6 +1,8 @@
-import {highlightNomsu} from "./nomsu.js";
-import {referencesIn, referenceAt, displayText, referencesAsHTML, referencesFromHTML} from "./refs.js";
-import {fullNameOf, personReference} from "./people.js";
+import {highlightNomsu} from "./lib/nomsu.js";
+import {on} from "./connection.js";
+import {referencesIn, referenceAt, personReference} from "./lib/references.js";
+import {displayText, referencesAsHTML, referencesFromHTML} from "./refs.js";
+import {fullNameOf} from "./people.js";
 import {complete, completeMention, updateHint, isCycling, endCycle} from "./completion.js";
 import {replaceEmoji} from "./emoji.js";
 
@@ -20,10 +22,10 @@ const touch = window.matchMedia("(pointer: coarse) and (not (any-pointer: fine))
 const editors = [];
 let current = null;
 
-// Some text with references in it (see refs.js), as the text shows in the editor. The
-// format is {text, ranges}. Each reference other than a message or a time shows as it
-// does elsewhere (see displayText), like a person as "@" and their name. Each of those
-// references is one of the ranges.
+// Some text with references in it (see lib/references.js), as the text shows in the
+// editor. The format is {text, ranges}. Each reference other than a message or a time
+// shows as it does elsewhere (see displayText), like a person as "@" and their name. Each
+// of those references is one of the ranges.
 export function forEditor(text) {
   let out = "", at = 0;
   const ranges = [];
@@ -55,14 +57,19 @@ function leavesOpen(line) {
 }
 
 // Show the people's names again in every editor, like after someone changes their name
-export function renderEditors() {
+function renderEditors() {
   for (const editor of editors) editor.render();
 }
 
 // Show the actions that fit the text in the editor that had focus last, like after the
 // actions change
-export function updateHints() {
+function updateHints() {
   if (current) updateHint(current);
+}
+
+export function initEditors() {
+  on("users", renderEditors);
+  on("actions", updateHints);
 }
 
 export class NomsuEditor {
@@ -80,11 +87,11 @@ export class NomsuEditor {
     // References in the editor that show as something else, like a person as "@Alice
     // Aardvark" or (Proposal 15) as "Proposal 15". The format is a list of {start, end,
     // text} in order. `start` and `end` are the reference's place in the editor's text,
-    // and `text` is the reference (see refs.js). The ranges move with edits around them.
-    // Editing inside a range turns the range into the plain text that it showed. The
-    // editor's text has the references in place of their shown text (see text()).
-    // Messages and times stay as raw references, since their shown forms don't fit in a
-    // line.
+    // and `text` is the reference (see lib/references.js). The ranges move with edits
+    // around them. Editing inside a range turns the range into the plain text that it
+    // showed. The editor's text has the references in place of their shown text (see
+    // text()). Messages and times stay as raw references, since their shown forms don't
+    // fit in a line.
     this.refRanges = [];
     // The text when followEdit last moved refRanges to fit the text
     this.lastValue = "";

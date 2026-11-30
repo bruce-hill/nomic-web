@@ -1,4 +1,5 @@
 import {$, element, load, save} from "./dom.js";
+import {on} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 import {proposeEdit} from "./proposal.js";
 
@@ -12,12 +13,12 @@ try { closedPanels = new Set(JSON.parse(load("nomic-closed-panels") || "[]")); }
 // edit button. lastPanels is the last list of panels that the page showed, so that
 // setPanelDefinitions can show them again when the definitions change.
 let definitions = new Map(), lastPanels = null;
-export function setPanelDefinitions(list) {
+function setPanelDefinitions(list) {
   definitions = new Map(list || []);
   if (lastPanels) showPanels(lastPanels);
 }
 
-export function showPanels(panels) {
+function showPanels(panels) {
   lastPanels = panels;
   const box = $("game");
   const shown = (panels || []).filter((p) => p && (p.error !== undefined || (Array.isArray(p.parts) && p.parts.length)));
@@ -50,4 +51,9 @@ export function showPanels(panels) {
     else body.append(...widgetElements(panel.parts));
     return details;
   }));
+}
+
+export function initPanels() {
+  on("rules", (msg) => setPanelDefinitions(msg.panels));
+  on("panels", (msg) => showPanels(msg.panels));
 }

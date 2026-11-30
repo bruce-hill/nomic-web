@@ -1,8 +1,10 @@
 import {$, element, load, save} from "./dom.js";
+import {on} from "./connection.js";
 import {showFeed} from "./log.js";
 import {fillStandingMenu} from "./menus.js";
 import {showPage} from "./sidebar.js";
-import {setTitles, fullTitle, displayText, referenceAt} from "./refs.js";
+import {referenceAt} from "./lib/references.js";
+import {setTitles, fullTitle, displayText} from "./refs.js";
 import {renameReferences} from "./format.js";
 import {personInAddress, showMessages, leftMessages} from "./direct_messages.js";
 
@@ -37,7 +39,7 @@ export const threadAddress = (reference) => "#" + encodeURIComponent(reference);
 // Set the summaries of the threads, and the titles of references (see Game:titles), like
 // the titles of posts. References show as their titles everywhere, like in the editor.
 // The server sends the threads and titles again when a title changes.
-export function setThreads(list, titles) {
+function setThreads(list, titles) {
   summaries.clear();
   for (const t of Array.isArray(list) ? list : []) summaries.set(t.thread, t);
   setTitles(Object.entries(titles && typeof titles === "object" ? titles : {}));
@@ -48,7 +50,7 @@ export function setThreads(list, titles) {
 // Record that a message came in a thread. The message is now the thread's last message. A
 // message for everyone also counts in the thread's summary, if the summary doesn't count
 // it yet. If the thread is showing, the person has seen the message.
-export function threadMessage(msg) {
+function threadMessage(msg) {
   if (!Number.isInteger(msg.id)) return;
   const key = msg.thread;
   if (!key) return;
@@ -75,8 +77,8 @@ function markSeen() {
 const unseen = (t) => summaries.get(t).count > 0 && summaries.get(t).last > (seen[t] || 0);
 
 // The name of a thread, like "📝 Proposal 7". The threads can come before the clickable
-// actions that the rules define (see setClickables in refs.js). Until then, the reference's
-// kind is its first word.
+// actions that the rules define (see setClickables in lib/references.js). Until then, the
+// reference's kind is its first word.
 function threadName(reference) {
   const ref = referenceAt(reference, 0) || {text: reference, kind: reference.slice(1).split(" ")[0], args: []};
   return displayText(ref);
@@ -145,13 +147,16 @@ function showThread(going = true) {
 
 // After connecting, show the page that the address names. The server sends the recent
 // messages of every thread (see Game:recent).
-export function threadsConnected() {
+function threadsConnected() {
   // The server has no open menus for a new connection, so ask for the menu at the top again
   fillStandingMenu($("thread-menu"), null);
   showThread(false);
 }
 
 export function initThreads() {
+  on("welcome", threadsConnected);
+  on("threads", (msg) => setThreads(msg.threads, msg.titles));
+  on("message", (msg) => { if (msg.kind === "chat" || msg.kind === "announce") threadMessage(msg); });
   window.addEventListener("hashchange", () => showThread());
   // The site title goes to the home page, even from the rules page or the home page
   // itself

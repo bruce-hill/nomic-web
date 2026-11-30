@@ -1,5 +1,5 @@
 import {$, element} from "./dom.js";
-import {send} from "./connection.js";
+import {on, send} from "./connection.js";
 import {withReferences} from "./format.js";
 import {openMenu} from "./menus.js";
 import {fullTitle} from "./refs.js";
@@ -16,7 +16,7 @@ const dialog = $("notifications");
 // time, unread}.
 let list = [];
 
-export function setNotifications(notifications, unread) {
+function setNotifications(notifications, unread) {
   list = Array.isArray(notifications) ? notifications : [];
   const count = Number.isInteger(unread) ? unread : 0;
   const badge = $("unread");
@@ -51,6 +51,7 @@ function open() {
 }
 
 export function initNotifications() {
+  on("notifications", (msg) => setNotifications(msg.notifications, msg.unread));
   $("open-notifications").addEventListener("click", open);
   $("close-notifications").addEventListener("click", () => dialog.close());
 }

@@ -1,6 +1,6 @@
 import {element} from "./dom.js";
 import {everyone, nameOf, fullNameOf} from "./people.js";
-import {NOMSU_WORD, NOMSU_NUM} from "./nomsu.js";
+import {NOMSU_WORD, NOMSU_NUM} from "./lib/nomsu.js";
 import {actions, useActionsHere, patternElement} from "./actions.js";
 import {emojiBeforeCursor} from "./emoji.js";
 

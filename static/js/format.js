@@ -1,8 +1,9 @@
 import {element, scrollBehavior} from "./dom.js";
-import {personNode, hueOf} from "./people.js";
-import {highlightNomsu} from "./nomsu.js";
+import {personNode, personHTML, hueOf} from "./people.js";
+import {highlightNomsu} from "./lib/nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
-import {referenceAt, referencesIn, quoted, quoteWho, displayText, fullTitle} from "./refs.js";
+import {referenceAt, referencesIn, quoted} from "./lib/references.js";
+import {quoteWho, displayText, fullTitle} from "./refs.js";
 import {openMenu, menuOnHover} from "./menus.js";
 
 // Light formatting for messages, including table talk. The formats are `code`, fenced code
@@ -25,7 +26,7 @@ export function formatMessage(text) {
     while (end < lines.length && !FENCE_END.test(lines[end])) end++;
     flush();
     const pre = element("pre", "fenced"), code = lines.slice(i + 1, end).join("\n");
-    if (open[1] === "nomsu") pre.innerHTML = highlightNomsu(code);
+    if (open[1] === "nomsu") pre.innerHTML = highlightNomsu(code, {personHTML});
     else pre.textContent = code;
     out.append(pre);
     i = end;
@@ -34,11 +35,11 @@ export function formatMessage(text) {
   return out;
 }
 
-// The node that shows a reference (see refs.js). A person shows as their name, a message
-// as a quote of it, and a time as how long ago it was. Anything else that's clickable
-// shows as a pill. Clicking or hovering over the pill opens the reference's menu. Each
-// node keeps the reference's text for selecting and copying (see the copy handler in
-// input.js). Each node also has the reference's text as data-ref.
+// The node that shows a reference (see lib/references.js). A person shows as their name,
+// a message as a quote of it, and a time as how long ago it was. Anything else that's
+// clickable shows as a pill. Clicking or hovering over the pill opens the reference's
+// menu. Each node keeps the reference's text for selecting and copying (see the copy
+// handler in input.js). Each node also has the reference's text as data-ref.
 function referenceNode(ref) {
   const [arg] = ref.args;
   let node;

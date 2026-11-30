@@ -6,17 +6,34 @@ let socket = null, heartbeat = null;
 // background tabs down to once a minute, and that's still often enough.
 const HEARTBEAT_MS = 25 * 1000;
 
+// The handlers of the server's messages, by the messages' type (see on)
+const handlers = new Map();
+
+// Call `handler` with each message of a type from the server. The handlers of a type run
+// in the order that they were added. When the connection closes, the handlers of the type
+// "closed" get the close event.
+export function on(type, handler) {
+  if (!handlers.has(type)) handlers.set(type, []);
+  handlers.get(type).push(handler);
+}
+
+function dispatch(type, message) {
+  for (const handler of handlers.get(type) || []) handler(message);
+}
+
 // Connect as the person in the session cookie, or as a guest named `name`. Close the
-// previous connection first, if there is one. Call onMessage with each message from the
-// server, and call onClose when the connection closes.
-export function connect(name, onMessage, onClose) {
+// previous connection first, if there is one.
+export function connect(name) {
   if (socket) socket.onclose = null, socket.close();
   clearInterval(heartbeat);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const query = name ? `?name=${encodeURIComponent(name)}` : "";
   socket = new WebSocket(`${proto}//${location.host}/ws${query}`);
-  socket.onmessage = (ev) => onMessage(JSON.parse(ev.data));
-  socket.onclose = (ev) => { clearInterval(heartbeat); onClose(ev); };
+  socket.onmessage = (ev) => {
+    const message = JSON.parse(ev.data);
+    dispatch(message.type, message);
+  };
+  socket.onclose = (ev) => { clearInterval(heartbeat); dispatch("closed", ev); };
   heartbeat = setInterval(() => sendJSON({ping: true}), HEARTBEAT_MS);
 }
 

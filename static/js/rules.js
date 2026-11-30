@@ -1,9 +1,10 @@
-import {$, element, selectedByDrag, load, save, scrollBehavior} from "./dom.js";
-import {highlightNomsu} from "./nomsu.js";
-import {indexesOfBytes, rangeOfBytes} from "./bytes.js";
+import {$, element, selectedByDrag, load, save, scrollBehavior, rangeOfBytes} from "./dom.js";
+import {on} from "./connection.js";
+import {highlightNomsu} from "./lib/nomsu.js";
+import {indexesOfBytes} from "./lib/bytes.js";
 import {showPage, page} from "./sidebar.js";
 import {proposeEdit} from "./proposal.js";
-import {nameNode} from "./people.js";
+import {nameNode, personHTML} from "./people.js";
 import {formatInline} from "./format.js";
 
 // The rules, as the server sent them (see showRules), or null before the server sends them
@@ -34,7 +35,7 @@ const NOTES = {
 // gives the action that contains the words. `events` is a list of {pattern, rule,
 // listeners}, and the format of each listener is {rule, label}. `commands` is a list of
 // {pattern, rule}. The server works these out in Game:rule_info.
-export function showRules(rules, enactments, links, events, commands) {
+function showRules(rules, enactments, links, events, commands) {
   const grew = info && enactments.length > info.enactments.length;
   info = {rules, enactments, links, events, commands};
   usedBy = new Map();
@@ -135,14 +136,14 @@ function codeOf(number, code, linked) {
       links.set(at.get(s), {stop: at.get(e), rule, action: [actionStart, actionStop],
                             defined: defined.length === 2 && defined});
   }
-  pre.innerHTML = highlightNomsu(code, {links});
+  pre.innerHTML = highlightNomsu(code, {links, personHTML});
   return pre;
 }
 
 // Some code inside a line of text, with syntax highlighting
 function inlineCode(code, cls = "") {
   const node = element("code", cls);
-  node.innerHTML = highlightNomsu(code);
+  node.innerHTML = highlightNomsu(code, {personHTML});
   return node;
 }
 
@@ -373,7 +374,7 @@ export function ruleView(number) {
   shown.dataset.ruleView = number;
   if (!rule) return shown;
   const latest = latestOf(rule), pre = element("pre", "code");
-  pre.innerHTML = highlightNomsu(latest.code);
+  pre.innerHTML = highlightNomsu(latest.code, {personHTML});
   const buttons = element("div", "buttons"), go = element("button", "fill", "Go to the rule");
   go.type = "button";
   go.addEventListener("click", () => showRule(number));
@@ -417,6 +418,8 @@ export function showRule(number, defined) {
 
 // Clicking an action's word in the rules goes to the action's definition
 export function initRules() {
+  on("rules", (msg) => showRules(msg.rules || [], msg.enactments || [], msg.links || [], msg.events || [],
+    msg.commands || []));
   for (const b of document.querySelectorAll("#rules-mode button")) {
     b.addEventListener("click", () => {
       view = b.dataset.view;

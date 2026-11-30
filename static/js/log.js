@@ -2,9 +2,9 @@ import {$, element} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {formatMessage, withReferences, quoteNode} from "./format.js";
 import {editAgain} from "./input.js";
-import {send, sendRevert, sendHistory} from "./connection.js";
+import {on, send, sendRevert, sendHistory} from "./connection.js";
 import {knownMessages, messageRowOf} from "./messages.js";
-import {messageReference, replyIn} from "./refs.js";
+import {messageReference, replyIn} from "./lib/references.js";
 import {openMenu} from "./menus.js";
 import {widgetElements} from "./widgets.js";
 
@@ -59,7 +59,7 @@ function askOlder(feed) {
 // format is {thread, messages, more} (see Game:thread_messages). The feed already has
 // some of the messages, like the recent messages that the server sent on connecting. The
 // page's other messages are older than the feed's.
-export function addHistory(page) {
+function addHistory(page) {
   const feed = feedOf(page.thread || null), history = historyOf(feed);
   history.loading = false;
   history.more = !!page.more;
@@ -259,7 +259,7 @@ function messageRow(msg, grouped) {
 // Show a message from the server (see messageRow) in the feed of its thread. The message
 // joins the previous message's group if both messages have the same sender, it comes soon
 // after, and nothing else came between them.
-export function addMessage(msg) {
+function addMessage(msg) {
   if (msg.id !== undefined) knownMessages.set(msg.id, msg);
   const feed = feedOf(msg.thread);
   changeLog(feed, () => appendMessage(feed, msg));
@@ -295,7 +295,7 @@ export function showFeed(thread) {
 // Update a message after it was hidden or shown again, or after its reactions changed.
 // The update format is {id, text, parts, censored, reactions} (see Game:refresh_chat). If
 // the message changed, markMessage remakes its row and quotes of it.
-export function markMessage(update) {
+function markMessage(update) {
   const msg = knownMessages.get(update.id);
   if (!msg) return;
   const changed = {text: update.text, parts: update.parts, censored: update.censored,
@@ -316,7 +316,7 @@ export function markMessage(update) {
 // more. The new game numbers its messages again, so forgetting keeps the old messages
 // from being taken for the new game's messages. The old rows stay, but forgetMessages
 // removes or disables the rows' buttons that would act on the old messages.
-export function forgetMessages() {
+function forgetMessages() {
   knownMessages.clear();
   // The new game's threads have other messages, so the page asks for their pages again
   document.querySelectorAll(".feed > button.older").forEach((button) => button.remove());
@@ -336,7 +336,7 @@ export function forgetMessages() {
 
 // Code that you ran. The server shows the code back to you before it runs the code. The
 // log shows the code only if it has a problem (see finishRun).
-export function startRun(msg) {
+function startRun(msg) {
   finishRun();
   run = {code: msg.text, problems: [], replies: []};
   if (captured && captured.code === msg.text.trim()) {
@@ -350,7 +350,7 @@ export function startRun(msg) {
 // If the code had no problem, each reply has its own row with the reply's title.
 // Otherwise, one row has the code, the replies, the problems and a button that puts the
 // code in the editor again.
-export function finishRun() {
+function finishRun() {
   if (!run) return;
   const {code, problems, replies, done} = run;
   run = null;
@@ -398,7 +398,7 @@ function problemElement(text) {
 // A problem with text that you sent. The problem waits to show with the code that you're
 // running (see finishRun). If no code is running, like for a problem with table talk, the
 // problem shows on its own.
-export function addProblem(text) {
+function addProblem(text) {
   if (run) return run.problems.push(text);
   if (captured) {
     const {done} = captured;
@@ -416,7 +416,7 @@ export function addProblem(text) {
 // A view that the rules sent back for code that you ran. The reply format is {title,
 // parts}. The reply waits to show with the code (see finishRun). If no code is running,
 // the reply shows in a row of its own.
-export function addReply(reply) {
+function addReply(reply) {
   if (run) return run.replies.push(reply);
   justYouRow(reply.title, replyElement(reply));
 }
@@ -424,7 +424,7 @@ export function addReply(reply) {
 // Remove the messages that you don't see any more, by their numbers, like the messages of
 // the entries that a revert undid (see Game:refresh_chat). Quotes of the messages say that
 // they aren't in the log.
-export function removeMessages(ids) {
+function removeMessages(ids) {
   for (const id of ids) {
     const row = messageRowOf(id);
     knownMessages.delete(id);
@@ -447,4 +447,48 @@ export function removeMessages(ids) {
 export function addSystem(text) {
   finishRun();
   changeLog(shown, () => shown.append(element("div", "row system", text)));
+}
+
+// The id of the last message shown. On connecting, the server sends its recent messages
+// again. The page only updates the messages that are already in the log.
+let lastMessage = 0;
+
+// Show a message from the server in the log
+function receiveMessage(msg) {
+  if (msg.id !== undefined) {
+    // The server sends a known message again after a reconnect. Since the page showed the
+    // message, the message might have been hidden or shown again. A revert lets a new
+    // message take an old message's number, so a message with another event number or
+    // time replaces the old message.
+    const known = knownMessages.get(msg.id);
+    if (known && known.seq === msg.seq && known.time === msg.time) return markMessage(msg);
+    if (known) removeMessages([msg.id]);
+    lastMessage = Math.max(lastMessage, msg.id);
+  }
+  if (msg.kind === "chat" || msg.kind === "announce") addMessage(msg);
+  else if (msg.kind === "input") startRun(msg);
+  else if (msg.kind === "error") addProblem(msg.text);
+  else if (msg.kind === "view" && Array.isArray(msg.parts)) addReply(msg);
+}
+
+export function initLog() {
+  on("welcome", (msg) => {
+    // A shorter chat means that the server started a new game. The new game numbers its
+    // messages again.
+    if (msg.last_message < lastMessage) {
+      lastMessage = 0;
+      forgetMessages();
+    }
+  });
+  on("message", receiveMessage);
+  on("history", addHistory);
+  on("removed", (msg) => {
+    // The messages that you don't see any more, like the messages that a revert undid.
+    // Their numbers can be used again, so the page takes the next message with one of
+    // those numbers as new.
+    removeMessages(msg.ids);
+    lastMessage = Math.min(lastMessage, Math.min(...msg.ids) - 1);
+  });
+  on("marked", markMessage);
+  on("done", finishRun);
 }

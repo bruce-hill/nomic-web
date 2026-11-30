@@ -1,7 +1,6 @@
-export const $ = (id) => document.getElementById(id);
+import {indexesOfBytes} from "./lib/bytes.js";
 
-export const escapeHTML = (text) =>
-  text.replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+export const $ = (id) => document.getElementById(id);
 
 export function element(tag, cls, text) {
   const node = document.createElement(tag);
@@ -25,4 +24,26 @@ export function load(key) {
 }
 export function save(key, value) {
   try { localStorage.setItem(key, value); } catch {}
+}
+
+// The Range of some text in an element, from the server's UTF-8 byte offsets in its text,
+// or null
+export function rangeOfBytes(node, start, stop) {
+  const at = indexesOfBytes(node.textContent);
+  if (!at.has(start) || !at.has(stop)) return null;
+  return rangeOfIndexes(node, at.get(start), at.get(stop));
+}
+
+// The Range of some text in an element, from indexes in its text, or null
+function rangeOfIndexes(node, from, to) {
+  const range = document.createRange(), walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+  let text;
+  while ((text = walker.nextNode())) {
+    const length = text.data.length;
+    if (from >= 0 && from <= length) range.setStart(text, from);
+    if (to >= 0 && to <= length) { range.setEnd(text, to); return range; }
+    from -= length;
+    to -= length;
+  }
+  return null;
 }

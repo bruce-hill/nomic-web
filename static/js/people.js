@@ -1,4 +1,7 @@
-import {element, escapeHTML, selectedByDrag} from "./dom.js";
+import {$, element, selectedByDrag} from "./dom.js";
+import {on} from "./connection.js";
+import {escapeHTML} from "./lib/html.js";
+import {personReference} from "./lib/references.js";
 import {fillMenu, popup, onHover, isShownBeside} from "./menus.js";
 import {messagesAddress} from "./messages.js";
 
@@ -8,18 +11,11 @@ export let myId = null, amAdmin = false;
 // {username, name, image, pronouns, batches, location, github}.
 let profiles = {};
 
-// A person in text or code is a reference (see refs.js), like (Person "guest:alice").
-// PERSON matches the reference and captures the person's ID. The ID has to fit in quotes
-// (see references.lua).
-export const PERSON = String.raw`\(Person "([^"\n$]+)"\)`;
-export const PERSON_CODE = new RegExp(PERSON, "y");
-export const personReference = (id) => `(Person "${id}")`;
-
-export function setMe(id, admin) { myId = id; amAdmin = admin; }
+function setMe(id, admin) { myId = id; amAdmin = admin; }
 
 // Set everyone's profiles, by ID. Names already on the page change to the people's current
 // names.
-export function setPeople(newProfiles) {
+function setPeople(newProfiles) {
   profiles = newProfiles && !Array.isArray(newProfiles) ? newProfiles : {};
   document.querySelectorAll(".person-pill").forEach((el) => {
     el.querySelector(".who").dataset.name = fullNameOf(el.dataset.id);
@@ -80,11 +76,11 @@ function profileTrigger(id) {
 
 export const mentionsMe = (text) => !!myId && text.includes(personReference(myId));
 
-// A person as HTML. A person is a reference, like (Person "guest:alice") (see refs.js).
-// The person shows as a pill with "@" and their name, like "@Alice Aardvark", in code and
-// in text alike. `raw` is the reference. The pill keeps `raw` in the page but hidden, so
-// that offsets into the text and copying still work. CSS shows the name on the pill's
-// empty .who span.
+// A person as HTML. A person is a reference, like (Person "guest:alice") (see
+// lib/references.js). The person shows as a pill with "@" and their name, like "@Alice
+// Aardvark", in code and in text alike. `raw` is the reference. The pill keeps `raw` in
+// the page but hidden, so that offsets into the text and copying still work. CSS shows
+// the name on the pill's empty .who span.
 export function personHTML(id, raw) {
   return `<span class="nt-mention person-pill${id === myId ? " me" : ""}" data-id="${escapeHTML(id)}"`
     + ` aria-label="@${escapeHTML(fullNameOf(id))}"><span class="who" data-name="${escapeHTML(fullNameOf(id))}"></span>`
@@ -203,4 +199,24 @@ export function hueOf(id) {
   let hue = 0;
   for (const c of id) hue = (hue * 31 + c.codePointAt(0)) % 360;
   return hue;
+}
+
+// Who's online, by ID
+function showUsers(users) {
+  $("users").replaceChildren("Online: ");
+  users.forEach((id, i) => {
+    if (i) $("users").append(", ");
+    const b = element("b");
+    b.append(nameNode(id, ""));
+    $("users").append(b);
+  });
+}
+
+export function initPeople() {
+  on("welcome", (msg) => setMe(msg.id, !!msg.admin));
+  on("users", (msg) => {
+    setPeople(msg.profiles);
+    showUsers(msg.users);
+  });
+  on("closed", () => $("users").textContent = "");
 }

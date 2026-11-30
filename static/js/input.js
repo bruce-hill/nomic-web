@@ -6,7 +6,8 @@ import {updateHint} from "./completion.js";
 import {quoteNode} from "./format.js";
 import {showPage} from "./sidebar.js";
 import {knownMessages} from "./messages.js";
-import {messageReference, replyIn, referencesIn, withDisplayText, referencesAsHTML} from "./refs.js";
+import {messageReference, replyIn, referencesIn} from "./lib/references.js";
+import {withDisplayText, referencesAsHTML} from "./refs.js";
 
 // The chat's editor, where people type table talk and code to run (see editor.js). Enter
 // sends finished text, and Ctrl+Up and Ctrl+Down go through the text sent before.
@@ -115,12 +116,12 @@ export function initInput() {
   });
   $("editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); chat.area.focus(); });
 
-  // Text copied from the page has references (see refs.js) in two forms. The plain text
-  // has the references as they're shown, like "@Alice Aardvark". The HTML also marks each
-  // reference with its text, and pasting into an editor reads those marks. A selection
-  // includes the references' hidden text (see referenceNode in format.js). Code, like a
-  // proposal's, is copied as plain text unchanged, since that text is what runs. An
-  // editor copies its own text (see NomsuEditor.copy).
+  // Text copied from the page has references (see lib/references.js) in two forms. The
+  // plain text has the references as they're shown, like "@Alice Aardvark". The HTML also
+  // marks each reference with its text, and pasting into an editor reads those marks. A
+  // selection includes the references' hidden text (see referenceNode in format.js).
+  // Code, like a proposal's, is copied as plain text unchanged, since that text is what
+  // runs. An editor copies its own text (see NomsuEditor.copy).
   document.addEventListener("copy", (e) => {
     if (e.target.closest && e.target.closest("textarea, input")) return;
     const selection = document.getSelection(), text = String(selection);
