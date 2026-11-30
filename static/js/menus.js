@@ -1,6 +1,6 @@
-import {$, element} from "./dom.js";
+import {element} from "./dom.js";
 import {on} from "./events.js";
-import {sendMenu, sendClosedMenu} from "./connection.js";
+import {online, sendMenu, sendClosedMenu} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 import {knownMessages, messagesAddress, threadAddress} from "./messages.js";
 import {myId, fullNameOf} from "./people.js";
@@ -110,7 +110,7 @@ function showMenu(msg) {
   if (msg.error !== undefined && !menu.empty) menu.box.replaceChildren();
   else if (msg.error !== undefined) menu.box.replaceChildren(element("div", "problem", String(msg.error)));
   else if (!sections.length) menu.box.replaceChildren(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
-  else if (menu.box.id === "thread-menu") menu.box.replaceChildren(...threadMenuBlocks(sections));
+  else if (standing && menu.box === standing.box) menu.box.replaceChildren(...threadMenuBlocks(sections));
   else {
     menu.box.replaceChildren(...sections.map(sectionElement));
   }
@@ -122,7 +122,7 @@ function showMenu(msg) {
 function settle(box) {
   const buttons = [...box.querySelectorAll(".buttons button:not(:disabled)")];
   buttons.forEach((b) => b.disabled = true);
-  setTimeout(() => buttons.forEach((b) => b.disabled = $("send").disabled), SETTLE_MS);
+  setTimeout(() => buttons.forEach((b) => b.disabled = !online && "needsConnection" in b.dataset), SETTLE_MS);
 }
 
 // The open popup, or null. Popups are popovers, and popovers close each other, so only one

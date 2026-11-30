@@ -288,9 +288,11 @@ export function showFeed(thread) {
   shown = feedOf(thread);
   for (const feed of feeds.values()) feed.classList.toggle("hidden", feed !== shown);
   if (thread && !historyOf(shown).asked) askOlder(shown);
-  // Scroll to the bottom of the log (see #log in log.css)
-  log.scrollTop = 0;
+  scrollToEnd();
 }
+
+// Scroll to the bottom of the log (see #log in log.css)
+export const scrollToEnd = () => log.scrollTop = 0;
 
 // Update a message after it was hidden or shown again, or after its reactions changed.
 // The update format is {id, text, parts, censored, reactions} (see Game:refresh_chat). If

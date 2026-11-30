@@ -417,6 +417,8 @@ function submit() {
 
 export function initDirectMessages() {
   on("users", refreshMessages);
+  on("welcome", () => $("dm-send").disabled = false);
+  on("closed", () => $("dm-send").disabled = true);
   on("dm_list", (msg) => setConversations(msg.list, msg.blocked));
   on("dm", (msg) => addDirectMessage(msg.with, msg.message));
   on("dm_history", addDirectHistory);

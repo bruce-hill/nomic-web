@@ -4,6 +4,10 @@ import {emit} from "./events.js";
 // page sends it code to run. Each message from the server is an event named by its type,
 // and the event named "closed" comes when the connection closes (see events.js).
 let socket = null, heartbeat = null;
+// Whether the server welcomed the person on the open connection. Other parts of the page
+// enable their buttons for sending code by this value and by the events "welcome" and
+// "closed".
+export let online = false;
 // How often the page tells the server that it's still open. The server drops connections
 // that send nothing for 90 seconds (see play in server.lua). Browsers can slow timers in
 // background tabs down to once a minute, and that's still often enough.
@@ -19,9 +23,10 @@ export function connect(name) {
   socket = new WebSocket(`${proto}//${location.host}/ws${query}`);
   socket.onmessage = (ev) => {
     const message = JSON.parse(ev.data);
+    if (message.type === "welcome") online = true;
     emit(message.type, message);
   };
-  socket.onclose = (ev) => { clearInterval(heartbeat); emit("closed", ev); };
+  socket.onclose = (ev) => { clearInterval(heartbeat); online = false; emit("closed", ev); };
   heartbeat = setInterval(() => sendJSON({ping: true}), HEARTBEAT_MS);
 }
 

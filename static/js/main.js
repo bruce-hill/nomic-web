@@ -20,6 +20,7 @@ import {loadEmoji} from "./emoji.js";
 import {initInput, chat} from "./input.js";
 import {initProposalEditor} from "./proposal.js";
 import {initSettings} from "./settings.js";
+import {initWidgets} from "./widgets.js";
 
 // Whether the server lets people play as guests. The server says so when it turns someone
 // away.
@@ -31,10 +32,6 @@ let welcomed = false, rejected = false, replaced = false;
 function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
   $("status").textContent = text;
-  $("send").disabled = !online;
-  $("dm-send").disabled = !online;
-  document.querySelectorAll("#game button:not(.unavailable), .feed .widgets button:not(.unavailable), #thread-menu button:not(.unavailable)")
-    .forEach((b) => b.disabled = !online);
 }
 
 // Connect as the person in the session cookie, or as a guest named `name`
@@ -94,6 +91,7 @@ initLog();
 initSidebar();
 initThreads();
 initFeeds();
+initWidgets();
 initMenus();
 initProfiles();
 initRules();

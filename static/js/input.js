@@ -6,13 +6,13 @@ import {NomsuEditor, forEditor} from "./editor.js";
 import {updateHint} from "./completion.js";
 import {quoteNode} from "./format.js";
 import {showPage} from "./sidebar.js";
+import {scrollToEnd} from "./log.js";
 import {knownMessages, threadAddress} from "./messages.js";
 import {messageReference, replyIn, referencesIn} from "./lib/references.js";
 import {withDisplayText, referencesAsHTML} from "./refs.js";
 
 // The chat's editor, where people type table talk and code to run (see editor.js). Enter
 // sends finished text, and Ctrl+Up and Ctrl+Down go through the text sent before.
-const log = $("log");
 let history = [], historyPos = 0, draft = "";
 
 // The editor (see NomsuEditor), which initInput makes
@@ -79,8 +79,7 @@ function run(text, reply = null) {
   if (!text.trim()) return false;
   const sent = reply === null ? text : `${messageReference(reply)} ${text}`;
   if (!send(sent, thread)) return false;
-  // Scroll to the bottom of the log (see #log in log.css)
-  log.scrollTop = 0;
+  scrollToEnd();
   if (history[history.length - 1] !== sent) history.push(sent);
   historyPos = history.length;
   return true;
@@ -112,6 +111,8 @@ function goThroughHistory(e) {
 export function initInput() {
   on("run code", (text) => run(text));
   on("edit code", editAgain);
+  on("welcome", () => $("send").disabled = false);
+  on("closed", () => $("send").disabled = true);
   chat = new NomsuEditor({
     area: $("code"), highlight: $("code-hl"), hints: $("completions"), submitOnEnter: true,
     onSubmit: submit, onKeydown: goThroughHistory,

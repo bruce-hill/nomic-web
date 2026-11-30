@@ -1,5 +1,6 @@
-import {$, element} from "./dom.js";
-import {emit} from "./events.js";
+import {element} from "./dom.js";
+import {on, emit} from "./events.js";
+import {online} from "./connection.js";
 import {mentionsMe, personHTML} from "./people.js";
 import {highlightNomsu} from "./lib/nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
@@ -28,10 +29,11 @@ function tableRow(tag, values) {
 
 // A button runs its code as if you'd typed it, puts its text in the editor, or opens the
 // proposal editor. Hovering over a button that runs code or puts text in the editor shows
-// the code or text. A disabled button can't be clicked, even when
-// other buttons are enabled again (see setStatus in main.js). Hovering over the disabled
-// button's wrapper shows the reason, if the widget gives one. The reason goes on the
-// wrapper because some browsers don't show the titles of disabled buttons.
+// the code or text. Buttons that run code or put text in the editor are enabled only
+// while the page is online (see initWidgets). A button that the widget disables can't be
+// clicked, even while the page is online. Hovering over the disabled button's wrapper
+// shows the reason, if the widget gives one. The reason goes on the wrapper because some
+// browsers don't show the titles of disabled buttons.
 function button(w) {
   if (w.disabled === true) {
     const node = element("button", "unavailable", isText(w.label) ? w.label : "");
@@ -55,7 +57,8 @@ function button(w) {
   if (!isText(text)) return null;
   const node = element("button", runs ? "run" : "fill", isText(w.label) ? w.label : text);
   node.type = "button";
-  node.disabled = $("send").disabled;
+  node.disabled = !online;
+  node.dataset.needsConnection = "";
   node.title = text;
   node.addEventListener("click", () => emit(runs ? "run code" : "edit code", text));
   return node;
@@ -324,4 +327,10 @@ export function widgetElements(parts) {
     group.last = w;
   }
   return out;
+}
+
+export function initWidgets() {
+  const enable = (enabled) => document.querySelectorAll("button[data-needs-connection]").forEach((b) => b.disabled = !enabled);
+  on("welcome", () => enable(true));
+  on("closed", () => enable(false));
 }
