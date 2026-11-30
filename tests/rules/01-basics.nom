@@ -62,8 +62,8 @@ when $person says (try the code: $code):
 ..checks: do nothing
 
 # Rules can schedule timers. Any code can schedule or cancel a timer.
-($action with $arguments was scheduled for $due every $interval) is an event
-..called (Timer $n) with checks: do nothing
+($action with $arguments was scheduled for $due) is an event called (Timer $n)
+..with checks: do nothing
 
 ($timer was cancelled) is an event with checks: do nothing
 

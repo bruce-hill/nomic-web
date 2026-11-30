@@ -133,22 +133,27 @@ function events.open(db)
         .. "AND a1 = ? AND sequence <= ? ORDER BY sequence DESC LIMIT 1")
     self.select_firsts = self:prepare("SELECT a1 FROM events WHERE stub = (SELECT id FROM stubs WHERE stub = ?) "
         .. "AND sequence <= ? GROUP BY a1 ORDER BY MIN(sequence)")
+    -- The time and the entry of the latest alarm before entry ?2 that ran a timer. ?1 is
+    -- the stub of the event that a timer went off.
+    self.select_last_alarm = self:prepare("SELECT a2, entry FROM events "
+        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?1) AND entry < ?2 ORDER BY sequence DESC LIMIT 1")
     -- The timers that are still scheduled (see EventLog:pending). ?1 is the scheduling
     -- event's stub, ?2 the stub of the event that a timer went off, and ?3 the stub of
     -- the event that a timer was cancelled. A timer's handle is ?4, the ordinal, and ?5,
-    -- as the record keeps the handle. A timer without an interval (a4) that went off
-    -- isn't pending.
-    local handle = "?4 || s.ordinal || ?5"
-    -- (Without the unary + in MAX(+o.a2), SQLite reads the whole index of a2 to find the
-    -- maximum, so a timer that never went off costs a scan of every time that a timer did.)
-    local went_off = "SELECT %s FROM events o WHERE o.stub = (SELECT id FROM stubs WHERE stub = ?2) AND o.a1 = "
-        .. handle
-    self.select_pending = self:prepare("SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3, s.a4, ("
-        .. string.format(went_off, "MAX(+o.a2)") .. ") FROM events s "
-        .. "WHERE s.stub = (SELECT id FROM stubs WHERE stub = ?1) "
-        .. "AND NOT EXISTS (SELECT 1 FROM events c WHERE c.stub = (SELECT id FROM stubs WHERE stub = ?3) "
-        .. "AND c.a1 = " .. handle .. ") "
-        .. "AND (s.a4 IS NOT NULL OR NOT EXISTS (" .. string.format(went_off, "1") .. ")) ORDER BY s.sequence")
+    -- as the record keeps the handle. A timer's due time is a3. ?6 and ?7 are the time
+    -- and the entry of the latest alarm before the current entry. That alarm ran each
+    -- timer that earlier entries scheduled and that was due by then. So the query only
+    -- looks at the timers that are due after the alarm, and at the timers that the
+    -- alarm's entry or a later entry scheduled. Each half of the union reads its own
+    -- index. (Without the unary + in +s.stub, SQLite reads the index of a3 for the second
+    -- half too.)
+    local pending = "NOT EXISTS (SELECT 1 FROM events o WHERE o.stub IN (SELECT id FROM stubs WHERE stub IN (?2, ?3)) "
+        .. "AND o.a1 = ?4 || s.ordinal || ?5)"
+    local scheduled = "(SELECT id FROM stubs WHERE stub = ?1)"
+    self.select_pending = self:prepare("SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3 FROM events s "
+        .. "WHERE s.stub = " .. scheduled .. " AND s.a3 > ?6 AND " .. pending
+        .. " UNION SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3 FROM events s "
+        .. "WHERE s.entry >= ?7 AND +s.stub = " .. scheduled .. " AND " .. pending .. " ORDER BY 6, 1")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.select_stubs_between = self:prepare("SELECT DISTINCT s.stub FROM events e JOIN stubs s ON s.id = e.stub "
         .. "WHERE e.sequence > ? AND e.sequence <= ?")
@@ -311,23 +316,26 @@ function EventLog:firsts(stub, upto)
     return ids
 end
 
--- The timers that are still scheduled, in the order that they were scheduled. A timer is
--- an event with the stub `scheduled`, whose arguments are the action, the action's
--- arguments, the first due time and the interval. A timer that was cancelled isn't
--- scheduled, and neither is a timer without an interval that went off. `went_off` and
--- `cancelled` are the stubs of those events. A timer's handle is `before`, the ordinal
--- and `after`, like "(Timer " and ")". The format is {sequence, ordinal, entry, action,
--- args, due, interval, last}. `last` is the time that the timer last went off, or nil.
--- person(id) gives the person with each ID.
-function EventLog:pending(scheduled, went_off, cancelled, before, after, person)
+-- The timers that are still scheduled, in the order of their due times, and then in the
+-- order that they were scheduled. A timer is an event with the stub `scheduled`, whose
+-- arguments are the action, the action's arguments and the due time. A timer that went
+-- off or was cancelled isn't scheduled. `went_off` and `cancelled` are the stubs of those
+-- events. A timer's handle is `before`, the ordinal and `after`, like "(Timer " and ")".
+-- The format is {sequence, ordinal, entry, action, args, due}. `entry` is the number of
+-- the entry that the game is handling, or nil. person(id) gives the person with each ID.
+function EventLog:pending(scheduled, went_off, cancelled, before, after, entry, person)
     self:note_read(scheduled)
     self:note_read(went_off)
     self:note_read(cancelled)
+    -- Before the first alarm, every timer might be pending. Due times are never negative.
+    local alarm = self:rows(self.select_last_alarm, went_off, entry or math.maxinteger)[1] or {-1, -1}
     local timers = {}
-    for _, row in ipairs(self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after)) do
+    local rows = self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after,
+        alarm[1], alarm[2])
+    for _, row in ipairs(rows) do
         timers[#timers + 1] = {sequence=row[1], ordinal=row[2], entry=row[3],
             action=codec.decode(row[4], person, self.long_text), args=codec.decode(row[5], person, self.long_text),
-            due=row[6], interval=row[7], last=row[8]}
+            due=row[6]}
     end
     return timers
 end

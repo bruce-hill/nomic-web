@@ -415,7 +415,7 @@ function methods:changes(code)
     for _, statement in ipairs(statements) do
         local change = {kind="change", code=string.sub(code, stop + 1, statement[2])}
         local old, seen = {}, {}
-        change.once = not statement.comment and #statement.keys == 0 and not statement.lasting or nil
+        change.once = not statement.comment and #statement.keys == 0 or nil
         for _, key in ipairs(statement.keys) do
             local owner = self.owners[key]
             local text = owner and self:rule_code(owner)

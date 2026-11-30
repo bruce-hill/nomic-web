@@ -146,18 +146,17 @@ People are everyone who has come to the game.
   the action did. The result is the action's result as plain data, so a person in it is
   the person's reference. Like a failed request, the undone work still counts against the
   limits, and the history keeps the results of its tries.
-- `(schedule $action in $delay)`, `(schedule $action every $interval)`: Do an action
-  later, like (schedule (tick) every (1 hour)). The delay starts at the time of the entry
-  that the game is handling. The first form does the action once. The second form does it
-  again and again, at most once every 10 minutes. A repeating action keeps its schedule.
-  If it missed some times, like while the server was down, it's done once. The kernel
-  works out the action's arguments when it's scheduled, and the arguments have to be data.
-  Scheduling makes ($action with $arguments was scheduled for $due every $interval)
-  happen, and returns the timer's handle, like "(Timer 3)". The rules define that event
-  and its checks. `$due` and `$interval` are milliseconds, and `$interval` is nil for a
-  timer that goes off once. The kernel records ($timer went off at $time) each time a
-  timer runs, with the alarm entry's time in milliseconds. A timer runs the latest
-  definition of its action, with no proposal and no request.
+- `(schedule $action in $delay)`: Do an action once, later, like (schedule (tick) in (1
+  hour)). The delay starts at the time of the entry that the game is handling. To do an
+  action again and again, the action schedules itself again. The kernel works out the
+  action's arguments when it's scheduled, and the arguments have to be data. Scheduling
+  makes ($action with $arguments was scheduled for $due) happen, and returns the timer's
+  handle, like "(Timer 3)". The rules define that event and its checks. `$due` is in
+  seconds since 1970. The kernel records ($timer went off at $time) when a timer runs,
+  with the alarm entry's time in seconds. A timer runs the latest definition of its
+  action, with no proposal and no request. While a timer runs, the delay starts at the
+  alarm entry's time, not at the timer's due time. So after the server was down, an
+  action that schedules itself again runs once, not once for each time that it missed.
 - `(schedule $action $delay after $start)`: Do an action once, `$delay` seconds after
   `$start`, like (schedule (end the voting on $prop) (1 day) after $prop). `$start` is the
   handle of a time that an event happened, or a time in seconds since 1970. So the timer's
@@ -169,9 +168,8 @@ People are everyone who has come to the game.
   can be cancelled: "(Timer 3) isn't pending." While the rules run again, cancelling does
   nothing.
 - `($timer is pending)`: Whether a timer is still scheduled. A timer isn't pending once
-  it's cancelled, or once it went off if it goes off only once. To cancel every timer for
-  an action, a rule can go through the times of the scheduling event with
-  `for $timer in times`.
+  it's cancelled or once it went off. To cancel every timer for an action, a rule can go
+  through the times of the scheduling event with `for $timer in times`.
 - `(Timestamp $seconds)`: A time, like `(the time of $handle)`, as text. The text is a reference (see
   references.lua). The page shows a timestamp like "3 hours ago", and keeps it up to date.
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like
@@ -347,18 +345,17 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   be called (Rule $n), (Person $n), (Timestamp $n) or (Event $n).
 - `(Event $n)`: The handle of the time that an event without a name happened, by the
   event's sequence number, like "(Event 12)".
-- The kernel reads some events by their stubs: ($author proposed $code), ($definer
-  defined the $kind $name as $code), ($action with $arguments was scheduled for $due
-  every $interval), ($timer was cancelled), ($target was hidden $why by $source), ($target was
-  shown again), ($person reacted $emoji to $target), ($person took back $emoji from
-  $message), ($person was notified $text about $ref), ($person read notifications up to
-  $notification) and ($sender sent $content to $audience in $thread). A rule can't define
-  one of them with another number of arguments. Only the kernel defines (proposal $prop
-  was enacted), ($timer went off at $time) and ($person set their profile to $profile),
-  since only the kernel records them. The rules can't make those events happen either.
-  The rules also define `(the $kind $name is protected)`, which the kernel calls (see
-  `($subject lacks $reason)`), and they can't define it with another number of
-  arguments.
+- The kernel reads some events by their stubs: ($author proposed $code), ($definer defined
+  the $kind $name as $code), ($action with $arguments was scheduled for $due), ($timer was
+  cancelled), ($target was hidden $why by $source), ($target was shown again), ($person
+  reacted $emoji to $target), ($person took back $emoji from $message), ($person was
+  notified $text about $ref), ($person read notifications up to $notification) and
+  ($sender sent $content to $audience in $thread). A rule can't define one of them with
+  another number of arguments. Only the kernel defines (proposal $prop was enacted),
+  ($timer went off at $time) and ($person set their profile to $profile), since only the
+  kernel records them. The rules can't make those events happen either. The rules also
+  define `(the $kind $name is protected)`, which the kernel calls (see `($subject lacks
+  $reason)`), and they can't define it with another number of arguments.
 - `($subject lacks $reason)`: Stop an event because a subject, like a person, doesn't
   have something yet, like `$moderator lacks "moderator powers"`. A lack is a denial (see
   `(deny $reason)`). The message is "You lack $reason." for the person whose request the
@@ -414,6 +411,10 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 - `(the time of $handle)`: When a time happened, in seconds since 1970. An event has the
   time of the entry that the game was handling. While a timer goes off, the events that
   the timer's action makes happen have the timer's due time.
+- `(the current time)`: The time that an event would have if it happened now, in seconds
+  since 1970. The time comes from the entry that the game is handling, so a replay gives
+  the same time. A view can't read the current time, so a view never has to be worked
+  out again only because time passed.
 - `(the number of times $event)`, `(the number of times $event since $other)`: Count the
   times an event has happened. The second counts only the times since the last time of
   $other, like the since form of `(the last time $event)`.

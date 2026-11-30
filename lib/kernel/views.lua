@@ -352,8 +352,12 @@ function methods:view_panel(panel, viewer)
 end
 
 -- The result of fn(). fn runs the same way that panels run, in a transaction that's
--- always rolled back (see Kernel:view).
+-- always rolled back (see Kernel:view). While fn runs, the rules can't read the current
+-- time (the view-reads invariant).
 function methods:worked_out(time, fn)
+    local outer = self.viewing_views
+    self.viewing_views = true
+    local _ <close> = setmetatable({}, {__close=function() self.viewing_views = outer end})
     local _, result = self:rolled_back(function()
         self.now = time
         return fn()

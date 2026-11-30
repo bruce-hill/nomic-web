@@ -180,7 +180,9 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   the same Lua name as an action named `(message $ref)`.
 - **Time comes from the history.** There's no clock. Each event has the time of the entry
   that the game was handling, and `(the time of $handle)` is an event's time in seconds
-  since 1970. So replaying the history gives the same times.
+  since 1970. `(the current time)` is the time of the entry that the game is handling. So
+  replaying the history gives the same times. Panels and other views can't read the
+  current time.
   `(Timestamp $seconds)` is a time as text. The page shows a timestamp like "3 hours ago"
   anywhere that it shows text, like in `"Proposed $(Timestamp $when)"`. The
   stdlib's `(how long $seconds is)` is a length of time as text (see KERNEL.md).
@@ -189,10 +191,10 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   proposal's one-time code. For example, `give $author 3 points "for $prop" (this rule)`
   links the announcement of the points to the rule that gave them.
 - **Rules can schedule actions.** Examples are
-  `schedule (close the vote $p) in (10 minutes)`, `schedule (tick) every (1 hour)` and
-  `cancel (Timer 3)`. `schedule` returns the timer's handle, like (Timer 3). The game keeps a scheduled action's arguments as data. A
-  recurring timer goes off at most once every 10 minutes, and it goes off once for the
-  times that it missed. The stdlib's `($n seconds)`, `($n minutes)`, `($n hours)` and
+  `schedule (close the vote $p) in (10 minutes)` and `cancel (Timer 3)`. `schedule`
+  returns the timer's handle, like (Timer 3). The game keeps a scheduled action's
+  arguments as data. A timer goes off once. To do an action again and again, the action
+  schedules itself again. The stdlib's `($n seconds)`, `($n minutes)`, `($n hours)` and
   `($n days)` are lengths of time in seconds.
 - **Tables are visited in a fixed order.** A loop over a table visits the positive whole
   number keys first, in order, and then the other keys in the order they were added. `#t`

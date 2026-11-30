@@ -1,9 +1,9 @@
-# $due and $interval are milliseconds. $interval is nil for a timer that goes off once.
-($action with $arguments was scheduled for $due every $interval) is an event
-..called (Timer $n) with checks: do nothing
+# $due is a time in seconds since 1970.
+($action with $arguments was scheduled for $due) is an event called (Timer $n)
+..with checks: do nothing
 
 # Cancelling a timer whose action is protected needs a supermajority
 ($timer was cancelled) is an event with checks:
-    $timer is the time (?$action with (?) was scheduled for (?) every (?))
+    $timer is the time (?$action with (?) was scheduled for (?))
     if (the "action" $action is protected): require supermajority approval
     ..else: require majority approval

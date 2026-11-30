@@ -1124,12 +1124,12 @@ test("rules that work the same after a restart", function()
 end)
 
 test("timers", function()
-    -- Rules can schedule an action to run later, once or repeatedly. The game runs the
-    -- action when it's due, in an alarm entry of its own. The action's events have its due
-    -- time, in seconds. The game's clock and the timers' due times are in
-    -- milliseconds.
+    -- Rules can schedule an action to run later, once. An action that runs again and
+    -- again schedules itself again. The game runs the action when it's due, in an alarm
+    -- entry of its own. The action's events have its due time, in seconds. The game's
+    -- clock and next_due are in milliseconds.
     local MINUTE = 60000
-    local TICK = 10 * MINUTE  -- the shortest interval of a repeating timer
+    local TICK = 10 * MINUTE  -- the time between ticks
     local time = 1000000
     local function seconds(ms) return tostring(ms // 1000) end
     local timed = game_with({"alice", "bob"}, function() return time end)
@@ -1137,31 +1137,24 @@ test("timers", function()
     enact(timed, "alice", [[
     ($time was ticked) is an event with checks: do nothing
     ($what was dinged) is an event with checks: do nothing
-    ($n was counted) is an event with checks: do nothing
-    (tick) means: "tick" was ticked
+    (tick) means:
+        "tick" was ticked
+        schedule (tick) in (10 minutes)
     (ding $what) means: $what was dinged
     (fail on time) means: fail "Late!"
     (cancel the timers for $action) means:
-        for $timer in times ($action with (?) was scheduled for (?) every (?)):
+        for $timer in times ($action with (?) was scheduled for (?)):
             if ($timer is pending): cancel $timer
     (stop ticking) means: cancel the timers for "tick"
-    schedule (tick) every (10 minutes)
+    schedule (tick) in (10 minutes)
     when $person says (ding later):
         $timer = (schedule (ding "hello") in (50 minutes))
         announce "scheduled $timer"
         schedule (fail on time) in (20 minutes)
-    when $person says (stop):
-        stop ticking
-        cancel the timers for "count"
+    when $person says (stop): stop ticking
     when $person says (call off $timer): cancel $timer
-    when $person says (too often):
-        schedule (tick) every (9 minutes)
     when $person says (nothing):
         schedule (an action that nothing defines) in (1 minute)
-    (count $list) means:
-        add (length of $list) to $list
-        (length of $list) was counted
-    schedule (count {}) every (10 minutes)
     (again) means: schedule (again) in 0
     when $person says (forever):
         schedule (again) in 0]])
@@ -1175,13 +1168,12 @@ test("timers", function()
         return inspect(g or timed, "$list = {}\nfor $time in times ((?) was " .. what .. "):\n"
             .. "    add (the time of $time) to $list\nprint ($list joined with \" \")")
     end
-    expect(timed:next_due() == start + TICK, "a timer is due its interval after it's scheduled")
-    time = time + math.floor(3.5 * TICK)
+    expect(timed:next_due() == start + TICK, "a timer is due its delay after it's scheduled")
+    time = start + TICK
     timed:run_due()
-    expect(times("ticked") == seconds(start + TICK),
-        "a timer that missed some runs runs once, and its events have its due time (" .. times("ticked") .. ")")
-    expect(timed.history[#timed.history].alarm and timed:next_due() == start + 4 * TICK,
-        "timers run in an alarm entry, and a repeating timer keeps its schedule")
+    expect(times("ticked") == seconds(start + TICK), "a timer's events have its due time (" .. times("ticked") .. ")")
+    expect(timed.history[#timed.history].alarm and timed:next_due() == start + 2 * TICK,
+        "timers run in an alarm entry, and a timer's action can schedule the action again")
     -- Before a request, the game runs the timers that are due, so the history stays in
     -- order.
     time = start + math.floor(4.5 * TICK)
@@ -1189,43 +1181,33 @@ test("timers", function()
     local ding = string.match(out.announced[#out.announced] or "", "^scheduled (%(Timer %d+%))$")
     expect(ding and inspect(timed, "print (" .. ding .. " is pending)") == "yes",
         "scheduling gives the timer's handle, and the timer is pending")
-    expect(timed.history[#timed.history - 1].alarm and times("ticked"):match("%d+$") == seconds(start + 4 * TICK),
+    expect(timed.history[#timed.history - 1].alarm and times("ticked"):match("%d+$") == seconds(start + 2 * TICK),
         "timers that are due go off before a request")
+    expect(timed:next_due() == time + TICK, "while a timer runs, a delay starts at the alarm's time, not at the "
+        .. "timer's due time")
     time = start + math.floor(9.5 * TICK)
     out.logged = {}
     timed:run_due()
     expect(data("dinged") == "hello" and times("dinged") == seconds(math.floor(start + 9.5 * TICK)),
-        "a timer can run once, with arguments")
-    expect(inspect(timed, "print (" .. ding .. " is pending)") == "no", "a timer that went off once isn't pending")
+        "a timer can run with arguments")
+    expect(inspect(timed, "print (" .. ding .. " is pending)") == "no", "a timer that went off isn't pending")
     out.replies = {}
     timed:submit("bob", "call off " .. ding, reply)
     expect(has(out.replies, ding .. " isn't pending."), "only a pending timer can be cancelled")
     expect(has(out.logged, "Doing (fail on time) on time failed") and has(out.logged, "Late!") and data("dinged") ~= "",
         "a timer that fails is logged, and the other timers still run")
-    -- After the server has been down, a timer that missed many runs runs only once.
-    local ticks = #timed.history
-    time = start + math.floor(600.5 * TICK)
-    timed:run_due()
-    local count = select(2, string.gsub(times("ticked"), "%d+", ""))
-    expect(count == 4 and timed:next_due() == start + 601 * TICK, "a timer that's far behind runs once, then "
-        .. "continues on its schedule (" .. count .. " ticks)")
-    expect(#timed.history == ticks + 1, "the missed runs are one alarm entry")
-    expect(data("counted"):match("^[1 ]+$"), "a timer that goes off again gets a copy of its arguments each time ("
-        .. data("counted") .. ")")
     -- Replaying, and restarting, give the same timers
-    expect(new_game(timed.history, function() return 0 end):next_due() == timed:next_due()
+    expect(new_game(timed.history, function() return 0 end).sandbox:next_due() == timed.sandbox:next_due()
         and times("ticked") == times("ticked", new_game(timed.history)),
         "replaying gives the same timers")
     local restarted = new_game(timed.history, function() return time end, true)
-    expect(restarted.replayed_from == #timed.history and restarted:next_due() == timed:next_due(),
+    expect(restarted.replayed_from == #timed.history and restarted.sandbox:next_due() == timed.sandbox:next_due(),
         "a restarted game has the same timers")
-    -- Timers can be cancelled. A repeating timer can go off at most once every 10
-    -- minutes. A timer needs an action that's defined.
-    send(timed, "bob", "too often")
-    expect(has(out.replies, "at most once every 10 minutes"), "a timer can go off again at most once every 10 minutes")
+    -- Timers can be cancelled. A timer needs an action that's defined.
     send(timed, "bob", "nothing")
     expect(has(out.replies, "Only an action that's defined can be scheduled"), "a timer needs an action")
     local before_stop = #timed.history
+    local ticking = timed.sandbox:next_due()
     timed:submit("bob", "stop", reply)
     expect(timed:next_due() == nil, "timers can be cancelled")
     -- Some timers are still due after an alarm, like a timer that schedules itself again
@@ -1240,9 +1222,53 @@ test("timers", function()
     -- A revert schedules the timers that the undone entries cancelled again, and forgets
     -- the timers that they scheduled.
     timed:revert("alice", before_stop, "test")
-    expect(timed.sandbox:next_due() == start + 601 * TICK
-        and new_game(timed.history, function() return 0 end).sandbox:next_due() == start + 601 * TICK,
+    expect(ticking and timed.sandbox:next_due() == ticking
+        and new_game(timed.history, function() return 0 end).sandbox:next_due() == ticking,
         "a revert puts the timers back as they were")
+end)
+
+test("a timer whose due time isn't a time", function()
+    -- The rules' code can make the scheduling event happen itself, with any due time. A
+    -- timer whose due time isn't a number of seconds never goes off, and the other timers
+    -- still go off.
+    local MINUTE = 60000
+    local time = 1000000
+    local g = game_with({"alice", "bob"}, function() return time end)
+    enact(g, "alice", [[
+    ($what was dinged) is an event with checks: do nothing
+    (ding $what) means: $what was dinged
+    when $person says (forge): "ding" with {"forged"} was scheduled for "soon"
+    when $person says (ding later): schedule (ding "real") in (1 minute)]])
+    handle(g, "bob", {type="forge"})
+    handle(g, "bob", {type="ding later"})
+    expect(g:next_due() == time + MINUTE, "the next due time is the real timer's")
+    time = time + MINUTE
+    g:run_due()
+    expect(inspect(g, "$list = {}\nfor $time in times (?$x was dinged): add $x to $list\n"
+            .. "print ($list joined with \" \")") == "real" and g:next_due() == nil,
+        "the real timer goes off, and the forged timer never does")
+end)
+
+test("the current time", function()
+    -- The rules can read the time of the entry that the game is handling, in seconds. A
+    -- view can't read the time, so a view never has to be worked out again only because
+    -- time passed (the view-reads invariant).
+    local time = 1234567
+    local g = game_with({"alice", "bob"}, function() return time end)
+    enact(g, "alice", [[
+    when $person says (what time is it):
+        $now = (the current time)
+        announce "$now"
+    panel "Clock" for $viewer:
+        $now = (the current time)
+        show "$now"]])
+    out.announced = {}
+    handle(g, "bob", {type="what time is it"})
+    expect(out.announced[#out.announced] == "1234.567",
+        "the current time is the entry's time in seconds (got " .. tostring(out.announced[#out.announced]) .. ")")
+    local clock = find(g:panels("bob"), "name", "Clock")
+    expect(clock and clock.error and string.find(clock.error, "known only while the game handles an entry", 1, true),
+        "a view can't read the current time")
 end)
 
 test("timers that start from an event", function()
@@ -1270,6 +1296,16 @@ test("timers that start from an event", function()
     handle(timed, "bob", {type="ding after", args={"soon"}})
     expect(has(out.replies, "A timer can only start from a time that an event happened"),
         "a timer can't start from something that isn't a time")
+    -- A timer that's due before the last alarm goes off with the next alarm (see
+    -- EventLog:pending)
+    time = proposed + 20 * MINUTE
+    timed:run_due()
+    expect(timed:next_due() == nil, "the alarm runs both timers")
+    handle(timed, "bob", {type="ding after", args={500}})
+    expect(timed:next_due() == 500 * 1000 + 10 * MINUTE, "a timer that's due before the last alarm is pending")
+    timed:run_due()
+    expect(timed:next_due() == nil and inspect(timed, "print (the number of times ((?) was dinged))") == "3",
+        "the next alarm runs the timer")
 end)
 
 test("when panels are computed", function()

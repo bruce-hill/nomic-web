@@ -257,9 +257,12 @@ function Kernel.new(event_log, time, starting)
     -- building: the widgets of each view that the sandbox is computing, innermost last
     --           (see Kernel:collect)
     -- now: the time of the entry that the sandbox is handling, or nil when it isn't
-    --      handling an entry. The events that happen then have this time. The rules can't
-    --      read it, except as the time of an event (see (the time of $handle)).
+    --      handling an entry. The events that happen then have this time. The rules read
+    --      it as (the current time).
+    -- alarm_time: the time of the alarm entry while a timer runs, or nil. A delay that the
+    --             timer's action schedules starts at this time (see timers.schedule).
     -- reads: what the running view has read so far, or nil (see Kernel:noting_reads)
+    -- viewing_views: true while the sandbox works out views (see Kernel:worked_out)
     -- views_kept: the views that the sandbox keeps (see Kernel:kept_views)
     local self
     self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},

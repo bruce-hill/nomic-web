@@ -240,20 +240,7 @@
     $count = "$(length of $args)"
     $lua = (Lua "kernel_schedule($(quote $call.stub), {n = $count")
     for $arg in $args: with $lua: add ", " ($arg as lua)
-    with $lua: add "}, " ($delay as lua) ", nil)"
-    return $lua
-
-(schedule $call every $interval) compiles to:
-    unless ($call is "Action" syntax tree):
-        at $call fail (
-            |Compile error: This needs an action to do later, like (schedule (tick) every (1 hour)).
-        )
-
-    $args = (with $call: get args)
-    $count = "$(length of $args)"
-    $lua = (Lua "kernel_schedule($(quote $call.stub), {n = $count")
-    for $arg in $args: with $lua: add ", " ($arg as lua)
-    with $lua: add "}, nil, " ($interval as lua) ")"
+    with $lua: add "}, " ($delay as lua) ")"
     return $lua
 
 (schedule $call $delay after $start) compiles to:
@@ -270,7 +257,7 @@
     return $lua
 
 # The kernel records this event each time a timer goes off (see kernel/timers.lua). $time
-# is the time of the alarm entry that ran the timer, in milliseconds since 1970.
+# is the time of the alarm entry that ran the timer, in seconds since 1970.
 ($timer went off at $time) is an event
 
 # The kernel records this event when it handles a profile entry (see Game:set_profile)

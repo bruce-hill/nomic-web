@@ -13,7 +13,7 @@
 (voting on $prop ends with $timer) is an event with checks:
     unless (
         $timer is the time
-        ..("end the voting on" with ?$arguments was scheduled for (?) every (?))
+        ..("end the voting on" with ?$arguments was scheduled for (?))
     ): deny "$timer isn't a timer that ends the voting on a proposal."
 
     unless ($arguments.1 == $prop):

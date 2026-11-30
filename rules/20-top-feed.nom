@@ -37,11 +37,9 @@ feed "Top" for $viewer:
     $hours = (($time - (the time of $event)) / 3600)
     return ((decay per hour) ^ $hours)
 
-# Every 10 minutes, a timer ranks the newest posts by score. A ranking is an event only if
-# the order changed.
+# A ranking is an event only if the order changed
 (rank the top feed) means:
-    the last time ((?) went off at ?$time)
-    $time = ($time / 1000)
+    $time = (the current time)
     $ranked = (
         (the newest 200 posts) sorted by $post ->
         ..-(the top score of $post at $time)
@@ -53,14 +51,17 @@ feed "Top" for $viewer:
     unless ($order and ($order deeply equals $ranked)):
         "Top" was ranked as $ranked
 
-# A starting rule can only define things, so the first post starts the timer
-(start ranking the top feed) means:
+# Each post ranks the Top feed, and a timer ranks the feed again every 10 minutes. A
+# starting rule can only define things, so the first post starts the timer. If a ranking
+# fails, the next post starts the timer again.
+(keep the top feed up to date) means:
+    rank the top feed
     $timer = (
         the last time
-        ..("rank the top feed" with (?) was scheduled for (?) every (?))
+        ..("keep the top feed up to date" with (?) was scheduled for (?))
     )
 
     unless ($timer and ($timer is pending)):
-        schedule (rank the top feed) every (10 minutes)
+        schedule (keep the top feed up to date) in (10 minutes)
 
-after ($author posted $topic saying $body) do (start ranking the top feed)
+after ($author posted $topic saying $body) do (keep the top feed up to date)

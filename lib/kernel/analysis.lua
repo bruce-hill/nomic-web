@@ -143,10 +143,6 @@ local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
 local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
     ["1 is an event called 2 with checks"]="event"}
 
--- The stubs of statements that keep acting after their rule is enacted, though the
--- statements aren't definitions, like a statement that schedules a repeating task
-local LASTING = {["schedule 1 every"]=true}
-
 -- The stub of the statement that defines a section of a menu, like (menu "Vote" on
 -- (Proposal $n) for $viewer: ...)
 local MENU_STUB = "menu 1 on 2 for"
@@ -372,16 +368,14 @@ local function keys_of(statement)
 end
 
 -- The top-level statements of some code. Each statement becomes a rule (see Kernel:plan).
--- The statement format is {start, stop, text, keys, comment, lasting, removes, several}.
--- `start` and `stop` are byte offsets, counting from 0, and `stop` is just past the
--- statement's end. `text` is the statement's code. The statement includes the comment
--- just before it, unless a blank line comes between the comment and the statement. `keys`
--- is the sorted list of the keys that the statement defines (see keys_of). `comment` is
--- whether the statement is only a comment. A comment on its own is a note. `lasting` is
--- whether the statement keeps acting though it isn't a definition (see LASTING).
--- `removes` is whether the statement removes the definitions of its keys, and `several`
--- is whether the statement defines several things (see keys_of). The result is nil if the
--- code can't be parsed.
+-- The statement format is {start, stop, text, keys, comment, removes, several}. `start`
+-- and `stop` are byte offsets, counting from 0, and `stop` is just past the statement's
+-- end. `text` is the statement's code. The statement includes the comment just before it,
+-- unless a blank line comes between the comment and the statement. `keys` is the sorted
+-- list of the keys that the statement defines (see keys_of). `comment` is whether the
+-- statement is only a comment. A comment on its own is a note. `removes` is whether the
+-- statement removes the definitions of its keys, and `several` is whether the statement
+-- defines several things (see keys_of). The result is nil if the code can't be parsed.
 function analysis.split(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     if not ok then return nil end
@@ -400,8 +394,7 @@ function analysis.split(sandbox, code)
             local keys, removes, several = {}, false, false
             if not comment then keys, removes, several = keys_of(node) end
             statements[#statements + 1] = {start, stop, text=string.sub(code, start + 1, stop), keys=keys,
-                comment=comment, removes=removes == true, several=several == true,
-                lasting=type(node) == "table" and node.type == "Action" and LASTING[node:get_stub()] == true}
+                comment=comment, removes=removes == true, several=several == true}
             first = i + 1
         end
     end

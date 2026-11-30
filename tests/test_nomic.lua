@@ -309,8 +309,8 @@ end)
 
 test("feeds", function()
     -- The "New" feed lists posts newest first. The "Top" feed lists posts in the order of
-    -- the latest ranking, which the rules redo on a timer (see rules/19-new-feed.nom and
-    -- rules/20-top-feed.nom).
+    -- the latest ranking. The rules rank the posts after each post and on a timer (see
+    -- rules/19-new-feed.nom and rules/20-top-feed.nom).
     local MINUTE = 60 * 1000
     local time = 1000000
     local game = new_game(nil, function() return time end)
@@ -332,7 +332,7 @@ test("feeds", function()
     game:submit("bob", 'start a post about "second" saying "Second post."', reply)
     expect(order("carol", "New") == "(Post 2) (Post 1)", "the New feed lists the newest post first")
     expect(order("carol", "Top") == "(Post 2) (Post 1)",
-        "before the first ranking, the Top feed lists the newest posts")
+        "with the same scores, the Top feed lists the newest posts first")
     -- A feed's items have each post's author, body and reactions
     local function feed_of(person, name)
         for _, feed in ipairs(game:feeds(person)) do
@@ -378,13 +378,18 @@ test("feeds", function()
     time = time + 11 * MINUTE
     game:run_due()
     expect(rankings() == before, "a ranking that doesn't change the order records no event")
-    -- A new post enters the ranking at the next ranking, with the starting score
+    -- A new post ranks the feed, and the new post has the starting score
     game:submit("carol", 'start a post about "third"', reply)
-    expect(order("alice", "Top") == "(Post 1) (Post 2)", "a new post waits for the next ranking")
-    time = time + 11 * MINUTE
-    game:run_due()
     expect(order("alice", "Top") == "(Post 1) (Post 3) (Post 2)",
         "a new post ranks below a post with reactions and above an older post without any")
+    -- After the game was down, the timer ranks the Top feed once. The next ranking is 10
+    -- minutes after the alarm.
+    local timers = "print (the number of times ((?) with (?) was scheduled for (?)))"
+    local scheduled = tonumber(inspect(game, timers))
+    time = time + 5 * 60 * MINUTE
+    game:run_due()
+    expect(tonumber(inspect(game, timers)) == scheduled + 1 and game:next_due() == time + 10 * MINUTE,
+        "after the game was down, the Top feed is ranked once (got " .. tostring(game:next_due() - time) .. ")")
     -- A post's menu has the reactions and a button that proposes hiding the post
     local function section(person, name)
         for _, shown in ipairs(game:menu(person, "(Post 1)") or {}) do
@@ -885,7 +890,7 @@ test("authority", function()
     -- Cancelling the timer that decides a proposal needs a supermajority, since the timer's
     -- action is protected
     game:submit("alice", "propose:\n    (greeting) means 2", reply)
-    local deciding = inspect(game, "print (the last time ((?) with (?) was scheduled for (?) every (?)))")
+    local deciding = inspect(game, "print (the last time ((?) with (?) was scheduled for (?)))")
     expect(deciding:match("^%(Timer %d+%)$") and needs("cancel " .. deciding, "supermajority approval"),
         "cancelling a timer that decides a proposal needs a supermajority (got " .. deciding .. ")")
     approve(game, "bob")
@@ -1198,7 +1203,7 @@ test("panels", function()
         "a changed definition is a new rule with the older versions (got " .. shown:rules()[latest_points] .. ")")
     -- Code that runs once isn't a rule, and neither is a statement that schedules a timer
     count = #shown:rules()
-    enact(shown, "alice", "    (nap) means (do nothing)\n    schedule (nap) every (1 day)\n"
+    enact(shown, "alice", "    (nap) means (do nothing)\n    schedule (nap) in (1 day)\n"
         .. "    give (Person \"alice\") 1 point")
     expect(#shown:rules() == count + 1 and shown.sandbox:rule_in_force(count + 1),
         "only definitions are rules")

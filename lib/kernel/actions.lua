@@ -11,6 +11,7 @@ local MAX_ARGUMENTS = require("storage.events").MAX_ARGUMENTS
 local references = require("references")
 local views = require("kernel.views")
 local tables = require("tables")
+local in_seconds = require("kernel.timers").in_seconds
 local find_by, sorted_keys = tables.find_by, tables.sorted_keys
 local define_named, remove_named = views.define_named, views.remove_named
 
@@ -19,7 +20,7 @@ local MAX_REPLIES = 8 -- views that handling one request can send back to its se
 -- The events that the kernel reads or records, by stub, with their numbers of arguments.
 -- The rules define most of them, with their own checks. A rule can't define one of them
 -- with another number of arguments, since the kernel reads the arguments by position.
-local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 was scheduled for 3 every"]=4,
+local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 was scheduled for"]=3,
     ["1 was cancelled"]=1, ["1 was hidden 2 by"]=3, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
     ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2, ["1 reacted 2 to"]=3,
     ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2,
@@ -32,13 +33,6 @@ local KERNEL_REFERENCES = {Person=true, Timestamp=true, Rule=true, Event=true}
 -- time ...) visits. SQLite does the work, and Nomsu can't count SQLite's work.
 local QUERY_COST = 1000
 local VISIT_COST = 100
-
--- A time from the history in seconds, as the rules see it. The history's times are in
--- milliseconds since 1970.
-local function in_seconds(ms)
-    if math.type(ms) == "integer" and ms % 1000 == 0 then return ms // 1000 end
-    return ms / 1000
-end
 
 -- A stub with "$" for each argument's number, like "$ proposed $" for "1 proposed 2"
 local function dollars(stub) return (string.gsub(stub, "%f[%w]%d+%f[%W]", "$")) end
@@ -490,6 +484,15 @@ function actions.of(self)
             if not sequence then error("That isn't a time that an event happened, like (Event 12).", 0) end
             return in_seconds(when)
         end,
+        -- The time of the entry that the game is handling, in seconds since 1970. While a
+        -- timer runs, the time is the timer's due time. Views can't read the time, so a
+        -- view never has to be worked out again only because time passed.
+        ["the current time"]=function()
+            if not self.now or self.viewing_views then
+                error("The current time is known only while the game handles an entry.", 0)
+            end
+            return in_seconds(self.now)
+        end,
         ["1 as a reference to"]=function(text, name)
             local stub, args = self:reference(text)
             if stub ~= name then
@@ -848,7 +851,7 @@ function actions.of(self)
             end
             self.nomsu.environment.RUNTIME_ENV.at_1_fail(source, "Denied: " .. message)
         end,
-        schedule=function(stub, args, delay, interval) return self:schedule(stub, args, delay, interval) end,
+        schedule=function(stub, args, delay) return self:schedule(stub, args, delay) end,
         schedule_after=function(stub, args, delay, start) return self:schedule_after(stub, args, delay, start) end,
         -- The sandbox runs these functions as the rules' code (see Kernel:handle and
         -- Kernel:view_panel).

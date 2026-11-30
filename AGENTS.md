@@ -55,8 +55,10 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
 ## Invariants that are easy to break
 
 - Replaying the history has to give the same game (the replay invariant). The rules can't
-  read a clock. They only get times from events, and an event has its entry's time. Instruction counts have to be the same in
-  a replay, so the kernel's own work runs in `Limits.run_unlimited`.
+  read a clock. They only get times from the history: an event has its entry's time, and
+  `(the current time)` is the time of the entry that the game is handling. Instruction
+  counts have to be the same in a replay, so the kernel's own work runs in
+  `Limits.run_unlimited`.
 - Rules can't keep data in variables. The game's data is in events (the no-rule-variables
   invariant). Events are never pruned or compacted, since rules can query all of the
   history.
