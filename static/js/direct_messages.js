@@ -183,7 +183,7 @@ function showDirectReported(person, problemText) {
     return;
   }
   reporting = null;
-  $("dm-report").close();
+  if ($("dm-report").open) $("dm-report").close();
   if (person !== current) return;
   const notice = $("dm-notice");
   notice.textContent = "Reported. The people that the rules choose can now read the message and your note.";
