@@ -1,9 +1,8 @@
 import {element} from "./dom.js";
-import {on} from "./connection.js";
+import {on, emit} from "./events.js";
 import {setClickables} from "./lib/references.js";
 import {highlightNomsu, NOMSU_WORD_CHAR} from "./lib/nomsu.js";
 import {personHTML} from "./people.js";
-import {showRule} from "./rules.js";
 
 // Completing actions. The server sends the actions that players can use and the ones that
 // the rules can use. Code in a proposal can use the rules' actions. Each list's format is
@@ -84,7 +83,7 @@ export function patternElement(action, at) {
     link.type = "button";
     // Keep the cursor in the editor
     link.addEventListener("mousedown", (e) => e.preventDefault());
-    link.addEventListener("click", () => showRule(action.rule));
+    link.addEventListener("click", () => emit("show rule", action.rule));
     span.append(link);
   }
   return span;

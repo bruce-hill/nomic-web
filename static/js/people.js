@@ -1,9 +1,7 @@
-import {$, element, selectedByDrag} from "./dom.js";
-import {on} from "./connection.js";
+import {$, element} from "./dom.js";
+import {on} from "./events.js";
 import {escapeHTML} from "./lib/html.js";
 import {personReference} from "./lib/references.js";
-import {fillMenu, popup, onHover, isShownBeside} from "./menus.js";
-import {messagesAddress} from "./messages.js";
 
 // Your ID once the server has welcomed you, and whether you can revert the game
 export let myId = null, amAdmin = false;
@@ -33,17 +31,19 @@ export const isKnown = (id) => Object.hasOwn(profiles, id);
 // The IDs of everyone who has come to the game. Typing "@" completes these people (see
 // completion.js).
 export const everyone = () => Object.keys(profiles);
+// A person's profile, or {} if the page doesn't have it
+export const profileOf = (id) => profiles[id] || {};
 
 // The URL of a person's page, or null. Only people who logged in with the Recurse Center have
 // a page.
-function profileUrl(id) {
+export function profileUrl(id) {
   const m = /^rc:(\d+)$/.exec(id);
   return m && `https://www.recurse.com/directory/${m[1]}`;
 }
 
-// An element that shows a person's profile when clicked or hovered over. The element is a
-// link to the person's page if they have one, so that it can still open in a new tab.
-// Otherwise, the element is a span.
+// An element that shows a person's profile when clicked or hovered over (see profile.js).
+// The element is a link to the person's page if they have one, so that it can still open
+// in a new tab. Otherwise, the element is a span.
 function profileTrigger(id) {
   const url = profileUrl(id);
   let node;
@@ -56,21 +56,9 @@ function profileTrigger(id) {
     node = element("span");
     node.tabIndex = 0;
     node.setAttribute("role", "button");
-    node.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      e.preventDefault();
-      showProfile(id, node, true);
-    });
   }
   node.setAttribute("aria-haspopup", "dialog");
-  node.addEventListener("click", (e) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    if (selectedByDrag(e)) return;
-    // A click event with a detail of 0 came from the keyboard, like Enter on a link
-    showProfile(id, node, e.detail === 0);
-  });
-  onHover(node, () => showProfile(id, node, false, true));
+  node.dataset.profile = id;
   return node;
 }
 
@@ -122,7 +110,8 @@ export function avatarNode(id) {
   return node;
 }
 
-function fillAvatar(node, id) {
+// Put a person's picture in an avatar, or the first letter of their name
+export function fillAvatar(node, id) {
   const image = profiles[id] && profiles[id].image;
   if (typeof image === "string" && image.startsWith("https://")) {
     const img = element("img");
@@ -132,66 +121,6 @@ function fillAvatar(node, id) {
   } else {
     node.textContent = [...fullNameOf(id)][0].toUpperCase();
   }
-}
-
-// The popup with a person's picture, name, other profile facts, and menu, beside
-// `anchor`. The rules define the menu (see menus.js). `anchor` is the clicked or hovered
-// name or picture (see popup in menus.js). The menu's buttons close the popup. If the
-// keyboard opened the popup (`focus`), focus goes to it, and the popover puts focus back
-// when it closes. The menu's buttons settle when hovering opens the popup (`hover`).
-let profilePopup = null;
-export function showProfile(id, anchor, focus, hover = false) {
-  if (!profilePopup) {
-    profilePopup = popup("profile", "--profile-anchor", ".profile-menu .buttons button, .profile-message");
-    profilePopup.node.setAttribute("aria-labelledby", "profile-name");
-  }
-  const node = profilePopup.node;
-  if (isShownBeside(anchor)) {
-    profilePopup.show(anchor, hover);
-    if (focus) node.focus({preventScroll: true});
-    return;
-  }
-  const profile = profiles[id] || {}, url = profileUrl(id);
-  const picture = element("div", "avatar");
-  fillAvatar(picture, id);
-  const name = element("div", "profile-name", fullNameOf(id));
-  name.id = "profile-name";
-  const sub = element("div", "profile-sub", ["@" + nameOf(id), profile.pronouns].filter(Boolean).join(" · "));
-  const facts = element("dl");
-  const fact = (label, value) => {
-    if (typeof value === "string" && value) facts.append(element("dt", null, label), element("dd", null, value));
-  };
-  fact(profile.batches && profile.batches.includes(";") ? "Batches" : "Batch", profile.batches);
-  fact("Location", profile.location);
-  if (!url) fact("Playing as", "a guest");
-  const links = element("div", "profile-links");
-  const link = (text, href) => {
-    const a = element("a", null, text);
-    a.href = href;
-    a.target = "_blank";
-    a.rel = "noopener";
-    links.append(a);
-  };
-  if (url) link("Recurse profile ↗", url);
-  if (typeof profile.github === "string" && /^[A-Za-z0-9-]+$/.test(profile.github)) {
-    link("GitHub ↗", `https://github.com/${profile.github}`);
-  }
-  node.style.setProperty("--hue", hueOf(id));
-  node.replaceChildren(picture, name, sub);
-  if (facts.childElementCount) node.append(facts);
-  if (links.childElementCount) node.append(links);
-  // A link to the direct messages with the person. The rules decide whether the person may
-  // be messaged when a message is sent (see rules/25-direct-messages.nom).
-  if (id !== myId) {
-    const message = element("a", "profile-message", "Message");
-    message.href = messagesAddress(id);
-    node.append(message);
-  }
-  const menu = element("div", "profile-menu");
-  node.append(menu);
-  fillMenu(menu, personReference(id), undefined, hover);
-  profilePopup.show(anchor, hover);
-  if (focus) node.focus({preventScroll: true});
 }
 
 // The hue of a person's name and avatar. Each person has a color of their own.

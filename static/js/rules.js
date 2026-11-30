@@ -1,5 +1,6 @@
 import {$, element, selectedByDrag, load, save, scrollBehavior, rangeOfBytes} from "./dom.js";
-import {on} from "./connection.js";
+import {on} from "./events.js";
+import {defineWidget} from "./widgets.js";
 import {highlightNomsu} from "./lib/nomsu.js";
 import {indexesOfBytes} from "./lib/bytes.js";
 import {showPage, page} from "./sidebar.js";
@@ -367,7 +368,7 @@ function flash(card) {
 
 // A rule as a view shows it (see the rule widget in widgets.js). The view has the rule's
 // origin, the rule's code, and a button that goes to the rule on the rules page.
-export function ruleView(number) {
+function ruleView(number) {
   const rule = ruleAt(number);
   const shown = rule ? element("div", "rule-view") : element("div", "menu-note", `There's no rule ${number}.`);
   // showRules uses this to update the view when the rules change
@@ -389,7 +390,7 @@ export function ruleView(number) {
 // something in the rule, as byte offsets, highlight that thing. A rule that isn't in force
 // shows with the other rules that aren't in force.
 let flashed = null;
-export function showRule(number, defined) {
+function showRule(number, defined) {
   const rule = ruleAt(number);
   if (!rule) return;
   view = "all";
@@ -420,6 +421,8 @@ export function showRule(number, defined) {
 export function initRules() {
   on("rules", (msg) => showRules(msg.rules || [], msg.enactments || [], msg.links || [], msg.events || [],
     msg.commands || []));
+  on("show rule", showRule);
+  defineWidget("rule", {show: (w) => Number.isInteger(w.number) ? ruleView(w.number) : null});
   for (const b of document.querySelectorAll("#rules-mode button")) {
     b.addEventListener("click", () => {
       view = b.dataset.view;

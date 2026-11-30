@@ -10,14 +10,15 @@
 // from the description, and it can fix the code after a check finds problems (see
 // draft.lua). The browser keeps the draft, so the draft survives a reload.
 import {$, element, load, save} from "./dom.js";
-import {on, send} from "./connection.js";
+import {on} from "./events.js";
+import {send} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 import {formatMessage, withReferences} from "./format.js";
 import {captureRun} from "./log.js";
 import {showPage} from "./sidebar.js";
 import {NomsuEditor, forEditor} from "./editor.js";
 import {referencesIn} from "./lib/references.js";
-import {threadAddress} from "./threads.js";
+import {threadAddress} from "./messages.js";
 
 const title = $("proposal-title"), description = $("proposal-description");
 const dialog = $("propose");
@@ -356,7 +357,7 @@ function open() {
 // button that revises a proposal, replaces the editor's draft. The format is {title,
 // description, code}, and a field that isn't text is empty. The person can keep a draft
 // that has something in it.
-export function openProposalEditor(draft) {
+function openProposalEditor(draft) {
   const text = (value) => typeof value === "string" ? value : "";
   if (draft && (title.value.trim() || description.value.trim() || proposalCode().trim())
       && !confirm("Replace the draft in the composer? You can't get the old draft back.")) return;
@@ -391,6 +392,7 @@ export function proposeEdit(text) {
 export function initProposalEditor() {
   on("welcome", (msg) => setDraftURL(msg.draft_url, msg.id));
   on("closed", stopWaitingForServer);
+  on("open proposal editor", openProposalEditor);
   code = new NomsuEditor({
     area: $("proposal-code"), highlight: $("proposal-code-hl"), hints: $("proposal-completions"), rulesOnly: true,
     onSubmit: next, onChange: changed,

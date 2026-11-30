@@ -1,11 +1,9 @@
 import {$, element} from "./dom.js";
+import {emit} from "./events.js";
 import {mentionsMe, personHTML} from "./people.js";
 import {highlightNomsu} from "./lib/nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
-import {run, editAgain} from "./input.js";
-import {ruleView} from "./rules.js";
 import {withDisplayText} from "./refs.js";
-import {openProposalEditor} from "./proposal.js";
 
 // The widgets of a view. Panels, menus, and messages from the game show views (see the
 // views in lib/kernel/views.lua). A view is a list of widgets, like {kind: "text", text},
@@ -50,7 +48,7 @@ function button(w) {
     const fields = [w.proposal_title, w.proposal_description, w.proposal_code];
     const draft = fields.some(isText)
       ? {title: w.proposal_title, description: w.proposal_description, code: w.proposal_code} : null;
-    node.addEventListener("click", () => openProposalEditor(draft));
+    node.addEventListener("click", () => emit("open proposal editor", draft));
     return node;
   }
   const runs = isText(w.run), text = runs ? w.run : w.fill;
@@ -59,7 +57,7 @@ function button(w) {
   node.type = "button";
   node.disabled = $("send").disabled;
   node.title = text;
-  node.addEventListener("click", () => runs ? run(text) : editAgain(text));
+  node.addEventListener("click", () => emit(runs ? "run code" : "edit code", text));
   return node;
 }
 
@@ -219,6 +217,7 @@ function change(w, prev) {
   return node;
 }
 
+// The kinds of widgets, by name. rules.js adds the "rule" widget (see defineWidget).
 const WIDGETS = {
   text: {show: (w) => {
     if (!isText(w.text)) return null;
@@ -238,7 +237,6 @@ const WIDGETS = {
     pre.innerHTML = highlightNomsu(w.code, {personHTML});
     return pre;
   }},
-  rule: {show: (w) => Number.isInteger(w.number) ? ruleView(w.number) : null},
   change: {group: "changes", show: change},
   header: {group: "table", starts: true, show: (w) => tableRow("th", cells(w))},
   row: {group: "table", show: (w) => {
@@ -287,6 +285,12 @@ function bar(w) {
 }
 
 // The elements that grouped widgets go in
+// Add a kind of widget. The format of `kind` is {show, group, starts}, like the kinds in
+// WIDGETS.
+export function defineWidget(name, kind) {
+  WIDGETS[name] = kind;
+}
+
 const GROUPS = {
   bars: () => element("div", "bars"),
   table: () => element("table"),

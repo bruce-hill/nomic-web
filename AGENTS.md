@@ -29,7 +29,8 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
 - `lib/nomic.lua`: the game, which keeps the kernel and the history of entries.
 - `static/js/`: the page's scripts. `main.js` joins the game and starts each part of the
   page. Each part handles the server's messages about that part with `on` (see
-  `connection.js`). `static/js/lib/` has the code that doesn't touch the page, like the
+  `events.js`). The scripts don't import each other in a cycle. A part that needs to act
+  on a part above it sends an event instead, like "edit code". `static/js/lib/` has the code that doesn't touch the page, like the
   parsers and the highlighter. Code in `lib/` only imports other code in `lib/`. Node can
   load it without a browser.
 - `static/css/*.css`: the core stylesheets, which lay out the page. `static/themes/*.css`:

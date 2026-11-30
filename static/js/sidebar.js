@@ -1,5 +1,5 @@
 import {$, load, save} from "./dom.js";
-import {leaveMessages} from "./threads.js";
+import {emit} from "./events.js";
 
 // Which page is showing: "chat" (the log, with the sidebar's panels beside it), "rules" or
 // "messages" (see direct_messages.js)
@@ -85,7 +85,7 @@ export function initSidebar() {
   for (const b of document.querySelectorAll("#views button")) {
     b.addEventListener("click", () => {
       const view = b.dataset.view;
-      leaveMessages();
+      emit("view chosen", view);
       showPage(view === "rules" ? "rules" : "chat");
       if (view === "game") showSidebar(true);
       else if (view === "chat" && narrow()) showSidebar(false);

@@ -1,5 +1,6 @@
 import {$, element} from "./dom.js";
-import {on, sendDM, sendDMHistory, sendDMRead, sendDMReport, sendDMBlock} from "./connection.js";
+import {on} from "./events.js";
+import {sendDM, sendDMHistory, sendDMRead, sendDMReport, sendDMBlock} from "./connection.js";
 import {myId, nameOf, fullNameOf, isKnown, everyone, hueOf, avatarNode, nameNode} from "./people.js";
 import {personReference} from "./lib/references.js";
 import {formatMessage, withReferences} from "./format.js";

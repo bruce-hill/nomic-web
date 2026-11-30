@@ -1,5 +1,5 @@
 import {$, element, load, save} from "./dom.js";
-import {on} from "./connection.js";
+import {on} from "./events.js";
 import {widgetElements} from "./widgets.js";
 import {proposeEdit} from "./proposal.js";
 

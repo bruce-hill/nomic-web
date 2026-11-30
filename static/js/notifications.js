@@ -1,9 +1,10 @@
 import {$, element} from "./dom.js";
-import {on, send} from "./connection.js";
+import {on} from "./events.js";
+import {send} from "./connection.js";
 import {withReferences} from "./format.js";
 import {openMenu} from "./menus.js";
 import {fullTitle} from "./refs.js";
-import {threadAddress} from "./threads.js";
+import {threadAddress} from "./messages.js";
 
 // Notifications tell you about things that you engaged with, like a reply in your post
 // (see rules/21-notifications.nom). The bell in the header shows how many notifications

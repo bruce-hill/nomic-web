@@ -1,8 +1,8 @@
 import {$, element} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {formatMessage, withReferences, quoteNode} from "./format.js";
-import {editAgain} from "./input.js";
-import {on, send, sendRevert, sendHistory} from "./connection.js";
+import {on, emit} from "./events.js";
+import {send, sendRevert, sendHistory} from "./connection.js";
 import {knownMessages, messageRowOf} from "./messages.js";
 import {messageReference, replyIn} from "./lib/references.js";
 import {openMenu} from "./menus.js";
@@ -364,7 +364,7 @@ function finishRun() {
   const edit = element("button", "edit-run", "Edit");
   edit.type = "button";
   edit.title = "Put this code in the editor";
-  edit.addEventListener("click", () => editAgain(code));
+  edit.addEventListener("click", () => emit("edit code", code));
   justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit);
 }
 

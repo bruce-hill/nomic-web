@@ -1,11 +1,12 @@
 import {$, element} from "./dom.js";
 import {send} from "./connection.js";
-import {thread, threadAddress} from "./threads.js";
+import {on} from "./events.js";
+import {thread} from "./threads.js";
 import {NomsuEditor, forEditor} from "./editor.js";
 import {updateHint} from "./completion.js";
 import {quoteNode} from "./format.js";
 import {showPage} from "./sidebar.js";
-import {knownMessages} from "./messages.js";
+import {knownMessages, threadAddress} from "./messages.js";
 import {messageReference, replyIn, referencesIn} from "./lib/references.js";
 import {withDisplayText, referencesAsHTML} from "./refs.js";
 
@@ -14,8 +15,7 @@ import {withDisplayText, referencesAsHTML} from "./refs.js";
 const log = $("log");
 let history = [], historyPos = 0, draft = "";
 
-// The editor (see NomsuEditor). initInput makes the editor after every module has loaded,
-// since editor.js imports modules that import this one.
+// The editor (see NomsuEditor), which initInput makes
 export let chat = null;
 
 // The number of the message that the typed text replies to, or null. The message shows as
@@ -49,7 +49,7 @@ function withoutReply(text) {
 // only sets the reply. References in the text show as they do elsewhere, like people as
 // their names (see forEditor). The home page has no editor, so a button there goes to the
 // thread of the first message that the text names, and fills in the editor on that page.
-export function editAgain(text) {
+function editAgain(text) {
   if (!thread) {
     const named = referencesIn(text).find((ref) => ref.kind === "Message");
     const msg = named && knownMessages.get(Number(named.args[0]));
@@ -75,7 +75,7 @@ export function editAgain(text) {
 // whether the text was sent. Only you see code that you run and its output. Table talk
 // can reply to a message by the message's number. The message's reference goes at the
 // start of the sent text.
-export function run(text, reply = null) {
+function run(text, reply = null) {
   if (!text.trim()) return false;
   const sent = reply === null ? text : `${messageReference(reply)} ${text}`;
   if (!send(sent, thread)) return false;
@@ -110,6 +110,8 @@ function goThroughHistory(e) {
 }
 
 export function initInput() {
+  on("run code", (text) => run(text));
+  on("edit code", editAgain);
   chat = new NomsuEditor({
     area: $("code"), highlight: $("code-hl"), hints: $("completions"), submitOnEnter: true,
     onSubmit: submit, onKeydown: goThroughHistory,

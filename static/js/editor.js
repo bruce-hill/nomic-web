@@ -1,5 +1,5 @@
 import {highlightNomsu} from "./lib/nomsu.js";
-import {on} from "./connection.js";
+import {on} from "./events.js";
 import {referencesIn, referenceAt, personReference} from "./lib/references.js";
 import {displayText, referencesAsHTML, referencesFromHTML} from "./refs.js";
 import {fullNameOf} from "./people.js";

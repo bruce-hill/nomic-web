@@ -2,7 +2,9 @@
 // (see on in connection.js).
 import {$, load, save} from "./dom.js";
 import {initPeople} from "./people.js";
-import {connect, on} from "./connection.js";
+import {initProfiles} from "./profile.js";
+import {connect} from "./connection.js";
+import {on} from "./events.js";
 import {initEditors} from "./editor.js";
 import {addSystem, initLog} from "./log.js";
 import {initThreads} from "./threads.js";
@@ -93,6 +95,7 @@ initSidebar();
 initThreads();
 initFeeds();
 initMenus();
+initProfiles();
 initRules();
 initPanels();
 initInput();

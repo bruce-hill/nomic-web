@@ -4,7 +4,6 @@ import {highlightNomsu} from "./lib/nomsu.js";
 import {knownMessages, messageRowOf} from "./messages.js";
 import {referenceAt, referencesIn, quoted} from "./lib/references.js";
 import {quoteWho, displayText, fullTitle} from "./refs.js";
-import {openMenu, menuOnHover} from "./menus.js";
 
 // Light formatting for messages, including table talk. The formats are `code`, fenced code
 // blocks, *bold*, /italic/, _underline_, [links](https://example.com), bare links, and
@@ -38,7 +37,7 @@ export function formatMessage(text) {
 // The node that shows a reference (see lib/references.js). A person shows as their name,
 // a message as a quote of it, and a time as how long ago it was. Anything else that's
 // clickable shows as a pill. Clicking or hovering over the pill opens the reference's
-// menu. Each node keeps the reference's text for selecting and copying (see the copy
+// menu (see initMenus in menus.js). Each node keeps the reference's text for selecting and copying (see the copy
 // handler in input.js). Each node also has the reference's text as data-ref.
 function referenceNode(ref) {
   const [arg] = ref.args;
@@ -54,13 +53,6 @@ function referenceNode(ref) {
     node.setAttribute("role", "button");
     node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
     node.setAttribute("aria-haspopup", "dialog");
-    node.addEventListener("click", () => openMenu(ref.text, node));
-    node.addEventListener("keydown", (e) => {
-      if (e.key !== "Enter" && e.key !== " ") return;
-      e.preventDefault();
-      openMenu(ref.text, node);
-    });
-    menuOnHover(node, ref.text);
   }
   node.dataset.ref = ref.text;
   node.dataset.kind = ref.kind;

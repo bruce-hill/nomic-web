@@ -1,10 +1,11 @@
 import {$, element, load, save} from "./dom.js";
-import {on} from "./connection.js";
+import {on} from "./events.js";
 import {formatMessage} from "./format.js";
 import {reactionsElement} from "./log.js";
 import {nameNode} from "./people.js";
 import {fullTitle} from "./refs.js";
-import {threadAddress, threadSummary} from "./threads.js";
+import {threadSummary} from "./threads.js";
+import {threadAddress} from "./messages.js";
 
 // Feeds are lists of posts that the rules define (see feed $name for $viewer in
 // KERNEL.md). The home page shows a tab for each feed, in the order that the rules define

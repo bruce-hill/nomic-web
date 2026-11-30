@@ -1,25 +1,13 @@
+import {emit} from "./events.js";
+
 // The WebSocket to the server. The server sends JSON messages that have a `type`, and the
-// page sends it code to run.
+// page sends it code to run. Each message from the server is an event named by its type,
+// and the event named "closed" comes when the connection closes (see events.js).
 let socket = null, heartbeat = null;
 // How often the page tells the server that it's still open. The server drops connections
 // that send nothing for 90 seconds (see play in server.lua). Browsers can slow timers in
 // background tabs down to once a minute, and that's still often enough.
 const HEARTBEAT_MS = 25 * 1000;
-
-// The handlers of the server's messages, by the messages' type (see on)
-const handlers = new Map();
-
-// Call `handler` with each message of a type from the server. The handlers of a type run
-// in the order that they were added. When the connection closes, the handlers of the type
-// "closed" get the close event.
-export function on(type, handler) {
-  if (!handlers.has(type)) handlers.set(type, []);
-  handlers.get(type).push(handler);
-}
-
-function dispatch(type, message) {
-  for (const handler of handlers.get(type) || []) handler(message);
-}
 
 // Connect as the person in the session cookie, or as a guest named `name`. Close the
 // previous connection first, if there is one.
@@ -31,9 +19,9 @@ export function connect(name) {
   socket = new WebSocket(`${proto}//${location.host}/ws${query}`);
   socket.onmessage = (ev) => {
     const message = JSON.parse(ev.data);
-    dispatch(message.type, message);
+    emit(message.type, message);
   };
-  socket.onclose = (ev) => { clearInterval(heartbeat); dispatch("closed", ev); };
+  socket.onclose = (ev) => { clearInterval(heartbeat); emit("closed", ev); };
   heartbeat = setInterval(() => sendJSON({ping: true}), HEARTBEAT_MS);
 }
 

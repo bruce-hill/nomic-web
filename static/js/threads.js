@@ -1,5 +1,5 @@
 import {$, element, load, save} from "./dom.js";
-import {on} from "./connection.js";
+import {on} from "./events.js";
 import {showFeed} from "./log.js";
 import {fillStandingMenu} from "./menus.js";
 import {showPage} from "./sidebar.js";
@@ -7,6 +7,7 @@ import {referenceAt} from "./lib/references.js";
 import {setTitles, fullTitle, displayText} from "./refs.js";
 import {renameReferences} from "./format.js";
 import {personInAddress, showMessages, leftMessages} from "./direct_messages.js";
+import {threadAddress} from "./messages.js";
 
 // Threads are discussions. Each thread is about a reference, like "(Post 7)" (see (post
 // $message to $people in $thread) in KERNEL.md). Each thread has a page. The top of the
@@ -32,9 +33,6 @@ const seen = JSON.parse(load("nomic-seen-threads") || "{}");
 
 // The summary of a thread's messages, or undefined (see Game:threads)
 export const threadSummary = (reference) => summaries.get(reference);
-
-// The address of a thread's page
-export const threadAddress = (reference) => "#" + encodeURIComponent(reference);
 
 // Set the summaries of the threads, and the titles of references (see Game:titles), like
 // the titles of posts. References show as their titles everywhere, like in the editor.
@@ -125,7 +123,7 @@ function readAddress() {
 
 // Leave the Messages page for another page that a button in the header shows. The address
 // goes back to the home page's address without showing the home page.
-export function leaveMessages() {
+function leaveMessages() {
   if (personInAddress(readAddress()) === null) return;
   history.replaceState(null, "", location.pathname + location.search);
   readAddress();
@@ -155,6 +153,8 @@ function threadsConnected() {
 
 export function initThreads() {
   on("welcome", threadsConnected);
+  // The views in the header don't include the Messages page (see sidebar.js)
+  on("view chosen", leaveMessages);
   on("threads", (msg) => setThreads(msg.threads, msg.titles));
   on("message", (msg) => { if (msg.kind === "chat" || msg.kind === "announce") threadMessage(msg); });
   window.addEventListener("hashchange", () => showThread());

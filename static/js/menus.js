@@ -1,8 +1,8 @@
 import {$, element} from "./dom.js";
-import {on, sendMenu, sendClosedMenu} from "./connection.js";
+import {on} from "./events.js";
+import {sendMenu, sendClosedMenu} from "./connection.js";
 import {widgetElements} from "./widgets.js";
-import {threadAddress} from "./threads.js";
-import {knownMessages, messagesAddress} from "./messages.js";
+import {knownMessages, messagesAddress, threadAddress} from "./messages.js";
 import {myId, fullNameOf} from "./people.js";
 
 // Menus that the rules define for clicked things, like a message or a person (see
@@ -183,17 +183,25 @@ function closeSoon() {
   hoverTimer = setTimeout(() => node.hidePopover(), LEAVE_MS);
 }
 
-// Call open() to open a popup beside `node` when a mouse hovers over it. Clicking `node`
-// still opens the popup, like on a touch screen. A node inside a popup, like a menu, only
-// opens a popup when clicked, so that a popup doesn't move while the pointer crosses it.
-export function onHover(node, open) {
-  node.addEventListener("pointerenter", (e) => {
-    if (e.pointerType !== "mouse" || node.closest("[popover]")) return;
+// Call open(node) to open a popup beside a node that `selector` selects when a mouse hovers
+// over the node. Clicking the node still opens the popup, like on a touch screen. A node
+// inside a popup, like a menu, only opens a popup when clicked, so that a popup doesn't
+// move while the pointer crosses it.
+export function onHover(selector, open) {
+  // The node that a pointer event entered or left, or null if the pointer only moved
+  // between the node's children
+  const crossed = (e) => {
+    const node = e.target.closest(selector);
+    return e.pointerType === "mouse" && node && !node.contains(e.relatedTarget) ? node : null;
+  };
+  document.addEventListener("pointerover", (e) => {
+    const node = crossed(e);
+    if (!node || node.closest("[popover]")) return;
     clearTimeout(hoverTimer);
-    if (!isShownBeside(node)) hoverTimer = setTimeout(open, HOVER_MS);
+    if (!isShownBeside(node)) hoverTimer = setTimeout(() => open(node), HOVER_MS);
   });
-  node.addEventListener("pointerleave", (e) => {
-    if (e.pointerType !== "mouse") return;
+  document.addEventListener("pointerout", (e) => {
+    if (!crossed(e)) return;
     clearTimeout(hoverTimer);
     closeSoon();
   });
@@ -238,9 +246,19 @@ export function openMenu(reference, anchor, hover = false) {
   if (!hover) menuPopup.node.focus({preventScroll: true});
 }
 
-// Open the menu of something (by its reference) when a mouse hovers over it
-export const menuOnHover = (node, reference) => onHover(node, () => openMenu(reference, node, true));
-
 export function initMenus() {
   on("menu", showMenu);
+  // A reference's pill (see referenceNode in format.js) opens the reference's menu when
+  // it's clicked or hovered over, or when Enter or Space is pressed on it
+  document.addEventListener("click", (e) => {
+    const pill = e.target.closest(".ref-pill");
+    if (pill) openMenu(pill.dataset.ref, pill);
+  });
+  document.addEventListener("keydown", (e) => {
+    const pill = (e.key === "Enter" || e.key === " ") && e.target.closest(".ref-pill");
+    if (!pill) return;
+    e.preventDefault();
+    openMenu(pill.dataset.ref, pill);
+  });
+  onHover(".ref-pill", (pill) => openMenu(pill.dataset.ref, pill, true));
 }
