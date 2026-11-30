@@ -134,7 +134,7 @@ local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true
 local PATTERNS = {["the last time"]=true, ["the last time 1 since"]=true, ["the number of times"]=true,
     ["the number of times 1 since"]=true, ["1 is the time"]=true, ["for 1 in times"]=true,
     ["for 1 in times 2 newest first"]=true, ["the person who is saying"]=true, ["1 is saying"]=true,
-    ["1 never happened"]=true, ["1 happened"]=true}
+    ["1 never happened"]=true, ["1 happened"]=true, ["the last timer for"]=true}
 -- The first argument of these patterns' actions is code that runs, like (the author of
 -- $p) in ((the author of $p) is the time ...). So that argument's calls count.
 local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}

@@ -149,14 +149,14 @@ People are everyone who has come to the game.
 - `(schedule $action in $delay)`: Do an action once, later, like (schedule (tick) in (1
   hour)). The delay starts at the time of the entry that the game is handling. To do an
   action again and again, the action schedules itself again. The kernel works out the
-  action's arguments when it's scheduled, and the arguments have to be data. Scheduling
-  makes ($action with $arguments was scheduled for $due) happen, and returns the timer's
-  handle, like "(Timer 3)". The rules define that event and its checks. `$due` is in
-  seconds since 1970. The kernel records ($timer went off at $time) when a timer runs,
-  with the alarm entry's time in seconds. A timer runs the latest definition of its
-  action, with no proposal and no request. While a timer runs, the delay starts at the
-  alarm entry's time, not at the timer's due time. So after the server was down, an
-  action that schedules itself again runs once, not once for each time that it missed.
+  action's arguments when it's scheduled, and the arguments have to be data. A scheduled
+  action can have at most 4 arguments. Scheduling returns the timer's handle, like
+  "(Timer 3)". Rules find timers with `(the last timer for $call)`. The kernel records
+  ($timer went off at $time) when a timer runs, with the alarm entry's time in seconds. A
+  timer runs the latest definition of its action, with no proposal and no request. While
+  a timer runs, the delay starts at the alarm entry's time, not at the timer's due time.
+  So after the server was down, an action that schedules itself again runs once, not once
+  for each time that it missed.
 - `(schedule $action $delay after $start)`: Do an action once, `$delay` seconds after
   `$start`, like (schedule (end the voting on $prop) (1 day) after $prop). `$start` is the
   handle of a time that an event happened, or a time in seconds since 1970. So the timer's
@@ -168,8 +168,11 @@ People are everyone who has come to the game.
   can be cancelled: "(Timer 3) isn't pending." While the rules run again, cancelling does
   nothing.
 - `($timer is pending)`: Whether a timer is still scheduled. A timer isn't pending once
-  it's cancelled or once it went off. To cancel every timer for an action, a rule can go
-  through the times of the scheduling event with `for $timer in times`.
+  it's cancelled or once it went off.
+- `(the last timer for $call)`: The handle of the last timer for a call, like (the last
+  timer for (end the voting on ?$prop)), or nil. The call matches a timer's action and
+  arguments like a query of the events matches an event: (?) matches any argument, and
+  ?$var captures an argument. A timer that went off or was cancelled still counts.
 - `(Timestamp $seconds)`: A time, like `(the time of $handle)`, as text. The text is a reference (see
   references.lua). The page shows a timestamp like "3 hours ago", and keeps it up to date.
 - `(Rule $number)`: A rule as text. The text is a reference (see references.lua), like
@@ -342,19 +345,19 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   "(Proposal 7)". The name is clickable, and the rules can give it a title with
   `title of`. An event keeps the name that it was first defined with. The definition
   event has to be called (Rule $n), so its handles number the rules. No other event can
-  be called (Rule $n), (Person $n), (Timestamp $n) or (Event $n).
+  be called (Rule $n), (Person $n), (Timestamp $n), (Event $n) or (Timer $n).
 - `(Event $n)`: The handle of the time that an event without a name happened, by the
   event's sequence number, like "(Event 12)".
 - The kernel reads some events by their stubs: ($author proposed $code), ($definer defined
-  the $kind $name as $code), ($action with $arguments was scheduled for $due), ($timer was
-  cancelled), ($target was hidden $why by $source), ($target was shown again), ($person
-  reacted $emoji to $target), ($person took back $emoji from $message), ($person was
-  notified $text about $ref), ($person read notifications up to $notification) and
-  ($sender sent $content to $audience in $thread). A rule can't define one of them with
-  another number of arguments. Only the kernel defines (proposal $prop was enacted),
-  ($timer went off at $time) and ($person set their profile to $profile), since only the
-  kernel records them. The rules can't make those events happen either. The rules also
-  define `(the $kind $name is protected)`, which the kernel calls (see `($subject lacks
+  the $kind $name as $code), ($timer was cancelled), ($target was hidden $why by
+  $source), ($target was shown again), ($person reacted $emoji to $target), ($person took
+  back $emoji from $message), ($person was notified $text about $ref), ($person read
+  notifications up to $notification) and ($sender sent $content to $audience in
+  $thread). A rule can't define one of them with another number of arguments. Only the
+  kernel defines (proposal $prop was enacted), ($timer went off at $time), ($person set
+  their profile to $profile) and the event that schedules a timer, since only the kernel
+  records them. The rules can't make those events happen either. The rules also define
+  `(the $kind $name is protected)`, which the kernel calls (see `($subject lacks
   $reason)`), and they can't define it with another number of arguments.
 - `($subject lacks $reason)`: Stop an event because a subject, like a person, doesn't
   have something yet, like `$moderator lacks "moderator powers"`. A lack is a denial (see

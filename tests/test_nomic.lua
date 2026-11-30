@@ -383,12 +383,15 @@ test("feeds", function()
     expect(order("alice", "Top") == "(Post 1) (Post 3) (Post 2)",
         "a new post ranks below a post with reactions and above an older post without any")
     -- After the game was down, the timer ranks the Top feed once. The next ranking is 10
-    -- minutes after the alarm.
-    local timers = "print (the number of times ((?) with (?) was scheduled for (?)))"
-    local scheduled = tonumber(inspect(game, timers))
+    -- minutes after the alarm. Timers are numbered in the order that they were scheduled,
+    -- so the next number means that the alarm scheduled one timer.
+    local function last_timer()
+        return tonumber(inspect(game, "print (the last timer for (keep the top feed up to date))"):match("%d+"))
+    end
+    local scheduled = last_timer()
     time = time + 5 * 60 * MINUTE
     game:run_due()
-    expect(tonumber(inspect(game, timers)) == scheduled + 1 and game:next_due() == time + 10 * MINUTE,
+    expect(last_timer() == scheduled + 1 and game:next_due() == time + 10 * MINUTE,
         "after the game was down, the Top feed is ranked once (got " .. tostring(game:next_due() - time) .. ")")
     -- A post's menu has the reactions and a button that proposes hiding the post
     local function section(person, name)
@@ -780,13 +783,8 @@ test("proposals end at their deadlines", function()
     time = time + 2 * 24 * HOUR
     game:run_due()
     expect(latest(game) == nil, "a later proposal is decided at the later deadline")
-    -- The game records which timer ends the voting on each proposal
-    expect(inspect(game, "print (the number of times (voting on (?) ends with (?)))")
-            == inspect(game, "print (the number of times ((?) proposed (?)))"),
-        "each proposal has a timer that ends its voting")
-    local other = inspect(game, "voting on (Proposal 2) ends with (Timer 2)")
-    expect(string.find(other, "(Timer 2) doesn't end the voting on (Proposal 2).", 1, true),
-        "only a proposal's own timer can end the voting on it (got " .. other .. ")")
+    expect(inspect(game, "print (the last timer for (end the voting on (Proposal 2)))"):match("^%(Timer %d+%)$"),
+        "a proposal has a timer that ends its voting")
 end)
 
 
@@ -887,12 +885,12 @@ test("authority", function()
     expect(inspect(game, "print (the number of times ((?) defined the \"listener\" (?) as (nil)))") == "1",
         "a proposal that removes the listener passes")
 
-    -- Cancelling the timer that decides a proposal needs a supermajority, since the timer's
-    -- action is protected
+    -- Cancelling a timer needs a majority, even the timer that decides a proposal. Votes
+    -- still decide a proposal without its timer.
     game:submit("alice", "propose:\n    (greeting) means 2", reply)
-    local deciding = inspect(game, "print (the last time ((?) with (?) was scheduled for (?)))")
-    expect(deciding:match("^%(Timer %d+%)$") and needs("cancel " .. deciding, "supermajority approval"),
-        "cancelling a timer that decides a proposal needs a supermajority (got " .. deciding .. ")")
+    local deciding = inspect(game, "print (the last timer for (end the voting on (?)))")
+    expect(deciding:match("^%(Timer %d+%)$") and needs("cancel " .. deciding, "majority approval"),
+        "cancelling a timer that decides a proposal needs a majority (got " .. deciding .. ")")
     approve(game, "bob")
     -- Everyone is listed in the order that they came to the game
     join(game, "aaron")

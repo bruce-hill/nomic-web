@@ -174,13 +174,14 @@ after (proposal $prop was approved) do (reward the author of $prop)
 Timers run actions later. `schedule (close the vote $p) in (10 minutes)` runs an action
 once. To run an action again and again, the action schedules itself again. `schedule`
 returns the timer's handle, like (Timer 3), and `cancel (Timer 3)` stops the timer. A
-scheduled action's arguments have to be data. `schedule (close the vote $p) (1 day) after
-$p` runs an action once, a length of time after an event like a proposal. `(the time of
-$p)` is the time of an event in seconds, and `($n days)` and the like are lengths of time
-in seconds. There's no clock: the rules only get times from the history. `(the current
-time)` is the time of the request or timer that the game is handling. A top-level
-statement that only calls something, like `schedule (tick) in (1 hour)`, runs once when
-the proposal is enacted.
+scheduled action's arguments have to be data. `(the last timer for (close the vote
+?$p))` finds a timer by its action, like a query of the events. `schedule (close the vote
+$p) (1 day) after $p` runs an action once, a length of time after an event like a
+proposal. `(the time of $p)` is the time of an event in seconds, and `($n days)` and the
+like are lengths of time in seconds. There's no clock: the rules only get times from the
+history. `(the current time)` is the time of the request or timer that the game is
+handling. A top-level statement that only calls something, like `schedule (tick) in (1
+hour)`, runs once when the proposal is enacted.
 
 Change a rule by defining the rule's actions again. For example, `(winning points) means 25`
 amends the rule that defines `(winning points)`. Prefer small actions that later proposals

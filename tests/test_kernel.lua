@@ -1142,10 +1142,9 @@ test("timers", function()
         schedule (tick) in (10 minutes)
     (ding $what) means: $what was dinged
     (fail on time) means: fail "Late!"
-    (cancel the timers for $action) means:
-        for $timer in times ($action with (?) was scheduled for (?)):
-            if ($timer is pending): cancel $timer
-    (stop ticking) means: cancel the timers for "tick"
+    (stop ticking) means:
+        $timer = (the last timer for (tick))
+        if ($timer is pending): cancel $timer
     schedule (tick) in (10 minutes)
     when $person says (ding later):
         $timer = (schedule (ding "hello") in (50 minutes))
@@ -1227,26 +1226,37 @@ test("timers", function()
         "a revert puts the timers back as they were")
 end)
 
-test("a timer whose due time isn't a time", function()
-    -- The rules' code can make the scheduling event happen itself, with any due time. A
-    -- timer whose due time isn't a number of seconds never goes off, and the other timers
-    -- still go off.
-    local MINUTE = 60000
+test("queries of the timers", function()
+    -- Rules find timers by a call of the timer's action, like events. Only the kernel
+    -- records the event that schedules a timer.
     local time = 1000000
     local g = game_with({"alice", "bob"}, function() return time end)
     enact(g, "alice", [[
     ($what was dinged) is an event with checks: do nothing
     (ding $what) means: $what was dinged
-    when $person says (forge): "ding" with {"forged"} was scheduled for "soon"
-    when $person says (ding later): schedule (ding "real") in (1 minute)]])
-    handle(g, "bob", {type="forge"})
+    (ding $what for $who) means: $what was dinged
+    when $person says (ding later):
+        schedule (ding "first") in (1 minute)
+        schedule (ding "second" for $person) in (1 minute)
+    when $person says (forge): "ding" with 1 2 3 4 was scheduled for 0]])
     handle(g, "bob", {type="ding later"})
-    expect(g:next_due() == time + MINUTE, "the next due time is the real timer's")
-    time = time + MINUTE
-    g:run_due()
-    expect(inspect(g, "$list = {}\nfor $time in times (?$x was dinged): add $x to $list\n"
-            .. "print ($list joined with \" \")") == "real" and g:next_due() == nil,
-        "the real timer goes off, and the forged timer never does")
+    expect(inspect(g, "print (the last timer for (ding ?$what))") == "(Timer 1)",
+        "a query matches the timer's action")
+    expect(inspect(g, "$timer = (the last timer for (ding ?$what for (Person \"bob\")))\nprint $what") == "second",
+        "a query captures the action's arguments")
+    expect(inspect(g, "print (the last timer for (ding \"second\"))") == "nil",
+        "a query checks the timer's arguments")
+    out.replies = {}
+    handle(g, "bob", {type="forge"})
+    expect(has(out.replies, "Only the kernel records"), "only the kernel schedules timers")
+    -- A scheduled action with too many arguments is a compile error, even in a definition
+    -- that nothing runs yet
+    out.replies = {}
+    enact(g, "alice", "    (ding much later) means: schedule (ding 1 for 2 3 4 5) in 0")
+    expect(has(out.replies, "A scheduled action can have at most 4 arguments"),
+        "a scheduled action has at most 4 arguments")
+    expect(inspect(g, "print (the number of times ((?) defined the \"action\" \"ding much later\" as (?)))") == "0",
+        "a definition that schedules an action with too many arguments isn't enacted")
 end)
 
 test("the current time", function()
@@ -1743,6 +1753,9 @@ test("dry runs", function()
     said = dry_run('(Person "alice") poked (Person "bob")')
     expect(said and said:match("^lacks: a blessing; "), "a protected listener's lack is recorded (got "
         .. tostring(said) .. ")")
+    said = dry_run('schedule (require a blessing after (Person "alice") poked (Person "bob")) in 0')
+    expect(said and said:match('events: %(require a blessing after @"alice" poked @"bob"%) was scheduled for '),
+        "a dry run shows a timer as its call (got " .. tostring(said) .. ")")
     enact(game, "alice", "    (the $kind $name is protected $why) means (yes)")
     expect(has(out.replies, "has to have 2 arguments"), "the protection action keeps its number of arguments")
     enact(game, "alice", "    (the $kind is protected) means (yes)")

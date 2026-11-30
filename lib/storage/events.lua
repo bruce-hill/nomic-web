@@ -140,20 +140,20 @@ function events.open(db)
     -- The timers that are still scheduled (see EventLog:pending). ?1 is the scheduling
     -- event's stub, ?2 the stub of the event that a timer went off, and ?3 the stub of
     -- the event that a timer was cancelled. A timer's handle is ?4, the ordinal, and ?5,
-    -- as the record keeps the handle. A timer's due time is a3. ?6 and ?7 are the time
+    -- as the record keeps the handle. A timer's due time is a6. ?6 and ?7 are the time
     -- and the entry of the latest alarm before the current entry. That alarm ran each
     -- timer that earlier entries scheduled and that was due by then. So the query only
     -- looks at the timers that are due after the alarm, and at the timers that the
     -- alarm's entry or a later entry scheduled. Each half of the union reads its own
-    -- index. (Without the unary + in +s.stub, SQLite reads the index of a3 for the second
+    -- index. (Without the unary + in +s.stub, SQLite reads the index of a6 for the second
     -- half too.)
     local pending = "NOT EXISTS (SELECT 1 FROM events o WHERE o.stub IN (SELECT id FROM stubs WHERE stub IN (?2, ?3)) "
         .. "AND o.a1 = ?4 || s.ordinal || ?5)"
     local scheduled = "(SELECT id FROM stubs WHERE stub = ?1)"
-    self.select_pending = self:prepare("SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3 FROM events s "
-        .. "WHERE s.stub = " .. scheduled .. " AND s.a3 > ?6 AND " .. pending
-        .. " UNION SELECT s.sequence, s.ordinal, s.entry, s.a1, s.a2, s.a3 FROM events s "
-        .. "WHERE s.entry >= ?7 AND +s.stub = " .. scheduled .. " AND " .. pending .. " ORDER BY 6, 1")
+    local timer = "SELECT s.sequence, s.ordinal, s.entry, s.a6, s.a1, s.a2, s.a3, s.a4, s.a5 FROM events s "
+    self.select_pending = self:prepare(timer .. "WHERE s.stub = " .. scheduled .. " AND s.a6 > ?6 AND " .. pending
+        .. " UNION " .. timer .. "WHERE s.entry >= ?7 AND +s.stub = " .. scheduled .. " AND " .. pending
+        .. " ORDER BY 4, 1")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
     self.select_stubs_between = self:prepare("SELECT DISTINCT s.stub FROM events e JOIN stubs s ON s.id = e.stub "
         .. "WHERE e.sequence > ? AND e.sequence <= ?")
@@ -321,8 +321,9 @@ end
 -- arguments are the action, the action's arguments and the due time. A timer that went
 -- off or was cancelled isn't scheduled. `went_off` and `cancelled` are the stubs of those
 -- events. A timer's handle is `before`, the ordinal and `after`, like "(Timer " and ")".
--- The format is {sequence, ordinal, entry, action, args, due}. `entry` is the number of
--- the entry that the game is handling, or nil. person(id) gives the person with each ID.
+-- The format is {sequence, ordinal, entry, action, args, due}. `args` has the event's
+-- arguments between the action and the due time. `entry` is the number of the entry that
+-- the game is handling, or nil. person(id) gives the person with each ID.
 function EventLog:pending(scheduled, went_off, cancelled, before, after, entry, person)
     self:note_read(scheduled)
     self:note_read(went_off)
@@ -333,9 +334,10 @@ function EventLog:pending(scheduled, went_off, cancelled, before, after, entry, 
     local rows = self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after,
         alarm[1], alarm[2])
     for _, row in ipairs(rows) do
+        local args = {}
+        for i = 1, MAX_ARGUMENTS - 2 do args[i] = codec.decode(row[5 + i], person, self.long_text) end
         timers[#timers + 1] = {sequence=row[1], ordinal=row[2], entry=row[3],
-            action=codec.decode(row[4], person, self.long_text), args=codec.decode(row[5], person, self.long_text),
-            due=row[6]}
+            action=codec.decode(row[5], person, self.long_text), args=args, due=row[4]}
     end
     return timers
 end

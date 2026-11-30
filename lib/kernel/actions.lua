@@ -11,7 +11,8 @@ local MAX_ARGUMENTS = require("storage.events").MAX_ARGUMENTS
 local references = require("references")
 local views = require("kernel.views")
 local tables = require("tables")
-local in_seconds = require("kernel.timers").in_seconds
+local timers = require("kernel.timers")
+local in_seconds, SCHEDULED, MAX_TIMER_ARGUMENTS = timers.in_seconds, timers.SCHEDULED, timers.MAX_TIMER_ARGUMENTS
 local find_by, sorted_keys = tables.find_by, tables.sorted_keys
 local define_named, remove_named = views.define_named, views.remove_named
 
@@ -20,7 +21,7 @@ local MAX_REPLIES = 8 -- views that handling one request can send back to its se
 -- The events that the kernel reads or records, by stub, with their numbers of arguments.
 -- The rules define most of them, with their own checks. A rule can't define one of them
 -- with another number of arguments, since the kernel reads the arguments by position.
-local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, ["1 with 2 was scheduled for"]=3,
+local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, [SCHEDULED]=6,
     ["1 was cancelled"]=1, ["1 was hidden 2 by"]=3, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
     ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2, ["1 reacted 2 to"]=3,
     ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2,
@@ -51,7 +52,8 @@ local actions = {}
 
 -- The events that only the kernel records, so only the kernel defines them (see
 -- kernel.nom)
-local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true}
+local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true,
+    [SCHEDULED]=true}
 -- The events that only the kernel records, but that the rules define with their own
 -- checks. The kernel runs the checks before it records the event, like any event's
 -- checks.
@@ -207,21 +209,12 @@ function macros.listener_of(env, event, call, when)
         .. table.concat(positions, ", ") .. "}, " .. Text.as_lua(label)
 end
 
--- How a query of the events, like (the last time ...), matches them. A query's event
--- looks like ($person submitted proposal (?) with ID ?$id). (?) matches any argument, and
--- ?$var captures an argument. Any other argument has to equal the event's argument. The
--- query format is {stub, call, captures, vars, setter}. `stub` is the event's stub.
--- `call` is Lua code for three values: the stub, a mask with a character for each
--- argument, and a table of the values that arguments have to equal (see
--- storage/events.lua). `captures` has the Lua names of the variables for the captured
--- arguments, by position. `vars` is the list of those Lua names. `setter` is Lua code for
--- a function that takes the event's arguments and puts the captured arguments in their
--- variables. `setter` is nil if the query captures no arguments.
-function macros.match_query(env, event, example)
-    check_action(env, event, example)
-    local args = event:get_args()
-    local mask, values, captures, vars, seen = {}, LuaCode("{n = ", tostring(#args)), {}, {}, {}
-    for i, arg in ipairs(args) do
+-- A query of an event (see macros.match_query). The event's first arguments match `mask`
+-- and `values`, and its other arguments match the syntax trees in `args`.
+local function query_of(env, stub, mask, values, args)
+    local first, captures, vars, seen = #mask, {}, {}, {}
+    for j, arg in ipairs(args) do
+        local i = first + j
         local wildcard = arg.type == "Action" and arg:get_stub() == "?"
         local captured = wildcard and arg:get_args()[1]
         if wildcard and captured == nil then
@@ -236,20 +229,70 @@ function macros.match_query(env, event, example)
             vars[#vars + 1] = var
         else
             mask[i] = "="
-            values:add(", [", tostring(i), "] = ", env:compile(arg))
+            values[#values + 1] = LuaCode("[", tostring(i), "] = ", env:compile(arg))
         end
     end
-    values:add("}")
-    local query = {stub=event:get_stub(), captures=captures, vars=vars}
-    query.call = LuaCode(query.stub:as_lua(), ", ", Text.as_lua(table.concat(mask)), ", ", values)
+    local count = #mask
+    local lua_values = LuaCode("{n = ", tostring(count))
+    for _, value in ipairs(values) do lua_values:add(", ", value) end
+    lua_values:add("}")
+    local query = {stub=stub, captures=captures, vars=vars}
+    query.call = LuaCode(Text.as_lua(stub), ", ", Text.as_lua(table.concat(mask)), ", ", lua_values)
     if #vars > 0 then
         local params, sets = {}, {}
-        for i = 1, #args do params[i] = "_event_arg_" .. i end
+        for i = 1, count do params[i] = "_event_arg_" .. i end
         for i, var in pairs(captures) do sets[#sets + 1] = var .. " = _event_arg_" .. i end
         query.setter = LuaCode("function(", table.concat(params, ", "), ") ", table.concat(sets, "; "), " end")
         query.setter:add_free_vars(vars)
     end
     return query
+end
+
+-- How a query of the events, like (the last time ...), matches them. A query's event
+-- looks like ($person submitted proposal (?) with ID ?$id). (?) matches any argument, and
+-- ?$var captures an argument. Any other argument has to equal the event's argument. The
+-- query format is {stub, call, captures, vars, setter}. `stub` is the event's stub.
+-- `call` is Lua code for three values: the stub, a mask with a character for each
+-- argument, and a table of the values that arguments have to equal (see
+-- storage/events.lua). `captures` has the Lua names of the variables for the captured
+-- arguments, by position. `vars` is the list of those Lua names. `setter` is Lua code for
+-- a function that takes the event's arguments and puts the captured arguments in their
+-- variables. `setter` is nil if the query captures no arguments.
+function macros.match_query(env, event, example)
+    check_action(env, event, example)
+    return query_of(env, event:get_stub(), {}, {}, event:get_args())
+end
+
+-- Fail unless some code is a call of an action that a timer can run, like (end the voting
+-- on $prop). The call can have at most MAX_TIMER_ARGUMENTS arguments.
+local function check_timer_call(env, call, example)
+    check_action(env, call, example)
+    if #call:get_args() > MAX_TIMER_ARGUMENTS then
+        env.at_1_fail(call, "Compile error: A scheduled action can have at most " .. MAX_TIMER_ARGUMENTS
+            .. " arguments.")
+    end
+end
+
+-- The Lua code for the action that (schedule ...) does later, like (end the voting on
+-- $prop). The code gives two values: the action's stub, and a table of the action's
+-- arguments (see timers.schedule). The code evaluates the arguments when the (schedule
+-- ...) statement runs, not when the action runs.
+function macros.scheduled_call(env, call, example)
+    check_timer_call(env, call, example)
+    local args = call:get_args()
+    local lua = LuaCode(Text.as_lua(call:get_stub()), ", {n = ", tostring(#args))
+    for _, arg in ipairs(args) do lua:add(", ", env:compile(arg)) end
+    lua:add("}")
+    return lua
+end
+
+-- How a query of the timers, like (the last timer for (end the voting on ?$prop)),
+-- matches the events that schedule them (see kernel/timers.lua). The call's stub has to
+-- equal the timer's action, and the call's arguments match the action's arguments like an
+-- event's arguments (see macros.match_query). The query matches any due time.
+function macros.timer_query(env, call, example)
+    check_timer_call(env, call, example)
+    return query_of(env, SCHEDULED, {"="}, {LuaCode("[1] = ", Text.as_lua(call:get_stub()))}, call:get_args())
 end
 
 -- The Lua code for (for $handle in times $event $body). The code loops over the times
@@ -474,6 +517,8 @@ function actions.of(self)
         ["Rule"]=references.rule,
         -- A time that an unnamed event happened, by the event's number, like "(Event 12)"
         ["Event"]=references.event,
+        -- A timer by its number, like "(Timer 3)" (see kernel/timers.lua)
+        ["Timer"]=function(n) return references.call("Timer $", {n}) end,
         -- The thread that the person whose request the game is handling sent it from, or
         -- nil for a request from the home page
         ["the thread of the request"]=function() return self.thread end,
@@ -929,6 +974,8 @@ function actions.of(self)
                 self.named)
         end,
         match_query=macros.match_query,
+        timer_query=macros.timer_query,
+        scheduled_call=macros.scheduled_call,
         since_query=macros.since_query,
         times_loop=macros.times_loop,
         check_state_predicate=macros.check_state_predicate,

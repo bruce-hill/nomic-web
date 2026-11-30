@@ -21,7 +21,6 @@
 # a test that gives no thread goes in (Room 1) (see tests/test_kernel.lua).
 (Room $n) is clickable
 title of (Room $n): return "Room $n"
-
 (announce $message) means: (nil) sent $message to "everyone" in (Room 1)
 
 # A message from the game to one person
@@ -61,10 +60,7 @@ when $person says (try the code: $code):
 ($definer defined the $kind $name as $code) is an event called (Rule $n) with
 ..checks: do nothing
 
-# Rules can schedule timers. Any code can schedule or cancel a timer.
-($action with $arguments was scheduled for $due) is an event called (Timer $n)
-..with checks: do nothing
-
+# Any code can cancel a timer
 ($timer was cancelled) is an event with checks: do nothing
 
 # Each person has some points, so the tests have some data to change. People start with no

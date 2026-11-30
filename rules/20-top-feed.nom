@@ -56,11 +56,7 @@ feed "Top" for $viewer:
 # fails, the next post starts the timer again.
 (keep the top feed up to date) means:
     rank the top feed
-    $timer = (
-        the last time
-        ..("keep the top feed up to date" with (?) was scheduled for (?))
-    )
-
+    $timer = (the last timer for (keep the top feed up to date))
     unless ($timer and ($timer is pending)):
         schedule (keep the top feed up to date) in (10 minutes)
 

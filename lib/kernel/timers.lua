@@ -1,22 +1,27 @@
 -- Timers. A timer runs an action that rules define, later, in the game's sandbox. A timer
 -- goes off once, with the arguments that were given when it was scheduled. To do an
--- action again and again, the action schedules itself again. Timers are events (see
--- KERNEL_SHAPED in kernel/actions.lua). Scheduling a timer makes ($action with $arguments
--- was scheduled for $due) happen. The rules define that event, and the event's handle is
--- the timer's handle, like (Timer 3). The kernel records ($timer went off at $time) when
--- a timer runs. Cancelling a timer makes ($timer was cancelled) happen, and the rules
--- define that event too. `$due` and `$time` are in seconds since 1970, as the rules see
--- times. The functions in this file use milliseconds, like the history's times. Kernel
--- has the functions in this file as methods (see kernel/init.lua). EventLog:pending
--- relies on each alarm running every timer that's due, except the timers that the alarm's
--- own entry scheduled.
+-- action again and again, the action schedules itself again. Timers are events. The
+-- kernel records ($action with $arg1 $arg2 $arg3 $arg4 was scheduled for $due) when it
+-- schedules a timer. `$action` is the action's stub, and `$arg1` to `$arg4` are the
+-- action's arguments. So a query can match each argument by its own column (see
+-- macros.timer_query). The event's handle is the timer's handle, like (Timer 3). The
+-- kernel records ($timer went off at $time) when a timer runs. Cancelling a timer makes
+-- ($timer was cancelled) happen, and the rules define that event. `$due` and `$time` are
+-- in seconds since 1970, as the rules see times. The functions in this file use
+-- milliseconds, like the history's times. Kernel has the functions in this file as
+-- methods (see kernel/init.lua). EventLog:pending relies on each alarm running every
+-- timer that's due, except the timers that the alarm's own entry scheduled.
 local Text = require("text")
 local analysis = require("kernel.analysis")
 local for_log = require("errors").for_log
 
 local timers = {}
 
-local SCHEDULED, WENT_OFF, CANCELLED = "1 with 2 was scheduled for", "1 went off at", "1 was cancelled"
+local SCHEDULED, WENT_OFF, CANCELLED = "1 with 2 3 4 5 was scheduled for", "1 went off at", "1 was cancelled"
+-- The arguments that a scheduled action can have. The scheduling event also has the
+-- action and the due time.
+local MAX_TIMER_ARGUMENTS = require("storage.events").MAX_ARGUMENTS - 2
+timers.SCHEDULED, timers.MAX_TIMER_ARGUMENTS = SCHEDULED, MAX_TIMER_ARGUMENTS
 
 -- A length of time in seconds, converted to a whole number of milliseconds. Returns nil
 -- if a timer can't wait that length of time.
@@ -36,7 +41,8 @@ end
 -- (see Game:rebuild), because the database already has the timers that the rules
 -- scheduled. This function fails if timers can't be scheduled at all, or if `stub` isn't
 -- a defined action. A new game's starting rules run without a time (see Kernel.start), so
--- they can't schedule anything.
+-- they can't schedule anything. (schedule ...) checks the number of the action's
+-- arguments as it's compiled (see macros.scheduled_call).
 local function can_schedule(sandbox, stub)
     if not sandbox.now then error("Timers can only be scheduled while the game handles something.", 0) end
     if sandbox.setting_up then return false end
@@ -49,6 +55,15 @@ local function can_schedule(sandbox, stub)
     return true
 end
 
+-- Record the event that schedules a timer, and return the timer's handle. `due` is in
+-- milliseconds since 1970.
+local function record(sandbox, stub, args, due)
+    local all = {stub, n=2 + MAX_TIMER_ARGUMENTS}
+    for i = 1, args.n do all[i + 1] = args[i] end
+    all[all.n] = timers.in_seconds(due)
+    return sandbox:record_own(SCHEDULED, table.unpack(all, 1, all.n))
+end
+
 -- Schedule an action to run once, in `delay` seconds. The delay starts at the time of the
 -- entry that the game is handling. While a timer runs, that's the alarm's time, not the
 -- timer's due time (see timers.run). So after the server was down, an action that
@@ -58,7 +73,7 @@ function timers.schedule(sandbox, stub, args, delay)
     if not can_schedule(sandbox, stub) then return nil end
     local wait = milliseconds(delay)
     if not wait then error("A timer's delay has to be a number of seconds, at least 0.", 0) end
-    return sandbox:fire(SCHEDULED, stub, args, timers.in_seconds((sandbox.alarm_time or sandbox.now) + wait))
+    return record(sandbox, stub, args, (sandbox.alarm_time or sandbox.now) + wait)
 end
 
 -- Schedule an action to run once, `delay` seconds after `start`. `start` is the handle of
@@ -75,26 +90,19 @@ function timers.schedule_after(sandbox, stub, args, delay, start)
         error("A timer can only start from a time that an event happened, like (Proposal 3), or from a number of "
             .. "seconds since 1970.", 0)
     end
-    return sandbox:fire(SCHEDULED, stub, args, timers.in_seconds(from + wait))
+    return record(sandbox, stub, args, from + wait)
 end
 
--- The timers that are still scheduled, with each one's handle (see EventLog:pending). The
--- list is empty if the rules don't define the scheduling event. While the rules run
--- again, no timer is scheduled. The rules' code can make the scheduling event happen
--- itself, so the list leaves out a timer whose due time isn't a number of seconds.
+-- The timers that are still scheduled, with each one's handle (see EventLog:pending).
+-- While the rules run again, no timer is scheduled.
 function timers.pending(sandbox)
-    if sandbox.setting_up or not sandbox.events[SCHEDULED] then return {} end
-    local name = sandbox.event_names[SCHEDULED]
-    local before, after = "(Event ", ")"
-    if name then before, after = string.match("(" .. name.pattern .. ")", "^(.-)%$(.*)$") end
-    local list = {}
-    for _, timer in ipairs(sandbox.event_log:pending(SCHEDULED, WENT_OFF, CANCELLED, before, after,
-        sandbox.entry_number, function(id) return sandbox:person(id) end)) do
+    if sandbox.setting_up then return {} end
+    local before, after = string.match("(" .. sandbox.event_names[SCHEDULED].pattern .. ")", "^(.-)%$(.*)$")
+    local list = sandbox.event_log:pending(SCHEDULED, WENT_OFF, CANCELLED, before, after, sandbox.entry_number,
+        function(id) return sandbox:person(id) end)
+    for _, timer in ipairs(list) do
         timer.due = milliseconds(timer.due)
-        if timer.due then
-            timer.handle = sandbox:handle_of(SCHEDULED, timer.sequence, timer.ordinal)
-            list[#list + 1] = timer
-        end
+        timer.handle = sandbox:handle_of(SCHEDULED, timer.sequence, timer.ordinal)
     end
     return list
 end
@@ -148,9 +156,8 @@ function timers.run(sandbox)
         -- While the timer's action runs, no request is being said (see Kernel:saying)
         local ok, err = pcall(sandbox.atomically, sandbox, function()
             if type(fn) ~= "function" then error("The action isn't defined anymore.", 0) end
-            local args = type(next_timer.args) == "table" and next_timer.args or {}
             sandbox.timing = sandbox.timing + 1
-            local done, problem = pcall(fn, table.unpack(args, 1, args.n or #args))
+            local done, problem = pcall(fn, table.unpack(next_timer.args, 1, MAX_TIMER_ARGUMENTS))
             sandbox.timing = sandbox.timing - 1
             if not done then error(problem, 0) end
         end)

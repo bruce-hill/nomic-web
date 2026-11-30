@@ -227,34 +227,34 @@
     return (\(\$predicate means ((the last time \$start since \$stop) != (nil))) as lua)
 
 # The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
-# timing to kernel_schedule or kernel_schedule_after (see timers.schedule). The code
-# evaluates the call's arguments when the (schedule ...) statement runs, not when the call
-# happens. The result is the timer's handle, like "(Timer 3)".
+# timing to kernel_schedule or kernel_schedule_after (see macros.scheduled_call and
+# timers.schedule). The result is the timer's handle, like "(Timer 3)".
 (schedule $call in $delay) compiles to:
-    unless ($call is "Action" syntax tree):
-        at $call fail (
-            |Compile error: This needs an action to do later, like (schedule (tick) in (10 minutes)).
-        )
-
-    $args = (with $call: get args)
-    $count = "$(length of $args)"
-    $lua = (Lua "kernel_schedule($(quote $call.stub), {n = $count")
-    for $arg in $args: with $lua: add ", " ($arg as lua)
-    with $lua: add "}, " ($delay as lua) ")"
-    return $lua
+    $example = "an action to do later, like (schedule (tick) in (10 minutes))"
+    $arg = (scheduled call (nomsu environment) $call $example)
+    return (Lua "kernel_schedule($arg, $($delay as lua))")
 
 (schedule $call $delay after $start) compiles to:
-    unless ($call is "Action" syntax tree):
-        at $call fail (
-            |Compile error: This needs an action to do later, like (schedule (tick) (1 day) after $prop).
-        )
+    $example = "an action to do later, like (schedule (tick) (1 day) after $$prop)"
+    $arg = (scheduled call (nomsu environment) $call $example)
+    return (Lua "kernel_schedule_after($arg, $($delay as lua), $($start as lua))")
 
-    $args = (with $call: get args)
-    $count = "$(length of $args)"
-    $lua = (Lua "kernel_schedule_after($(quote $call.stub), {n = $count")
-    for $arg in $args: with $lua: add ", " ($arg as lua)
-    with $lua: add "}, " ($delay as lua) ", " ($start as lua) ")"
-    return $lua
+# The kernel records this event when it schedules a timer (see kernel/timers.lua). $action
+# is the action's stub, $due is in seconds since 1970, and $arg1 to $arg4 are the action's
+# arguments. Rules find timers with (the last timer for $call), not with this event.
+($action with $arg1 $arg2 $arg3 $arg4 was scheduled for $due) is an event called (Timer $n)
+..with checks: do nothing
+
+# The last timer for a call, like (the last timer for (end the voting on ?$prop)). The
+# call matches a timer's action like a query of the events matches an event: (?) matches
+# any argument, and ?$var captures an argument. The result is the timer's handle, like
+# "(Timer 3)", or nil. A timer that went off or was cancelled still counts.
+(the last timer for $call) compiles to:
+    $example = "an action, like (the last timer for (end the voting on ?$$prop))"
+    $query = (timer query (nomsu environment) $call $example)
+    $lookup = $query.call
+    $setter = ($query.setter or "nil")
+    return (Lua "kernel_last_time($lookup, $setter)")
 
 # The kernel records this event each time a timer goes off (see kernel/timers.lua). $time
 # is the time of the alarm entry that ran the timer, in seconds since 1970.

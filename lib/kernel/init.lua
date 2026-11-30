@@ -475,8 +475,18 @@ function Kernel:was_enacted(prop)
 end
 
 -- An event as code, like '(Person "carol") became a moderator', for a dry run's report.
--- `args` is the event's arguments. Text that isn't a reference is cut short.
+-- `args` is the event's arguments. Text that isn't a reference is cut short. A timer's
+-- scheduling event shows as its call, like "(end the voting on (Proposal 3)) was
+-- scheduled for (Timestamp 1700000000)". The call leaves out the action's nil arguments
+-- at the end.
 function Kernel:event_text(stub, args)
+    if stub == timers.SCHEDULED then
+        local call = {n=timers.MAX_TIMER_ARGUMENTS}
+        for i = 1, call.n do call[i] = args[i + 1] end
+        while call.n > 0 and call[call.n] == nil do call.n = call.n - 1 end
+        return "(" .. self:event_text(args[1], call) .. ") was scheduled for "
+            .. references.timestamp(args[timers.MAX_TIMER_ARGUMENTS + 2])
+    end
     local function value_text(value)
         local id = self.people.ids[value]
         if id then return references.person(id) end
