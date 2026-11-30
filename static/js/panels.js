@@ -30,9 +30,7 @@ function showPanels(panels) {
     details.open = !closedPanels.has(name);
     const summary = element("summary", null, name), code = definitions.get(name);
     if (code !== undefined) {
-      const edit = element("button", "panel-edit", "Edit");
-      edit.type = "button";
-      edit.title = "Propose a change to this panel";
+      const edit = element("button", "panel-edit", "Edit", {title: "Propose a change to this panel"});
       edit.addEventListener("click", (e) => {
         // Keep the click from opening or closing the panel too
         e.preventDefault();

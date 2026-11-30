@@ -48,14 +48,9 @@ function profileTrigger(id) {
   const url = profileUrl(id);
   let node;
   if (url) {
-    node = element("a");
-    node.href = url;
-    node.target = "_blank";
-    node.rel = "noopener";
+    node = element("a", null, {href: url, target: "_blank", rel: "noopener"});
   } else {
-    node = element("span");
-    node.tabIndex = 0;
-    node.setAttribute("role", "button");
+    node = element("span", null, {tabIndex: 0, role: "button"});
   }
   node.setAttribute("aria-haspopup", "dialog");
   node.dataset.profile = id;
@@ -114,9 +109,7 @@ export function avatarNode(id) {
 export function fillAvatar(node, id) {
   const image = profiles[id] && profiles[id].image;
   if (typeof image === "string" && image.startsWith("https://")) {
-    const img = element("img");
-    img.src = image;
-    img.alt = "";
+    const img = element("img", null, {src: image, alt: ""});
     node.append(img);
   } else {
     node.textContent = [...fullNameOf(id)][0].toUpperCase();

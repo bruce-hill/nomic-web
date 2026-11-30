@@ -98,9 +98,9 @@ function listedThreads() {
 // over a thread's title.
 function showThreadList() {
   const tab = (label, title, address, current, isUnseen) => {
-    const link = element("a", "thread-tab" + (isUnseen ? " unseen" : ""), label);
-    link.href = address || "#";
-    link.title = title;
+    const link = element("a", "thread-tab" + (isUnseen ? " unseen" : ""), label, {
+      href: address || "#", title,
+    });
     if (current) link.setAttribute("aria-current", "page");
     return link;
   };

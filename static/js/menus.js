@@ -139,11 +139,7 @@ let shown = null, hoverTimer = 0;
 // popup closes the menu inside it. A popup that hovering opened closes when the pointer
 // leaves both the popup and the anchor, unless a click opened it again.
 export function popup(id, anchorName, closers) {
-  const node = element("div");
-  node.id = id;
-  node.popover = "auto";
-  node.setAttribute("role", "dialog");
-  node.tabIndex = -1;
+  const node = element("div", null, {id, popover: "auto", role: "dialog", tabIndex: -1});
   node.addEventListener("click", (e) => { if (e.target.closest(closers)) node.hidePopover(); });
   // Toggle events come later, when the popup might have opened again
   node.addEventListener("toggle", () => {

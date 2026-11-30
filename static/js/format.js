@@ -48,9 +48,7 @@ function referenceNode(ref) {
   else {
     // A span that acts like a button. A button's text can't be selected, so the reference in
     // a button couldn't be copied.
-    node = element("span", "ref-pill");
-    node.tabIndex = 0;
-    node.setAttribute("role", "button");
+    node = element("span", "ref-pill", {tabIndex: 0, role: "button"});
     node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
     node.setAttribute("aria-haspopup", "dialog");
   }
@@ -78,8 +76,7 @@ export function renameReferences() {
 
 // The hidden text of a reference. The text is in the page so that selections include it.
 function rawText(raw) {
-  const span = element("span", "raw", raw);
-  span.setAttribute("aria-hidden", "true");
+  const span = element("span", "raw", raw, {"aria-hidden": "true"});
   return span;
 }
 
@@ -89,7 +86,6 @@ function rawText(raw) {
 // the log. `raw` is the quote's reference.
 export function quoteNode(id, raw) {
   const msg = knownMessages.get(id), node = element("button", "quote");
-  node.type = "button";
   node.dataset.id = id;
   node.dataset.ref = raw;
   if (msg && msg.from) node.style.setProperty("--hue", hueOf(msg.from));
@@ -140,10 +136,7 @@ const BEFORE_EMPHASIS = /[\s([{"']/, AFTER_EMPHASIS = /[\s.,;:!?)\]}"'-]/;
 const MAX_EMPHASIS = 1000; // characters, so that long lines of markers don't take long
 
 function linkElement(url, label) {
-  const a = element("a", null, label);
-  a.href = url;
-  a.target = "_blank";
-  a.rel = "noopener noreferrer nofollow";
+  const a = element("a", null, label, {href: url, target: "_blank", rel: "noopener noreferrer nofollow"});
   return a;
 }
 

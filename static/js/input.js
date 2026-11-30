@@ -27,10 +27,9 @@ export function replyTo(id) {
   const bar = $("reply-bar");
   bar.classList.toggle("hidden", id === null);
   if (id === null) return bar.replaceChildren();
-  const cancel = element("button", "reply-cancel", "×");
-  cancel.type = "button";
-  cancel.title = "Don't reply to this";
-  cancel.setAttribute("aria-label", "Don't reply to this");
+  const cancel = element("button", "reply-cancel", "×", {
+    title: "Don't reply to this", "aria-label": "Don't reply to this",
+  });
   cancel.addEventListener("click", () => { replyTo(null); chat.area.focus(); });
   bar.replaceChildren("Replying to", quoteNode(id, messageReference(id)), cancel);
 }

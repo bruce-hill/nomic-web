@@ -91,13 +91,11 @@ function dayName(milliseconds) {
 function showList() {
   const rows = [...conversations.values()].map((conversation) => {
     const {last, unread} = conversation, id = conversation.with;
-    const row = element("a", "dm-row" + (unread > 0 ? " unread" : ""));
-    row.href = messagesAddress(id);
+    const row = element("a", "dm-row" + (unread > 0 ? " unread" : ""), {href: messagesAddress(id)});
     if (id === current) row.setAttribute("aria-current", "page");
     row.style.setProperty("--hue", hueOf(id));
     const picture = avatarNode(id), body = element("div", "dm-row-body"), head = element("div", "dm-row-head");
-    const name = element("span", "name person-name", fullNameOf(id));
-    name.dataset.id = id;
+    const name = element("span", "name person-name", fullNameOf(id), {dataset: {id}});
     const time = element("time", null, shortTime(last.time));
     time.dateTime = new Date(last.time).toISOString();
     head.append(name, time);
@@ -105,8 +103,7 @@ function showList() {
     body.append(head, preview);
     row.append(picture, body);
     if (unread > 0) {
-      const count = element("span", "dm-count", String(unread));
-      count.setAttribute("aria-label", `${unread} unread`);
+      const count = element("span", "dm-count", String(unread), {"aria-label": `${unread} unread`});
       row.append(count);
     }
     return row;
@@ -147,9 +144,7 @@ function messageRow(message, first) {
 // A button that opens the dialog to report a message. The button shows when the message's row
 // is hovered (see button.message-menu in log.css).
 function reportButton(message) {
-  const button = element("button", "message-menu dm-report-button", "Report");
-  button.type = "button";
-  button.title = "Report this message";
+  const button = element("button", "message-menu dm-report-button", "Report", {title: "Report this message"});
   button.addEventListener("click", () => openReport(message));
   return button;
 }
@@ -201,9 +196,7 @@ function showConversation() {
   const log = $("dm-log"), body = $("dm-log-body");
   const nodes = [], {more, asked} = stateOf(current);
   if (more) {
-    const older = element("button", "older", "Show older messages");
-    older.type = "button";
-    older.disabled = stateOf(current).loading;
+    const older = element("button", "older", "Show older messages", {disabled: stateOf(current).loading});
     older.addEventListener("click", () => askOlder(current));
     nodes.push(older);
   }
@@ -347,8 +340,7 @@ function showMatches() {
     && (!search || nameOf(id).toLowerCase().includes(search) || fullNameOf(id).toLowerCase().includes(search)));
   people.sort((a, b) => fullNameOf(a).localeCompare(fullNameOf(b)));
   $("dm-matches").replaceChildren(...(people.length ? people.slice(0, 8).map((id) => {
-    const link = element("a", "dm-match");
-    link.href = messagesAddress(id);
+    const link = element("a", "dm-match", {href: messagesAddress(id)});
     link.style.setProperty("--hue", hueOf(id));
     link.append(avatarNode(id), element("span", "name", fullNameOf(id)));
     return link;

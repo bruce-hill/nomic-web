@@ -80,7 +80,6 @@ export function patternElement(action, at) {
   span.innerHTML = html;
   if (action.rule) {
     const link = element("button", "rule-link", `rule ${action.rule}`);
-    link.type = "button";
     // Keep the cursor in the editor
     link.addEventListener("mousedown", (e) => e.preventDefault());
     link.addEventListener("click", () => emit("show rule", action.rule));

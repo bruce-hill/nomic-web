@@ -37,7 +37,6 @@ function showList() {
   if (!list.length) return $("notification-list").replaceChildren(element("p", "empty", "You have no notifications."));
   $("notification-list").replaceChildren(...list.map((item) => {
     const row = element("button", "notification" + (item.unread ? " unread" : ""));
-    row.type = "button";
     row.append(...withReferences(item.text));
     row.addEventListener("click", () => openNotification(item, row));
     return row;

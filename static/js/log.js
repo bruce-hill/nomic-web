@@ -88,7 +88,6 @@ function addHistory(page) {
 
 function olderButton(feed) {
   const button = element("button", "older", "Show older messages");
-  button.type = "button";
   button.addEventListener("click", () => askOlder(feed));
   return button;
 }
@@ -146,9 +145,7 @@ export function timeElement(seconds) {
 
 // A button for admins that puts the game back in its state before the entry with this seq
 function revertButton(seq) {
-  const button = element("button", "revert", "Revert");
-  button.type = "button";
-  button.title = "Put the game back as it was before this";
+  const button = element("button", "revert", "Revert", {title: "Put the game back as it was before this"});
   button.addEventListener("click", () => {
     const reason = prompt("Put the game back as it was before this, for everyone? Why:");
     // The game state before this entry equals the state after the previous entry
@@ -160,10 +157,9 @@ function revertButton(seq) {
 // A button that opens a message's menu (see menus.js). The button shows when the message's
 // row is hovered.
 function menuButton(id) {
-  const button = element("button", "message-menu", "⋯");
-  button.type = "button";
-  button.title = "What you can do with this message";
-  button.setAttribute("aria-haspopup", "dialog");
+  const button = element("button", "message-menu", "⋯", {
+    title: "What you can do with this message", "aria-haspopup": "dialog",
+  });
   button.addEventListener("click", () => openMenu(messageReference(id), button));
   return button;
 }
@@ -177,11 +173,11 @@ export function reactionsElement(reactions, reference) {
   if (!Array.isArray(reactions) || !reactions.length) return null;
   const list = element("div", "reactions");
   for (const {emoji, count, mine} of reactions.filter((r) => r && typeof r.emoji === "string")) {
-    const button = element("button", "reaction" + (mine ? " mine" : ""));
-    button.type = "button";
-    button.dataset.emoji = emoji;
-    button.setAttribute("aria-pressed", String(!!mine));
-    button.title = mine ? `Take back ${emoji}` : `React with ${emoji}`;
+    const button = element("button", "reaction" + (mine ? " mine" : ""), {
+      "aria-pressed": String(!!mine),
+      title: mine ? `Take back ${emoji}` : `React with ${emoji}`,
+      dataset: {emoji},
+    });
     button.append(element("span", "reaction-emoji", emoji));
     if (count > 0) button.append(element("span", "reaction-count", String(count)));
     button.addEventListener("click", () => send(`${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`));
@@ -223,8 +219,7 @@ function messageRow(msg, grouped) {
     row.classList.add("first");
     if (msg.from) gutter.append(avatarNode(msg.from));
     else {
-      const avatar = element("div", "avatar", "§");
-      avatar.setAttribute("aria-hidden", "true");
+      const avatar = element("div", "avatar", "§", {"aria-hidden": "true"});
       gutter.append(avatar);
     }
     const head = element("div", "head");
@@ -363,9 +358,7 @@ function finishRun() {
   }
   const text = element("div", "text");
   text.append(formatMessage("```nomsu\n" + code + "\n```"));
-  const edit = element("button", "edit-run", "Edit");
-  edit.type = "button";
-  edit.title = "Put this code in the editor";
+  const edit = element("button", "edit-run", "Edit", {title: "Put this code in the editor"});
   edit.addEventListener("click", () => emit("edit code", code));
   justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit);
 }

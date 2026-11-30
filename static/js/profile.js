@@ -36,10 +36,7 @@ function showProfile(id, anchor, focus, hover = false) {
   if (!url) fact("Playing as", "a guest");
   const links = element("div", "profile-links");
   const link = (text, href) => {
-    const a = element("a", null, text);
-    a.href = href;
-    a.target = "_blank";
-    a.rel = "noopener";
+    const a = element("a", null, text, {href, target: "_blank", rel: "noopener"});
     links.append(a);
   };
   if (url) link("Recurse profile ↗", url);
@@ -53,8 +50,7 @@ function showProfile(id, anchor, focus, hover = false) {
   // A link to the direct messages with the person. The rules decide whether the person may
   // be messaged when a message is sent (see rules/25-direct-messages.nom).
   if (id !== myId) {
-    const message = element("a", "profile-message", "Message");
-    message.href = messagesAddress(id);
+    const message = element("a", "profile-message", "Message", {href: messagesAddress(id)});
     node.append(message);
   }
   const menu = element("div", "profile-menu");

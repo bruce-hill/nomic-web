@@ -36,9 +36,7 @@ function tableRow(tag, values) {
 // browsers don't show the titles of disabled buttons.
 function button(w) {
   if (w.disabled === true) {
-    const node = element("button", "unavailable", isText(w.label) ? w.label : "");
-    node.type = "button";
-    node.disabled = true;
+    const node = element("button", "unavailable", isText(w.label) ? w.label : "", {disabled: true});
     const box = element("span", "unavailable-button");
     if (isText(w.reason)) box.title = w.reason;
     box.append(node);
@@ -46,7 +44,6 @@ function button(w) {
   }
   if (w.opens === "proposal editor") {
     const node = element("button", "opens", isText(w.label) ? w.label : "Propose");
-    node.type = "button";
     const fields = [w.proposal_title, w.proposal_description, w.proposal_code];
     const draft = fields.some(isText)
       ? {title: w.proposal_title, description: w.proposal_description, code: w.proposal_code} : null;
@@ -55,11 +52,9 @@ function button(w) {
   }
   const runs = isText(w.run), text = runs ? w.run : w.fill;
   if (!isText(text)) return null;
-  const node = element("button", runs ? "run" : "fill", isText(w.label) ? w.label : text);
-  node.type = "button";
-  node.disabled = !online;
-  node.dataset.needsConnection = "";
-  node.title = text;
+  const node = element("button", runs ? "run" : "fill", isText(w.label) ? w.label : text, {
+    disabled: !online, title: text, dataset: {needsConnection: ""},
+  });
   node.addEventListener("click", () => emit(runs ? "run code" : "edit code", text));
   return node;
 }
@@ -106,8 +101,7 @@ function diff(a, b) {
 // A line of code. A blank line holds a line break, so the line keeps its height and a copy
 // of the line is empty.
 const codeLine = (html, kind) => {
-  const line = element("div", kind ? `line ${kind}` : "line");
-  line.innerHTML = html || "<br>";
+  const line = element("div", kind ? `line ${kind}` : "line", {innerHTML: html || "<br>"});
   return line;
 };
 
@@ -207,8 +201,7 @@ function change(w, prev) {
   // Each line starts with its sign from the diff format. The signs are hidden, but copies
   // of the lines include them. markRanges needs the lines without signs.
   for (const row of rows) {
-    const sign = element("span", "sign", {del: "-", ins: "+"}[row.kind] || " ");
-    sign.setAttribute("aria-hidden", "true");
+    const sign = element("span", "sign", {del: "-", ins: "+"}[row.kind] || " ", {"aria-hidden": "true"});
     row.node.prepend(sign);
   }
   if (text) {
@@ -236,8 +229,7 @@ const WIDGETS = {
   }},
   code: {show: (w) => {
     if (!isText(w.code)) return null;
-    const pre = element("pre", "code");
-    pre.innerHTML = highlightNomsu(w.code, {personHTML});
+    const pre = element("pre", "code", {innerHTML: highlightNomsu(w.code, {personHTML})});
     return pre;
   }},
   change: {group: "changes", show: change},
@@ -269,12 +261,13 @@ const WIDGETS = {
 function bar(w) {
   if (!isText(w.label) || !Number.isFinite(w.count) || !Number.isFinite(w.total)) return null;
   const fraction = w.total > 0 ? Math.min(1, Math.max(0, w.count / w.total)) : 0;
-  const node = element("div", "bar");
-  node.setAttribute("role", "meter");
-  node.setAttribute("aria-label", withDisplayText(w.label));
-  node.setAttribute("aria-valuemin", 0);
-  node.setAttribute("aria-valuemax", w.total);
-  node.setAttribute("aria-valuenow", Math.min(w.count, w.total));
+  const node = element("div", "bar", {
+    role: "meter",
+    "aria-label": withDisplayText(w.label),
+    "aria-valuemin": 0,
+    "aria-valuemax": w.total,
+    "aria-valuenow": Math.min(w.count, w.total),
+  });
   node.style.setProperty("--fraction", fraction);
   if (isText(w.meaning)) node.dataset.meaning = w.meaning;
   const track = element("span", "bar-track"), fill = element("span", "bar-fill");

@@ -8,8 +8,7 @@ import {$, element, save} from "./dom.js";
 function initThemeSetting() {
   const link = $("theme"), choice = $("setting-theme");
   for (const name of link.dataset.themes.split(" ")) {
-    const option = element("option", null, name[0].toUpperCase() + name.slice(1));
-    option.value = name;
+    const option = element("option", null, name[0].toUpperCase() + name.slice(1), {value: name});
     choice.append(option);
   }
   choice.value = link.getAttribute("href").match(/^themes\/(.*)\.css$/)[1];

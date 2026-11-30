@@ -41,11 +41,9 @@ function chooseFeed(name) {
 }
 
 function tabs(current) {
-  const bar = element("div", "feed-tabs");
-  bar.setAttribute("role", "tablist");
+  const bar = element("div", "feed-tabs", {role: "tablist"});
   for (const feed of feeds) {
     const tab = element("button", "feed-tab", feed.name);
-    tab.type = "button";
     tab.setAttribute("role", "tab");
     tab.setAttribute("aria-selected", String(feed === current));
     tab.addEventListener("click", () => chooseFeed(feed.name));
@@ -60,8 +58,7 @@ function tabs(current) {
 function postItem({post, author, body: bodyText, reactions: reacted}) {
   const summary = threadSummary(post);
   const item = element("article", "feed-item");
-  const title = element("a", "feed-title", fullTitle(post) || post);
-  title.href = threadAddress(post);
+  const title = element("a", "feed-title", fullTitle(post) || post, {href: threadAddress(post)});
   const meta = element("div", "feed-meta");
   const authorId = typeof author === "string" && author.match(PERSON)?.[1];
   meta.append(authorId ? nameNode(authorId, "feed-starter") : element("span", "feed-starter", "Game"));

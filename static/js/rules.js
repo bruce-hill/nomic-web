@@ -86,7 +86,6 @@ function description(code) {
 // A button that goes to a rule
 function ruleButton(number) {
   const button = element("button", "rule-ref", `Rule ${number}`);
-  button.type = "button";
   button.addEventListener("click", (e) => {
     e.stopPropagation();
     showRule(number);
@@ -128,9 +127,7 @@ function statusBadge(rule) {
 // The code of a version of a rule, with each action's words linked to the action's
 // definition. Only the latest version has links.
 function codeOf(number, code, linked) {
-  const pre = element("pre", "piece");
-  pre.dataset.rule = number;
-  pre.dataset.start = 0;
+  const pre = element("pre", "piece", {dataset: {rule: number, start: 0}});
   const at = indexesOfBytes(code), links = new Map();
   for (const [s, e, rule, actionStart, actionStop, ...defined] of linked ? info.links[number - 1] || [] : []) {
     if (at.has(s) && at.has(e))
@@ -143,8 +140,7 @@ function codeOf(number, code, linked) {
 
 // Some code inside a line of text, with syntax highlighting
 function inlineCode(code, cls = "") {
-  const node = element("code", cls);
-  node.innerHTML = highlightNomsu(code, {personHTML});
+  const node = element("code", cls, {innerHTML: highlightNomsu(code, {personHTML})});
   return node;
 }
 
@@ -173,7 +169,6 @@ function ruleCard(number) {
   if (badge) head.append(badge);
   if (rule.in_force && latest.kind === "definition") {
     const edit = element("button", "rule-edit", "Propose a change");
-    edit.type = "button";
     edit.addEventListener("click", () => proposeEdit(latest.code));
     head.append(edit);
   }
@@ -225,9 +220,7 @@ function renderChanges() {
 
 // A row of a table that opens to show a rule's card
 function openingRow(cells, number) {
-  const row = element("tr", "opens");
-  row.tabIndex = 0;
-  row.setAttribute("aria-expanded", "false");
+  const row = element("tr", "opens", {tabIndex: 0, "aria-expanded": "false"});
   row.append(...cells);
   const toggle = () => {
     const open = row.nextElementSibling && row.nextElementSibling.classList.contains("opened");
@@ -377,7 +370,6 @@ function ruleView(number) {
   const latest = latestOf(rule), pre = element("pre", "code");
   pre.innerHTML = highlightNomsu(latest.code, {personHTML});
   const buttons = element("div", "buttons"), go = element("button", "fill", "Go to the rule");
-  go.type = "button";
   go.addEventListener("click", () => showRule(number));
   buttons.append(go);
   const head = element("div", "rule-origin");
