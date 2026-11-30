@@ -11,7 +11,7 @@ local MAX_SCANNED = 1000 -- the most messages that the kernel looks at for one p
 -- The events after which people might see older messages differently: hiding a message,
 -- showing it again, and changing a definition, like the rules' (what $player sees of
 -- $message) (see Kernel:changed_what_people_see)
-local SEEING = {"1 was hidden 2 by", "1 was shown again", DEFINED}
+local SEEING = {"1 was hidden by", "1 was shown again", DEFINED}
 -- The rules' action that says what a person sees of a message (see Kernel:seen)
 local SEES = "what 1 sees of"
 -- The rules' actions that say whether a person may message another person, and whether a

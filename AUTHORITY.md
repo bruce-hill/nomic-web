@@ -84,8 +84,8 @@ The game starts with no moderators. A moderator's action is a request, and the a
 checks confirm that the moderator is making it, so a proposal can't act in a moderator's
 name.
 
-`($target was hidden $why by $moderator)` and `($target was shown again)` need moderator
-powers and the moderator's request. Hiding needs a reason. The target is a message or a post. `($target is hidden)` is true
+`($target was hidden by $moderator)` and `($target was shown again)` need moderator
+powers and the moderator's request. The target is a message or a post. `($target is hidden)` is true
 from the first event until the second. The rules' `(what $player sees of $message)` shows the reason in
 place of a hidden message. A hidden post leaves the feeds, and the post's title doesn't
 show the post's topic.

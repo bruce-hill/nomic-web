@@ -1839,23 +1839,23 @@ test("hiding messages", function()
     -- were shown the message that it changed.
     local game = game_with({"alice", "bob"})
     enact(game, "alice", [[
-    ($message was hidden $why by $source) is an event with checks:
+    ($message was hidden by $source) is an event with checks:
         unless ($message is a message): deny "Only a message can be hidden."
 
     ($message was shown again) is an event with checks: do nothing
-    ($message is hidden) is true from ($message was hidden (?) by (?)) until ($message was shown again)
+    ($message is hidden) is true from ($message was hidden by (?)) until ($message was shown again)
     (what $player sees of $message) means:
         $message is the time (?$sender sent ?$content to (?) in (?))
         unless ($message is hidden): return $content
-        the last time ($message was hidden ?$why by ?$source)
-        return {.hidden = "$why $source"}]])
+        the last time ($message was hidden by ?$source)
+        return {.hidden = "$source"}]])
     game:submit("bob", 'say "buy my stuff"', reply)
     local recent = game:recent("alice")
     local id = recent[#recent].id
-    enact(game, "alice", "    (Message " .. id .. ') was hidden "spam" by (this proposal)')
+    enact(game, "alice", "    (Message " .. id .. ') was hidden by (this proposal)')
     local hidden = find(game:recent("alice"), "id", id)
-    expect(hidden and hidden.text == "" and hidden.censored and hidden.censored:match("^spam %(Proposal %d+%)$"),
-        "a hidden message shows the reason that the rules give")
+    expect(hidden and hidden.text == "" and hidden.censored and hidden.censored:match("^%(Proposal %d+%)$"),
+        "a hidden message shows the notice that the rules give")
     expect(#out.marked > 0 and out.marked[1].id == id and out.marked[1].censored,
         "the people who were shown a message are told that it changed")
     enact(game, "alice", "    (Message " .. id .. ") was shown again")

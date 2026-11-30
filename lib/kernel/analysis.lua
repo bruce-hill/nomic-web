@@ -130,7 +130,7 @@ end
 -- "hi") defines (greeting).
 -- An event's checks are part of the event's definition, so the event calls what the
 -- checks call. A state predicate, like (($message is hidden) is true from ($message was
--- hidden (?)) until ($message was shown again)), defines an action.
+-- hidden by (?)) until ($message was shown again)), defines an action.
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
     ["1 is an event"]=true, ["1 is an event with checks"]=true, ["1 is an event called 2 with checks"]=true,
     ["1 is true from 2 until"]=true}

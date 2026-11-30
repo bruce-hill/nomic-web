@@ -206,7 +206,7 @@
 ..(times loop (nomsu environment) $handle $event $body (yes))
 
 # An action that's true from one event until another, like (($message is hidden) is true
-# from ($message was hidden (?) by (?)) until ($message was shown again)). The action is
+# from ($message was hidden by (?)) until ($message was shown again)). The action is
 # true if the first event happened since the last time of the second event. The second
 # event can be a list of events. The events can only use the action's variables.
 ($predicate is true from $start until $stop) compiles to:

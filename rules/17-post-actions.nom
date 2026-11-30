@@ -26,11 +26,11 @@ menu "React" on (Post $id) for $viewer:
 
     button $label: react $emoji to (Post $id)
 
-# A moderator can hide a post, with a reason
+# A moderator can hide a post
 menu "Hide" on (Post $id) for $viewer:
     $post = (Post $id)
     unless ($post is a post): return
     unless ($viewer is a person): return
     unless ($viewer has moderator powers): return
     if ($post is hidden): return
-    button "Hide post" fills |hide $post because ""
+    button "Hide post": hide $post

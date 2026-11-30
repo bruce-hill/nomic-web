@@ -350,7 +350,7 @@ players' `(say $message)` in place of Nomsu's `(say)`.
 - `(Event $n)`: The handle of the time that an event without a name happened, by the
   event's sequence number, like "(Event 12)".
 - The kernel reads some events by their stubs: ($author proposed $code), ($definer defined
-  the $kind $name as $code), ($timer was cancelled), ($target was hidden $why by
+  the $kind $name as $code), ($timer was cancelled), ($target was hidden by
   $source), ($target was shown again), ($person reacted $emoji to $target), ($person took
   back $emoji from $message), ($person was notified $text about $ref), ($person read
   notifications up to $notification) and ($sender sent $content to $audience in
@@ -428,7 +428,7 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   argument. Captured arguments are copies of the event's arguments, so changing a
   captured argument doesn't change the past.
 - `($action is true from $start until $end)`: Define an action that's true from one
-  event until another, like `($message is hidden) is true from ($message was hidden (?) by
+  event until another, like `($message is hidden) is true from ($message was hidden by
   (?)) until ($message was shown again)`. The action is
   `((the last time $start since $end) != (nil))`. $end can be a list of events. The
   events can only use the action's variables, and any other variable is a compile error.

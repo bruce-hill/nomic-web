@@ -279,7 +279,7 @@ test("reactions", function()
     expect(marked and marked.reactions[1].count == 1, "a reaction marks only its own message on people's pages")
     -- A hidden message shows no reactions
     make_moderator(game, "alice")
-    send(game, "alice", "hide " .. message .. ' because "spam"')
+    send(game, "alice", "hide " .. message .. '')
     local hidden
     for _, shown in ipairs(game:recent("carol")) do
         if shown.censored then hidden = shown end
@@ -400,11 +400,10 @@ test("feeds", function()
     expect(not section("bob", "Hide"), "only a moderator's menu has a button to hide the post")
     make_moderator(game, "carol")
     local hide = section("carol", "Hide")
-    expect(hide and hide.parts[1].fill == 'hide (Post 1) because ""',
-        "a moderator's menu fills in a request to hide the post")
+    expect(hide, "a moderator's menu has a button to hide the post")
     -- A hidden post leaves the feeds, and its topic isn't shown. (The proposal that makes
     -- a moderator is a post too.)
-    send(game, "carol", 'hide (Post 1) because "spam"')
+    send(game, "carol", 'hide (Post 1)')
     time = time + 11 * MINUTE
     game:run_due()
     expect(order("bob", "New") == "(Post 4) (Post 3) (Post 2)" and order("bob", "Top") == "(Post 4) (Post 3) (Post 2)",
@@ -611,7 +610,7 @@ test("a thread's older messages", function()
     local oldest = pages[1][2]
     make_moderator(game, "alice")
     out.marked = {}
-    send(game, "alice", "hide (Message " .. oldest.id .. ') because "spam"')
+    send(game, "alice", "hide (Message " .. oldest.id .. ')')
     local marked
     for _, message in ipairs(out.marked) do
         if message.id == oldest.id and message.to[1] == "alice" then marked = message end
@@ -1511,25 +1510,20 @@ test("messages' menus and hiding", function()
     expect(last_said(game, "carol") == "code",
         "code after a message's reference runs, and doesn't reply to the message")
 
-    -- Only a moderator can hide a message, with a reason. The game doesn't send a hidden
+    -- Only a moderator can hide a message. The game doesn't send a hidden
     -- message's text. A proposal and a rule can't act in a moderator's name.
     expect(not button("carol", hello, "Hide", "Hide message"), "only a moderator's menu can hide a message")
     make_moderator(game, "carol")
-    enact(game, "alice", "    " .. hello .. ' was hidden "spam" by (Person "carol")')
+    enact(game, "alice", "    " .. hello .. ' was hidden by (Person "carol")')
     expect(shown("bob").censored == nil, "a proposal can't hide a message in a moderator's name")
-    send(game, "alice", "hide " .. hello .. ' because "spam"')
+    send(game, "alice", "hide " .. hello)
     expect(has(out.replies, "You lack moderator powers.") and shown("bob").censored == nil,
         "a person without moderator powers can't ask to hide a message")
-    local fill = button("carol", hello, "Hide", "Hide message").fill
-    expect(fill == "hide " .. hello .. ' because ""', "a moderator's menu fills in a request to hide the message")
-    send(game, "carol", "hide " .. hello .. ' because ""')
-    expect(has(out.replies, "Say why you're hiding " .. hello .. ".") and shown("bob").censored == nil,
-        "hiding a message needs a reason")
-    send(game, "carol", (fill:gsub('""', '"violates the no cussing rule"')))
+    expect(button("carol", hello, "Hide", "Hide message"), "a moderator's menu has a button to hide the message")
+    send(game, "carol", "hide " .. hello)
     local hidden = shown("bob")
-    expect(hidden.text == "" and hidden.censored
-            and hidden.censored:match('^violates the no cussing rule .*carol'),
-        "a hidden message says why, and names the moderator who hid it")
+    expect(hidden.text == "" and hidden.censored and hidden.censored:match('carol'),
+        "a hidden message names the moderator who hid it")
     expect(out.marked[#out.marked].text == "" and out.marked[#out.marked].censored,
         "people are told that a message was hidden")
     local why = hidden.censored
@@ -1617,7 +1611,7 @@ test("messages' menus and hiding", function()
 
     -- Reverting the game undoes the hiding after the revert's target entry
     local before = #game.history
-    send(game, "carol", "hide " .. hello .. ' because "spam"')
+    send(game, "carol", "hide " .. hello .. '')
     local after = #game.history
     expect(shown("alice").censored, "the message is hidden")
     out.marked = {}

@@ -22,7 +22,7 @@ local MAX_REPLIES = 8 -- views that handling one request can send back to its se
 -- The rules define most of them, with their own checks. A rule can't define one of them
 -- with another number of arguments, since the kernel reads the arguments by position.
 local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, [SCHEDULED]=6,
-    ["1 was cancelled"]=1, ["1 was hidden 2 by"]=3, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
+    ["1 was cancelled"]=1, ["1 was hidden by"]=2, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
     ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2, ["1 reacted 2 to"]=3,
     ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2,
     ["1 reported 2 with evidence"]=3}
@@ -377,7 +377,7 @@ local function variables_in(tree, found)
 end
 
 -- Fail unless the events of a state predicate, like ($message is hidden) is true from
--- ($message was hidden (?) by (?)) until ($message was shown again), use only the
+-- ($message was hidden by (?)) until ($message was shown again), use only the
 -- predicate's own variables. Any other variable in an event would have to equal a
 -- variable that nothing sets.
 function macros.check_state_predicate(env, predicate, start, stop)
