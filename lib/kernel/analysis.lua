@@ -26,25 +26,31 @@ local function action_pattern(stub, fn, skip, quoted)
         names[#names + 1] = (quoted and quoted[#names + 1] and ": " or "") .. name
     end
     if info.isvararg then names[#names + 1] = "$..." end
-    -- A stub leaves out the arguments at the end, so the pattern puts those arguments
-    -- after the stub's last word.
+    return analysis.filled(stub, names)
+end
+
+-- An action's stub with some texts in place of the numbers of the action's arguments,
+-- like "greet $who nicely" for "greet 1 nicely". A number without a text becomes "$". A
+-- stub leaves out the arguments at the end, so the texts that the stub's numbers don't
+-- use go after the stub's last word.
+function analysis.filled(stub, texts)
     local used = 0
-    local pattern = string.gsub(stub, "%f[%w]%d+%f[%W]", function(n)
+    local filled = string.gsub(stub, "%f[%w]%d+%f[%W]", function(n)
         used = math.max(used, tonumber(n))
-        return names[tonumber(n)] or "$"
+        return texts[tonumber(n)] or "$"
     end)
-    for i = used + 1, #names do pattern = pattern .. " " .. names[i] end
+    for i = used + 1, #texts do filled = filled .. " " .. texts[i] end
     -- Stubs have spaces around apostrophes, like "isn ' t" or "1 's". Code arguments have
-    -- a space before their colon. People don't type these spaces, so the pattern drops
+    -- a space before their colon. People don't type these spaces, so the result drops
     -- them.
-    return (string.gsub(string.gsub(pattern, " ' ?", "'"), " : ", ": "))
+    return (string.gsub(string.gsub(filled, " ' ?", "'"), " : ", ": "))
 end
 
 -- The usage pattern of an event, like "$player voted $vote"
 function analysis.event_pattern(sandbox, stub)
     local fn = rawget(sandbox.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     if type(fn) == "function" then return action_pattern(stub, fn, 0) end
-    return (string.gsub(stub, "%f[%w]%d+%f[%W]", "$"))
+    return analysis.filled(stub, {})
 end
 
 -- Whether the kernel or the rules define a function, rather than Nomsu. Nomsu's functions
@@ -143,9 +149,16 @@ local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
 local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
     ["1 is an event called 2 with checks"]="event"}
 
--- The stub of the statement that defines a section of a menu, like (menu "Vote" on
--- (Proposal $n) for $viewer: ...)
-local MENU_STUB = "menu 1 on 2 for"
+-- The statements that define or remove a panel, a feed, a section of a menu, a title or a
+-- clickable action, by stub. The format is {kind, name, call, removes}. `kind` is the
+-- kind of the statement's key. `name` is the position of the argument that's the name as
+-- plain text, and `call` is the position of the argument that's the clickable call. A key
+-- has the call's stub, then ": " and the name, or only the one that the statement has.
+-- `removes` is true for a statement that removes the definition.
+local SHAPES = {["panel 1 for"]={"panel", name=2}, ["feed 1 for"]={"feed", name=2},
+    ["remove panel"]={"panel", name=3, removes=true}, ["remove feed"]={"feed", name=3, removes=true},
+    ["menu 1 on 2 for"]={"menu", name=2, call=4}, ["stop showing 1 on"]={"menu", name=3, call=5, removes=true},
+    ["title of"]={"title", call=3}, ["1 is clickable"]={"clickable", call=1}}
 
 -- The actions that a defining action defines. The result is each variant of the defining
 -- action's first argument that is an action. For example, ({a, b} means ...) defines (a)
@@ -161,6 +174,16 @@ local function defined_by(definer)
     return {}
 end
 
+-- Call visit(action) with the syntax tree of each action that a tree defines, in order.
+-- The actions include the actions that definitions inside other definitions define.
+local function each_defined(t, visit)
+    if type(t) ~= "table" then return end
+    if t.type == "Action" and DEFINERS[t:get_stub()] then
+        for _, action in ipairs(defined_by(t)) do visit(action) end
+    end
+    for _, child in ipairs(t) do each_defined(child, visit) end
+end
+
 -- The locations of the actions that some code defines, by stub. The location format is
 -- {start, stop}. `start` and `stop` are the defined action's byte offsets, counting from
 -- 0, and `stop` is just past the action's end. If the code defines an action more than
@@ -169,16 +192,9 @@ function analysis.definitions(sandbox, code)
     local ok, tree = pcall(sandbox.nomsu.environment._1_parsed, code)
     if not ok or not tree then return {} end
     local found = {}
-    local function walk(t)
-        if type(t) ~= "table" then return end
-        if t.type == "Action" and DEFINERS[t:get_stub()] then
-            for _, action in ipairs(defined_by(t)) do
-                found[action:get_stub()] = {action.source.start - 1, action.source.stop - 1}
-            end
-        end
-        for _, child in ipairs(t) do walk(child) end
-    end
-    walk(tree)
+    each_defined(tree, function(action)
+        found[action:get_stub()] = {action.source.start - 1, action.source.stop - 1}
+    end)
     return found
 end
 
@@ -220,15 +236,6 @@ function analysis.calls_by_definition(sandbox, code)
         end
         for _, child in ipairs(t) do collect(child, into) end
     end
-    -- The stubs of the actions that a tree defines inside itself. Those definitions are
-    -- local, so a call of one of them isn't a call of the global action.
-    local function locals(t, into)
-        if type(t) ~= "table" then return end
-        if t.type == "Action" and DEFINERS[t:get_stub()] then
-            for _, action in ipairs(defined_by(t)) do into[action:get_stub()] = true end
-        end
-        for _, child in ipairs(t) do locals(child, into) end
-    end
     local function walk(t, into)
         if type(t) ~= "table" then return end
         local stub = t.type == "Action" and t:get_stub()
@@ -237,7 +244,9 @@ function analysis.calls_by_definition(sandbox, code)
             for _, arg in ipairs(t) do
                 if type(arg) == "table" and arg ~= defined.tree then
                     if stub == "1 is true from 2 until" then collect_pattern(arg, calls) else collect(arg, calls) end
-                    locals(arg, own)
+                    -- A definition inside the definition is local, so a call of the local
+                    -- action isn't a call of the global action.
+                    each_defined(arg, function(action) own[action:get_stub()] = true end)
                 end
             end
             for name in next, own do calls[name] = nil end
@@ -316,20 +325,15 @@ local function keys_of(statement)
     local keys, removes, several = {}, false, false
     if type(statement) ~= "table" or statement.type ~= "Action" then return keys end
     local stub = statement:get_stub()
-    if stub == "remove panel" then
-        local name = plain_text(statement[3])
-        if name then keys[1] = "panel " .. name end
-        removes = true
-    elseif stub == "remove feed" then
-        local name = plain_text(statement[3])
-        if name then keys[1] = "feed " .. name end
-        removes = true
-    elseif stub == "stop showing 1 on" then
-        local call, name = statement[5], plain_text(statement[3])
-        if name and type(call) == "table" and call.type == "Action" then
-            keys[1] = "menu " .. call:get_stub() .. ": " .. name
-        end
-        removes = true
+    local shape = SHAPES[stub]
+    if shape then
+        local name = shape.name and plain_text(statement[shape.name])
+        local call = shape.call and statement[shape.call]
+        call = type(call) == "table" and call.type == "Action" and call:get_stub()
+        local key = name or call
+        if shape.name and shape.call then key = name and call and call .. ": " .. name end
+        if key then keys[1] = shape[1] .. " " .. key end
+        removes = shape.removes == true
     elseif stub == "stop doing 1 after" then
         keys = listener_keys(statement[5], statement[3])
         removes, several = true, #keys > 1
@@ -338,23 +342,6 @@ local function keys_of(statement)
         -- the same name doesn't replace a player's action.
         local kind = DEFINED_KINDS[stub] or "action"
         for _, action in ipairs(defined_by(statement)) do keys[#keys + 1] = kind .. " " .. action:get_stub() end
-    elseif stub == "1 is clickable" then
-        local call = statement[1]
-        if type(call) == "table" and call.type == "Action" then keys[1] = "clickable " .. call:get_stub() end
-    elseif stub == "panel 1 for" then
-        local name = plain_text(statement[2])
-        if name then keys[1] = "panel " .. name end
-    elseif stub == "feed 1 for" then
-        local name = plain_text(statement[2])
-        if name then keys[1] = "feed " .. name end
-    elseif stub == "title of" then
-        local call = statement[3]
-        if type(call) == "table" and call.type == "Action" then keys[1] = "title " .. call:get_stub() end
-    elseif stub == MENU_STUB then
-        local call, name = statement[4], plain_text(statement[2])
-        if name and type(call) == "table" and call.type == "Action" then
-            keys[1] = "menu " .. call:get_stub() .. ": " .. name
-        end
     elseif stub == "after 1 do" then
         keys = listener_keys(statement[2], statement[4])
         several = #keys > 1

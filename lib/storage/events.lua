@@ -66,7 +66,6 @@ end
 local SELECTED = "SELECT sequence, time, " .. ARGUMENTS .. ", ordinal FROM events WHERE "
 local ORDINAL = 3 + MAX_ARGUMENTS   -- the column of a selected row's ordinal
 local QUERIES = {
-    first=SELECTED .. "%s ORDER BY sequence LIMIT 1",
     last=SELECTED .. "%s ORDER BY sequence DESC LIMIT 1",
     count="SELECT COUNT(*) FROM events WHERE %s",
     oldest=SELECTED .. "%s ORDER BY sequence LIMIT " .. PAGE,
@@ -391,14 +390,6 @@ end
 -- such event.
 function EventLog:last(stub, mask, values, id_of, person, after, upto)
     local row = self:rows(query(self, "last", stub, mask, values, id_of, after, upto))[1]
-    if not row then return end
-    return row[1], row[ORDINAL], captured(self, row, mask, person)
-end
-
--- The first of the query's events after number `after` and up to number `upto`, in the
--- same format as EventLog:last
-function EventLog:first(stub, mask, values, id_of, person, after, upto)
-    local row = self:rows(query(self, "first", stub, mask, values, id_of, after, upto))[1]
     if not row then return end
     return row[1], row[ORDINAL], captured(self, row, mask, person)
 end

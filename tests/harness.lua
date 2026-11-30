@@ -114,10 +114,11 @@ local made = {}
 -- history gets a copy of the other game's database, like the database that a restarted
 -- server opens, so the game has the other game's messages. The game also gets the other
 -- game's starting rules. If `restart` is set, the game starts from the database's data,
--- like a restarted server. Otherwise, the game replays the whole history.
-function harness.new_game(entries, clock, restart)
+-- like a restarted server. Otherwise, the game replays the whole history. `extra` has
+-- other options, like `panels_changed`.
+function harness.new_game(entries, clock, restart, extra)
     local other = entries and games[entries]
-    local game = Game.new({
+    local options = {
         history=harness.history_from(entries),
         event_log=other and harness.copy_of_events(other.event_log),
         rules=other and other.starting_rules or harness.rules,
@@ -137,16 +138,19 @@ function harness.new_game(entries, clock, restart)
         marked=function(messages)
             for _, message in ipairs(messages) do out.marked[#out.marked + 1] = message end
         end,
-    })
+    }
+    for key, value in pairs(extra or {}) do options[key] = value end
+    local game = Game.new(options)
     games[game.history] = game
     -- (A game made from another game's history is already a replay of that game)
     if not entries then made[#made + 1] = game end
     return game
 end
 
--- A new game that these people have joined, with a clock or the hourly clock
-function harness.game_with(names, clock)
-    local g = harness.new_game(nil, clock)
+-- A new game that these people have joined, with a clock or the hourly clock, and other
+-- options
+function harness.game_with(names, clock, extra)
+    local g = harness.new_game(nil, clock, nil, extra)
     for _, name in ipairs(names) do harness.join(g, name) end
     return g
 end

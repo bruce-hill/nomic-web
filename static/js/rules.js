@@ -85,12 +85,10 @@ function description(code) {
 
 // A button that goes to a rule
 function ruleButton(number) {
-  const button = element("button", "rule-ref", `Rule ${number}`);
-  button.addEventListener("click", (e) => {
+  return element("button", "rule-ref", `Rule ${number}`, {onclick: (e) => {
     e.stopPropagation();
     showRule(number);
-  });
-  return button;
+  }});
 }
 
 // The origin of a version of a rule. The game started with the version, or a proposal
@@ -139,20 +137,12 @@ function codeOf(number, code, linked) {
 }
 
 // Some code inside a line of text, with syntax highlighting
-function inlineCode(code, cls = "") {
-  const node = element("code", cls, {innerHTML: highlightNomsu(code, {personHTML})});
-  return node;
-}
+const inlineCode = (code, cls = "") => element("code", cls, {innerHTML: highlightNomsu(code, {personHTML})});
 
 // A list of rules after a label, like "Used by: Rule 3, Rule 9"
 function ruleList(label, numbers) {
-  const line = element("div", "rule-uses");
-  line.append(`${label}: `);
-  numbers.forEach((n, i) => {
-    if (i > 0) line.append(" ");
-    line.append(ruleButton(n));
-  });
-  return line;
+  const buttons = numbers.flatMap((n, i) => i > 0 ? [" ", ruleButton(n)] : [ruleButton(n)]);
+  return element("div", "rule-uses", [`${label}: `, ...buttons]);
 }
 
 // A rule as a card: the rule's number and origin, the rule's code, the rules that the
@@ -168,22 +158,19 @@ function ruleCard(number) {
   const badge = statusBadge(rule);
   if (badge) head.append(badge);
   if (rule.in_force && latest.kind === "definition") {
-    const edit = element("button", "rule-edit", "Propose a change");
-    edit.addEventListener("click", () => proposeEdit(latest.code));
-    head.append(edit);
+    head.append(element("button", "rule-edit", "Propose a change", {onclick: () => proposeEdit(latest.code)}));
   }
   card.append(head, codeOf(number, latest.code, true));
   const uses = usesOf(number), users = usedBy.get(number) || [];
   if (uses.length) card.append(ruleList("Uses", uses));
   if (users.length) card.append(ruleList("Used by", users));
   if (rule.versions.length > 1) {
-    const older = element("details", "rule-versions"), summary = element("summary");
-    summary.textContent = `${rule.versions.length - 1} older ${rule.versions.length > 2 ? "versions" : "version"}`;
-    older.append(summary);
+    const summary = `${rule.versions.length - 1} older ${rule.versions.length > 2 ? "versions" : "version"}`;
+    const older = element("details", "rule-versions", [element("summary", null, summary)]);
     for (let i = rule.versions.length - 2; i >= 0; i--) {
-      const version = rule.versions[i], item = element("div", "rule-version");
-      item.append(versionOrigin(version, versionVerb(version, i)), codeOf(number, version.code, false));
-      older.append(item);
+      const version = rule.versions[i];
+      older.append(element("div", "rule-version",
+        [versionOrigin(version, versionVerb(version, i)), codeOf(number, version.code, false)]));
     }
     card.append(older);
   }
@@ -200,18 +187,15 @@ function renderChanges() {
     if (!enactment.proposal && !enactment.author && !enactment.time) continue;
     const changed = enactment.rules.filter(([n, v]) => matches(ruleAt(n).versions[v - 1].code));
     if (!changed.length) continue;
-    const item = element("li"), head = element("div", "change-head");
-    head.append(versionOrigin({enactment: e + 1}, "Enacted"));
+    const head = element("div", "change-head", [versionOrigin({enactment: e + 1}, "Enacted")]);
     if (enactment.time) head.append(element("span", "change-time", new Date(enactment.time).toLocaleString()));
     const rows = element("ul");
     for (const [number, index] of changed) {
-      const version = ruleAt(number).versions[index - 1], row = element("li");
-      row.append(`${versionVerb(version, index - 1)} `, ruleButton(number), " ",
-                 inlineCode(version.code.split("\n").find((l) => !l.startsWith("#")) || "", "change-summary"));
-      rows.append(row);
+      const version = ruleAt(number).versions[index - 1];
+      rows.append(element("li", null, [`${versionVerb(version, index - 1)} `, ruleButton(number), " ",
+        inlineCode(version.code.split("\n").find((l) => !l.startsWith("#")) || "", "change-summary")]));
     }
-    item.append(head, rows);
-    list.append(item);
+    list.append(element("li", null, [head, rows]));
   }
   if (!list.children.length)
     return element("p", "rules-empty", query ? "No changes match the search." : "No proposal has changed the rules yet.");
@@ -220,18 +204,11 @@ function renderChanges() {
 
 // A row of a table that opens to show a rule's card
 function openingRow(cells, number) {
-  const row = element("tr", "opens", {tabIndex: 0, "aria-expanded": "false"});
-  row.append(...cells);
+  const row = element("tr", "opens", cells, {tabIndex: 0, "aria-expanded": "false"});
   const toggle = () => {
     const open = row.nextElementSibling && row.nextElementSibling.classList.contains("opened");
     if (open) row.nextElementSibling.remove();
-    else {
-      const shown = element("tr", "opened"), cell = element("td");
-      cell.colSpan = cells.length;
-      cell.append(ruleCard(number));
-      shown.append(cell);
-      row.after(shown);
-    }
+    else row.after(element("tr", "opened", [element("td", null, [ruleCard(number)], {colSpan: cells.length})]));
     row.setAttribute("aria-expanded", String(!open));
   };
   row.addEventListener("click", (e) => { if (!selectedByDrag(e) && !e.target.closest("button, a")) toggle(); });
@@ -243,13 +220,8 @@ function openingRow(cells, number) {
 
 // A table with a header row
 function table(headings, rows) {
-  const node = element("table", "rule-table"), head = element("tr"), body = element("tbody");
-  for (const heading of headings) head.append(element("th", "", heading));
-  const thead = element("thead");
-  thead.append(head);
-  body.append(...rows);
-  node.append(thead, body);
-  return node;
+  const head = element("thead", null, [element("tr", null, headings.map((heading) => element("th", "", heading)))]);
+  return element("table", "rule-table", [head, element("tbody", null, rows)]);
 }
 
 function renderCommands() {
@@ -257,11 +229,8 @@ function renderCommands() {
   for (const {pattern, rule} of info.commands) {
     const code = latestOf(ruleAt(rule)).code, about = description(code);
     if (!matches(pattern, code)) continue;
-    const said = element("td"), what = element("td", about ? "" : "rules-empty");
-    said.append(inlineCode(pattern));
-    what.textContent = about || "The rule doesn't say.";
-    const where = element("td");
-    where.append(ruleButton(rule));
+    const what = element("td", about ? "" : "rules-empty", about || "The rule doesn't say.");
+    const said = element("td", null, [inlineCode(pattern)]), where = element("td", null, [ruleButton(rule)]);
     rows.push(openingRow([said, what, where], rule));
   }
   if (!rows.length) return element("p", "rules-empty", "No commands match the search.");
@@ -273,19 +242,16 @@ function renderEvents() {
   for (const event of info.events) {
     const code = event.rule ? latestOf(ruleAt(event.rule)).code : "";
     if (!matches(event.pattern, code, ...event.listeners.map((l) => l.label))) continue;
-    const card = element("article", "event-card"), head = element("div", "rule-head");
-    head.append(inlineCode(event.pattern));
+    const head = element("div", "rule-head", [inlineCode(event.pattern)]);
     if (event.rule) head.append(" ", ruleButton(event.rule));
-    card.append(head);
+    const card = element("article", "event-card", [head]);
     const about = description(code);
     if (about) card.append(element("p", "event-about", about));
     if (event.listeners.length) {
       const after = element("ul", "event-after");
       for (const listener of event.listeners) {
-        const item = element("li");
-        item.append("Then ", inlineCode(listener.label));
-        if (listener.rule) item.append(" ", ruleButton(listener.rule));
-        after.append(item);
+        const link = listener.rule ? [" ", ruleButton(listener.rule)] : [];
+        after.append(element("li", null, ["Then ", inlineCode(listener.label), ...link]));
       }
       card.append(element("div", "rule-uses", "After the event:"), after);
     }
@@ -299,16 +265,12 @@ function renderEvents() {
 }
 
 function renderAll() {
-  const wrap = element("div"), toggle = element("label", "rules-every"), box = element("input");
-  box.type = "checkbox";
-  box.checked = everyRule;
-  box.addEventListener("change", () => {
+  const box = element("input", null, {type: "checkbox", checked: everyRule, onchange: () => {
     everyRule = box.checked;
     save("nomic-rules-every", everyRule ? "yes" : "no");
     renderRules();
-  });
-  toggle.append(box, " Show the rules that aren't in force");
-  wrap.append(toggle);
+  }});
+  const wrap = element("div", null, [element("label", "rules-every", [box, " Show the rules that aren't in force"])]);
   let shown = 0;
   info.rules.forEach((rule, i) => {
     if ((rule.in_force || everyRule) && matches(...rule.versions.map((v) => v.code))) {
@@ -367,14 +329,11 @@ function ruleView(number) {
   // showRules uses this to update the view when the rules change
   shown.dataset.ruleView = number;
   if (!rule) return shown;
-  const latest = latestOf(rule), pre = element("pre", "code");
-  pre.innerHTML = highlightNomsu(latest.code, {personHTML});
-  const buttons = element("div", "buttons"), go = element("button", "fill", "Go to the rule");
-  go.addEventListener("click", () => showRule(number));
-  buttons.append(go);
-  const head = element("div", "rule-origin");
-  head.append(`Rule ${number} · `, versionOrigin(latest, versionVerb(latest, rule.versions.length - 1)));
-  shown.append(head, pre, buttons);
+  const latest = latestOf(rule), pre = element("pre", "code", {innerHTML: highlightNomsu(latest.code, {personHTML})});
+  const go = element("button", "fill", "Go to the rule", {onclick: () => showRule(number)});
+  const head = element("div", "rule-origin",
+    [`Rule ${number} · `, versionOrigin(latest, versionVerb(latest, rule.versions.length - 1))]);
+  shown.append(head, pre, element("div", "buttons", [go]));
   return shown;
 }
 

@@ -1,12 +1,10 @@
 /* The proposal editor is a dialog with two steps: editing the proposal, and a preview with
    the check's result (see js/proposal.js). The dialog's content scrolls, and the buttons
    stay at the bottom. On a phone, the dialog fills the screen. */
-#propose { width: calc(100% - 32px); max-width: 760px; height: calc(100% - 48px); max-height: 900px; padding: 0;
-           border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); }
-#propose::backdrop { background: var(--dialog-backdrop); }
+#propose { max-width: 760px; height: calc(100% - 48px); max-height: 900px; }
 #propose[open] { display: flex; }
 #propose form { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-#propose h2 { margin: 0; padding: 18px 20px 4px; font-size: 17px; }
+#propose h2 { padding: 18px 20px 4px; }
 .propose-step { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
                 padding: 4px 20px 16px; }
 @media (max-width: 600px) {
@@ -49,10 +47,7 @@
 #propose-preview { font-size: 13px; gap: 8px; }
 .proposal-preview-name { margin: 0; font-size: 16px; }
 .proposal-preview-description { font-size: 14px; }
-#propose-preview .problem { color: var(--error); font: 12px/1.45 var(--mono); white-space: pre-wrap; }
 
-#propose .buttons { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px;
-                    border-top: 1px solid var(--border); }
-#propose .buttons button { padding: 8px 16px; }
+#propose .buttons { padding: 12px 20px 16px; border-top: 1px solid var(--border); }
 #proposal-discard { margin-right: auto; }
 button.secondary { background: none; color: var(--text); border: 1px solid var(--border); }

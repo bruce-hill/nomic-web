@@ -208,62 +208,61 @@ end
 -- no events, and the rules see no events and nobody's profile. So each rule defines the
 -- same things as when it was enacted.
 function Kernel.new(event_log, time, starting)
-    -- rule_numbers: each rule's number, by the text of the rule's code rules: each rule,
-    -- by number. A rule is a definition event, ($definer defined the
-    --        $kind $name as $code), called (Rule $n). The format is {key, code, definer,
-    --        time}. `key` is the kind and the name, like "action wave" (see
-    --        analysis.split). `code` is nil for a removal. `definer` is the proposal that
-    --        made the definition, or nil for a starting rule. `time` is the event's time in
-    --        milliseconds, or nil for a starting rule.
-    -- owners: the number of the rule that defined each key last, by key current_rule: the
-    -- number of the rule whose statement the kernel is running, or nil player_actions:
-    -- the actions that players can use, by stub. Each action is the
-    --                 function that (when $player says ...) defined.
-    -- quoted: which arguments of each player action are code, like (propose: $code), by
-    --         stub. Each entry is a list of booleans.
-    -- feeds: the feeds that (feed $name for $viewer: ...) defined, in the order they were
-    --        first defined, in the same format as `panels`.
-    -- panels: the panels that (panel $name for $viewer: ...) defined, in the order they
-    --         were first defined. Each panel is {name, fn}.
-    -- clickables: the calls that ($call is clickable) made clickable, by the call's stub.
-    --             The format is {pattern, sections}. `pattern` is the call with "$" for
-    --             each argument, like "Proposal $". `sections` is the call's menu, in the
-    --             same format as `panels`.
-    -- events: the events that ($event is an event with checks ...) defined, by stub. Each
-    --         event has a list of the listeners that run after the event, in the order
-    --         they were first added. Each listener is {key, label, fn} (see
-    --         analysis.listener_key).
-    -- event_checks: the function that checks each event, by stub (see Kernel:guard)
-    -- event_names: the name of each event that has one, by the event's stub. The format
-    -- is
-    --              {stub, pattern}, like {"Proposal", "Proposal $"}.
-    -- named_events: the stub of each event with a name, by the name's stub
-    -- listener_stack: the keys of the listeners whose actions are running, innermost
-    -- last.
-    --                 A key is the event's stub and the listener's key, like
-    --                 "1 voted 2 on: decide <- 3" (see kernel_fire).
-    -- handlers: the handler for each type of request, from (when $player says ...)
-    -- timing: how many timers' actions are running (see timers.run) proposal: the
-    -- proposal whose code is running, or nil (see Kernel:enact_proposal) dry_run: the dry
-    -- run that's running, or nil (see Kernel:dry_run_of) statement_defines: whether each
-    -- statement defines something, by the statement's
-    --                    text (see Kernel:run_rule)
-    -- event_log: the record of every event that happened (see storage/events.lua). The
-    -- database of
-    --            the record also keeps the proposals, the rules, the timers and
-    --            people's profiles.
-    -- event_count: how many events of every kind have happened. This count is the number
-    --              of the last event, and the rules can see events up to this number.
-    -- building: the widgets of each view that the sandbox is computing, innermost last
-    --           (see Kernel:collect)
-    -- now: the time of the entry that the sandbox is handling, or nil when it isn't
-    --      handling an entry. The events that happen then have this time. The rules read
-    --      it as (the current time).
-    -- alarm_time: the time of the alarm entry while a timer runs, or nil. A delay that the
-    --             timer's action schedules starts at this time (see timers.schedule).
-    -- reads: what the running view has read so far, or nil (see Kernel:noting_reads)
-    -- viewing_views: true while the sandbox works out views (see Kernel:worked_out)
-    -- views_kept: the views that the sandbox keeps (see Kernel:kept_views)
+    -- The sandbox's fields:
+    -- - rule_numbers: each rule's number, by the text of the rule's code.
+    -- - rules: each rule, by number. A rule is a definition event, ($definer defined the
+    --   $kind $name as $code), called (Rule $n). The format is {key, code, definer,
+    --   time}. `key` is the kind and the name, like "action wave" (see analysis.split).
+    --   `code` is nil for a removal. `definer` is the proposal that made the definition,
+    --   or nil for a starting rule. `time` is the event's time in milliseconds, or nil
+    --   for a starting rule.
+    -- - owners: the number of the rule that defined each key last, by key.
+    -- - current_rule: the number of the rule whose statement the kernel is running, or
+    --   nil.
+    -- - player_actions: the actions that players can use, by stub. Each action is the
+    --   function that (when $player says ...) defined.
+    -- - quoted: which arguments of each player action are code, like (propose: $code), by
+    --   stub. Each entry is a list of booleans.
+    -- - feeds: the feeds that (feed $name for $viewer: ...) defined, in the order they
+    --   were first defined, in the same format as `panels`.
+    -- - panels: the panels that (panel $name for $viewer: ...) defined, in the order they
+    --   were first defined. Each panel is {name, fn}.
+    -- - clickables: the calls that ($call is clickable) made clickable, by the call's
+    --   stub. The format is {pattern, sections}. `pattern` is the call with "$" for each
+    --   argument, like "Proposal $". `sections` is the call's menu, in the same format as
+    --   `panels`.
+    -- - events: the events that ($event is an event with checks ...) defined, by stub.
+    --   Each event has a list of the listeners that run after the event, in the order
+    --   they were first added. Each listener is {key, action, positions, label, rule}
+    --   (see kernel_after).
+    -- - event_checks: the function that checks each event, by stub (see Kernel:guard).
+    -- - event_names: the name of each event that has one, by the event's stub. The format
+    --   is {stub, pattern}, like {"Proposal", "Proposal $"}.
+    -- - named_events: the stub of each event with a name, by the name's stub.
+    -- - listener_stack: the keys of the listeners whose actions are running, innermost
+    --   last. A key is the event's stub and the listener's key, like "1 voted 2 on:
+    --   decide <- 3" (see Kernel:fire).
+    -- - handlers: the handler for each type of request, from (when $player says ...).
+    -- - timing: how many timers' actions are running (see timers.run).
+    -- - proposal: the proposal whose code is running, or nil (see Kernel:enact_proposal).
+    -- - dry_run: the dry run that's running, or nil (see Kernel:dry_run_of).
+    -- - statement_defines: whether each statement defines something, by the statement's
+    --   text (see Kernel:run_rule).
+    -- - event_log: the record of every event that happened (see storage/events.lua).
+    -- - event_count: how many events of every kind have happened. This count is the
+    --   number of the last event, and the rules can see events up to this number.
+    -- - building: the widgets of each view that the sandbox is computing, innermost last
+    --   (see Kernel:collect).
+    -- - now: the time of the entry that the sandbox is handling, or nil when it isn't
+    --   handling an entry. The events that happen then have this time. The rules read it
+    --   as (the current time).
+    -- - alarm_time: the time of the alarm entry while a timer runs, or nil. A delay that
+    --   the timer's action schedules starts at this time (see timers.schedule).
+    -- - viewing: the function of the view that the game is working out, or nil (see
+    --   Kernel:run_view).
+    -- - reads: what the running view has read so far, or nil (see Kernel:noting_reads).
+    -- - viewing_views: true while the sandbox works out views (see Kernel:worked_out).
+    -- - views_kept: the views that the sandbox keeps (see Kernel:kept_views).
     local self
     self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, feeds={}, clickables={},
@@ -425,10 +424,8 @@ end
 -- Remove a definition, like a statement that removes it (see analysis.split). Only
 -- panels, sections of menus and listeners can be removed.
 function Kernel:remove_definition(kind, name)
-    if kind == "panel" then
-        views.remove_named(self.panels, name)
-    elseif kind == "feed" then
-        views.remove_named(self.feeds, name)
+    if kind == "panel" or kind == "feed" then
+        views.remove_named(self[kind .. "s"], name)
     elseif kind == "menu" then
         local stub, section = string.match(name, "^(.-): (.*)$")
         local clickable = stub and self.clickables[stub]
@@ -500,13 +497,10 @@ function Kernel:event_text(stub, args)
         if type(value) == "table" then return "{...}" end
         return tostring(value)
     end
-    local used = 0
-    local text = string.gsub(stub, "%f[%w]%d+%f[%W]", function(n)
-        used = math.max(used, tonumber(n))
-        return value_text(args[tonumber(n)])
-    end)
-    for i = used + 1, args.n or #args do text = text .. " " .. value_text(args[i]) end
-    return (string.gsub(string.gsub(text, " ' ?", "'"), " : ", ": "))
+    local _, numbers = string.gsub(stub, "%f[%w]%d+%f[%W]", "")
+    local texts = {}
+    for i = 1, math.max(numbers, args.n or #args) do texts[i] = value_text(args[i]) end
+    return analysis.filled(stub, texts)
 end
 
 -- An action as people write it, like "(censor $message $why)", from its stub, like
@@ -760,8 +754,8 @@ function Kernel:replay(history, indices)
 end
 
 -- Timers (see kernel/timers.lua)
-Kernel.schedule, Kernel.schedule_after, Kernel.cancel, Kernel.is_pending, Kernel.next_due, Kernel.run_timers =
-    timers.schedule, timers.schedule_after, timers.cancel, timers.is_pending, timers.next_due, timers.run
+Kernel.schedule, Kernel.cancel, Kernel.is_pending, Kernel.next_due, Kernel.run_timers =
+    timers.schedule, timers.cancel, timers.is_pending, timers.next_due, timers.run
 
 Kernel.starting_rules, Kernel.KERNEL = starting_rules, kernel_code
 -- The capture check skips the functions that this file makes (see kernel/enactment.lua)

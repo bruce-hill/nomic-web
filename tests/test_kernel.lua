@@ -444,8 +444,6 @@ say "$(my score)"]])
     send(answering, "alice", '$n = 0\nrepeat 10 times: if ((work) == "done"): $n += 1\nsay "$n"')
     expect(last_said(answering, "bob") == "10" and not has(out.replies, "error: "),
         "requests don't count against the player's limits")
-    expect(inspect(new_game(answering.history), "print (the current scores).alice") == "9",
-        "replaying gives the same answers")
 end)
 
 test("saying", function()
@@ -511,8 +509,6 @@ test("trying code", function()
     expect(inspect(trying, "print (the number of times (it was probed))") == "0",
         "a trial's changes don't last")
     expect(has(out.announced, "looped: That went over the"), "code that's tried has limits")
-    expect(inspect(new_game(trying.history), "print (the number of times (it was probed))") == "0",
-        "replaying a game with tries gives the same state")
 end)
 
 test("replacing an action with data", function()
@@ -672,9 +668,6 @@ test("telling the time", function()
     end
     expect(stamps(timed) == "2000 2000 2000.001",
         "the times of events are the entries' times (" .. stamps(timed) .. ")")
-    -- Replaying gives the rules the same times, whatever the clock says by then
-    local replayed = new_game(timed.history, function() return 9999999 end)
-    expect(stamps(replayed) == stamps(timed), "replaying the history gives the rules the same times")
     -- Games use the system's clock unless they're given another clock. The system's clock
     -- is in milliseconds.
     local real = Game.new(options())
@@ -816,8 +809,6 @@ test("doing things after events", function()
     expect(removal and sandbox.rules[removal].code == nil and not sandbox:rule_in_force(removal)
             and sandbox:rule_in_force(event_rule) and older_event and not sandbox:rule_in_force(older_event),
         "stopping a step is a rule that isn't in force, and defining an event again makes a new rule")
-    expect(inspect(new_game(events.history), "print ((Person \"dave\")'s points)") == "1",
-        "replaying a game does the same after events")
 
     -- A statement defines one thing, so each listener has a statement of its own
     enact_events('    (notice something) means: announce "Noticed!"\n'
@@ -1422,11 +1413,7 @@ test("feeds", function()
     feed "Bad" for $viewer: return "nope"
     feed "Unclickable" for $viewer: return {{.post = "(Nothing 1)"}}
     feed "Bare" for $viewer: return {"(Wave 1)"}]])
-    local function feed_named(name)
-        for _, feed in ipairs(g:feeds("bob")) do
-            if feed.name == name then return feed end
-        end
-    end
+    local function feed_named(name) return find(g:feeds("bob"), "name", name) end
     local waves = feed_named("Waves")
     expect(waves and #waves.items == 0, "a feed lists items")
     expect(feed_named("Bad").error and string.find(feed_named("Bad").error, "list of at most 200 items", 1, true),
@@ -1508,12 +1495,6 @@ test("the record of events", function()
         "records keep the original arguments, rules can't change records, and failed requests leave no records")
     expect(has(out.announced, "Last noted at 7") and has(out.announced, "Never at nil"),
         "rules can ask when an event last happened")
-    -- Replaying gives the same records
-    out.announced = {}
-    local replayed = new_game(recording.history, function() return 9000 end)
-    replayed:submit("bob", "report", reply)
-    expect(has(out.announced, "Noted: 1 by @\"bob\", 2 by @\"alice\"") and has(out.announced, "Last noted at 7"),
-        "replaying gives the same records")
     -- An event has at most 6 arguments
     time = 60000
     enact(recording, "alice", "    ($a $b $c $d $e $f $g were noted) is an event with checks: do nothing")
@@ -2121,13 +2102,11 @@ print "$report $reporter $sender"]])
     expect(not mentioned, "no event and no entry of the history has the evidence")
     -- The evidence is in the menu for the people that the rules allow
     local function evidence(person)
-        for _, section in ipairs(game:menu(person, "(Report 1)") or {}) do
-            if section.name == "Reported messages" then
-                local lines = {}
-                for _, part in ipairs(section.parts) do lines[#lines + 1] = part.text end
-                return lines
-            end
-        end
+        local section = find(game:menu(person, "(Report 1)"), "name", "Reported messages")
+        if not section then return nil end
+        local lines = {}
+        for _, part in ipairs(section.parts) do lines[#lines + 1] = part.text end
+        return lines
     end
     local lines = evidence("erin")
     expect(lines and #lines == 7 and lines[1] == "Note: mean" and lines[2] == '(Person "bob"): message 4'

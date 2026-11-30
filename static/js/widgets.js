@@ -16,16 +16,8 @@ import {withDisplayText} from "./refs.js";
 const isText = (v) => typeof v === "string";
 const cells = (w) => Array.isArray(w.cells) ? w.cells : [];
 
-function tableRow(tag, values) {
-  const tr = element("tr");
-  tr.append(...values.map((value) => {
-    const cell = element(tag);
-    if (tag === "th") cell.scope = "col";
-    if (isText(value)) cell.append(...formatInline(value));
-    return cell;
-  }));
-  return tr;
-}
+const tableRow = (tag, values) => element("tr", null, values.map((value) =>
+  element(tag, null, isText(value) ? formatInline(value) : [], tag === "th" ? {scope: "col"} : {})));
 
 // A button runs its code as if you'd typed it, puts its text in the editor, or opens the
 // proposal editor. Hovering over a button that runs code or puts text in the editor shows
@@ -37,26 +29,21 @@ function tableRow(tag, values) {
 function button(w) {
   if (w.disabled === true) {
     const node = element("button", "unavailable", isText(w.label) ? w.label : "", {disabled: true});
-    const box = element("span", "unavailable-button");
-    if (isText(w.reason)) box.title = w.reason;
-    box.append(node);
-    return box;
+    return element("span", "unavailable-button", [node], isText(w.reason) ? {title: w.reason} : {});
   }
   if (w.opens === "proposal editor") {
-    const node = element("button", "opens", isText(w.label) ? w.label : "Propose");
     const fields = [w.proposal_title, w.proposal_description, w.proposal_code];
     const draft = fields.some(isText)
       ? {title: w.proposal_title, description: w.proposal_description, code: w.proposal_code} : null;
-    node.addEventListener("click", () => emit("open proposal editor", draft));
-    return node;
+    return element("button", "opens", isText(w.label) ? w.label : "Propose",
+      {onclick: () => emit("open proposal editor", draft)});
   }
   const runs = isText(w.run), text = runs ? w.run : w.fill;
   if (!isText(text)) return null;
-  const node = element("button", runs ? "run" : "fill", isText(w.label) ? w.label : text, {
+  return element("button", runs ? "run" : "fill", isText(w.label) ? w.label : text, {
     disabled: !online, title: text, dataset: {needsConnection: ""},
+    onclick: () => emit(runs ? "run code" : "edit code", text),
   });
-  node.addEventListener("click", () => emit(runs ? "run code" : "edit code", text));
-  return node;
 }
 
 // Highlighted code as a list of HTML lines. The highlighting is all spans.
@@ -100,10 +87,7 @@ function diff(a, b) {
 
 // A line of code. A blank line holds a line break, so the line keeps its height and a copy
 // of the line is empty.
-const codeLine = (html, kind) => {
-  const line = element("div", kind ? `line ${kind}` : "line", {innerHTML: html || "<br>"});
-  return line;
-};
+const codeLine = (html, kind) => element("div", kind ? `line ${kind}` : "line", {innerHTML: html || "<br>"});
 
 // The tokens that wordChanges compares lines by. A token is a word, a run of spaces, or
 // another character.
@@ -201,37 +185,19 @@ function change(w, prev) {
   // Each line starts with its sign from the diff format. The signs are hidden, but copies
   // of the lines include them. markRanges needs the lines without signs.
   for (const row of rows) {
-    const sign = element("span", "sign", {del: "-", ins: "+"}[row.kind] || " ", {"aria-hidden": "true"});
-    row.node.prepend(sign);
+    row.node.prepend(element("span", "sign", {del: "-", ins: "+"}[row.kind] || " ", {"aria-hidden": "true"}));
   }
-  if (text) {
-    const note = element("div", "change-note");
-    note.append(...formatInline(text));
-    node.append(note);
-  }
+  if (text) node.append(element("div", "change-note", formatInline(text)));
   node.append(...rows.map((row) => row.node));
   return node;
 }
 
 // The kinds of widgets, by name. rules.js adds the "rule" widget (see defineWidget).
 const WIDGETS = {
-  text: {show: (w) => {
-    if (!isText(w.text)) return null;
-    const node = element("div", "text");
-    node.append(formatMessage(w.text));
-    return node;
-  }},
-  heading: {show: (w) => {
-    if (!isText(w.text)) return null;
-    const node = element("div", "heading");
-    node.append(...formatInline(w.text));
-    return node;
-  }},
-  code: {show: (w) => {
-    if (!isText(w.code)) return null;
-    const pre = element("pre", "code", {innerHTML: highlightNomsu(w.code, {personHTML})});
-    return pre;
-  }},
+  text: {show: (w) => isText(w.text) ? element("div", "text", [formatMessage(w.text)]) : null},
+  heading: {show: (w) => isText(w.text) ? element("div", "heading", formatInline(w.text)) : null},
+  code: {show: (w) => isText(w.code) ? element("pre", "code", {innerHTML: highlightNomsu(w.code, {personHTML})})
+    : null},
   change: {group: "changes", show: change},
   header: {group: "table", starts: true, show: (w) => tableRow("th", cells(w))},
   row: {group: "table", show: (w) => {
@@ -244,12 +210,8 @@ const WIDGETS = {
   // A collapsed section, with its summary and its own widgets
   details: {show: (w) => {
     if (!isText(w.summary) || !Array.isArray(w.parts)) return null;
-    const node = element("details", "details"), summary = element("summary");
-    summary.append(...formatInline(w.summary));
-    const body = element("div", "widgets");
-    body.append(...widgetElements(w.parts));
-    node.append(summary, body);
-    return node;
+    return element("details", "details",
+      [element("summary", null, formatInline(w.summary)), element("div", "widgets", widgetElements(w.parts))]);
   }},
 };
 
@@ -270,11 +232,8 @@ function bar(w) {
   });
   node.style.setProperty("--fraction", fraction);
   if (isText(w.meaning)) node.dataset.meaning = w.meaning;
-  const track = element("span", "bar-track"), fill = element("span", "bar-fill");
-  track.append(fill);
-  const label = element("span", "bar-label");
-  label.append(...formatInline(w.label));
-  node.append(label, track,
+  node.append(element("span", "bar-label", formatInline(w.label)),
+              element("span", "bar-track", [element("span", "bar-fill")]),
               element("span", "bar-count", String(w.count)),
               element("span", "bar-percent", Math.round(fraction * 100) + "%"));
   return node;

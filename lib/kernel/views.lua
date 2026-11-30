@@ -337,12 +337,19 @@ function methods:collect(fn, ...)
     return parts
 end
 
+-- Run fn() as the rules' code, the way that panels run, and return whether fn worked and
+-- then fn's result or error. While fn runs, `self.viewing` is fn.
+function methods:run_view(fn)
+    self.viewing = fn
+    local ok, result = self:run("return (kernel view)", self.VIEWING)
+    self.viewing = nil
+    return ok, result
+end
+
 -- One panel's contents for one person. The format is {name, parts}, or {name, error} if
 -- the panel failed. `parts` is the list of the panel's widgets, empty for a hidden panel.
 function methods:view_panel(panel, viewer)
-    self.viewing = {fn=panel.fn, viewer=viewer}
-    local ok, result = self:run("return (kernel view panel)", self.VIEWING)
-    self.viewing = nil
+    local ok, result = self:run_view(function() return self:collect(panel.fn, viewer) end)
     if ok then
         local fits, problem = pcall(views.check_size, result, "What this panel shows can't be sent: ")
         if not fits then ok, result = false, problem end
@@ -405,9 +412,7 @@ end
 -- The rules decide each item's fields, and the page shows the fields that it knows. Each
 -- item has a `post`, a reference of a clickable action, like "(Post 3)".
 function methods:view_feed(feed, viewer)
-    self.viewing = {fn=feed.fn, viewer=viewer}
-    local ok, result = self:run("return (kernel view feed)", self.VIEWING)
-    self.viewing = nil
+    local ok, result = self:run_view(function() return feed.fn(viewer) end)
     if ok then
         local plain_ok, items = pcall(self.plain, self, result)
         local valid = plain_ok and type(items) == "table" and #items <= MAX_FEED
@@ -564,9 +569,7 @@ function methods:titles(references_list, time)
         if clickable and clickable.title then
             if not kept[reference] then all.title_count = all.title_count + 1 end
             wanted[#wanted + 1] = {kept=kept, key=reference, fn=function()
-                self.viewing = {fn=function() return clickable.title(table.unpack(args)) end}
-                local ok, title = self:run("return (kernel view title)", self.VIEWING)
-                self.viewing = nil
+                local ok, title = self:run_view(function() return clickable.title(table.unpack(args)) end)
                 if ok and type(title) == "string" and #title <= self.MAX_FIELD then return title end
             end}
         end
@@ -589,12 +592,5 @@ function methods:clickable_list()
     table.sort(list, function(a, b) return a.stub < b.stub end)
     return list
 end
-
--- Fail if a rule has made a variable that holds data, like $scores, or replaced a global
--- in self.base. The game keeps its data in events (the no-rule-variables invariant). Each
--- change to Nomsu's globals is checked in the transaction that makes it, so this check
--- only looks at the globals that the innermost transaction changed. A variable has the
--- same name as an action with one word, like $handle and (handle $event). So this check
--- also stops a rule from replacing an action with data.
 
 return views

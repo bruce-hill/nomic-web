@@ -72,14 +72,13 @@ export function personHTML(id, raw) {
 
 // Like personHTML, but as a node that shows the person's profile when clicked
 export function personNode(id, raw) {
-  const node = profileTrigger(id), span = element("span", "raw", raw), who = element("span", "who");
+  const node = profileTrigger(id);
   node.className = id === myId ? "nt-mention person-pill me" : "nt-mention person-pill";
   node.dataset.id = id;
-  who.dataset.name = fullNameOf(id);
   // CSS shows the name, and not every tool reads CSS
   node.setAttribute("aria-label", "@" + fullNameOf(id));
-  span.setAttribute("aria-hidden", "true");
-  node.append(who, span);
+  node.append(element("span", "who", {dataset: {name: fullNameOf(id)}}),
+    element("span", "raw", raw, {"aria-hidden": "true"}));
   return node;
 }
 
@@ -109,8 +108,7 @@ export function avatarNode(id) {
 export function fillAvatar(node, id) {
   const image = profiles[id] && profiles[id].image;
   if (typeof image === "string" && image.startsWith("https://")) {
-    const img = element("img", null, {src: image, alt: ""});
-    node.append(img);
+    node.append(element("img", null, {src: image, alt: ""}));
   } else {
     node.textContent = [...fullNameOf(id)][0].toUpperCase();
   }
@@ -128,9 +126,7 @@ function showUsers(users) {
   $("users").replaceChildren("Online: ");
   users.forEach((id, i) => {
     if (i) $("users").append(", ");
-    const b = element("b");
-    b.append(nameNode(id, ""));
-    $("users").append(b);
+    $("users").append(element("b", null, [nameNode(id, "")]));
   });
 }
 

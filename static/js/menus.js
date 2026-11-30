@@ -1,6 +1,6 @@
 import {element} from "./dom.js";
 import {on} from "./events.js";
-import {online, sendMenu, sendClosedMenu} from "./connection.js";
+import {online, sendJSON} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 import {knownMessages, messagesAddress, threadAddress} from "./messages.js";
 import {myId, fullNameOf} from "./people.js";
@@ -39,7 +39,8 @@ export function fillMenu(box, reference, empty, settleFirst = false) {
 function askForMenu(box, reference, empty, settleFirst = false) {
   const request = ++requests;
   current = null;
-  if (!sendMenu(reference, request)) {
+  // The server answers with {type="menu", request} (see showMenu)
+  if (!sendJSON({menu: reference, request})) {
     if (empty) box.replaceChildren(element("div", "menu-note", "Not connected."));
     return;
   }
@@ -52,7 +53,8 @@ function askForMenu(box, reference, empty, settleFirst = false) {
 // would lose the log's scroll position.
 function closeMenuIn(container) {
   if (!current || !container.contains(current.box)) return;
-  sendClosedMenu(current.request);
+  // The server stops sending updates to the menu, and doesn't answer
+  sendJSON({closed_menu: current.request});
   current = null;
   if (standing && standing.box.isConnected) askForMenu(standing.box, standing.reference);
 }
@@ -70,11 +72,9 @@ export function fillStandingMenu(box, reference) {
 
 // A section of a menu, with its name above its widgets
 function sectionElement(section) {
-  const div = element("section", "menu-section");
-  div.append(element("h3", null, String(section.name)));
-  if (section.error !== undefined) div.append(element("div", "problem", String(section.error)));
-  else div.append(...widgetElements(section.parts));
-  return div;
+  const shown = section.error !== undefined
+    ? [element("div", "problem", String(section.error))] : widgetElements(section.parts);
+  return element("section", "menu-section", [element("h3", null, String(section.name)), ...shown]);
 }
 
 // The blocks of a thread's page above its messages. A thread's page doesn't show the

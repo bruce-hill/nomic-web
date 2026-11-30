@@ -51,9 +51,7 @@ function methods:seen(viewer, handle)
     local sender, content, audience, thread = self.event_log:arguments(sequence, self.person_of)
     local fn, ok, result = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(SEES)), false, nil
     if type(fn) == "function" then
-        self.viewing = {fn=fn, viewer=person, message=handle}
-        ok, result = self:run("return (kernel view message)", self.VIEWING)
-        self.viewing = nil
+        ok, result = self:run_view(function() return fn(person, handle) end)
     end
     local problem
     if not ok then
@@ -94,9 +92,7 @@ end
 function methods:permits(action, args, default)
     local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(action))
     if type(fn) ~= "function" then return default end
-    self.viewing = {fn=function() return fn(table.unpack(args)) end}
-    local ok, result = self:run("return (kernel view permission)", self.VIEWING)
-    self.viewing = nil
+    local ok, result = self:run_view(function() return fn(table.unpack(args)) end)
     if ok and result then return true end
     if ok then return false, "The rules don't allow that." end
     if errors.is_denial(result) then return false, short(result) end
@@ -137,9 +133,7 @@ end
 function methods:reactions_seen(person, handle)
     local fn = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(REACTIONS))
     if type(fn) ~= "function" then return nil end
-    self.viewing = {fn=fn, viewer=person, message=handle}
-    local ok, result = self:run("return (kernel view message)", self.VIEWING)
-    self.viewing = nil
+    local ok, result = self:run_view(function() return fn(person, handle) end)
     if not ok then return nil, short(result) end
     local plain_ok, listed = pcall(self.plain, self, result)
     if not (plain_ok and type(listed) == "table" and #listed <= MAX_REACTIONS) then

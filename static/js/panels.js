@@ -24,29 +24,25 @@ function showPanels(panels) {
   const shown = (panels || []).filter((p) => p && (p.error !== undefined || (Array.isArray(p.parts) && p.parts.length)));
   if (!shown.length) return box.replaceChildren(element("p", null, "The rules don't show anything here yet."));
   box.replaceChildren(...shown.map((panel) => {
-    const name = String(panel.name), details = element("details", "panel"), body = element("div", "panel-body");
+    const name = String(panel.name), summary = element("summary", null, name), code = definitions.get(name);
+    const shown = panel.error !== undefined
+      ? [element("div", "problem", String(panel.error))] : widgetElements(panel.parts);
     // Themes place and style each panel by its name
-    details.dataset.panel = name;
-    details.open = !closedPanels.has(name);
-    const summary = element("summary", null, name), code = definitions.get(name);
+    const details = element("details", "panel", [summary, element("div", "panel-body", shown)],
+      {dataset: {panel: name}, open: !closedPanels.has(name)});
     if (code !== undefined) {
-      const edit = element("button", "panel-edit", "Edit", {title: "Propose a change to this panel"});
-      edit.addEventListener("click", (e) => {
+      summary.prepend(element("button", "panel-edit", "Edit", {
+        title: "Propose a change to this panel",
         // Keep the click from opening or closing the panel too
-        e.preventDefault();
-        proposeEdit(code);
-      });
-      summary.prepend(edit);
+        onclick: (e) => { e.preventDefault(); proposeEdit(code); },
+      }));
     }
-    details.append(summary, body);
     details.addEventListener("toggle", () => {
       // Showing a new open panel fires this event too, and then nothing changes
       if (details.open !== closedPanels.has(name)) return;
       details.open ? closedPanels.delete(name) : closedPanels.add(name);
       save("nomic-closed-panels", JSON.stringify([...closedPanels]));
     });
-    if (panel.error !== undefined) body.append(element("div", "problem", String(panel.error)));
-    else body.append(...widgetElements(panel.parts));
     return details;
   }));
 }

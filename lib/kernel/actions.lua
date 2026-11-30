@@ -35,9 +35,6 @@ local KERNEL_REFERENCES = {Person=true, Timestamp=true, Rule=true, Event=true}
 local QUERY_COST = 1000
 local VISIT_COST = 100
 
--- A stub with "$" for each argument's number, like "$ proposed $" for "1 proposed 2"
-local function dollars(stub) return (string.gsub(stub, "%f[%w]%d+%f[%W]", "$")) end
-
 -- A deep copy of a report, so code that changes the copy can't change the kernel's
 -- report. People and tables with a metatable stay the same, so rules can still compare
 -- people.
@@ -186,27 +183,24 @@ end
 -- kernel_after: the event's stub, the action's stub, the positions of the event's
 -- arguments that the action gets, and the listener's label (see analysis.listener_key).
 -- Each of the event's arguments has to be a different variable. The call has to be an
--- action that a rule or the kernel defines, not a compile rule like (if ...). `when` is
--- "after an event", for the compile errors.
-function macros.listener_of(env, event, call, when)
-    local what = string.match(when, "(%a+)$")
+-- action that a rule or the kernel defines, not a compile rule like (if ...).
+function macros.listener_of(env, event, call)
     local seen = {}
     for _, arg in ipairs(event:get_args()) do
         if arg.type ~= "Var" or seen[arg:as_var()] then
-            env.at_1_fail(arg, "Compile error: Each of the " .. what .. "'s arguments has to be a different variable. "
+            env.at_1_fail(arg, "Compile error: Each of the event's arguments has to be a different variable. "
                 .. "To do something only for some arguments, check the arguments in the action.")
         end
         seen[arg:as_var()] = true
     end
     check_action(env, call, "an action to do, like (check the outcome of $prop)")
     if env.COMPILE_RULES[call:get_stub()] then
-        env.at_1_fail(call, "Compile error: What's done " .. when .. " has to be an action that a rule defines, "
+        env.at_1_fail(call, "Compile error: What's done after an event has to be an action that a rule defines, "
             .. "not (" .. call:get_stub() .. "). To do several things, define an action that does them.")
     end
     local key, label, positions = analysis.listener_key(event, call)
     if not key then
-        env.at_1_fail(label, "Compile error: Each argument of the action has to be one of the " .. what
-            .. "'s variables.")
+        env.at_1_fail(label, "Compile error: Each argument of the action has to be one of the event's variables.")
     end
     return Text.as_lua(event:get_stub()) .. ", " .. Text.as_lua(call:get_stub()) .. ", {"
         .. table.concat(positions, ", ") .. "}, " .. Text.as_lua(label)
@@ -248,19 +242,21 @@ local function query_of(env, stub, mask, values, args)
         query.setter = LuaCode("function(", table.concat(params, ", "), ") ", table.concat(sets, "; "), " end")
         query.setter:add_free_vars(vars)
     end
+    query.args = LuaCode(query.call, ", ", query.setter or "nil")
     return query
 end
 
 -- How a query of the events, like (the last time ...), matches them. A query's event
 -- looks like ($person submitted proposal (?) with ID ?$id). (?) matches any argument, and
 -- ?$var captures an argument. Any other argument has to equal the event's argument. The
--- query format is {stub, call, captures, vars, setter}. `stub` is the event's stub.
+-- query format is {stub, call, captures, vars, setter, args}. `stub` is the event's stub.
 -- `call` is Lua code for three values: the stub, a mask with a character for each
 -- argument, and a table of the values that arguments have to equal (see
 -- storage/events.lua). `captures` has the Lua names of the variables for the captured
 -- arguments, by position. `vars` is the list of those Lua names. `setter` is Lua code for
 -- a function that takes the event's arguments and puts the captured arguments in their
--- variables. `setter` is nil if the query captures no arguments.
+-- variables. `setter` is nil if the query captures no arguments. `args` is Lua code for
+-- the values of `call` and then `setter`, with nil in place of a missing setter.
 function macros.match_query(env, event, example)
     check_action(env, event, example)
     return query_of(env, event:get_stub(), {}, {}, event:get_args())
@@ -296,6 +292,17 @@ end
 function macros.timer_query(env, call, example)
     check_timer_call(env, call, example)
     return query_of(env, SCHEDULED, {"="}, {LuaCode("[1] = ", Text.as_lua(call:get_stub()))}, call:get_args())
+end
+
+-- The Lua code for (after $events do $call) or (stop doing $call after $events). Each of
+-- the events gets a call of `internal` with the listener (see macros.listener_of), like
+-- kernel_after.
+function macros.listeners_lua(env, events, call, internal, example)
+    local lines = {}
+    for i, event in ipairs(macros.events_in(env, events, example)) do
+        lines[i] = internal .. "(" .. macros.listener_of(env, event, call) .. ");"
+    end
+    return LuaCode(table.concat(lines, "\n"))
 end
 
 -- The Lua code for (for $handle in times $event $body). The code loops over the times
@@ -346,22 +353,15 @@ end
 -- type, a mask and the values, like the call of macros.match_query.
 function macros.saying_query(env, pattern)
     check_action(env, pattern, "a request, like (vote yes on $prop)")
-    local args = pattern:get_args()
-    local mask, values = {}, LuaCode("{n = ", tostring(#args))
-    for i, arg in ipairs(args) do
+    local args = {}
+    for i, arg in ipairs(pattern:get_args()) do
         if arg.type == "Block" and #arg == 1 then arg = arg[1] end
-        if arg.type == "Action" and arg:get_stub() == "?" then
-            if #arg:get_args() > 0 then
-                env.at_1_fail(arg, "Compile error: A request's arguments can't be captured. Use (?) for any argument.")
-            end
-            mask[i] = "_"
-        else
-            mask[i] = "="
-            values:add(", [", tostring(i), "] = ", env:compile(arg))
+        if arg.type == "Action" and arg:get_stub() == "?" and #arg:get_args() > 0 then
+            env.at_1_fail(arg, "Compile error: A request's arguments can't be captured. Use (?) for any argument.")
         end
+        args[i] = arg
     end
-    values:add("}")
-    return LuaCode(pattern:get_stub():as_lua(), ", ", Text.as_lua(table.concat(mask)), ", ", values)
+    return query_of(env, pattern:get_stub(), {}, {}, args).call
 end
 
 -- The variables in a syntax tree, as a list of the variables' trees
@@ -626,12 +626,6 @@ function actions.of(self)
             return handler(event.person, table.unpack(args, 1, args.n or #args))
         end,
     }
-    -- The view that the game is working out (see Kernel:view_panel). `what` names the
-    -- view's kind, for the error outside a view.
-    local function viewing(what)
-        if not self.viewing then error(what .. " can only be worked out by the game.", 0) end
-        return self.viewing
-    end
     -- Note a change to a menu's section or to a listener (see changed_definition)
     local function changed_menu(stub, name)
         self:changed_definition('menu "' .. name .. '" on ', stub, nil, "menu " .. stub .. ": " .. name)
@@ -654,12 +648,6 @@ function actions.of(self)
             if #parts == 0 then return end
             views.check_size(parts, "This message can't be posted: ")
             return self:fire(SENT, nil, {parts=parts}, audience, thread)
-        end,
-        -- What a person sees of the message that the game is working out (see
-        -- Kernel:seen)
-        view_message=function()
-            local view = viewing("Messages")
-            return view.fn(view.viewer, view.message)
         end,
         -- Send a view with a title back to the person whose request the game is handling,
         -- like post_view. The sandbox checks the limits itself, so a replay fails in the
@@ -751,12 +739,12 @@ function actions.of(self)
                     .. "kernel records it.", 0)
             end
             if KERNEL_SHAPED[stub] and count ~= KERNEL_SHAPED[stub] then
-                error("The kernel reads (" .. dollars(stub) .. ") with " .. KERNEL_SHAPED[stub] .. " arguments, "
-                    .. "so the event has to have " .. KERNEL_SHAPED[stub] .. " arguments.", 0)
+                error("The kernel reads (" .. analysis.filled(stub, {}) .. ") with " .. KERNEL_SHAPED[stub]
+                    .. " arguments, so the event has to have " .. KERNEL_SHAPED[stub] .. " arguments.", 0)
             end
             if stub == DEFINED and name ~= "Rule" then
-                error("The kernel numbers the rules by (" .. dollars(stub) .. "), so the event has to be called "
-                    .. "(Rule $n).", 0)
+                error("The kernel numbers the rules by (" .. analysis.filled(stub, {}) .. "), so the event has to "
+                    .. "be called (Rule $n).", 0)
             end
             if KERNEL_REFERENCES[name] and not (stub == DEFINED and name == "Rule") then
                 error("The kernel's references already use (" .. name .. " $n), so pick another name.", 0)
@@ -892,26 +880,13 @@ function actions.of(self)
             end
             self.nomsu.environment.RUNTIME_ENV.at_1_fail(source, "Denied: " .. message)
         end,
-        schedule=function(stub, args, delay) return self:schedule(stub, args, delay) end,
-        schedule_after=function(stub, args, delay, start) return self:schedule_after(stub, args, delay, start) end,
+        schedule=function(...) return self:schedule(...) end,
         -- The sandbox runs these functions as the rules' code (see Kernel:handle and
-        -- Kernel:view_panel).
+        -- Kernel:run_view).
         run_timers=function() self:run_timers() end,
-        view_panel=function()
-            local view = viewing("Panels")
-            return self:collect(view.fn, view.viewer)
-        end,
-        view_feed=function()
-            local view = viewing("Feeds")
-            return view.fn(view.viewer)
-        end,
-        view_title=function()
-            local view = viewing("Titles")
-            return view.fn()
-        end,
-        view_permission=function()
-            local view = viewing("Permissions")
-            return view.fn()
+        view=function()
+            if not self.viewing then error("Views can only be worked out by the game.", 0) end
+            return self.viewing()
         end,
     }
     -- The functions that the kernel's macros call as Nomsu compiles code (see
@@ -955,9 +930,8 @@ function actions.of(self)
             return Text.as_lua(call:get_stub()) .. ", " .. Text.as_lua(table.concat(parts, " "))
         end,
         -- The Lua code for the kernel's macros (see the macros above)
-        events_in=macros.events_in,
-        listener_of=function(event, call, when)
-            return macros.listener_of(self.nomsu.environment, event, call, when)
+        listeners_lua=function(events, call, internal, example)
+            return macros.listeners_lua(self.nomsu.environment, events, call, internal, example)
         end,
         -- While code is tried, the actions that the code names count as calls. So the
         -- trial reports a name that isn't an action (see analysis.with_calls_gathered).

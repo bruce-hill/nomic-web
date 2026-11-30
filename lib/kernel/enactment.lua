@@ -227,7 +227,7 @@ function methods:dry_run_of(prop)
     local key, kept = self:state_key(), self.dry_runs
     if kept and kept.key == key and kept.reports[prop] then
         -- Code that gets a kept report depends on what the dry run read
-        if self.reads then views.merge_reads(self.reads, kept.reads[prop]) end
+        self:add_reads(kept.reads[prop])
         return kept.reports[prop]
     end
     -- The reads are noted inside the rolled-back work, since the rollback undoes changes

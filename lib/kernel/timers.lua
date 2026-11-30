@@ -64,31 +64,27 @@ local function record(sandbox, stub, args, due)
     return sandbox:record_own(SCHEDULED, table.unpack(all, 1, all.n))
 end
 
--- Schedule an action to run once, in `delay` seconds. The delay starts at the time of the
--- entry that the game is handling. While a timer runs, that's the alarm's time, not the
--- timer's due time (see timers.run). So after the server was down, an action that
--- schedules itself again doesn't catch up one alarm at a time. Return the timer's handle,
--- or nil while the rules run again (see can_schedule).
-function timers.schedule(sandbox, stub, args, delay)
+-- Schedule an action to run once, `delay` seconds after a start, and return the timer's
+-- handle, or nil while the rules run again (see can_schedule). If the caller gives a
+-- start after `delay`, the start is the handle of a time that an event happened, like
+-- (Proposal 3), or a time in seconds since 1970. A timer for a time that has passed goes
+-- off with the next alarm. Otherwise the delay starts at the time of the entry that the
+-- game is handling. While a timer runs, that's the alarm's time, not the timer's due time
+-- (see timers.run). So after the server was down, an action that schedules itself again
+-- doesn't catch up one alarm at a time.
+function timers.schedule(sandbox, stub, args, delay, ...)
     if not can_schedule(sandbox, stub) then return nil end
     local wait = milliseconds(delay)
     if not wait then error("A timer's delay has to be a number of seconds, at least 0.", 0) end
-    return record(sandbox, stub, args, (sandbox.alarm_time or sandbox.now) + wait)
-end
-
--- Schedule an action to run once, `delay` seconds after `start`. `start` is the handle of
--- a time that an event happened, like (Proposal 3), or a time in seconds since 1970.
--- Return the timer's handle, or nil while the rules run again (see can_schedule). A timer
--- for a time that has passed goes off with the next alarm.
-function timers.schedule_after(sandbox, stub, args, delay, start)
-    if not can_schedule(sandbox, stub) then return nil end
-    local wait = milliseconds(delay)
-    if not wait then error("A timer's delay has to be a number of seconds, at least 0.", 0) end
-    local _, _, from = sandbox:occurrence(start)
-    if not from then from = milliseconds(start) end
-    if not from then
-        error("A timer can only start from a time that an event happened, like (Proposal 3), or from a number of "
-            .. "seconds since 1970.", 0)
+    local from = sandbox.alarm_time or sandbox.now
+    if select("#", ...) > 0 then
+        local start = ...
+        local _, _, time = sandbox:occurrence(start)
+        from = time or milliseconds(start)
+        if not from then
+            error("A timer can only start from a time that an event happened, like (Proposal 3), or from a "
+                .. "number of seconds since 1970.", 0)
+        end
     end
     return record(sandbox, stub, args, from + wait)
 end

@@ -2,16 +2,18 @@ import {indexesOfBytes} from "./lib/bytes.js";
 
 export const $ = (id) => document.getElementById(id);
 
-// A new element with the class `cls` and the text `text`. Both can be left out. `props`
-// sets the element's properties, like {type: "submit"}. A key that isn't a property, like
-// "aria-label", sets an attribute, and `dataset` sets data attributes. `props` can take
-// the place of `text`. A button's type is "button" unless `props` sets it.
+// A new element with the class `cls` and the contents `text`. Both can be left out.
+// `text` is text or a list of children. `props` sets the element's properties, like
+// {type: "submit"} or {onclick}. A key that isn't a property, like "aria-label", sets an
+// attribute, and `dataset` sets data attributes. `props` can take the place of `text`. A
+// button's type is "button" unless `props` sets it.
 export function element(tag, cls, text, props) {
-  if (text !== null && typeof text === "object") [text, props] = [undefined, text];
+  if (text !== null && typeof text === "object" && !Array.isArray(text)) [text, props] = [undefined, text];
   const node = document.createElement(tag);
   if (tag === "button") node.type = "button";
   if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
+  if (Array.isArray(text)) node.append(...text);
+  else if (text !== undefined) node.textContent = text;
   for (const [key, value] of Object.entries(props || {})) {
     if (key === "dataset") Object.assign(node.dataset, value);
     else if (key in node) node[key] = value;

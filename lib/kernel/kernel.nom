@@ -155,45 +155,32 @@
 # analysis.listener_key). The actions run in the order they were first added.
 (after $events do $call) compiles to:
     $example = "an event, like (after ($$player voted $$vote on $$prop) do (check the outcome of $$prop))"
-    $statements = {}
-    for $event in (events in (nomsu environment) $events $example):
-        $listener = (listener of $event $call "after an event")
-        add (Lua "kernel_after($listener);") to $statements
-
-    $lua = (Lua "")
-    with $lua: concat add $statements (newline)
-    return $lua
+    return (listeners lua $events $call "kernel_after" $example)
 
 # Queries of the events (see kernel/actions.lua), like (the last time ($person submitted
 # proposal (?) with ID ?$id)). The result is the handle of the last time, like "(Event
 # 12)", or nil. The query also sets the captured variables.
 (the last time $event) compiles to:
     $example = "an event, like (the last time ($$player voted $$vote))"
-    $query = (match query (nomsu environment) $event $example)
-    $call = $query.call
-    $setter = ($query.setter or "nil")
-    return (Lua "kernel_last_time($call, $setter)")
+    $args = (match query (nomsu environment) $event $example).args
+    return (Lua "kernel_last_time($args)")
 
 # The last time since another event, like (the last time ($person became a moderator)
 # since ($person resigned)). The other event can be a list of events. If the other events
 # never happened, every time counts.
 (the last time $event since $other) compiles to:
     $example = "an event, like (the last time ($$p became a moderator) since ($$p resigned))"
-    $query = (match query (nomsu environment) $event $example)
-    $call = $query.call
-    $setter = ($query.setter or "nil")
+    $args = (match query (nomsu environment) $event $example).args
     $since = (since query (nomsu environment) $other $example)
-    return (Lua "kernel_last_time($call, $setter, $since)")
+    return (Lua "kernel_last_time($args, $since)")
 
 # Whether a handle is a time that an event happened, with arguments that match, like
 # ($vote is the time (?$voter voted "yes" on $prop)). The query also sets the captured
 # variables.
 ($reference is the time $event) compiles to:
     $example = "an event, like ($$handle is the time (?$$voter voted (?) on $$prop))"
-    $query = (match query (nomsu environment) $event $example)
-    $call = $query.call
-    $setter = ($query.setter or "nil")
-    return (Lua "kernel_is_the_time($($reference as lua expr), $call, $setter)")
+    $args = (match query (nomsu environment) $event $example).args
+    return (Lua "kernel_is_the_time($($reference as lua expr), $args)")
 
 ($event never happened) parses as ((the last time $event) == (nil))
 ($event happened) parses as ((the last time $event) != (nil))
@@ -226,18 +213,19 @@
     check state predicate (nomsu environment) $predicate $start $stop
     return (\(\$predicate means ((the last time \$start since \$stop) != (nil))) as lua)
 
-# The Lua code for (schedule ...) passes the call's stub, the call's arguments and the
-# timing to kernel_schedule or kernel_schedule_after (see macros.scheduled_call and
-# timers.schedule). The result is the timer's handle, like "(Timer 3)".
+# The Lua code for (schedule ...) passes the call's stub, the call's arguments, the delay
+# and the start, if there is one, to kernel_schedule (see macros.scheduled_call and
+# timers.schedule). The result is the timer's handle, like "(Timer 3)". The parentheses
+# around the delay keep the delay to one value, so kernel_schedule gets no start.
 (schedule $call in $delay) compiles to:
     $example = "an action to do later, like (schedule (tick) in (10 minutes))"
     $arg = (scheduled call (nomsu environment) $call $example)
-    return (Lua "kernel_schedule($arg, $($delay as lua))")
+    return (Lua "kernel_schedule($arg, ($($delay as lua)))")
 
 (schedule $call $delay after $start) compiles to:
     $example = "an action to do later, like (schedule (tick) (1 day) after $$prop)"
     $arg = (scheduled call (nomsu environment) $call $example)
-    return (Lua "kernel_schedule_after($arg, $($delay as lua), $($start as lua))")
+    return (Lua "kernel_schedule($arg, $($delay as lua), $($start as lua))")
 
 # The kernel records this event when it schedules a timer (see kernel/timers.lua). $action
 # is the action's stub, $due is in seconds since 1970, and $arg1 to $arg4 are the action's
@@ -251,10 +239,8 @@
 # "(Timer 3)", or nil. A timer that went off or was cancelled still counts.
 (the last timer for $call) compiles to:
     $example = "an action, like (the last timer for (end the voting on ?$$prop))"
-    $query = (timer query (nomsu environment) $call $example)
-    $lookup = $query.call
-    $setter = ($query.setter or "nil")
-    return (Lua "kernel_last_time($lookup, $setter)")
+    $args = (timer query (nomsu environment) $call $example).args
+    return (Lua "kernel_last_time($args)")
 
 # The kernel records this event each time a timer goes off (see kernel/timers.lua). $time
 # is the time of the alarm entry that ran the timer, in seconds since 1970.
@@ -267,14 +253,7 @@
 # after ($person voted $vote on $prop))
 (stop doing $call after $events) compiles to:
     $example = "an event, like (stop doing (check the outcome of $$prop) after ($$player voted $$vote on $$prop))"
-    $statements = {}
-    for $event in (events in (nomsu environment) $events $example):
-        $listener = (listener of $event $call "after an event")
-        add (Lua "kernel_stop_doing($listener);") to $statements
-
-    $lua = (Lua "")
-    with $lua: concat add $statements (newline)
-    return $lua
+    return (listeners lua $events $call "kernel_stop_doing" $example)
 
 (when $person says $pattern $body) compiles to:
     $params = {$person}

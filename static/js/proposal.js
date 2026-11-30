@@ -76,7 +76,7 @@ function loadDraft() {
 function replaceCode(text) {
   code.area.focus();
   code.area.select();
-  code.typeWithReferences(text);
+  code.typeWithReferences(text, true);
 }
 
 // The line under the code says what the editor is doing, or what the player has to do
@@ -94,7 +94,7 @@ function updateButtons() {
 }
 
 // The editor shows the people's names again after someone changes their name (see
-// renderEditors in editor.js). Only a change to the draft clears the status.
+// initEditors in editor.js). Only a change to the draft clears the status.
 function changed() {
   if (!saveDraft()) return;
   updateButtons();
@@ -121,21 +121,10 @@ function request(kind, text, done) {
 
 // A check's report has the rules' replies, without the buttons that put code in the
 // chat's editor
-function replyElements(replies) {
-  return replies.map((reply) => {
-    const view = element("div", "widgets");
-    view.append(...widgetElements((reply.parts || []).filter((part) => !(part.kind === "button" && part.fill))));
-    return view;
-  });
-}
+const replyElements = (replies) => replies.map((reply) => element("div", "widgets",
+  widgetElements((reply.parts || []).filter((part) => !(part.kind === "button" && part.fill)))));
 
-function problemElements(problems) {
-  return problems.map((text) => {
-    const problem = element("div", "problem");
-    problem.append(...withReferences(text));
-    return problem;
-  });
-}
+const problemElements = (problems) => problems.map((text) => element("div", "problem", withReferences(text)));
 
 // Show a step of the dialog: "edit" or "preview". The preview's buttons depend on the
 // preview (see showProblems and showPreview).
@@ -167,8 +156,7 @@ function showProblems(heading, problems) {
 function showPreview(replies) {
   const heading = element("h3", "proposal-preview-name", title.value.trim());
   const proposing = element("p", null, "This post has a proposal, and everyone can vote on it.");
-  const about = element("div", "proposal-preview-description");
-  about.append(formatMessage(description.value.trim()));
+  const about = element("div", "proposal-preview-description", [formatMessage(description.value.trim())]);
   $("propose-title").textContent = "Publish this post?";
   $("propose-preview").replaceChildren(heading, ...(description.value.trim() ? [about] : []), proposing,
     ...replyElements(replies));

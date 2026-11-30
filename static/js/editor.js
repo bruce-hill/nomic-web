@@ -56,20 +56,11 @@ function leavesOpen(line) {
   return depth > 0;
 }
 
-// Show the people's names again in every editor, like after someone changes their name
-function renderEditors() {
-  for (const editor of editors) editor.render();
-}
-
-// Show the actions that fit the text in the editor that had focus last, like after the
-// actions change
-function updateHints() {
-  if (current) updateHint(current);
-}
-
 export function initEditors() {
-  on("users", renderEditors);
-  on("actions", updateHints);
+  // Show the people's names again in every editor, like after someone changes their name
+  on("users", () => { for (const editor of editors) editor.render(); });
+  // Only the editor that had focus last shows the actions that fit
+  on("actions", () => { if (current) updateHint(current); });
 }
 
 export class NomsuEditor {
@@ -146,11 +137,12 @@ export class NomsuEditor {
   }
 
   // Type some text with references in it, in place of the selection. Undo brings the old
-  // text back.
-  typeWithReferences(text) {
+  // text back. With `all`, the selection is all of the text, so the typed references
+  // replace all of refRanges.
+  typeWithReferences(text, all = false) {
     const shown = forEditor(text), at = this.area.selectionStart;
     this.typeText(shown.text);
-    this.addRanges(shown.ranges, at);
+    this.addRanges(shown.ranges, at, all);
   }
 
   // The editor's text, with each reference in place of its shown text
@@ -164,17 +156,12 @@ export class NomsuEditor {
     return text + this.area.value.slice(at);
   }
 
-  // A person as a reference range for addRanges
-  personRange(id, start) {
-    return {start, end: start + 1 + fullNameOf(id).length, text: personReference(id)};
-  }
-
   // Put a person in place of the text from `start` to the cursor. The person shows as "@"
   // and their name. Returns the index after the person.
   putPerson(id, start) {
     this.area.setSelectionRange(start, this.area.selectionStart);
     this.typeText("@" + fullNameOf(id));
-    const range = this.personRange(id, start);
+    const range = {start, end: start + 1 + fullNameOf(id).length, text: personReference(id)};
     this.addRanges([range]);
     return range.end;
   }
@@ -370,12 +357,9 @@ export class NomsuEditor {
   paste(e) {
     const html = e.clipboardData.getData("text/html");
     const text = (html && referencesFromHTML(html)) || e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
-    const shown = forEditor(text);
-    if (shown.ranges.length) {
+    if (forEditor(text).ranges.length) {
       e.preventDefault();
-      const at = this.area.selectionStart;
-      this.typeText(shown.text);
-      return this.addRanges(shown.ranges, at);
+      return this.typeWithReferences(text);
     }
     if (!text.includes("\n")) return;
     e.preventDefault();

@@ -2,7 +2,7 @@ import {$, element} from "./dom.js";
 import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
 import {formatMessage, withReferences, quoteNode} from "./format.js";
 import {on, emit} from "./events.js";
-import {send, sendRevert, sendHistory} from "./connection.js";
+import {send, sendJSON} from "./connection.js";
 import {knownMessages, messageRowOf} from "./messages.js";
 import {messageReference, replyIn} from "./lib/references.js";
 import {openMenu} from "./menus.js";
@@ -36,7 +36,7 @@ function feedOf(thread) {
   return feed;
 }
 // The state of each feed's older messages. The page asks the server for a feed's older
-// messages a page at a time (see sendHistory), first when the feed shows. The format is
+// messages a page at a time (see askOlder), first when the feed shows. The format is
 // {asked, loading, more, button}. `asked` is whether the page has asked for a page.
 // `loading` is whether the page is waiting for a page. `more` is whether the thread has
 // older messages than the feed has, and then `button` shows at the top of the feed. The
@@ -50,7 +50,9 @@ function historyOf(feed) {
 // Ask for the page of a feed's messages before the oldest message that the feed has
 function askOlder(feed) {
   const history = historyOf(feed), oldest = feed.querySelector(".row[data-id]");
-  if (history.loading || !sendHistory(threadOf.get(feed), oldest ? Number(oldest.dataset.id) : undefined)) return;
+  const thread = threadOf.get(feed) || undefined, before = oldest ? Number(oldest.dataset.id) : undefined;
+  // The server answers with {type="history"} (see addHistory)
+  if (history.loading || !sendJSON({history: true, thread, before})) return;
   history.asked = history.loading = true;
   if (history.button) history.button.disabled = true;
 }
@@ -72,7 +74,7 @@ function addHistory(page) {
     const grouped = previous && previous.sender === sender && time - previous.time < GROUP_SECONDS;
     const row = messageRow(msg, grouped);
     if (grouped) groups[groups.length - 1].append(row);
-    else groups.push(groupWith(row));
+    else groups.push(element("div", "group", [row]));
     previous = {sender, time, row};
   }
   if (history.button) history.button.remove();
@@ -80,27 +82,17 @@ function addHistory(page) {
   // A feed that had no messages continues the page's last group
   if (previous && !lastGroups.has(feed)) lastGroups.set(feed, previous);
   if (history.more) {
-    history.button ||= olderButton(feed);
+    history.button ||= element("button", "older", "Show older messages", {onclick: () => askOlder(feed)});
     history.button.disabled = false;
     feed.prepend(history.button);
   }
 }
 
-function olderButton(feed) {
-  const button = element("button", "older", "Show older messages");
-  button.addEventListener("click", () => askOlder(feed));
-  return button;
-}
 // The last message's sender, time, and row in each feed. The next message from the same
 // sender joins the last message's group if it comes soon after and nothing else came
 // between. Each group of messages is in a .group element, so a theme can lay out a group
 // as one post. The first row of a group has the sender's name and picture.
 const lastGroups = new WeakMap();
-const groupWith = (row) => {
-  const group = element("div", "group");
-  group.append(row);
-  return group;
-};
 // The code that you're running and its problems. `run` is set from when the server shows
 // the code as "input" until it says that the code is "done". The format is {code,
 // problems, replies, done}. `done` is non-nil only for a run that another part of the
@@ -145,13 +137,12 @@ export function timeElement(seconds) {
 
 // A button for admins that puts the game back in its state before the entry with this seq
 function revertButton(seq) {
-  const button = element("button", "revert", "Revert", {title: "Put the game back as it was before this"});
-  button.addEventListener("click", () => {
+  return element("button", "revert", "Revert", {title: "Put the game back as it was before this", onclick: () => {
     const reason = prompt("Put the game back as it was before this, for everyone? Why:");
-    // The game state before this entry equals the state after the previous entry
-    if (reason !== null) sendRevert(seq - 1, reason.trim() || undefined);
-  });
-  return button;
+    // The game state before this entry equals the state after the previous entry. The
+    // server answers with an error if the revert fails (see Game:revert).
+    if (reason !== null) sendJSON({revert: seq - 1, reason: reason.trim() || undefined});
+  }});
 }
 
 // A button that opens a message's menu (see menus.js). The button shows when the message's
@@ -159,8 +150,8 @@ function revertButton(seq) {
 function menuButton(id) {
   const button = element("button", "message-menu", "⋯", {
     title: "What you can do with this message", "aria-haspopup": "dialog",
+    onclick: () => openMenu(messageReference(id), button),
   });
-  button.addEventListener("click", () => openMenu(messageReference(id), button));
   return button;
 }
 
@@ -173,15 +164,15 @@ export function reactionsElement(reactions, reference) {
   if (!Array.isArray(reactions) || !reactions.length) return null;
   const list = element("div", "reactions");
   for (const {emoji, count, mine} of reactions.filter((r) => r && typeof r.emoji === "string")) {
-    const button = element("button", "reaction" + (mine ? " mine" : ""), {
+    const shown = [element("span", "reaction-emoji", emoji)];
+    if (count > 0) shown.push(element("span", "reaction-count", String(count)));
+    const code = `${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`;
+    list.append(element("button", "reaction" + (mine ? " mine" : ""), shown, {
       "aria-pressed": String(!!mine),
       title: mine ? `Take back ${emoji}` : `React with ${emoji}`,
       dataset: {emoji},
-    });
-    button.append(element("span", "reaction-emoji", emoji));
-    if (count > 0) button.append(element("span", "reaction-count", String(count)));
-    button.addEventListener("click", () => send(`${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`));
-    list.append(button);
+      onclick: () => send(code),
+    }));
   }
   return list;
 }
@@ -196,6 +187,22 @@ function timeOf(msg) {
   return (msg.time || Date.now()) / 1000;
 }
 
+// A row with a gutter and a body, like a message's row. The row's classes are "row",
+// `cls` and "first" if `who` is given. `hue` is the ID of the person whose hue the row
+// has, if any. `seconds` is the row's time. A row that starts a group has `who`, a list
+// of an avatar and then the names for the head, like the sender's name and a tag. Then
+// the avatar goes in the gutter, and the head with the names and the time starts the
+// body. Another row has only the time in its gutter. Returns {row, body}. The direct
+// messages' rows use rowFrame too (see direct_messages.js).
+export function rowFrame(cls, hue, seconds, who) {
+  const row = element("div", `row ${cls}${who ? " first" : ""}`), body = element("div", "body");
+  const time = timeElement(seconds), [avatar, ...names] = who || [];
+  if (hue) row.style.setProperty("--hue", hueOf(hue));
+  if (who) body.append(element("div", "head", [...names, time]));
+  row.append(element("div", "gutter", [who ? avatar : time]), body);
+  return {row, body};
+}
+
 // A row for a message from the server. The message format is {text, from, private, time,
 // id, seq, parts, censored}. People are their IDs. A message with `from` is chat that the
 // person `from` said. Private chat is just for some people. A message without `from` is
@@ -207,27 +214,14 @@ function timeOf(msg) {
 // text. A row that's `grouped` with the previous row has no header, only the
 // message's time.
 function messageRow(msg, grouped) {
-  const time = timeOf(msg);
-  const row = element("div", "row " + (msg.from ? "chat" : "game"));
-  row.classList.toggle("private", !!msg.private);
-  row.classList.toggle("mentioned", mentionsMe(msg.text));
-  if (msg.from) row.style.setProperty("--hue", hueOf(msg.from));
-  const gutter = element("div", "gutter"), body = element("div", "body");
-  if (grouped) {
-    gutter.append(timeElement(time));
-  } else {
-    row.classList.add("first");
-    if (msg.from) gutter.append(avatarNode(msg.from));
-    else {
-      const avatar = element("div", "avatar", "§", {"aria-hidden": "true"});
-      gutter.append(avatar);
-    }
-    const head = element("div", "head");
-    head.append(msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"));
-    if (msg.private) head.append(element("span", "tag", "private"));
-    head.append(timeElement(time));
-    body.append(head);
-  }
+  const cls = (msg.from ? "chat" : "game") + (msg.private ? " private" : "")
+    + (mentionsMe(msg.text) ? " mentioned" : "");
+  const who = grouped ? null : [
+    msg.from ? avatarNode(msg.from) : element("div", "avatar", "§", {"aria-hidden": "true"}),
+    msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"),
+    ...(msg.private ? [element("span", "tag", "private")] : []),
+  ];
+  const {row, body} = rowFrame(cls, msg.from, timeOf(msg), who);
   const text = element("div", "text");
   if (typeof msg.censored === "string") {
     text.classList.add("censored-message");
@@ -243,7 +237,6 @@ function messageRow(msg, grouped) {
   body.append(text);
   const reactions = msg.id !== undefined && reactionsElement(msg.reactions, messageReference(msg.id));
   if (reactions) body.append(reactions);
-  row.append(gutter, body);
   if (msg.id !== undefined) row.append(menuButton(msg.id));
   if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
   if (msg.seq) row.dataset.seq = msg.seq;
@@ -266,7 +259,7 @@ function appendMessage(feed, msg) {
     && last.row.parentElement === feed.lastElementChild;
   const row = messageRow(msg, grouped);
   if (grouped) last.row.parentElement.append(row);
-  else feed.append(groupWith(row));
+  else feed.append(element("div", "group", [row]));
   lastGroups.set(feed, {sender, time, row});
 }
 
@@ -356,39 +349,25 @@ function finishRun() {
     for (const reply of replies) justYouRow(reply.title, replyElement(reply));
     return;
   }
-  const text = element("div", "text");
-  text.append(formatMessage("```nomsu\n" + code + "\n```"));
-  const edit = element("button", "edit-run", "Edit", {title: "Put this code in the editor"});
-  edit.addEventListener("click", () => emit("edit code", code));
+  const text = element("div", "text", [formatMessage("```nomsu\n" + code + "\n```")]);
+  const edit = element("button", "edit-run", "Edit",
+    {title: "Put this code in the editor", onclick: () => emit("edit code", code)});
   justYouRow("Your code", text, ...replies.map(replyElement), ...problems.map(problemElement), edit);
 }
 
 // A row that's just for you, with a name in its header
 function justYouRow(name, ...contents) {
   changeLog(shown, () => {
-    const row = element("div", "row private first run"), gutter = element("div", "gutter");
-    const body = element("div", "body"), head = element("div", "head");
-    row.style.setProperty("--hue", hueOf(myId));
-    gutter.append(avatarNode(myId));
-    head.append(element("span", "name", name), element("span", "tag", "just you"), timeElement(Date.now() / 1000));
-    body.append(head, ...contents);
-    row.append(gutter, body);
-    shown.append(groupWith(row));
+    const {row, body} = rowFrame("private run", myId, Date.now() / 1000,
+      [avatarNode(myId), element("span", "name", name), element("span", "tag", "just you")]);
+    body.append(...contents);
+    shown.append(element("div", "group", [row]));
   });
 }
 
 // A reply's view. The reply format is {title, parts}.
-function replyElement(reply) {
-  const view = element("div", "widgets");
-  view.append(...widgetElements(reply.parts));
-  return view;
-}
-
-function problemElement(text) {
-  const problem = element("div", "out error");
-  problem.append(...withReferences(text));
-  return problem;
-}
+const replyElement = (reply) => element("div", "widgets", widgetElements(reply.parts));
+const problemElement = (text) => element("div", "out error", withReferences(text));
 
 // A problem with text that you sent. The problem waits to show with the code that you're
 // running (see finishRun). If no code is running, like for a problem with table talk, the
@@ -400,12 +379,8 @@ function addProblem(text) {
     captured = null;
     return done({problems: [text], replies: []});
   }
-  changeLog(shown, () => {
-    const row = element("div", "row first"), body = element("div", "body");
-    body.append(problemElement(text));
-    row.append(element("div", "gutter"), body);
-    shown.append(row);
-  });
+  changeLog(shown, () => shown.append(element("div", "row first",
+    [element("div", "gutter"), element("div", "body", [problemElement(text)])])));
 }
 
 // A view that the rules sent back for code that you ran. The reply format is {title,

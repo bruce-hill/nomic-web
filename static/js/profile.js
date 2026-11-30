@@ -24,8 +24,7 @@ function showProfile(id, anchor, focus, hover = false) {
   const profile = profileOf(id), url = profileUrl(id);
   const picture = element("div", "avatar");
   fillAvatar(picture, id);
-  const name = element("div", "profile-name", fullNameOf(id));
-  name.id = "profile-name";
+  const name = element("div", "profile-name", fullNameOf(id), {id: "profile-name"});
   const sub = element("div", "profile-sub", ["@" + nameOf(id), profile.pronouns].filter(Boolean).join(" · "));
   const facts = element("dl");
   const fact = (label, value) => {
@@ -35,10 +34,7 @@ function showProfile(id, anchor, focus, hover = false) {
   fact("Location", profile.location);
   if (!url) fact("Playing as", "a guest");
   const links = element("div", "profile-links");
-  const link = (text, href) => {
-    const a = element("a", null, text, {href, target: "_blank", rel: "noopener"});
-    links.append(a);
-  };
+  const link = (text, href) => links.append(element("a", null, text, {href, target: "_blank", rel: "noopener"}));
   if (url) link("Recurse profile ↗", url);
   if (typeof profile.github === "string" && /^[A-Za-z0-9-]+$/.test(profile.github)) {
     link("GitHub ↗", `https://github.com/${profile.github}`);
@@ -49,10 +45,7 @@ function showProfile(id, anchor, focus, hover = false) {
   if (links.childElementCount) node.append(links);
   // A link to the direct messages with the person. The rules decide whether the person may
   // be messaged when a message is sent (see rules/25-direct-messages.nom).
-  if (id !== myId) {
-    const message = element("a", "profile-message", "Message", {href: messagesAddress(id)});
-    node.append(message);
-  }
+  if (id !== myId) node.append(element("a", "profile-message", "Message", {href: messagesAddress(id)}));
   const menu = element("div", "profile-menu");
   node.append(menu);
   fillMenu(menu, personReference(id), undefined, hover);

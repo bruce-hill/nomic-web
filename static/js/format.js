@@ -48,9 +48,8 @@ function referenceNode(ref) {
   else {
     // A span that acts like a button. A button's text can't be selected, so the reference in
     // a button couldn't be copied.
-    node = element("span", "ref-pill", {tabIndex: 0, role: "button"});
-    node.append(element("span", "ref-name", displayText(ref)), rawText(ref.text));
-    node.setAttribute("aria-haspopup", "dialog");
+    node = element("span", "ref-pill", [element("span", "ref-name", displayText(ref)), rawText(ref.text)],
+      {tabIndex: 0, role: "button", "aria-haspopup": "dialog"});
   }
   node.dataset.ref = ref.text;
   node.dataset.kind = ref.kind;
@@ -75,33 +74,28 @@ export function renameReferences() {
 }
 
 // The hidden text of a reference. The text is in the page so that selections include it.
-function rawText(raw) {
-  const span = element("span", "raw", raw, {"aria-hidden": "true"});
-  return span;
-}
+const rawText = (raw) => element("span", "raw", raw, {"aria-hidden": "true"});
 
 // A quote of a message, by its number. The quote shows the message's author and the start
 // of its text. Clicking the quote scrolls to the message, if it's still in the log. A
 // quote of a message that the server didn't send the page says that the message isn't in
 // the log. `raw` is the quote's reference.
 export function quoteNode(id, raw) {
-  const msg = knownMessages.get(id), node = element("button", "quote");
-  node.dataset.id = id;
-  node.dataset.ref = raw;
-  if (msg && msg.from) node.style.setProperty("--hue", hueOf(msg.from));
+  const msg = knownMessages.get(id);
   const who = element("span", "quote-who", quoteWho(msg));
-  const said = element("span", "quote-text");
-  said.append(...withReferences(quoted(msg)));
-  node.append(who, said, rawText(raw));
-  node.title = msg ? "Go to this message" : "This message isn't in the log";
-  node.addEventListener("click", () => {
-    const row = messageRowOf(id);
-    if (!row) return;
-    row.scrollIntoView({block: "center", behavior: scrollBehavior()});
-    row.classList.remove("flash");
-    void row.offsetWidth;
-    row.classList.add("flash");
+  const said = element("span", "quote-text", withReferences(quoted(msg)));
+  const node = element("button", "quote", [who, said, rawText(raw)], {
+    dataset: {id, ref: raw}, title: msg ? "Go to this message" : "This message isn't in the log",
+    onclick: () => {
+      const row = messageRowOf(id);
+      if (!row) return;
+      row.scrollIntoView({block: "center", behavior: scrollBehavior()});
+      row.classList.remove("flash");
+      void row.offsetWidth;
+      row.classList.add("flash");
+    },
   });
+  if (msg && msg.from) node.style.setProperty("--hue", hueOf(msg.from));
   return node;
 }
 
@@ -111,12 +105,8 @@ export function quoteNode(id, raw) {
 function relativeTime(seconds, raw) {
   const date = new Date(seconds * 1000);
   if (Number.isNaN(date.getTime())) return element("span", null, raw);
-  const node = element("time", "relative");
-  node.append(element("span", "when", formatRelative(seconds)), rawText(raw));
-  node.dateTime = date.toISOString();
-  node.title = date.toLocaleString();
-  node.dataset.seconds = String(seconds);
-  return node;
+  return element("time", "relative", [element("span", "when", formatRelative(seconds)), rawText(raw)],
+    {dateTime: date.toISOString(), title: date.toLocaleString(), dataset: {seconds: String(seconds)}});
 }
 function keepTimesFresh() {
   for (const node of document.querySelectorAll("time.relative > .when")) {
@@ -135,10 +125,8 @@ const EMPHASIS = {"*": "strong", "/": "em", "_": "u"};
 const BEFORE_EMPHASIS = /[\s([{"']/, AFTER_EMPHASIS = /[\s.,;:!?)\]}"'-]/;
 const MAX_EMPHASIS = 1000; // characters, so that long lines of markers don't take long
 
-function linkElement(url, label) {
-  const a = element("a", null, label, {href: url, target: "_blank", rel: "noopener noreferrer nofollow"});
-  return a;
-}
+const linkElement = (url, label) =>
+  element("a", null, label, {href: url, target: "_blank", rel: "noopener noreferrer nofollow"});
 
 // The code, link, or reference at i in some text, or null. The format is {length, node}.
 // formatInline doesn't look for formatting inside code, links, and references, and emphasis
@@ -178,9 +166,7 @@ function emphasisAt(text, i, budget) {
     if (skip) { k += skip.length - 1; continue; }
     if (text[k] === marker && k > i + 1 && !/\s/.test(text[k - 1])
         && (k + 1 === text.length || AFTER_EMPHASIS.test(text[k + 1]) || isMarker(text[k + 1]))) {
-      const node = element(tag);
-      node.append(...formatInline(text.slice(i + 1, k), budget));
-      return {length: k - i + 1, node};
+      return {length: k - i + 1, node: element(tag, null, formatInline(text.slice(i + 1, k), budget))};
     }
   }
   return null;

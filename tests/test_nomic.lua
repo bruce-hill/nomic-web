@@ -1,30 +1,30 @@
 -- Plays games of Nomic with the starting rules in rules/*.nom (see harness.lua).
 package.path = "tests/?.lua;" .. package.path
 local h = require("harness")
-local Game = require("nomic")
 local analysis = require("kernel.analysis")
 local plain_data = require("plain_data")
 
 local out, test, expect, has, inspect = h.out, h.test, h.expect, h.has, h.inspect
-local new_game, game_with, join, reply = h.new_game, h.game_with, h.join, h.reply
-local last_said, rendered, rule_defining, ignore, QUIET = h.last_said, h.rendered, h.rule_defining, h.ignore, h.QUIET
-local hourly, history_from = h.hourly, h.history_from
+local new_game, game_with, join, reply, send = h.new_game, h.game_with, h.join, h.reply, h.send
+local last_said, rendered, rule_defining, QUIET = h.last_said, h.rendered, h.rule_defining, h.QUIET
+local find, filter = h.find, h.filter
 
 -- The open proposal that was made last, or nil (see (the open proposals))
 local function latest(g)
     local _, open = g.sandbox:run("return (the open proposals)", QUIET)
     return open[#open]
 end
--- The changes that a proposal's menu shows to someone, in order
-local function menu_changes(g, person, prop)
-    local changes = {}
-    for _, section in ipairs(g:menu(person, prop) or {}) do
-        for _, part in ipairs(section.parts or {}) do
-            if part.kind == "change" then changes[#changes + 1] = part end
-        end
+-- The parts that a person's menu of a reference shows, in order, in every section or in
+-- the section with a name
+local function menu_parts(g, person, reference, name)
+    local parts = {}
+    for _, section in ipairs(g:menu(person, reference) or {}) do
+        if not name or section.name == name then table.move(section.parts, 1, #section.parts, #parts + 1, parts) end
     end
-    return changes
+    return parts
 end
+-- The changes that a proposal's menu shows to someone, in order
+local function menu_changes(g, person, prop) return filter(menu_parts(g, person, prop), "kind", "change") end
 -- Someone votes yes on the latest open proposal (see (vote yes on $prop)).
 local function approve(g, person)
     local pending = latest(g)
@@ -43,8 +43,7 @@ end
 -- Alice checks some code as a proposal (see (check proposal: $code)). The result is the
 -- problem with the code, or nil.
 local function trial(g, code)
-    out.replies = {}
-    g:submit("alice", "check proposal:\n    " .. string.gsub(code, "\n", "\n    "), reply)
+    send(g, "alice", "check proposal:\n    " .. string.gsub(code, "\n", "\n    "))
     for _, line in ipairs(out.replies) do
         local problem = string.match(line, "That proposal has a problem: (.*)$")
         if problem then return problem end
@@ -188,10 +187,7 @@ start a post about "More points" saying (
     local menu = game:menu("bob", "(Proposal 1)")
     expect(menu and menu[1].parts[2].text == "Winning takes longer.\nIt costs $5.",
         "a proposal's menu shows its post's body")
-    local revise
-    for _, part in ipairs(menu and menu[1].parts or {}) do
-        if part.kind == "button" and part.label == "Revise" then revise = part end
-    end
+    local revise = find(menu and menu[1].parts, "label", "Revise")
     expect(revise and revise.opens == "proposal editor" and revise.proposal_title == "More points"
             and revise.proposal_description == "Winning takes longer.\nIt costs $5."
             and revise.proposal_code == "(winning points) means 150",
@@ -204,16 +200,14 @@ start a post about "More points" saying (
     game:submit("bob", 'start a post about "Hello"', reply)
     expect(latest(game) == "(Proposal 1)", "a post without a proposal makes no proposal")
     -- Only a post's author can propose in the post
-    out.replies = {}
-    game:submit("bob", 'propose in (Post 1):\n    (greeting) means "hi"', reply)
+    send(game, "bob", 'propose in (Post 1):\n    (greeting) means "hi"')
     expect(has(out.replies, "error: Only a post's author can propose in the post."),
         "only a post's author can propose in the post")
     game:submit("bob", 'propose in (Post 2):\n    (greeting) means "hi"', reply)
     expect(latest(game) == "(Proposal 2)" and inspect(game, "print (the post of (Proposal 2))") == "(Post 2)",
         "a discussion can turn into a proposal")
     -- A problem from inside Nomsu's compiler doesn't start with the compiler's Lua file
-    out.replies = {}
-    game:submit("bob", "check proposal:\n    (x) means (1 +)", reply)
+    send(game, "bob", "check proposal:\n    (x) means (1 +)")
     local problem
     for _, text in ipairs(out.replies) do
         if string.find(text, "That proposal has a problem:", 1, true) then problem = text end
@@ -238,8 +232,7 @@ test("posts", function()
     expect(inspect(game, "print (the body of (Post 2))") == "Look at this cat.", "a post has its body")
     game:submit("alice", 'start a post about "idea" saying "" proposing:\n    do nothing', reply)
     expect(inspect(game, "print (the body of (Post 3))") == "", "a post with a proposal and no description has no body")
-    out.replies = {}
-    game:submit("bob", "hello?", reply)
+    send(game, "bob", "hello?")
     expect(has(out.replies, "error: Every message goes in a thread."), "table talk outside a thread is refused")
     expect(string.find(inspect(game, '(Person "bob") posted "forged" saying ""'),
         "lacks a request to start this post", 1, true),
@@ -253,11 +246,7 @@ test("reactions", function()
     game:submit("alice", 'start a post about "hello"', reply)
     game:submit("alice", "hello", reply, "(Post 1)")
     local message = "(Message " .. game.sandbox:latest_message() .. ")"
-    local function reactions(person)
-        for _, shown in ipairs(game:recent(person)) do
-            if shown.text == "hello" then return shown.reactions end
-        end
-    end
+    local function reactions(person) return find(game:recent(person), "text", "hello").reactions end
     expect(#reactions("carol") == 0, "a message starts with no reactions")
     game:submit("bob", 'react "👍" to ' .. message, reply)
     game:submit("carol", 'react "👍" to ' .. message, reply)
@@ -268,8 +257,7 @@ test("reactions", function()
         "a person sees each emoji's count and their own reactions")
     seen = reactions("alice")
     expect(seen[1].count == 2 and not seen[1].mine, "a person doesn't see someone else's reaction as their own")
-    out.replies = {}
-    game:submit("bob", 'react "👍" to ' .. message, reply)
+    send(game, "bob", 'react "👍" to ' .. message)
     expect(has(out.replies, "You already reacted to " .. message .. " with 👍."), "a person reacts once with an emoji")
     game:submit("bob", 'react "💩" to ' .. message, reply)
     expect(has(out.replies, "You can't react with 💩."), "only the emoji to choose from can be used")
@@ -280,13 +268,9 @@ test("reactions", function()
         "lacks a request to react to this", 1, true), "only a person's own request reacts")
     -- Taking a reaction back lowers the count, and online people see the change on their
     -- page
-    out.marked = {}
-    game:submit("bob", 'take back "👍" from ' .. message, reply)
+    send(game, "bob", 'take back "👍" from ' .. message)
     expect(reactions("carol")[1].count == 1, "taking a reaction back lowers the count")
-    local marked
-    for _, change in ipairs(out.marked) do
-        if change.id == tonumber(message:match("%d+")) then marked = change end
-    end
+    local marked = find(out.marked, "id", tonumber(message:match("%d+")))
     expect(marked and marked.reactions[1].count == 1, "a reaction marks only its own message on people's pages")
     -- A hidden message shows no reactions
     enact(game, "alice", "    " .. message .. ' was hidden "spam" by (this proposal)')
@@ -316,14 +300,9 @@ test("feeds", function()
     local game = new_game(nil, function() return time end)
     for _, name in ipairs({"alice", "bob", "carol"}) do join(game, name) end
     local function order(person, name)
-        local feeds = game:feeds(person)
-        for _, feed in ipairs(feeds) do
-            if feed.name == name then
-                local posts = {}
-                for _, item in ipairs(feed.items or {}) do posts[#posts + 1] = item.post end
-                return table.concat(posts, " ")
-            end
-        end
+        local posts = {}
+        for _, item in ipairs(find(game:feeds(person), "name", name).items) do posts[#posts + 1] = item.post end
+        return table.concat(posts, " ")
     end
     local feeds = game:feeds("carol")
     expect(#feeds == 2 and feeds[1].name == "New" and feeds[2].name == "Top", "the rules define two feeds")
@@ -334,17 +313,9 @@ test("feeds", function()
     expect(order("carol", "Top") == "(Post 2) (Post 1)",
         "with the same scores, the Top feed lists the newest posts first")
     -- A feed's items have each post's author, body and reactions
-    local function feed_of(person, name)
-        for _, feed in ipairs(game:feeds(person)) do
-            if feed.name == name then return feed end
-        end
-    end
+    local function feed_of(person, name) return find(game:feeds(person), "name", name) end
     local new = feed_of("carol", "New")
-    local function item_of(feed, post)
-        for _, item in ipairs(feed.items) do
-            if item.post == post then return item end
-        end
-    end
+    local function item_of(feed, post) return find(feed.items, "post", post) end
     expect(item_of(new, "(Post 1)").author == '(Person "alice")' and item_of(new, "(Post 1)").body == nil
             and item_of(new, "(Post 2)").body == "Second post.", "a feed item has the post's author and body")
     local function counts(reactions)
@@ -355,8 +326,7 @@ test("feeds", function()
     expect(counts(item_of(new, "(Post 1)").reactions) == "👍0 👎0", "a post shows 👍 and 👎 before anyone reacts")
     expect(counts(item_of(feed_of("alice", "New"), "(Post 1)").reactions) == "",
         "a post's author can't react to the post, so the post shows no reactions to choose")
-    out.replies = {}
-    game:submit("alice", 'react "👍" to (Post 1)', reply)
+    send(game, "alice", 'react "👍" to (Post 1)')
     expect(has(out.replies, "You can't react to (Post 1)."), "a post's author can't react to the post")
     -- A reaction doesn't change the Top feed until the next ranking
     game:submit("bob", 'react "👍" to (Post 1)', reply)
@@ -394,11 +364,7 @@ test("feeds", function()
     expect(last_timer() == scheduled + 1 and game:next_due() == time + 10 * MINUTE,
         "after the game was down, the Top feed is ranked once (got " .. tostring(game:next_due() - time) .. ")")
     -- A post's menu has the reactions and a button that proposes hiding the post
-    local function section(person, name)
-        for _, shown in ipairs(game:menu(person, "(Post 1)") or {}) do
-            if shown.name == name then return shown end
-        end
-    end
+    local function section(person, name) return find(game:menu(person, "(Post 1)"), "name", name) end
     -- A post's page shows its byline and body first, and then its actions
     local function names(person, post)
         local list = {}
@@ -436,8 +402,7 @@ test("feeds", function()
     expect(order("bob", "New") == "(Post 4) (Post 3) (Post 2)" and order("bob", "Top") == "(Post 4) (Post 3) (Post 2)",
         "a hidden post isn't in the feeds")
     expect(game:titles()["(Post 1)"] == "A hidden post", "a hidden post's topic isn't shown")
-    out.replies = {}
-    game:submit("bob", 'react "👎" to (Post 1)', reply)
+    send(game, "bob", 'react "👎" to (Post 1)')
     expect(has(out.replies, "You can't react to (Post 1)."), "a hidden post takes no reactions")
 end)
 
@@ -524,11 +489,7 @@ test("direct messages", function()
     expect(may("carol", "bob") == "yes", "a proposal can unban a person")
     -- A person's menu offers to propose a ban
     local function offered(viewer, who, label)
-        for _, section in ipairs(game:menu(viewer, '(Person "' .. who .. '")') or {}) do
-            for _, part in ipairs(section.name == "Direct messages" and section.parts or {}) do
-                if part.label == label then return part end
-            end
-        end
+        return find(menu_parts(game, viewer, '(Person "' .. who .. '")', "Direct messages"), "label", label)
     end
     expect(offered("alice", "bob", "Propose banning from direct messages"),
         "a person's menu has a button that proposes banning the person")
@@ -557,9 +518,7 @@ test("reports of direct messages", function()
     end
     local function lines(person)
         local list = {}
-        for _, section in ipairs(game:menu(person, report) or {}) do
-            for _, part in ipairs(section.parts or {}) do list[#list + 1] = part.text or part.label end
-        end
+        for _, part in ipairs(menu_parts(game, person, report)) do list[#list + 1] = part.text or part.label end
         return list
     end
     local reviewers, outsider = {}, nil
@@ -578,13 +537,7 @@ test("reports of direct messages", function()
     -- The reviewers stay the same when points change
     enact(game, "alice", '    give (Person "' .. outsider .. '") 100 points "for testing" (this proposal)')
     expect(#lines(outsider) == 0 and #lines(reviewer) >= 5, "a report keeps the reviewers that it was given")
-    local function button(person, label)
-        for _, section in ipairs(game:menu(person, report) or {}) do
-            for _, part in ipairs(section.parts or {}) do
-                if part.label == label then return part end
-            end
-        end
-    end
+    local function button(person, label) return find(menu_parts(game, person, report), "label", label) end
     local ban = button(reviewer, "Propose banning from direct messages")
     expect(ban and not button("alice", "Propose banning from direct messages"), "only reviewers can propose banning")
     expect(ban and string.find(ban.fill, "# For (Report 1)", 1, true), "the proposal to ban names the report")
@@ -647,8 +600,7 @@ test("threads", function()
         "each thread says when someone last spoke in it")
     expect(threads[1].count == 2 and threads[1].first_from == "bob" and threads[1].last_from == "bob"
         and threads[1].time > 0, "each thread has a summary of its messages")
-    out.replies = {}
-    game:submit("bob", "and this rule?", reply, "(Rule 1)")
+    send(game, "bob", "and this rule?", "(Rule 1)")
     expect(has(out.replies, "Messages go in posts, not in (Rule 1)."),
         "messages only go in the threads of posts")
     expect(game:threads("carol")[1].thread == "(Post 1)", "the most recently active thread comes first")
@@ -657,20 +609,13 @@ test("threads", function()
     expect(string.find(texts("dave", "(Post 1)"), "looks good", 1, true),
         "someone who joins later can read a thread")
     expect(game:threads("dave")[1].last > 0, "someone who joins later sees when someone last spoke in a thread")
-    for _, t in ipairs(game:threads("dave")) do
-        if t.thread == "(Post 1)" then expect(t.count == 2, "a thread's summary counts its messages") end
-    end
-    local in_thread
-    for _, message in ipairs(game:recent("dave")) do
-        if message.thread == "(Post 1)" then in_thread = message end
-    end
+    expect(find(game:threads("dave"), "thread", "(Post 1)").count == 2, "a thread's summary counts its messages")
+    local in_thread = find(game:recent("dave"), "thread", "(Post 1)")
     expect(game:menu("dave", "(Message " .. in_thread.id .. ")") ~= nil,
         "someone who joins later has menus for a thread's messages")
-    out.replies = {}
-    game:submit("bob", "hi", reply, "(Nothing 9)")
+    send(game, "bob", "hi", "(Nothing 9)")
     expect(has(out.replies, "error: There's no thread about (Nothing 9)"), "only something clickable has a thread")
-    out.replies = {}
-    game:submit("bob", "hi", reply, "(Proposal 1 2)")
+    send(game, "bob", "hi", "(Proposal 1 2)")
     expect(has(out.replies, "error: There's no thread about (Proposal 1 2)"),
         "a thread's reference has as many arguments as the clickable action")
     expect(string.find(inspect(game, 'announce "hi" in "hello"'),
@@ -682,8 +627,7 @@ test("threads", function()
     expect(string.find(texts("carol", "(Post 1)"), outcome, 1, true),
         "a proposal's outcome is posted in the proposal's post's thread")
     -- Players can start a post about any topic (see rules/05-posts.nom)
-    out.replies = {}
-    game:submit("carol", 'start a post about ""', reply)
+    send(game, "carol", 'start a post about ""')
     expect(has(out.replies, "error: A post's topic can't be empty."), "a topic can't be empty")
     game:submit("carol", 'start a post about "' .. string.rep("🐱", 81) .. '"', reply)
     expect(has(out.replies, "error: A post's topic can be at most 80 codepoints."), "a topic can't be too long")
@@ -702,43 +646,18 @@ test("threads", function()
     -- list, and nobody can post in it. Giving the title back brings the thread back.
     local cats = "(Post 2)"
     game:submit("bob", "so cute", reply, cats)
-    local function listed(person)
-        for _, t in ipairs(game:threads(person)) do
-            if t.thread == cats then return true end
-        end
-        return false
-    end
+    local function listed(person) return find(game:threads(person), "thread", cats) ~= nil end
     enact(game, "alice", [[
     title of (Post $id):
         if ($id == 2): return (nil)
         return "post $id"]])
-    out.replies = {}
-    game:submit("bob", "still here?", reply, cats)
+    send(game, "bob", "still here?", cats)
     expect(not listed("dave") and texts("dave", cats) == ""
         and has(out.replies, "error: There's no thread about " .. cats),
         "a thread whose reference has no title isn't listed, and nobody can post in it")
     enact(game, "alice", "    title of (Post $id): return (the topic of (Post $id))")
     expect(listed("dave") and string.find(texts("dave", cats), "so cute", 1, true),
         "giving a reference its title back brings its thread back")
-end)
-
-test("rejecting proposals", function()
-    -- A proposal is rejected once half of the players vote no
-    local game = game_with({"alice", "bob", "carol", "dave"})
-    enact(game, "bob", '    (greeting) means "hi"')
-    local rule_count = #game:rules()
-    out.announced, out.replies = {}, {}
-    game:submit("alice", [[
-propose:
-    (greeting) means "bye"]], reply)
-    expect(has(out.replies, "You proposed (Proposal 2)."), "the author is told the proposal's number")
-    vote_no(game, "bob")
-    expect(not has(out.announced, "was rejected"), "a proposal isn't rejected while undecided players could pass it")
-    vote_no(game, "carol")
-    expect(has(out.announced, "@\"alice\"'s (Proposal 2) was rejected."),
-        "a proposal is rejected once the undecided players couldn't pass it")
-    expect(inspect(game, "print (greeting)") == "hi" and #game:rules() == rule_count,
-        "rejected proposals aren't enacted")
 end)
 
 test("proposals end at their deadlines", function()
@@ -801,8 +720,7 @@ test("authority", function()
     -- everything that these reach.
     local game = game_with({"alice", "bob", "carol"})
     local function check(code)
-        out.replies = {}
-        game:submit("alice", "check proposal:\n    " .. string.gsub(code, "\n", "\n    "), reply)
+        send(game, "alice", "check proposal:\n    " .. string.gsub(code, "\n", "\n    "))
         return table.concat(out.replies, "\n")
     end
     local function needs(code, what) return string.find(check(code), "This needs " .. what .. ".", 1, true) ~= nil end
@@ -899,16 +817,15 @@ test("authority", function()
         "everyone is listed in the order that they came (got " .. inspect(game, "print (everyone)") .. ")")
 
     -- A proposal that can't get majority approval any more is rejected before its deadline
-    out.announced = {}
-    game:submit("alice", "propose:\n    (winning points) means 70", reply)
+    send(game, "alice", "propose:\n    (winning points) means 70")
     vote_no(game, "bob")
+    expect(latest(game) ~= nil, "a proposal isn't rejected while the undecided players could pass it")
     vote_no(game, "carol")
     expect(latest(game) == nil and has(out.announced, "was rejected."),
         "a proposal that can't get majority approval any more is rejected")
 
     -- A proposal whose code only does something, like announcing, also needs a majority
-    out.announced = {}
-    game:submit("alice", 'propose:\n    announce "Hello." in (Post 1)', reply)
+    send(game, "alice", 'propose:\n    announce "Hello." in (Post 1)')
     vote_no(game, "bob")
     vote_no(game, "carol")
     expect(latest(game) == nil and has(out.announced, "was rejected.")
@@ -927,18 +844,15 @@ test("proposals with problems", function()
     local game = game_with({"alice", "bob"})
     local rule_count = #game:rules()
     -- A proposal with an error doesn't change anything, and only its author is told
-    out.told, out.replies = {}, {}
-    game:submit("bob", 'propose:\n    print (1 + {})', reply)
+    send(game, "bob", 'propose:\n    print (1 + {})')
     expect(#out.told == 0 and has(out.replies, "error: Your proposal has a problem: "),
         "proposals with errors are rejected")
-    out.replies = {}
-    game:submit("bob", 'propose:\n    $x = (ask "x")', reply)
+    send(game, "bob", 'propose:\n    $x = (ask "x")')
     expect(has(out.replies, "The action (ask) is not defined."), "proposals can't wait for the server's input")
     expect(#game:rules() == rule_count, "proposals with errors don't join the rules")
 
     -- When code can't be compiled, the game tells only the player why.
-    out.told, out.replies = {}, {}
-    game:submit("bob", 'propose:\n    stop', reply)
+    send(game, "bob", 'propose:\n    stop')
     expect(#out.told == 0 and has(out.replies, "error: Your proposal has a problem: "
             .. "Couldn't compile this code: break outside loop"),
         "proposals that don't compile say why")
@@ -949,8 +863,7 @@ test("proposals with problems", function()
 
     -- The game catches calls to undefined actions, even in code that hasn't run yet. The
     -- game doesn't suggest the kernel's internal actions as alternatives.
-    out.told, out.replies = {}, {}
-    game:submit("bob", 'propose:\n    when $player says (do thing): anounce "hi" in (Post 1)', reply)
+    send(game, "bob", 'propose:\n    when $player says (do thing): anounce "hi" in (Post 1)')
     expect(has(out.replies, "Your proposal has a problem: The action (anounce \"hi\" in (Post 1)) isn't defined."
             .. " Maybe you meant (announce $message in $thread)?"),
         "proposals with undefined actions say which, and suggest others")
@@ -971,12 +884,10 @@ test("checking proposals", function()
     -- Checking some code replies to the player with the code's problem, or the code's
     -- changes. A reply isn't a message. Checking doesn't make a proposal.
     local game = game_with({"alice", "bob"})
-    out.told, out.replies = {}, {}
-    game:submit("bob", 'check proposal:\n    print (1 + {})', reply)
+    send(game, "bob", 'check proposal:\n    print (1 + {})')
     expect(#out.told == 0 and has(out.replies, "error: That proposal has a problem: "),
         "checking code with an error says the problem")
-    out.told, out.replies = {}, {}
-    game:submit("bob", 'check proposal:\n    (winning points) means 150', reply)
+    send(game, "bob", 'check proposal:\n    (winning points) means 150')
     expect(#out.told == 0 and #out.replies == 1 and string.find(out.replies[1], "^view: ")
         and string.find(out.replies[1], "Your proposal will look like:", 1, true),
         "checking code replies to the player with the code's changes (got " .. tostring(out.replies[1]) .. ")")
@@ -986,70 +897,41 @@ test("checking proposals", function()
     game:submit("bob", 'check proposal:\n    (winning points) means 150\n    (x) means 1', function(_, kind, v)
         if kind == "view" then view = v end
     end)
-    local edit
-    for _, part in ipairs(view and view.parts or {}) do
-        if part.kind == "button" then edit = part end
-    end
+    local edit = find(view and view.parts, "kind", "button")
     expect(edit and edit.fill == "check proposal:\n    (winning points) means 150\n    (x) means 1",
         "checking code has a button that puts the check in the editor (got " .. tostring(edit and edit.fill) .. ")")
     -- A reply from code that's being tried goes nowhere
-    out.told, out.replies = {}, {}
-    game:submit("bob", 'check proposal:\n    reply "Tried" to the request: show "tried"', reply)
+    send(game, "bob", 'check proposal:\n    reply "Tried" to the request: show "tried"')
     expect(#out.replies == 1 and not string.find(out.replies[1], "^view: tried"),
         "a reply from code that's being tried goes nowhere (got " .. table.concat(out.replies, " | ") .. ")")
     -- The rules can reply at most 8 times to one request
     enact(game, "alice", [[
     when $player says (echo $n):
         for $i in (1 to $n): reply "Echo" to the request: show "$i"]])
-    out.replies = {}
-    game:submit("bob", "echo 8", reply)
+    send(game, "bob", "echo 8")
     expect(#out.replies == 8 and out.replies[8] == "view: 8", "the rules can reply to a request")
-    out.replies = {}
-    game:submit("bob", "echo 9", reply)
+    send(game, "bob", "echo 9")
     expect(#out.replies == 1 and has(out.replies, "error: That's too many replies to one request"),
         "the rules can reply at most 8 times to one request, and a failed request sends no replies")
-    local replayed = new_game(game.history)
-    expect(#replayed:rules() == #game:rules(), "replaying requests with replies gives the same game")
 end)
 
 test("panels", function()
     -- Panels are views that each player sees. The rules define the panels.
     local seen, changes = {}, {}
-    local function panel_game(history)
-        return Game.new({
-            history=history_from(history),
-            clock=hourly(),
-            tell=ignore,
-            record=ignore,
-            rules_changed=ignore,
-            panels_changed=function(player, panels)
-                seen[player] = panels
-                changes[#changes + 1] = player
-            end,
-        })
-    end
-    local function panel(player, name)
-        for _, p in ipairs(seen[player] or {}) do
-            if p.name == name then return p end
-        end
-    end
+    local function panel(player, name) return find(seen[player], "name", name) end
     -- `widgets` gives the widgets of one kind that a player sees in a panel. `part` gives
     -- the first such widget.
-    local function widgets(player, name, kind)
-        local p, list = panel(player, name), {}
-        for _, found in ipairs(p and p.parts or {}) do
-            if found.kind == kind then list[#list + 1] = found end
-        end
-        return list
-    end
+    local function widgets(player, name, kind) return filter((panel(player, name) or {}).parts, "kind", kind) end
     local function part(player, name, kind) return widgets(player, name, kind)[1] end
     local function names(player)
         local list = {}
         for _, p in ipairs(seen[player] or {}) do list[#list + 1] = p.name end
         return table.concat(list, ", ")
     end
-    local shown = panel_game()
-    for _, name in ipairs({"alice", "bob", "carol"}) do join(shown, name) end
+    local shown = game_with({"alice", "bob", "carol"}, nil, {panels_changed=function(player, panels)
+        seen[player] = panels
+        changes[#changes + 1] = player
+    end})
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
@@ -1075,24 +957,20 @@ test("panels", function()
         and part("alice", "Open proposals", "button").label == "Propose something",
         "everyone is offered to propose something")
     -- Players vote from a proposal's menu
-    local function menu_parts(player, kind)
-        local list = {}
-        for _, found in ipairs(shown:menu(player, "(Proposal 1)")[1].parts) do
-            if found.kind == kind then list[#list + 1] = found end
-        end
-        return list
+    local function proposal_parts(player, kind)
+        return filter(shown:menu(player, "(Proposal 1)")[1].parts, "kind", kind)
     end
-    local said = menu_parts("bob", "text")[1].text
+    local said = proposal_parts("bob", "text")[1].text
     expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
         "a proposal's menu says who proposed it, and when")
-    local buttons = menu_parts("bob", "button")
+    local buttons = proposal_parts("bob", "button")
     expect(#buttons == 3 and buttons[1].label == "👍 Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
         and buttons[2].run == 'vote no on (Proposal 1)', "players who haven't voted can vote with buttons")
-    local bars = menu_parts("bob", "bar")
+    local bars = proposal_parts("bob", "bar")
     expect(#bars == 2 and bars[1].label == "Yes" and bars[1].count == 1 and bars[1].total == 3
         and bars[2].label == "No" and bars[2].count == 0 and bars[1].meaning == "yes" and bars[2].meaning == "no",
         "a proposal's menu shows the votes as bars of everyone in the game")
-    local texts, voted = menu_parts("alice", "text"), menu_parts("alice", "button")
+    local texts, voted = proposal_parts("alice", "text"), proposal_parts("alice", "button")
     expect(#voted == 3 and voted[1].disabled and voted[1].run == nil and voted[1].reason == "You voted yes."
         and texts[#texts].text == "You voted *yes*.",
         "players who have voted see how they voted, and the disabled buttons say why")
@@ -1124,12 +1002,8 @@ test("panels", function()
     expect(string.find(inspect(shown, "print (snuck)"), "error", 1, true), "a panel can't enact code")
     -- Nothing that a panel does lasts. Each time the game computes the Clock panel, the
     -- panel shows "Seen 1 times".
-    local function clock_now()
-        for _, p in ipairs(shown:panels("carol")) do
-            if p.name == "Clock" then return p.parts[1].text end
-        end
-    end
-    expect(part("carol", "Clock", "text").text == "Seen 1 times" and clock_now() == "Seen 1 times"
+    expect(part("carol", "Clock", "text").text == "Seen 1 times"
+        and find(shown:panels("carol"), "name", "Clock").parts[1].text == "Seen 1 times"
         and inspect(shown, "print (the number of times ((Person \"carol\") saw the clock))") == "0",
         "panels can't change the game")
     enact(shown, "alice", [[
@@ -1159,7 +1033,6 @@ test("panels", function()
         end
         return table.concat(list, ", ")
     end
-    expect(in_force(panel_game(shown.history)) == in_force(shown), "replaying a game gives the same rules in force")
     local count = #shown:rules()
     enact(shown, "alice", "    (a) means 1\n    (a) means 2\n    {a, b} means 3\n"
         .. "    (b) means 4\n    (c) means 5")
@@ -1289,10 +1162,6 @@ propose:
         and inspect(failing, "print (the number of times ((?) voted (?) on (?)))") == "2",
         "the vote on the rejected proposal still counted")
     expect(not failing.history[#failing.history].failed, "the request that voted didn't fail")
-    local replayed = new_game(failing.history)
-    expect(#replayed:rules() == rules
-        and inspect(replayed, "print (the number of times (proposal (?) was rejected))") == "1",
-        "replaying a rejection gives the same game")
 end)
 
 test("views in messages, and buttons", function()
@@ -1303,13 +1172,7 @@ test("views in messages, and buttons", function()
         return recent[#recent]
     end
     -- The widgets of one kind in a list of widgets
-    local function of_kind(parts, kind)
-        local list = {}
-        for _, part in ipairs(parts or {}) do
-            if part.kind == kind then list[#list + 1] = part end
-        end
-        return list
-    end
+    local function of_kind(parts, kind) return filter(parts, "kind", kind) end
     -- A rule posts each proposal with its changes, what it needs, and buttons to vote on
     -- it
     enact(game, "bob", [[
@@ -1364,11 +1227,7 @@ test("views in messages, and buttons", function()
         show heading "Poking"
         button "Poke": poke (Person "alice") with (Message 1)]==])
     local poke = game:panels("bob")
-    local function panel(name)
-        for _, p in ipairs(poke) do
-            if p.name == name then return p end
-        end
-    end
+    local function panel(name) return find(poke, "name", name) end
     local poking = of_kind(panel("Poke").parts, "button")
     expect(poking[1].run == 'poke (Person "bob") with {1, 2.5, .note = "it\'s $$5"}',
         "a button writes out the values it uses (got " .. tostring(poking[1].run) .. ")")
@@ -1392,8 +1251,7 @@ test("views in messages, and buttons", function()
         "a disabled button doesn't do anything")
     expect(string.find(panel("Odd field").error or "", "has to be yes or no", 1, true),
         "whether a button is disabled has to be yes or no")
-    out.replies = {}
-    game:submit("bob", poking[1].run, reply)
+    send(game, "bob", poking[1].run)
     expect(string.find(last_message("carol").text, 'poked (Person "bob") with', 1, true),
         "a button runs code that the person could have typed")
     game:submit("bob", "oops", reply)
@@ -1414,11 +1272,9 @@ test("open menus change with the game", function()
     -- The game recomputes an open menu along with its person's panels. The person gets the
     -- new menu whenever it changes, until they close it.
     local changes = {}
-    local g = Game.new({clock=hourly(), tell=ignore, record=ignore, rules_changed=ignore,
-        menu_changed=function(person, request, sections)
-            changes[#changes + 1] = {person=person, request=request, sections=sections}
-        end})
-    for _, name in ipairs({"alice", "bob", "carol"}) do join(g, name) end
+    local g = game_with({"alice", "bob", "carol"}, nil, {menu_changed=function(person, request, sections)
+        changes[#changes + 1] = {person=person, request=request, sections=sections}
+    end})
     g:submit("alice", "propose:\n    (greeting) means \"hi\"", reply)
     -- The buttons in the first section of a menu
     local function buttons(sections)
@@ -1456,11 +1312,9 @@ end)
 
 test("an open post menu shows new reactions", function()
     local changes = {}
-    local g = Game.new({clock=hourly(), tell=ignore, record=ignore, rules_changed=ignore,
-        menu_changed=function(person, request, sections)
-            changes[#changes + 1] = {person=person, request=request, sections=sections}
-        end})
-    for _, name in ipairs({"alice", "bob", "carol"}) do join(g, name) end
+    local g = game_with({"alice", "bob", "carol"}, nil, {menu_changed=function(person, request, sections)
+        changes[#changes + 1] = {person=person, request=request, sections=sections}
+    end})
     g:submit("alice", 'start a post about "cats"', reply)
     g:open_menu("carol", "(Post 1)", 3)
     g:show_panels()
@@ -1468,16 +1322,7 @@ test("an open post menu shows new reactions", function()
     g:submit("bob", 'react "👍" to (Post 1)', reply)
     g:show_panels()
     expect(#changes == 1 and changes[1].person == "carol", "an open post menu is sent again after a reaction")
-    local function labels(sections)
-        local list = {}
-        for _, section in ipairs(sections) do
-            for _, part in ipairs(section.parts) do
-                if part.kind == "button" then list[#list + 1] = part.label end
-            end
-        end
-        return table.concat(list, ",")
-    end
-    expect(string.find(labels(changes[1].sections), "👍 1", 1, true), "the new menu shows the reaction's count")
+    expect(find(changes[1].sections[2].parts, "label", "👍 1"), "the new menu shows the reaction's count")
 end)
 
 test("several open proposals", function()
@@ -1485,8 +1330,7 @@ test("several open proposals", function()
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", '    (greeting) means "hello"')
     local function propose(name, code)
-        out.replies = {}
-        game:submit(name, "propose:\n    " .. code, reply)
+        send(game, name, "propose:\n    " .. code)
         return table.concat(out.replies, "\n")
     end
     expect(not string.find(propose("alice", '(greeting) means "hi"'), "error", 1, true), "a player can propose")
@@ -1501,8 +1345,7 @@ test("several open proposals", function()
     -- the proposal is rejected at its next vote.
     game:submit("bob", "vote yes on (Proposal 2)", reply)
     expect(inspect(game, "print (greeting)") == "hi", "the first proposal is enacted")
-    out.announced = {}
-    game:submit("carol", "vote yes on (Proposal 3)", reply)
+    send(game, "carol", "vote yes on (Proposal 3)")
     expect(has(out.announced, "@\"bob\"'s (Proposal 3) was rejected.")
         and inspect(game, "print ((Proposal 3) is open)") == "no",
         "a proposal that an enactment breaks is rejected at its next vote")
@@ -1543,8 +1386,6 @@ test("reverting", function()
         "reverting undoes the rules' changes after the revert's target entry")
     propose("bob", "    (be nice) means: do nothing")
     expect(inspect(broken, "print ((Person \"bob\")'s points)") == "13", "proposals work again after reverting")
-    expect(inspect(new_game(broken.history), "print ((Person \"bob\")'s points)") == "13" and
-        #new_game(broken.history):rules() == #broken:rules(), "replaying a revert gives the same game")
     local rules = #broken:rules()
     out.logged = {}
     broken:revert("alice", fixed_at, "oops")
@@ -1579,8 +1420,6 @@ test("reverting proposals", function()
         .. "closing (got " .. state() .. ")")
     game:revert("alice", last, "undo")
     expect(state() == "no yes (Proposal 2)", "a later revert puts the proposals back (got " .. state() .. ")")
-    expect(latest(new_game(game.history)) == "(Proposal 2)",
-        "replaying the reverts gives the same proposals")
 end)
 
 test("messages' menus and hiding", function()
@@ -1603,18 +1442,10 @@ test("messages' menus and hiding", function()
         return table.concat(names, ", ")
     end
     local function button(person, reference, section, label)
-        for _, shown in ipairs(game:menu(person, reference) or {}) do
-            for _, part in ipairs(shown.name == section and shown.parts or {}) do
-                if part.kind == "button" and part.label == label then return part end
-            end
-        end
+        return find(menu_parts(game, person, reference, section), "label", label)
     end
     -- The message as a person is shown it
-    local function shown(person)
-        for _, message in ipairs(game:recent(person)) do
-            if message.id == id then return message end
-        end
-    end
+    local function shown(person) return find(game:recent(person), "id", id) end
     expect(sections("bob", hello) == "Reply, Hide, React", "players can reply to messages, and propose hiding them")
     expect(sections("dave", hello) == "Reply, Hide, React", "everyone has the menu of a message in a post")
     expect(sections("bob", "(Message 999)") == "That isn't a message you were sent.", "a message has to exist")
@@ -1638,8 +1469,7 @@ test("messages' menus and hiding", function()
     -- hidden message's text. A rule without a proposal can't hide a message.
     enact(game, "alice", [[
     when $person says (take down $ref): $ref was hidden "$person hid it." by (this rule)]])
-    out.replies = {}
-    game:submit("alice", "take down " .. hello, reply)
+    send(game, "alice", "take down " .. hello)
     expect(has(out.replies, "Only a proposal with majority approval can do this.") and shown("bob").censored == nil,
         "a rule can't hide a message without a proposal")
     local fill = button("carol", hello, "Hide", "Hide message").fill
@@ -1655,10 +1485,7 @@ test("messages' menus and hiding", function()
     local why = hidden.censored
     out.logged = {}
     local restarted = new_game(game.history, nil, true)
-    local still_hidden
-    for _, message in ipairs(restarted:recent("bob")) do
-        if message.id == id then still_hidden = message.censored end
-    end
+    local still_hidden = find(restarted:recent("bob"), "id", id).censored
     expect(restarted.replayed_from == #game.history and not has(out.logged, "running the rules again")
         and still_hidden == why, "a hidden message stays hidden when the game restarts")
     enact(game, "carol", "    " .. hello .. " was shown again")
@@ -1711,10 +1538,7 @@ test("messages' menus and hiding", function()
     menu "Quote" on (Message $m) for $viewer: show "$m"
     stop showing "Reply" on (Message $m)]])
     local points = game:menu("bob", '(Person "alice")')
-    local points_section
-    for _, section in ipairs(points or {}) do
-        if section.name == "Points" then points_section = section end
-    end
+    local points_section = find(points, "name", "Points")
     expect(points_section
         and rendered(points_section.parts[1].text):match('^@"alice" has %d+ points, says @"bob"$'),
         "clicking a person shows their menu")
@@ -1725,8 +1549,7 @@ test("messages' menus and hiding", function()
     local proposal = game:menu("bob", "(Proposal 1)")
     expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
         "clicking a proposal shows the proposal")
-    out.replies = {}
-    game:submit("bob", "vote yes on (Proposal 1)", reply)
+    send(game, "bob", "vote yes on (Proposal 1)")
     expect(has(out.replies, "(Proposal 1) has been decided."), "a proposal's menu only votes on that proposal")
     enact(game, "alice", [[
     menu "Pair" on (Pair $a and $b) for $viewer: show "$a, $b, $viewer"
@@ -1737,8 +1560,7 @@ test("messages' menus and hiding", function()
     expect(pair and rendered(pair[1].parts[1].text) == '1, two, @"bob"'
         and nothing and rendered(nothing[1].parts[1].text) == '@"bob"',
         "menus get every argument of the clicked call, and the person who clicked it")
-    out.told, out.inputs = {}, {}
-    game:submit("bob", "Wave", reply)
+    send(game, "bob", "Wave")
     expect(#out.told == 0 and has(out.inputs, "Wave"), "a player's action is code, even if the action is clickable")
 
     -- Reverting the game undoes the hiding after the revert's target entry

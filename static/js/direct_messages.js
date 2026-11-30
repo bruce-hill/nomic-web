@@ -1,10 +1,10 @@
 import {$, element} from "./dom.js";
 import {on} from "./events.js";
-import {sendDM, sendDMHistory, sendDMRead, sendDMReport, sendDMBlock} from "./connection.js";
+import {sendJSON} from "./connection.js";
 import {myId, nameOf, fullNameOf, isKnown, everyone, hueOf, avatarNode, nameNode} from "./people.js";
 import {personReference} from "./lib/references.js";
 import {formatMessage, withReferences} from "./format.js";
-import {timeElement} from "./log.js";
+import {rowFrame} from "./log.js";
 import {openMenu} from "./menus.js";
 import {NomsuEditor} from "./editor.js";
 import {updateHint} from "./completion.js";
@@ -94,18 +94,11 @@ function showList() {
     const row = element("a", "dm-row" + (unread > 0 ? " unread" : ""), {href: messagesAddress(id)});
     if (id === current) row.setAttribute("aria-current", "page");
     row.style.setProperty("--hue", hueOf(id));
-    const picture = avatarNode(id), body = element("div", "dm-row-body"), head = element("div", "dm-row-head");
     const name = element("span", "name person-name", fullNameOf(id), {dataset: {id}});
-    const time = element("time", null, shortTime(last.time));
-    time.dateTime = new Date(last.time).toISOString();
-    head.append(name, time);
+    const time = element("time", null, shortTime(last.time), {dateTime: new Date(last.time).toISOString()});
     const preview = element("div", "dm-preview", (last.sender === myId ? "You: " : "") + withDisplayText(last.text).replace(/\s+/g, " "));
-    body.append(head, preview);
-    row.append(picture, body);
-    if (unread > 0) {
-      const count = element("span", "dm-count", String(unread), {"aria-label": `${unread} unread`});
-      row.append(count);
-    }
+    row.append(avatarNode(id), element("div", "dm-row-body", [element("div", "dm-row-head", [name, time]), preview]));
+    if (unread > 0) row.append(element("span", "dm-count", String(unread), {"aria-label": `${unread} unread`}));
     return row;
   });
   $("dm-list").replaceChildren(...(rows.length ? rows : [element("p", "dm-none",
@@ -120,34 +113,26 @@ const GROUP_MILLISECONDS = 5 * 60 * 1000;
 // A row for a message. The row is the first of a group if `first`, and then it has the
 // sender's picture and name. A later row has only the message's time.
 function messageRow(message, first) {
-  const row = element("div", "row chat" + (first ? " first" : ""));
-  row.style.setProperty("--hue", hueOf(message.sender));
+  const who = first && [avatarNode(message.sender), nameNode(message.sender, "name")];
+  const {row, body} = rowFrame("chat", message.sender, message.time / 1000, who);
   row.dataset.seq = message.seq;
-  const gutter = element("div", "gutter"), body = element("div", "body");
-  if (first) {
-    gutter.append(avatarNode(message.sender));
-    const head = element("div", "head");
-    head.append(nameNode(message.sender, "name"), timeElement(message.time / 1000));
-    body.append(head);
-  } else {
-    gutter.append(timeElement(message.time / 1000));
+  body.append(element("div", "text", [formatMessage(message.text)]));
+  // You can report a message that someone sent you. The Report button shows when the
+  // message's row is hovered (see button.message-menu in log.css).
+  if (message.sender !== myId) {
+    row.append(element("button", "message-menu dm-report-button", "Report",
+      {title: "Report this message", onclick: () => openReport(message)}));
   }
-  const text = element("div", "text");
-  text.append(formatMessage(message.text));
-  body.append(text);
-  row.append(gutter, body);
-  // You can report a message that someone sent you
-  if (message.sender !== myId) row.append(reportButton(message));
   return row;
 }
 
-// A button that opens the dialog to report a message. The button shows when the message's row
-// is hovered (see button.message-menu in log.css).
-function reportButton(message) {
-  const button = element("button", "message-menu dm-report-button", "Report", {title: "Report this message"});
-  button.addEventListener("click", () => openReport(message));
-  return button;
+// Show some text in a problem's element, like #dm-problem
+function showProblem(id, text) {
+  $(id).replaceChildren(...withReferences(text));
+  $(id).classList.remove("hidden");
 }
+
+const OFFLINE = "You're not connected, so that wasn't sent. Try again once you're back online.";
 
 // The message that the dialog reports
 let reporting = null;
@@ -163,12 +148,9 @@ function openReport(message) {
 
 function sendReport() {
   if (!reporting) return;
-  if (!sendDMReport(current, reporting.seq, $("dm-report-note").value.trim())) {
-    const problem = $("dm-report-problem");
-    problem.textContent = "You're not connected, so that wasn't sent. Try again once you're back online.";
-    problem.classList.remove("hidden");
-    return;
-  }
+  // The server answers with {type="dm_reported", with, problem} (see showDirectReported)
+  const note = $("dm-report-note").value.trim();
+  if (!sendJSON({dm_report: current, seq: reporting.seq, note})) return showProblem("dm-report-problem", OFFLINE);
   $("dm-report-send").disabled = true;
 }
 
@@ -176,9 +158,7 @@ function sendReport() {
 // above the editor. Otherwise, show the problem in the dialog.
 function showDirectReported(person, problemText) {
   if (problemText) {
-    const problem = $("dm-report-problem");
-    problem.replaceChildren(...withReferences(problemText));
-    problem.classList.remove("hidden");
+    showProblem("dm-report-problem", problemText);
     $("dm-report-send").disabled = false;
     return;
   }
@@ -196,9 +176,8 @@ function showConversation() {
   const log = $("dm-log"), body = $("dm-log-body");
   const nodes = [], {more, asked} = stateOf(current);
   if (more) {
-    const older = element("button", "older", "Show older messages", {disabled: stateOf(current).loading});
-    older.addEventListener("click", () => askOlder(current));
-    nodes.push(older);
+    nodes.push(element("button", "older", "Show older messages",
+      {disabled: stateOf(current).loading, onclick: () => askOlder(current)}));
   }
   let group = null, previous = null;
   for (const message of sorted(current)) {
@@ -259,7 +238,8 @@ function showPane() {
 // Ask for the latest page of a conversation, or for the page before the oldest message
 function ask(id, before) {
   const state = stateOf(id);
-  if (state.loading || !sendDMHistory(id, before)) return;
+  // The server answers with {type="dm_history"} (see addDirectHistory)
+  if (state.loading || !sendJSON({dm_history: id, before})) return;
   state.asked = state.loading = true;
 }
 function askOlder(id) {
@@ -276,7 +256,8 @@ function markRead() {
   if (!conversation || !conversation.unread) return;
   const seq = conversation.last.seq;
   if (!stateOf(current).messages.has(seq) || (readSent.get(current) || 0) >= seq) return;
-  if (sendDMRead(current, seq)) readSent.set(current, seq);
+  // The server answers with the list of conversations (see setConversations)
+  if (sendJSON({dm_read: current, seq})) readSent.set(current, seq);
 }
 
 // Set the list of conversations (see Game:dm_list) and the people that you blocked (see
@@ -326,9 +307,7 @@ function addDirectHistory(page) {
 // Show why a message wasn't sent, and put the message back in the editor
 function showDirectProblem(person, text) {
   if (person !== current) return;
-  const problem = $("dm-problem");
-  problem.replaceChildren(...withReferences(text));
-  problem.classList.remove("hidden");
+  showProblem("dm-problem", text);
   if (pending !== null && !editor.text().trim()) editor.setText(pending);
   pending = null;
 }
@@ -340,9 +319,9 @@ function showMatches() {
     && (!search || nameOf(id).toLowerCase().includes(search) || fullNameOf(id).toLowerCase().includes(search)));
   people.sort((a, b) => fullNameOf(a).localeCompare(fullNameOf(b)));
   $("dm-matches").replaceChildren(...(people.length ? people.slice(0, 8).map((id) => {
-    const link = element("a", "dm-match", {href: messagesAddress(id)});
+    const link = element("a", "dm-match", [avatarNode(id), element("span", "name", fullNameOf(id))],
+      {href: messagesAddress(id)});
     link.style.setProperty("--hue", hueOf(id));
-    link.append(avatarNode(id), element("span", "name", fullNameOf(id)));
     return link;
   }) : [element("p", "dm-none", "Nobody matches.")]));
 }
@@ -394,12 +373,8 @@ export function leftMessages() {
 function submit() {
   const text = editor.text().trim();
   if (!text || current === null) return;
-  if (!sendDM(current, text)) {
-    const problem = $("dm-problem");
-    problem.textContent = "You're not connected, so that wasn't sent. Try again once you're back online.";
-    problem.classList.remove("hidden");
-    return;
-  }
+  // The server answers with {type="dm"} or {type="dm_problem"} (see addDirectMessage)
+  if (!sendJSON({dm_send: current, text})) return showProblem("dm-problem", OFFLINE);
   pending = text;
   $("dm-problem").classList.add("hidden");
   $("dm-notice").classList.add("hidden");
@@ -429,7 +404,8 @@ export function initDirectMessages() {
     if (current === null) return;
     const blocking = !blocked.has(current);
     if (blocking && !confirm(`Block ${fullNameOf(current)}? Neither of you will be able to message the other.`)) return;
-    sendDMBlock(current, blocking);
+    // The server answers with the list of conversations, or with {type="dm_problem"}
+    sendJSON({dm_block: current, blocked: blocking});
   });
   // The person's menu has the rules' buttons, like proposing a ban (see
   // rules/25-direct-messages.nom)

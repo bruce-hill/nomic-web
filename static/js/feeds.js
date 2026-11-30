@@ -43,11 +43,8 @@ function chooseFeed(name) {
 function tabs(current) {
   const bar = element("div", "feed-tabs", {role: "tablist"});
   for (const feed of feeds) {
-    const tab = element("button", "feed-tab", feed.name);
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-selected", String(feed === current));
-    tab.addEventListener("click", () => chooseFeed(feed.name));
-    bar.append(tab);
+    bar.append(element("button", "feed-tab", feed.name,
+      {role: "tab", "aria-selected": String(feed === current), onclick: () => chooseFeed(feed.name)}));
   }
   return bar;
 }
@@ -69,11 +66,7 @@ function postItem({post, author, body: bodyText, reactions: reacted}) {
       {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})));
   }
   item.append(title, meta);
-  if (typeof bodyText === "string") {
-    const body = element("div", "feed-body");
-    body.append(formatMessage(bodyText));
-    item.append(body);
-  }
+  if (typeof bodyText === "string") item.append(element("div", "feed-body", [formatMessage(bodyText)]));
   const reactions = reactionsElement(reacted, post);
   if (reactions) item.append(reactions);
   return item;

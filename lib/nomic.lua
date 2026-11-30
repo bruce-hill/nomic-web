@@ -116,36 +116,23 @@ end
 local Game = {}
 Game.__index = Game
 
--- Try enacting a proposal in the game, and then undo the code's work (see
--- kernel/trial.lua). Returns the problem with enacting the proposal, or nil if there
--- isn't one.
-function Game:trial(prop)
-    return trial(self.sandbox, prop, self.log)
-end
-
--- Do the work of an entry of the history with fn(), and then add the entry to the
--- history and save it. All of this happens in a transaction that the record of
--- events joins (see EventLog:transaction). So the entry is saved with its events,
--- including its messages. If saving the entry fails, like when the disk is full, the game
--- stays as it was and the entry never happened. The error then propagates. Saving is the
--- last step, so the entry is saved only if everything else worked. This function returns
--- fn's results.
+-- Do the work of an entry of the history with fn(), and then add the entry to the history
+-- and save it. All of this happens in a transaction that the record of events joins (see
+-- EventLog:transaction). So the entry is saved with its events, including its messages.
+-- If saving the entry fails, like when the disk is full, the game stays as it was and the
+-- entry never happened. The error then propagates. Saving is the last step, so the entry
+-- is saved only if everything else worked. This function returns fn's results.
 function Game:commit(entry, fn)
     return self.event_log:transaction(function()
         local results = table.pack(fn())
-        self:note(entry)
+        -- An entry's request can be any plain data, like a number, not just a table
+        table.insert(self.history, entry)
+        self.last_time = math.tointeger(entry.time)
         -- The database's data now includes this entry (see EventLog:fact)
         self.event_log:set_fact("head", #self.history)
         self.record(entry)
         return table.unpack(results, 1, results.n)
     end)
-end
-
--- Add an entry to the history (see Game:commit). An entry's request can be any plain data,
--- like a number, not just a table.
-function Game:note(entry)
-    table.insert(self.history, entry)
-    self.last_time = math.tointeger(entry.time)
 end
 
 -- The IDs of everyone who has come to the game
@@ -233,6 +220,20 @@ function Game:threads(person, titles)
     return list
 end
 
+-- fn's results, worked out like a panel as of the last entry, in a transaction that's
+-- always rolled back (see Kernel:worked_out)
+function Game:worked_out(fn)
+    local results = Limits.run_unlimited(function()
+        return self.sandbox:worked_out(self.last_time or 0, function() return table.pack(fn()) end)
+    end)
+    return table.unpack(results, 1, results.n)
+end
+
+-- Log the first of the problems with the rules' (what $player sees of $message)
+function Game:log_seeing_problems(problems)
+    if #problems > 0 then self.log("working out what people see of messages failed: " .. problems[1]) end
+end
+
 -- A page of the messages in a thread that a person sees, in chronological order (max:
 -- THREAD_PAGE). `thread` is the thread's reference. If `before` is given, the page has
 -- the messages before message number `before`. Otherwise, the page has the thread's
@@ -241,44 +242,38 @@ end
 -- Game:recent's, and the game keeps what the person was shown in the same way.
 function Game:thread_messages(person, thread, before)
     if not thread or not self:has_thread(thread) then return {}, false end
-    local found = Limits.run_unlimited(function()
-        return self.sandbox:worked_out(self.last_time or 0, function()
-            local messages, more, problems = self.sandbox:thread_messages(person, thread, before, THREAD_PAGE)
-            return {messages=messages, more=more, problems=problems}
-        end)
+    local messages, more, problems = self:worked_out(function()
+        return self.sandbox:thread_messages(person, thread, before, THREAD_PAGE)
     end)
-    if #found.problems > 0 then self.log("working out what people see of messages failed: " .. found.problems[1]) end
+    self:log_seeing_problems(problems)
     local list, shown = {}, self.chat_shown[person] or {}
     self.chat_shown[person] = shown
-    for i = #found.messages, 1, -1 do
-        local message = found.messages[i]
-        shown[message.id] = plain_data.serialize(message)
-        list[#list + 1] = message
+    for i = #messages, 1, -1 do
+        shown[messages[i].id] = plain_data.serialize(messages[i])
+        list[#list + 1] = messages[i]
     end
-    return list, found.more
+    return list, more
 end
 
 -- Some messages as each of some people sees them, by the people's IDs, in a transaction
 -- that's always rolled back (see Kernel:seen). `handles` lists the messages' handles. The
 -- game logs the problems with the rules' (what $player sees of $message).
 function Game:seen_by(ids, handles)
-    local result = Limits.run_unlimited(function()
-        return self.sandbox:worked_out(self.last_time or 0, function()
-            local seen, problems = {}, {}
-            for _, id in ipairs(ids) do
-                local list = {}
-                for _, handle in ipairs(handles) do
-                    local message, problem = self.sandbox:seen(id, handle)
-                    if message then list[#list + 1] = message end
-                    if problem then problems[#problems + 1] = problem end
-                end
-                seen[id] = list
+    local seen, problems = self:worked_out(function()
+        local seen, problems = {}, {}
+        for _, id in ipairs(ids) do
+            local list = {}
+            for _, handle in ipairs(handles) do
+                local message, problem = self.sandbox:seen(id, handle)
+                if message then list[#list + 1] = message end
+                if problem then problems[#problems + 1] = problem end
             end
-            return {seen=seen, problems=problems}
-        end)
+            seen[id] = list
+        end
+        return seen, problems
     end)
-    if #result.problems > 0 then self.log("working out what people see of messages failed: " .. result.problems[1]) end
-    return result.seen
+    self:log_seeing_problems(problems)
+    return seen
 end
 
 -- The most recent messages that a person sees, in chronological order (max: MAX_RECENT).
@@ -287,20 +282,17 @@ end
 -- private, parts, thread, censored} (see Kernel:seen). The game keeps what the person was
 -- shown, so it can tell when the messages change (see Game:refresh_chat).
 function Game:recent(person)
-    local found = Limits.run_unlimited(function()
-        return self.sandbox:worked_out(self.last_time or 0, function()
-            local messages, problems = self.sandbox:recent_messages(person, MAX_RECENT)
-            return {messages=messages, problems=problems}
-        end)
+    local messages, problems = self:worked_out(function()
+        return self.sandbox:recent_messages(person, MAX_RECENT)
     end)
-    if #found.problems > 0 then self.log("working out what people see of messages failed: " .. found.problems[1]) end
-    local titles, list = self:titles(), {}
-    for i = #found.messages, 1, -1 do
-        local message = found.messages[i]
-        if titles[message.thread] then list[#list + 1] = message end
+    self:log_seeing_problems(problems)
+    local titles, list, shown = self:titles(), {}, {}
+    for i = #messages, 1, -1 do
+        local message = messages[i]
+        if titles[message.thread] then
+            list[#list + 1], shown[message.id] = message, plain_data.serialize(message)
+        end
     end
-    local shown = {}
-    for _, message in ipairs(list) do shown[message.id] = plain_data.serialize(message) end
     self.chat_shown[person] = shown
     return list
 end
@@ -316,41 +308,31 @@ function Game:refresh_chat(ids)
     for _, id in ipairs(ids) do
         local before = self.chat_shown[id]
         if before then
-            local changed, removed, now, oldest = {}, {}, {}, math.huge
-            for _, message in ipairs(self:recent(id)) do
-                local text = plain_data.serialize(message)
-                now[message.id], oldest = text, math.min(oldest, message.id)
-                if before[message.id] and before[message.id] ~= text then
-                    message.to = {id}
-                    changed[#changed + 1] = message
-                end
-            end
-            local older = {}
-            for message_id in next, before do
-                if message_id < oldest then
-                    older[#older + 1] = references.message(message_id)
-                elseif not now[message_id] then
-                    removed[#removed + 1] = message_id
-                end
-            end
+            local messages, oldest = self:recent(id), math.huge
+            for _, message in ipairs(messages) do oldest = math.min(oldest, message.id) end
             -- Game:recent forgot the older messages, so the game keeps the ones that the
             -- person still sees
-            local still = {}
+            local older, now = {}, self.chat_shown[id]
+            for message_id in next, before do
+                if message_id < oldest then older[#older + 1] = references.message(message_id) end
+            end
             if #older > 0 then
                 titles = titles or self:titles()
                 for _, message in ipairs(self:seen_by({id}, older)[id]) do
                     if titles[message.thread] then
-                        local text = plain_data.serialize(message)
-                        still[message.id], self.chat_shown[id][message.id] = true, text
-                        if before[message.id] ~= text then
-                            message.to = {id}
-                            changed[#changed + 1] = message
-                        end
+                        now[message.id], messages[#messages + 1] = plain_data.serialize(message), message
                     end
                 end
             end
+            local changed, removed = {}, {}
+            for _, message in ipairs(messages) do
+                if before[message.id] and before[message.id] ~= now[message.id] then
+                    message.to = {id}
+                    changed[#changed + 1] = message
+                end
+            end
             for message_id in next, before do
-                if message_id < oldest and not still[message_id] then removed[#removed + 1] = message_id end
+                if not now[message_id] then removed[#removed + 1] = message_id end
             end
             table.sort(removed)
             if #removed > 0 then self.removed(id, removed) end
@@ -484,21 +466,19 @@ function Game.new(opts)
     self.clock = opts.clock or system_clock
     self.starting_rules = opts.rules
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
-    self.panels_changed, self.log = opts.panels_changed or ignore, opts.log or ignore
-    self.menu_changed, self.threads_changed = opts.menu_changed or ignore, opts.threads_changed or ignore
-    self.feeds_changed = opts.feeds_changed or ignore
-    self.notifications_changed = opts.notifications_changed or ignore
-    self.removed, self.marked = opts.removed or ignore, opts.marked or ignore
+    for _, name in ipairs({"panels_changed", "log", "menu_changed", "threads_changed", "feeds_changed",
+        "notifications_changed", "removed", "marked", "schedule_changed"}) do
+        self[name] = opts[name] or ignore
+    end
     self.online = opts.online or function() return self:everyone_ids() end
     self.panels_due = opts.panels_due or function() self:show_panels() end
-    self.schedule_changed = opts.schedule_changed or ignore
-    -- The serialized panels that each person was last shown, so that the game can tell when
-    -- they change. `shown_at` has the number of times that the game had changed when
+    -- The serialized panels that each person was last shown, so that the game can tell
+    -- when they change. `shown_at` has the number of times that the game had changed when
     -- each person was last shown panels (see Game:changed).
     self.shown, self.shown_at, self.changes = {}, {}, 0
-    -- The serialized feeds that each person was last shown (see Game:show_feeds)
+    -- The serialized feeds that each person was last shown (see Game:feeds)
     self.shown_feeds, self.shown_notifications = {}, {}
-    -- The reads of working out each person's notifications (see Game:work_out_notifications)
+    -- The reads of working out each person's notifications (see Game:notifications)
     self.notification_reads = {}
     -- The menu that each person has open, by their ID (see Game:open_menu)
     self.menus = {}
@@ -638,7 +618,9 @@ function Game:handle_entry(entry, who, reply)
             notice=function(recipient, text) notices[#notices + 1] = {to=recipient, text=text} end,
             reply=function(view) replies[#replies + 1] = view end,
             send=ignore,
-            try=function(prop) return self:trial(prop) end,
+            -- A trial enacts a proposal and then undoes the code's work (see
+            -- kernel/trial.lua)
+            try=function(prop) return trial(self.sandbox, prop, self.log) end,
         }
         local saved, sent, run_ok, result, output = pcall(self.commit, self, entry, function()
             local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)
@@ -667,9 +649,7 @@ function Game:handle_entry(entry, who, reply)
             self.threads_changed()
         end
         if run_ok then
-            self:tell_new_messages(before)
-            self:tell_reactions(before)
-            if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
+            self:tell_messages(before)
         end
         for _, notice in ipairs(run_ok and notices or {}) do self.tell(notice.to, {text=notice.text}) end
         if run_ok and reply then
@@ -687,44 +667,32 @@ function Game:handle_entry(entry, who, reply)
     end)
 end
 
--- Tell the people who are online the new messages that they see. The new messages are
--- the messages after the event numbered `before` (see Game:seen_by).
-function Game:tell_new_messages(before)
-    local handles = self.sandbox:message_handles(before, false)
-    if #handles == 0 then return end
+-- Tell the people who are online about the messages after the event numbered `before`
+-- (see Game:seen_by). Each person is told the new messages that the person sees. A message
+-- that a person was shown and whose reactions changed is marked on the person's page (see
+-- Game:refresh_chat). A reaction marks only its own message, so one reaction doesn't send a
+-- whole thread again. If the entry might have changed what people see of older messages,
+-- the game works out their messages again later (see Game:show_panels).
+function Game:tell_messages(before)
+    if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
+    local new, reacted = self.sandbox:message_handles(before, false), self.sandbox:reacted_messages(before)
+    if #new + #reacted == 0 then return end
     local ids, joined = {}, {}
     for _, id in ipairs(self:everyone_ids()) do joined[id] = true end
     for _, id in ipairs(self.online()) do
         if joined[id] then ids[#ids + 1] = id end
     end
-    local seen = self:seen_by(ids, handles)
-    for _, id in ipairs(ids) do
-        local shown = self.chat_shown[id] or {}
-        self.chat_shown[id] = shown
-        for _, message in ipairs(seen[id]) do
-            shown[message.id] = plain_data.serialize(message)
-            self.tell(id, message)
-        end
-    end
-end
-
--- Tell the people who are online about the messages whose reactions changed after the
--- event numbered `before`. Only a message that a person was shown changes on the person's
--- page, as a marked message (see Game:refresh_chat). A reaction marks only its own
--- message, so one reaction doesn't send a whole thread again.
-function Game:tell_reactions(before)
-    local handles = self.sandbox:reacted_messages(before)
-    if #handles == 0 then return end
-    local ids, joined = {}, {}
-    for _, id in ipairs(self:everyone_ids()) do joined[id] = true end
-    for _, id in ipairs(self.online()) do
-        if joined[id] then ids[#ids + 1] = id end
-    end
-    local seen = self:seen_by(ids, handles)
+    local seen = #new > 0 and self:seen_by(ids, new) or {}
+    local marks = #reacted > 0 and self:seen_by(ids, reacted) or {}
     local changed = {}
     for _, id in ipairs(ids) do
         local shown = self.chat_shown[id] or {}
-        for _, message in ipairs(seen[id]) do
+        self.chat_shown[id] = shown
+        for _, message in ipairs(seen[id] or {}) do
+            shown[message.id] = plain_data.serialize(message)
+            self.tell(id, message)
+        end
+        for _, message in ipairs(marks[id] or {}) do
             local text = plain_data.serialize(message)
             if shown[message.id] and shown[message.id] ~= text then
                 shown[message.id], message.to = text, {id}
@@ -789,6 +757,16 @@ function Game:run_due()
     self.alarm_retry = still_due and still_due <= time and time + ALARM_RETRY or nil
 end
 
+-- Keep the serialized `value` in `shown` as the value that a person was last shown, by the
+-- person's ID. The result is whether `value` differs from the value that the person was
+-- shown before.
+local function note_shown(shown, person, value)
+    local ok, text = pcall(plain_data.serialize, value)
+    if not ok or text == shown[person] then return false end
+    shown[person] = text
+    return true
+end
+
 -- Work out the panels of each person who is online, if the game has changed since the
 -- person was last shown panels. Call panels_changed for each person whose panels changed
 -- (see Game:panels). Call menu_changed for each person whose open menu changed (see
@@ -810,14 +788,10 @@ function Game:show_panels()
     if #ids == 0 then return end
     local views = Limits.run_unlimited(function() return self.sandbox:view(ids, self:now()) end)
     for _, id in ipairs(ids) do
-        local view = views[id]
         self.shown_at[id] = self.changes
-        local ok, text = pcall(plain_data.serialize, view)
-        if ok and text ~= self.shown[id] then
-            self.shown[id] = text
-            self.panels_changed(id, view)
-        end
-        self:show_feeds(id)
+        if note_shown(self.shown, id, views[id]) then self.panels_changed(id, views[id]) end
+        local feeds, feeds_changed = self:feeds(id)
+        if feeds_changed then self.feeds_changed(id, feeds) end
         self:show_notifications(id)
         -- A menu is worked out again only if something that the menu read might have
         -- changed (see Kernel:changed_since)
@@ -841,69 +815,42 @@ function Game:show_panels()
 end
 
 -- A person's latest notifications, newest first, and the number that the person hasn't
--- read (see Kernel:notifications). The game keeps the reads of the work, so that it works
--- out the notifications again only after an event of a kind that the work read (see
+-- read (see Kernel:notifications). The third result is whether the notifications changed
+-- since the person was last shown them. The game keeps the reads of the work, so that it
+-- works out the notifications again only after an event of a kind that the work read (see
 -- Game:show_notifications).
-function Game:work_out_notifications(person)
-    self.notification_reads[person] = nil
-    if not self.sandbox:profile(person) then return {}, 0 end
-    local sandbox = self.sandbox
-    local found = Limits.run_unlimited(function()
-        -- (The reads are made in the transaction, since the transaction undoes changes to
-        -- tables that were made outside it. See Kernel:worked_out.)
-        return sandbox:worked_out(self.last_time or 0, function()
-            local reads, list, unread = sandbox:noting_reads(sandbox.notifications, sandbox, person, MAX_NOTIFICATIONS)
-            return {reads=reads, list=list, unread=unread}
-        end)
-    end)
-    self.notification_reads[person] = found.reads
-    return found.list, found.unread
-end
-
--- The notifications that a person sees now (see Game:work_out_notifications). The game
--- keeps what the person was shown, so that it can tell when the notifications change.
 function Game:notifications(person)
-    local list, unread = self:work_out_notifications(person)
-    local ok, text = pcall(plain_data.serialize, {list, unread})
-    if ok then self.shown_notifications[person] = text end
-    return list, unread
+    self.notification_reads[person] = nil
+    if not self.sandbox:profile(person) then return {}, 0, false end
+    local sandbox = self.sandbox
+    -- (The reads are made in the transaction, since the transaction undoes changes to
+    -- tables that were made outside it. See Kernel:worked_out.)
+    local reads, list, unread = self:worked_out(function()
+        return sandbox:noting_reads(sandbox.notifications, sandbox, person, MAX_NOTIFICATIONS)
+    end)
+    self.notification_reads[person] = reads
+    return list, unread, note_shown(self.shown_notifications, person, {list, unread})
 end
 
 -- Call notifications_changed if a person's notifications changed since the person was
 -- last shown them
 function Game:show_notifications(person)
     if not self.sandbox:changed_since(self.notification_reads[person]) then return end
-    local list, unread = self:work_out_notifications(person)
-    local ok, text = pcall(plain_data.serialize, {list, unread})
-    if ok and text ~= self.shown_notifications[person] then
-        self.shown_notifications[person] = text
-        self.notifications_changed(person, list, unread)
-    end
-end
-
--- Work out a person's feeds, and call feeds_changed if they changed since the person was
--- last shown them. The sandbox keeps each feed until the feed's reads change (see
--- Kernel:view_feeds), so this is quick when nothing that a feed read has changed.
-function Game:show_feeds(person)
-    local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
-    local ok, text = pcall(plain_data.serialize, views[person])
-    if ok and text ~= self.shown_feeds[person] then
-        self.shown_feeds[person] = text
-        self.feeds_changed(person, views[person])
-    end
+    local list, unread, changed = self:notifications(person)
+    if changed then self.notifications_changed(person, list, unread) end
 end
 
 -- A person's feeds, in order. The feed format is {name, items}, or {name, error} if
 -- working out the feed failed (see Kernel:view_feed). `items` is a list of the rules'
 -- tables, best first. Each item has a `post` reference. The list of feeds is empty for
 -- someone who hasn't come to the game. Feeds can't change the game (see
--- Kernel:view_feeds).
+-- Kernel:view_feeds). The second result is whether the feeds changed since the person
+-- was last shown them. The sandbox keeps each feed until the feed's reads change, so this
+-- is quick when nothing that a feed read has changed.
 function Game:feeds(person)
-    if not self.sandbox:profile(person) then return {} end
+    if not self.sandbox:profile(person) then return {}, false end
     local views = Limits.run_unlimited(function() return self.sandbox:view_feeds({person}, self.last_time or 0) end)
-    local ok, text = pcall(plain_data.serialize, views[person])
-    if ok then self.shown_feeds[person] = text end
-    return views[person]
+    return views[person], note_shown(self.shown_feeds, person, views[person])
 end
 
 -- The panels that a person sees now, in order. The panel format is {name, parts}, or
@@ -915,10 +862,9 @@ function Game:panels(person)
     local views = Limits.run_unlimited(function()
         return self.sandbox:view({person}, self:now())
     end)
-    local view = views[person]
-    local ok, text = pcall(plain_data.serialize, view)
-    if ok then self.shown[person], self.shown_at[person] = text, self.changes end
-    return view
+    note_shown(self.shown, person, views[person])
+    self.shown_at[person] = self.changes
+    return views[person]
 end
 
 -- The code of each rule, in order of the rules' numbers. The list includes the rules that
@@ -934,7 +880,8 @@ end
 -- removed a definition. `enactment` is the number of the version's enactment (see
 -- Game:enactments).
 function Game:rule_list()
-    local sandbox, list, history, enactments = self.sandbox, {}, {}, self:enactment_numbers()
+    local sandbox, list, history = self.sandbox, {}, {}
+    local _, enactments = self:enactment_groups()
     for number, rule in ipairs(sandbox.rules) do
         local versions = history[rule.key] or {}
         versions = {table.unpack(versions)}
@@ -963,12 +910,6 @@ function Game:enactment_groups()
         numbers[number] = #list
     end
     return list, numbers
-end
-
--- Each rule's enactment number, by the rule's number (see Game:enactments)
-function Game:enactment_numbers()
-    local _, numbers = self:enactment_groups()
-    return numbers
 end
 
 -- Each enactment: the rules that one proposal defined, or the starting rules. The format
@@ -1097,8 +1038,7 @@ end
 function Game:commit_kernel_entry(entry)
     local before = self.sandbox.event_count
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
-    self:tell_new_messages(before)
-    if self.sandbox:changed_what_people_see(before) then self.chat_stale = true end
+    self:tell_messages(before)
     self:changed()
 end
 
@@ -1148,16 +1088,9 @@ function Game:dm_send(person, other, text)
     if self.direct_messages:is_blocked_between(person, other) then
         return nil, "You can't message " .. mention(other) .. "."
     end
-    local verdict = Limits.run_unlimited(function()
-        return self.sandbox:worked_out(self.last_time or 0, function()
-            local allowed, reason, bug = self.sandbox:may_message(person, other)
-            return {allowed=allowed, reason=reason, problem=bug}
-        end)
-    end)
-    if verdict.problem then
-        self.log("working out whether " .. person .. " may message " .. other .. " failed: " .. verdict.problem)
-    end
-    if not verdict.allowed then return nil, verdict.reason end
+    local allowed, reason, bug = self:worked_out(function() return self.sandbox:may_message(person, other) end)
+    if bug then self.log("working out whether " .. person .. " may message " .. other .. " failed: " .. bug) end
+    if not allowed then return nil, reason end
     return self.direct_messages:send(person, other, (string.match(text, "^%s*(.-)%s*$")), time)
 end
 
@@ -1226,13 +1159,6 @@ function Game:dm_read(person, other, seq)
     self.direct_messages:read(person, other, math.tointeger(seq))
 end
 
--- Answer a table talk request with Game:answer, and reply with the problem if the request
--- fails
-function Game:talk(person, request, reply, thread)
-    local ok, problem = self:answer(person, request, thread, reply)
-    if not ok then reply(problem, "error") end
-end
-
 -- A person submits some code. The code runs in a separate sandbox for the person (see
 -- PlayerSandbox.new). The game reports back to the person with reply(text, kind, view).
 -- The kind is "input", "error" or "view". `view` is non-nil only for a view that the
@@ -1257,7 +1183,9 @@ function Game:submit(person, code, reply, thread)
     if replying then code = rest end
     local sandbox = PlayerSandbox.new(self.sandbox)
     if not sandbox:is_code(code) then
-        return self:talk(person, {type=CHAT, args={n=1, said}}, reply, thread)
+        local ok, problem = self:answer(person, {type=CHAT, args={n=1, said}}, thread, reply)
+        if not ok then reply(problem, "error") end
+        return
     end
     reply(code, "input")
     -- A request that failed is already in the log (see Game:handle_entry)

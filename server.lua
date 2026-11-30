@@ -131,6 +131,11 @@ end
 
 local function queue_json(conn, value) queue_text(conn, json.encode(value)) end
 
+-- Queues a value for a person if the person is connected
+local function queue_to(id, value)
+    if by_id[id] then queue_json(by_id[id], value) end
+end
+
 local function write_messages(conn)
     while true do
         local text = table.remove(conn.out, 1)
@@ -184,10 +189,7 @@ end
 -- has `parts`. The parts are the widgets that the view shows (see kernel_post_view in
 -- kernel/actions.lua). A message has the reference of its thread.
 local function send(id, text, kind, message)
-    local conn = by_id[id]
-    if not conn then return false end
-    queue_json(conn, message_json(kind, text, message or {}))
-    return true
+    queue_to(id, message_json(kind, text, message or {}))
 end
 
 local function tell(id, message)
@@ -214,11 +216,6 @@ local function marked(messages)
     end
 end
 
--- A person's feeds as they're sent to the page (see Game:feeds)
-local function feeds_json(feeds)
-    return {type="feeds", feeds=feeds}
-end
-
 -- Sends everyone the list of people who are online and the profiles of everyone who has
 -- come to the game, by ID. Clients use the profiles to complete names after "@".
 local function broadcast_users()
@@ -235,10 +232,9 @@ end
 -- messages. Each person gets the other person's ID as `with`.
 local function deliver_dm(sender, recipient, message)
     for _, ids in ipairs({{sender, recipient}, {recipient, sender}}) do
-        local conn = by_id[ids[1]]
-        if conn then
-            queue_json(conn, {type="dm", with=ids[2], message=message})
-            queue_json(conn, dm_list_json(ids[1]))
+        if by_id[ids[1]] then
+            queue_to(ids[1], {type="dm", with=ids[2], message=message})
+            queue_to(ids[1], dm_list_json(ids[1]))
         end
     end
 end
@@ -316,6 +312,15 @@ local function limit_messages(ws)
     ws.socket = limited
 end
 
+-- The results of game[method](game, ...). If the call fails, the server logs the error,
+-- and the results are nil and `problem`.
+local function call_game(problem, method, ...)
+    local results = table.pack(xpcall(game[method], debug.traceback, game, ...))
+    if results[1] then return table.unpack(results, 2, results.n) end
+    log("internal error:", tostring(results[2]))
+    return nil, problem
+end
+
 local function play(server, ws, id, profile)
     local conn = {ws=ws, id=id, out={}, queued=0, wake=condition.new()}
     -- Someone who connects again, like from another tab or after the person's laptop
@@ -335,8 +340,7 @@ local function play(server, ws, id, profile)
     log(id, "connected")
     -- A failure to set the profile must not skip the cleanup below. The same goes for a
     -- failed submission.
-    local ok, err = xpcall(game.set_profile, debug.traceback, game, id, profile)
-    if not ok then log("internal error:", tostring(err)) end
+    call_game(nil, "set_profile", id, profile)
     queue_json(conn, {type="welcome", id=id, name=profile.username, last_message=game.sandbox:latest_message(),
         admin=config.admins[id], draft_url=config.draft_url})
     -- Send the threads and titles first, so the text that mentions a titled reference
@@ -351,7 +355,7 @@ local function play(server, ws, id, profile)
     -- messages
     broadcast_users()
     for _, message in ipairs(game:recent(id)) do tell(id, message) end
-    queue_json(conn, feeds_json(game:feeds(id)))
+    queue_json(conn, {type="feeds", feeds=game:feeds(id)})
     local notifications, unread = game:notifications(id)
     queue_json(conn, {type="notifications", notifications=notifications, unread=unread})
     queue_json(conn, dm_list_json(id))
@@ -404,72 +408,52 @@ local function play(server, ws, id, profile)
             break
         end
         local message = json.decode(text)
-        if type(message) == "table" and type(message.code) == "string" then
+        if type(message) ~= "table" then message = {} end
+        if type(message.code) == "string" then
             local function reply(reply_text, kind, view) send(id, reply_text, kind, view) end
             local thread = type(message.thread) == "string" and message.thread or nil
-            local submitted, problem = xpcall(game.submit, debug.traceback, game, id, message.code, reply, thread)
-            if not submitted then log("internal error:", tostring(problem)) end
+            call_game(nil, "submit", id, message.code, reply, thread)
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
-        elseif type(message) == "table" and type(message.menu) == "string" then
+        elseif type(message.menu) == "string" then
             local request = math.tointeger(message.request)
-            local worked, sections, problem = xpcall(game.open_menu, debug.traceback, game, id, message.menu, request)
-            if not worked then
-                log("internal error:", tostring(sections))
-                sections, problem = nil, "That menu couldn't be worked out."
-            end
+            local sections, problem = call_game("That menu couldn't be worked out.", "open_menu", id, message.menu,
+                request)
             -- `discuss` says whether the clicked thing has a thread (see Game:has_thread)
             local checked, discuss = pcall(game.has_thread, game, message.menu)
             queue_json(conn, {type="menu", request=request, sections=sections, error=problem,
                 discuss=checked and discuss})
-        elseif type(message) == "table" and message.history == true then
+        elseif message.history == true then
             local thread = type(message.thread) == "string" and message.thread or nil
-            local worked, messages, more = xpcall(game.thread_messages, debug.traceback, game, id, thread,
-                math.tointeger(message.before))
-            if not worked then log("internal error:", tostring(messages)) end
+            local messages, more = call_game(nil, "thread_messages", id, thread, math.tointeger(message.before))
             local list = {}
-            for i, shown in ipairs(worked and messages or {}) do
+            for i, shown in ipairs(messages or {}) do
                 list[i] = message_json(shown.from and "chat" or "announce", shown.text, shown)
             end
-            queue_json(conn, {type="history", thread=thread, messages=list, more=worked and more or false})
-        elseif type(message) == "table" and type(message.dm_send) == "string" then
-            local worked, sent, problem = xpcall(game.dm_send, debug.traceback, game, id, message.dm_send, message.text)
-            if not worked then
-                log("internal error:", tostring(sent))
-                sent, problem = nil, "That message couldn't be sent."
-            end
+            queue_json(conn, {type="history", thread=thread, messages=list, more=more or false})
+        elseif type(message.dm_send) == "string" then
+            local sent, problem = call_game("That message couldn't be sent.", "dm_send", id, message.dm_send,
+                message.text)
             if sent then deliver_dm(id, message.dm_send, sent)
             else queue_json(conn, {type="dm_problem", with=message.dm_send, text=problem}) end
-        elseif type(message) == "table" and type(message.dm_history) == "string" then
-            local worked, messages, more = xpcall(game.dm_history, debug.traceback, game, id, message.dm_history,
-                message.before)
-            if not worked then log("internal error:", tostring(messages)) end
-            queue_json(conn, {type="dm_history", with=message.dm_history, messages=worked and messages or {},
-                more=worked and more or false})
-        elseif type(message) == "table" and type(message.dm_read) == "string" then
-            local worked, failure = xpcall(game.dm_read, debug.traceback, game, id, message.dm_read, message.seq)
-            if not worked then log("internal error:", tostring(failure)) end
+        elseif type(message.dm_history) == "string" then
+            local messages, more = call_game(nil, "dm_history", id, message.dm_history, message.before)
+            queue_json(conn, {type="dm_history", with=message.dm_history, messages=messages or {}, more=more or false})
+        elseif type(message.dm_read) == "string" then
+            call_game(nil, "dm_read", id, message.dm_read, message.seq)
             queue_json(conn, dm_list_json(id))
-        elseif type(message) == "table" and type(message.dm_report) == "string" then
-            local worked, reported, problem = xpcall(game.dm_report, debug.traceback, game, id, message.dm_report,
+        elseif type(message.dm_report) == "string" then
+            local reported, problem = call_game("That report couldn't be sent.", "dm_report", id, message.dm_report,
                 message.seq, message.note)
-            if not worked then
-                log("internal error:", tostring(reported))
-                reported, problem = nil, "That report couldn't be sent."
-            end
             queue_json(conn, {type="dm_reported", with=message.dm_report, problem=not reported and problem or nil})
-        elseif type(message) == "table" and type(message.dm_block) == "string" then
-            local worked, blocked, problem = xpcall(game.dm_block, debug.traceback, game, id, message.dm_block,
+        elseif type(message.dm_block) == "string" then
+            local blocked, problem = call_game("That person couldn't be blocked.", "dm_block", id, message.dm_block,
                 message.blocked)
-            if not worked then
-                log("internal error:", tostring(blocked))
-                blocked, problem = nil, "That person couldn't be blocked."
-            end
             if blocked then queue_json(conn, dm_list_json(id))
             else queue_json(conn, {type="dm_problem", with=message.dm_block, text=problem}) end
-        elseif type(message) == "table" and message.closed_menu ~= nil then
+        elseif message.closed_menu ~= nil then
             game:close_menu(id, math.tointeger(message.closed_menu))
-        elseif type(message) == "table" and message.revert ~= nil and config.admins[id] then
+        elseif message.revert ~= nil and config.admins[id] then
             local reason = type(message.reason) == "string" and message.reason or nil
             local reverted, problem = pcall(game.revert, game, id, math.tointeger(message.revert), reason)
             if reverted then
@@ -543,9 +527,7 @@ game = Game.new({
     direct_messages=storage.direct_messages,
     -- The page drops the messages that a person doesn't see any more, like the messages
     -- of the entries that a revert undid
-    removed=function(id, ids)
-        if by_id[id] then queue_json(by_id[id], {type="removed", ids=ids}) end
-    end,
+    removed=function(id, ids) queue_to(id, {type="removed", ids=ids}) end,
     marked=marked,
     rules_changed=function()
         local rules, actions = rule_messages()
@@ -558,17 +540,13 @@ game = Game.new({
             queue_json(by_id[id], threads_json(id, titles))
         end
     end,
-    panels_changed=function(id, panels)
-        if by_id[id] then queue_json(by_id[id], {type="panels", panels=panels}) end
-    end,
-    feeds_changed=function(id, feeds)
-        if by_id[id] then queue_json(by_id[id], feeds_json(feeds)) end
-    end,
+    panels_changed=function(id, panels) queue_to(id, {type="panels", panels=panels}) end,
+    feeds_changed=function(id, feeds) queue_to(id, {type="feeds", feeds=feeds}) end,
     notifications_changed=function(id, notifications, unread)
-        if by_id[id] then queue_json(by_id[id], {type="notifications", notifications=notifications, unread=unread}) end
+        queue_to(id, {type="notifications", notifications=notifications, unread=unread})
     end,
     menu_changed=function(id, request, sections, problem)
-        if by_id[id] then queue_json(by_id[id], {type="menu", request=request, sections=sections, error=problem}) end
+        queue_to(id, {type="menu", request=request, sections=sections, error=problem})
     end,
     -- The game shows panels only to the people who are connected, when the panels are due
     online=function() return user_order end,

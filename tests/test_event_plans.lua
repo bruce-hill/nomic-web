@@ -18,7 +18,7 @@ local log = events.in_memory()
 SqliteQueries.prepare = prepare
 
 -- The kinds of queries, which have to match the keys of QUERIES in storage/events.lua
-local KINDS = {"first", "last", "count", "oldest", "newest"}
+local KINDS = {"last", "count", "oldest", "newest"}
 
 -- SQLite's plan for a statement, as the list of the plan's steps
 local function plan(sql)

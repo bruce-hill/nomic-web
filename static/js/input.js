@@ -2,7 +2,7 @@ import {$, element} from "./dom.js";
 import {send} from "./connection.js";
 import {on} from "./events.js";
 import {thread} from "./threads.js";
-import {NomsuEditor, forEditor} from "./editor.js";
+import {NomsuEditor} from "./editor.js";
 import {updateHint} from "./completion.js";
 import {quoteNode} from "./format.js";
 import {showPage} from "./sidebar.js";
@@ -29,8 +29,8 @@ export function replyTo(id) {
   if (id === null) return bar.replaceChildren();
   const cancel = element("button", "reply-cancel", "×", {
     title: "Don't reply to this", "aria-label": "Don't reply to this",
+    onclick: () => { replyTo(null); chat.area.focus(); },
   });
-  cancel.addEventListener("click", () => { replyTo(null); chat.area.focus(); });
   bar.replaceChildren("Replying to", quoteNode(id, messageReference(id)), cancel);
 }
 
@@ -62,11 +62,10 @@ function editAgain(text) {
     replyTo(reply.id);
     return chat.area.focus();
   }
-  const shown = forEditor(withoutReply(text));
+  const rest = withoutReply(text);
   chat.area.focus();
   chat.area.select();
-  chat.typeText(shown.text);
-  chat.addRanges(shown.ranges, 0, true);
+  chat.typeWithReferences(rest, true);
   updateHint(chat);
 }
 

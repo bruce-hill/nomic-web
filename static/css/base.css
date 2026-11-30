@@ -75,17 +75,20 @@ button:disabled { opacity: .4; cursor: default; }
 #rc-login:hover { text-decoration: none; }
 #login .err { color: var(--error); min-height: 1em; }
 .hidden { display: none !important; }
+/* The dialogs: the settings, the report of a direct message (see messages.css) and the
+   proposal editor (see proposal.css). Each dialog sets its own maximum width. */
+:is(#settings, #dm-report, #propose) { width: calc(100% - 32px); padding: 0; border: 1px solid var(--border);
+                                       border-radius: 10px; background: var(--panel); color: var(--text); }
+:is(#settings, #dm-report, #propose)::backdrop { background: var(--dialog-backdrop); }
+:is(#settings, #dm-report, #propose) h2 { margin: 0; font-size: 17px; }
+:is(#settings, #dm-report, #propose) .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+:is(#settings, #dm-report, #propose) .buttons button { padding: 8px 16px; }
 /* The settings (see js/settings.js). Each setting is a row with its name and its control. */
-#settings { width: calc(100% - 32px); max-width: 360px; padding: 0; border: 1px solid var(--border); border-radius: 10px;
-            background: var(--panel); color: var(--text); }
-#settings::backdrop { background: var(--dialog-backdrop); }
+#settings { max-width: 360px; }
 #settings form { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
-#settings h2 { margin: 0; font-size: 17px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .setting select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
                   border-radius: 6px; padding: 4px 8px; }
-#settings .buttons { display: flex; justify-content: flex-end; }
-#settings .buttons button { padding: 8px 16px; }
 @media (max-width: 600px) {
   button { padding: 10px; }
   #new-proposal { padding: 5px; }

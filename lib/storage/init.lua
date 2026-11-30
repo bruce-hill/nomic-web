@@ -68,7 +68,7 @@ end
 
 -- The history as an object that acts like a list of its entries. # gives the number of
 -- entries. The object reads each entry from the database only when it's needed, and it
--- doesn't keep the entry. Game:note adds entries to the end before Storage:append saves
+-- doesn't keep the entry. Game:commit adds entries to the end before Storage:append saves
 -- them. The object keeps an added entry until Storage:append saves it.
 function Storage:history()
     local storage = self
