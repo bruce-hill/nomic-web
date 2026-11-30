@@ -228,5 +228,5 @@ const RELATIVE = new Intl.RelativeTimeFormat(undefined, {numeric: "auto"});
 function formatRelative(seconds, now = Date.now() / 1000) {
   const unit = UNITS.find(([, size]) => Math.abs(now - seconds) >= size);
   if (!unit) return RELATIVE.format(0, "second");
-  return RELATIVE.format(Math.trunc((seconds - now) / unit[1]), unit[0]);
+  return RELATIVE.format(Math.round((seconds - now) / unit[1]), unit[0]);
 }
