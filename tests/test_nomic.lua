@@ -60,6 +60,11 @@ local function enact(g, author, code)
 end
 
 
+-- A proposal with majority approval gives a person moderator powers.
+local function make_moderator(g, person)
+    enact(g, "alice", '    (Person "' .. person .. '") gained moderator powers')
+end
+
 test("voting on proposals", function()
     -- Everyone can vote on a proposal. The author's vote passes a proposal only when no
     -- other player can vote.
@@ -273,7 +278,8 @@ test("reactions", function()
     local marked = find(out.marked, "id", tonumber(message:match("%d+")))
     expect(marked and marked.reactions[1].count == 1, "a reaction marks only its own message on people's pages")
     -- A hidden message shows no reactions
-    enact(game, "alice", "    " .. message .. ' was hidden "spam" by (this proposal)')
+    make_moderator(game, "alice")
+    send(game, "alice", "hide " .. message .. ' because "spam"')
     local hidden
     for _, shown in ipairs(game:recent("carol")) do
         if shown.censored then hidden = shown end
@@ -371,7 +377,7 @@ test("feeds", function()
         for _, shown in ipairs(game:menu(person, post) or {}) do list[#list + 1] = shown.name end
         return table.concat(list, ", ")
     end
-    expect(names("bob", "(Post 1)") == "Post, React, Hide, Notifications",
+    expect(names("bob", "(Post 1)") == "Post, React, Notifications",
         "a post's page shows its details, its reactions and then its other actions")
     local details = section("bob", "Post").parts
     expect(#details == 2 and details[1].kind == "heading" and details[1].text == "first"
@@ -391,12 +397,14 @@ test("feeds", function()
     expect(labels("bob") == "👍 2 ✓, 👎, ❤️, 😂, 🤔, 🎉 1", "a post's menu shows the counts and the viewer's reactions")
     expect(labels("alice") == "👍 2 (disabled), 👎 (disabled), ❤️ (disabled), 😂 (disabled), 🤔 (disabled), "
         .. "🎉 1 (disabled)", "a post's author sees the reactions but can't click them")
-    local hide = section("bob", "Hide")
-    expect(hide and hide.parts[1].fill == 'propose:\n    (Post 1) was hidden "" by (this proposal)',
-        "a post's menu fills in a proposal to hide the post")
-    -- A hidden post leaves the feeds, and its topic isn't shown. (The proposal that hides
-    -- the post is a post too.)
-    enact(game, "alice", '    (Post 1) was hidden "spam" by (this proposal)')
+    expect(not section("bob", "Hide"), "only a moderator's menu has a button to hide the post")
+    make_moderator(game, "carol")
+    local hide = section("carol", "Hide")
+    expect(hide and hide.parts[1].fill == 'hide (Post 1) because ""',
+        "a moderator's menu fills in a request to hide the post")
+    -- A hidden post leaves the feeds, and its topic isn't shown. (The proposal that makes
+    -- a moderator is a post too.)
+    send(game, "carol", 'hide (Post 1) because "spam"')
     time = time + 11 * MINUTE
     game:run_due()
     expect(order("bob", "New") == "(Post 4) (Post 3) (Post 2)" and order("bob", "Top") == "(Post 4) (Post 3) (Post 2)",
@@ -468,6 +476,35 @@ test("notifications", function()
     expect(#told == 1 and told[1] == count + 2, "the game tells a person about a new notification once")
 end)
 
+test("moderator powers", function()
+    -- Nobody starts as a moderator. A proposal with majority approval gives powers and
+    -- takes them away. A moderator can give up their own powers (see
+    -- rules/02-moderators.nom).
+    local game = game_with({"alice", "bob", "carol"})
+    local function has_powers(person)
+        return inspect(game, 'print ((Person "' .. person .. '") has moderator powers)') == "yes"
+    end
+    local function offered(viewer, who, label)
+        return find(menu_parts(game, viewer, '(Person "' .. who .. '")', "Moderator"), "label", label)
+    end
+    expect(not has_powers("alice"), "nobody starts as a moderator")
+    expect(offered("bob", "alice", "Propose moderator powers").fill
+        == 'propose:\n    (Person "alice") gained moderator powers', "a person's menu proposes moderator powers")
+    make_moderator(game, "alice")
+    expect(has_powers("alice") and not has_powers("bob"), "a proposal gives a person moderator powers")
+    expect(not offered("bob", "alice", "Propose moderator powers")
+        and offered("bob", "alice", "Propose removing moderator powers"),
+        "a moderator's menu proposes taking the powers away")
+    expect(offered("alice", "alice", "Give up moderator powers"), "a moderator's own menu offers to give up the powers")
+    game:submit("bob", 'give up moderator powers', reply)
+    expect(has_powers("alice"), "a person can't give up another person's powers")
+    enact(game, "bob", '    (Person "alice") lost moderator powers')
+    expect(not has_powers("alice"), "a proposal takes moderator powers away")
+    make_moderator(game, "carol")
+    game:submit("carol", "give up moderator powers", reply)
+    expect(not has_powers("carol"), "a moderator can give up their own powers")
+end)
+
 test("direct messages", function()
     -- The rules decide who may message whom with bans (see rules/25-direct-messages.nom).
     -- The server keeps the messages and the blocks.
@@ -476,25 +513,32 @@ test("direct messages", function()
         return inspect(game, 'print ((Person "' .. sender .. '") may message (Person "' .. recipient .. '"))')
     end
     expect(may("alice", "bob") == "yes", "two people may message each other")
-    -- A ban needs a proposal with majority approval
+    -- A ban needs a moderator's request
     expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "no",
         "nobody starts out banned")
-    enact(game, "alice", '    (Person "carol") was banned from direct messages by (this proposal)')
+    game:submit("alice", 'ban (Person "carol") from direct messages', reply)
+    expect(has(out.replies, "You lack moderator powers."), "only a moderator can ban a person")
+    make_moderator(game, "alice")
+    enact(game, "bob", '    (Person "carol") was banned from direct messages by (Person "alice")')
+    expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "no",
+        "a proposal can't ban a person in a moderator's name")
+    game:submit("alice", 'ban (Person "carol") from direct messages', reply)
     expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "yes",
-        "a proposal with majority approval bans a person")
+        "a moderator bans a person")
     expect(string.find(may("carol", "bob"), "You're banned from direct messages.", 1, true),
         "a banned person can't message anyone")
     expect(may("bob", "carol") == "yes", "people can still message a banned person")
-    enact(game, "alice", '    (Person "carol") was unbanned from direct messages')
-    expect(may("carol", "bob") == "yes", "a proposal can unban a person")
-    -- A person's menu offers to propose a ban
+    game:submit("bob", 'unban (Person "carol") from direct messages', reply)
+    expect(may("carol", "bob") ~= "yes", "only a moderator can unban a person")
+    game:submit("alice", 'unban (Person "carol") from direct messages', reply)
+    expect(may("carol", "bob") == "yes", "a moderator can unban a person")
+    -- A moderator's menu for a person offers a ban
     local function offered(viewer, who, label)
         return find(menu_parts(game, viewer, '(Person "' .. who .. '")', "Direct messages"), "label", label)
     end
-    expect(offered("alice", "bob", "Propose banning from direct messages"),
-        "a person's menu has a button that proposes banning the person")
-    expect(not offered("alice", "alice", "Propose banning from direct messages"),
-        "a person's own menu doesn't offer a ban")
+    expect(offered("alice", "bob", "Ban from direct messages"), "a moderator's menu for a person has a ban button")
+    expect(not offered("bob", "carol", "Ban from direct messages"), "only a moderator's menu has a ban button")
+    expect(not offered("alice", "alice", "Ban from direct messages"), "a person's own menu doesn't offer a ban")
     -- A block isn't in the game, so the rules can't see it
     game:dm_block("alice", "bob", true)
     expect(may("bob", "alice") == "yes", "the rules don't know about blocks")
@@ -504,6 +548,7 @@ test("reports of direct messages", function()
     -- A report goes to reviewers, who are picked when the report is made. The reporter
     -- and the reviewers can read the evidence (see rules/25-direct-messages.nom).
     local game = game_with({"alice", "bob", "carol", "dave", "erin", "frank"})
+    for _, person in ipairs({"alice", "carol", "dave", "erin"}) do make_moderator(game, person) end
     game:dm_send("bob", "alice", "you're all wrong")
     game:dm_send("alice", "bob", "please stop")
     game:dm_send("bob", "alice", "never")
@@ -521,26 +566,26 @@ test("reports of direct messages", function()
         for _, part in ipairs(menu_parts(game, person, report)) do list[#list + 1] = part.text or part.label end
         return list
     end
-    local reviewers, outsider = {}, nil
+    local reviewers = {}
     for _, person in ipairs({"carol", "dave", "erin", "frank"}) do
-        if #notified(person) == 1 then reviewers[#reviewers + 1] = person else outsider = person end
+        if #notified(person) == 1 then reviewers[#reviewers + 1] = person end
     end
-    expect(#reviewers == 3 and outsider, "the report has 3 reviewers (got " .. #reviewers .. ")")
-    expect(#notified("alice") == 0 and #notified("bob") == 0, "only the reviewers are notified")
+    expect(#reviewers == 3 and #notified("alice") == 0 and #notified("frank") == 0,
+        "the moderators other than the two people review the report (got " .. #reviewers .. ")")
+    expect(#notified("bob") == 0, "the reported person isn't notified")
     local mine = lines("alice")
     expect(#mine == 5 and mine[2] == "Note: harassment" and string.find(mine[3], "you're all wrong", 1, true)
         and string.find(mine[5], "never", 1, true),
         "the reporter reads the evidence (got " .. table.concat(mine, "|") .. ")")
     local reviewer = reviewers[1]
     expect(#lines(reviewer) >= 5, "a reviewer reads the evidence")
-    expect(#lines("bob") == 0 and #lines(outsider) == 0, "nobody else reads the report")
-    -- The reviewers stay the same when points change
-    enact(game, "alice", '    give (Person "' .. outsider .. '") 100 points "for testing" (this proposal)')
-    expect(#lines(outsider) == 0 and #lines(reviewer) >= 5, "a report keeps the reviewers that it was given")
+    expect(#lines("bob") == 0 and #lines("frank") == 0, "nobody else reads the report")
+    -- The reviewers stay the same when a person becomes a moderator
+    make_moderator(game, "frank")
+    expect(#lines("frank") == 0, "a report keeps the reviewers that it was given")
     local function button(person, label) return find(menu_parts(game, person, report), "label", label) end
-    local ban = button(reviewer, "Propose banning from direct messages")
-    expect(ban and not button("alice", "Propose banning from direct messages"), "only reviewers can propose banning")
-    expect(ban and string.find(ban.fill, "# For (Report 1)", 1, true), "the proposal to ban names the report")
+    expect(button(reviewer, "Ban from direct messages") and not button("alice", "Ban from direct messages"),
+        "only reviewers can ban from a report")
 end)
 
 test("a thread's older messages", function()
@@ -564,8 +609,9 @@ test("a thread's older messages", function()
     local hidden_thread = game:thread_messages("alice", "(Post 99)")
     expect(#hidden_thread == 0, "a thread without a title has no messages")
     local oldest = pages[1][2]
+    make_moderator(game, "alice")
     out.marked = {}
-    enact(game, "alice", "    (Message " .. oldest.id .. ') was hidden "spam" by (this proposal)')
+    send(game, "alice", "hide (Message " .. oldest.id .. ') because "spam"')
     local marked
     for _, message in ipairs(out.marked) do
         if message.id == oldest.id and message.to[1] == "alice" then marked = message end
@@ -1446,8 +1492,8 @@ test("messages' menus and hiding", function()
     end
     -- The message as a person is shown it
     local function shown(person) return find(game:recent(person), "id", id) end
-    expect(sections("bob", hello) == "Reply, Hide, React", "players can reply to messages, and propose hiding them")
-    expect(sections("dave", hello) == "Reply, Hide, React", "everyone has the menu of a message in a post")
+    expect(sections("bob", hello) == "Reply, React", "players can reply to messages")
+    expect(sections("dave", hello) == "Reply, React", "everyone has the menu of a message in a post")
     expect(sections("bob", "(Message 999)") == "That isn't a message you were sent.", "a message has to exist")
     expect(sections("bob", "(nope 5)") == "Only something clickable has a menu."
         and sections("bob", "(Message $x)") == "Only something clickable has a menu.",
@@ -1465,21 +1511,30 @@ test("messages' menus and hiding", function()
     expect(last_said(game, "carol") == "code",
         "code after a message's reference runs, and doesn't reply to the message")
 
-    -- A proposal can hide a message, with majority approval. The game doesn't send a
-    -- hidden message's text. A rule without a proposal can't hide a message.
+    -- Only a moderator can hide a message, with a reason. The game doesn't send a hidden
+    -- message's text. A proposal and a rule can't act in a moderator's name.
+    expect(not button("carol", hello, "Hide", "Hide message"), "only a moderator's menu can hide a message")
+    make_moderator(game, "carol")
     enact(game, "alice", [[
-    when $person says (take down $ref): $ref was hidden "$person hid it." by (this rule)]])
+    when $person says (take down $ref): $ref was hidden "$person hid it." by $person]])
     send(game, "alice", "take down " .. hello)
-    expect(has(out.replies, "Only a proposal with majority approval can do this.") and shown("bob").censored == nil,
-        "a rule can't hide a message without a proposal")
+    expect(has(out.replies, "You lack moderator powers.") and shown("bob").censored == nil,
+        "a person without moderator powers can't hide a message")
+    enact(game, "alice", "    " .. hello .. ' was hidden "spam" by (Person "carol")')
+    expect(shown("bob").censored == nil, "a proposal can't hide a message in a moderator's name")
+    send(game, "alice", "hide " .. hello .. ' because "spam"')
+    expect(has(out.replies, "You lack moderator powers.") and shown("bob").censored == nil,
+        "a person without moderator powers can't ask to hide a message")
     local fill = button("carol", hello, "Hide", "Hide message").fill
-    expect(fill == "propose:\n    " .. hello .. ' was hidden "" by (this proposal)',
-        "a message's menu fills in a proposal to hide it")
-    enact(game, "carol", (fill:gsub('^propose:\n', ""):gsub('""', '"violates the no cussing rule"')))
+    expect(fill == "hide " .. hello .. ' because ""', "a moderator's menu fills in a request to hide the message")
+    send(game, "carol", "hide " .. hello .. ' because ""')
+    expect(has(out.replies, "Say why you're hiding " .. hello .. ".") and shown("bob").censored == nil,
+        "hiding a message needs a reason")
+    send(game, "carol", (fill:gsub('""', '"violates the no cussing rule"')))
     local hidden = shown("bob")
     expect(hidden.text == "" and hidden.censored
-            and hidden.censored:match("^violates the no cussing rule %(Proposal %d+%)$"),
-        "a hidden message says why, and names the proposal that hid it")
+            and hidden.censored:match('^violates the no cussing rule .*carol'),
+        "a hidden message says why, and names the moderator who hid it")
     expect(out.marked[#out.marked].text == "" and out.marked[#out.marked].censored,
         "people are told that a message was hidden")
     local why = hidden.censored
@@ -1488,10 +1543,12 @@ test("messages' menus and hiding", function()
     local still_hidden = find(restarted:recent("bob"), "id", id).censored
     expect(restarted.replayed_from == #game.history and not has(out.logged, "running the rules again")
         and still_hidden == why, "a hidden message stays hidden when the game restarts")
-    enact(game, "carol", "    " .. hello .. " was shown again")
+    send(game, "alice", "unhide " .. hello)
+    expect(shown("bob").censored, "a person without moderator powers can't show a message again")
+    send(game, "carol", "unhide " .. hello)
     local again = shown("bob")
     expect(again.text == "hello there" and again.censored == nil and out.marked[#out.marked].text == "hello there",
-        "a proposal can show a message again")
+        "a moderator can show a message again")
 
     -- Rules can read the messages that come in requests. Rules can only read messages from
     -- before the request. An event keeps a message as its reference.
@@ -1544,7 +1601,7 @@ test("messages' menus and hiding", function()
         "clicking a person shows their menu")
     expect(sections("bob", '(Person "nobody")') == "That isn't anyone who has come to the game.",
         "only people who have come to the game have menus")
-    expect(sections("bob", hello) == "Hide, React, Quote", "rules can add a section to a menu and take one away")
+    expect(sections("bob", hello) == "React, Quote", "rules can add a section to a menu and take one away")
 
     local proposal = game:menu("bob", "(Proposal 1)")
     expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
@@ -1565,7 +1622,7 @@ test("messages' menus and hiding", function()
 
     -- Reverting the game undoes the hiding after the revert's target entry
     local before = #game.history
-    enact(game, "alice", "    " .. hello .. ' was hidden "spam" by (this proposal)')
+    send(game, "carol", "hide " .. hello .. ' because "spam"')
     local after = #game.history
     expect(shown("alice").censored, "the message is hidden")
     out.marked = {}

@@ -26,12 +26,11 @@ menu "React" on (Post $id) for $viewer:
 
     button $label: react $emoji to (Post $id)
 
-# Players can propose hiding a post
+# A moderator can hide a post, with a reason
 menu "Hide" on (Post $id) for $viewer:
     $post = (Post $id)
     unless ($post is a post): return
+    unless ($viewer is a person): return
+    unless ($viewer has moderator powers): return
     if ($post is hidden): return
-    button "Hide post" fills (
-        |propose:
-        |    $post was hidden "" by (this proposal)
-    )
+    button "Hide post" fills |hide $post because ""

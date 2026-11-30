@@ -76,11 +76,17 @@ each listener on its stack. If any answer isn't true, a lack for a proposal is a
 and the listener's caller swallows the error. So a majority can't add a requirement to a
 proposal that doesn't call the majority's code.
 
-## Hiding messages and posts
+## Moderators, and hiding messages and posts
 
-`($target was hidden $why by $source)` and `($target was shown again)` need majority
-approval. The target is a message or a post. `($target is hidden)` is true from the first
-event until the second. The rules' `(what $player sees of $message)` shows the reason in
+`($person gained moderator powers)` needs majority approval. `($person lost moderator
+powers)` needs majority approval too, unless the moderator asks to give up their own powers.
+The game starts with no moderators. A moderator's action is a request, and the action's
+checks confirm that the moderator is making it, so a proposal can't act in a moderator's
+name.
+
+`($target was hidden $why by $moderator)` and `($target was shown again)` need moderator
+powers and the moderator's request. Hiding needs a reason. The target is a message or a post. `($target is hidden)` is true
+from the first event until the second. The rules' `(what $player sees of $message)` shows the reason in
 place of a hidden message. A hidden post leaves the feeds, and the post's title doesn't
 show the post's topic.
 
@@ -89,11 +95,11 @@ show the post's topic.
 The rules decide who may message whom (see `($sender may message $recipient)` in
 KERNEL.md). A person blocks and unblocks other people with no approval, and a block stops
 messages in both directions. The kernel keeps blocks, and the rules never see them.
-`($person was banned from direct messages by $source)` and
-`($person was unbanned from direct messages)` need majority approval. A banned person can't
-message anyone.
+`($person was banned from direct messages by $moderator)` and
+`($person was unbanned from direct messages)` need moderator powers and the moderator's
+request. A banned person can't message anyone.
 
 A report of a direct message is an event that only the kernel records. The rules decide
 who can read a report's evidence with `($person can read the evidence of $report)`. Under
-the starting rules, the reporter and the reviewers can read it. The reviewers are the three
-players with the most points when the report is made.
+the starting rules, the reporter and the reviewers can read it. The reviewers are the
+moderators other than the reporter and the sender when the report is made.

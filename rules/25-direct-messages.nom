@@ -6,24 +6,33 @@
 # people before it asks the rules. A person can report a direct message that someone sent
 # them. A report is the only way that a direct message gets into the game.
 
-# A proposal with majority approval can ban a person from direct messages, or unban them.
-# $source is the rule or the proposal that banned the person, or nil.
+# A moderator can ban a person from direct messages, or unban them. $source is the
+# moderator who banned the person.
 ($person was banned from direct messages by $source) is an event with checks:
     unless ($person is a person): deny "Only a person can be banned."
     if ($person is banned from direct messages):
         deny "$person is already banned."
 
-    require majority approval
+    check that $source has moderator powers
+    unless ($source is saying (ban $person from direct messages)):
+        $source lacks "a request to ban this person"
 
 ($person was unbanned from direct messages) is an event with checks:
     unless ($person is banned from direct messages):
         deny "$person isn't banned."
 
-    require majority approval
+    $moderator = (the person who is saying (unban $person from direct messages))
+    check that $moderator has moderator powers
 
 ($person is banned from direct messages) is true from
 ..($person was banned from direct messages by (?)) until
 ..($person was unbanned from direct messages)
+
+when $person says (ban $banned from direct messages):
+    $banned was banned from direct messages by $person
+
+when $person says (unban $banned from direct messages):
+    $banned was unbanned from direct messages
 
 # The kernel calls this before it stores a direct message. The result is yes, or the
 # action denies with the reason that the sender sees.
@@ -33,20 +42,16 @@
 
     return (yes)
 
-# A person's menu has a button to propose banning the person from direct messages, or to
-# propose unbanning them
+# A moderator's menu for a person has a button to ban the person from direct messages, or
+# to unban them
 menu "Direct messages" on (Person $who) for $viewer:
-    unless (($viewer is a person) and ($viewer != $who)): return
+    unless ($viewer is a person): return
+    unless (($viewer != $who) and ($viewer has moderator powers)): return
+    unless ($who is a person): return
     if ($who is banned from direct messages):
-        button "Propose unbanning from direct messages" fills (
-            |propose:
-            |    $who was unbanned from direct messages
-        )
+        button "Unban from direct messages": unban $who from direct messages
     ..else:
-        button "Propose banning from direct messages" fills (
-            |propose:
-            |    $who was banned from direct messages by (this proposal)
-        )
+        button "Ban from direct messages": ban $who from direct messages
 
 # The kernel records this event when a person reports a direct message that someone sent
 # them. The kernel keeps the evidence: the message, up to 5 messages before it, and the
@@ -63,17 +68,12 @@ menu "Direct messages" on (Person $who) for $viewer:
 ($reviewer was asked to review $report) is an event with checks:
     unless ($report is a report): deny "Only a report can be reviewed."
 
-(the most reviewers) means 3
-
-# The players who review a report by $reporter of $sender. The starting rule picks the
-# players with the most points, other than the two people, up to (the most reviewers).
+# The moderators other than the two people review a report by $reporter of $sender.
 (the reviewers for a report by $reporter of $sender) means:
     $reviewers = {}
-    for $person in ((everyone) sorted by $p -> -($p's points)):
-        if (
-            ($person != $reporter) and ($person != $sender) and
-            ..((length of $reviewers) < (the most reviewers))
-        ): add $person to $reviewers
+    for $person in (the moderators):
+        if (($person != $reporter) and ($person != $sender)):
+            add $person to $reviewers
 
     return $reviewers
 
@@ -96,7 +96,7 @@ after ($reporter reported $sender with evidence $number) do
     deny "Only the reporter and the reviewers can read the evidence."
 
 # The kernel adds the evidence to the menu for the people who can read it. Reviewers can
-# propose banning the reported person.
+# ban the reported person.
 menu "Report" on (Report $id) for $viewer:
     $report = (Report $id)
     unless ($report is a report): return
@@ -104,8 +104,4 @@ menu "Report" on (Report $id) for $viewer:
     unless (($viewer == $reporter) or ($viewer reviews $report)): return
     show "$reporter reported $sender."
     if ($viewer reviews $report):
-        button "Propose banning from direct messages" fills (
-            |propose:
-            |    # For $report
-            |    $sender was banned from direct messages by (this proposal)
-        )
+        button "Ban from direct messages": ban $sender from direct messages

@@ -1,31 +1,38 @@
-# A proposal with majority approval can hide a message or a post, or show it again.
-# $source is the rule or the proposal that hid the message or the post, or nil. A hidden
-# post leaves the feeds, and its topic isn't shown.
+# A moderator can hide a message or a post, or show it again. $source is the moderator
+# who hid it. A hidden post leaves the feeds, and its topic isn't shown.
 ($target was hidden $why by $source) is an event with checks:
     unless ($target can be hidden):
         deny "Only a message or a post can be hidden."
 
-    require majority approval
+    check that $source has moderator powers
+    if ($why == ""): deny "Say why you're hiding $target."
+    unless ($source is saying (hide $target because $why)):
+        $source lacks "a request to hide this"
 
 ($target was shown again) is an event with checks:
     unless ($target can be hidden):
         deny "Only a message or a post can be shown again."
 
-    require majority approval
+    $moderator = (the person who is saying (unhide $target))
+    check that $moderator has moderator powers
 
 ($target can be hidden) means (($target is a message) or ($target is a post))
 
 ($target is hidden) is true from ($target was hidden (?) by (?)) until
 ..($target was shown again)
 
+when $person says (hide $target because $why):
+    $target was hidden $why by $person
+
+when $person says (unhide $target): $target was shown again
+
 (the notice for the hidden $message) means:
     the last time ($message was hidden ?$why by ?$source)
-    if $source: return {.hidden = "$why $source"}
-    return {.hidden = $why}
+    return {.hidden = "$why $source"}
 
-# Players can propose hiding a message
+# A moderator can hide a message. The reason is required, so the button fills in the
+# request for the moderator to finish.
 menu "Hide" on (Message $message) for $viewer:
-    button "Hide message" fills (
-        |propose:
-        |    $message was hidden "" by (this proposal)
-    )
+    unless ($viewer is a person): return
+    unless ($viewer has moderator powers): return
+    button "Hide message" fills |hide $message because ""
