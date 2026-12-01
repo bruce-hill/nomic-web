@@ -5,7 +5,7 @@
 -- has neither one. The game knows nothing about the helper, and no rule can reach it. The
 -- page checks each draft with "check proposal:" before the player proposes it.
 --
--- Usage: lua draft.lua [--host 127.0.0.1] [--port 8082] [--database state/game.db]
+-- Usage: lua bin/draft.lua [--host 127.0.0.1] [--port 8082] [--database state/game.db]
 --                      [--secrets secrets.env] [--guests] [--page-origin ORIGIN]...
 --                      [--per-hour N] [--per-day N] [--total-per-day N]
 --                      [--max-tokens N] [--timeout SECONDS]
@@ -13,7 +13,7 @@
 -- The secrets file has LLM_API_KEY, LLM_URL and LLM_MODEL. LLM_URL is the base URL of an
 -- API that's compatible with OpenAI's chat completions, like https://example.com/v1. The
 -- file also has SESSION_KEY, unless guests are the only players. The helper reads the
--- rules from the game's database and never writes to it. draft.sh runs the helper in a
+-- rules from the game's database and never writes to it. bin/draft.sh runs the helper in a
 -- sandbox that can only read the database.
 --
 -- The helper serves one path, /draft. The page sends a POST request with the JSON
@@ -23,8 +23,8 @@
 -- that origin, like http://127.0.0.1:8080. The page is at another origin when the helper
 -- and the game server listen on different ports, like with `make run`. Each --page-origin
 -- adds an origin, since one server can have several, like http://localhost:8080.
-local dir = string.match(arg[0], "^(.*/)") or "./"
-package.path = dir .. "lib/?.lua;" .. dir .. "lib/?/init.lua;" .. package.path
+local root = (string.match(arg[0], "^(.*/)") or "./") .. "../"
+package.path = root .. "lib/?.lua;" .. root .. "lib/?/init.lua;" .. package.path
 
 local http_server = require("http.server")
 local http_headers = require("http.headers")
@@ -39,8 +39,8 @@ local read_secrets = require("secrets")
 local config = {
     host="127.0.0.1",
     port=8082,
-    database=dir.."state/game.db",
-    secrets_file=dir.."secrets.env",
+    database=root.."state/game.db",
+    secrets_file=root.."secrets.env",
     per_hour=10,           -- drafts that one person can ask for in an hour
     per_day=40,            -- drafts that one person can ask for in a day
     total_per_day=400,     -- drafts that everyone together can ask for in a day
@@ -67,7 +67,7 @@ do
         elseif numbers[flag] then
             config[numbers[flag]] = assert(math.tointeger(tonumber(value)), flag .. " needs a whole number")
         else
-            io.stderr:write("usage: lua draft.lua [--host HOST] [--port PORT] [--database FILE] [--secrets FILE]"
+            io.stderr:write("usage: lua bin/draft.lua [--host HOST] [--port PORT] [--database FILE] [--secrets FILE]"
                 .. " [--guests] [--page-origin ORIGIN]... [--per-hour N] [--per-day N] [--total-per-day N]"
                 .. " [--max-tokens N] [--timeout SECONDS]\n")
             os.exit(1)
@@ -87,7 +87,7 @@ end
 local completions_url = string.gsub(secrets.LLM_URL, "/$", "") .. "/chat/completions"
 
 local function read(name)
-    local f = assert(io.open(dir .. name, "r"))
+    local f = assert(io.open(root .. name, "r"))
     local text = f:read("a")
     f:close()
     return text
@@ -107,7 +107,7 @@ end
 -- and name. The format is {number, code, proposal}. `proposal` is nil for a starting
 -- rule. The events keep text with "s" before it, and long text by its hash (see
 -- storage/events.lua). Variants of one action have the same code, and the list has the
--- code once. In draft.sh's sandbox, the helper can read the database only while the game
+-- code once. In bin/draft.sh's sandbox, the helper can read the database only while the game
 -- server runs. SQLite needs the -wal and -shm files that the server keeps beside the
 -- database, and the helper can't make them. The helper reads only the events and their
 -- texts. It must never read the direct messages in the same database (see the sealed-dms

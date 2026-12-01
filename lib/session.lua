@@ -1,4 +1,4 @@
--- Signed session cookies. The login helper (auth.lua) gives a session cookie to each
+-- Signed session cookies. The login helper (bin/auth.lua) gives a session cookie to each
 -- person who logs in. The server checks the cookie to know who's connecting. Neither the
 -- login helper nor the server keeps a list of sessions. A cookie's value is the session's
 -- JSON in hex, then ".", then the JSON's HMAC-SHA256 in hex.

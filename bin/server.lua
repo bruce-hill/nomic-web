@@ -2,21 +2,21 @@
 -- A multiplayer game of Nomic. People connect over WebSockets and send Nomsu code. The
 -- rules of the game are also Nomsu code, and the rules decide what people's code does.
 --
--- Usage: lua server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
+-- Usage: lua bin/server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
 --                        [--listen-fd N] [--session-key FILE] [--guests] [--draft-url URL]
 --                        [--admin ID]... [--rules DIR]
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket that
--- it inherited as file descriptor N (see sandbox.sh). Otherwise, the server opens
+-- it inherited as file descriptor N (see bin/sandbox.sh). Otherwise, the server opens
 -- its own socket.
 --
--- People log in with the login helper (auth.lua). The login helper gives each person a
+-- People log in with the login helper (bin/auth.lua). The login helper gives each person a
 -- session cookie signed with the SESSION_KEY in the --session-key file, like secrets.env.
 -- With --guests, people can also play as guests with any name. Guests are for trying the
 -- game out.
 --
 -- With --draft-url, the page offers AI-assisted drafts of proposals from the drafting helper
--- at that URL (see draft.lua). The server only tells the page the URL. The server and the
+-- at that URL (see bin/draft.lua). The server only tells the page the URL. The server and the
 -- game never talk to the helper.
 --
 -- Each --admin is the ID of a person, like "rc:1234". An admin can put the game back to
@@ -39,8 +39,8 @@ if not transaction then
     os.exit(1)
 end
 
-local dir = string.match(arg[0], "^(.*/)") or "./"
-package.path = dir .. "lib/?.lua;" .. dir .. "lib/?/init.lua;" .. package.path
+local root = (string.match(arg[0], "^(.*/)") or "./") .. "../"
+package.path = root .. "lib/?.lua;" .. root .. "lib/?/init.lua;" .. package.path
 
 local http_server = require("http.server")
 local http_headers = require("http.headers")
@@ -59,7 +59,7 @@ local Storage = require("storage")
 local config = {
     host="127.0.0.1",
     port=8080,
-    database=dir.."state/game.db",
+    database=root.."state/game.db",
     max_message=64 * 1024,  -- largest code submission accepted, in bytes
     max_output=64 * 1024,   -- longest single message sent to a client
     send_timeout=10,        -- drop clients that stop reading for this many seconds
@@ -90,7 +90,7 @@ do
         elseif flag == "--admin" and value then config.admins[value] = true
         elseif flag == "--rules" and value then config.rules = value
         else
-            io.stderr:write("usage: lua server.lua [--host HOST] [--port PORT] [--database FILE] [--listen-fd N]"
+            io.stderr:write("usage: lua bin/server.lua [--host HOST] [--port PORT] [--database FILE] [--listen-fd N]"
                 .. " [--session-key FILE] [--guests] [--draft-url URL] [--admin ID]... [--rules DIR]\n")
             os.exit(1)
         end
@@ -274,7 +274,7 @@ local function serve_static(stream, path)
     if path == "/.well-known/security.txt" then path = "/security.txt" end
     local ext = string.match(path, "^/[%w_-]+[%w_/-]*%.(%w+)$")
     local content_type = ext and CONTENT_TYPES[ext]
-    local f = content_type and io.open(dir .. "static" .. path, "rb")
+    local f = content_type and io.open(root .. "static" .. path, "rb")
     local body = f and f:read("a")
     if f then f:close() end
     if not body then return respond(stream, "404", "text/plain", "Not found\n") end

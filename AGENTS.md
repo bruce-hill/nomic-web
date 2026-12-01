@@ -1,7 +1,7 @@
 # Notes for agents
 
 Nomic Web is a game of Nomic where the rules are Nomsu code that players can change. A Lua
-server (`server.lua`) runs the game's kernel (`lib/kernel/`), and a web page (`static/`)
+server (`bin/server.lua`) runs the game's kernel (`lib/kernel/`), and a web page (`static/`)
 shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
 
 ## Where things are
@@ -38,7 +38,7 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   the themes. A theme sets the colors and fonts that the core reads, and it can restyle
   anything else. The theme link in `static/index.html` lists the themes, and people pick
   one in the settings (`static/js/settings.js`).
-- `draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The
+- `bin/draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The
   helper runs outside the game and only reads the game's database.
 - `tests/test_*.lua`: the tests. `tests/test_kernel.lua` tests the kernel with the small
   starting rules in `tests/rules/`, so a change to `rules/*.nom` can't break it.

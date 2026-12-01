@@ -9,7 +9,7 @@ let socket = null, heartbeat = null;
 // "closed".
 export let online = false;
 // How often the page tells the server that it's still open. The server drops connections
-// that send nothing for 90 seconds (see play in server.lua). Browsers can slow timers in
+// that send nothing for 90 seconds (see play in bin/server.lua). Browsers can slow timers in
 // background tabs down to once a minute, and that's still often enough.
 const HEARTBEAT_MS = 25 * 1000;
 
@@ -31,7 +31,7 @@ export function connect(name) {
 }
 
 // Send a message to the server, and return whether it was sent. The server reads each
-// message by its keys, like {dm_send, text} (see play in server.lua).
+// message by its keys, like {dm_send, text} (see play in bin/server.lua).
 export function sendJSON(message) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return false;
   socket.send(JSON.stringify(message));

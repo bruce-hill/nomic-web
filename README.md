@@ -26,7 +26,7 @@ development.
     make run          # http://127.0.0.1:8080/, where anyone can play as a guest
     make test         # check syntax, lint, and run the tests
 
-`make run` runs the server in a bubblewrap sandbox (see `sandbox.sh`). The sandbox gives
+`make run` runs the server in a bubblewrap sandbox (see `bin/sandbox.sh`). The sandbox gives
 the server no network access of its own, and the server can only write to `state/`. Set
 `HOST` and `PORT` to serve the game at another address, like `make run PORT=9000`.
 
@@ -37,7 +37,7 @@ To serve the game publicly, with logins through people's Recurse Center accounts
 `make live` needs a `secrets.env` file with three values. `RC_CLIENT_ID` and
 `RC_CLIENT_SECRET` come from an OAuth app on the Recurse Center's settings page. The OAuth
 app's redirect URI is `https://example.com/auth/callback`. `SESSION_KEY` is any long
-random text. `make live` runs the login helper (`auth.lua`), the server, and a Cloudflare
+random text. `make live` runs the login helper (`bin/auth.lua`), the server, and a Cloudflare
 Tunnel. `TUNNEL` names the tunnel, and the default name is `nomic`. The tunnel sends
 logins to the login helper and all other requests to the server.
 
@@ -45,7 +45,7 @@ logins to the login helper and all other requests to the server.
 
 Players can ask a language model to write a proposal's code from the proposal's
 description. The proposal editor's "Draft the code with AI" button sends the request. The
-drafting helper (`draft.lua`) sends the description, the documentation on writing rules,
+drafting helper (`bin/draft.lua`) sends the description, the documentation on writing rules,
 and the game's rules in force to an API that's compatible with OpenAI's chat completions.
 The editor shows the model's answer as the answer streams in. Then the editor puts the code
 in place and checks it with `check proposal:`. A failed check has a "Fix with AI" button
@@ -55,10 +55,10 @@ language model.
 To turn drafts on, add three values to `secrets.env`. `LLM_API_KEY` is the API's key.
 `LLM_URL` is the API's base URL, like `https://example.com/v1`. `LLM_MODEL` is the model's
 name. Then `make run` and `make live` also run the helper. The helper runs in its own
-bubblewrap sandbox (see `draft.sh`). The sandbox has the network, but the sandbox can only
+bubblewrap sandbox (see `bin/draft.sh`). The sandbox has the network, but the sandbox can only
 read the game's database. The helper sees only the `LLM_` values and `SESSION_KEY` from
 `secrets.env`. Each player can ask for 10 drafts an hour and 40 drafts a day. All players
-together can ask for 400 drafts a day. `draft.lua` lists the flags that change these
+together can ask for 400 drafts a day. `bin/draft.lua` lists the flags that change these
 limits.
 
 ## The game's history

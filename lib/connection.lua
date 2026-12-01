@@ -1,4 +1,4 @@
--- The people who can connect to the game (see server.lua and draft.lua).
+-- The people who can connect to the game (see bin/server.lua and bin/draft.lua).
 local http_util = require("http.util")
 local session = require("session")
 

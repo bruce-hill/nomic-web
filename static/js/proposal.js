@@ -8,7 +8,7 @@
 // proposing: $code" (see rules/07-proposals.nom). Publishing opens the new post's thread.
 // Closing the dialog leaves the page as it was. The drafting helper can write the code
 // from the description, and it can fix the code after a check finds problems (see
-// draft.lua). The browser keeps the draft, so the draft survives a reload.
+// bin/draft.lua). The browser keeps the draft, so the draft survives a reload.
 import {$, element, load, save} from "./dom.js";
 import {on} from "./events.js";
 import {send} from "./connection.js";
@@ -291,7 +291,7 @@ async function draft(fix) {
   let answer = {};
   try {
     // A text/plain body keeps the request simple for CORS (see --page-origin in
-    // draft.lua)
+    // bin/draft.lua)
     const response = await fetch(url, {method: "POST", headers: {"content-type": "text/plain"},
       body: JSON.stringify(body), signal: controller.signal});
     await readLines(response, (line) => {

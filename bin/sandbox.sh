@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the server inside a bubblewrap sandbox, for when it's exposed to the internet.
 #
-# Usage: ./sandbox.sh [HOST [PORT [SERVER OPTIONS...]]]   (default 127.0.0.1 8080)
+# Usage: ./bin/sandbox.sh [HOST [PORT [SERVER OPTIONS...]]]   (default 127.0.0.1 8080)
 #
 # systemd-socket-activate opens the listening socket outside the sandbox.
 # systemd-socket-activate hands the socket to the server as file descriptor 3, so the
@@ -13,13 +13,13 @@
 #
 # The login helper's secrets are in secrets.env, and the server can't see that file. The
 # server sees only the SESSION_KEY from secrets.env. The server checks people's session
-# cookies with SESSION_KEY (see auth.lua).
+# cookies with SESSION_KEY (see bin/auth.lua).
 set -eu
 
 HOST=${1:-127.0.0.1}
 PORT=${2:-8080}
 if [ $# -ge 2 ]; then shift 2; else set --; fi
-DIR=$(cd "$(dirname "$0")" && pwd)
+DIR=$(cd "$(dirname "$0")/.." && pwd)
 ROCKS=$HOME/.luarocks
 mkdir -p "$DIR/state"
 if [ ! -x "$DIR/vendor/lua/lua" ]; then
@@ -72,4 +72,4 @@ exec systemd-socket-activate --now --listen="$ADDR" \
     --dir /run \
     --ro-bind-try "$KEY_FILE" /run/session.env \
     --chdir /nomic \
-    /nomic/vendor/lua/lua /nomic/server.lua --listen-fd 3 "$@"
+    /nomic/vendor/lua/lua /nomic/bin/server.lua --listen-fd 3 "$@"

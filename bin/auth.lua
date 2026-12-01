@@ -5,15 +5,15 @@
 -- sandbox, because it needs the network and the app's client secret. The
 -- server doesn't need either one.
 --
--- Usage: lua auth.lua --public-url https://example.com [--host 127.0.0.1] [--port 8081]
+-- Usage: lua bin/auth.lua --public-url https://example.com [--host 127.0.0.1] [--port 8081]
 --                     [--secrets secrets.env]
 --
 -- The secrets file has RC_CLIENT_ID, RC_CLIENT_SECRET and SESSION_KEY. The login helper
 -- serves two paths. /login sends people to the Recurse Center to log in. The Recurse
 -- Center sends people back to /auth/callback, and the app's redirect URI has to be that
 -- path. The game server serves every other path (see the Makefile's tunnel).
-local dir = string.match(arg[0], "^(.*/)") or "./"
-package.path = dir .. "lib/?.lua;" .. dir .. "lib/?/init.lua;" .. package.path
+local root = (string.match(arg[0], "^(.*/)") or "./") .. "../"
+package.path = root .. "lib/?.lua;" .. root .. "lib/?/init.lua;" .. package.path
 
 local http_server = require("http.server")
 local http_headers = require("http.headers")
@@ -30,7 +30,7 @@ local RC = "https://www.recurse.com"
 local config = {
     host="127.0.0.1",
     port=8081,
-    secrets_file=dir.."secrets.env",
+    secrets_file=root.."secrets.env",
     timeout=10,               -- seconds to wait for the Recurse Center
     session_days=30,          -- how long people stay logged in
 }
@@ -44,13 +44,13 @@ do
         elseif flag == "--public-url" then config.public_url = string.gsub(value, "/$", "")
         elseif flag == "--secrets" then config.secrets_file = value
         else
-            io.stderr:write("usage: lua auth.lua --public-url URL [--host HOST] [--port PORT] [--secrets FILE]\n")
+            io.stderr:write("usage: lua bin/auth.lua --public-url URL [--host HOST] [--port PORT] [--secrets FILE]\n")
             os.exit(1)
         end
         i = i + 2
     end
     if not config.public_url then
-        io.stderr:write("auth.lua needs --public-url, like https://example.com\n")
+        io.stderr:write("bin/auth.lua needs --public-url, like https://example.com\n")
         os.exit(1)
     end
 end

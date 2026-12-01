@@ -1,4 +1,4 @@
--- The parts of the drafting helper (see draft.lua) that don't need the network: the
+-- The parts of the drafting helper (see bin/draft.lua) that don't need the network: the
 -- checks on a player's request, the limits on how often a player can ask, the prompt for
 -- the language model, and the cleanup of the model's answer. The game itself never uses
 -- this file.
@@ -7,7 +7,7 @@ local json = require("json")
 local drafting = {}
 
 -- The longest code that the helper sends back, in bytes. The server takes code
--- submissions of up to 64KB (see server.lua), and the page wraps the code in "propose:".
+-- submissions of up to 64KB (see bin/server.lua), and the page wraps the code in "propose:".
 drafting.MAX_ANSWER = 48 * 1024
 -- The longest description, code and list of problems that a request can have, in bytes.
 -- A request to fix a draft sends the draft back, so the code can be as long as an answer.

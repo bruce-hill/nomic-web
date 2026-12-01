@@ -23,7 +23,7 @@ ADMIN_FLAGS := $(foreach id,$(ADMINS),--admin $(id))
 export LUA_PATH := $(shell luarocks --lua-version=5.5 path --lr-path);;
 export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 
-LUA_SOURCES := server.lua auth.lua draft.lua $(wildcard lib/*.lua) $(wildcard lib/*/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
+LUA_SOURCES := bin/server.lua bin/auth.lua bin/draft.lua $(wildcard lib/*.lua) $(wildcard lib/*/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
 TESTS := $(wildcard tests/test_*.lua)
 
 .PHONY: run live check fmt claude-hooks test clean lua
@@ -37,27 +37,27 @@ lua:
 DRAFTS := $(shell for name in LLM_API_KEY LLM_URL LLM_MODEL; do \
     grep -qs "^[[:space:]]*\(export[[:space:]]\+\)\?$$name[[:space:]]*=" secrets.env || exit 1; done && echo yes)
 
-# Run the server in a bubblewrap sandbox (see sandbox.sh). Anyone can play as a guest. If
+# Run the server in a bubblewrap sandbox (see bin/sandbox.sh). Anyone can play as a guest. If
 # secrets.env has the LLM_ settings, the drafting helper runs too, in its own sandbox (see
-# draft.sh). The page reaches the helper at the helper's own port. The page can be at
+# bin/draft.sh). The page reaches the helper at the helper's own port. The page can be at
 # localhost or at 127.0.0.1.
 run: lua
 ifeq ($(DRAFTS),yes)
 	trap 'kill $$draft 2>/dev/null' EXIT; \
-	./draft.sh $(HOST) $(DRAFT_PORT) --guests --page-origin http://$(HOST):$(PORT) \
+	./bin/draft.sh $(HOST) $(DRAFT_PORT) --guests --page-origin http://$(HOST):$(PORT) \
 	    $(if $(filter 127.0.0.1,$(HOST)),--page-origin http://localhost:$(PORT)) & draft=$$!; \
-	./sandbox.sh $(HOST) $(PORT) --guests --draft-url http://$(HOST):$(DRAFT_PORT)/draft $(ADMIN_FLAGS)
+	./bin/sandbox.sh $(HOST) $(PORT) --guests --draft-url http://$(HOST):$(DRAFT_PORT)/draft $(ADMIN_FLAGS)
 else
-	./sandbox.sh $(HOST) $(PORT) --guests $(ADMIN_FLAGS)
+	./bin/sandbox.sh $(HOST) $(PORT) --guests $(ADMIN_FLAGS)
 endif
 
-# Run the server and the login helper (see auth.lua). The login helper needs secrets.env.
+# Run the server and the login helper (see bin/auth.lua). The login helper needs secrets.env.
 # The Cloudflare Tunnel $(TUNNEL) serves the server and the login helper at $(DOMAIN), and
 # the tunnel sends logins to the login helper. If secrets.env has the LLM_ settings, the
-# drafting helper runs too (see draft.sh), and the tunnel sends /draft to it.
+# drafting helper runs too (see bin/draft.sh), and the tunnel sends /draft to it.
 live: lua
 	@test -n "$(DOMAIN)" || { echo "Set DOMAIN, like: make live DOMAIN=example.com" >&2; exit 1; }
-	@test -f secrets.env || { echo "Logging in needs secrets.env (see auth.lua)" >&2; exit 1; }
+	@test -f secrets.env || { echo "Logging in needs secrets.env (see bin/auth.lua)" >&2; exit 1; }
 	ingress=$$(mktemp); \
 	trap 'kill $$auth $$draft $$tunnel 2>/dev/null; rm -f "$$ingress"' EXIT; \
 	printf '%s\n' 'ingress:' \
@@ -66,10 +66,10 @@ live: lua
 	    '  - path: ^/draft$$' \
 	    '    service: http://$(HOST):$(DRAFT_PORT)' \
 	    '  - service: http://$(HOST):$(PORT)' > "$$ingress"; \
-	$(LUA) auth.lua --host $(HOST) --port $(AUTH_PORT) --public-url https://$(DOMAIN) & auth=$$!; \
-	$(if $(DRAFTS),./draft.sh $(HOST) $(DRAFT_PORT) & draft=$$!;) \
+	$(LUA) bin/auth.lua --host $(HOST) --port $(AUTH_PORT) --public-url https://$(DOMAIN) & auth=$$!; \
+	$(if $(DRAFTS),./bin/draft.sh $(HOST) $(DRAFT_PORT) & draft=$$!;) \
 	cloudflared tunnel --config "$$ingress" run $(TUNNEL) & tunnel=$$!; \
-	./sandbox.sh $(HOST) $(PORT) $(if $(DRAFTS),--draft-url /draft) $(ADMIN_FLAGS)
+	./bin/sandbox.sh $(HOST) $(PORT) $(if $(DRAFTS),--draft-url /draft) $(ADMIN_FLAGS)
 
 # Compile every Lua file to bytecode and discard the bytecode, to catch syntax errors.
 # Then lint the Lua files with luacheck (see .luacheckrc), and lint the page's scripts with

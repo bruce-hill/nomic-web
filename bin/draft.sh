@@ -1,7 +1,7 @@
 #!/bin/sh
-# Run the drafting helper (see draft.lua) inside a bubblewrap sandbox.
+# Run the drafting helper (see bin/draft.lua) inside a bubblewrap sandbox.
 #
-# Usage: ./draft.sh [HOST [PORT [HELPER OPTIONS...]]]   (default 127.0.0.1 8082)
+# Usage: ./bin/draft.sh [HOST [PORT [HELPER OPTIONS...]]]   (default 127.0.0.1 8082)
 #
 # The helper needs the network to reach the language model, so the sandbox shares the
 # network. Inside the sandbox, the helper sees a read-only system, a read-only copy of this
@@ -13,7 +13,7 @@ set -eu
 HOST=${1:-127.0.0.1}
 PORT=${2:-8082}
 if [ $# -ge 2 ]; then shift 2; else set --; fi
-DIR=$(cd "$(dirname "$0")" && pwd)
+DIR=$(cd "$(dirname "$0")/.." && pwd)
 ROCKS=$HOME/.luarocks
 if [ ! -x "$DIR/vendor/lua/lua" ]; then
     echo "vendor/lua/lua isn't built. Run: make lua" >&2
@@ -61,7 +61,7 @@ exec bwrap \
     --dir /run \
     --perms 0400 --ro-bind-data 3 /run/draft.env \
     --chdir /nomic \
-    /nomic/vendor/lua/lua /nomic/draft.lua --host "$HOST" --port "$PORT" --secrets /run/draft.env "$@" \
+    /nomic/vendor/lua/lua /nomic/bin/draft.lua --host "$HOST" --port "$PORT" --secrets /run/draft.env "$@" \
     3<<EOF
 $SECRETS
 EOF

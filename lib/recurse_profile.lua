@@ -1,4 +1,4 @@
--- The game's data about someone who logged in with the Recurse Center (see auth.lua). The
+-- The game's data about someone who logged in with the Recurse Center (see bin/auth.lua). The
 -- data comes from the profile that the Recurse Center's API gives at /api/v1/profiles/me.
 local recurse_profile = {}
 
