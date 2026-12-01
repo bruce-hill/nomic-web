@@ -1,3 +1,5 @@
+-- This file works out the menus that open when a person clicks something on the page.
+-- It also keeps track of the menu that each person has open.
 local Limits = require("nomsu_limits")
 local plain_data = require("plain_data")
 

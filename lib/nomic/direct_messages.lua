@@ -1,3 +1,7 @@
+-- This file has the methods for direct messages between people. They list, send and read
+-- messages, block and unblock people, and report messages. The rules decide who may
+-- message whom. The messages are stored in storage/direct_messages.lua, and
+-- evidence_section shows reported messages to the people who may read them.
 local errors = require("errors")
 local short, is_denial = errors.short, errors.is_denial
 local direct_messages = require("storage.direct_messages")

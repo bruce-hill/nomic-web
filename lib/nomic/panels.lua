@@ -1,3 +1,6 @@
+-- This file works out the panels, feeds and notifications that the page shows each
+-- person. It sends each person only what changed. When the game changes, it also works
+-- out the open menus again.
 local Limits = require("nomsu_limits")
 local plain_data = require("plain_data")
 

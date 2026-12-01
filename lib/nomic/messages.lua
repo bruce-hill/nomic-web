@@ -1,3 +1,6 @@
+-- This file works out the messages that each person sees, and it sends new messages to
+-- people. It marks the messages whose reactions changed. It also sends the changes to
+-- messages that a person was shown before.
 local plain_data = require("plain_data")
 local references = require("references")
 

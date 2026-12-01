@@ -1,3 +1,7 @@
+-- This file works out the data that the rules page shows. The data includes each rule
+-- with its versions, the enactments that defined the rules, the events, the panel
+-- definitions and the actions that people can use. rule_info works all of this out once
+-- and keeps it until the rules change.
 local PlayerSandbox = require("kernel.player_sandbox")
 local analysis = require("kernel.analysis")
 

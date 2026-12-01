@@ -1,3 +1,6 @@
+-- This file has the game's threads. Each thread is about a reference that has a title,
+-- like a proposal or a post. It works out the titles, lists the threads that people can
+-- post in, and pages through a thread's messages.
 local Kernel = require("kernel")
 local Limits = require("nomsu_limits")
 local plain_data = require("plain_data")
