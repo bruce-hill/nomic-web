@@ -60,37 +60,39 @@ function Game:refresh_chat(ids)
     local titles
     for _, id in ipairs(ids) do
         local before = self.chat_shown[id]
-        if before then
-            local messages, oldest = self:recent(id), math.huge
-            for _, message in ipairs(messages) do oldest = math.min(oldest, message.id) end
-            -- Game:recent forgot the older messages, so the game keeps the ones that the
-            -- person still sees
-            local older, now = {}, self.chat_shown[id]
-            for message_id in next, before do
-                if message_id < oldest then older[#older + 1] = references.message(message_id) end
-            end
-            if #older > 0 then
-                titles = titles or self:titles()
-                for _, message in ipairs(self:seen_by({id}, older)[id]) do
-                    if titles[message.thread] then
-                        now[message.id], messages[#messages + 1] = plain_data.serialize(message), message
-                    end
-                end
-            end
-            local changed, removed = {}, {}
-            for _, message in ipairs(messages) do
-                if before[message.id] and before[message.id] ~= now[message.id] then
-                    message.to = {id}
-                    changed[#changed + 1] = message
-                end
-            end
-            for message_id in next, before do
-                if not now[message_id] then removed[#removed + 1] = message_id end
-            end
-            table.sort(removed)
-            if #removed > 0 then self.removed(id, removed) end
-            if #changed > 0 then self.marked(changed) end
+        if not before then goto next_id end
+
+        local messages, oldest = self:recent(id), math.huge
+        for _, message in ipairs(messages) do oldest = math.min(oldest, message.id) end
+        -- Game:recent forgot the older messages, so the game keeps the ones that the
+        -- person still sees
+        local older, now = {}, self.chat_shown[id]
+        for message_id in next, before do
+            if message_id < oldest then older[#older + 1] = references.message(message_id) end
         end
+        if #older > 0 then
+            titles = titles or self:titles()
+            for _, message in ipairs(self:seen_by({id}, older)[id]) do
+                if titles[message.thread] then
+                    now[message.id], messages[#messages + 1] = plain_data.serialize(message), message
+                end
+            end
+        end
+        local changed, removed = {}, {}
+        for _, message in ipairs(messages) do
+            if before[message.id] and before[message.id] ~= now[message.id] then
+                message.to = {id}
+                changed[#changed + 1] = message
+            end
+        end
+        for message_id in next, before do
+            if not now[message_id] then removed[#removed + 1] = message_id end
+        end
+        table.sort(removed)
+        if #removed > 0 then self.removed(id, removed) end
+        if #changed > 0 then self.marked(changed) end
+
+        ::next_id::
     end
 end
 
