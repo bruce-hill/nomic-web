@@ -419,8 +419,12 @@ function analysis.rule_links(sandbox, code, number, definitions)
                 elseif rule and not own then
                     local start, stop = string.find(code, child, pos, true)
                     if not start or start >= t.source.stop then break end
-                    links[#links + 1] = {start - 1, stop, rule, t.source.start - 1, t.source.stop - 1,
-                        defined[1], defined[2]}
+                    links[#links + 1] = {
+                        start - 1, stop,
+                        rule,
+                        t.source.start - 1, t.source.stop - 1,
+                        defined[1], defined[2],
+                    }
                     pos = stop + 1
                 end
             end
