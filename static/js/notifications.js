@@ -7,7 +7,7 @@ import {fullTitle} from "./refs.js";
 import {threadAddress} from "./messages.js";
 
 // Notifications tell you about things that you engaged with, like a reply in your post
-// (see rules/21-notifications.nom). The bell in the header shows how many notifications
+// (see rules/23-notifications.nom). The bell in the header shows how many notifications
 // you haven't read, and opens the list. Opening the list marks the notifications as read.
 // Clicking a notification opens the thread of the reference that the notification is
 // about, or the reference's menu if the reference has no thread.

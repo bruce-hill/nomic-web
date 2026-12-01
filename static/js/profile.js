@@ -44,7 +44,7 @@ function showProfile(id, anchor, focus, hover = false) {
   if (facts.childElementCount) node.append(facts);
   if (links.childElementCount) node.append(links);
   // A link to the direct messages with the person. The rules decide whether the person may
-  // be messaged when a message is sent (see rules/25-direct-messages.nom).
+  // be messaged when a message is sent (see rules/27-direct-messages.nom).
   if (id !== myId) node.append(element("a", "profile-message", "Message", {href: messagesAddress(id)}));
   const menu = element("div", "profile-menu");
   node.append(menu);

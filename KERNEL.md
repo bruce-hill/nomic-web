@@ -492,7 +492,7 @@ statement's syntax:
 
 The kernel doesn't decide who can do what. The rules decide, with events' checks and
 these primitives. AUTHORITY.md describes how the starting rules use them (see
-rules/11-approval.nom and rules/13-protection.nom).
+rules/12-approval.nom and rules/14-protection.nom).
 
 - `(everything that $definitions calls)`, `(the calls in rule $rule)`, `(the calls in code
   $code)`: The call graph. The first is some definitions and everything that they call,

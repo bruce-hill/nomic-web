@@ -116,7 +116,7 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   definition event before each statement that defines something, so every change to a
   definition needs approval. Changing a protected definition, like the vote counter,
   needs a supermajority. A proposal's dry run shows what it still needs and what it would
-  do. rules/11-approval.nom and rules/13-protection.nom define all of this, and
+  do. rules/12-approval.nom and rules/14-protection.nom define all of this, and
   `AUTHORITY.md` explains the design.
 - **A statement defines one thing, in its syntax.** A statement can't define several
   things, and it can't define something inside an `if` or a loop.

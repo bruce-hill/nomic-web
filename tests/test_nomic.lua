@@ -223,7 +223,7 @@ end)
 
 test("posts", function()
     -- Each post has a number, so two posts can have the same topic (see
-    -- rules/05-posts.nom)
+    -- rules/06-posts.nom)
     local game = game_with({"alice", "bob"})
     game:submit("alice", 'start a post about "cats"', reply)
     game:submit("bob", 'start a post about "cats" saying "Look at this cat."', reply)
@@ -246,7 +246,7 @@ end)
 
 test("reactions", function()
     -- A reaction is an event on a message, and each person sees the counts and their own
-    -- reactions (see rules/03-reactions.nom)
+    -- reactions (see rules/04-reactions.nom)
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'start a post about "hello"', reply)
     game:submit("alice", "hello", reply, "(Post 1)")
@@ -300,7 +300,7 @@ end)
 test("feeds", function()
     -- The "New" feed lists posts newest first. The "Top" feed lists posts in the order of
     -- the latest ranking. The rules rank the posts after each post and on a timer (see
-    -- rules/19-new-feed.nom and rules/20-top-feed.nom).
+    -- rules/21-new-feed.nom and rules/22-top-feed.nom).
     local MINUTE = 60 * 1000
     local time = 1000000
     local game = new_game(nil, function() return time end)
@@ -415,7 +415,7 @@ end)
 
 test("notifications", function()
     -- The rules notify a person only about things that the person engaged with (see
-    -- rules/22-reply-notifications.nom)
+    -- rules/24-reply-notifications.nom)
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'start a post about "plans"', reply)
     local function notified(person)
@@ -478,7 +478,7 @@ end)
 test("moderator powers", function()
     -- Nobody starts as a moderator. A proposal with majority approval gives powers and
     -- takes them away. A moderator can give up their own powers (see
-    -- rules/02-moderators.nom).
+    -- rules/03-moderators.nom).
     local game = game_with({"alice", "bob", "carol"})
     local function has_powers(person)
         return inspect(game, 'print ((Person "' .. person .. '") has moderator powers)') == "yes"
@@ -505,7 +505,7 @@ test("moderator powers", function()
 end)
 
 test("direct messages", function()
-    -- The rules decide who may message whom with bans (see rules/25-direct-messages.nom).
+    -- The rules decide who may message whom with bans (see rules/27-direct-messages.nom).
     -- The server keeps the messages and the blocks.
     local game = game_with({"alice", "bob", "carol"})
     local function may(sender, recipient)
@@ -545,7 +545,7 @@ end)
 
 test("reports of direct messages", function()
     -- A report goes to reviewers, who are picked when the report is made. The reporter
-    -- and the reviewers can read the evidence (see rules/25-direct-messages.nom).
+    -- and the reviewers can read the evidence (see rules/27-direct-messages.nom).
     local game = game_with({"alice", "bob", "carol", "dave", "erin", "frank"})
     for _, person in ipairs({"alice", "carol", "dave", "erin"}) do make_moderator(game, person) end
     game:dm_send("bob", "alice", "you're all wrong")
@@ -671,7 +671,7 @@ test("threads", function()
     local outcome = '❌ (Person "alice")\'s (Proposal 1) was rejected.'
     expect(string.find(texts("carol", "(Post 1)"), outcome, 1, true),
         "a proposal's outcome is posted in the proposal's post's thread")
-    -- Players can start a post about any topic (see rules/05-posts.nom)
+    -- Players can start a post about any topic (see rules/06-posts.nom)
     send(game, "carol", 'start a post about ""')
     expect(has(out.replies, "error: A post's topic can't be empty."), "a topic can't be empty")
     game:submit("carol", 'start a post about "' .. string.rep("🐱", 81) .. '"', reply)

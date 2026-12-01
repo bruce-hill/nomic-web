@@ -408,7 +408,7 @@ export function initDirectMessages() {
     sendJSON({dm_block: current, blocked: blocking});
   });
   // The person's menu has the rules' buttons, like proposing a ban (see
-  // rules/25-direct-messages.nom)
+  // rules/27-direct-messages.nom)
   $("dm-menu-button").addEventListener("click", () => {
     if (current !== null) openMenu(personReference(current), $("dm-menu-button"));
   });

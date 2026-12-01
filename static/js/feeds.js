@@ -20,7 +20,7 @@ const SELECTED_KEY = "nomic-feed";
 const PERSON = /^\(Person "([^"]+)"\)$/;
 // The feeds as the server sent them: a list of {name, items} or {name, error} (see
 // Game:feeds). An item is {post, author, body, reactions}. The rules decide an item's
-// fields (see rules/05-posts.nom), and only `post` is required.
+// fields (see rules/06-posts.nom), and only `post` is required.
 let feeds = [];
 let selected = load(SELECTED_KEY);
 

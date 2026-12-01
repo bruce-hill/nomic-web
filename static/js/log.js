@@ -159,7 +159,7 @@ function menuButton(id) {
 // null for no reactions. `reactions` is a list of {emoji, count, mine}, and `reference`
 // is the message's or the post's reference. A button with a count of 0 shows only the
 // emoji. Clicking a button reacts with the emoji, or takes the reaction back if the
-// person reacted with it (see rules/03-reactions.nom). Themes style the buttons.
+// person reacted with it (see rules/04-reactions.nom). Themes style the buttons.
 export function reactionsElement(reactions, reference) {
   if (!Array.isArray(reactions) || !reactions.length) return null;
   const list = element("div", "reactions");

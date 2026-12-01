@@ -1,8 +1,8 @@
 # Authority
 
 The rules say what each change to the game needs. Every change to the game is an event,
-and each event has checks that the rules write (see KERNEL.md). rules/11-approval.nom
-defines approval, and rules/13-protection.nom defines protection, with plain predicates.
+and each event has checks that the rules write (see KERNEL.md). rules/12-approval.nom
+defines approval, and rules/14-protection.nom defines protection, with plain predicates.
 The kernel knows nothing about votes or approval, so players can change all of it.
 
 ## Summary

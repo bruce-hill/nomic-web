@@ -1,11 +1,11 @@
 // The composer, a dialog that starts a post. A player writes a topic and a body, and can
 // add a proposal's code. A post without code is published at once, with "start a post
-// about $topic" or "start a post about $topic saying $body" (see rules/05-posts.nom). For
+// about $topic" or "start a post about $topic saying $body" (see rules/06-posts.nom). For
 // a post with code, the player clicks Next. Next checks the code with "check proposal:"
 // and shows the second step. If the check found problems, the second step shows them, and
 // the player goes back to fix the code. Otherwise, the second step shows a preview of the
 // post and a button that publishes it with "start a post about $topic saying $body
-// proposing: $code" (see rules/06-proposals.nom). Publishing opens the new post's thread.
+// proposing: $code" (see rules/07-proposals.nom). Publishing opens the new post's thread.
 // Closing the dialog leaves the page as it was. The drafting helper can write the code
 // from the description, and it can fix the code after a check finds problems (see
 // draft.lua). The browser keeps the draft, so the draft survives a reload.
