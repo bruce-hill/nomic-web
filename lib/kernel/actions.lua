@@ -740,7 +740,8 @@ function actions.of(self)
             end
             if KERNEL_SHAPED[stub] and count ~= KERNEL_SHAPED[stub] then
                 error("The kernel reads (" .. analysis.filled(stub, {}) .. ") with " .. KERNEL_SHAPED[stub]
-                    .. " arguments, so the event has to have " .. KERNEL_SHAPED[stub] .. " arguments.", 0)
+                    .. " arguments, but this event has " .. count .. ". Give the event " .. KERNEL_SHAPED[stub]
+                    .. " arguments, or change KERNEL_SHAPED in lib/kernel/actions.lua.", 0)
             end
             if stub == DEFINED and name ~= "Rule" then
                 error("The kernel numbers the rules by (" .. analysis.filled(stub, {}) .. "), so the event has to "

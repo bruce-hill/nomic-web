@@ -249,6 +249,41 @@ end
 
 local only = arg[1]
 local failures, current = 0, nil
+-- The reasons of the failures so far, by the failure's message. A reason that many tests
+-- share is printed in full once.
+local reported = {}
+
+-- The frames of a traceback that are in the game's code or the tests, one per line. The
+-- frames of Lua's own functions, the test runner and the code listings that Nomsu adds
+-- between frames are noise.
+local function own_frames(trace)
+    local frames = {}
+    for line in string.gmatch(trace, "[^\n]+") do
+        local where = string.match(line, "^%s*([%w_/%.]+%.lua:%d+)[: ]")
+        if where and not string.match(where, "^tests/harness%.lua") then
+            frames[#frames + 1] = "    at " .. string.gsub(line, "^%s+", "")
+        end
+    end
+    return table.concat(frames, "\n")
+end
+
+-- Prints a failed test's error. The error's text can hold the code around the error and
+-- one or two tracebacks. The report has the message once, with the frames that are in
+-- the game or its tests. A later test that fails with the same message only says so.
+local function report_error(name, prefix, err)
+    err = string.gsub(tostring(err), "\027%[[%d;]*m", "")
+    local message, trace = string.match(err, "^(.-)\n*stack traceback:\n(.*)$")
+    message = string.gsub(message or err, "[ \t]+\n", "\n")
+    message = string.gsub(string.gsub(message, "\n\n\n+", "\n\n"), "%s+$", "")
+    if reported[message] then
+        print("FAIL " .. name .. ": " .. prefix .. "same error as " .. reported[message])
+        return
+    end
+    reported[message] = name
+    print("FAIL " .. name .. ": " .. prefix .. message)
+    local frames = own_frames(trace or "")
+    if frames ~= "" then print("  Called from:\n" .. frames) end
+end
 
 function harness.expect(cond, what)
     if not cond then
@@ -256,8 +291,8 @@ function harness.expect(cond, what)
         -- (A test file without games checks things outside of `test`)
         if not current then return print("FAIL " .. what) end
         print("FAIL " .. current .. ": " .. what)
-        print("  announced: " .. table.concat(out.announced, "\n  "))
-        print("  replies: " .. table.concat(out.replies, "\n  "))
+        if #out.announced > 0 then print("  announced: " .. table.concat(out.announced, "\n  ")) end
+        if #out.replies > 0 then print("  replies: " .. table.concat(out.replies, "\n  ")) end
     end
 end
 
@@ -294,13 +329,13 @@ function harness.test(name, fn)
     local ok, err = xpcall(fn, debug.traceback)
     if not ok then
         failures = failures + 1
-        print("FAIL " .. name .. ": " .. tostring(err))
+        report_error(name, "", err)
         return
     end
     ok, err = xpcall(check_replays, debug.traceback)
     if not ok then
         failures = failures + 1
-        print("FAIL " .. name .. ": replaying failed: " .. tostring(err))
+        report_error(name, "replaying failed: ", err)
     end
 end
 
