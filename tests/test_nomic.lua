@@ -587,6 +587,18 @@ test("reports of direct messages", function()
         "only reviewers can ban from a report")
 end)
 
+test("a thread's messages", function()
+    -- A thread has only the messages that were sent in it
+    local game = game_with({"alice", "bob"})
+    game:submit("alice", 'start a post about "one"', reply)
+    game:submit("alice", 'start a post about "two"', reply)
+    game:submit("bob", "in one", reply, "(Post 1)")
+    game:submit("bob", "in two", reply, "(Post 2)")
+    local one, two = game:thread_messages("alice", "(Post 1)"), game:thread_messages("alice", "(Post 2)")
+    expect(#one == 1 and one[1].text == "in one" and #two == 1 and two[1].text == "in two",
+        "a thread has only the messages sent in it")
+end)
+
 test("a thread's older messages", function()
     -- People read a thread's older messages a page at a time, newest page first. The game
     -- keeps what each person was shown, so hiding an older message changes it on the

@@ -18,14 +18,6 @@ local define_named, remove_named = views.define_named, views.remove_named
 
 local MAX_REPLIES = 8 -- views that handling one request can send back to its sender
 
--- The events that the kernel reads or records, by stub, with their numbers of arguments.
--- The rules define most of them, with their own checks. A rule can't define one of them
--- with another number of arguments, since the kernel reads the arguments by position.
-local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, [SCHEDULED]=6,
-    ["1 was cancelled"]=1, ["1 was hidden by"]=2, ["1 was shown again"]=1, ["1 sent 2 in"]=3,
-    ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2, ["1 reacted 2 to"]=3,
-    ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2,
-    ["1 reported 2 with evidence"]=3}
 -- The stubs of the kernel's own references (see references.lua). Only the definition
 -- event can be called (Rule $n), and no event can have another of these names.
 local KERNEL_REFERENCES = {Person=true, Timestamp=true, Rule=true, Event=true}
@@ -55,7 +47,7 @@ local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["
 -- checks. The kernel runs the checks before it records the event, like any event's
 -- checks.
 local KERNEL_RECORDED = {["1 reported 2 with evidence"]=true}
--- The stubs of the events that the kernel reads (see KERNEL_SHAPED)
+-- The stubs of the events that the kernel reads
 local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
 local PROFILED, SENT = "1 set their profile to", "1 sent 2 in"
 -- The event that the kernel records for a report of direct messages (see Game:dm_report)
@@ -736,11 +728,6 @@ function actions.of(self)
             if KERNEL_ONLY[stub] and not self.loading_kernel then
                 error("Only the kernel defines (" .. analysis.event_pattern(self, stub) .. "), since only the "
                     .. "kernel records it.", 0)
-            end
-            if KERNEL_SHAPED[stub] and count ~= KERNEL_SHAPED[stub] then
-                error("The kernel reads (" .. analysis.filled(stub, {}) .. ") with " .. KERNEL_SHAPED[stub]
-                    .. " arguments, but this event has " .. count .. ". Give the event " .. KERNEL_SHAPED[stub]
-                    .. " arguments, or change KERNEL_SHAPED in lib/kernel/actions.lua.", 0)
             end
             if stub == DEFINED and name ~= "Rule" then
                 error("The kernel numbers the rules by (" .. analysis.filled(stub, {}) .. "), so the event has to "

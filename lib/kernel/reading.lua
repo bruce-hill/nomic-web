@@ -48,6 +48,7 @@ function methods:seen(viewer, handle)
     local person = self:person(viewer)
     local _, _, _, entry = self.event_log:by_sequence(sequence)
     local sender, content, thread = self.event_log:arguments(sequence, self.person_of)
+    if content == nil then return nil, "The message has no content." end
     local fn, ok, result = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(SEES)), false, nil
     if type(fn) == "function" then
         ok, result = self:run_view(function() return fn(person, handle) end)
@@ -247,7 +248,7 @@ function methods:thread_messages(viewer, thread, before, limit)
         if not sequence then return {}, false, {} end
         upto = math.min(upto, sequence - 1)
     end
-    local next_time = self.event_log:each(SENT, "___=", {n=3, [3]=thread}, self.id_of, nil, upto, true)
+    local next_time = self.event_log:each(SENT, "__=", {n=3, [3]=thread}, self.id_of, nil, upto, true)
     return self:seen_messages(viewer, function()
         local sequence, ordinal = next_time()
         return sequence and self:handle_of(SENT, sequence, ordinal)

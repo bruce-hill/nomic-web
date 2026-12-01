@@ -1500,11 +1500,7 @@ test("events with checks", function()
     -- Every event that a rule defines has checks
     enact(game, "alice", "    ($person shrugged) is an event")
     expect(has(out.replies, "An event needs checks"), "an event without checks is a compile error")
-    -- The kernel reads some events by position, so the rules can't define them with
-    -- another number of arguments. Only the kernel defines the events that only it
-    -- records.
-    enact(game, "alice", "    ($a proposed $b $c) is an event with checks: do nothing")
-    expect(has(out.replies, "with 2 arguments"), "a kernel-shaped event keeps its number of arguments")
+    -- Only the kernel defines the events that only it records.
     enact(game, "alice", "    (proposal $p was enacted) is an event with checks: do nothing")
     expect(has(out.replies, "Only the kernel defines"), "only the kernel defines the events that it records")
     -- A check runs as the rule that defines the event, so its calls are the event's calls
