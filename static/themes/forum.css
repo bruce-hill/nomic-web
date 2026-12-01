@@ -102,10 +102,10 @@ main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
 #panes, #chat, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 10px 0 0; }
 #reply-bar { grid-column: 1; grid-row: 4; }
-/* The suggestions and the hint for private messages come and go as people type, so they
-   don't take room in the page. Each one is positioned in the reply box's grid cell. The
-   cell names both of its lines, since an absolute item's "auto" line is the page's edge.
-   The suggestions sit on top of the reply box, and the hint covers the box's header. */
+/* The suggestions come and go as people type, so they don't take room in the page. They
+   are positioned in the reply box's grid cell. The cell names both of its lines, since an
+   absolute item's "auto" line is the page's edge. The suggestions sit on top of the reply
+   box. */
 #completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 10px; right: 10px;
                               z-index: 3; }
 #completions { bottom: calc(100% - 10px); box-shadow: var(--raised-shadow); }

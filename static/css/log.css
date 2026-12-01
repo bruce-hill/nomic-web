@@ -62,9 +62,8 @@ a.avatar:hover { text-decoration: none; }
 .row:hover .gutter time, .row:focus-within .gutter time { opacity: 1; }
 .text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 .row.mentioned { background: rgb(from var(--announce) r g b / .08); box-shadow: inset 3px 0 var(--announce); }
-/* A private message, like a row that's just for you (see justYouRow), is tinted, with a
-   dashed edge and a tag, so that more than color sets private messages apart. This rule comes after .mentioned, since a private message can mention the people
-   that it's for. */
+/* A row that's just for you (see justYouRow), like the reply to your code, is tinted, with
+   a dashed edge and a tag, so that more than color sets it apart. */
 .row.private { background: rgb(from var(--whisper) r g b / .17); box-shadow: none; padding-left: 13px;
                border-left: 3px dashed rgb(from var(--whisper) r g b / .8); }
 .row.private .text { color: color-mix(in srgb, var(--text) 55%, var(--whisper)); }

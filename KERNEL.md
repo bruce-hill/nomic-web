@@ -100,8 +100,8 @@ People are everyone who has come to the game.
   doesn't list the thread or show the thread's messages, and people can't post in the
   thread. The rules can post in any thread, so the rules have to check titles themselves.
 - `post in $thread: ...`: Send a message from the game that's a view (see
-  below), to "everyone" or a list of people. The game works out the view once, as the
-  message is sent, so everyone sees the same widgets. The message's content is {.parts},
+  below) in the thread. The game works out the view once, as the message is sent, so
+  everyone sees the same widgets. The message's content is {.parts},
   with the view's widgets. The page shows the message's text as the text of its widgets,
   without the buttons.
 - `reply $title to the request: ...`: Send a view (see below) back to the person whose

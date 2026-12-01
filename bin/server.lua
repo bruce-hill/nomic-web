@@ -172,7 +172,7 @@ end
 
 -- A message as it's sent to the page (see send)
 local function message_json(kind, text, message)
-    return {type="message", kind=kind, text=truncated(text), from=message.from, private=message.private,
+    return {type="message", kind=kind, text=truncated(text), from=message.from,
         parts=message.parts, thread=message.thread, id=message.id, seq=message.seq, time=message.time,
         censored=message.censored, title=message.title, reactions=message.reactions}
 end

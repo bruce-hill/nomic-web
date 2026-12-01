@@ -638,7 +638,7 @@ function actions.of(self)
     -- kernel_fire is the action (kernel fire $stub $...). No variable has that Lua name.
     -- Rules can't replace these functions (see Sandbox:check_variables).
     local internals = {
-        -- Send a message from the game that's a view, to everyone.
+        -- Send a message from the game that's a view, in a thread.
         -- fn() adds the view's widgets (see Kernel:collect). The message is the rules'
         -- event ($sender sent $content in $thread), with no sender and {parts}
         -- as the content. If the view has no widgets, this function sends nothing.

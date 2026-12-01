@@ -69,10 +69,10 @@ main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 680px); }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
 #reply-bar { grid-column: 1; grid-row: 4; }
 form#editor { grid-column: 1; grid-row: 5; }
-/* The suggestions and the hint for private messages come and go as people type, so they
-   don't take room in the page. Each one is positioned in the comment box's grid cell. The
-   cell names both of its lines, since an absolute item's "auto" line is the page's edge.
-   Both sit above the comment box, and the suggestions cover the hint. */
+/* The suggestions come and go as people type, so they don't take room in the page. They
+   are positioned in the comment box's grid cell. The cell names both of its lines, since
+   an absolute item's "auto" line is the page's edge. The suggestions sit above the comment
+   box. */
 #completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%;
                               z-index: 3; }
 #completions { z-index: 4; border-radius: 8px; box-shadow: var(--raised-shadow); border: 0; }

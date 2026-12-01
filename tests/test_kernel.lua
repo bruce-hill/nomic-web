@@ -246,8 +246,8 @@ test("table talk and code", function()
     game:submit("dave", 'here is a block:\n    of something', reply)
     expect(not has(out.told, "here is a block"), "indented lines are code")
 
-    -- Anything that isn't code is table talk, even if it doesn't parse. Table talk goes
-    -- to everyone.
+    -- Anything that isn't code is table talk, even if it doesn't parse. Table talk is a
+    -- message in the thread.
     local chatting = game_with({"alice", "bob"})
     for _, text in ipairs({"nice proposal!", "hmm, maybe (or not)", 'she said "no"', "stop", "$5 is a lot", "ok.",
             "lol :)", "give me 5 points :P", "note: brb", "zork\nzork"}) do
