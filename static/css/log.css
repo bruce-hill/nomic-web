@@ -64,9 +64,9 @@ a.avatar:hover { text-decoration: none; }
 .row.mentioned { background: rgb(from var(--announce) r g b / .08); box-shadow: inset 3px 0 var(--announce); }
 /* A row that's just for you (see justYouRow), like the reply to your code, is tinted, with
    a dashed edge and a tag, so that more than color sets it apart. */
-.row.private { background: rgb(from var(--whisper) r g b / .17); box-shadow: none; padding-left: 13px;
+.row.just-you { background: rgb(from var(--whisper) r g b / .17); box-shadow: none; padding-left: 13px;
                border-left: 3px dashed rgb(from var(--whisper) r g b / .8); }
-.row.private .text { color: color-mix(in srgb, var(--text) 55%, var(--whisper)); }
+.row.just-you .text { color: color-mix(in srgb, var(--text) 55%, var(--whisper)); }
 .tag { font-size: 11px; color: var(--whisper); border: 1px solid rgb(from var(--whisper) r g b / .5);
        border-radius: 4px; padding: 0 5px; }
 /* Formatting in messages (see formatMessage) */

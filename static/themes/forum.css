@@ -50,8 +50,8 @@
   /* The pictures' initials, and the game's picture */
   --avatar-text: #ffffff; --avatar-text-shadow: #000000;
   --game-avatar: linear-gradient(135deg, #c0392b, #6d1a12);
-  /* The yellow behind announcements and mentions, and the purple behind private messages */
-  --highlight: #fff7d6; --highlight-edge: #e3c25a; --private-tint: #f3eafa;
+  /* The yellow behind announcements and mentions, and the purple behind rows that are just for you */
+  --highlight: #fff7d6; --highlight-edge: #e3c25a; --just-you-tint: #f3eafa;
   /* The bars' edges, and the colors that the bars mix in for their shine and shade */
   --bar-edge: #555555; --bar-shine: #ffffff; --bar-shade: #000000;
 }
@@ -84,7 +84,7 @@
   --time: #b0b4b8; --time-faint: #8c9298; --frame-edge: #646e7a;
   --avatar-text: #ffffff; --avatar-text-shadow: #000000;
   --game-avatar: linear-gradient(135deg, #c0392b, #6d1a12);
-  --highlight: #3a3420; --highlight-edge: #8a7428; --private-tint: #2f2838;
+  --highlight: #3a3420; --highlight-edge: #8a7428; --just-you-tint: #2f2838;
   --bar-edge: #8c9298; --bar-shine: #ffffff; --bar-shade: #000000;
 }
 
@@ -221,9 +221,9 @@ button.feed-tab[aria-selected=true] { color: var(--text); }
 .row.game .avatar { border-radius: 0; color: var(--avatar-text); border-color: var(--frame-edge);
                     background: var(--game-avatar); }
 .group > .row.mentioned { background: var(--highlight); box-shadow: inset 3px 0 var(--announce); }
-.group > .row.private { background: var(--private-tint); padding-left: 5px; box-shadow: none; }
-.row.private .text { color: var(--text); }
-.row.private .tag { padding: 0 4px; border-radius: 0; }
+.group > .row.just-you { background: var(--just-you-tint); padding-left: 5px; box-shadow: none; }
+.row.just-you .text { color: var(--text); }
+.row.just-you .tag { padding: 0 4px; border-radius: 0; }
 /* A problem with something that you sent is a box of its own */
 .feed > .row:not(.system) { display: block; margin-bottom: 6px; padding: 6px 8px; border: 1px solid var(--line);
                             background: var(--row1); }

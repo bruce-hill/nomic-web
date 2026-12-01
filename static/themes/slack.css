@@ -57,8 +57,8 @@
   /* A reaction, and a reaction of the person's own with its border */
   --reaction: #efefef; --reaction-mine: #e8f5fa; --reaction-mine-border: #1d9bd1;
   /* The "APP" tag beside the game's name, a message that mentions the person with its
-     edge, and a private message */
-  --app-tag: rgba(29,28,29,.13); --mentioned: #fef9ed; --mentioned-edge: #e8912d; --private: #f7f0f8;
+     edge, and a row that's just for you */
+  --app-tag: rgba(29,28,29,.13); --mentioned: #fef9ed; --mentioned-edge: #e8912d; --just-you: #f7f0f8;
   /* Code's background, border and inline text */
   --code-bg: #f8f8f8; --code-border: #e0e0e0; --code-text: #e01e5a;
   /* A mention or a reference has a tint, a hovered tint and a text color. A mention of the
@@ -93,7 +93,7 @@
   --input: #222529; --control-border: #5e6064; --focus: #d1d2d3; --disabled: #565856;
   --toolbar: #222529; --toolbar-icons: #8e8f91;
   --reaction: #2c2e32; --reaction-mine: #1a3646; --reaction-mine-border: #1d9bd1;
-  --app-tag: rgba(232,232,232,.13); --mentioned: #2f2b20; --mentioned-edge: #e8912d; --private: #2a1f2c;
+  --app-tag: rgba(232,232,232,.13); --mentioned: #2f2b20; --mentioned-edge: #e8912d; --just-you: #2a1f2c;
   --code-bg: #222529; --code-border: #35373b; --code-text: #e8912d;
   --mention-tint: rgba(29,155,209,.1); --mention-hover: rgba(29,155,209,.2); --mention-text: #1d9bd1;
   --mention-me: rgba(242,199,68,.25);
@@ -233,7 +233,7 @@ button.reaction.mine { border-color: var(--reaction-mine-border); background: va
 .row button.message-menu, .row button.revert { height: 32px; padding: 0 10px; border: 1px solid var(--border);
   border-radius: 6px; background: var(--button); box-shadow: var(--button-shadow); color: var(--muted); }
 .row.mentioned { background: var(--mentioned); box-shadow: inset 3px 0 0 var(--mentioned-edge); }
-.row.private { padding-left: 17px; border-left: 3px solid var(--whisper); background: var(--private); }
+.row.just-you { padding-left: 17px; border-left: 3px solid var(--whisper); background: var(--just-you); }
 .row.system { margin: 8px 0; }
 .row.system::before, .row.system::after { border-color: var(--border); }
 .text code { padding: 1px 3px; border: 1px solid var(--code-border); border-radius: 3px; background: var(--code-bg);

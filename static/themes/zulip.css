@@ -57,9 +57,9 @@
      reactions have a grey border that darkens on hover. */
   --reaction-border: #d0d0d0; --reaction-hover-border: #999999;
   --mine-border: #92b8e0; --mine: #ebf3fb; --mine-text: #1d5f9e;
-  /* The line between groups of messages, a message that mentions the person, a private
-     message, and a mention of the person */
-  --divider: #ededed; --mentioned: #fdf0ef; --mentioned-edge: #e0786f; --private: #f3f0fa;
+  /* The line between groups of messages, a message that mentions the person, a row
+     that's just for you, and a mention of the person */
+  --divider: #ededed; --mentioned: #fdf0ef; --mentioned-edge: #e0786f; --just-you: #f3f0fa;
   --mention-me: #f3d4d1;
   /* The fill behind a mention or a reference, and the fill on hover */
   --pill-tint: rgba(0,0,0,.07); --pill-tint-hover: rgba(0,0,0,.12);
@@ -100,7 +100,7 @@
   --picked-border: #5361a8; --picked: #2a2f4f; --picked-text: #bcc5f7;
   --reaction-border: #444444; --reaction-hover-border: #777777;
   --mine-border: #3e6a96; --mine: #1e2f40; --mine-text: #a8cdf2;
-  --divider: #2e2e2e; --mentioned: #3a2524; --mentioned-edge: #c8625a; --private: #2a2536;
+  --divider: #2e2e2e; --mentioned: #3a2524; --mentioned-edge: #c8625a; --just-you: #2a2536;
   --mention-me: #5a302c;
   --pill-tint: rgba(255,255,255,.08); --pill-tint-hover: rgba(255,255,255,.14);
   --code-border: #383838; --code: #1a1a1a;
@@ -265,7 +265,7 @@ button.reaction.mine { border-color: var(--mine-border); background: var(--mine)
                                                color: var(--muted); }
 .row button.message-menu:hover { background: var(--selected); filter: none; }
 .row.mentioned { background: var(--mentioned); box-shadow: inset 3px 0 0 var(--mentioned-edge); }
-.row.private { background: var(--private); box-shadow: inset 3px 0 0 var(--whisper); }
+.row.just-you { background: var(--just-you); box-shadow: inset 3px 0 0 var(--whisper); }
 .row.system { margin: 8px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code {
   border: 1px solid var(--code-border); border-radius: 4px; background: var(--code); }

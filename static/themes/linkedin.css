@@ -48,10 +48,10 @@
   /* The tint behind a hovered secondary button, the text on the green and on the error
      color, the grey cover of the left card, the outline of a text box and of a chip, the
      background of a search box, and the bubbles of a comment that mentions the person and
-     of a private comment */
+     of a comment that's just for you */
   --blue-tint: rgba(112,181,249,.1); --on-green: #ffffff; --on-error: #ffffff; --cover: #a0b4b7;
   --field-border: #8c8c8c; --chip-border: #666666; --search-bg: #edf3f8;
-  --mention-bubble: #e8f3ff; --private-bubble: #f3ecf7;
+  --mention-bubble: #e8f3ff; --just-you-bubble: #f3ecf7;
   /* The default picture of a person: a grey silhouette */
   --ghost: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' fill='%23e9e5df'/><circle cx='24' cy='19' r='8' fill='%23a8a197'/><path d='M8 44c1.5-9.5 8-14 16-14s14.5 4.5 16 14z' fill='%23a8a197'/></svg>");
 }
@@ -77,7 +77,7 @@
   --card-shadow: 0 0 0 1px rgba(255,255,255,.08);
   --blue-tint: rgba(112,181,249,.15); --on-green: rgba(0,0,0,.9); --on-error: rgba(0,0,0,.9); --cover: #4a5a5e;
   --field-border: #8c99a6; --chip-border: #a7a9ab; --search-bg: #38434f;
-  --mention-bubble: #1f3a55; --private-bubble: #352b3f;
+  --mention-bubble: #1f3a55; --just-you-bubble: #352b3f;
   --ghost: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' fill='%2338434f'/><circle cx='24' cy='19' r='8' fill='%238c99a6'/><path d='M8 44c1.5-9.5 8-14 16-14s14.5 4.5 16 14z' fill='%238c99a6'/></svg>");
 }
 
@@ -312,10 +312,10 @@ button.reaction[data-emoji="🎉"]::after { content: "Celebrate"; }
 .row button.message-menu, .row button.revert { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
                                                background: none; color: var(--muted); }
 .row button.message-menu:hover:not(:disabled) { background: var(--flat-hover); }
-.row.mentioned, .row.private { background: none; box-shadow: none; }
+.row.mentioned, .row.just-you { background: none; box-shadow: none; }
 .row.mentioned .body { background: var(--mention-bubble); }
-.row.private .body { background: var(--private-bubble); }
-.row.private .text { color: var(--text); }
+.row.just-you .body { background: var(--just-you-bubble); }
+.row.just-you .text { color: var(--text); }
 .row.system { margin: 8px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 0; border-radius: 4px;
                                                                                    background: var(--panel); }

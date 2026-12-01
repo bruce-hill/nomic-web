@@ -355,7 +355,7 @@ function finishRun() {
 // A row that's just for you, with a name in its header
 function justYouRow(name, ...contents) {
   changeLog(shown, () => {
-    const {row, body} = rowFrame("private run", myId, Date.now() / 1000,
+    const {row, body} = rowFrame("just-you run", myId, Date.now() / 1000,
       [avatarNode(myId), element("span", "name", name), element("span", "tag", "just you")]);
     body.append(...contents);
     shown.append(element("div", "group", [row]));

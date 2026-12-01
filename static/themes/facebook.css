@@ -171,11 +171,11 @@ body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child)
 .row button.message-menu:hover { background: var(--control); }
 .row.mentioned { background: none; box-shadow: none; }
 .row.mentioned .body > :is(:not(.head), .name) { background: var(--mention-bubble); }
-.row.private { background: none; padding-left: 0; border-left: 0; }
-.row.private .body > :is(:not(.head), .name) {
+.row.just-you { background: none; padding-left: 0; border-left: 0; }
+.row.just-you .body > :is(:not(.head), .name) {
   background: color-mix(in srgb, var(--whisper) 10%, var(--panel));
   border-left: 3px dashed color-mix(in srgb, var(--whisper) 70%, var(--panel)); }
-.row.private .text { color: var(--text); }
+.row.just-you .text { color: var(--text); }
 .row.system { margin: 12px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { background: var(--panel);
   border-radius: 6px; }
