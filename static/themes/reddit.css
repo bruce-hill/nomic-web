@@ -4,8 +4,17 @@
    card with its starter and time, its title, the start of its body, and a row of pill
    buttons. A thread's page is the post, and then the comments. Each group of messages is
    a comment with a round picture and a line down from the picture. The side panel is a
-   column of grey cards on the right. The whole page scrolls. */
+   column of grey cards on the right. The whole page scrolls. The light mode is white with
+   grey pills. The dark mode is near-black with dark grey pills and cards, and the logo
+   stays orange. */
 :root {
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --serif: var(--sans);
+  --icon-comment: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M10 2a8 8 0 0 0-6.92 12.02L2 18l4.06-1.05A8 8 0 1 0 10 2zm0 14.5a6.47 6.47 0 0 1-3.43-.98l-.27-.17-2.2.57.59-2.12-.18-.29A6.5 6.5 0 1 1 10 16.5z'/></svg>");
+}
+/* The light mode: the site's own light palette */
+:root[data-mode=light] {
   color-scheme: light;
   --bg: #ffffff; --panel: #ffffff; --border: #e5ebee; --text: #0f1a1c; --muted: #576f76;
   --accent: #0a449b; --error: #d93900; --result: #00835c; --announce: #b35900;
@@ -21,13 +30,40 @@
   --nt-word: #0f1a1c; --nt-op: #0a449b; --nt-var: #6a3ec2; --nt-num: #b35900; --nt-text: #00835c;
   --nt-esc: #d93900; --nt-key: #0a449b; --nt-punct: #576f76; --nt-comment: #8ba2ad;
   --bar-track: #e5ebee; --bar-other: #0a449b;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --serif: var(--sans);
   /* The community's own colors: the logo's orange, the pills' grey, a hovered card's grey,
      and the side panel's cards */
   --brand: #ff4500; --pill: #e5ebee; --pill-hover: #d5dfe3; --card-hover: #f6f8f9; --side: #f6f8f9;
-  --icon-comment: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M10 2a8 8 0 0 0-6.92 12.02L2 18l4.06-1.05A8 8 0 1 0 10 2zm0 14.5a6.47 6.47 0 0 1-3.43-.98l-.27-.17-2.2.57.59-2.12-.18-.29A6.5 6.5 0 1 1 10 16.5z'/></svg>");
+  /* The text on the logo's orange, on the unread count, and on the current thread's chip.
+     The current thread's chip has the text color as its background. */
+  --on-brand: #ffffff; --on-error: #ffffff; --on-text: #ffffff;
+  /* The community's banner: its gradient, its name's color and its name's shadow */
+  --banner: linear-gradient(120deg, #ff4500, #ff8717 45%, #ffb000 70%, #0dd3bb);
+  --banner-text: #ffffff; --banner-shadow: 0 1px 3px rgba(0,0,0,.35);
+  /* The tint behind a message that mentions the person, and the border of a text box */
+  --mention-tint: #fff4e5; --field-border: #8ba2ad;
+}
+/* The dark mode: the site's own dark palette */
+:root[data-mode=dark] {
+  color-scheme: dark;
+  --bg: #0e1113; --panel: #0e1113; --border: #2a3236; --text: #eef1f3; --muted: #8ba2ad;
+  --accent: #648efc; --error: #ff6b4a; --result: #2cc58a; --announce: #f0a13a;
+  --whisper: #b39ef0;
+  --on-accent: #0e1113;
+  --pill-person: #648efc; --pill-proposal: #b39ef0; --pill-rule: #2cc58a;
+  --pill-other: #8ba2ad;
+  --raised: #1a1f22; --raised-border: #333d42;
+  --raised-shadow: 0 8px 24px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.4);
+  --backdrop: rgba(14,17,19,.95); --dialog-backdrop: rgba(0,0,0,.6);
+  --hover-tint: transparent; --quote-tint: rgba(255,255,255,.05);
+  --name-lightness: 72%; --avatar-lightness: 55%; --quote-edge-lightness: 55%;
+  --nt-word: #eef1f3; --nt-op: #648efc; --nt-var: #b39ef0; --nt-num: #f0a13a; --nt-text: #2cc58a;
+  --nt-esc: #ff6b4a; --nt-key: #648efc; --nt-punct: #8ba2ad; --nt-comment: #71878f;
+  --bar-track: #2a3236; --bar-other: #648efc;
+  --brand: #ff4500; --pill: #2a3236; --pill-hover: #333d42; --card-hover: #181c1f; --side: #181c1f;
+  --on-brand: #ffffff; --on-error: #ffffff; --on-text: #0e1113;
+  --banner: linear-gradient(120deg, #ff4500, #ff8717 45%, #ffb000 70%, #0dd3bb);
+  --banner-text: #ffffff; --banner-shadow: 0 1px 3px rgba(0,0,0,.35);
+  --mention-tint: #2b1a12; --field-border: #4e5e64;
 }
 
 /* The window scrolls the whole page. The posts are a column in the middle, and the side
@@ -61,12 +97,12 @@ button:hover:not(:disabled) { filter: brightness(1.15); }
 /* The header is a white bar that stays at the top, with the logo, the links as pills, the
    Create button and round icons */
 header { position: sticky; top: 0; z-index: 5; gap: 8px; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border);
-         background: #fff; }
+         background: var(--bg); }
 header h1 a { display: flex; align-items: center; gap: 8px; color: var(--text); font: 800 22px var(--sans);
               letter-spacing: -.5px; text-transform: lowercase; }
 header h1 a:hover { text-decoration: none; }
 header h1 a::before { content: "n" / ""; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
-                      background: var(--brand); color: #fff; font: 800 20px/1 var(--sans); }
+                      background: var(--brand); color: var(--on-brand); font: 800 20px/1 var(--sans); }
 #status { order: 1; margin-left: auto; font-size: 12px; }
 #users { order: 2; margin-left: 0; font-size: 12px; }
 #views { order: 0; gap: 4px; margin-left: 16px; padding: 0; border-radius: 0; background: none; }
@@ -84,7 +120,7 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
   padding: 0; border-radius: 50%; color: var(--text); }
 :is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: var(--pill); color: var(--text); }
 :is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) svg { width: 20px; height: 20px; }
-#unread, #dm-unread { top: 2px; right: 2px; background: var(--error); color: #fff; }
+#unread, #dm-unread { top: 2px; right: 2px; background: var(--error); color: var(--on-error); }
 
 /* The threads are pill chips. The first chip goes to the home page. */
 #thread-list { position: static; flex-wrap: wrap; gap: 8px; max-width: none; margin: 0; padding: 16px 0 8px; overflow: visible;
@@ -92,7 +128,7 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
 .thread-tab { max-width: 240px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--pill); color: var(--text);
               font-size: 12px; font-weight: 600; line-height: 32px; }
 .thread-tab:hover { background: var(--pill-hover); color: var(--text); }
-.thread-tab[aria-current=page] { background: var(--text); box-shadow: none; color: #fff; }
+.thread-tab[aria-current=page] { background: var(--text); box-shadow: none; color: var(--on-text); }
 .thread-tab:first-child { font-size: 0; }
 .thread-tab:first-child::before { content: "← Home" / "Home"; font-size: 12px; }
 .thread-tab.unseen { color: var(--text); font-weight: 700; }
@@ -103,9 +139,8 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
 [data-page=home] :is(.feed, #thread-menu) { display: none; }
 #post-feeds { max-width: none; margin: 0; padding: 0; }
 #post-feeds::before { content: "r/nomic"; display: flex; align-items: flex-end; height: 112px; margin-bottom: 12px;
-                      padding: 0 20px 14px; border-radius: 8px; color: #fff; font: 800 28px var(--sans);
-                      text-shadow: 0 1px 3px rgba(0,0,0,.35);
-                      background: linear-gradient(120deg, #ff4500, #ff8717 45%, #ffb000 70%, #0dd3bb); }
+                      padding: 0 20px 14px; border-radius: 8px; color: var(--banner-text); font: 800 28px var(--sans);
+                      text-shadow: var(--banner-shadow); background: var(--banner); }
 .feed-tabs { gap: 4px; margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 button.feed-tab { height: 32px; padding: 0 12px; border: 0; border-radius: 999px; color: var(--muted); font-size: 12px;
                   font-weight: 600; }
@@ -141,7 +176,7 @@ button.feed-tab[aria-selected=true] { background: var(--pill); color: var(--text
 /* Reactions are pills */
 button.reaction { height: 32px; padding: 0 12px; border: 0; background: var(--pill); color: var(--text); font-size: 12px; }
 button.reaction:hover:not(:disabled) { background: var(--pill-hover); filter: none; }
-button.reaction.mine { background: var(--brand); box-shadow: none; color: #fff; }
+button.reaction.mine { background: var(--brand); box-shadow: none; color: var(--on-brand); }
 
 /* A thread's page is the post: its title, its text and its buttons, and then the comments */
 #thread-menu { width: auto; max-width: none; margin: 0; padding: 8px 0 16px; gap: 8px; border: 0;
@@ -153,7 +188,8 @@ button.reaction.mine { background: var(--brand); box-shadow: none; color: #fff; 
   border-radius: 999px; background: var(--pill); color: var(--text); font: 600 12px var(--sans); }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button:hover:not(:disabled) { background: var(--pill-hover);
                                                                                                 filter: none; }
-:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { background: var(--accent); color: #fff; }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { background: var(--accent);
+                                                                                 color: var(--on-accent); }
 .feed { max-width: none; margin: 0; padding: 4px 0 8px; }
 .feed > button.older { margin: 8px 0; height: 32px; border: 0; background: var(--pill); color: var(--text); }
 
@@ -166,7 +202,7 @@ button.reaction.mine { background: var(--brand); box-shadow: none; color: #fff; 
 .row.first { margin-top: 16px; padding-top: 0; }
 .gutter { width: 32px; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; font-size: 14px; }
-.row.game .avatar { border: 0; background: var(--brand); color: #fff; font-family: var(--sans); }
+.row.game .avatar { border: 0; background: var(--brand); color: var(--on-brand); font-family: var(--sans); }
 .head { gap: 4px; min-height: 32px; align-items: center; font-size: 12px; }
 .name, .row.game .name { color: var(--text); font-weight: 600; }
 .head time::before { content: "• " / ""; }
@@ -177,7 +213,7 @@ button.reaction.mine { background: var(--brand); box-shadow: none; color: #fff; 
 .row button.message-menu, .row button.revert { width: 32px; padding: 0; border: 0; border-radius: 50%; background: none;
                                                color: var(--muted); }
 .row button.message-menu:hover { background: var(--pill); filter: none; }
-.row.mentioned { background: #fff4e5; box-shadow: none; border-radius: 12px; }
+.row.mentioned { background: var(--mention-tint); box-shadow: none; border-radius: 12px; }
 .row.private { border-radius: 0 12px 12px 0; }
 .row.system { margin: 12px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 0; border-radius: 8px;
@@ -192,7 +228,7 @@ button.quote { border-radius: 8px; }
 
 /* The comment box is a rounded box with a blue Comment button */
 form#editor { flex-direction: column; align-items: flex-end; gap: 8px; margin: 16px 0 0; padding: 8px;
-              border: 1px solid #8ba2ad; border-radius: 20px; background: #fff; }
+              border: 1px solid var(--field-border); border-radius: 20px; background: var(--bg); }
 form#editor:focus-within { border-color: var(--text); }
 #code-wrap { width: 100%; }
 #code, #code-hl { padding: 4px 8px; border: 0; border-radius: 0; }
@@ -203,7 +239,7 @@ form#editor:focus-within { border-color: var(--text); }
 #send span { font-size: 0; }
 #send span::after { content: "Comment"; font-size: 12px; }
 #reply-bar { margin-top: 12px; border: 0; border-radius: 12px; background: var(--side); }
-#completions { background: #fff; }
+#completions { background: var(--raised); }
 
 /* The side panel is a column of grey cards */
 #game { gap: 16px; }
@@ -217,7 +253,7 @@ button.panel-edit { height: 24px; border: 0; background: var(--pill); color: var
 :is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--brand); font-weight: 600; }
 
 /* The rules page has a search box and chips */
-#rules-head { top: 56px; z-index: 2; background: #fff; }
+#rules-head { top: 56px; z-index: 2; background: var(--bg); }
 button.rule-ref { padding: 0 6px; }
 #rules h2 { font: 700 24px var(--sans); }
 #rules-mode { gap: 4px; padding: 0; background: none; }
@@ -232,13 +268,13 @@ button.rule-ref { padding: 0 6px; }
 #dm-new, #dm-send { border-radius: 999px; }
 #dm-find { border: 0; border-radius: 999px; background: var(--pill); }
 .dm-row[aria-current=page] { background: var(--pill); }
-#dm-editor { border: 1px solid #8ba2ad; border-radius: 20px; }
+#dm-editor { border: 1px solid var(--field-border); border-radius: 20px; }
 #dm-code, #dm-code-hl { border: 0; }
 #dm-code-hl { background: none; }
 
 /* Popups and dialogs are white cards with round corners */
 #profile, #menu { border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 0; border-radius: 16px; background: #fff;
+:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 0; border-radius: 16px; background: var(--raised);
                                                                     box-shadow: var(--raised-shadow); }
 :is(#settings, #login, #dm-report, #propose, #notifications) h2 { font: 700 20px var(--sans); }
 :is(#settings, #dm-report, #propose, #notifications) .buttons button.secondary { background: var(--pill); color: var(--text); }
@@ -260,7 +296,7 @@ button.rule-ref { padding: 0 6px; }
   #views button { padding: 0 12px; }
   #new-proposal { margin-left: auto; }
   #new-proposal span { display: none; }
-  #sidebar { position: absolute; inset: 0; top: 0; max-height: none; margin: 0; padding: 12px; background: #fff; }
+  #sidebar { position: absolute; inset: 0; top: 0; max-height: none; margin: 0; padding: 12px; background: var(--bg); }
   #post-feeds::before { height: 72px; font-size: 22px; }
   #thread-list { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 }

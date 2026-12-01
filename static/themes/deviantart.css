@@ -5,33 +5,15 @@
    title in bold green and "by ~artist" in grey below it. A thread's page is a deviation: the
    artwork on a darker green stage, the title, the artist, the description and a row of
    classic buttons, and then the comments in pale green boxes. The side panel is a column
-   of pale panels. The whole page scrolls. */
+   of pale panels. The whole page scrolls. The dark mode keeps the layout, but the page and
+   the panels are dark green-grey, and the links and buttons are a mint green. */
 :root {
-  color-scheme: light;
-  --bg: #dae4d9; --panel: #e9efe7; --border: #b4c0b3; --text: #2f3b33; --muted: #5b6b5d;
-  --accent: #3b5a4a; --error: #b3261e; --result: #2e7d32; --announce: #9a6a00;
-  --whisper: #6b4c8a;
-  --on-accent: #ffffff;
-  --pill-person: #3b5a4a; --pill-proposal: #6b4c8a; --pill-rule: #2e7d32;
-  --pill-other: #5b6b5d;
-  --raised: #f2f7f0; --raised-border: #9aab99;
-  --raised-shadow: 0 4px 14px rgba(47,59,51,.3);
-  --backdrop: rgba(218,228,217,.95); --dialog-backdrop: rgba(47,59,51,.45);
-  --hover-tint: rgba(255,255,255,.35); --quote-tint: rgba(47,59,51,.06);
-  --name-lightness: 30%; --avatar-lightness: 45%; --quote-edge-lightness: 50%;
-  --nt-word: #2f3b33; --nt-op: #3b5a4a; --nt-var: #6b4c8a; --nt-num: #9a6a00; --nt-text: #2e7d32;
-  --nt-esc: #b3261e; --nt-key: #3b5a4a; --nt-punct: #5b6b5d; --nt-comment: #8a988b;
-  --bar-track: #c5d3c5; --bar-other: #3b5a4a;
   --mono: "Courier New", Courier, monospace;
   --sans: Verdana, "Trebuchet MS", Tahoma, Arial, sans-serif;
   --serif: var(--sans);
-  /* The site's own colors: the green of the logo and Submit button, the header's bar, the
-     darker bands, the light panels, the link green, and the classic buttons */
-  --green: #05cc47; --bar-top: #4b5e53; --bar-bottom: #3d4d42; --band: #c5d3c5; --band-2: #d4dfd0;
-  --light: #f2f7f0; --link: #1a3d2b; --title-font: "Trebuchet MS", Verdana, Arial, sans-serif;
-  --button: linear-gradient(#f2f7f0, #d6e0d3); --button-hover: linear-gradient(#ffffff, #e0e9dd); --button-border: #9aab99;
-  --highlight: inset 0 1px 0 rgba(255,255,255,.7);
-  /* The artwork that fills the thumbnails. Each artwork is a few layered gradients. */
+  --title-font: "Trebuchet MS", Verdana, Arial, sans-serif;
+  /* The artwork that fills the thumbnails. Each artwork is a few layered gradients. The
+     artwork is the same in both modes. */
   --art-1: radial-gradient(circle at 30% 35%, #ffd36e 0 8%, transparent 30%),
            radial-gradient(circle at 70% 70%, #ff5fa2 0, transparent 45%),
            linear-gradient(160deg, #2b1055 0%, #7597de 100%);
@@ -48,14 +30,95 @@
            radial-gradient(ellipse at 50% 100%, #3a0ca3 0, transparent 60%),
            linear-gradient(180deg, #03001e 0%, #7303c0 50%, #ec38bc 85%, #fdeff9 100%);
 }
+/* The light mode: deviantART's pale green design of the late 2000s */
+:root[data-mode=light] {
+  color-scheme: light;
+  --bg: #dae4d9; --panel: #e9efe7; --border: #b4c0b3; --text: #2f3b33; --muted: #5b6b5d;
+  --accent: #3b5a4a; --error: #b3261e; --result: #2e7d32; --announce: #9a6a00;
+  --whisper: #6b4c8a;
+  --on-accent: #ffffff;
+  --pill-person: #3b5a4a; --pill-proposal: #6b4c8a; --pill-rule: #2e7d32;
+  --pill-other: #5b6b5d;
+  --raised: #f2f7f0; --raised-border: #9aab99;
+  --raised-shadow: 0 4px 14px rgba(47,59,51,.3);
+  --backdrop: rgba(218,228,217,.95); --dialog-backdrop: rgba(47,59,51,.45);
+  --hover-tint: rgba(255,255,255,.35); --quote-tint: rgba(47,59,51,.06);
+  --name-lightness: 30%; --avatar-lightness: 45%; --quote-edge-lightness: 50%;
+  --nt-word: #2f3b33; --nt-op: #3b5a4a; --nt-var: #6b4c8a; --nt-num: #9a6a00; --nt-text: #2e7d32;
+  --nt-esc: #b3261e; --nt-key: #3b5a4a; --nt-punct: #5b6b5d; --nt-comment: #8a988b;
+  --bar-track: #c5d3c5; --bar-other: #3b5a4a;
+  /* The site's own colors: the green of the logo and Submit button, the header's bar, the
+     darker bands, the light panels, the link green, and the classic buttons */
+  --green: #05cc47; --bar-top: #4b5e53; --bar-bottom: #3d4d42; --band: #c5d3c5; --band-2: #d4dfd0;
+  --light: #f2f7f0; --link: #1a3d2b;
+  --button: linear-gradient(#f2f7f0, #d6e0d3); --button-hover: linear-gradient(#ffffff, #e0e9dd);
+  --button-border: #9aab99;
+  --highlight: inset 0 1px 0 rgba(255,255,255,.7);
+  /* A reaction button that's the person's own reaction */
+  --button-mine: linear-gradient(#cfe8cf, #b6d4b5);
+  /* The header bar's edge, its text, its dimmer text, its links and icons, the tints behind
+     a hovered or pressed link, and the shadow under its text */
+  --bar-edge: #2c3830; --bar-text: #ffffff; --bar-muted: #c9d6cb; --bar-link: #e4ece5; --bar-icon: #d6e0d8;
+  --bar-hover: rgba(255,255,255,.1); --bar-icon-hover: rgba(255,255,255,.12); --bar-pressed: rgba(0,0,0,.2);
+  --bar-text-shadow: 0 1px 0 rgba(0,0,0,.4);
+  /* The green buttons, like Submit: the gradient, the edge, the shine on top, the label and
+     the label's shadow */
+  --green-button: linear-gradient(#3ee070, var(--green) 55%, #04b03d);
+  --green-button-hover: linear-gradient(#55e882, #10d653 55%, #05bd42);
+  --green-edge: #03a038; --green-shine: inset 0 1px 0 rgba(255,255,255,.4); --on-green: #ffffff;
+  --green-text-shadow: 0 1px 0 rgba(0,0,0,.3);
+  /* The frames around the artwork and the pictures: the mat, the outline and the shadows */
+  --frame: #ffffff; --frame-edge: #a9b7a8;
+  --frame-shadow: 0 2px 4px rgba(47,59,51,.35); --frame-shadow-large: 0 3px 8px rgba(47,59,51,.4);
+  /* The tint behind a mention of the person */
+  --mention-tint: #f4f7d9;
+  /* Fields, and the boxes of code */
+  --field: #ffffff; --field-border: #9aab99;
+}
+/* The dark mode: today's dark deviantART, tinted green */
+:root[data-mode=dark] {
+  color-scheme: dark;
+  --bg: #121814; --panel: #1a211c; --border: #344038; --text: #e2e9e3; --muted: #9cab9f;
+  --accent: #00e59b; --error: #ff7a6e; --result: #5fd07a; --announce: #e6b84a;
+  --whisper: #b89ae6;
+  --on-accent: #06120c;
+  --pill-person: #00e59b; --pill-proposal: #b89ae6; --pill-rule: #5fd07a;
+  --pill-other: #9cab9f;
+  --raised: #1f2821; --raised-border: #3f4d44;
+  --raised-shadow: 0 4px 14px rgba(0,0,0,.6);
+  --backdrop: rgba(18,24,20,.95); --dialog-backdrop: rgba(0,0,0,.6);
+  --hover-tint: rgba(255,255,255,.04); --quote-tint: rgba(255,255,255,.05);
+  --name-lightness: 74%; --avatar-lightness: 50%; --quote-edge-lightness: 58%;
+  --nt-word: #e2e9e3; --nt-op: #7fdcb6; --nt-var: #b89ae6; --nt-num: #e6b84a; --nt-text: #5fd07a;
+  --nt-esc: #ff8a7a; --nt-key: #7fdcb6; --nt-punct: #9cab9f; --nt-comment: #82938a;
+  --bar-track: #2a342d; --bar-other: #00e59b;
+  --green: #00e59b; --bar-top: #1d2420; --bar-bottom: #141a16; --band: #0d120f; --band-2: #171e19;
+  --light: #1d251f; --link: #3ee8ab;
+  --button: linear-gradient(#2d3830, #222a24); --button-hover: linear-gradient(#38453c, #29332c);
+  --button-border: #435349;
+  --highlight: inset 0 1px 0 rgba(255,255,255,.06);
+  --button-mine: linear-gradient(#1f4c39, #173b2c);
+  --bar-edge: #070a08; --bar-text: #f2f2f2; --bar-muted: #a3b3a7; --bar-link: #e2e9e3; --bar-icon: #c6d1c8;
+  --bar-hover: rgba(255,255,255,.08); --bar-icon-hover: rgba(255,255,255,.1); --bar-pressed: rgba(0,0,0,.35);
+  --bar-text-shadow: 0 1px 0 rgba(0,0,0,.6);
+  --green-button: linear-gradient(#45f0b8, var(--green) 55%, #00c585);
+  --green-button-hover: linear-gradient(#66f5c6, #1aeaa6 55%, #00d690);
+  --green-edge: #00a56f; --green-shine: inset 0 1px 0 rgba(255,255,255,.35); --on-green: #06120c;
+  --green-text-shadow: none;
+  --frame: #2a342d; --frame-edge: #445249;
+  --frame-shadow: 0 2px 6px rgba(0,0,0,.6); --frame-shadow-large: 0 3px 10px rgba(0,0,0,.6);
+  --mention-tint: #2b311b;
+  --field: #0e1310; --field-border: #435349;
+}
 
 /* The window scrolls the whole page. The gallery is a wide column, and the side panel is
    a column on the right. The side panel spans the main column's rows, and the last row
    takes the rest of the side panel's height, so the main column's rows don't stretch. */
 body { display: block; height: auto; min-height: 100%; background: var(--bg); font: 12px/1.5 var(--sans); }
 a { color: var(--link); }
-main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 16px; grid-template-rows: repeat(5, auto) 1fr;
-       align-items: start; max-width: 1280px; margin: 0 auto; padding: 0 16px 24px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 16px;
+       grid-template-rows: repeat(5, auto) 1fr; align-items: start; max-width: 1280px; margin: 0 auto;
+       padding: 0 16px 24px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
 #panes, #chat, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
@@ -68,7 +131,8 @@ form#editor { grid-column: 1; grid-row: 5; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 16px 0 0; }
 /* The Messages page fills the page, and its log scrolls inside the page */
 #messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch; height: calc(100vh - 84px); min-height: 420px;
-            margin-top: 16px; border: 1px solid var(--border); border-radius: 0; overflow: hidden; background: var(--panel); }
+            margin-top: 16px; border: 1px solid var(--border); border-radius: 0; overflow: hidden;
+            background: var(--panel); }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 60px; max-height: calc(100vh - 76px);
            margin-top: 16px; padding: 0; background: none; }
@@ -80,43 +144,49 @@ button:hover:not(:disabled) { background: var(--button-hover); filter: none; }
 /* The header is a dark green-grey bar. The logo is a green mark like a slanted lightning
    bolt, with the site's name in white. */
 header { position: sticky; top: 0; z-index: 5; gap: 6px; height: 44px; padding: 0 14px; border: 0;
-         border-bottom: 1px solid #2c3830; background: linear-gradient(var(--bar-top), var(--bar-bottom)); color: #fff; }
-header h1 a { display: flex; align-items: center; gap: 8px; color: #fff; font: 700 18px var(--title-font);
-              text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+         border-bottom: 1px solid var(--bar-edge); background: linear-gradient(var(--bar-top), var(--bar-bottom));
+         color: var(--bar-text); }
+header h1 a { display: flex; align-items: center; gap: 8px; color: var(--bar-text); font: 700 18px var(--title-font);
+              text-shadow: var(--bar-text-shadow); }
 header h1 a:hover { text-decoration: none; }
 header h1 a::before { content: "" / ""; width: 17px; height: 24px; background: var(--green);
                       clip-path: polygon(30% 0, 100% 0, 100% 22%, 62% 50%, 100% 50%, 100% 72%, 70% 100%, 0 100%,
                                          0 78%, 38% 50%, 0 50%, 0 28%); }
-#status, #users { color: #c9d6cb; font-size: 11px; }
-#users * { color: #fff; }
+#status, #users { color: var(--bar-muted); font-size: 11px; }
+#users * { color: var(--bar-text); }
 #status { order: 1; margin-left: auto; }
 #users { order: 2; margin-left: 0; }
 #views { order: 0; gap: 0; margin-left: 18px; padding: 0; border-radius: 0; background: none; }
-#views button { height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: none; box-shadow: none; color: #e4ece5;
-                font: 700 12px var(--sans); text-shadow: 0 1px 0 rgba(0,0,0,.4); }
-#views button:hover:not(:disabled) { background: rgba(255,255,255,.1); color: #fff; }
-#views button[aria-pressed=true] { background: rgba(0,0,0,.2); box-shadow: inset 0 -3px 0 var(--green); color: #fff; }
-#new-proposal { order: 3; height: 28px; margin-left: 6px; padding: 0 12px; gap: 5px; border: 1px solid #03a038; border-radius: 3px;
-                background: linear-gradient(#3ee070, var(--green) 55%, #04b03d); box-shadow: inset 0 1px 0 rgba(255,255,255,.4);
-                color: #fff; font: 700 12px var(--sans); text-shadow: 0 1px 0 rgba(0,0,0,.3); }
-#new-proposal:hover:not(:disabled) { background: linear-gradient(#55e882, #10d653 55%, #05bd42); }
+#views button { height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: none; box-shadow: none;
+                color: var(--bar-link); font: 700 12px var(--sans); text-shadow: var(--bar-text-shadow); }
+#views button:hover:not(:disabled) { background: var(--bar-hover); color: var(--bar-text); }
+#views button[aria-pressed=true] { background: var(--bar-pressed); box-shadow: inset 0 -3px 0 var(--green);
+                                   color: var(--bar-text); }
+#new-proposal { order: 3; height: 28px; margin-left: 6px; padding: 0 12px; gap: 5px;
+                border: 1px solid var(--green-edge); border-radius: 3px; background: var(--green-button);
+                box-shadow: var(--green-shine); color: var(--on-green); font: 700 12px var(--sans);
+                text-shadow: var(--green-text-shadow); }
+#new-proposal:hover:not(:disabled) { background: var(--green-button-hover); }
 #new-proposal svg { width: 14px; height: 14px; }
 #new-proposal span { font-size: 0; }
 #new-proposal span::after { content: "Submit"; font-size: 12px; }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) { order: 4; width: 32px; height: 32px; padding: 0;
-  border: 0; border-radius: 3px; background: none; box-shadow: none; color: #d6e0d8; }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: rgba(255,255,255,.12); color: #fff; }
-#unread, #dm-unread { background: var(--green); color: #fff; }
+:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) {
+  order: 4; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 3px; background: none; box-shadow: none;
+  color: var(--bar-icon); }
+:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: var(--bar-icon-hover);
+                                                                                     color: var(--bar-text); }
+#unread, #dm-unread { background: var(--green); color: var(--on-green); }
 
 /* The threads are a band of small tabs under the header. The first tab goes to the home
    page. */
-#thread-list { position: static; flex-wrap: wrap; gap: 4px; max-width: none; margin: 0 -16px; padding: 8px 16px; overflow: visible;
-               border: 0; border-bottom: 1px solid var(--border); background: var(--band-2); }
-.thread-tab { max-width: 240px; height: 24px; padding: 0 10px; border: 1px solid var(--button-border); border-radius: 3px;
-              background: var(--button); box-shadow: var(--highlight); color: var(--link); font-size: 11px; font-weight: 700;
-              line-height: 22px; }
+#thread-list { position: static; flex-wrap: wrap; gap: 4px; max-width: none; margin: 0 -16px; padding: 8px 16px;
+               overflow: visible; border: 0; border-bottom: 1px solid var(--border); background: var(--band-2); }
+.thread-tab { max-width: 240px; height: 24px; padding: 0 10px; border: 1px solid var(--button-border);
+              border-radius: 3px; background: var(--button); box-shadow: var(--highlight); color: var(--link);
+              font-size: 11px; font-weight: 700; line-height: 22px; }
 .thread-tab:hover { background: var(--button-hover); color: var(--link); }
-.thread-tab[aria-current=page] { border-color: var(--bar-bottom); background: var(--bar-top); box-shadow: none; color: #fff; }
+.thread-tab[aria-current=page] { border-color: var(--bar-bottom); background: var(--bar-top); box-shadow: none;
+                                 color: var(--bar-text); }
 .thread-tab:first-child { font-size: 0; }
 .thread-tab:first-child::before { content: "« Browse" / "Home"; font-size: 11px; }
 .thread-tab.unseen::after { color: var(--green); }
@@ -126,27 +196,30 @@ header h1 a::before { content: "" / ""; width: 17px; height: 24px; background: v
 #post-feeds { max-width: none; margin: 16px 0 0; padding: 0; }
 .feed-tabs { gap: 2px; margin: 0; padding: 0 0 0 8px; border: 0; }
 button.feed-tab { position: relative; top: 1px; height: 28px; padding: 0 14px; border: 1px solid var(--border);
-                  border-radius: 4px 4px 0 0; background: var(--band); box-shadow: var(--highlight); color: var(--muted);
-                  font: 700 12px var(--sans); }
+                  border-radius: 4px 4px 0 0; background: var(--band); box-shadow: var(--highlight);
+                  color: var(--muted); font: 700 12px var(--sans); }
 button.feed-tab:hover { background: var(--band-2); color: var(--text); }
 button.feed-tab[aria-selected=true] { border-bottom-color: var(--light); background: var(--light); color: var(--text); }
 
 /* The home page is a grid of framed thumbnails on the gallery's panel. Each thumbnail
    has the title in bold green and "by ~artist" in grey below it. The title's link covers
    the whole cell, so clicking anywhere opens the post. */
-.feed-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px 12px; padding: 18px 14px;
-              border: 1px solid var(--border); background: var(--light); box-shadow: var(--highlight); }
-.feed-item { position: relative; display: grid; grid-template-rows: 146px; justify-items: center; align-content: start; gap: 1px; margin: 0; padding: 0;
-             border: 0; border-radius: 0; background: none; text-align: center; }
-.feed-item::before { content: ""; width: 150px; height: 112px; align-self: end; margin-bottom: 6px; padding: 0; border: 4px solid #fff;
-                     outline: 1px solid #a9b7a8; box-shadow: 0 2px 4px rgba(47,59,51,.35); background: var(--art-1) border-box; }
+.feed-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px 12px;
+              padding: 18px 14px; border: 1px solid var(--border); background: var(--light);
+              box-shadow: var(--highlight); }
+.feed-item { position: relative; display: grid; grid-template-rows: 146px; justify-items: center; align-content: start;
+             gap: 1px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; text-align: center; }
+.feed-item::before { content: ""; width: 150px; height: 112px; align-self: end; margin-bottom: 6px; padding: 0;
+                     border: 4px solid var(--frame); outline: 1px solid var(--frame-edge);
+                     box-shadow: var(--frame-shadow); background: var(--art-1) border-box; }
 .feed-item:nth-child(6n+2)::before { width: 96px; height: 128px; background: var(--art-2) border-box; }
 .feed-item:nth-child(6n+3)::before { background: var(--art-3) border-box; }
 .feed-item:nth-child(6n+4)::before { height: 96px; background: var(--art-4) border-box; }
 .feed-item:nth-child(6n+5)::before { width: 112px; height: 128px; background: var(--art-5) border-box; }
 .feed-item:nth-child(6n)::before { background: var(--art-6) border-box; }
 .feed-item:hover::before { outline-color: var(--bar-top); }
-.feed-title { max-width: 100%; overflow: hidden; color: var(--link); font: 700 12px var(--sans); white-space: nowrap; text-overflow: ellipsis; }
+.feed-title { max-width: 100%; overflow: hidden; color: var(--link); font: 700 12px var(--sans); white-space: nowrap;
+              text-overflow: ellipsis; }
 .feed-title:hover { text-decoration: underline; }
 .feed-title::after { content: ""; position: absolute; inset: 0; }
 .feed-meta { display: flex; flex-direction: column; align-items: center; color: var(--muted); font-size: 11px; }
@@ -160,28 +233,30 @@ button.feed-tab[aria-selected=true] { border-bottom-color: var(--light); backgro
 
 /* Reactions are the classic buttons. Under a thumbnail, they're small. */
 button.reaction { height: 24px; padding: 0 8px; font-size: 12px; font-weight: 400; }
-button.reaction.mine { border-color: var(--bar-bottom); background: linear-gradient(#cfe8cf, #b6d4b5); box-shadow: none; color: var(--text); }
+button.reaction.mine { border-color: var(--bar-bottom); background: var(--button-mine); box-shadow: none;
+                       color: var(--text); }
 .feed-item button.reaction { height: 20px; padding: 0 5px; font-size: 10px; }
 
 /* A thread's page is a deviation. The artwork is framed on a darker green stage, and the
    title, the artist, the description and the buttons are on a pale panel below it. */
-#thread-menu { width: auto; max-width: none; margin: 16px 0 0; padding: 0 16px 14px; gap: 8px; border: 1px solid var(--border);
-               border-radius: 0; background: var(--light); box-shadow: var(--highlight); }
+#thread-menu { width: auto; max-width: none; margin: 16px 0 0; padding: 0 16px 14px; gap: 8px;
+               border: 1px solid var(--border); border-radius: 0; background: var(--light);
+               box-shadow: var(--highlight); }
 /* The stage is the top of the panel's background, and the artwork is framed in its middle */
 #thread-menu { background: linear-gradient(var(--band) 0 400px, var(--border) 400px 401px, var(--light) 401px); }
 #thread-menu::before { content: ""; align-self: center; width: min(80%, 480px); height: 320px; margin: 34px 0 30px;
-                       border: 6px solid #fff; outline: 1px solid #a9b7a8; box-shadow: 0 3px 8px rgba(47,59,51,.4);
-                       background: var(--art-1); }
+                       border: 6px solid var(--frame); outline: 1px solid var(--frame-edge);
+                       box-shadow: var(--frame-shadow-large); background: var(--art-1); }
 #thread-menu .heading { color: var(--text); font: 700 24px/1.2 var(--title-font); }
 #thread-menu .menu-section { font-size: 12px; }
 #thread-menu .menu-actions { gap: 6px; padding-top: 8px; border-top: 1px solid var(--band); }
 .menu-actions .buttons + .buttons > button:first-child { margin-left: 0; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { height: 26px; padding: 0 12px; }
-:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { border-color: #03a038;
-  background: linear-gradient(#3ee070, var(--green) 55%, #04b03d); color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.3); }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { border-color: var(--green-edge);
+  background: var(--green-button); color: var(--on-green); text-shadow: var(--green-text-shadow); }
 .feed { max-width: none; margin: 0; padding: 12px 0 4px; }
-.feed::before { content: "Comments"; display: block; padding: 6px 10px; border: 1px solid var(--border); background: var(--band);
-                color: var(--text); font: 700 14px var(--title-font); }
+.feed::before { content: "Comments"; display: block; padding: 6px 10px; border: 1px solid var(--border);
+                background: var(--band); color: var(--text); font: 700 14px var(--title-font); }
 .feed > button.older { margin: 8px 0; }
 
 /* Each comment is a pale green box with a square picture, the artist's name in bold
@@ -192,9 +267,11 @@ button.reaction.mine { border-color: var(--bar-bottom); background: linear-gradi
 .row.first { margin-top: 0; padding-top: 10px; }
 .row:last-child { padding-bottom: 10px; }
 .gutter { width: 50px; }
-.avatar { width: 50px; height: 50px; border: 1px solid #a9b7a8; border-radius: 0; font-size: 20px; }
-.row.game .avatar { border-color: #03a038; background: var(--green); color: #fff; font-family: var(--sans); }
-.head { gap: 8px; align-items: baseline; padding-bottom: 3px; border-bottom: 1px dotted var(--border); font-size: 12px; }
+.avatar { width: 50px; height: 50px; border: 1px solid var(--frame-edge); border-radius: 0; font-size: 20px; }
+.row.game .avatar { border-color: var(--green-edge); background: var(--green); color: var(--on-green);
+                    font-family: var(--sans); }
+.head { gap: 8px; align-items: baseline; padding-bottom: 3px; border-bottom: 1px dotted var(--border);
+        font-size: 12px; }
 .name, .row.game .name { color: var(--link); font-weight: 700; }
 .name::before { content: "~"; }
 .row time { color: var(--muted); font-size: 10px; }
@@ -202,26 +279,26 @@ button.reaction.mine { border-color: var(--bar-bottom); background: linear-gradi
 .text { padding-top: 3px; font-size: 12px; line-height: 1.5; }
 .row .reactions { margin-top: 4px; }
 .row button.message-menu, .row button.revert { width: 24px; height: 20px; padding: 0; }
-.row.mentioned { background: #f4f7d9; box-shadow: inset 3px 0 0 var(--green); }
+.row.mentioned { background: var(--mention-tint); box-shadow: inset 3px 0 0 var(--green); }
 .row.system { margin: 10px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 1px solid var(--border);
-  border-radius: 0; background: #fff; }
-:is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--link);
-                                              font-weight: 700; }
+  border-radius: 0; background: var(--field); }
+:is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none;
+                                              color: var(--link); font-weight: 700; }
 .ref-pill:hover:not(.code-hl *) { background: none; text-decoration: underline; }
-.nt-mention.me:not(.code-hl *) { background: #f4f7d9; }
+.nt-mention.me:not(.code-hl *) { background: var(--mention-tint); }
 .bar-track { height: 8px; border-radius: 0; }
 
 /* The comment box is a white field on a pale panel, with a green Submit Comment button */
-form#editor { flex-direction: column; align-items: flex-end; gap: 6px; margin: 12px 0 0; padding: 10px; border: 1px solid var(--border);
-              background: var(--panel); box-shadow: var(--highlight); }
+form#editor { flex-direction: column; align-items: flex-end; gap: 6px; margin: 12px 0 0; padding: 10px;
+              border: 1px solid var(--border); background: var(--panel); box-shadow: var(--highlight); }
 #code-wrap { width: 100%; }
-#code, #code-hl { padding: 6px 8px; border: 1px solid #9aab99; border-radius: 0; }
+#code, #code-hl { padding: 6px 8px; border: 1px solid var(--field-border); border-radius: 0; }
 #code { min-height: 72px; }
 #code:focus { outline: 0; border-color: var(--bar-top); }
-#code-hl { background: #fff; }
-#send { height: 26px; padding: 0 12px; border-color: #03a038; background: linear-gradient(#3ee070, var(--green) 55%, #04b03d);
-        color: #fff; text-shadow: 0 1px 0 rgba(0,0,0,.3); }
+#code-hl { background: var(--field); }
+#send { height: 26px; padding: 0 12px; border-color: var(--green-edge); background: var(--green-button);
+        color: var(--on-green); text-shadow: var(--green-text-shadow); }
 #send svg { display: none; }
 #send span { font-size: 0; }
 #send span::after { content: "Submit Comment"; font-size: 12px; }
@@ -231,8 +308,8 @@ form#editor { flex-direction: column; align-items: flex-end; gap: 6px; margin: 1
 /* The side panel is a column of pale panels with bold green headings on a darker band */
 #game { gap: 12px; }
 .panel { border: 1px solid var(--border); border-radius: 0; background: var(--light); box-shadow: var(--highlight); }
-.panel summary { padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--band-2); color: var(--link);
-                 font: 700 13px var(--title-font); }
+.panel summary { padding: 6px 10px; border-bottom: 1px solid var(--border); background: var(--band-2);
+                 color: var(--link); font: 700 13px var(--title-font); }
 button.panel-edit { height: 20px; padding: 0 6px; font-size: 10px; }
 .panel-body { padding: 8px 10px 10px; font-size: 12px; }
 :is(.widgets, .panel-body, .menu-section) th { border-color: var(--border); color: var(--muted); font-weight: 700; }
@@ -244,33 +321,38 @@ button.panel-edit { height: 20px; padding: 0 6px; font-size: 10px; }
 button.rule-ref { padding: 0 5px; }
 #rules h2 { color: var(--text); font: 700 24px var(--title-font); }
 #rules-mode { gap: 2px; padding: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
-#rules-mode button { position: relative; top: 1px; height: 26px; padding: 0 12px; border-radius: 4px 4px 0 0; background: var(--band);
-                     color: var(--muted); font-size: 12px; }
-#rules-mode button[aria-pressed=true] { border-bottom-color: var(--light); background: var(--light); box-shadow: none; color: var(--text); }
-#rules-search { height: 28px; padding: 0 8px; border: 1px solid #9aab99; border-radius: 0; background: #fff; }
+#rules-mode button { position: relative; top: 1px; height: 26px; padding: 0 12px; border-radius: 4px 4px 0 0;
+                     background: var(--band); color: var(--muted); font-size: 12px; }
+#rules-mode button[aria-pressed=true] { border-bottom-color: var(--light); background: var(--light); box-shadow: none;
+                                        color: var(--text); }
+#rules-search { height: 28px; padding: 0 8px; border: 1px solid var(--field-border); border-radius: 0;
+                background: var(--field); }
 .rule-card, .rule-changes > li, .event-card { border-color: var(--border); border-radius: 0; background: var(--light); }
-.rule-card pre, .event-card pre { border: 1px solid var(--band); background: #fff; }
+.rule-card pre, .event-card pre { border: 1px solid var(--band); background: var(--field); }
 
 /* The Messages page */
 #dm-sidebar { background: var(--band-2); }
-#dm-find { border: 1px solid #9aab99; border-radius: 0; background: #fff; }
+#dm-find { border: 1px solid var(--field-border); border-radius: 0; background: var(--field); }
 .dm-row[aria-current=page] { background: var(--light); }
-#dm-editor { border: 1px solid #9aab99; border-radius: 0; background: #fff; }
+#dm-editor { border: 1px solid var(--field-border); border-radius: 0; background: var(--field); }
 #dm-code, #dm-code-hl { border: 0; }
 #dm-code-hl { background: none; }
-#dm-send { border-color: #03a038; background: linear-gradient(#3ee070, var(--green) 55%, #04b03d); color: #fff; }
+#dm-send { border-color: var(--green-edge); background: var(--green-button); color: var(--on-green); }
 
 /* Popups and dialogs are pale panels with a dark green title bar */
-#profile, #menu { border: 1px solid var(--button-border); border-radius: 0; background: var(--light); box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 1px solid var(--bar-bottom); border-radius: 0;
-                                                                    background: var(--light); box-shadow: var(--raised-shadow); }
-:is(#settings, #login, #dm-report, #propose, #notifications) h2 { color: var(--link); font: 700 16px var(--title-font); }
+#profile, #menu { border: 1px solid var(--button-border); border-radius: 0; background: var(--light);
+                  box-shadow: var(--raised-shadow); }
+:is(#login form, #settings, #dm-report, #propose, #notifications) {
+  border: 1px solid var(--bar-bottom); border-radius: 0; background: var(--light); box-shadow: var(--raised-shadow); }
+:is(#settings, #login, #dm-report, #propose, #notifications) h2 {
+  color: var(--link); font: 700 16px var(--title-font); }
 /* The settings and the new post's dialog have a dark green title bar */
-:is(#settings, #propose) h2 { background: linear-gradient(var(--bar-top), var(--bar-bottom)); color: #fff;
-                              text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+:is(#settings, #propose) h2 { background: linear-gradient(var(--bar-top), var(--bar-bottom)); color: var(--bar-text);
+                              text-shadow: var(--bar-text-shadow); }
 #settings h2 { margin: -20px -20px 0; padding: 8px 20px; }
 #propose h2 { margin: 0 0 4px; padding: 8px 20px; }
-#login input, .setting select, #proposal-title, #propose textarea, #propose #proposal-description { border: 1px solid #9aab99; border-radius: 0; background: #fff; }
+#login input, .setting select, #proposal-title, #propose textarea, #propose #proposal-description {
+  border: 1px solid var(--field-border); border-radius: 0; background: var(--field); }
 #proposal-code-hl, #proposal-completions, #proposal-ai-preview { border-radius: 0; }
 
 @media (max-width: 1100px) {

@@ -256,7 +256,7 @@ order. These are the widgets:
   Consecutive bars form one group. A message's text has each bar as "label: count of
   total".
 - `(show bar $label at $count of $total as $meaning)`: A bar with a meaning, like (show
-  bar "Yes" at 2 of 4 as "yes"). The theme colors a bar by its meaning. The dark theme
+  bar "Yes" at 2 of 4 as "yes"). The theme colors a bar by its meaning. The default theme
   colors "yes" green and "no" red.
 - `button $label: ...`: A button that runs its body as if the person who clicks it typed
   the body. The body is calls of actions that players can say. The kernel works out each

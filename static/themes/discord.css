@@ -2,9 +2,44 @@
    left. The home page and the threads are the channels, and the server's name is above
    them. The bar below the channels has the person's name and the settings. The header is
    the channel's bar, and the side panel is the member list on the right. The game's
-   messages with more than text, like a proposal and its vote, are embedded cards. */
+   messages with more than text, like a proposal and its vote, are embedded cards. The
+   dark mode has the app's dark greys. The light mode has white and pale grey surfaces
+   with dark text. */
 :root {
-  /* Scrollbars and form controls are dark too */
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --serif: var(--sans);
+  /* The widths of the rail, the list of channels and the member list */
+  --rail-width: 72px; --channels: 220px; --members: 240px;
+}
+/* The light mode: the app's own light theme */
+:root[data-mode=light] {
+  /* Scrollbars and form controls are light too */
+  color-scheme: light;
+  --bg: #ffffff; --panel: #f2f3f5; --border: #e1e2e4; --text: #313338; --muted: #5c5e66;
+  --accent: #5865f2; --error: #da373c; --result: #248046; --announce: #9a6200;
+  --whisper: #8b3fd4;
+  --on-accent: #ffffff;
+  --pill-person: #4752c4; --pill-proposal: #8a35c9; --pill-rule: #1f7a45;
+  --pill-other: #4e5058;
+  --raised: #ffffff; --raised-border: #e3e5e8;
+  --raised-shadow: 0 8px 16px rgba(0,0,0,.12);
+  --backdrop: rgba(242,243,245,.9); --dialog-backdrop: rgba(0,0,0,.5);
+  --hover-tint: #f5f6f7; --quote-tint: rgba(0,0,0,.03);
+  --name-lightness: 30%; --avatar-lightness: 50%; --quote-edge-lightness: 50%;
+  --nt-word: #313338; --nt-op: #005fcc; --nt-var: #005fcc; --nt-num: #a0249c; --nt-text: #8a5a00;
+  --nt-esc: #b54a00; --nt-key: #005fcc; --nt-punct: #4e5058; --nt-comment: #6d6f78;
+  --bar-track: #e3e5e8; --bar-other: var(--accent);
+  /* The app's own colors: the rail, the bar below the channels, the brightest text, a
+     selected and a hovered channel, the "#" before a channel, the box for typing, the
+     edge and the shadow below the header, the border of code, the grey buttons and their
+     label, and the tint behind a mention */
+  --rail: #e3e5e8; --userbar: #ebedef; --bright: #060607; --selected: #d7d9dd; --hovered: #e0e1e5;
+  --channel-icon: #6d6f78; --input: #ebedef; --header-edge: #e1e2e4; --edge-shadow: 0 1px 0 rgba(0,0,0,.06);
+  --code-border: #d4d7dc; --secondary: #6d6f78; --on-secondary: #ffffff; --mention-tint: rgba(88,101,242,.15);
+}
+/* The dark mode: the app's classic dark theme */
+:root[data-mode=dark] {
   color-scheme: dark;
   --bg: #313338; --panel: #2b2d31; --border: #3f4147; --text: #dbdee1; --muted: #949ba4;
   --accent: #5865f2; --error: #f23f43; --result: #23a55a; --announce: #f0b232;
@@ -20,12 +55,9 @@
   --nt-word: #dbdee1; --nt-op: #00a8fc; --nt-var: #00a8fc; --nt-num: #f47fff; --nt-text: #f0b232;
   --nt-esc: #ff9f43; --nt-key: #00a8fc; --nt-punct: #b5bac1; --nt-comment: #80848e;
   --bar-track: #1e1f22; --bar-other: var(--accent);
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --serif: var(--sans);
-  /* The app's own colors, and the widths of the rail and the list of channels */
   --rail: #1e1f22; --userbar: #232428; --bright: #f2f3f5; --selected: #404249; --hovered: #35373c;
-  --rail-width: 72px; --channels: 220px; --members: 240px;
+  --channel-icon: #80848e; --input: #383a40; --header-edge: #1f2023; --edge-shadow: 0 1px 0 rgba(0,0,0,.2);
+  --code-border: #1a1b1e; --secondary: #4e5058; --on-secondary: #ffffff; --mention-tint: rgba(88,101,242,.3);
 }
 
 /* The rail and the list of channels are columns that the page's background paints. The
@@ -34,21 +66,21 @@ body { font: 15px/1.375 var(--sans); padding-left: calc(var(--rail-width) + var(
        background: linear-gradient(to right, var(--rail) var(--rail-width), var(--panel) var(--rail-width)
                                    calc(var(--rail-width) + var(--channels)), var(--bg) 0); }
 body::before { content: "N"; position: fixed; left: 12px; top: 12px; width: 48px; height: 48px; display: grid;
-               place-items: center; border-radius: 16px; background: var(--accent); color: #fff; font-weight: 700;
-               font-size: 18px; }
+               place-items: center; border-radius: 16px; background: var(--accent); color: var(--on-accent);
+               font-weight: 700; font-size: 18px; }
 body::after { content: ""; position: fixed; left: 0; top: 16px; width: 4px; height: 40px; border-radius: 0 4px 4px 0;
               background: var(--bright); }
-button { background: var(--accent); color: #fff; border-radius: 3px; font: 500 14px var(--sans); }
+button { background: var(--accent); color: var(--on-accent); border-radius: 3px; font: 500 14px var(--sans); }
 button:hover:not(:disabled) { filter: brightness(1.1); }
 
 /* The server's name is at the top of the list of channels */
 header h1 { position: fixed; left: var(--rail-width); top: 0; width: var(--channels); height: 48px; display: flex;
             align-items: center; padding: 0 16px; z-index: 2; color: var(--bright); font-size: 16px; font-weight: 700;
-            border-bottom: 1px solid var(--rail); box-shadow: 0 1px 0 rgba(0,0,0,.2); }
+            border-bottom: 1px solid var(--rail); box-shadow: var(--edge-shadow); }
 header h1::after { content: "⌄"; margin-left: auto; color: var(--muted); font-size: 16px; }
 /* The header is the channel's bar */
-header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid #1f2023;
-         box-shadow: 0 1px 0 rgba(0,0,0,.2); position: relative; z-index: 1; }
+header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--header-edge);
+         box-shadow: var(--edge-shadow); position: relative; z-index: 1; }
 #views { order: -1; background: none; gap: 4px; padding: 0; }
 #views button { padding: 4px 10px; border-radius: 4px; font: 600 14px var(--sans); color: var(--muted); }
 #views button:hover { background: var(--hovered); color: var(--text); filter: none; }
@@ -81,8 +113,8 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
                        font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
 .thread-tab { position: relative; flex: none; max-width: none; padding: 6px 8px; border-radius: 4px;
               color: var(--muted); font-size: 15px; font-weight: 500; }
-.thread-tab::before { content: "#"; display: inline-block; width: 20px; color: #80848e; font-size: 18px; font-weight: 400;
-                      line-height: 1; }
+.thread-tab::before { content: "#"; display: inline-block; width: 20px; color: var(--channel-icon); font-size: 18px;
+                      font-weight: 400; line-height: 1; }
 .thread-tab:first-child { text-transform: lowercase; }
 .thread-tab:hover { background: var(--hovered); color: var(--text); text-decoration: none; }
 .thread-tab[aria-current=page] { background: var(--selected); color: var(--bright); box-shadow: none; }
@@ -100,26 +132,28 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 .name { font-size: 16px; font-weight: 500; }
 .row time { font-size: 12px; }
 .gutter time { font-size: 11px; padding-top: 4px; }
-.row.game .avatar { border: 0; color: #fff; background: var(--accent); }
+.row.game .avatar { border: 0; color: var(--on-accent); background: var(--accent); }
 .row.game .name { color: var(--bright); }
 .row.game .name::after { content: "BOT"; margin-left: 4px; padding: 1px 4px; border-radius: 4px; vertical-align: 2px;
-                         background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; }
-.row button.message-menu, .row button.revert { color: var(--muted); background: var(--bg); border-color: var(--border); }
+                         background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; }
+.row button.message-menu, .row button.revert { color: var(--muted); background: var(--bg);
+                                               border-color: var(--border); }
 .row.system { margin: 16px 0; }
 /* A message from the game with more than text is an embedded card */
 .row.game .widgets:has(> :not(.text)) { margin-top: 4px; padding: 10px 14px 14px; border-radius: 4px;
                                         border-left: 4px solid var(--accent); background: var(--panel); }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code {
-  background: var(--rail); border-color: #1a1b1e; }
+  background: var(--rail); border-color: var(--code-border); }
 :is(.widgets, .panel-body, .menu-section) .buttons button { padding: 2px 16px; min-height: 32px; font-size: 14px;
-                                                             line-height: 20px; background: #4e5058; }
-:is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: #4e5058; color: #fff; border: 0; }
+                                                             line-height: 20px; background: var(--secondary); }
+:is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: var(--secondary);
+                                                                  color: var(--on-secondary); border: 0; }
 .bar-track { height: 6px; border-radius: 3px; }
 
 /* People and references */
 :is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0 2px; border-radius: 3px; box-shadow: none;
                                               background: rgb(from var(--pill) r g b / .2); }
-.nt-mention:not(.code-hl *) { --pill: var(--pill-person); background: rgba(88,101,242,.3); }
+.nt-mention:not(.code-hl *) { --pill: var(--pill-person); background: var(--mention-tint); }
 .ref-pill:hover:not(.code-hl *) { background: rgb(from var(--pill) r g b / .35); }
 
 /* A thread's topic, like a proposal and its vote, is a pinned card at the top */
@@ -145,7 +179,7 @@ button.panel-edit { background: var(--selected); color: var(--text); border: 0; 
 form#editor { position: relative; padding: 0 16px 24px; border-top: 0; background: var(--bg); }
 #code, #code-hl { padding: 11px 52px 11px 16px; border: 0; border-radius: 8px; }
 #code { min-height: 44px; }
-#code-hl { background: #383a40; }
+#code-hl { background: var(--input); }
 #send { position: absolute; right: 26px; bottom: 30px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
         justify-content: center; }
 #send span { display: none; }

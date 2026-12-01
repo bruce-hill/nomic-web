@@ -18,7 +18,19 @@ function initThemeSetting() {
   });
 }
 
+// The mode setting is "system", "light" or "dark". theme.js applies the mode and defines
+// applyMode and currentMode.
+function initModeSetting() {
+  const choice = $("setting-mode");
+  choice.value = window.currentMode();
+  choice.addEventListener("change", () => {
+    window.applyMode(choice.value);
+    save("nomic-mode", choice.value);
+  });
+}
+
 export function initSettings() {
   $("open-settings").addEventListener("click", () => $("settings").showModal());
   initThemeSetting();
+  initModeSetting();
 }

@@ -3,8 +3,16 @@
    title, who posted it, and its comments. A thread's page is one post card. The thread's
    topic, like a proposal and its poll, is at the top, the messages are comments in grey
    bubbles, and the box for writing a comment is at the end. The whole page scrolls, and
-   the side panel is a column of cards on the right. */
+   the side panel is a column of cards on the right. The light mode has white cards on a
+   light grey page, and the dark mode has dark grey cards on a near-black page. */
 :root {
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "Segoe UI Historic", "Segoe UI", Helvetica, Arial, sans-serif;
+  --serif: var(--sans);
+}
+/* The light mode: the social network's own white cards on a light grey page */
+:root[data-mode=light] {
+  color-scheme: light;
   --bg: #f0f2f5; --panel: #ffffff; --border: #ced0d4; --text: #050505; --muted: #65676b;
   --accent: #1877f2; --error: #e41e3f; --result: #31a24c; --announce: #f7b928;
   --whisper: #8a3ffc;
@@ -19,11 +27,34 @@
   --nt-word: #050505; --nt-op: #1877f2; --nt-var: #8a3ffc; --nt-num: #c4422d; --nt-text: #2e7d32;
   --nt-esc: #c4422d; --nt-key: #1877f2; --nt-punct: #65676b; --nt-comment: #8a8d91;
   --bar-track: transparent; --bar-other: #1877f2;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: "Segoe UI Historic", "Segoe UI", Helvetica, Arial, sans-serif;
-  --serif: var(--sans);
   /* The group's own colors: comment bubbles, hovered controls, and the cards' shadow */
   --bubble: #f0f2f5; --control: #e4e6eb; --card-shadow: 0 1px 2px rgba(0,0,0,.2);
+  /* The tile of the group's picture, the bubble of a comment that mentions the person, and
+     the background of a quote button */
+  --logo-gradient: linear-gradient(135deg, #1877f2, #6b4fe8 55%, #e4405f);
+  --mention-bubble: #fff4d6; --quote-button: rgba(0,0,0,.05);
+}
+/* The dark mode: the social network's own dark mode, with dark grey cards on a near-black
+   page */
+:root[data-mode=dark] {
+  color-scheme: dark;
+  --bg: #18191a; --panel: #242526; --border: #3e4042; --text: #e4e6eb; --muted: #b0b3b8;
+  --accent: #2d88ff; --error: #f02849; --result: #45bd62; --announce: #f7b928;
+  --whisper: #a97cff;
+  --on-accent: #ffffff;
+  --pill-person: #e4e6eb; --pill-proposal: #2d88ff; --pill-rule: #2d88ff;
+  --pill-other: #e4e6eb;
+  --raised: #242526; --raised-border: #3e4042;
+  --raised-shadow: 0 12px 28px rgba(0,0,0,.5), 0 2px 4px rgba(0,0,0,.3);
+  --backdrop: rgba(24,25,26,.92); --dialog-backdrop: rgba(0,0,0,.6);
+  --hover-tint: transparent; --quote-tint: rgba(255,255,255,.05);
+  --name-lightness: 72%; --avatar-lightness: 45%; --quote-edge-lightness: 55%;
+  --nt-word: #e4e6eb; --nt-op: #4599ff; --nt-var: #b794ff; --nt-num: #ff8a65; --nt-text: #6cd47a;
+  --nt-esc: #ff8a65; --nt-key: #4599ff; --nt-punct: #b0b3b8; --nt-comment: #8a8d91;
+  --bar-track: transparent; --bar-other: #2d88ff;
+  --bubble: #3a3b3c; --control: #3a3b3c; --card-shadow: 0 1px 2px rgba(0,0,0,.4);
+  --logo-gradient: linear-gradient(135deg, #1877f2, #6b4fe8 55%, #e4405f);
+  --mention-bubble: #4a4225; --quote-button: rgba(255,255,255,.08);
 }
 
 /* The window scrolls the whole page. The feed and the posts are a column in the middle,
@@ -57,10 +88,10 @@ button:hover:not(:disabled) { filter: brightness(.95); }
 
 /* The header is one bar with the group's picture, name and tabs. The picture is a tile
    with the group's colors. */
-header { gap: 12px; min-height: 56px; padding: 0 max(16px, calc((100% - 1036px) / 2)); background: #fff;
+header { gap: 12px; min-height: 56px; padding: 0 max(16px, calc((100% - 1036px) / 2)); background: var(--panel);
          border-bottom: 0; box-shadow: var(--card-shadow); }
 header::before { content: ""; order: -2; flex: none; width: 40px; height: 40px; border-radius: 8px;
-                 background: linear-gradient(135deg, #1877f2, #6b4fe8 55%, #e4405f); }
+                 background: var(--logo-gradient); }
 header h1 { order: -1; font-size: 17px; font-weight: 700; line-height: 1.2; }
 header h1::after { content: "Group · Changing the rules is how you play"; display: block; color: var(--muted);
                    font-size: 12px; font-weight: 400; }
@@ -81,9 +112,10 @@ header h1::after { content: "Group · Changing the rules is how you play"; displ
 .feed-tabs { gap: 8px; margin-bottom: 12px; border: 0; }
 button.feed-tab { padding: 6px 14px; border: 0; border-radius: 18px; background: var(--control); color: var(--text);
                   font-size: 15px; font-weight: 600; }
-button.feed-tab[aria-selected=true] { background: var(--accent); color: #fff; }
+button.feed-tab[aria-selected=true] { background: var(--accent); color: var(--on-accent); }
 .feed-items { gap: 12px; }
-.feed-item { padding: 12px 16px; border: 0; border-radius: 8px; background: #fff; box-shadow: var(--card-shadow);
+.feed-item { padding: 12px 16px; border: 0; border-radius: 8px; background: var(--panel);
+             box-shadow: var(--card-shadow);
              color: var(--muted); font-size: 13px; }
 .feed-title { color: var(--text); font-size: 17px; font-weight: 600; }
 .feed-meta .person-name { color: var(--text); font-weight: 600; cursor: pointer; }
@@ -91,7 +123,7 @@ button.feed-tab[aria-selected=true] { background: var(--accent); color: #fff; }
 /* A thread's page is one post card: the title, the thread's topic, the comments, and the
    box for writing a comment */
 #thread-list { position: static; display: block; max-width: none; margin: 0; padding: 12px 16px 4px; overflow: visible;
-               border: 0; border-radius: 8px 8px 0 0; background: #fff; }
+               border: 0; border-radius: 8px 8px 0 0; background: var(--panel); }
 .thread-tab { display: none; padding: 0; white-space: normal; }
 .thread-tab[aria-current=page] { display: block; max-width: none; background: none; box-shadow: none; color: var(--text);
                                  font-size: 20px; font-weight: 700; }
@@ -104,10 +136,11 @@ body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child)
 .thread-tab:first-child::before { content: "← Recent posts"; color: var(--muted); font-size: 13px; font-weight: 600; }
 .thread-tab:first-child:hover { text-decoration: underline; text-decoration-color: var(--muted); }
 #thread-menu { width: auto; max-width: none; margin: 0; padding: 4px 16px 12px; border: 0; border-radius: 0;
-               background: #fff; font-size: 15px; }
+               background: var(--panel); font-size: 15px; }
 #thread-menu .heading { font-size: 24px; }
 #thread-menu .menu-actions { padding-top: 8px; border-top: 1px solid var(--border); }
-.feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: #fff; border-top: 1px solid var(--border); }
+.feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: var(--panel);
+        border-top: 1px solid var(--border); }
 .feed > button.older { margin: 8px 0; padding: 0; background: none; border: 0; color: var(--muted); font-weight: 600; }
 .feed > button.older:hover { text-decoration: underline; }
 
@@ -120,7 +153,7 @@ body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child)
 .gutter { width: 32px; }
 .row:not(.first) .gutter time { display: none; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; font-size: 13px; }
-.row.game .avatar { border: 0; color: #fff; background: var(--accent); }
+.row.game .avatar { border: 0; color: var(--on-accent); background: var(--accent); }
 .row.game .name { color: var(--text); }
 .row .body { flex: 0 1 auto; display: grid; grid-template-columns: auto 1fr; width: fit-content; max-width: 100%; }
 .row .head { display: contents; }
@@ -137,14 +170,16 @@ body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child)
                                                background: none; color: var(--muted); }
 .row button.message-menu:hover { background: var(--control); }
 .row.mentioned { background: none; box-shadow: none; }
-.row.mentioned .body > :is(:not(.head), .name) { background: #fff4d6; }
+.row.mentioned .body > :is(:not(.head), .name) { background: var(--mention-bubble); }
 .row.private { background: none; padding-left: 0; border-left: 0; }
-.row.private .body > :is(:not(.head), .name) { background: color-mix(in srgb, var(--whisper) 10%, #fff);
-                                               border-left: 3px dashed color-mix(in srgb, var(--whisper) 70%, #fff); }
+.row.private .body > :is(:not(.head), .name) {
+  background: color-mix(in srgb, var(--whisper) 10%, var(--panel));
+  border-left: 3px dashed color-mix(in srgb, var(--whisper) 70%, var(--panel)); }
 .row.private .text { color: var(--text); }
 .row.system { margin: 12px 0; }
-.text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { background: #fff; border-radius: 6px; }
-button.quote { background: rgba(0,0,0,.05); border-radius: 6px; }
+.text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { background: var(--panel);
+  border-radius: 6px; }
+button.quote { background: var(--quote-button); border-radius: 6px; }
 
 /* People and references are bold names, like links */
 :is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; background: none; box-shadow: none; font-weight: 600; }
@@ -157,25 +192,25 @@ button.quote { background: rgba(0,0,0,.05); border-radius: 6px; }
 .bar { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 8px 12px;
        border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .bar-track { position: absolute; inset: 0; height: auto; border-radius: 0; background: none; }
-.bar-fill { background: color-mix(in srgb, var(--bar) 18%, #fff); }
+.bar-fill { background: color-mix(in srgb, var(--bar) 18%, var(--panel)); }
 .bar-label, .bar-count { position: relative; z-index: 1; font-weight: 600; }
 .bar-count::after { content: " votes"; font-weight: 400; }
 :is(.widgets, .panel-body, .menu-section) .buttons button { padding: 6px 12px; font-size: 15px; line-height: 20px; }
 
 /* The box for writing a comment, with a round send button in its corner */
 form#editor { position: relative; margin: 0; padding: 8px 16px 16px; border-top: 0; border-radius: 0 0 8px 8px;
-              background: #fff; }
+              background: var(--panel); }
 #code, #code-hl { padding: 8px 48px 8px 12px; border: 0; border-radius: 18px; }
 #code { min-height: 36px; }
 #code-hl { background: var(--bubble); }
 #send { position: absolute; right: 22px; bottom: 20px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
-        justify-content: center; background: var(--accent); color: #fff; }
+        justify-content: center; background: var(--accent); color: var(--on-accent); }
 #send span { display: none; }
-#reply-bar { background: #fff; border: 0; border-top: 1px solid var(--border); }
-#completions { background: #fff; }
+#reply-bar { background: var(--panel); border: 0; border-top: 1px solid var(--border); }
+#completions { background: var(--panel); }
 
 /* The side panel is a column of cards */
-.panel { margin-bottom: 16px; border: 0; border-radius: 8px; background: #fff; box-shadow: var(--card-shadow); }
+.panel { margin-bottom: 16px; border: 0; border-radius: 8px; background: var(--panel); box-shadow: var(--card-shadow); }
 #game { gap: 0; }
 .panel summary { padding: 12px 16px 4px; font-size: 17px; font-weight: 700; }
 button.panel-edit { font: 600 12px var(--sans); background: var(--control); border: 0; }
@@ -187,9 +222,10 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
 
 /* Popups, dialogs and the rules are white cards */
 #profile, #menu { border: 0; border-radius: 8px; }
-#login form, #settings, #propose { border: 0; border-radius: 8px; background: #fff; box-shadow: var(--raised-shadow); }
+#login form, #settings, #propose { border: 0; border-radius: 8px; background: var(--panel);
+                                   box-shadow: var(--raised-shadow); }
 .setting select, #login input, #rules-search, #proposal-title, #proposal-description { background: var(--bubble); }
-#login button, #settings .buttons button, #rc-login { background: var(--accent); color: #fff; }
+#login button, #settings .buttons button, #rc-login { background: var(--accent); color: var(--on-accent); }
 .rule-card, .rule-changes > li, .event-card { border: 0; border-radius: 8px; box-shadow: var(--card-shadow); }
 .rule-card pre, .event-card pre { background: var(--bubble); border: 0; }
 

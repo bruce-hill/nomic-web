@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-mode="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="css/editor.css">
 <link rel="stylesheet" href="css/proposal.css">
 <link rel="stylesheet" href="css/messages.css">
-<link rel="stylesheet" id="theme" href="themes/dark.css" data-themes="dark forum discord facebook inbox hackernews reddit zulip deviantart slack linkedin">
+<link rel="stylesheet" id="theme" href="themes/default.css" data-themes="default forum discord facebook inbox hackernews reddit zulip deviantart slack linkedin">
 <script src="js/theme.js"></script>
 <script type="module" src="js/main.js"></script>
 </head>
@@ -156,6 +156,11 @@
   <form method="dialog">
     <h2 id="settings-title">Settings</h2>
     <label class="setting">Theme <select id="setting-theme"></select></label>
+    <label class="setting">Mode <select id="setting-mode">
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select></label>
     <div class="buttons"><button type="submit">Done</button></div>
   </form>
 </dialog>

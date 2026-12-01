@@ -3,8 +3,18 @@
    numbered list of posts, each with a line of small grey text under it. A thread's page is
    the post's title and text, and then the comments. Each group of messages is a comment
    with a grey line of its author and its time, and there are no pictures. The side panel
-   is a narrow column of plain sections on the right. Everything is in small Verdana. */
+   is a narrow column of plain sections on the right. Everything is in small Verdana. In
+   the dark mode, the column is a warm dark grey on a darker page, the text is light grey,
+   and the orange bar stays. */
 :root {
+  --mono: "Courier New", Courier, monospace;
+  --sans: Verdana, Geneva, "DejaVu Sans", sans-serif;
+  --serif: var(--sans);
+  /* The site's own sizes: 10pt for titles, 9pt for comments, and 7pt for the grey lines */
+  --title-size: 13.33px; --comment-size: 12px; --sub-size: 9.33px;
+}
+/* The light mode: the site's own beige page */
+:root[data-mode=light] {
   color-scheme: light;
   --bg: #f6f6ef; --panel: #f6f6ef; --border: #d8d8cc; --text: #000000; --muted: #828282;
   --accent: #ff6600; --error: #cc0000; --result: #2e7d32; --announce: #b35900;
@@ -20,17 +30,43 @@
   --nt-word: #000000; --nt-op: #666666; --nt-var: #7b3fa0; --nt-num: #b35900; --nt-text: #2e7d32;
   --nt-esc: #cc0000; --nt-key: #0000aa; --nt-punct: #666666; --nt-comment: #828282;
   --bar-track: #e6e6df; --bar-other: #ff6600;
-  --mono: "Courier New", Courier, monospace;
-  --sans: Verdana, Geneva, "DejaVu Sans", sans-serif;
-  --serif: var(--sans);
-  /* The site's own sizes: 10pt for titles, 9pt for comments, and 7pt for the grey lines */
-  --title-size: 13.33px; --comment-size: 12px; --sub-size: 9.33px;
+  /* The page around the column, and the bright color on the orange bar. The bright color
+     marks the logo, the current link, a hovered icon and the unread count. */
+  --outer: #ffffff; --bar-bright: #ffffff;
+  /* The browser's plain controls: a button's background, a hovered button's background,
+     a button's text, the border of buttons and text boxes, and a text box's background */
+  --control: #efefef; --control-hover: #e5e5e5; --control-text: #000000; --control-border: #767676;
+  --field: #ffffff;
+  /* A quote's edge and text, and the current conversation on the Messages page */
+  --quote-border: #c0c0b8; --quote-text: #444444; --current-row: #ecece3;
+}
+/* The dark mode: the popular dark userstyles for the site */
+:root[data-mode=dark] {
+  color-scheme: dark;
+  --bg: #1e1e1b; --panel: #1e1e1b; --border: #3a3a35; --text: #dcdcd5; --muted: #8f8f88;
+  --accent: #ff6600; --error: #ff6b6b; --result: #6abf69; --announce: #e0a050;
+  --whisper: #b38ad6;
+  --on-accent: #000000;
+  --pill-person: #dcdcd5; --pill-proposal: #dcdcd5; --pill-rule: #dcdcd5;
+  --pill-other: #dcdcd5;
+  --raised: #1e1e1b; --raised-border: #8f8f88;
+  --raised-shadow: 2px 2px 0 rgba(0,0,0,.5);
+  --backdrop: rgba(30,30,27,.95); --dialog-backdrop: rgba(0,0,0,.5);
+  --hover-tint: transparent; --quote-tint: rgba(255,255,255,.04);
+  --name-lightness: 72%; --avatar-lightness: 60%; --quote-edge-lightness: 50%;
+  --nt-word: #dcdcd5; --nt-op: #a0a09a; --nt-var: #b38ad6; --nt-num: #e0a050; --nt-text: #6abf69;
+  --nt-esc: #ff6b6b; --nt-key: #7fa7ff; --nt-punct: #a0a09a; --nt-comment: #8f8f88;
+  --bar-track: #34342f; --bar-other: #ff6600;
+  --outer: #121211; --bar-bright: #ffffff;
+  --control: #34342f; --control-hover: #40403a; --control-text: #dcdcd5; --control-border: #6b6b64;
+  --field: #161614;
+  --quote-border: #4a4a44; --quote-text: #a8a8a0; --current-row: #2a2a26;
 }
 
 /* The page is a beige column in the middle of a white page. The window scrolls the whole
    page. The side panel spans the main column's rows, and the last row takes the rest of the
    side panel's height, so the main column's rows don't stretch. */
-body { display: block; height: auto; min-height: 100%; padding-top: 8px; background: #fff;
+body { display: block; height: auto; min-height: 100%; padding-top: 8px; background: var(--outer);
        font: var(--title-size)/1.35 var(--sans); }
 header, main { width: 85%; margin: 0 auto; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 240px; grid-template-rows: repeat(5, auto) 1fr;
@@ -55,41 +91,45 @@ a { color: var(--text); }
 a:visited { color: var(--muted); }
 a:hover { text-decoration: underline; }
 /* Buttons are the browser's plain grey buttons */
-button { padding: 1px 8px; border: 1px solid #767676; border-radius: 2px; background: #efefef; color: #000;
+button { padding: 1px 8px; border: 1px solid var(--control-border); border-radius: 2px; background: var(--control);
+         color: var(--control-text);
          font: var(--title-size) var(--sans); }
-button:hover:not(:disabled) { background: #e5e5e5; }
-textarea:focus, input:focus { outline: 1px solid #000; }
+button:hover:not(:disabled) { background: var(--control-hover); }
+textarea:focus, input:focus { outline: 1px solid var(--text); }
 
 /* The header is the orange bar: the logo, the site's name, the links, and on the right the
    status and the icons. The links are separated by bars, and the current link is white. */
 header { flex-wrap: wrap; gap: 0; min-height: 24px; padding: 2px 4px 2px 2px; border: 0; background: var(--accent);
-         color: #000; line-height: 12pt; }
+         color: var(--on-accent); line-height: 12pt; }
 header h1 { order: 0; margin-right: 10px; font: bold var(--title-size) var(--sans); }
-header h1 a { display: flex; align-items: center; gap: 5px; color: #000; }
-header h1 a:visited { color: #000; }
+header h1 a { display: flex; align-items: center; gap: 5px; color: var(--on-accent); }
+header h1 a:visited { color: var(--on-accent); }
 header h1 a::before { content: "N" / ""; display: grid; place-items: center; width: 18px; height: 18px;
-                      border: 1px solid #fff; color: #fff; font: bold 13px var(--sans); }
+                      border: 1px solid var(--bar-bright); color: var(--bar-bright); font: bold 13px var(--sans); }
 #views { order: 1; gap: 0; padding: 0; border-radius: 0; background: none; }
-#views button, #new-proposal { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: #000;
-                               font: var(--title-size) var(--sans); text-transform: lowercase; }
+#views button, #new-proposal { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+                               color: var(--on-accent); font: var(--title-size) var(--sans);
+                               text-transform: lowercase; }
 #views button:hover:not(:disabled), #new-proposal:hover:not(:disabled) { background: none; text-decoration: underline; }
-#views button + button::before, #new-proposal::before { content: "|" / ""; margin: 0 4px; color: #000; }
-#views button[aria-pressed=true] { background: none; box-shadow: none; color: #fff; }
+#views button + button::before, #new-proposal::before { content: "|" / ""; margin: 0 4px; color: var(--on-accent); }
+#views button[aria-pressed=true] { background: none; box-shadow: none; color: var(--bar-bright); }
 #new-proposal { order: 2; gap: 0; }
 #new-proposal svg { display: none; }
 #new-proposal span { font-size: 0; }
 #new-proposal span::after { content: "submit"; font-size: var(--title-size); }
-#status { order: 3; margin-left: auto; color: #000; font-size: var(--title-size); }
+#status { order: 3; margin-left: auto; color: var(--on-accent); font-size: var(--title-size); }
 #status::before { content: none; }
-#status.offline { color: #fff; }
-#users { order: 4; margin-left: 8px; color: #000; }
-#users b { color: #000; }
+#status.offline { color: var(--bar-bright); }
+#users { order: 4; margin-left: 8px; color: var(--on-accent); }
+#users b { color: var(--on-accent); }
 :is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) { order: 5; padding: 2px; margin-left: 4px;
-                                                                            border: 0; border-radius: 0; color: #000; }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: none; color: #fff; }
+                                                                            border: 0; border-radius: 0;
+                                                                            color: var(--on-accent); }
+:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: none;
+                                                                                  color: var(--bar-bright); }
 :is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) svg { width: 15px; height: 15px; }
-#toggle-sidebar[aria-expanded=true] { color: #000; }
-#unread, #dm-unread { background: #fff; color: #000; }
+#toggle-sidebar[aria-expanded=true] { color: var(--on-accent); }
+#unread, #dm-unread { background: var(--bar-bright); color: var(--on-accent); }
 
 /* The threads are a line of small grey links under the bar. The current thread is black. */
 #thread-list { position: static; flex-wrap: wrap; gap: 0; max-width: none; margin: 0; padding: 6px 10px 2px;
@@ -99,8 +139,8 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 .thread-tab + .thread-tab::before { content: "|" / ""; margin: 0 4px; color: var(--muted); }
 .thread-tab:first-child { font-size: 0; }
 .thread-tab:first-child::after { content: "front page"; font-size: var(--sub-size); }
-.thread-tab[aria-current=page] { background: none; box-shadow: none; color: #000; }
-.thread-tab.unseen { color: #000; font-weight: 400; }
+.thread-tab[aria-current=page] { background: none; box-shadow: none; color: var(--text); }
+.thread-tab.unseen { color: var(--text); font-weight: 400; }
 .thread-tab.unseen::after { content: " *" / " (new)"; color: var(--accent); font-size: var(--sub-size); }
 
 /* The home page is the front page: the feeds are links at the top, and the posts are a
@@ -112,12 +152,12 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 button.feed-tab { padding: 0; border: 0; color: var(--muted); font-size: var(--sub-size); font-weight: 400; }
 button.feed-tab + button.feed-tab::before { content: "|" / ""; margin: 0 4px; color: var(--muted); }
 button.feed-tab:hover { background: none; text-decoration: underline; }
-button.feed-tab[aria-selected=true] { color: #000; font-weight: bold; }
+button.feed-tab[aria-selected=true] { color: var(--text); font-weight: bold; }
 .feed-items { gap: 5px; counter-reset: rank; }
 .feed-item { display: grid; grid-template-columns: 30px auto minmax(0, 1fr); column-gap: 4px; padding: 0; border: 0;
              border-radius: 0; background: none; counter-increment: rank; }
 .feed-item::before { content: counter(rank) "."; grid-row: 1; color: var(--muted); text-align: right; }
-.feed-title { grid-column: 2 / -1; color: #000; font-size: var(--title-size); font-weight: 400; }
+.feed-title { grid-column: 2 / -1; color: var(--text); font-size: var(--title-size); font-weight: 400; }
 .feed-meta { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0; margin: 0; color: var(--muted);
              font-size: var(--sub-size); }
 .feed-meta > * + *::before { content: "|" / ""; margin: 0 4px; }
@@ -164,7 +204,7 @@ button.reaction.mine { background: none; box-shadow: none; color: var(--accent);
 .row .tag::after { content: "]"; }
 .row button.message-menu, .row button.revert { align-self: flex-start; height: auto; padding: 0 0 0 6px; border: 0;
                                                background: none; color: var(--muted); font-size: var(--sub-size); }
-.row button.message-menu:hover, .row button.revert:hover { background: none; color: #000; }
+.row button.message-menu:hover, .row button.revert:hover { background: none; color: var(--text); }
 .row.mentioned { background: none; box-shadow: inset 2px 0 var(--accent); padding-left: 8px; }
 .row.private { background: none; padding-left: 8px; border-left: 2px dashed var(--whisper); }
 .row.private .text { color: var(--text); }
@@ -172,12 +212,13 @@ button.reaction.mine { background: none; box-shadow: none; color: var(--accent);
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 0; border-radius: 0;
                                                                                   background: none; font-size: 12px; }
 .text pre.fenced { padding: 2px 0 2px 16px; }
-button.quote { border: 0; border-left: 2px solid #c0c0b8; border-radius: 0; background: none; color: #444;
+button.quote { border: 0; border-left: 2px solid var(--quote-border); border-radius: 0; background: none;
+               color: var(--quote-text);
                font: italic var(--comment-size) var(--sans); }
 
 /* People and references are plain links */
 :is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none;
-                                              color: #000; text-decoration: underline; }
+                                              color: var(--text); text-decoration: underline; }
 .ref-pill:hover:not(.code-hl *) { background: none; }
 .nt-mention.me:not(.code-hl *) { background: none; box-shadow: none; color: var(--accent); }
 
@@ -189,9 +230,9 @@ button.quote { border: 0; border-left: 2px solid #c0c0b8; border-radius: 0; back
 form#editor { flex-direction: column; align-items: flex-start; gap: 6px; margin: 16px 10px 0 44px; padding: 0;
               border: 0; background: none; }
 #code-wrap { width: min(100%, 600px); }
-#code, #code-hl { padding: 3px; border: 1px solid #767676; border-radius: 0; font: 13px/1.4 var(--mono); }
+#code, #code-hl { padding: 3px; border: 1px solid var(--control-border); border-radius: 0; font: 13px/1.4 var(--mono); }
 #code { min-height: 6em; }
-#code-hl { background: #fff; }
+#code-hl { background: var(--field); }
 #send { height: auto; padding: 1px 8px; }
 #send svg { display: none; }
 #send span { font-size: 0; }
@@ -207,7 +248,7 @@ button.panel-edit { padding: 0 4px; border: 0; background: none; color: var(--mu
 button.panel-edit:hover:not(:disabled) { background: none; text-decoration: underline; }
 :is(.widgets, .panel-body, .menu-section) table { font-size: var(--comment-size); }
 :is(.widgets, .panel-body, .menu-section) th { border: 0; color: var(--muted); font-weight: 400; font-size: var(--sub-size); }
-:is(.widgets, .panel-body, .menu-section) tr.me td { color: #000; font-weight: bold; }
+:is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--text); font-weight: bold; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { padding: 1px 8px; font-size: var(--comment-size);
                                                                           line-height: 16px; }
 
@@ -219,8 +260,9 @@ button.panel-edit:hover:not(:disabled) { background: none; text-decoration: unde
 #rules-mode button { padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--sub-size); }
 #rules-mode button + button::before { content: "|" / ""; margin: 0 4px; color: var(--muted); }
 #rules-mode button:hover:not(:disabled) { background: none; text-decoration: underline; }
-#rules-mode button[aria-pressed=true] { background: none; box-shadow: none; color: #000; font-weight: bold; }
-#rules-search { padding: 2px 4px; border: 1px solid #767676; border-radius: 0; background: #fff; font-size: var(--comment-size); }
+#rules-mode button[aria-pressed=true] { background: none; box-shadow: none; color: var(--text); font-weight: bold; }
+#rules-search { padding: 2px 4px; border: 1px solid var(--control-border); border-radius: 0; background: var(--field);
+                font-size: var(--comment-size); }
 .rule-card, .rule-changes > li, .event-card { border: 0; border-top: 1px solid var(--border); border-radius: 0;
                                              background: none; font-size: var(--comment-size); }
 .rule-card pre, .event-card pre { border: 0; border-radius: 0; background: none; }
@@ -229,9 +271,9 @@ button.panel-edit:hover:not(:disabled) { background: none; text-decoration: unde
 /* The Messages page is plain too */
 #dm-sidebar, #dm-conversation { background: var(--bg); }
 #dm-sidebar-head h2 { font: bold var(--title-size) var(--sans); }
-.dm-row[aria-current=page] { background: #ecece3; }
-#dm-code, #dm-code-hl { border: 1px solid #767676; border-radius: 0; font: 13px/1.4 var(--mono); }
-#dm-code-hl { background: #fff; }
+.dm-row[aria-current=page] { background: var(--current-row); }
+#dm-code, #dm-code-hl { border: 1px solid var(--control-border); border-radius: 0; font: 13px/1.4 var(--mono); }
+#dm-code-hl { background: var(--field); }
 
 /* Popups and dialogs are plain beige boxes */
 #profile, #menu { border-radius: 0; }
@@ -239,9 +281,9 @@ button.panel-edit:hover:not(:disabled) { background: none; text-decoration: unde
 :is(#login form, #settings, #dm-report, #propose, #notifications) { border: 1px solid var(--muted); border-radius: 0;
                                                                     background: var(--bg); box-shadow: var(--raised-shadow); }
 :is(#settings, #login, #propose, #dm-report, #notifications) h2 { font: bold var(--title-size) var(--sans); }
-#login input, .setting select, #proposal-title, #propose textarea { border: 1px solid #767676; border-radius: 0;
-                                                                    background: #fff; }
-#propose #proposal-description, #proposal-code-hl { background: #fff; }
+#login input, .setting select, #proposal-title, #propose textarea { border: 1px solid var(--control-border);
+                                                                    border-radius: 0; background: var(--field); }
+#propose #proposal-description, #proposal-code-hl { background: var(--field); }
 #proposal-code-hl, #proposal-completions, #proposal-ai-preview { border-radius: 0; }
 #propose .buttons { background: var(--bg); }
 
