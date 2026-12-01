@@ -42,14 +42,10 @@ DRAFTS := $(shell for name in LLM_API_KEY LLM_URL LLM_MODEL; do \
 # bin/draft.sh). The page reaches the helper at the helper's own port. The page can be at
 # localhost or at 127.0.0.1.
 run: lua
-ifeq ($(DRAFTS),yes)
-	trap 'kill $$draft 2>/dev/null' EXIT; \
+	$(if $(DRAFTS),trap 'kill $$draft 2>/dev/null' EXIT; \
 	./bin/draft.sh $(HOST) $(DRAFT_PORT) --guests --page-origin http://$(HOST):$(PORT) \
-	    $(if $(filter 127.0.0.1,$(HOST)),--page-origin http://localhost:$(PORT)) & draft=$$!; \
-	./bin/sandbox.sh $(HOST) $(PORT) --guests --draft-url http://$(HOST):$(DRAFT_PORT)/draft $(ADMIN_FLAGS)
-else
-	./bin/sandbox.sh $(HOST) $(PORT) --guests $(ADMIN_FLAGS)
-endif
+	    $(if $(filter 127.0.0.1,$(HOST)),--page-origin http://localhost:$(PORT)) & draft=$$!;) \
+	./bin/sandbox.sh $(HOST) $(PORT) --guests $(if $(DRAFTS),--draft-url http://$(HOST):$(DRAFT_PORT)/draft) $(ADMIN_FLAGS)
 
 # Run the server and the login helper (see bin/auth.lua). The login helper needs secrets.env.
 # The Cloudflare Tunnel $(TUNNEL) serves the server and the login helper at $(DOMAIN), and
