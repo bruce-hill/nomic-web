@@ -33,22 +33,21 @@ reading.methods = methods
 
 -- A message as a person sees it, or nil if the person doesn't see it. `handle` is the
 -- message's handle, like "(Message 12)". The message is the event ($sender sent $content
--- to $audience in $thread). The rules' (what $player sees of $message) says what the
--- person sees: the content, nil, or {hidden} for a hidden message, with the reason. If
--- the rules' action fails, or the rules don't define it, the person sees the content if
--- they're the sender or in the audience. Then the second result is the problem. This
--- function runs in a transaction like a panel's (see Kernel:worked_out). The format is
--- {id, seq, time, from, private, thread, text, parts, censored}. `id` is the message's
--- number, and `seq` is the number of the entry that sent it. `from` is the sender's ID,
--- or nil. `private` is true for a message from a person that isn't for everyone. `parts`
--- is non-nil only for a view. `censored` is the reason that a hidden message was hidden.
--- `reactions` is the list from Kernel:reactions_seen, or nil for a hidden message.
+-- in $thread). The rules' (what $player sees of $message) says what the person
+-- sees: the content, nil, or {hidden} for a hidden message, with the reason.
+-- Then the second result is the problem. This function runs in a transaction like a
+-- panel's (see Kernel:worked_out). The format is {id, seq, time, from, thread, text,
+-- parts, censored}. `id` is the message's number, and `seq` is the
+-- number of the entry that sent it. `from` is the sender's ID, or nil.
+-- `parts` is non-nil only for a view. `censored` is the reason that a hidden
+-- message was hidden. `reactions` is the list from Kernel:reactions_seen, or
+-- nil for a hidden message.
 function methods:seen(viewer, handle)
     local sequence, stub, time = self:occurrence(handle)
     if not sequence or stub ~= SENT then return nil end
     local person = self:person(viewer)
     local _, _, _, entry = self.event_log:by_sequence(sequence)
-    local sender, content, audience, thread = self.event_log:arguments(sequence, self.person_of)
+    local sender, content, thread = self.event_log:arguments(sequence, self.person_of)
     local fn, ok, result = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(SEES)), false, nil
     if type(fn) == "function" then
         ok, result = self:run_view(function() return fn(person, handle) end)
@@ -56,17 +55,11 @@ function methods:seen(viewer, handle)
     local problem
     if not ok then
         problem = type(fn) == "function" and short(result) or nil
-        local listed = false
-        for _, member in ipairs(type(audience) == "table" and audience or {}) do
-            if member == person then listed = true end
-        end
-        if not (audience == "everyone" or listed or sender == person) then return nil, problem end
         result = self:plain(content)
     end
     if result == nil then return nil, problem end
     local shown = {id=tonumber(string.match(handle, "(%d+)%)$")), seq=entry, time=time,
-        from=sender and self.people.ids[sender] or nil, private=sender ~= nil and audience ~= "everyone" or nil,
-        thread=thread}
+        from=sender and self.people.ids[sender] or nil, thread=thread}
     if type(result) == "table" and type(result.parts) == "table" then
         shown.parts, shown.text = result.parts, views.text_of(result.parts)
     elseif type(result) == "table" and result.hidden ~= nil then
@@ -254,7 +247,7 @@ function methods:thread_messages(viewer, thread, before, limit)
         if not sequence then return {}, false, {} end
         upto = math.min(upto, sequence - 1)
     end
-    local next_time = self.event_log:each(SENT, "___=", {n=4, [4]=thread}, self.id_of, nil, upto, true)
+    local next_time = self.event_log:each(SENT, "___=", {n=3, [3]=thread}, self.id_of, nil, upto, true)
     return self:seen_messages(viewer, function()
         local sequence, ordinal = next_time()
         return sequence and self:handle_of(SENT, sequence, ordinal)

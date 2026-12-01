@@ -56,10 +56,8 @@ function threadMessage(msg) {
   const summary = summaries.get(key);
   if (msg.id > summary.last) {
     summary.last = msg.id;
-    if (!msg.private) {
-      if (!summary.count) summary.first_from = msg.from;
-      Object.assign(summary, {count: summary.count + 1, time: msg.time, last_from: msg.from});
-    }
+    if (!summary.count) summary.first_from = msg.from;
+    Object.assign(summary, {count: summary.count + 1, time: msg.time, last_from: msg.from});
   }
   if (key === thread) markSeen();
   showThreadList();

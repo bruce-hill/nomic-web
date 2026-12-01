@@ -125,10 +125,8 @@ function harness.new_game(entries, clock, restart, extra)
         clock=clock or harness.hourly(),
         replay=not restart,
         tell=function(recipient, message)
-            -- Chat shows the sender, like '@"dave": hello'. Private chat starts with
-            -- "(private) ".
-            local text = (message.private and "(private) " or "")
-                .. (message.from and '@"' .. message.from .. '": ' or "") .. rendered(message.text)
+            -- Chat shows the sender, like '@"dave": hello'.
+            local text = (message.from and '@"' .. message.from .. '": ' or "") .. rendered(message.text)
             out.announced[#out.announced + 1] = text
             out.told[#out.told + 1] = recipient .. ": " .. text
         end,
@@ -285,14 +283,23 @@ local function report_error(name, prefix, err)
     if frames ~= "" then print("  Called from:\n" .. frames) end
 end
 
+-- Prints what the games said, if anything. A long list shows only its first lines.
+local MAX_SAID_LINES = 10
+local function print_said(label, said)
+    if #said == 0 then return end
+    local shown = {table.unpack(said, 1, MAX_SAID_LINES)}
+    if #said > MAX_SAID_LINES then shown[#shown + 1] = "(and " .. #said - MAX_SAID_LINES .. " more)" end
+    print("  " .. label .. ": " .. table.concat(shown, "\n  "))
+end
+
 function harness.expect(cond, what)
     if not cond then
         failures = failures + 1
         -- (A test file without games checks things outside of `test`)
         if not current then return print("FAIL " .. what) end
         print("FAIL " .. current .. ": " .. what)
-        if #out.announced > 0 then print("  announced: " .. table.concat(out.announced, "\n  ")) end
-        if #out.replies > 0 then print("  replies: " .. table.concat(out.replies, "\n  ")) end
+        print_said("announced", out.announced)
+        print_said("replies", out.replies)
     end
 end
 

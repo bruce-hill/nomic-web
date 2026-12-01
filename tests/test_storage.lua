@@ -17,7 +17,7 @@ local function saved_events(storage)
     local list = {}
     for sequence, time, stub in storage.db:urows("SELECT sequence, time, stubs.stub FROM events "
             .. "JOIN stubs ON stubs.id = events.stub ORDER BY sequence") do
-        if stub ~= "1 set their profile to" and stub ~= "1 defined the 2 3 as" and stub ~= "1 sent 2 to 3 in" then
+        if stub ~= "1 set their profile to" and stub ~= "1 defined the 2 3 as" and stub ~= "1 sent 2 in" then
             list[#list + 1] = {sequence=sequence, time=time, stub=stub}
         end
     end

@@ -32,7 +32,7 @@ end
 -- The most recent messages that a person sees, in chronological order (max: MAX_RECENT).
 -- The messages are from every thread that has a title (see Game:has_thread). A person
 -- sees these messages on connecting. The message format is {id, seq, time, text, from,
--- private, parts, thread, censored} (see Kernel:seen). The game keeps what the person was
+-- parts, thread, censored} (see Kernel:seen). The game keeps what the person was
 -- shown, so it can tell when the messages change (see Game:refresh_chat).
 function Game:recent(person)
     local messages, problems = self:worked_out(function()

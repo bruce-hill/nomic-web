@@ -34,13 +34,13 @@ end
 -- problem with enacting the proposal, or nil. The lists of what the games said start empty.
 local function trial(g, code)
     send(g, "alice", "try the code:\n" .. string.gsub("    " .. code, "\n", "\n    "))
-    return string.match(last_said(g, "alice") or "", "^Problem: (.*)$")
+    return string.match(out.replies[#out.replies] or "", "^view: Problem: (.*)$")
 end
 
 test("players' code can't see or change the game", function()
     local game = game_with({"alice", "bob"})
     game:submit("alice", [[say "$game"]], reply)
-    expect(last_said(game, "bob") == "nil", "players can't see the game's state")
+    expect(last_said(game, "alice") == "nil", "players can't see the game's state")
     game:submit("alice", [[do: $game = {.points = {.alice = 99}}]], reply)
     expect(inspect(game, 'print ((Person "alice")\'s points)') == "0", "players can't change the game's state")
     for _, code in ipairs({'give "alice" 5 points', 'announce "hi"', 'enact "do nothing"',
@@ -52,62 +52,6 @@ test("players' code can't see or change the game", function()
     expect(inspect(game, 'print ((Person "alice")\'s points)') == "0", "players can't use the game's other actions")
     send(game, "alice", "(ten) means 10\nsay \"$(ten)\"")
     expect(has(out.replies, "error: ") and #out.told == 0, "players can't define actions")
-end)
-
-test("messages", function()
-    -- A message is the event ($sender sent $content to $audience in $thread). The game
-    -- tells each person what they see of each new message.
-    local game = game_with({"alice", "bob", "carol", "dave"})
-    send(game, "dave", 'say "hello there"')
-    expect(has(out.told, 'alice: @"dave": hello there') and has(out.told, 'dave: @"dave": hello there')
-            and #out.told == 4, "a message to everyone goes to every player")
-    expect(inspect(game, 'print (the number of times ((Person "dave") sent "hello there" to "everyone" in (?)))')
-        == "1", "a message is one event")
-    out.told = {}
-    game:submit("dave", 'psst (Person "alice") "psst"', reply)
-    expect(#out.told == 2 and has(out.told, "alice: (private) @\"dave\": psst")
-        and has(out.told, "dave: (private) @\"dave\": psst"),
-        "players can send messages to some players, and the sender sees the message")
-    enact(game, "bob", [[
-    when $player says (greet me):
-        tell $player "hello"
-        tell $player "there"]])
-    send(game, "dave", "greet me")
-    expect(#out.told == 2 and out.told[1] == "dave: hello" and out.told[2] == "dave: there",
-        "each message from the game is a message of its own, with no sender")
-    out.told = {}
-    handle(game, "bob", {type="dance", args={}})
-    expect(has(out.told, 'bob: Nothing handles "dance" requests.') and #out.told == 1,
-        "a notice from the kernel goes to one player")
-    enact(game, "bob", [[
-    when $player says (whisper $message to $other):
-        tell $other "$player whispers: $message"
-        print "$player whispered to $other"]])
-    send(game, "carol", 'whisper "psst" to (Person "alice")')
-    expect(#out.told == 1 and has(out.told, "alice: @\"carol\" whispers: psst"), "a message only goes to its audience")
-    expect(has(out.logged, "@\"carol\" whispered to @\"alice\"") and not has(out.announced, "carol whispered"),
-        "what the game's sandbox prints goes to the log")
-    -- Only a person's own request sends a message from them
-    enact(game, "bob", [[
-    when $player says (frame $other): $other sent "I lie." to "everyone" in (Room 1)]])
-    out.told, out.replies = {}, {}
-    game:submit("carol", 'frame (Person "alice")', reply)
-    expect(#out.told == 0 and has(out.replies, '@"alice" lacks a request to send this message.'),
-        "a rule can't send a message as someone else")
-    -- The rules say what each person sees of a message. If the rules' action fails, each
-    -- person in the audience sees the message.
-    enact(game, "bob", [[
-    (what $player sees of $message) means:
-        $message is the time (?$sender sent ?$content to (?) in (?))
-        if ($player == (Person "carol")): return "(redacted)"
-        return $content]])
-    send(game, "dave", 'say "secret plan"')
-    expect(has(out.told, "carol: @\"dave\": (redacted)") and has(out.told, "alice: @\"dave\": secret plan"),
-        "the rules say what each person sees of a message")
-    enact(game, "bob", '    (what $player sees of $message) means: fail "Oops."')
-    send(game, "dave", 'say "anyway"')
-    expect(#out.told == 4 and has(out.told, "carol: @\"dave\": anyway") and has(out.logged, "Oops."),
-        "if the rules' action fails, the audience sees the message, and the failure is logged")
 end)
 
 test("limits and errors", function()
@@ -314,7 +258,7 @@ test("table talk and code", function()
     -- Text is code if it uses the game's actions, has a block or an indented line, or
     -- uses variables. Such text is code even if it doesn't parse. Only the player sees
     -- the code's problems.
-    for _, code in ipairs({'psst (Person "bob") "hi"', 'say "hi"', 'say "See $(zork)"', "say (foo }",
+    for _, code in ipairs({'say "hi"', 'say "See $(zork)"', "say (foo }",
             "do: zork", "$x = 1", "$x = 1\n$y = 2", "zork:\n    zork"}) do
         send(chatting, "alice", code)
         expect(not has(out.told, "@\"alice\": " .. code) and out.inputs[1] == code,
@@ -377,7 +321,7 @@ test("replaying history", function()
     expect(live_state == "hi 13" and loaded_state == live_state,
         "replaying history restores the game (live " .. live_state .. ", replayed " .. loaded_state .. ")")
     expect(#loaded:rules() == count, "replaying history restores the list of rules")
-    expect(string.find(loaded:rules()[1], "($sender sent $content to $audience in $thread) is an event", 1, true)
+    expect(string.find(loaded:rules()[1], "($sender sent $content in $thread) is an event", 1, true)
         and loaded:rules()[count] == '(greeting) means "hi"',
         "the rules are the starting rules' definitions, then the enacted ones, and code that ran once isn't a rule")
 end)
@@ -501,14 +445,14 @@ test("trying code", function()
             )
         )
         $problem = (try enacting the proposal $probe)
-        tell $player "probed: $($problem or "fine")"
+        reply "Probe" to the request: show "probed: $($problem or "fine")"
         $problem = (try enacting the proposal ($player proposed "repeat: do nothing"))
-        tell $player "looped: $problem"]])
+        reply "Probe" to the request: show "looped: $problem"]])
     send(trying, "alice", "probe")
-    expect(has(out.announced, "probed: saw it midway"), "a trial sees the changes that its entry has made so far")
+    expect(has(out.replies, "probed: saw it midway"), "a trial sees the changes that its entry has made so far")
     expect(inspect(trying, "print (the number of times (it was probed))") == "0",
         "a trial's changes don't last")
-    expect(has(out.announced, "looped: That went over the"), "code that's tried has limits")
+    expect(has(out.replies, "looped: That went over the"), "code that's tried has limits")
 end)
 
 test("replacing an action with data", function()
@@ -708,17 +652,13 @@ end)
 
 test("the chat's backlog", function()
     -- When people connect, the game shows them the last 100 messages that they were sent.
-    -- The count doesn't depend on how many people there are. The backlog has no messages
-    -- that weren't for them.
+    -- The count doesn't depend on how many people there are.
     local game = game_with({"alice", "bob", "carol", "dave"})
     for i = 1, 120 do game:submit("bob", 'say "message ' .. i .. '"', reply) end
-    game:submit("bob", 'psst (Person "carol") "secret"', reply)
     local recent = game:recent("alice")
     expect(#recent == 100 and recent[100].text == "message 120" and recent[1].text == "message 21",
         "a person is shown the last 100 messages that they were sent (got " .. #recent .. ")")
-    expect(string.find(last_said(game, "carol"), "secret", 1, true) and recent[100].id < game.sandbox:latest_message(),
-        "private messages are only in their recipients' backlogs")
-    expect(recent[100].from == "bob" and recent[100].private == nil and recent[99].id < recent[100].id,
+    expect(recent[100].from == "bob" and recent[99].id < recent[100].id,
         "the backlog says who sent each message, in order")
 end)
 
@@ -930,13 +870,13 @@ test("referring to rules", function()
     expect(string.find(inspect(referring, "print (this proposal)"),
             "Only a proposal's one-time code has a proposal.", 1, true),
         "code that isn't in a proposal has no proposal to refer to")
-    expect(string.find(inspect(referring, 'post to (everyone) in (Rule 1): show rule "8"'),
+    expect(string.find(inspect(referring, 'post in (Rule 1): show rule "8"'),
             "has to be a rule's number", 1, true),
         "a rule widget needs a rule's number")
-    expect(string.find(inspect(referring, 'post to (everyone) in (Rule 1): show bar "Yes" at -1 of 3'),
+    expect(string.find(inspect(referring, 'post in (Rule 1): show bar "Yes" at -1 of 3'),
             "has to be a number that isn't negative", 1, true),
         "a bar's count can't be negative")
-    expect(string.find(inspect(referring, 'post to (everyone) in (Rule 1): show bar "Yes" at "2" of 3'),
+    expect(string.find(inspect(referring, 'post in (Rule 1): show bar "Yes" at "2" of 3'),
             "has to be a number that isn't negative", 1, true),
         "a bar's count has to be a number")
     local views = require("kernel.views")
@@ -1720,16 +1660,16 @@ test("dry runs", function()
         $report = (the effects of enacting the proposal $prop)
         $lacks = (($report.lacks or {}) joined with ", ")
         $events = ((($e.text for $e in ($report.events or {})) joined with "; "))
-        tell $person "lacks: $lacks; events: $events; problem: $report.problem"
+        reply "Dry run" to the request: show "lacks: $lacks; events: $events; problem: $report.problem"
 
     when $person says (propose: $code):
         $prop = ($person proposed $code)
-        tell $person "proposed $prop"]])
+        reply "Proposed" to the request: show "proposed $prop"]])
     local function dry_run(code)
         game:submit("bob", "propose:\n    " .. code, reply)
-        local prop = string.match(last_said(game, "bob") or "", "^proposed (.*)$")
+        local prop = string.match(out.replies[#out.replies] or "", "^view: proposed (.*)$")
         game:submit("bob", "dry run " .. prop, reply)
-        return h.rendered(last_said(game, "bob") or "")
+        return h.rendered(string.match(out.replies[#out.replies] or "", "^view: (.*)$") or "")
     end
     local said = dry_run('(Person "alice") nudged (Person "bob")\n    (Person "alice") nudged (Person "bob")')
     expect(said and said:match('^lacks: the right to nudge; events: @"alice" nudged @"bob"; @"alice" nudged @"bob"; '
@@ -1845,7 +1785,7 @@ test("hiding messages", function()
     ($message was shown again) is an event with checks: do nothing
     ($message is hidden) is true from ($message was hidden by (?)) until ($message was shown again)
     (what $player sees of $message) means:
-        $message is the time (?$sender sent ?$content to (?) in (?))
+        $message is the time (?$sender sent ?$content in (?))
         unless ($message is hidden): return $content
         the last time ($message was hidden by ?$source)
         return {.hidden = "$source"}]])

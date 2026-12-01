@@ -1,9 +1,8 @@
 # A reply notifies the people who engaged with the thread and can see the reply
-after ($sender sent $content to $audience in $thread) do
-..(notify about the reply in $thread)
+after ($sender sent $content in $thread) do (notify about the reply in $thread)
 
 (notify about the reply in $thread) means:
-    $message = (the last time (?$sender sent (?) to (?) in $thread))
+    $message = (the last time (?$sender sent (?) in $thread))
     if ($sender == (nil)): return
     for $person in (everyone):
         if (
@@ -16,7 +15,7 @@ after ($sender sent $content to $audience in $thread) do
 ($person engaged with $thread) means:
     unless ($thread is a post): return (no)
     if ($person == (the author of the post $thread)): return (yes)
-    if ((the last time ($person sent (?) to (?) in $thread)) != (nil)):
+    if ((the last time ($person sent (?) in $thread)) != (nil)):
         return (yes)
 
     if ((the last time ($person reacted (?) to $thread)) != (nil)): return (yes)
@@ -29,6 +28,6 @@ after ($sender sent $content to $audience in $thread) do
 
 ($person reacted to a message in $thread) means:
     for $time in times ($person reacted (?) to ?$message):
-        if ($message is the time ((?) sent (?) to (?) in $thread)): return (yes)
+        if ($message is the time ((?) sent (?) in $thread)): return (yes)
 
     return (no)

@@ -179,7 +179,7 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   references as pills. Clicking a pill opens a menu that rules define with `menu "Vote" on
   (Proposal $n) for $viewer: ...`. In people's code, a clickable call returns its text, so
   a request has the text. A message's reference is the handle of the message's event, so
-  rules read a message with `($ref is the time ((?) sent ?$content to (?) in (?)))`. Rules
+  rules read a message with `($ref is the time ((?) sent ?$content in (?)))`. Rules
   read other references with `(Person $ref)` or `($ref as a reference to "Proposal")`. Clickable actions are capitalized, like types, so
   they don't clash with variables. For example, Nomsu would give the variable `$message`
   the same Lua name as an action named `(message $ref)`.

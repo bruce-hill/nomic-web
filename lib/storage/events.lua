@@ -113,16 +113,16 @@ function events.open(db)
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?)")
     self.select_by_sequence = self:prepare("SELECT s.stub, e.ordinal, e.time, e.entry FROM events e "
         .. "JOIN stubs s ON s.id = e.stub WHERE e.sequence = ?")
-    -- The threads that have messages for everyone, with a summary of each one's messages
-    -- for everyone (see EventLog:threads). ?1 is the message event's stub.
-    local for_everyone = "m.stub = e.stub AND m.a4 IS e.a4 AND m.a3 = 'severyone' AND m.sequence <= ?2"
-    self.select_threads = self:prepare("SELECT e.a4, MAX(e.ordinal), COUNT(*), MAX(e.time), "
-        .. "(SELECT m.a1 FROM events m WHERE " .. for_everyone .. " ORDER BY m.sequence LIMIT 1), "
-        .. "(SELECT m.a1 FROM events m WHERE " .. for_everyone .. " ORDER BY m.sequence DESC LIMIT 1) "
-        .. "FROM events e WHERE e.stub = (SELECT id FROM stubs WHERE stub = ?1) AND e.a3 = 'severyone' "
-        .. "AND e.sequence <= ?2 GROUP BY e.a4")
-    -- Every thread that has a message, for anyone (see EventLog:thread_names)
-    self.select_thread_names = self:prepare("SELECT DISTINCT a4 FROM events "
+    -- The threads that have messages, with a summary of each one's messages (see
+    -- EventLog:threads). ?1 is the message event's stub.
+    local in_thread = "m.stub = e.stub AND m.a3 IS e.a3 AND m.sequence <= ?2"
+    self.select_threads = self:prepare("SELECT e.a3, MAX(e.ordinal), COUNT(*), MAX(e.time), "
+        .. "(SELECT m.a1 FROM events m WHERE " .. in_thread .. " ORDER BY m.sequence LIMIT 1), "
+        .. "(SELECT m.a1 FROM events m WHERE " .. in_thread .. " ORDER BY m.sequence DESC LIMIT 1) "
+        .. "FROM events e WHERE e.stub = (SELECT id FROM stubs WHERE stub = ?1) "
+        .. "AND e.sequence <= ?2 GROUP BY e.a3")
+    -- Every thread that has a message (see EventLog:thread_names)
+    self.select_thread_names = self:prepare("SELECT DISTINCT a3 FROM events "
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?1) AND sequence <= ?2")
     self.select_by_ordinal = self:prepare("SELECT sequence FROM events "
         .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ?")
@@ -253,13 +253,13 @@ function EventLog:by_sequence(sequence)
     if row then return row[1], row[2], row[3], row[4] end
 end
 
--- A summary of the messages for everyone in each thread, by the reference that each
--- thread is about. A message is the event with the stub `sent` (see Kernel:seen). Only
--- the events up to number `upto` count. The summary format is {last, count, time,
--- first_from, last_from}. `last` is the number of the last message, and `count` is the
--- number of messages. `time` is the last message's time in milliseconds since 1970.
--- `first_from` and `last_from` are the IDs of the first and last messages' senders, or
--- nil for messages from the game.
+-- A summary of the messages in each thread, by the reference that each thread
+-- is about. A message is the event with the stub `sent` (see Kernel:seen).
+-- Only the events up to number `upto` count. The summary format is {last,
+-- count, time, first_from, last_from}. `last` is the number of the last
+-- message, and `count` is the number of messages. `time` is the last message's
+-- time in milliseconds since 1970. `first_from` and `last_from` are the IDs of
+-- the first and last messages' senders, or nil for messages from the game.
 function EventLog:threads(sent, upto)
     self:note_read(sent)
     local threads = {}
@@ -273,8 +273,8 @@ function EventLog:threads(sent, upto)
     return threads
 end
 
--- The references that threads are about, for every thread that has a message, whoever the
--- message is for. The events are up to number `upto`.
+-- The references that threads are about, for every thread that has a message. The events
+-- are up to number `upto`.
 function EventLog:thread_names(sent, upto)
     self:note_read(sent)
     local names = {}

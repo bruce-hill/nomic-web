@@ -153,9 +153,9 @@ end
 --            entries to the end of the history. Without `history`, the game starts with
 --            an empty list.
 --   tell: fn(recipient, message), called with each message that the game sends to a
---         person. A message is the rules' event ($sender sent $content to $audience in
+--         person. A message is the rules' event ($sender sent $content in
 --         $thread), as the person sees it (see Kernel:seen). The format is {id, text,
---         from, private, parts, thread, seq, time, censored}. `id` is the message's
+--         from, parts, thread, seq, time, censored}. `id` is the message's
 --         number, and `seq` is the position of the message's entry in the history. `time`
 --         is the message's time in milliseconds since 1970 (see Game:now). A notice from
 --         the kernel, like a revert's announcement, has only `text`, and it isn't kept.

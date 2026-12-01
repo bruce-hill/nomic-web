@@ -22,7 +22,7 @@ local MAX_REPLIES = 8 -- views that handling one request can send back to its se
 -- The rules define most of them, with their own checks. A rule can't define one of them
 -- with another number of arguments, since the kernel reads the arguments by position.
 local KERNEL_SHAPED = {["1 proposed"]=2, ["1 defined the 2 3 as"]=4, [SCHEDULED]=6,
-    ["1 was cancelled"]=1, ["1 was hidden by"]=2, ["1 was shown again"]=1, ["1 sent 2 to 3 in"]=4,
+    ["1 was cancelled"]=1, ["1 was hidden by"]=2, ["1 was shown again"]=1, ["1 sent 2 in"]=3,
     ["proposal 1 was enacted"]=1, ["1 went off at"]=2, ["1 set their profile to"]=2, ["1 reacted 2 to"]=3,
     ["1 took back 2 from"]=3, ["1 was notified 2 about"]=3, ["1 read notifications up to"]=2,
     ["1 reported 2 with evidence"]=3}
@@ -57,7 +57,7 @@ local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["
 local KERNEL_RECORDED = {["1 reported 2 with evidence"]=true}
 -- The stubs of the events that the kernel reads (see KERNEL_SHAPED)
 local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
-local PROFILED, SENT = "1 set their profile to", "1 sent 2 to 3 in"
+local PROFILED, SENT = "1 set their profile to", "1 sent 2 in"
 -- The event that the kernel records for a report of direct messages (see Game:dm_report)
 local REPORTED = "1 reported 2 with evidence"
 actions.PROPOSED, actions.ENACTED, actions.DEFINED, actions.PROFILED = PROPOSED, ENACTED, DEFINED, PROFILED
@@ -638,16 +638,15 @@ function actions.of(self)
     -- kernel_fire is the action (kernel fire $stub $...). No variable has that Lua name.
     -- Rules can't replace these functions (see Sandbox:check_variables).
     local internals = {
-        -- Send a message from the game that's a view, to "everyone" or a list of people.
+        -- Send a message from the game that's a view, to everyone.
         -- fn() adds the view's widgets (see Kernel:collect). The message is the rules'
-        -- event ($sender sent $content to $audience in $thread), with no sender and
-        -- {parts} as the content. If the view has no widgets, this function sends
-        -- nothing.
-        post_view=function(audience, fn, thread)
+        -- event ($sender sent $content in $thread), with no sender and {parts}
+        -- as the content. If the view has no widgets, this function sends nothing.
+        post_view=function(fn, thread)
             local parts = self:collect(fn)
             if #parts == 0 then return end
             views.check_size(parts, "This message can't be posted: ")
-            return self:fire(SENT, nil, {parts=parts}, audience, thread)
+            return self:fire(SENT, nil, {parts=parts}, thread)
         end,
         -- Send a view with a title back to the person whose request the game is handling,
         -- like post_view. The sandbox checks the limits itself, so a replay fails in the

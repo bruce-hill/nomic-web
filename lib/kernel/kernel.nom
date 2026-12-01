@@ -11,9 +11,9 @@
     $fn = \(func $viewer \$body)
     return (Lua "kernel_feed($($name as lua expr), $($fn as lua))")
 
-(post to $people in $thread $body) compiles to:
+(post in $thread $body) compiles to:
     $fn = \(func \$body)
-    return (Lua "kernel_post_view($($people as lua expr), $($fn as lua), $($thread as lua expr))")
+    return (Lua "kernel_post_view($($fn as lua), $($thread as lua expr))")
 
 (reply $title to the request $body) compiles to:
     $fn = \(func \$body)

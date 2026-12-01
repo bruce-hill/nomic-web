@@ -1223,7 +1223,7 @@ test("views in messages, and buttons", function()
     enact(game, "bob", [[
     after ($prop was proposed in $post) do (post the proposal $prop in $post)
     (post the proposal $prop in $post) means:
-        post to "everyone" in $post:
+        post in $post:
             show changes (the code of $prop)
             show what $prop needs
             show the vote on $prop for (nil)]])
@@ -1249,7 +1249,7 @@ test("views in messages, and buttons", function()
     enact(game, "alice", [==[
     when $player says (poke $who with $what): announce "$player poked $who with $what" in (Post 1)
     when $player says (oops): show "hi"
-    when $player says (say nothing): post to (everyone) in (Post 1): do nothing
+    when $player says (say nothing): post in (Post 1): do nothing
     panel "Poke" for $viewer:
         $stuff = {1, 2.5, .note = "it's $$5"}
         button "Poke yourself": poke $viewer with $stuff
@@ -1268,7 +1268,7 @@ test("views in messages, and buttons", function()
         kernel add part {.kind = "button", .label = "Odd", .opens = "rules"}
     panel "Odd draft" for $viewer:
         kernel add part {.kind = "button", .label = "Odd", .run = "oops", .proposal_code = "x"}
-    post to "everyone" in (Post 1):
+    post in (Post 1):
         show heading "Poking"
         button "Poke": poke (Person "alice") with (Message 1)]==])
     local poke = game:panels("bob")
@@ -1544,11 +1544,11 @@ test("messages' menus and hiding", function()
     enact(game, "alice", [[
     ($message was kept) is an event with checks: do nothing
     when $person says (cite $msg):
-        unless ($msg is the time (?$sender sent ?$content to ?$audience in (?))):
+        unless ($msg is the time (?$sender sent ?$content in (?))):
             return "not a message"
 
         $time = (the time of $msg)
-        return "$sender said '$content' at $time to $audience"
+        return "$sender said '$content' at $time"
     when $person says (keep $ref): $ref was kept
     (the kept message) means:
         the last time (?$message was kept)
@@ -1559,7 +1559,7 @@ test("messages' menus and hiding", function()
         return ok and rendered(tostring(result)) or "error: " .. tostring(result)
     end
     local quoted = ask("bob", {type="cite", args={n=1, hello}})
-    expect(quoted:match("^@\"alice\" said 'hello there' at %d+ to everyone$"),
+    expect(quoted:match("^@\"alice\" said 'hello there' at %d+$"),
         "the rules can read a message in a request, by its reference (got " .. quoted .. ")")
     local next_id = "(Message " .. (game.sandbox:latest_message() + 1) .. ")"
     expect(ask("bob", {type="cite", args={n=1, next_id}}) == "not a message",

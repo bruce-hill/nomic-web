@@ -570,12 +570,12 @@ function Kernel:guard(stub, ...)
     if checks then checks(...) end
 end
 
--- Fail unless a message's arguments are what the page can show (see Kernel:seen). The
--- sender is a person or nil. The content is text, a person or a view, as {parts}. The
--- audience is "everyone" or a list of people. The thread is nil or a reference, like
--- (Proposal 7). Game:submit checks the title of a person's thread before the entry.
--- Working out a title here would run the rules inside the rules.
-function Kernel:check_message(sender, content, audience, thread)
+-- Fail unless a message's arguments are what the page can show (see
+-- Kernel:seen). The sender is a person or nil. The content is text, a person
+-- or a view, as {parts}. The thread is nil or a reference, like (Proposal 7).
+-- Game:submit checks the title of a person's thread before the entry. Working
+-- out a title here would run the rules inside the rules.
+function Kernel:check_message(sender, content, thread)
     local ids = self.people.ids
     if sender ~= nil and not ids[sender] then
         error("A message can only be from a person, not " .. type(sender) .. ".", 0)
@@ -584,13 +584,6 @@ function Kernel:check_message(sender, content, audience, thread)
     if type(content) ~= "string" and not ids[content]
         and not (type(content) == "table" and type(content.parts) == "table") then
         error("A message's content has to be text or a view, not " .. type(content) .. ".", 0)
-    end
-    if audience ~= "everyone" then
-        local ok = type(audience) == "table" and not ids[audience]
-        for _, person in ipairs(ok and audience or {}) do
-            if not ids[person] then ok = false end
-        end
-        if not ok then error('A message has to be for "everyone" or a list of people.', 0) end
     end
     if thread == nil then error("Every message goes in a thread, like (Post 7).", 0) end
     if not self:reference(thread) then

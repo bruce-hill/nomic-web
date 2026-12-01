@@ -1,12 +1,8 @@
-# A message, like (Message 12), goes in the thread of a post. The thread decides the
-# audience. Only a person's own request sends a message from them. A message from the game
-# has no sender.
-($sender sent $content to $audience in $thread) is an event called (Message $n)
+# A message, like (Message 12), goes in the thread of a post. Only a person's own request
+# sends a message from them. A message from the game has no sender.
+($sender sent $content in $thread) is an event called (Message $n)
 ..with checks:
     unless ($thread is a post): deny "Messages go in posts, not in $thread."
-    unless ($audience deeply equals (the audience of $thread)):
-        deny "A message in $thread has to be for (the audience of $thread)."
-
     if ($sender == (nil)): return
     unless ($sender is asking to send $content in $thread):
         $sender lacks "a request to send this message"
@@ -15,10 +11,8 @@
 ($sender is asking to send $content in $thread) means:
     return ($sender is saying (say $content))
 
-(the audience of $thread) means "everyone"
-
 (announce $message in $thread) means:
-    (nil) sent $message to (the audience of $thread) in $thread
+    (nil) sent $message in $thread
 
 when $person says (say $message):
     $thread = (the thread of the request)
@@ -28,14 +22,14 @@ when $person says (say $message):
             .. in a post's thread.
         )
 
-    $person sent $message to (the audience of $thread) in $thread
+    $person sent $message in $thread
 
 # What a player sees of a message, or nil. The game asks this for each message that it
 # shows.
 (what $player sees of $message) means:
-    $message is the time (?$sender sent ?$content to ?$audience in ?$thread)
+    $message is the time (?$sender sent ?$content in ?$thread)
     if ($message is hidden): return (the notice for the hidden $message)
     return $content
 
-($value is a message) means ($value is the time ((?) sent (?) to (?) in (?)))
+($value is a message) means ($value is the time ((?) sent (?) in (?)))
 menu "Reply" on (Message $message) for $viewer: button "Reply" fills "$message "

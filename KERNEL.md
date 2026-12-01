@@ -23,25 +23,25 @@ People are everyone who has come to the game.
   has come to the game once the kernel has recorded ($person set their profile to
   $profile) for them.
 - `($value is a person)`: Whether a value is a person.
-- Messages are events. The rules define ($sender sent $content to $audience in $thread),
-  called (Message $n), with its checks. `$sender` is a person, or nil for a message from
-  the game. `$content` is text, a person, or a view as {.parts}. `$audience` is "everyone"
-  or a list of people. `$thread` is a reference, like (Post 7), and it can't be nil, so
-  every message goes in a thread. The kernel checks these arguments before the event's
-  checks run. A message's handle, like "(Message 42)", is a reference, and the page shows
-  it as a quote of the message.
+- Messages are events. The rules define ($sender sent $content in $thread),
+  called (Message $n), with its checks. `$sender` is a person, or nil for a
+  message from the game. `$content` is text, a person, or a view as {.parts}.
+  `$thread` is a reference, like (Post 7), and it can't be nil, so every message
+  goes in a thread. The kernel checks these arguments before the event's checks
+  run. A message's handle, like "(Message 42)", is a reference, and the page
+  shows it as a quote of the message.
 - `(the thread of the request)`: The thread that the person whose request the game is
   handling sent it from, or nil for a request from the home page (see Game:submit).
 - `(what $player sees of $message)`: The rules define this action, and the kernel calls
   it for each message that it shows a person. The result is the content that the person
-  sees, nil if they don't see the message, or {.hidden = $reason} for a message that's
-  hidden. If the action fails, or the rules don't define it, each person in the audience
-  and the sender sees the content, and the game logs the failure. The game works out each
-  new message for the people who are online after each entry. After a revert, or an entry
-  that hid a message, showed one again or changed a definition, the game works out each
-  person's recent messages again. It tells them about the messages that changed or that
-  they don't see any more. Other events don't change older messages on open pages until
-  the person connects again.
+  sees, nil if they don't see the message, or {.hidden = $reason} for a message
+  that's hidden. If the action fails, or the rules don't define it, everyone
+  sees the content, and the game logs the failure. The game works out each new
+  message for the people who are online after each entry. After a revert, or an
+  entry that hid a message, showed one again or changed a definition, the game
+  works out each person's recent messages again. It tells them about the
+  messages that changed or that they don't see any more. Other events don't
+  change older messages on open pages until the person connects again.
 - `(the reactions $viewer sees on $target)`: The rules define this action, and the kernel
   calls it for each message that it shows a person, after `(what $player sees of
   $message)`. The result is a list of at most 20 items like {.emoji, .count, .mine}.
@@ -99,7 +99,7 @@ People are everyone who has come to the game.
   before the threads have messages, from where each post started. A reference that loses its title loses its thread. Then the page
   doesn't list the thread or show the thread's messages, and people can't post in the
   thread. The rules can post in any thread, so the rules have to check titles themselves.
-- `post to $audience in $thread: ...`: Send a message from the game that's a view (see
+- `post in $thread: ...`: Send a message from the game that's a view (see
   below), to "everyone" or a list of people. The game works out the view once, as the
   message is sent, so everyone sees the same widgets. The message's content is {.parts},
   with the view's widgets. The page shows the message's text as the text of its widgets,
@@ -353,8 +353,8 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   the $kind $name as $code), ($timer was cancelled), ($target was hidden by
   $source), ($target was shown again), ($person reacted $emoji to $target), ($person took
   back $emoji from $message), ($person was notified $text about $ref), ($person read
-  notifications up to $notification) and ($sender sent $content to $audience in
-  $thread). A rule can't define one of them with another number of arguments. Only the
+  notifications up to $notification) and ($sender sent $content in $thread).
+  A rule can't define one of them with another number of arguments. Only the
   kernel defines (proposal $prop was enacted), ($timer went off at $time), ($person set
   their profile to $profile) and the event that schedules a timer, since only the kernel
   records them. The rules can't make those events happen either. The rules also define

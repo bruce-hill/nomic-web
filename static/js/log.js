@@ -179,7 +179,7 @@ export function reactionsElement(reactions, reference) {
 
 // The sender of a message. All the messages in a group have the same sender.
 function senderOf(msg) {
-  return msg.from ? (msg.private ? "private " : "chat ") + msg.from : "game";
+  return msg.from ? "chat " + msg.from : "game";
 }
 
 // The server's times are in milliseconds, and the log's are in seconds
@@ -203,10 +203,9 @@ export function rowFrame(cls, hue, seconds, who) {
   return {row, body};
 }
 
-// A row for a message from the server. The message format is {text, from, private, time,
-// id, seq, parts, censored}. People are their IDs. A message with `from` is chat that the
-// person `from` said. Private chat is just for some people. A message without `from` is
-// from the game. A game message with widgets
+// A row for a message from the server. The message format is {text, from, time, id, seq,
+// parts, censored}. People are their IDs. A message with `from` is chat that the person
+// `from` said. A message without `from` is from the game. A game message with widgets
 // (see widgets.js) shows them in place of its text. Only the game's messages show
 // widgets, so nobody's chat has buttons that do something that it doesn't say. A message
 // that starts with another message is a reply. A reply first shows a quote of the message
@@ -214,12 +213,10 @@ export function rowFrame(cls, hue, seconds, who) {
 // text. A row that's `grouped` with the previous row has no header, only the
 // message's time.
 function messageRow(msg, grouped) {
-  const cls = (msg.from ? "chat" : "game") + (msg.private ? " private" : "")
-    + (mentionsMe(msg.text) ? " mentioned" : "");
+  const cls = (msg.from ? "chat" : "game") + (mentionsMe(msg.text) ? " mentioned" : "");
   const who = grouped ? null : [
     msg.from ? avatarNode(msg.from) : element("div", "avatar", "§", {"aria-hidden": "true"}),
     msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"),
-    ...(msg.private ? [element("span", "tag", "private")] : []),
   ];
   const {row, body} = rowFrame(cls, msg.from, timeOf(msg), who);
   const text = element("div", "text");
