@@ -21,7 +21,7 @@ panel "How to play" for $viewer: show (how to play)
         |    when $$player says (wave):
         |        announce "$$player waves." in (the thread of the request)
         |```
-        |Everyone votes on your proposal with the "👍 Vote yes" and "👎 Vote no"
+        |Everyone votes on your proposal with the "✅ Vote yes" and "❌ Vote no"
         .. buttons. A proposal passes once more than half of the players vote
         .. yes. Otherwise, voting closes after $open, and the proposal passes if
         .. more than half of the votes are yes votes. Changing the rules about

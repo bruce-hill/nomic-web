@@ -1009,7 +1009,7 @@ test("panels", function()
     expect(string.match(said, '^%(Person "alice"%) proposed %(Proposal 1%) %(Timestamp %d+%):$'),
         "a proposal's menu says who proposed it, and when")
     local buttons = proposal_parts("bob", "button")
-    expect(#buttons == 3 and buttons[1].label == "👍 Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
+    expect(#buttons == 3 and buttons[1].label == "✅ Vote yes" and buttons[1].run == 'vote yes on (Proposal 1)'
         and buttons[2].run == 'vote no on (Proposal 1)', "players who haven't voted can vote with buttons")
     local bars = proposal_parts("bob", "bar")
     expect(#bars == 2 and bars[1].label == "Yes" and bars[1].count == 1 and bars[1].total == 3
@@ -1330,7 +1330,7 @@ test("open menus change with the game", function()
         return table.concat(labels, ", ")
     end
     local menu = g:open_menu("bob", "(Proposal 1)", 7)
-    expect(buttons(menu) == "👍 Vote yes, 👎 Vote no, Revise", "an open menu shows its current contents")
+    expect(buttons(menu) == "✅ Vote yes, ❌ Vote no, Revise", "an open menu shows its current contents")
     g:show_panels()
     expect(#changes == 0, "a menu that hasn't changed isn't sent again")
     approve(g, "carol")

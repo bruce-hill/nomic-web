@@ -52,10 +52,10 @@ when $person says (vote no on $prop): $person voted "no" on $prop
     $vote = (($viewer's vote on $prop) if $viewer else (nil))
     if $vote:
         show "You voted *$vote*."
-        disabled button "👍 Vote yes" because "You voted $vote."
-        disabled button "👎 Vote no" because "You voted $vote."
+        disabled button "✅ Vote yes" because "You voted $vote."
+        disabled button "❌ Vote no" because "You voted $vote."
         return
 
     $id = ($prop as a reference to "Proposal")
-    button "👍 Vote yes": vote yes on (Proposal $id)
-    button "👎 Vote no": vote no on (Proposal $id)
+    button "✅ Vote yes": vote yes on (Proposal $id)
+    button "❌ Vote no": vote no on (Proposal $id)
