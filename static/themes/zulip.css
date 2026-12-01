@@ -1,0 +1,287 @@
+/* The zulip theme: a team chat that's organized by topic. The navbar is a thin white bar
+   across the top, with a round gradient logo. The left sidebar lists the one channel,
+   #nomic, and the threads are the channel's topics below it. The home page is the "Recent
+   conversations" table: each post is a row with its channel, its topic, its starter, its
+   number of replies and its time. A thread's page starts with a recipient bar in the
+   channel's color, and the messages are in a bordered box below the bar. The compose box
+   is a grey strip at the bottom with a blue Send button. The right sidebar is the game's
+   panels. The page doesn't scroll, and the message list scrolls. */
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --panel: #ffffff; --border: #e0e0e0; --text: #333333; --muted: #777777;
+  --accent: #0088cc; --error: #d1453b; --result: #2a9d55; --announce: #b57a00;
+  --whisper: #8d6bc8;
+  --on-accent: #ffffff;
+  --pill-person: #333333; --pill-proposal: #6153c4; --pill-rule: #2a7d4b;
+  --pill-other: #555555;
+  --raised: #ffffff; --raised-border: #d6d6d6;
+  --raised-shadow: 0 4px 20px rgba(0,0,0,.15), 0 0 0 1px rgba(0,0,0,.06);
+  --backdrop: rgba(255,255,255,.96); --dialog-backdrop: rgba(0,0,0,.4);
+  --hover-tint: #f5f5f5; --quote-tint: rgba(0,0,0,.035);
+  --name-lightness: 30%; --avatar-lightness: 50%; --quote-edge-lightness: 70%;
+  --nt-word: #333333; --nt-op: #0077b3; --nt-var: #8d6bc8; --nt-num: #b57a00; --nt-text: #2a7d4b;
+  --nt-esc: #d1453b; --nt-key: #0077b3; --nt-punct: #777777; --nt-comment: #999999;
+  --bar-track: #e8e8e8; --bar-other: #6e7ad9;
+  --mono: "Source Code Pro", ui-monospace, Menlo, Consolas, monospace;
+  --sans: "Source Sans 3", "Source Sans Pro", -apple-system, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --serif: var(--sans);
+  /* The app's own colors: the channel's color, the sidebars' grey, a selected row's grey,
+     the Send button's blue, and the widths of the two sidebars */
+  --channel: #a6c7e5; --channel-dark: #4d7eaa; --side: #f7f7f7; --selected: #e5e5e5; --send: #5f6fd6;
+  --left: 260px; --right: 260px; --navbar: 40px;
+  --icon-send: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M2.5 3.2 18 10 2.5 16.8l1.9-6L12 10 4.4 9.2z'/></svg>");
+  --icon-hash: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M6.3 1.5 5.6 5H2.5v1.6h2.8l-.6 2.8H1.5V11h2.9l-.7 3.5h1.6l.7-3.5h2.8l-.7 3.5h1.6l.7-3.5h3.1V9.4h-2.8l.6-2.8h3.2V5h-2.9l.7-3.5H10L9.3 5H6.5l.7-3.5zm-.3 5.1h2.8l-.6 2.8H5.4z'/></svg>");
+}
+
+/* The navbar spans the page. The left sidebar is a fixed column below the navbar, and the
+   message list and the right sidebar are to the right of the left sidebar. */
+body { font: 15px/1.4 var(--sans); }
+main { margin-left: var(--left); }
+body:has(#panes.hidden) main { margin-left: 0; }
+button { border-radius: 4px; font: 600 14px var(--sans); }
+button:hover:not(:disabled) { filter: brightness(1.08); }
+
+/* The navbar */
+header { height: calc(var(--navbar) + 1px); gap: 6px; padding: 0 10px 0 0; border-bottom: 1px solid var(--border);
+         background: #fff; }
+header h1 { width: var(--left); flex: none; padding-left: 14px; }
+header h1 a { display: flex; align-items: center; gap: 8px; color: var(--text); font: 600 16px var(--sans); }
+header h1 a:hover { text-decoration: none; }
+header h1 a::before { content: "N" / ""; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%;
+                      background: linear-gradient(135deg, #50adff, #7877fc); color: #fff; font: 700 15px/1 var(--sans); }
+#status { order: 1; margin-left: auto; font-size: 13px; }
+#users { order: 2; margin-left: 0; font-size: 13px; }
+#users b { font-weight: 600; }
+#views { order: 0; gap: 2px; padding: 0; border-radius: 0; background: none; }
+#views button, #new-proposal { height: 28px; padding: 0 10px; border-radius: 4px; background: none; box-shadow: none;
+                               color: var(--muted); font: 600 14px var(--sans); }
+#views button:hover:not(:disabled), #new-proposal:hover:not(:disabled) { background: var(--hover-tint); color: var(--text);
+                                                                         filter: none; }
+#views button[aria-pressed=true] { background: var(--selected); box-shadow: none; color: var(--text); }
+#new-proposal { order: 3; margin-left: 6px; border: 1px solid #ccc; color: var(--text); background: #fff; }
+:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) { order: 4; width: 30px; height: 30px; padding: 0;
+  border-radius: 4px; color: #666; }
+:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: var(--hover-tint); color: #333; }
+#unread, #dm-unread { background: var(--send); color: #fff; }
+
+/* The left sidebar has the channel, and the channel's topics below the channel. The home
+   page is the channel's own row. */
+#thread-list { position: fixed; left: 0; top: calc(var(--navbar) + 1px); bottom: 0; width: var(--left); z-index: 2;
+               display: flex; flex-direction: column; gap: 0; max-width: none; margin: 0; padding: 6px 8px 12px;
+               overflow-x: hidden; overflow-y: auto; border: 0; border-right: 1px solid var(--border); background: var(--side); }
+#thread-list::before { content: "Channels"; padding: 8px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 700;
+                       letter-spacing: .04em; text-transform: uppercase; }
+.thread-tab { position: relative; flex: none; max-width: none; padding: 2px 8px 2px 30px; border-radius: 4px; color: var(--text);
+              font-size: 14px; line-height: 22px; }
+.thread-tab:hover { background: #ececec; color: var(--text); text-decoration: none; }
+.thread-tab[aria-current=page] { background: var(--selected); box-shadow: none; color: var(--text); font-weight: 600; }
+.thread-tab:first-child { margin-bottom: 2px; padding-left: 8px; font-size: 0; line-height: 0; }
+.thread-tab:first-child::before { content: "nomic" / "Home"; display: block; font-size: 15px; font-weight: 600;
+                                  line-height: 22px; }
+.thread-tab:first-child::after { content: ""; position: absolute; left: 8px; top: 7px; width: 14px; height: 14px;
+                                 background: var(--channel-dark); mask: var(--icon-hash) center / contain no-repeat; }
+.thread-tab:first-child::before { padding-left: 20px; }
+.thread-tab.unseen { font-weight: 700; }
+.thread-tab.unseen:not(:first-child)::after { content: "" / " (new)"; position: absolute; right: 10px; top: 50%; width: 8px;
+  height: 8px; margin-top: -4px; border-radius: 50%; background: var(--send); }
+
+/* The message list */
+#log { padding: 0 0 12px; }
+#log-body { padding: 0 16px; }
+.feed { max-width: none; margin: 0; }
+
+/* The home page is the "Recent conversations" table. Its filter buttons are the feeds,
+   and each post is a row of the table: the channel, the topic, the starter, the number of
+   replies and the time. The column headings are drawn behind the top of the table. */
+[data-page=home] :is(.feed, #thread-menu) { display: none; }
+#post-feeds { max-width: none; margin: 0; padding: 12px 0 0; }
+.feed-tabs { gap: 6px; margin: 0 0 10px; border: 0; }
+button.feed-tab { height: 28px; padding: 0 12px; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: var(--text);
+                  font-size: 14px; font-weight: 400; }
+button.feed-tab:hover { background: var(--hover-tint); filter: none; }
+button.feed-tab[aria-selected=true] { border-color: #a6b3e8; background: #e9ecfa; color: #2a3a9b; }
+button.feed-tab[aria-selected=true]::before { content: "✓ " / ""; }
+.feed-items { gap: 0; padding-top: 30px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden;
+              background:
+                url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='30'><g font-family='Source Sans 3,Source Sans Pro,Helvetica,Arial,sans-serif' style='font-family:sans-serif' font-size='13' font-weight='600' fill='%23777'><text x='12' y='19'>Channel</text><text x='142' y='19'>Topic</text></g></svg>") left top / 300px 30px no-repeat,
+                url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='330' height='30'><g font-family='Source Sans 3,Source Sans Pro,Helvetica,Arial,sans-serif' style='font-family:sans-serif' font-size='13' font-weight='600' fill='%23777'><text x='0' y='19'>Participants</text><text x='130' y='19'>Replies</text><text x='318' y='19' text-anchor='end'>Time</text></g></svg>") right top / 330px 30px no-repeat,
+                linear-gradient(#f5f5f5, #f5f5f5) left top / 100% 30px no-repeat; }
+.feed-item { position: relative; display: grid; grid-template-columns: 22px 108px minmax(0, 1fr) 130px 90px 110px;
+             align-items: center; margin: 0; padding: 0 12px; min-height: 38px; border: 0; border-top: 1px solid var(--border);
+             border-radius: 0; background: #fff; }
+.feed-item:hover { background: var(--hover-tint); }
+.feed-item::before { content: ""; grid-column: 1; grid-row: 1; width: 14px; height: 14px; background: var(--channel-dark);
+                     mask: var(--icon-hash) center / contain no-repeat; }
+.feed-item::after { content: "nomic"; grid-column: 2; grid-row: 1; color: var(--text); font-size: 14px; }
+.feed-meta { display: contents; font-size: 14px; }
+.feed-title { grid-column: 3; grid-row: 1; overflow: hidden; color: var(--text); font-size: 15px; font-weight: 400;
+              text-overflow: ellipsis; white-space: nowrap; }
+.feed-title:hover { color: var(--accent); text-decoration: none; }
+.feed-starter { grid-column: 4; grid-row: 1; display: flex; align-items: center; gap: 6px; color: var(--text); }
+.feed-starter::before { content: "" / ""; width: 20px; height: 20px; flex: none; border-radius: 4px;
+                        background: linear-gradient(135deg, #7d9fd1, #a37fd6); }
+.feed-replies { grid-column: 5; grid-row: 1; justify-self: start; padding: 0 6px; border-radius: 9px; background: #ececec;
+                color: #555; font-size: 12px; font-weight: 600; line-height: 18px; }
+.feed-last { grid-column: 6; grid-row: 1; justify-self: end; color: var(--muted); font-size: 13px; }
+.feed-body, .feed-item .reactions { display: none; }
+.feed-empty, .feed-problem { padding: 12px; border-top: 1px solid var(--border); }
+
+/* Reactions are small bordered chips */
+button.reaction { height: 24px; padding: 0 6px; border: 1px solid #d0d0d0; border-radius: 4px; background: #fff;
+                  color: var(--text); font-size: 13px; font-weight: 400; }
+button.reaction:hover:not(:disabled) { border-color: #999; filter: none; }
+button.reaction.mine { border-color: #92b8e0; background: #ebf3fb; box-shadow: none; color: #1d5f9e; }
+
+/* A thread's page starts with the recipient bar: the channel's name in the channel's
+   color, and the topic on grey. The first message is below the bar, and the rest of the
+   messages continue in the same bordered box. */
+#thread-menu { position: relative; width: auto; max-width: none; margin: 14px 0 0; padding: 0 0 10px; gap: 8px;
+               border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; background: #fff; font-size: 15px; }
+#thread-menu::before { content: "nomic"; position: absolute; left: -1px; top: -1px; height: 31px; width: 96px; padding: 0 0 0 28px; box-sizing: border-box;
+                       border-radius: 6px 0 0 0; background: var(--channel); color: #222; font: 600 14px/31px var(--sans); }
+#thread-menu::after { content: ""; position: absolute; left: 9px; top: 8px; width: 14px; height: 14px; background: #222;
+                      mask: var(--icon-hash) center / contain no-repeat; }
+#thread-menu .heading { min-height: 30px; margin: 0 -12px; padding: 5px 12px 5px 106px; border-radius: 0 6px 0 0;
+                        background: #f0f0f0; color: #333; font: 600 14px/20px var(--sans); }
+#thread-menu .heading::before { content: "› " / ""; color: var(--muted); }
+#thread-menu > :not(.heading) { padding: 0 12px; }
+#thread-menu .menu-actions { gap: 6px; }
+.menu-actions .buttons + .buttons > button:first-child { margin-left: 6px; }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { height: 28px; padding: 0 12px; border: 1px solid #ccc;
+  border-radius: 4px; background: #fff; color: var(--text); font: 600 14px var(--sans); }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button:hover:not(:disabled) { background: var(--hover-tint); filter: none; }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { border-color: var(--send); background: var(--send);
+                                                                                color: #fff; }
+#thread-menu .menu-actions .buttons button { height: 24px; padding: 0 8px; font-size: 13px; }
+[data-page=thread] .feed, #thread-menu:not(:empty) + .feed { padding: 0 0 6px; border: 1px solid var(--border); border-top: 0;
+                                                            border-radius: 0 0 6px 6px; }
+.feed > button.older { margin: 6px 12px; height: 26px; border: 1px solid #ccc; background: #fff; color: var(--text); }
+
+/* Each message is a row. The first message of a group has the sender's picture, the
+   sender's name and the time at the right edge. */
+.row { gap: 10px; padding: 3px 12px; }
+.row:hover { background: var(--hover-tint); }
+.row.first { margin-top: 0; padding-top: 8px; border-top: 1px solid #ededed; }
+.group:first-child .row.first { border-top: 0; }
+.gutter { width: 35px; }
+.avatar { width: 35px; height: 35px; border-radius: 6px; font-size: 16px; }
+.row.game .avatar { border: 0; background: linear-gradient(135deg, #50adff, #7877fc); color: #fff; font-family: var(--sans); }
+.head { gap: 8px; align-items: baseline; font-size: 15px; }
+.head time { margin-left: auto; }
+.name, .row.game .name { color: var(--text); font-weight: 700; }
+.row time { color: var(--muted); font-size: 12px; }
+.row:not(.first) .gutter time { display: none; }
+.text { font-size: 15px; line-height: 1.4; }
+.row .reactions { margin-top: 4px; }
+.row button.message-menu, .row button.revert { width: 26px; padding: 0; border: 0; border-radius: 4px; background: none;
+                                               color: var(--muted); }
+.row button.message-menu:hover { background: #e5e5e5; filter: none; }
+.row.mentioned { background: #fdf0ef; box-shadow: inset 3px 0 0 #e0786f; }
+.row.private { background: #f3f0fa; box-shadow: inset 3px 0 0 var(--whisper); }
+.row.system { margin: 8px 0; }
+.text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 1px solid #e3e3e3;
+  border-radius: 4px; background: #f7f7f7; }
+:is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0 3px; border-radius: 3px; background: rgba(0,0,0,.07); box-shadow: none;
+                                              color: #333; font-weight: 600; }
+.ref-pill:hover:not(.code-hl *) { background: rgba(0,0,0,.12); }
+.nt-mention.me:not(.code-hl *) { background: #f3d4d1; color: #333; }
+.bar-track { height: 8px; border-radius: 4px; }
+
+/* The compose box is a grey strip at the bottom. The recipient is on the first row, and
+   the text box and a blue Send button with a paper plane are below the recipient. */
+form#editor { align-items: flex-end; gap: 6px 8px; padding: 8px 16px 10px; border-top: 1px solid var(--border);
+              background: #f5f5f5; }
+form#editor::before { content: "nomic  ›  this topic"; flex-basis: 100%; height: 26px; padding: 0 10px 0 26px; border: 1px solid #ccc;
+                      border-radius: 4px; background: #fff var(--icon-hash) 8px center / 12px no-repeat;
+                      color: var(--text); font: 400 14px/24px var(--sans); white-space: pre; }
+#code, #code-hl { padding: 6px 8px; border: 1px solid #ccc; border-radius: 4px; font: 15px/1.4 var(--sans); }
+#code { min-height: 58px; background: none; }
+#code:focus { outline: 0; border-color: #91a1e6; box-shadow: 0 0 0 2px rgba(95,111,214,.2); }
+#code-hl { background: #fff; }
+#send { width: 36px; height: 32px; padding: 0; justify-content: center; border-radius: 4px; background: var(--send); color: #fff; }
+#send:disabled { opacity: .55; }
+#send svg, #send span { display: none; }
+#send::before { content: ""; width: 16px; height: 16px; background: currentColor; mask: var(--icon-send) center / contain no-repeat; }
+#reply-bar { padding: 4px 16px; border: 0; border-top: 1px solid var(--border); background: #f5f5f5; }
+#completions { padding: 6px 16px; background: #fff; }
+
+/* The right sidebar */
+#sidebar { width: var(--right); padding: 4px 0 12px; border-left: 1px solid var(--border); background: var(--side); }
+#sidebar-resizer { display: none; }
+#game { gap: 2px; }
+.panel { border: 0; border-radius: 0; background: none; }
+.panel summary { padding: 8px 14px 4px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .04em;
+                 text-transform: uppercase; }
+button.panel-edit { height: 20px; padding: 0 6px; border: 1px solid #ccc; background: #fff; color: var(--muted);
+                    font: 600 11px var(--sans); letter-spacing: 0; text-transform: none; }
+.panel-body { padding: 2px 14px 8px; font-size: 14px; }
+:is(.widgets, .panel-body, .menu-section) th { border: 0; color: var(--muted); font-weight: 600; }
+:is(.widgets, .panel-body, .menu-section) tr.me td { font-weight: 700; }
+#sidebar .panel-body .nt-mention { padding: 0; background: none; font-weight: 400; }
+#sidebar .panel-body .nt-mention::before { content: "● " / ""; color: var(--result); font-size: 10px; vertical-align: 2px; }
+
+/* The rules page */
+#rules { padding-top: 12px; }
+#rules-head { background: #fff; }
+button.rule-ref { padding: 0 6px; }
+#rules h2 { font: 600 22px var(--sans); }
+#rules-mode { gap: 6px; padding: 0; background: none; }
+#rules-mode button { height: 28px; padding: 0 12px; border: 1px solid #ccc; background: #fff; color: var(--text); font-size: 14px;
+                     font-weight: 400; }
+#rules-mode button:hover:not(:disabled) { background: var(--hover-tint); filter: none; }
+#rules-mode button[aria-pressed=true] { border-color: #a6b3e8; background: #e9ecfa; box-shadow: none; color: #2a3a9b; }
+#rules-search { height: 30px; padding: 0 10px; border: 1px solid #ccc; border-radius: 4px; background: #fff; }
+.rule-card, .rule-changes > li, .event-card { border-color: var(--border); border-radius: 6px; }
+.rule-card pre, .event-card pre { border-radius: 4px; background: #f7f7f7; }
+
+/* The Messages page */
+#dm-sidebar { background: var(--side); }
+#dm-new, #dm-send { background: var(--send); color: #fff; }
+#dm-find { border: 1px solid #ccc; border-radius: 4px; }
+.dm-row[aria-current=page] { background: var(--selected); }
+#dm-editor { padding: 8px 12px; border-top: 1px solid var(--border); background: #f5f5f5; }
+#dm-code, #dm-code-hl { border: 1px solid #ccc; border-radius: 4px; font: 15px/1.4 var(--sans); }
+#dm-code-hl { background: #fff; }
+
+/* Popovers and modals are white with round corners. A modal's main button is blue, and its
+   other buttons are grey. */
+#profile, #menu { border: 1px solid var(--raised-border); border-radius: 6px; box-shadow: var(--raised-shadow); }
+:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 0; border-radius: 8px; background: #fff;
+                                                                    box-shadow: var(--raised-shadow); }
+:is(#settings, #login, #dm-report, #propose, #notifications) h2 { font: 600 22px var(--sans); }
+:is(#settings, #dm-report, #propose, #notifications, #login) .buttons button:not(.secondary), #connect { background: var(--send);
+                                                                                                     color: #fff; }
+:is(#settings, #dm-report, #propose, #notifications) .buttons button.secondary { border: 0; background: #e5e5e5; color: #333; }
+#login input, .setting select, #proposal-title { border: 1px solid #ccc; border-radius: 4px; background: #fff; }
+#propose textarea { border-radius: 4px; }
+#proposal-code-hl, #proposal-completions, #proposal-ai-preview { border-radius: 4px; }
+
+/* On a narrow screen, the left sidebar goes away. The channel and its topics are a row of
+   tabs below the navbar. */
+@media (max-width: 900px) {
+  main { margin-left: 0; }
+  header { padding: 0 6px; }
+  header h1 { width: auto; padding-left: 4px; }
+  header h1 a { font-size: 0; gap: 0; }
+  #status, #users { display: none; }
+  #new-proposal { margin-left: auto; }
+  #new-proposal span { display: none; }
+  #thread-list { position: sticky; top: 0; bottom: auto; width: auto; flex-direction: row; gap: 4px; margin: 0 -16px;
+                 padding: 6px 12px; overflow-x: auto; scrollbar-width: none; border-right: 0; border-bottom: 1px solid var(--border); }
+  #thread-list::before { content: none; }
+  .thread-tab { padding: 2px 10px; }
+  .thread-tab:first-child { padding-left: 8px; }
+  .thread-tab.unseen:not(:first-child)::after { content: " ●" / " (new)"; position: static; width: auto; height: auto; margin: 0;
+                                                border-radius: 0; background: none; color: var(--send); font-size: 10px; }
+  #log-body { padding: 0 8px; }
+  #thread-list { margin: 0 -8px; }
+  .feed-item { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-rows: auto auto; padding: 6px 10px; row-gap: 2px; }
+  .feed-item::after { display: none; }
+  .feed-title { grid-column: 2 / -1; }
+  .feed-starter { grid-column: 2; grid-row: 2; font-size: 13px; }
+  .feed-replies { grid-column: 3; grid-row: 2; }
+  .feed-last { grid-column: 3; grid-row: 1; display: none; }
+  .feed-items { padding-top: 0; background: none; }
+  #sidebar { width: auto; border-left: 0; }
+  form#editor { padding: 8px; }
+}

@@ -1,0 +1,418 @@
+/* The linkedin theme: a professional network's home feed. The page is a warm grey with
+   three columns of white cards. The header is a white bar with a blue square logo on the
+   left and the links on the right. Each link is an icon over a small label, and the open
+   page's link has a dark line under it. The left column is a card with a cover, a picture
+   and the recent threads. The middle column is the feed: each post is a card with the
+   author's picture and name, the time, the post's text, and a bar of actions. A thread's
+   page is the post's card with the comments in grey bubbles below it. The right column is
+   the side panel's cards. The whole page scrolls. */
+:root {
+  color-scheme: light;
+  --bg: #f4f2ee; --panel: #ffffff; --border: #e8e8e8; --text: rgba(0,0,0,.9); --muted: rgba(0,0,0,.6);
+  --accent: #0a66c2; --error: #cb112d; --result: #01754f; --announce: #915907;
+  --whisper: #7a3e9d;
+  --on-accent: #ffffff;
+  --pill-person: #0a66c2; --pill-proposal: #7a3e9d; --pill-rule: #01754f;
+  --pill-other: #666666;
+  --raised: #ffffff; --raised-border: #e8e8e8;
+  --raised-shadow: 0 0 0 1px rgba(140,140,140,.2), 0 4px 16px rgba(0,0,0,.24);
+  --backdrop: rgba(244,242,238,.96); --dialog-backdrop: rgba(0,0,0,.75);
+  --hover-tint: rgba(0,0,0,.08); --quote-tint: rgba(0,0,0,.05);
+  --name-lightness: 32%; --avatar-lightness: 45%; --quote-edge-lightness: 50%;
+  --nt-word: rgba(0,0,0,.9); --nt-op: #0a66c2; --nt-var: #7a3e9d; --nt-num: #915907; --nt-text: #01754f;
+  --nt-esc: #cb112d; --nt-key: #0a66c2; --nt-punct: #666666; --nt-comment: #999999;
+  --bar-track: #e8e8e8; --bar-other: #0a66c2;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "Segoe UI", Roboto, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --serif: var(--sans);
+  /* The network's own colors: the blue of the logo and buttons, the blue's hover, the
+     green of a selected chip, the comments' grey bubbles, a flat button's hover grey and
+     the cards' outline */
+  --blue: #0a66c2; --blue-dark: #004182; --green: #01754f; --bubble: #f2f2f2; --flat-hover: #ebebeb;
+  --card-shadow: 0 0 0 1px rgba(0,0,0,.08);
+  /* The default picture of a person: a grey silhouette */
+  --ghost: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' fill='%23e9e5df'/><circle cx='24' cy='19' r='8' fill='%23a8a197'/><path d='M8 44c1.5-9.5 8-14 16-14s14.5 4.5 16 14z' fill='%23a8a197'/></svg>");
+  /* The icons of the links in the header, of the comment action and of a public post */
+  --icon-home: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M23 9v2h-2v7a3 3 0 0 1-3 3h-4v-6h-4v6H6a3 3 0 0 1-3-3v-7H1V9l11-7 5 3.18V2h3v5.09z'/></svg>");
+  --icon-game: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z'/></svg>");
+  --icon-rules: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill-rule='evenodd' d='M7 2h13v20H7a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zm11 16H7a1 1 0 0 0 0 2h11zM9 4v7l2.5-1.5L14 11V4z'/></svg>");
+  --icon-post: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M21.13 2.86a3 3 0 0 0-4.17 0l-13 13L2 22l6.19-2L21.13 7a3 3 0 0 0 0-4.16zM6.77 18.57l-1.35-1.34L16.64 6 18 7.35z'/></svg>");
+  --icon-messaging: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M16 4H8a7 7 0 0 0 0 14h4v4l8.16-5.39A6.78 6.78 0 0 0 23 11a7 7 0 0 0-7-7zm-8 8.25A1.25 1.25 0 1 1 9.25 11 1.25 1.25 0 0 1 8 12.25zm4 0A1.25 1.25 0 1 1 13.25 11 1.25 1.25 0 0 1 12 12.25zm4 0A1.25 1.25 0 1 1 17.25 11 1.25 1.25 0 0 1 16 12.25z'/></svg>");
+  --icon-bell: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M22 19h-8.28a2 2 0 1 1-3.44 0H2v-1a4.52 4.52 0 0 1 1.17-2.83l1-1.17h15.7l1 1.17A4.42 4.42 0 0 1 22 18zM18.21 7.44A6.27 6.27 0 0 0 12 2a6.27 6.27 0 0 0-6.21 5.44L5 13h14z'/></svg>");
+  --icon-gear: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill-rule='evenodd' d='M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L14.9 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.9h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'/></svg>");
+  --icon-apps: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 3h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 10h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 17h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4z'/></svg>");
+  --icon-comment: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M7 9h10v1H7zm0 4h7v-1H7zm16-2a6.78 6.78 0 0 1-2.84 5.61L12 22v-4H8A7 7 0 0 1 8 4h8a7 7 0 0 1 7 7zm-2 0a5 5 0 0 0-5-5H8a5 5 0 0 0 0 10h6v2.28L19 15a4.79 4.79 0 0 0 2-4z'/></svg>");
+  --icon-globe: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1a7 7 0 1 0 7 7 7 7 0 0 0-7-7zM3 8a5 5 0 0 1 1-3l.55.55A1.5 1.5 0 0 1 5 6.62v1.07a.75.75 0 0 0 .22.53l.56.56a.75.75 0 0 0 .53.22H7v.69a.75.75 0 0 0 .22.53l.56.56a.75.75 0 0 1 .22.53V13a5 5 0 0 1-5-5zm6.24 4.83 2-2.46a.75.75 0 0 0 .09-.8l-.58-1.16A.76.76 0 0 0 10 8H7v-.19a.51.51 0 0 1 .28-.45l.38-.19a.74.74 0 0 1 .68 0L9 7.5l.38-.7a1 1 0 0 0 .12-.48v-.85a.78.78 0 0 1 .21-.53l1.07-1.09a5 5 0 0 1-1.54 9z'/></svg>");
+}
+
+/* The window scrolls the whole page. The page has three columns: the recent threads, the
+   feed or the post, and the side panel. The log and its body don't make boxes, so the
+   list of threads and the feed are items of the page's grid. The side columns span the
+   middle column's rows, and the last row takes the rest of their height, so the middle
+   column's rows don't stretch. */
+body { display: block; height: auto; min-height: 100%; font: 14px/1.43 var(--sans); background: var(--bg); }
+main { display: grid; grid-template-columns: 225px minmax(0, 555px) 300px; justify-content: center; column-gap: 24px;
+       grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding: 24px 24px 32px; }
+main:has(#sidebar.hidden) { grid-template-columns: 225px minmax(0, 555px); }
+#panes, #chat, #composer, #log, #log-body { display: contents; }
+#thread-list { grid-column: 1; grid-row: 1 / -1; }
+#post-feeds { grid-column: 2; grid-row: 1; }
+#thread-menu { grid-column: 2; grid-row: 2; }
+.feed { grid-column: 2; grid-row: 3; }
+#reply-bar { grid-column: 2; grid-row: 4; }
+form#editor { grid-column: 2; grid-row: 5; }
+/* The suggestions come and go as people type, so they don't take room in the page. The
+   suggestions are positioned in the comment box's grid cell, above the box. The cell
+   names both of its lines, since an absolute item's "auto" line is the page's edge. */
+#completions { position: absolute; grid-column: 2 / 3; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%; z-index: 4;
+               border: 0; border-radius: 8px; background: #fff; box-shadow: var(--raised-shadow); }
+#rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
+/* The Messages page fills the page, and its log scrolls inside the page */
+#messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch; height: calc(100vh - 100px); min-height: 420px;
+            border-radius: 8px; background: #fff; box-shadow: var(--card-shadow); overflow: hidden; }
+#sidebar-resizer { display: none; }
+#sidebar { grid-column: 3; grid-row: 1 / -1; width: auto; position: sticky; top: 76px; max-height: calc(100vh - 100px);
+           padding: 0; background: none; }
+
+/* Buttons are pills. A filled button is blue, and a secondary button is outlined in blue. */
+button { padding: 6px 16px; border-radius: 24px; background: var(--blue); color: #fff; font: 600 16px/20px var(--sans); }
+button:hover:not(:disabled) { background: var(--blue-dark); }
+button.secondary { box-shadow: inset 0 0 0 1px var(--blue); background: none; color: var(--blue); }
+button.secondary:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--blue-dark); background: rgba(112,181,249,.1);
+                                        color: var(--blue-dark); }
+
+/* The header is a white bar with the logo on the left and the links on the right. Each
+   link is an icon over a label. */
+header { position: sticky; top: 0; z-index: 5; gap: 0; height: 52px; padding: 0 max(24px, calc((100% - 1128px) / 2));
+         border: 0; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08); }
+header h1 { order: -2; margin-right: 12px; }
+header h1 a { display: block; font-size: 0; }
+header h1 a::before { content: "N" / "Nomic.party"; display: grid; place-items: center; width: 34px; height: 34px;
+                      border-radius: 4px; background: var(--blue); color: #fff; font: 700 25px/1 var(--sans); }
+#status, #users { order: -1; font-size: 12px; }
+#users { margin: 0 auto 0 8px; }
+#views { order: 0; align-self: stretch; gap: 0; padding: 0; border-radius: 0; background: none; }
+:is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar) {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  align-self: stretch; min-width: 80px; height: 52px; padding: 0 4px; border-radius: 0; background: none; box-shadow: none;
+  color: var(--muted); font: 400 12px/1.33 var(--sans); }
+:is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar):hover:not(:disabled) {
+  background: none; color: var(--text); text-decoration: none; }
+:is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar)::before {
+  content: ""; width: 24px; height: 24px; flex: none; background: currentColor; mask-position: center; mask-size: contain;
+  mask-repeat: no-repeat; }
+#views button[aria-pressed=true] { background: none; box-shadow: inset 0 -2px 0 var(--text); color: var(--text); }
+#views button[data-view=chat] { font-size: 0; }
+#views button[data-view=chat]::before { mask-image: var(--icon-home); }
+#views button[data-view=chat]::after { content: "Home"; font-size: 12px; }
+#views button[data-view=game]::before { mask-image: var(--icon-game); }
+#views button[data-view=rules]::before { mask-image: var(--icon-rules); }
+#new-proposal { order: 1; }
+#new-proposal::before { mask-image: var(--icon-post); }
+#new-proposal span { font-size: 0; }
+#new-proposal span::after { content: "Post"; font-size: 12px; }
+#open-messages { order: 2; }
+#open-messages::before { mask-image: var(--icon-messaging); }
+#open-messages::after { content: "Messaging"; }
+#open-notifications { order: 3; }
+#open-notifications::before { mask-image: var(--icon-bell); }
+#open-notifications::after { content: "Notifications"; }
+#open-settings { order: 4; }
+#open-settings::before { mask-image: var(--icon-gear); }
+#open-settings::after { content: "Settings ▾"; }
+#toggle-sidebar { order: 5; margin-left: 4px; border-left: 1px solid var(--border); }
+#toggle-sidebar::before { mask-image: var(--icon-apps); }
+#toggle-sidebar::after { content: "Side panel ▾"; }
+#toggle-sidebar[aria-expanded=true] { color: var(--muted); }
+header :is(#new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar) svg { display: none; }
+#unread, #dm-unread { top: 2px; right: calc(50% - 20px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+                      background: var(--error); color: #fff; font: 600 11px/16px var(--sans); }
+
+/* The left column is a card with a cover, a picture and the recent threads. The cover is
+   the card's background, the picture is the card's first pseudo-element and the "Recent"
+   heading is the second. Each thread is a link with a "#". */
+#thread-list { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 0; max-width: none; margin: 0;
+               padding: 64px 0 8px; overflow: hidden; border: 0; border-radius: 8px; box-shadow: var(--card-shadow);
+               background: linear-gradient(#a0b4b7, #a0b4b7) top / 100% 56px no-repeat, #fff; }
+#thread-list::before { content: ""; position: absolute; left: 50%; top: 16px; width: 72px; height: 72px; margin-left: -36px;
+                       border: 2px solid #fff; border-radius: 50%; background: var(--ghost) center / cover; }
+#thread-list::after { content: "Recent"; order: -1; margin: 40px 0 0; padding: 12px 12px 4px; border-top: 1px solid var(--border);
+                      color: var(--text); font-size: 12px; font-weight: 600; }
+.thread-tab { max-width: none; padding: 4px 12px; border-radius: 0; background: none; color: var(--muted); font-size: 12px;
+              font-weight: 600; line-height: 1.33; }
+.thread-tab::before { content: "# " / ""; color: var(--muted); }
+.thread-tab:hover { background: var(--flat-hover); color: var(--text); text-decoration: none; }
+.thread-tab[aria-current=page] { background: none; box-shadow: inset 2px 0 0 var(--green); color: var(--text); }
+.thread-tab:first-child { font-size: 0; }
+.thread-tab:first-child::before { content: "⌂ Home feed" / "Home"; font-size: 12px; color: inherit; }
+.thread-tab.unseen { color: var(--text); font-weight: 700; }
+.thread-tab.unseen::after { color: var(--blue); }
+
+/* The home page is the feed. Above the posts is a line with "Sort by:" and the feeds. */
+[data-page=home] :is(.feed, #thread-menu) { display: none; }
+#post-feeds { max-width: none; margin: 0; padding: 0; }
+.feed-tabs { align-items: center; gap: 4px; margin: 0 0 8px; border: 0; }
+.feed-tabs::before { content: ""; order: -2; flex: 1; height: 1px; margin-right: 8px; background: #8c8c8c; }
+.feed-tabs::after { content: "Sort by:"; order: -1; color: var(--muted); font-size: 12px; }
+button.feed-tab { padding: 0 2px; border: 0; color: var(--muted); font: 600 12px/20px var(--sans); }
+button.feed-tab:hover { background: none; color: var(--text); text-decoration: underline; }
+button.feed-tab[aria-selected=true] { color: var(--text); }
+button.feed-tab[aria-selected=true]::after { content: " ▾" / ""; font-size: 10px; }
+.feed-items { gap: 8px; }
+/* Each post is a card. The top has the author's picture, name and time. The post's text
+   comes next, and the bar of actions is at the bottom. The bar has the reactions and the
+   comment count. The title's link covers the card, so clicking anywhere on the card opens
+   the post. */
+.feed-item { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: 0;
+             margin: 0; padding: 12px 16px 4px; border: 0; border-radius: 8px; background: #fff; box-shadow: var(--card-shadow); }
+.feed-item::before { content: ""; grid-column: 1; grid-row: 1 / 3; width: 48px; height: 48px; border-radius: 50%;
+                     background: var(--ghost) center / cover; }
+.feed-meta { display: contents; }
+.feed-starter { grid-column: 2 / -1; grid-row: 1; align-self: end; justify-self: start; margin-left: 8px; color: var(--text); font-size: 14px; font-weight: 600; }
+.feed-item:not(:has(.feed-last)) .feed-starter { grid-row: 1 / 3; align-self: center; }
+.feed-starter:hover { color: var(--blue); text-decoration: underline; }
+.feed-last { grid-column: 2 / -1; grid-row: 2; align-self: start; margin-left: 8px; display: flex; align-items: center; gap: 4px;
+             color: var(--muted); font-size: 12px; }
+.feed-last::after { content: "• " / ""; order: 1; }
+.feed-last::before { content: ""; order: 2; width: 14px; height: 14px; background: currentColor;
+                     mask: var(--icon-globe) center / contain no-repeat; }
+.feed-title { grid-column: 1 / -1; grid-row: 3; margin: 12px 0 2px; color: var(--text); font-size: 14px; font-weight: 600; }
+.feed-title:hover { color: var(--blue); text-decoration: none; }
+.feed-title::after { content: ""; position: absolute; inset: 0; }
+.feed-body { grid-column: 1 / -1; grid-row: 4; max-height: 4.3em; margin: 0; color: var(--text); font-size: 14px; }
+.feed-item .reactions { grid-column: 1 / 3; grid-row: 5; gap: 0; margin: 8px 0 0; padding-top: 4px; border-top: 1px solid var(--border); }
+.feed-replies { grid-column: 3; grid-row: 5; display: flex; align-items: center; justify-content: center; gap: 4px; height: 44px;
+                margin: 8px 0 0; padding: 4px 8px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px;
+                font-weight: 600; }
+.feed-replies::before { content: ""; width: 24px; height: 24px; background: currentColor;
+                        mask: var(--icon-comment) center / contain no-repeat; }
+.feed-starter, .feed-item .reactions { position: relative; z-index: 1; }
+.feed-empty, .feed-problem { padding: 16px; border-radius: 8px; background: #fff; box-shadow: var(--card-shadow); }
+
+/* Reactions are the bar's flat buttons, with the reaction's name after its emoji */
+button.reaction { display: flex; flex: 1 1 0; justify-content: center; gap: 4px; height: 40px; padding: 0 8px; border: 0;
+                  border-radius: 4px; background: none; color: var(--muted); font: 600 14px var(--sans); }
+button.reaction:hover:not(:disabled) { background: var(--flat-hover); color: var(--text); }
+button.reaction.mine { background: none; box-shadow: none; color: var(--blue); }
+button.reaction .reaction-count { order: 2; font-weight: 400; }
+button.reaction::after { order: 1; }
+button.reaction[data-emoji="👍"]::after { content: "Like"; }
+button.reaction[data-emoji="👎"]::after { content: "Dislike"; }
+button.reaction[data-emoji="❤️"]::after { content: "Love"; }
+button.reaction[data-emoji="😂"]::after { content: "Funny"; }
+button.reaction[data-emoji="🤔"]::after { content: "Insightful"; }
+button.reaction[data-emoji="🎉"]::after { content: "Celebrate"; }
+/* Under a comment, the reactions are small links */
+.row .reactions { gap: 2px; margin: 2px 0 0 4px; }
+.row button.reaction { flex: none; height: 24px; padding: 0 6px; font-size: 12px; }
+
+/* A thread's page is the post's card: the author's picture, name and time, the post's
+   text, and the bar of actions. The comments and the comment box are below the card, in
+   the same white column. */
+#thread-menu { width: auto; max-width: none; margin: 0; padding: 12px 16px 0; gap: 8px; border: 0; border-radius: 8px 8px 0 0;
+               background: #fff; box-shadow: var(--card-shadow); font-size: 14px; }
+#thread-menu .menu-section:has(> .heading + .text > em:first-child) { display: grid; grid-template-columns: 48px minmax(0, 1fr);
+                                                                      column-gap: 8px; }
+#thread-menu .menu-section:has(> .heading + .text > em:first-child)::before { content: ""; grid-column: 1; grid-row: 1;
+  width: 48px; height: 48px; border-radius: 50%; background: var(--ghost) center / cover; }
+#thread-menu .menu-section > * { grid-column: 1 / -1; }
+#thread-menu .heading + .text:has(> em:first-child) { grid-column: 2; grid-row: 1; align-self: center; }
+#thread-menu .heading + .text > em:first-child { display: flex; flex-direction: column; font-size: 0; font-style: normal; }
+#thread-menu .heading + .text > em:first-child .nt-mention { align-self: flex-start; color: var(--text); font-size: 14px; }
+#thread-menu .heading + .text > em:first-child .who::before { content: attr(data-name); }
+#thread-menu .heading + .text > em:first-child time { display: flex; align-items: center; gap: 4px; color: var(--muted);
+                                                      font-size: 12px; }
+#thread-menu .heading + .text > em:first-child time::after { content: "• " / ""; }
+#thread-menu .heading + .text > em:first-child time::before { content: ""; order: 1; width: 14px; height: 14px;
+  background: currentColor; mask: var(--icon-globe) center / contain no-repeat; }
+#thread-menu .heading { margin-top: 12px; font: 600 16px/1.4 var(--sans); }
+#thread-menu .menu-actions { gap: 0; margin: 0 -8px; padding: 4px 0; border-top: 1px solid var(--border); }
+.menu-actions .buttons + .buttons > button:first-child { margin-left: 0; }
+#thread-menu .menu-actions .buttons button { flex: 1 1 auto; height: 40px; padding: 0 8px; border: 0; border-radius: 4px;
+                                             background: none; box-shadow: none; color: var(--muted); font: 600 14px var(--sans); }
+#thread-menu .menu-actions .buttons button:hover:not(:disabled) { background: var(--flat-hover); color: var(--text); }
+#thread-menu .menu-actions button[title^='react "👍"']::after { content: " Like"; }
+#thread-menu .menu-actions button[title^='react "👎"']::after { content: " Dislike"; }
+#thread-menu .menu-actions button[title^='react "❤️"']::after { content: " Love"; }
+#thread-menu .menu-actions button[title^='react "😂"']::after { content: " Funny"; }
+#thread-menu .menu-actions button[title^='react "🤔"']::after { content: " Insightful"; }
+#thread-menu .menu-actions button[title^='react "🎉"']::after { content: " Celebrate"; }
+/* The other buttons in cards, like a proposal's vote, are pills */
+:is(.widgets, .panel-body, .menu-section) .buttons button { padding: 6px 16px; border: 0; border-radius: 24px;
+  box-shadow: inset 0 0 0 1px var(--blue); background: none; color: var(--blue); font: 600 14px/20px var(--sans); }
+:is(.widgets, .panel-body, .menu-section) .buttons button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--blue-dark);
+  background: rgba(112,181,249,.1); color: var(--blue-dark); }
+:is(.widgets, .panel-body, .menu-section) .buttons button.fill { box-shadow: none; background: var(--blue); color: #fff; }
+:is(.widgets, .panel-body, .menu-section) .buttons button.fill:hover:not(:disabled) { background: var(--blue-dark); color: #fff; }
+.feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: #fff; box-shadow: var(--card-shadow); clip-path: inset(0 -1px); }
+.feed > button.older { margin: 8px 0; padding: 4px 8px; border-radius: 4px; background: none; color: var(--muted);
+                       font: 600 14px var(--sans); }
+.feed > button.older:hover:not(:disabled) { background: var(--flat-hover); color: var(--text); }
+
+/* Each comment is a round picture and a grey bubble. The bubble has the author's name,
+   the time at the right, and the text. */
+.row { gap: 4px; padding: 4px 0; }
+.row:hover { background: none; }
+.row.first { margin-top: 8px; padding-top: 4px; }
+.gutter { width: 40px; }
+.avatar { width: 40px; height: 40px; border-radius: 50%; font-size: 17px; }
+.row.game .avatar { border: 0; background: var(--blue); color: #fff; font-family: var(--sans); }
+.row .body { padding: 8px 12px; border-radius: 0 8px 8px 8px; background: var(--bubble); }
+.row:not(.first) .body { border-radius: 8px; }
+.head { gap: 6px; align-items: baseline; font-size: 14px; }
+.head time { margin-left: auto; }
+.name, .row.game .name { color: var(--text); font-weight: 600; }
+.name:hover { color: var(--blue); text-decoration: underline; }
+.row time { color: var(--muted); font-size: 12px; }
+.row:not(.first) .gutter time { display: none; }
+.text { font-size: 14px; line-height: 1.43; }
+.row button.message-menu, .row button.revert { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+                                               background: none; color: var(--muted); }
+.row button.message-menu:hover:not(:disabled) { background: var(--flat-hover); }
+.row.mentioned, .row.private { background: none; box-shadow: none; }
+.row.mentioned .body { background: #e8f3ff; }
+.row.private .body { background: #f3ecf7; }
+.row.private .text { color: var(--text); }
+.row.system { margin: 8px 0; }
+.text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 0; border-radius: 4px; background: #fff; }
+#thread-menu pre.code, .panel-body pre.code { background: var(--bubble); }
+button.quote { border-radius: 4px; background: rgba(0,0,0,.05); color: var(--text); }
+
+/* People and references are blue links */
+:is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--blue);
+                                              font-weight: 600; }
+.ref-pill:hover:not(.code-hl *), .nt-mention:hover:not(.code-hl *) { background: none; text-decoration: underline; }
+.nt-mention.me:not(.code-hl *) { background: none; box-shadow: none; }
+.bar-track { height: 8px; border-radius: 4px; }
+
+/* The comment box ends the post's card. It has a picture, a round box that says what to
+   write, and a blue Post button below the box. */
+form#editor { flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 16px 12px; border: 0;
+              border-radius: 0 0 8px 8px; background: #fff; box-shadow: var(--card-shadow); clip-path: inset(0 -1px -1px); }
+form#editor::before { content: ""; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--ghost) center / cover; }
+#code-wrap { flex: 1; min-width: 0; border: 1px solid #8c8c8c; border-radius: 24px; }
+#code-wrap:focus-within { box-shadow: 0 0 0 1px var(--text); }
+#code, #code-hl { padding: 10px 16px; border: 0; border-radius: 24px; font-size: 14px; }
+#code { min-height: 40px; }
+#code:focus { outline: 0; }
+#code-hl { background: none; }
+#send { flex: none; margin-left: auto; height: 28px; padding: 0 12px; font-size: 14px; }
+#send svg { display: none; }
+#send span { font-size: 0; }
+#send span::after { content: "Post"; font-size: 14px; }
+form#editor:has(#send:disabled) #send { display: none; }
+#reply-bar { margin: 0; padding: 8px 16px; border: 0; border-radius: 0; background: #fff; box-shadow: var(--card-shadow);
+             clip-path: inset(0 -1px); }
+
+/* The side panel is a column of white cards */
+#game { gap: 8px; }
+.panel { border: 0; border-radius: 8px; background: #fff; box-shadow: var(--card-shadow); }
+.panel summary { padding: 12px 16px 4px; color: var(--text); font-size: 16px; font-weight: 600; }
+button.panel-edit { height: 24px; padding: 0 10px; box-shadow: inset 0 0 0 1px var(--muted); background: none; color: var(--muted);
+                    font: 600 12px var(--sans); }
+button.panel-edit:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--text); background: var(--flat-hover); color: var(--text); }
+.panel-body { padding: 4px 16px 16px; font-size: 14px; }
+:is(.widgets, .panel-body, .menu-section) th { border: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+:is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--blue); font-weight: 600; }
+
+/* The rules page is a white card */
+#rules-head { top: 52px; z-index: 2; background: var(--bg); }
+button.rule-ref { padding: 0 6px; }
+#rules h2 { font: 600 20px var(--sans); }
+#rules-mode { gap: 8px; padding: 0; background: none; }
+#rules-mode button { height: 32px; padding: 0 12px; box-shadow: inset 0 0 0 1px #666; background: none; color: var(--muted);
+                     font: 600 14px var(--sans); }
+#rules-mode button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--text); background: var(--flat-hover); color: var(--text); }
+#rules-mode button[aria-pressed=true] { box-shadow: none; background: var(--green); color: #fff; }
+#rules-search { height: 34px; padding: 0 16px; border: 0; border-radius: 4px; background: #edf3f8; }
+.rule-card, .rule-changes > li, .event-card { border: 0; border-radius: 8px; background: #fff; box-shadow: var(--card-shadow); }
+.rule-card pre, .event-card pre { border: 0; background: var(--bubble); }
+
+/* The Messages page */
+#dm-new, #dm-send { border-radius: 24px; }
+#dm-find { border: 0; border-radius: 4px; background: #edf3f8; }
+.dm-row[aria-current=page] { background: #edf3f8; box-shadow: inset 2px 0 0 var(--green); }
+#dm-editor { border: 1px solid #8c8c8c; border-radius: 8px; }
+#dm-code, #dm-code-hl { border: 0; }
+#dm-code-hl { background: none; }
+
+/* Popups and dialogs are white cards. A dialog's title has a line under it. */
+#profile, #menu { border: 0; border-radius: 8px; box-shadow: var(--raised-shadow); }
+:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 0; border-radius: 8px; background: #fff;
+                                                                    box-shadow: var(--raised-shadow); }
+:is(#settings, #dm-report, #propose, #notifications) h2 { margin: -20px -20px 4px; padding: 16px 24px; border-bottom: 1px solid var(--border);
+                                                         font: 400 20px var(--sans); }
+#propose h2 { margin: 0; }
+#login h2 { font: 400 24px var(--sans); }
+:is(#settings, #dm-report, #propose, #notifications) .buttons button { padding: 6px 16px; font-size: 16px; }
+:is(#settings, #dm-report, #propose, #notifications) .buttons button.secondary { box-shadow: inset 0 0 0 1px var(--blue);
+                                                                                 background: none; color: var(--blue); }
+#login input, .setting select, #proposal-title { border: 1px solid #8c8c8c; border-radius: 4px; background: #fff; }
+#login input { height: 52px; padding: 0 12px; font-size: 16px; }
+#login button { border-radius: 24px; }
+#rc-login { border-radius: 24px; background: var(--blue); }
+#propose textarea { border-radius: 4px; }
+#propose #proposal-description { border: 1px solid #8c8c8c; background: #fff; }
+
+@media (max-width: 1180px) {
+  main { grid-template-columns: 225px minmax(0, 1fr) 300px; padding-left: 16px; padding-right: 16px; }
+  :is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar) { min-width: 64px; }
+  #status, #users { display: none; }
+  header h1 { margin-right: auto; }
+}
+@media (max-width: 1000px) {
+  main { grid-template-columns: minmax(0, 1fr) 300px; }
+  main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
+  main { grid-template-rows: repeat(6, auto) 1fr; }
+  #thread-list { grid-column: 1; grid-row: 1; }
+  #post-feeds { grid-column: 1; grid-row: 2; }
+  #thread-menu { grid-column: 1; grid-row: 3; }
+  .feed { grid-column: 1; grid-row: 4; }
+  #reply-bar { grid-column: 1; grid-row: 5; }
+  form#editor { grid-column: 1; grid-row: 6; }
+  #completions { grid-column: 1 / 2; grid-row: 6 / 7; }
+  #sidebar { grid-column: 2; }
+}
+/* On a narrow screen, the page is one column. The header's links are icons, and the
+   recent threads are a row of chips that scrolls sideways. */
+@media (max-width: 1000px) {
+  main { row-gap: 0; }
+  #thread-list { position: static; flex-direction: row; gap: 8px; margin: 0 0 12px; padding: 0; overflow-x: auto;
+                 border-radius: 0; box-shadow: none; background: none; scrollbar-width: none; }
+  #thread-list::before, #thread-list::after { content: none; }
+  .thread-tab { flex: none; max-width: 200px; height: 32px; padding: 0 12px; border-radius: 16px;
+                box-shadow: inset 0 0 0 1px #666; font-size: 14px; line-height: 32px; }
+  .thread-tab:first-child::before { font-size: 14px; }
+  .thread-tab[aria-current=page] { box-shadow: none; background: var(--green); color: #fff; }
+  .thread-tab[aria-current=page]::before { color: #fff; }
+  .thread-tab:hover { background: var(--flat-hover); }
+  .thread-tab[aria-current=page]:hover { background: var(--green); color: #fff; }
+}
+@media (max-width: 900px) {
+  main { grid-template-columns: minmax(0, 1fr); padding: 12px 0 16px; }
+  #thread-list { padding: 0 12px; }
+  header { padding: 0 8px; }
+  :is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar) { min-width: 44px;
+                                                                                                         flex: 1 1 0; font-size: 0; }
+  :is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings)::after,
+  #new-proposal span::after, #views button[data-view=chat]::after { content: none; }
+  #views { flex: 5 1 0; }
+  #views button { flex: 1 1 0; }
+  header h1 { margin-right: 8px; }
+  #unread, #dm-unread { right: calc(50% - 18px); }
+  #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 12px; background: var(--bg); }
+  :is(.feed-item, .feed-empty, .feed-problem, #thread-menu, .feed, form#editor, #reply-bar) { border-radius: 0; }
+  .feed-tabs { padding: 0 12px; }
+}
+@media (max-width: 900px) {
+  #views button[data-view=game] { display: flex; }
+  header #toggle-sidebar { display: none; }
+}
+/* On a phone, the bar's buttons are only their emoji, and the Post button is a pill at
+   the right of the comment box's last line */
+@media (max-width: 600px) {
+  button.reaction::after, #thread-menu .menu-actions button::after { content: none !important; }
+  #send { position: static; width: auto; height: 28px; padding: 0 12px; }
+  #send span { display: inline; }
+  #code, #code-hl { padding-right: 16px; }
+}
