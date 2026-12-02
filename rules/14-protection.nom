@@ -1,25 +1,25 @@
 # The ways into the game's decisions are protected, along with everything that they reach
 (the protected definitions) means {
-    "action handle"
-    "handler propose"
-    "handler propose in"
-    "handler start a post about 1 saying 2 proposing"
-    "handler check proposal"
-    "handler vote yes on"
-    "handler vote no on"
-    "listener after ($$1 voted $$2 on $$3): decide $$3"
-    "listener after (voting on $$1 ended): decide $$1"
-    "listener after (proposal $$1 was enacted): require majority approval for $$1"
-    "event 1 defined the 2 3 as"
+    "action: handle"
+    "handler: propose"
+    "handler: propose in"
+    "handler: start a post about 1 saying 2 proposing"
+    "handler: check proposal"
+    "handler: vote yes on"
+    "handler: vote no on"
+    "listener: after ($$1 voted $$2 on $$3): decide $$3"
+    "listener: after (voting on $$1 ended): decide $$1"
+    "listener: after (proposal $$1 was enacted): require majority approval for $$1"
+    "event: 1 defined the 2 3 as"
 }
 
 # An action and an event with the same name are one definition. The kernel asks this about
 # each listener that says a proposal lacks something.
 (the $kind $name is protected) means:
     $protected = (everything that (the protected definitions) calls)
-    if ($protected contains "$kind $name"): return (yes)
-    if ($kind == "action"): return ($protected contains "event $name")
-    if ($kind == "event"): return ($protected contains "action $name")
+    if ($protected contains "$kind: $name"): return (yes)
+    if ($kind == "action"): return ($protected contains "event: $name")
+    if ($kind == "event"): return ($protected contains "action: $name")
     return (no)
 
 # The kernel records this before each statement that changes a definition. The starting

@@ -239,7 +239,7 @@ function harness.inspect(g, code)
     return rendered((string.gsub(table.concat(printed), "\n$", "")))
 end
 
--- The number of the rule that defines a key now, like "action winning points" (see
+-- The number of the rule that defines a key now, like "action: winning points" (see
 -- Kernel:plan)
 function harness.rule_defining(g, key)
     return g.sandbox.owners[key]

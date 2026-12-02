@@ -319,15 +319,15 @@ local function listener_keys(events, call)
     if type(call) ~= "table" or call.type ~= "Action" then return keys end
     for _, event in ipairs(events) do
         local key = type(event) == "table" and event.type == "Action" and analysis.listener_key(event, call)
-        if key then keys[#keys + 1] = "listener " .. key end
+        if key then keys[#keys + 1] = "listener: " .. key end
     end
     return keys
 end
 
 -- The keys that a top-level statement defines, from the statement's syntax alone. Each
--- key is a kind and a name, like "action greet 1", "event 1 waved", "handler approve",
--- "panel Scoreboard", "menu Message: Reply", "title Proposal", "clickable Post" and
--- "listener after ($1 voted $2): tally $2" (see analysis.listener_key). A definition
+-- key is a kind and a name, like "action: greet 1", "event: 1 waved", "handler: approve",
+-- "panel: Scoreboard", "menu: Message: Reply", "title: Proposal", "clickable: Post" and
+-- "listener: after ($1 voted $2): tally $2" (see analysis.listener_key). A definition
 -- defines an action (see DEFINERS), an event, a request's handler, a panel, a section of
 -- a menu, a title, a clickable action, or a listener for events. The first result is
 -- empty for a statement that isn't a definition. The second result is true for a
@@ -346,7 +346,7 @@ local function keys_of(statement)
         call = type(call) == "table" and call.type == "Action" and call:get_stub()
         local key = name or call
         if shape.name and shape.call then key = name and call and call .. ": " .. name end
-        if key then keys[1] = shape[1] .. " " .. key end
+        if key then keys[1] = shape[1] .. ": " .. key end
         removes = shape.removes == true
     elseif stub == "stop doing 1 after" then
         keys = listener_keys(statement[5], statement[3])
@@ -355,7 +355,7 @@ local function keys_of(statement)
         -- (when $player says ...) defines an action that players can do. A function with
         -- the same name doesn't replace a player's action.
         local kind = DEFINED_KINDS[stub] or "action"
-        for _, action in ipairs(defined_by(statement)) do keys[#keys + 1] = kind .. " " .. action:get_stub() end
+        for _, action in ipairs(defined_by(statement)) do keys[#keys + 1] = kind .. ": " .. action:get_stub() end
     elseif stub == "after 1 do" then
         keys = listener_keys(statement[2], statement[4])
         several = #keys > 1
@@ -558,7 +558,7 @@ end
 -- decide 1" (see analysis.split). A listener calls its action. Panels, menus, titles and
 -- clickable actions call nothing here.
 function methods:calls_of_key(key)
-    local kind, name = string.match(key, "^(%S+) (.*)$")
+    local kind, name = string.match(key, "^(%w+): (.*)$")
     local stubs = {}
     if kind == "action" or kind == "event" or kind == "handler" then
         stubs = self:calls_of(name)
@@ -569,7 +569,7 @@ function methods:calls_of_key(key)
         end
     end
     local keys = {}
-    for stub in next, stubs do keys[(self.events[stub] and "event " or "action ") .. stub] = true end
+    for stub in next, stubs do keys[(self.events[stub] and "event: " or "action: ") .. stub] = true end
     return keys
 end
 

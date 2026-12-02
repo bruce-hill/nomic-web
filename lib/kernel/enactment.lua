@@ -154,7 +154,7 @@ function methods:record_definitions(planned)
     if not self.events[DEFINED] then return nil end
     local first
     for _, key in ipairs(planned.keys) do
-        local kind, name = string.match(key, "^(%S+) (.*)$")
+        local kind, name = string.match(key, "^(%w+): (.*)$")
         local code = not planned.removes and planned.text or nil
         local rule = self:record_own(DEFINED, self.proposal, kind, name, code)
         local number = tonumber(string.match(tostring(rule), "^%(Rule (%d+)%)$"))
@@ -178,15 +178,15 @@ function methods:changed_definitions()
         if value == nil or type(value) == "function" then
             local stub = Text.from_lua_id(name)
             local kind = self.events[stub] and "event" or self.player_actions[stub] and "handler" or "action"
-            changed[kind .. " " .. stub] = true
+            changed[kind .. ": " .. stub] = true
         end
     end
-    for _, stub in ipairs(changedkeys(env.COMPILE_RULES)) do changed["action " .. stub] = true end
+    for _, stub in ipairs(changedkeys(env.COMPILE_RULES)) do changed["action: " .. stub] = true end
     for _, kept in ipairs({self.events, self.event_checks, self.event_names}) do
-        for _, stub in ipairs(changedkeys(kept)) do changed["event " .. stub] = true end
+        for _, stub in ipairs(changedkeys(kept)) do changed["event: " .. stub] = true end
     end
     for _, kept in ipairs({self.handlers, self.player_actions, self.quoted}) do
-        for _, stub in ipairs(changedkeys(kept)) do changed["handler " .. stub] = true end
+        for _, stub in ipairs(changedkeys(kept)) do changed["handler: " .. stub] = true end
     end
     return changed
 end
@@ -195,10 +195,10 @@ end
 -- definitions. An event's name is clickable and is an action. A menu or a title makes its
 -- call clickable, and something clickable is an action.
 function methods:implied_by(key, allowed)
-    local kind, name = string.match(key, "^(%S+) (.*)$")
+    local kind, name = string.match(key, "^(%w+): (.*)$")
     if kind ~= "clickable" and kind ~= "action" then return false end
     for other in next, allowed do
-        local other_kind, other_name = string.match(other, "^(%S+) (.*)$")
+        local other_kind, other_name = string.match(other, "^(%w+): (.*)$")
         local event_name = other_kind == "event" and self.event_names[other_name]
         if event_name and event_name.stub == name then return true end
         if kind == "clickable" and (other_kind == "menu" or other_kind == "title")

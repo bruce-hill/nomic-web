@@ -133,7 +133,7 @@ test("proposals show what they'd change", function()
     if #changes < 2 then return end
     expect(changes[2].old == nil and string.match(changes[2].code, "^%s*%(bonus%) means 1$"),
         "what a proposal adds replaces nothing")
-    expect(changes[1].rule == rule_defining(game, "action reward the author of") and changes[1].amends
+    expect(changes[1].rule == rule_defining(game, "action: reward the author of") and changes[1].amends
             and string.find(changes[1].old or "", "give (the author of $prop) 3 points", 1, true)
             and string.find(changes[1].code, "give (the author of $prop) 5 points", 1, true),
         "a redefinition shows the replaced definition's code and rule (got " .. tostring(changes[1].old) .. ")")
@@ -1077,12 +1077,12 @@ test("panels", function()
         for i, version in ipairs(rule.versions) do list[i] = version.kind .. ": " .. version.code end
         return table.concat(list, " | ")
     end
-    expect(string.find(versions("panel Scoreboard"), "^definition: # Everyone can always see the scoreboard.*"
+    expect(string.find(versions("panel: Scoreboard"), "^definition: # Everyone can always see the scoreboard.*"
         .. " | definition: panel \"Scoreboard\" for %$viewer:"),
-        "a redefined panel is a new version of the panel's rule (got " .. versions("panel Scoreboard") .. ")")
-    expect(versions("panel Broken") == 'definition: panel "Broken" for $viewer: fail "oops" | removal: '
-        and not shown.sandbox:rule_in_force(rule_defining(shown, "panel Broken")),
-        "removing a panel repeals the panel's rule (got " .. versions("panel Broken") .. ")")
+        "a redefined panel is a new version of the panel's rule (got " .. versions("panel: Scoreboard") .. ")")
+    expect(versions("panel: Broken") == 'definition: panel "Broken" for $viewer: fail "oops" | removal: '
+        and not shown.sandbox:rule_in_force(rule_defining(shown, "panel: Broken")),
+        "removing a panel repeals the panel's rule (got " .. versions("panel: Broken") .. ")")
     local function in_force(g)
         local list = {}
         for i, code in ipairs(g:rules()) do
@@ -1122,10 +1122,10 @@ test("panels", function()
         and not panels.Broken, "panels' definitions in force can be edited, and removed panels' definitions can't")
 
     -- A changed definition is a new rule, with the older rules as its earlier versions
-    local points = rule_defining(shown, "action starting points")
+    local points = rule_defining(shown, "action: starting points")
     enact(shown, "alice", "    # Tweaks\n    (starting points) means 20\n    (f) means 6")
     enact(shown, "alice", "    # More\n    (starting points) means 30\n    give (Person \"alice\") 1 point")
-    local latest_points = rule_defining(shown, "action starting points")
+    local latest_points = rule_defining(shown, "action: starting points")
     expect(latest_points > points and shown:rules()[latest_points] == "# More\n(starting points) means 30"
         and #shown:rule_list()[latest_points].versions == 3 and not shown.sandbox:rule_in_force(points),
         "a changed definition is a new rule with the older versions (got " .. shown:rules()[latest_points] .. ")")
@@ -1167,7 +1167,7 @@ test("winning", function()
         for _, notification in ipairs(g:notifications(person)) do texts[#texts + 1] = notification.text end
         return table.concat(texts, "\n")
     end
-    local reward = rule_defining(won, "action reward the author of")
+    local reward = rule_defining(won, "action: reward the author of")
     expect(string.find(notified(won, "alice"), '🧮 (Person "alice") got 3 points for (Proposal 1) via (Rule '
             .. reward .. ") (13 points total).", 1, true),
         "a change in points notifies the player with the reason and the rule")
@@ -1427,7 +1427,7 @@ test("reverting", function()
     broken:set_profile("erin", {username="erin"})
     local rule_count = broken.sandbox:rule_count()
     local function proposing()
-        return broken.sandbox:rule_code(rule_defining(broken, "action check that 1 can propose"))
+        return broken.sandbox:rule_code(rule_defining(broken, "action: check that 1 can propose"))
     end
     out.announced, out.rule_updates = {}, {}
     broken:revert("alice", before, "proposals were broken")

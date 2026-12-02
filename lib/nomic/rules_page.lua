@@ -92,7 +92,7 @@ function Game:events()
         local after = {}
         for i, listener in ipairs(listeners) do after[i] = {rule=listener.rule or false, label=listener.label} end
         list[#list + 1] = {pattern=analysis.event_pattern(sandbox, stub),
-            rule=sandbox.owners["event " .. stub] or false, listeners=after}
+            rule=sandbox.owners["event: " .. stub] or false, listeners=after}
     end
     table.sort(list, function(a, b) return a.pattern < b.pattern end)
     return list
@@ -103,7 +103,7 @@ end
 function Game:panel_definitions()
     local sandbox, definitions = self.sandbox, {}
     for _, panel in ipairs(sandbox.panels) do
-        local number = sandbox.owners["panel " .. panel.name]
+        local number = sandbox.owners["panel: " .. panel.name]
         if number then definitions[#definitions + 1] = {panel.name, sandbox:rule_code(number)} end
     end
     return definitions

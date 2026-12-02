@@ -471,12 +471,12 @@ function actions.of(self)
             error("A " .. kind .. " needs a name and a function.", 0)
         end
         define_named(self[kind .. "s"], name, fn)
-        self:changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. " " .. name)
+        self:changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. ": " .. name)
     end
     local function remove_view(kind, name)
         self:may_define(VIEW_GRANTS[kind])
         if views.named(self[kind .. "s"], name) then
-            self:changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. " " .. name)
+            self:changed_definition(kind .. ' "' .. name .. '"', nil, nil, kind .. ": " .. name)
         end
         remove_named(self[kind .. "s"], name)
     end
@@ -620,10 +620,10 @@ function actions.of(self)
     }
     -- Note a change to a menu's section or to a listener (see changed_definition)
     local function changed_menu(stub, name)
-        self:changed_definition('menu "' .. name .. '" on ', stub, nil, "menu " .. stub .. ": " .. name)
+        self:changed_definition('menu "' .. name .. '" on ', stub, nil, "menu: " .. stub .. ": " .. name)
     end
     local function changed_listener(stub, label, key)
-        self:changed_definition("after ", stub, " do (" .. label .. ")", "listener " .. key)
+        self:changed_definition("after ", stub, " do (" .. label .. ")", "listener: " .. key)
     end
     -- The functions that the Lua code of the kernel's macros calls, by name. Each
     -- function is a global with "kernel_" before its name, like kernel_fire. In Nomsu,
@@ -705,7 +705,7 @@ function actions.of(self)
         title_of=function(stub, pattern, fn)
             self:may_define("Titles", fn)
             self:clickable(stub, pattern).title = fn
-            self:changed_definition("title of ", stub, nil, "title " .. stub)
+            self:changed_definition("title of ", stub, nil, "title: " .. stub)
         end,
         remove_menu=function(stub, _, name)
             self:may_define("Menus")

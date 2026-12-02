@@ -283,10 +283,10 @@ test("listing actions", function()
     local function action(pattern) return find(game:actions(), "pattern", pattern) end
     expect(action("rate $thing with $stars and $note").game, "the rules' actions are listed")
     expect(action("rate $thing with $stars and $note").rule == #game:rules(), "actions say which rule defines them")
-    expect(action("say $message").rule == rule_defining(game, "handler say"),
+    expect(action("say $message").rule == rule_defining(game, "handler: say"),
         "the starting rules' actions say which rule defines them")
     expect(action("enact the code: $code")
-            and action("enact the code: $code").rule == rule_defining(game, "handler enact the code"),
+            and action("enact the code: $code").rule == rule_defining(game, "handler: enact the code"),
         "actions that take code are listed with a colon")
     expect(not action("when $person says $pattern $body") and not action("announce $message")
         and not action("send $request"), "the game's other actions aren't listed")
@@ -296,7 +296,7 @@ test("listing actions", function()
     -- rules' actions too.
     local function rule_action(pattern) return find(game:rule_actions(), "pattern", pattern) end
     expect(rule_action("announce $message") and rule_action("announce $message").rule
-            == rule_defining(game, "action announce")
+            == rule_defining(game, "action: announce")
         and rule_action("$action means $body") and rule_action("when $person says $pattern $body").game,
         "the actions that rules can use are listed")
     expect(rule_action("enact the code: $code") and not rule_action("enact the code $code"),
@@ -530,7 +530,7 @@ test("trials that fail", function()
         "a trial that works leaves the rules as they were")
     local start_enactment = failing.sandbox.start_enactment
     failing.sandbox.start_enactment = function(sandbox)
-        sandbox.rules[#sandbox.rules + 1] = {key="action half done", code="half done"}
+        sandbox.rules[#sandbox.rules + 1] = {key="action: half done", code="half done"}
         error("the kernel broke")
     end
     expect(trial(failing, "do nothing") == "Trying that didn't work." and has(out.logged, "the kernel broke"),
@@ -740,11 +740,11 @@ test("doing things after events", function()
     -- Each definition is a rule. A removal is a rule that isn't in force, and so is the
     -- rule that it removed. Defining an event again makes a new rule for the event.
     local sandbox = events.sandbox
-    local removal = sandbox.owners["listener after ($1 waved): give a starting point to $1"]
-    local event_rule = sandbox.owners["event 1 waved"]
+    local removal = sandbox.owners["listener: after ($1 waved): give a starting point to $1"]
+    local event_rule = sandbox.owners["event: 1 waved"]
     local older_event
     for number = 1, event_rule - 1 do
-        if sandbox.rules[number].key == "event 1 waved" then older_event = number end
+        if sandbox.rules[number].key == "event: 1 waved" then older_event = number end
     end
     expect(removal and sandbox.rules[removal].code == nil and not sandbox:rule_in_force(removal)
             and sandbox:rule_in_force(event_rule) and older_event and not sandbox:rule_in_force(older_event),
@@ -1505,7 +1505,7 @@ test("events with checks", function()
     expect(has(out.replies, "Only the kernel defines"), "only the kernel defines the events that it records")
     -- A check runs as the rule that defines the event, so its calls are the event's calls
     enact(game, "alice", "    ($person nodded) is an event with checks: give $person 0 points")
-    expect(has(game.sandbox:reach({"event 1 nodded"}), "action give 1 2 points"),
+    expect(has(game.sandbox:reach({"event: 1 nodded"}), "action: give 1 2 points"),
         "the call graph counts an event's checks")
 end)
 
@@ -1814,12 +1814,12 @@ test("call graph keys", function()
     ($p was poked) is an event with checks: do nothing
     (the poked one) means (Person "alice")
     (was the poked one poked $t) means ((the poked one) is the time ((?) was poked))]])
-    local reach = game.sandbox:reach({"action outer"})
-    expect(not has(reach, "action helper"), "a local helper isn't a call of the global helper")
-    expect(has(game.sandbox:reach({"handler greet"}), "action helper"), "a handler reaches what it calls")
-    expect(has(game.sandbox:reach({"action other"}), "action helper"), "an action reaches what it calls")
-    reach = game.sandbox:reach({"action was the poked one poked"})
-    expect(has(reach, "action the poked one") and not has(reach, "event 1 was poked"),
+    local reach = game.sandbox:reach({"action: outer"})
+    expect(not has(reach, "action: helper"), "a local helper isn't a call of the global helper")
+    expect(has(game.sandbox:reach({"handler: greet"}), "action: helper"), "a handler reaches what it calls")
+    expect(has(game.sandbox:reach({"action: other"}), "action: helper"), "an action reaches what it calls")
+    reach = game.sandbox:reach({"action: was the poked one poked"})
+    expect(has(reach, "action: the poked one") and not has(reach, "event: 1 was poked"),
         "a query's subject is a call, and the query's pattern isn't")
 end)
 

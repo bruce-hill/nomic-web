@@ -496,7 +496,7 @@ rules/12-approval.nom and rules/14-protection.nom).
 
 - `(everything that $definitions calls)`, `(the calls in rule $rule)`, `(the calls in code
   $code)`: The call graph. The first is some definitions and everything that they call,
-  directly or not, as a sorted list of keys like "action decide 1" and "handler vote yes
+  directly or not, as a sorted list of keys like "action: decide 1" and "handler: vote yes
   on". The keys have the kinds and names in "Definition events". A call of a stub reaches
   the action or the event that defines the stub now, and a listener calls its action. An
   event's checks are the event's calls. The pattern in a query, like

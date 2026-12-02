@@ -148,7 +148,7 @@ function Kernel:clickable(stub, pattern)
     if type(stub) ~= "string" or type(pattern) ~= "string" then error("Only an action can be clickable.", 0) end
     if not self.clickables[stub] then
         self.clickables[stub] = {pattern=pattern, sections={}}
-        self:changed_definition("", stub, " is clickable", "clickable " .. stub)
+        self:changed_definition("", stub, " is clickable", "clickable: " .. stub)
     end
     return self.clickables[stub]
 end
@@ -212,7 +212,7 @@ function Kernel.new(event_log, time, starting)
     -- - rule_numbers: each rule's number, by the text of the rule's code.
     -- - rules: each rule, by number. A rule is a definition event, ($definer defined the
     --   $kind $name as $code), called (Rule $n). The format is {key, code, definer,
-    --   time}. `key` is the kind and the name, like "action wave" (see analysis.split).
+    --   time}. `key` is the kind and the name, like "action: wave" (see analysis.split).
     --   `code` is nil for a removal. `definer` is the proposal that made the definition,
     --   or nil for a starting rule. `time` is the event's time in milliseconds, or nil
     --   for a starting rule.
@@ -379,7 +379,7 @@ function Kernel:record_starting_rules(rules)
                     .. statement.text, 0)
             end
             for _, key in ipairs(statement.keys) do
-                local kind, name = string.match(key, "^(%S+) (.*)$")
+                local kind, name = string.match(key, "^(%w+): (.*)$")
                 local sequence = self.event_count + 1
                 self.event_log:add(sequence, nil, nil, DEFINED, self.event_log:next_ordinal(DEFINED), self.id_of, 4,
                     nil, kind, name, not statement.removes and statement.text or nil)
@@ -416,7 +416,7 @@ end
 
 -- Note a rule (see self.rules). A rule is the latest one for its key.
 function Kernel:note_rule(number, kind, name, code, definer, time)
-    local key = kind .. " " .. name
+    local key = kind .. ": " .. name
     self.rules[number] = {key=key, code=code, definer=definer, time=time}
     self.owners[key] = number
 end
