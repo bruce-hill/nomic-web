@@ -272,14 +272,28 @@ local function plain_text(tree)
     end
 end
 
+-- The name of a listener, like "after ($1 voted $2 on $3): decide $3". The name has the
+-- event's pattern and the action's call. Each argument of the call is the number of the
+-- event's argument that it gets, so variables' names don't matter. `positions` is the
+-- list of those numbers.
+function analysis.listener_name(event_stub, action, positions)
+    local count, slots, args = 0, {}, {}
+    for number in string.gmatch(event_stub, "%f[%w](%d+)%f[%W]") do count = math.max(count, tonumber(number)) end
+    for i, position in ipairs(positions) do
+        args[i] = "$" .. position
+        count = math.max(count, position)
+    end
+    for i = 1, count do slots[i] = "$" .. i end
+    return "after (" .. analysis.filled(event_stub, slots) .. "): " .. analysis.filled(action, args)
+end
+
 -- A listener's key and label. A listener does a call of an action after an event, like
 -- (arrest $b) after ($a bribed $b). Each of the call's arguments is one of the event's
--- variables. The key has the action's stub and the position of the event's argument that
--- each of the call's arguments gets, like "arrest <- 2". So variables' names don't
--- matter: (arrest $y) after ($x bribed $y) has the same key. The label is the call as
--- it's written, like "arrest $b". The third result is the list of positions. If one of
--- the call's arguments isn't one of the event's variables, the result is nil and that
--- argument.
+-- variables. The key is the listener's name (see analysis.listener_name), like "after ($1
+-- bribed $2): arrest $2". So variables' names don't matter: the listener "after ($x
+-- bribed $y): arrest $y" has the same key. The label is the call as it's written, like
+-- "arrest $b". The third result is the list of positions. If one of the call's arguments
+-- isn't one of the event's variables, the result is nil and that argument.
 function analysis.listener_key(event, call)
     local positions = {}
     for i, arg in ipairs(event:get_args()) do
@@ -290,7 +304,7 @@ function analysis.listener_key(event, call)
         mapped[i] = arg.type == "Var" and positions[arg:as_var()]
         if not mapped[i] then return nil, arg end
     end
-    return call:get_stub() .. " <- " .. table.concat(mapped, " "), tree_to_inline_nomsu(call):text(), mapped
+    return analysis.listener_name(event:get_stub(), call:get_stub(), mapped), tree_to_inline_nomsu(call):text(), mapped
 end
 
 -- The keys of the listeners that do a call after some events (see keys_of). The events
@@ -305,7 +319,7 @@ local function listener_keys(events, call)
     if type(call) ~= "table" or call.type ~= "Action" then return keys end
     for _, event in ipairs(events) do
         local key = type(event) == "table" and event.type == "Action" and analysis.listener_key(event, call)
-        if key then keys[#keys + 1] = "listener " .. event:get_stub() .. ": " .. key end
+        if key then keys[#keys + 1] = "listener " .. key end
     end
     return keys
 end
@@ -313,14 +327,14 @@ end
 -- The keys that a top-level statement defines, from the statement's syntax alone. Each
 -- key is a kind and a name, like "action greet 1", "event 1 waved", "handler approve",
 -- "panel Scoreboard", "menu Message: Reply", "title Proposal", "clickable Post" and
--- "listener 1 voted: tally <- 2" (see analysis.listener_key). A definition defines an
--- action (see DEFINERS), an event, a request's handler, a panel, a section of a menu, a
--- title, a clickable action, or a listener for events. The first result is empty for a
--- statement that isn't a definition. The second result is true for a statement that
--- removes a panel, a section of a menu or a listener. Its key is the key of the
--- definition that it removes. The third result is true for a statement that defines
--- several things, like a listener for a list of events. Variants of one action, like
--- (give $n {points, point}), are one thing.
+-- "listener after ($1 voted $2): tally $2" (see analysis.listener_key). A definition
+-- defines an action (see DEFINERS), an event, a request's handler, a panel, a section of
+-- a menu, a title, a clickable action, or a listener for events. The first result is
+-- empty for a statement that isn't a definition. The second result is true for a
+-- statement that removes a panel, a section of a menu or a listener. Its key is the key
+-- of the definition that it removes. The third result is true for a statement that
+-- defines several things, like a listener for a list of events. Variants of one action,
+-- like (give $n {points, point}), are one thing.
 local function keys_of(statement)
     local keys, removes, several = {}, false, false
     if type(statement) ~= "table" or statement.type ~= "Action" then return keys end
@@ -549,9 +563,10 @@ function methods:calls_of_key(key)
     if kind == "action" or kind == "event" or kind == "handler" then
         stubs = self:calls_of(name)
     elseif kind == "listener" then
-        local event, listener_key = string.match(name, "^(.-): (.*)$")
-        local listener = tables.find_by(event and self.events[event] or {}, "key", listener_key)
-        if listener then stubs[listener.action] = true end
+        for _, listeners in pairs(self.events) do
+            local listener = tables.find_by(listeners, "key", name)
+            if listener then stubs[listener.action] = true end
+        end
     end
     local keys = {}
     for stub in next, stubs do keys[(self.events[stub] and "event " or "action ") .. stub] = true end

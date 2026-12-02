@@ -369,8 +369,8 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   fails the dry run as usual. In code that a listener runs, a lack for a proposal counts
   only if every listener whose action is running is protected. The kernel asks
   `(the "listener" $key is protected)` about each one, with keys like
-  "1 voted 2 on: decide <- 3". Otherwise the lack is an error: "Only a protected listener
-  can say that a proposal lacks something."
+  "after ($1 voted $2 on $3): decide $3". Otherwise the lack is an error: "Only a
+  protected listener can say that a proposal lacks something."
 - `(the person who is saying $pattern)`, `($person is saying $pattern)`: The person who
   sent the request that the game is handling, if the request matches the pattern, like
   (vote yes on $prop). The result is nil otherwise, and the second action is then false.
@@ -472,7 +472,7 @@ statement's syntax:
 | `(foo $x baz) means …`, `compiles to`, `parses as`, and state predicates | "action" | The stub, like "foo 1 baz" |
 | `… is an event with checks: …` | "event" | The stub |
 | `when $p says (…): …` | "handler" | The request type's stub |
-| `after (…) do (…)`, `stop doing (…) after (…)` | "listener" | The event's stub and the listener's key, like "1 voted 2 on: decide <- 3" |
+| `after (…) do (…)`, `stop doing (…) after (…)` | "listener" | The event's pattern and the action's call, like "after ($1 voted $2 on $3): decide $3" |
 | `panel $name for $viewer: …`, `remove panel $name` | "panel" | The panel's name |
 | `feed $name for $viewer: …`, `remove feed $name` | "feed" | The feed's name |
 | `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Message: Reply" |

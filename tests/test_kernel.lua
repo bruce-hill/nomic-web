@@ -740,7 +740,7 @@ test("doing things after events", function()
     -- Each definition is a rule. A removal is a rule that isn't in force, and so is the
     -- rule that it removed. Defining an event again makes a new rule for the event.
     local sandbox = events.sandbox
-    local removal = sandbox.owners["listener 1 waved: give a starting point to <- 1"]
+    local removal = sandbox.owners["listener after ($1 waved): give a starting point to $1"]
     local event_rule = sandbox.owners["event 1 waved"]
     local older_event
     for number = 1, event_rule - 1 do
@@ -1757,7 +1757,7 @@ test("definition events", function()
     give (Person "bob") 1 points]])
     local listed = string.gsub(inspect(game, "list the definitions of (the last proposal)"), "%(Rule %d+%) ", "")
     expect(listed == table.concat({"action wave defined", "event 1 waved defined", "handler shrug defined",
-            "listener 1 waved: wave <-  defined", "panel Waves defined", "clickable Wave defined",
+            "listener after ($1 waved): wave defined", "panel Waves defined", "clickable Wave defined",
             "menu Wave: Look defined", "title Wave defined", "panel Waves removed"}, "\n"),
         "each statement that defines something records its kind and name (got " .. listed .. ")")
     local first = string.match(inspect(game, "list the definitions of (the last proposal)"), "^%(Rule (%d+)%)")

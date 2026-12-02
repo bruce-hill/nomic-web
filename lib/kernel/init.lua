@@ -184,7 +184,7 @@ function Kernel:fire(stub, ...)
         if not listener.rule then error("(" .. listener.label .. ") isn't done by any rule.", 0) end
         local mapped = {}
         for i, position in ipairs(listener.positions) do mapped[i] = args[position] end
-        table.insert(self.listener_stack, stub .. ": " .. listener.key)
+        table.insert(self.listener_stack, listener.key)
         local done = table.pack(pcall(fn, table.unpack(mapped, 1, #listener.positions)))
         table.remove(self.listener_stack)
         if not done[1] then error(done[2], 0) end
@@ -240,8 +240,8 @@ function Kernel.new(event_log, time, starting)
     --   is {stub, pattern}, like {"Proposal", "Proposal $"}.
     -- - named_events: the stub of each event with a name, by the name's stub.
     -- - listener_stack: the keys of the listeners whose actions are running, innermost
-    --   last. A key is the event's stub and the listener's key, like "1 voted 2 on:
-    --   decide <- 3" (see Kernel:fire).
+    --   last. A key is a listener's key, like "after ($1 voted $2 on $3): decide $3" (see
+    --   Kernel:fire).
     -- - handlers: the handler for each type of request, from (when $player says ...).
     -- - timing: how many timers' actions are running (see timers.run).
     -- - proposal: the proposal whose code is running, or nil (see Kernel:enact_proposal).

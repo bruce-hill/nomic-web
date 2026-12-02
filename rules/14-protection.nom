@@ -7,9 +7,9 @@
     "handler check proposal"
     "handler vote yes on"
     "handler vote no on"
-    "listener 1 voted 2 on: decide <- 3"
-    "listener voting on 1 ended: decide <- 1"
-    "listener proposal 1 was enacted: require majority approval for <- 1"
+    "listener after ($$1 voted $$2 on $$3): decide $$3"
+    "listener after (voting on $$1 ended): decide $$1"
+    "listener after (proposal $$1 was enacted): require majority approval for $$1"
     "event 1 defined the 2 3 as"
 }
 

@@ -623,7 +623,7 @@ function actions.of(self)
         self:changed_definition('menu "' .. name .. '" on ', stub, nil, "menu " .. stub .. ": " .. name)
     end
     local function changed_listener(stub, label, key)
-        self:changed_definition("after ", stub, " do (" .. label .. ")", "listener " .. stub .. ": " .. key)
+        self:changed_definition("after ", stub, " do (" .. label .. ")", "listener " .. key)
     end
     -- The functions that the Lua code of the kernel's macros calls, by name. Each
     -- function is a global with "kernel_" before its name, like kernel_fire. In Nomsu,
@@ -764,7 +764,7 @@ function actions.of(self)
             if type(action) ~= "string" or type(positions) ~= "table" or type(label) ~= "string" then
                 error("What's done after an event needs an action, positions and a label.", 0)
             end
-            local key = action .. " <- " .. table.concat(positions, " ")
+            local key = analysis.listener_name(stub, action, positions)
             local rule = analysis.rule_of(self, debug.getinfo(2, "f").func)
             local listeners = self.events[stub]
             changed_listener(stub, label, key)
@@ -776,7 +776,7 @@ function actions.of(self)
             end
         end,
         stop_doing=function(stub, action, positions, label)
-            local key = action .. " <- " .. table.concat(positions, " ")
+            local key = analysis.listener_name(stub, action, positions)
             self:may_define("What's done after an event")
             local listener, i = find_by(self.events[stub] or {}, "key", key)
             if listener then
