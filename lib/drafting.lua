@@ -142,7 +142,7 @@ happen. Then look the value up with a pattern. In a pattern, `(?)` matches anyth
 ```
 
 `for $vote in times (?$voter voted ?$vote on $prop): ...` visits every time that an event
-happened, with the time's handle in `$vote`, and `(the number of times ($person proposed (?)))`
+happened, with the time's handle in `$vote`, and `(the number of times ($person proposed (?) in (?)))`
 counts them. Give each
 value that rules will look up an argument of its own, since patterns only match text,
 numbers, booleans, people and nil.

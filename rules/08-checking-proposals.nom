@@ -15,7 +15,7 @@ when $person says (check proposal: $code):
 # The report format is {.lacks, .events, .broken} or {.problem}. `.broken` lists the
 # panels and feeds that would fail.
 (check $code as a proposal by $person) means:
-    $prop = ($person proposed $code)
+    $prop = ($person proposed $code in (nil))
     $problem = (try enacting (the code of $prop) as $prop)
     if $problem: return {.problem = $problem}
     return (the effects of enacting (the code of $prop) as $prop)

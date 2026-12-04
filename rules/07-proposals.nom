@@ -1,59 +1,35 @@
-# A proposal, like (Proposal 3), is code that players vote on. Only the author's own
-# request makes a proposal.
-($author proposed $code) is an event called (Proposal $n) with checks:
+# A proposal, like (Proposal 3), is code that players vote on. A proposal goes in the post
+# that its request starts, and the post's topic and body are the proposal's title and
+# description. Only the author's own request makes a proposal. Checking some code makes a
+# proposal without a post, and then undoes it (see rules/08-checking-proposals.nom).
+($author proposed $code in $post) is an event called (Proposal $n) with checks:
+    if ($author is saying (check proposal: $code)): return
     unless ($author is asking to propose $code):
         $author lacks "a request to propose this code"
 
+    unless ($post == (the last time ($author posted (?) saying (?)))):
+        deny "A proposal goes in the post that its request starts."
+
 ($author is asking to propose $code) means (
-    any of:
-        $author is saying (propose: $code)
-        $author is saying (start a post about (?) saying (?) proposing: $code)
-        $author is saying (check proposal: $code)
+    ($author is saying (propose: $code)) or
+    ..($author is saying (start a post about (?) saying (?) proposing: $code))
 )
 
-# Every proposal belongs to a post, which the request that proposes it starts. The post's
-# topic and body are the proposal's title and description.
-($prop was proposed in $post) is an event with checks:
-    $author = (the author of $prop)
-    unless ($post is a post):
-        deny "A proposal belongs to a post, like (Post 3)."
-
-    unless ($author == (the author of the post $post)):
-        deny "Only a post's author can propose in the post."
-
-    if (($prop was proposed in (?)) happened):
-        deny "$prop is already in a post."
-
-    unless ($author is asking to propose in $post):
-        $author lacks "a request to propose in this post"
-
-# A request that starts a post proposes in the post that it started
-($author is asking to propose in $post) means:
-    unless ($post == (the last time ($author posted (?) saying (?)))):
-        return (no)
-
-    return (
-        ($author is saying (propose: ?)) or
-        ..($author is saying (start a post about (?) saying (?) proposing: ?))
-    )
-
-($value is a proposal) means ($value is the time ((?) proposed (?)))
+($value is a proposal) means ($value is the time ((?) proposed (?) in (?)))
 
 (the code of $prop) means:
-    $prop is the time ((?) proposed ?$code)
+    $prop is the time ((?) proposed ?$code in (?))
     return $code
 
 (the author of $prop) means:
-    $prop is the time (?$author proposed (?))
+    $prop is the time (?$author proposed (?) in (?))
     return $author
 
 (the post of $prop) means:
-    the last time ($prop was proposed in ?$post)
+    $prop is the time ((?) proposed (?) in ?$post)
     return $post
 
-(the proposal of $post) means:
-    the last time (?$prop was proposed in $post)
-    return $prop
+(the proposal of $post) means (the last time ((?) proposed (?) in $post))
 
 # A proposal that's made on its own starts a post about a summary of the code, without a
 # body
@@ -69,8 +45,7 @@ when $person says (start a post about $topic saying $body proposing: $code):
 
 (propose $code by $person in $post) means:
     check that $person can propose $code
-    $prop = ($person proposed $code)
-    $prop was proposed in $post
+    $prop = ($person proposed $code in $post)
     $problem = (try enacting $code as $prop)
     if $problem: deny "Your proposal has a problem: $problem"
     $person voted "yes" on $prop

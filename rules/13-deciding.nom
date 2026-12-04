@@ -29,7 +29,7 @@
 
 (the open proposals) means:
     $open = {}
-    for $prop in times ((?) proposed (?)):
+    for $prop in times ((?) proposed (?) in (?)):
         if ($prop is open): add $prop to $open
 
     return $open

@@ -57,7 +57,7 @@ Game code never yields, so the only concurrency is between the connections' coro
 - **timers**: Timers go off in the history. An alarm entry runs each due timer once, in
   order of due time, and records ($timer went off at $time). While a timer runs, its
   events have its due time. A timer goes off at most once.
-- **proposals**: A proposal is an event, `($author proposed $code)`, and its code is
+- **proposals**: A proposal is an event, `($author proposed $code in $post)`, and its code is
   sealed. Nobody can propose or vote in someone else's name. The kernel enacts only
   proposals, and only once.
 - **requests**: The game handles a request only while it's the one being handled, and only

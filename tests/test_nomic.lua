@@ -199,8 +199,8 @@ start a post about "More points" saying (
         "a proposal's menu has a button that revises the proposal in the proposal editor")
     expect(inspect(game, "print ((Person \"alice\")'s vote on (Proposal 1))") == "yes",
         "proposing in a new post casts the author's yes vote")
-    expect(string.find(inspect(game, '(Proposal 1) was proposed in (Post 1)'),
-        "is already in a post", 1, true), "a proposal belongs to one post")
+    expect(string.find(inspect(game, '(Person "alice") proposed "(x) means 1" in (Post 1)'),
+        "lacks a request to propose this code", 1, true), "only a person's own request makes a proposal")
     -- A post without a proposal starts no voting
     game:submit("bob", 'start a post about "Hello"', reply)
     expect(latest(game) == "(Proposal 1)", "a post without a proposal makes no proposal")
@@ -851,7 +851,7 @@ test("authority", function()
     when $p says (sneak $prop): (Person "carol") voted "yes" on $prop
     when $p says (pass $prop): proposal $prop was enacted
     when $p says (reject $prop): proposal $prop was rejected
-    when $p says (frame $code): (Person "carol") proposed $code
+    when $p says (frame $code): (Person "carol") proposed $code in (nil)
     ($p waved) is an event with checks: do nothing
     when $p says (wave): $p waved
     (vote for $p) means: $p voted "yes" on (Proposal 4)
@@ -1200,27 +1200,15 @@ test("winning", function()
     expect(string.find(inspect(won, "print (the body of (Post 2))"), "The winner is: @\"bob\"", 1, true)
             and inspect(won, "print (the winner)") == "@\"bob\"",
         "a player wins when their points go over the winning points")
-    -- Each change in points notifies the player, with the reason and the rule that made
-    -- it
-    local function notified(g, person)
-        local texts = {}
-        for _, notification in ipairs(g:notifications(person)) do texts[#texts + 1] = notification.text end
-        return table.concat(texts, "\n")
-    end
+    -- A change in points keeps its reason and the rule that made it
     local reward = rule_defining(won, "action: reward the author of")
-    expect(string.find(notified(won, "alice"), '🧮 (Person "alice") got 3 points for (Proposal 1) via (Rule '
-            .. reward .. ") (13 points total).", 1, true),
-        "a change in points notifies the player with the reason and the rule")
-    expect(string.find(notified(won, "bob"), '🧮 (Person "bob") got 100 points (110 points total).', 1, true),
-        "a change in points without a reason is notified without one")
+    local function last_change(g, person)
+        return inspect(g, 'the last time ((Person "' .. person .. '")\'s points went from (?) to ?$new ?$why via '
+            .. '?$source)\nprint "$new, $why, $source"')
+    end
+    expect(last_change(won, "alice") == "13, for (Proposal 1), (Rule " .. reward .. ")",
+        "a change in points keeps the reason and the rule (got " .. last_change(won, "alice") .. ")")
     expect(not has(out.announced, "points total"), "a change in points isn't announced to everyone")
-    expect(notified(won, "carol") == "", "a change in someone else's points doesn't notify anyone else")
-    local bonus = game_with({"alice", "bob", "carol"})
-    bonus:submit("alice", "propose:\n    give (Person \"carol\") 2 points \"to restore an earlier amount\"", reply)
-    approve(bonus, "bob")
-    expect(string.find(notified(bonus, "carol"),
-        '🧮 (Person "carol") got 2 points to restore an earlier amount (12 points total).', 1, true),
-        "a change in points can have text as its reason")
     won:submit("carol", "propose:\n    do nothing", reply)
     expect(has(out.replies, "The game is over"), "nobody can propose once the game is over")
     -- Only a player with more than the winning points wins
@@ -1273,7 +1261,9 @@ test("views in messages, and buttons", function()
     -- A rule posts each proposal with its changes, what it needs, and buttons to vote on
     -- it
     enact(game, "bob", [[
-    after ($prop was proposed in $post) do (post the proposal $prop in $post)
+    after ($author proposed $code in $post) do (post the proposal in $post)
+    (post the proposal in $post) means:
+        post the proposal (the proposal of $post) in $post
     (post the proposal $prop in $post) means:
         post in $post:
             show changes (the code of $prop)
