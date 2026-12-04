@@ -294,9 +294,8 @@ test("feed item bodies", function()
 end)
 
 test("feeds", function()
-    -- The "New" feed lists posts newest first. The "Top" feed lists posts in the order of
-    -- the latest ranking. The rules rank the posts after each post and on a timer (see
-    -- rules/21-new-feed.nom and rules/22-top-feed.nom).
+    -- The "New" feed lists posts newest first. The "Top" feed lists the newest posts by
+    -- their 👍 minus their 👎 (see rules/21-new-feed.nom and rules/22-top-feed.nom).
     local MINUTE = 60 * 1000
     local time = 1000000
     local game = new_game(nil, function() return time end)
@@ -330,41 +329,22 @@ test("feeds", function()
         "a post's author can't react to the post, so the post shows no reactions to choose")
     send(game, "alice", 'react "👍" to (Post 1)')
     expect(has(out.replies, "You can't react to (Post 1)."), "a post's author can't react to the post")
-    -- A reaction doesn't change the Top feed until the next ranking
+    -- A reaction reorders the Top feed, and not the New feed
     game:submit("bob", 'react "👍" to (Post 1)', reply)
     game:submit("carol", 'react "👍" to (Post 1)', reply)
     game:submit("carol", 'react "🎉" to (Post 1)', reply)
     expect(counts(item_of(feed_of("carol", "New"), "(Post 1)").reactions) == "👍2* 👎0 🎉1*",
         "a feed shows the reactions to each post")
-    expect(order("carol", "Top") == "(Post 2) (Post 1)", "a reaction doesn't reorder the Top feed at once")
-    local function rankings()
-        return inspect(game, "print (the number of times ((?) was ranked as (?)))")
-    end
-    local before = rankings()
-    time = time + 11 * MINUTE
-    game:run_due()
-    expect(order("carol", "Top") == "(Post 1) (Post 2)", "the timer ranks the Top feed again")
-    expect(order("carol", "New") == "(Post 2) (Post 1)", "a ranking doesn't change the New feed")
-    expect(tonumber(rankings()) == tonumber(before) + 1, "a ranking that changes the order records an event")
-    before = rankings()
-    time = time + 11 * MINUTE
-    game:run_due()
-    expect(rankings() == before, "a ranking that doesn't change the order records no event")
-    -- A new post ranks the feed, and the new post has the starting score
+    expect(order("carol", "Top") == "(Post 1) (Post 2)", "the Top feed lists the best liked post first")
+    expect(order("carol", "New") == "(Post 2) (Post 1)", "a reaction doesn't change the New feed")
+    game:submit("carol", 'react "👎" to (Post 2)', reply)
     game:submit("carol", 'start a post about "third"', reply)
     expect(order("alice", "Top") == "(Post 1) (Post 3) (Post 2)",
-        "a new post ranks below a post with reactions and above an older post without any")
-    -- After the game was down, the timer ranks the Top feed once. The next ranking is 10
-    -- minutes after the alarm. Timers are numbered in the order that they were scheduled,
-    -- so the next number means that the alarm scheduled one timer.
-    local function last_timer()
-        return tonumber(inspect(game, "print (the last timer for (keep the top feed up to date))"):match("%d+"))
-    end
-    local scheduled = last_timer()
-    time = time + 5 * 60 * MINUTE
-    game:run_due()
-    expect(last_timer() == scheduled + 1 and game:next_due() == time + 10 * MINUTE,
-        "after the game was down, the Top feed is ranked once (got " .. tostring(game:next_due() - time) .. ")")
+        "a new post ranks below a post with more 👍 and above a post with more 👎")
+    -- The Top feed has only the newest posts, so an old post with many 👍 leaves it
+    enact(game, "alice", "    (the number of posts in the Top feed) means 2")
+    expect(not order("alice", "Top"):find("(Post 1)", 1, true), "the Top feed has only the newest posts")
+    enact(game, "alice", "    (the number of posts in the Top feed) means 25")
     -- A post's menu has the reactions and a button that proposes hiding the post
     local function section(person, name) return find(game:menu(person, "(Post 1)"), "name", name) end
     -- A post's page shows its byline and body first, and then its actions
@@ -400,9 +380,7 @@ test("feeds", function()
     -- A hidden post leaves the feeds, and its topic isn't shown. (The proposal that makes
     -- a moderator is a post too.)
     send(game, "carol", 'hide (Post 1)')
-    time = time + 11 * MINUTE
-    game:run_due()
-    expect(order("bob", "New") == "(Post 4) (Post 3) (Post 2)" and order("bob", "Top") == "(Post 4) (Post 3) (Post 2)",
+    expect(not order("bob", "New"):find("(Post 1)", 1, true) and not order("bob", "Top"):find("(Post 1)", 1, true),
         "a hidden post isn't in the feeds")
     expect(game:titles()["(Post 1)"] == "A hidden post", "a hidden post's topic isn't shown")
     send(game, "bob", 'react "👎" to (Post 1)')

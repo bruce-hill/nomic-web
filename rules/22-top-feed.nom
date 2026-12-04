@@ -1,63 +1,24 @@
-# The "Top" feed lists the posts in the order of the latest ranking. Before the first
-# ranking, it lists the newest posts.
+# The "Top" feed is the feed's algorithm: the newest posts, with the best liked first.
+# Players can change the algorithm like any other rule. A post's score is its 👍 count
+# minus its 👎 count. A post with the same score as another post comes after the newer
+# post.
 feed "Top" for $viewer:
-    the last time ("Top" was ranked as ?$order)
-    unless $order:
-        return (
-            the feed items of (the newest (the most posts in a feed) posts) for
-            ..$viewer
-        )
-
-    $posts = {}
-    for $post in $order:
-        if ($post is shown in feeds): add $post to $posts
+    $n = (the number of posts in the Top feed)
+    $posts = (
+        (the newest $n posts) sorted by $post ->
+        ..-(the score of $post in the Top feed)
+    )
 
     return (the feed items of $posts for $viewer)
 
-($feed was ranked as $order) is an event with checks: do nothing
+(the number of posts in the Top feed) means 25
 
-# A post's score starts at the starting score. Each 👍 on the post adds 1, and each 👎 takes
-# 1 away. The starting score and each reaction decay by the same factor every hour.
-(starting score) means 1
-(decay per hour) means 0.9
+(the net score of $post) means (
+    (length of (the people who reacted "👍" to $post)) -
+    ..(length of (the people who reacted "👎" to $post))
+)
 
-(the top score of $post at $time) means:
-    $score = ((starting score) * (the decay since $post at $time))
-    for $person in (the people who reacted "👍" to $post):
-        $reaction = (the last time ($person reacted "👍" to $post))
-        $score += (the decay since $reaction at $time)
-
-    for $person in (the people who reacted "👎" to $post):
-        $reaction = (the last time ($person reacted "👎" to $post))
-        $score -= (the decay since $reaction at $time)
-
-    return $score
-
-(the decay since $event at $time) means:
-    $hours = (($time - (the time of $event)) / 3600)
-    return ((decay per hour) ^ $hours)
-
-# A ranking is an event only if the order changed
-(rank the top feed) means:
-    $time = (the current time)
-    $ranked = (
-        (the newest 200 posts) sorted by $post ->
-        ..-(the top score of $post at $time)
-    )
-
-    $most = (the most posts in a feed)
-    if ((length of $ranked) > $most): $ranked = ($ranked up to $most)
-    the last time ("Top" was ranked as ?$order)
-    unless ($order and ($order deeply equals $ranked)):
-        "Top" was ranked as $ranked
-
-# Each post ranks the Top feed, and a timer ranks the feed again every 10 minutes. A
-# starting rule can only define things, so the first post starts the timer. If a ranking
-# fails, the next post starts the timer again.
-(keep the top feed up to date) means:
-    rank the top feed
-    $timer = (the last timer for (keep the top feed up to date))
-    unless ($timer and ($timer is pending)):
-        schedule (keep the top feed up to date) in (10 minutes)
-
-after ($author posted $topic saying $body) do (keep the top feed up to date)
+# The score counts first, and then the post's time breaks a tie, since a time in
+# seconds is less than 1,000,000,000,000.
+(the score of $post in the Top feed) means
+..(((the net score of $post) * 1000000000000) + (the time of $post))

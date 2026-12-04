@@ -295,8 +295,9 @@ Results, measured on 2026-12-04 with throwaway scripts on one core:
 - The starting rules failed at 100 players. Each message ran the reply notifications,
   which asked several queries about every player, and the message went over the
   instructions limit. The reply notifications now read the thread's messages and the
-  proposal's votes instead, and 100 players work. Ranking the Top feed of 200 posts still
-  goes over the limit.
+  proposal's votes instead, and 100 players work. Ranking the Top feed of 200 posts went
+  over the limit too. The Top feed now sorts the 25 newest posts by their 👍 minus their
+  👎, with no timer and no stored ranking.
 - Argument-level reads aren't built yet. A thread's view reads the message stub, so a new
   message in any thread works out every open thread's view again.
 - Private copies in one log with an indexed scope column are cheap. Writing a message as
