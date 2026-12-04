@@ -60,6 +60,17 @@ local function enact(g, author, code)
 end
 
 
+-- The texts of a person's notifications, newest first, from the notification events (see
+-- rules/23-notifications.nom). With `about`, only the notifications about that reference.
+local function notifications_of(g, person, about)
+    local printed = inspect(g, 'for $n in times ((Person "' .. person .. '") was notified ?$text about ?$ref) '
+        .. 'newest first:\n    if ((' .. (about or "(nil)") .. ' == (nil)) or ($ref == ' .. (about or "(nil)") .. ')): '
+        .. 'print "$text$(newline)"')
+    local texts = {}
+    for line in string.gmatch(printed, "[^\n]+") do texts[#texts + 1] = line end
+    return texts
+end
+
 -- A proposal with majority approval gives a person moderator powers.
 local function make_moderator(g, person)
     enact(g, "alice", '    (Person "' .. person .. '") gained moderator powers')
@@ -392,10 +403,9 @@ test("notifications", function()
     -- rules/24-reply-notifications.nom)
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'start a post about "plans"', reply)
-    local function notified(person)
-        local texts = {}
-        for _, notification in ipairs(game:notifications(person)) do texts[#texts + 1] = notification.text end
-        return texts
+    local function notified(person) return notifications_of(game, person) end
+    local function unread(person)
+        return tonumber(inspect(game, 'print (the number of unread notifications of (Person "' .. person .. '"))'))
     end
     game:submit("bob", "sounds good", reply, "(Post 1)")
     expect(#notified("alice") == 1 and string.find(notified("alice")[1], 'replied in (Post 1)', 1, true),
@@ -409,14 +419,15 @@ test("notifications", function()
     expect(#notified("carol") == 1, "a person who replied engaged with the thread")
     local count = #notified("alice")
     -- Read status is an event, so it carries across devices
-    local list, unread = game:notifications("bob")
-    expect(unread == #list and unread > 0, "every notification starts unread")
-    game:submit("bob", "mark notifications read up to (Notification " .. list[1].id .. ")", reply)
-    local _, after = game:notifications("bob")
-    expect(after == 0, "reading the notifications up to the newest leaves none unread")
+    expect(unread("bob") == #notified("bob") and unread("bob") > 0, "every notification starts unread")
+    local panel = find(game:panels("bob"), "name", "Notifications")
+    local mark = panel and find(panel.parts, "kind", "button")
+    expect(mark and mark.label == "Mark all read", "the notifications panel has a button that marks them read")
+    game:submit("bob", mark.run, reply)
+    expect(unread("bob") == 0, "reading the notifications up to the newest leaves none unread")
     out.replies = {}
-    local alices = game:notifications("alice")[1].id
-    game:submit("bob", "mark notifications read up to (Notification " .. alices .. ")", reply)
+    local alices = inspect(game, 'print (the last time ((Person "alice") was notified (?) about (?)))')
+    game:submit("bob", "mark notifications read up to " .. alices, reply)
     expect(has(out.replies, "isn't a notification for you."), "a person can only read their own notifications")
     -- A proposal's outcome notifies the people who voted on it
     game:submit("carol", "propose:\n    (greeting) means \"hi\"", reply)
@@ -427,16 +438,13 @@ test("notifications", function()
     end
     expect(outcome == 1, "a proposal's outcome notifies the people who voted")
     expect(#notified("alice") == count, "a proposal's outcome doesn't notify people who didn't vote")
-    -- The game tells a person about new notifications, and only about changes
-    local told = {}
-    game.notifications_changed = function(person, _, count_unread)
-        if person == "alice" then told[#told + 1] = count_unread end
-    end
-    game:show_notifications("alice")
-    expect(#told == 0, "the game doesn't tell a person about notifications that didn't change")
-    game:submit("bob", "sixth", reply, "(Post 1)")
-    game:show_notifications("alice")
-    expect(#told == 1 and told[1] == count + 1, "the game tells a person about a new notification once")
+    -- The panel shows the newest notifications, with the unread ones in bold
+    panel = find(game:panels("alice"), "name", "Notifications")
+    local list = find(panel.parts, "kind", "list")
+    expect(panel.parts[1].text == count .. " unread" and #list.parts == count
+            and list.parts[1].text:find("^%*", 1) ~= nil,
+        "the notifications panel shows the unread count and the unread notifications in bold")
+    expect(#find(game:panels("carol"), "name", "Notifications").parts > 0, "each person sees their own notifications")
 end)
 
 test("moderator powers", function()
@@ -568,13 +576,7 @@ test("reports of direct messages", function()
     game:dm_send("bob", "alice", "never")
     expect(game:dm_report("alice", "bob", 3, "harassment"), "a person reports a message that they were sent")
     local report = "(Report 1)"
-    local function notified(person)
-        local list = {}
-        for _, notification in ipairs(game:notifications(person)) do
-            if notification.ref == report then list[#list + 1] = notification.text end
-        end
-        return list
-    end
+    local function notified(person) return notifications_of(game, person, report) end
     local function lines(person)
         local list = {}
         for _, part in ipairs(menu_parts(game, person, report)) do list[#list + 1] = part.text or part.label end
@@ -1007,7 +1009,7 @@ test("panels", function()
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, "
+    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Your ban, Open flags, "
         .. "Moderation log",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
@@ -1068,7 +1070,7 @@ test("panels", function()
         enact "(nothing) means 1" as (Proposal 1)]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
-        == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, Moderation log, "
+        == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Your ban, Open flags, Moderation log, "
         .. "Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
@@ -1083,7 +1085,7 @@ test("panels", function()
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, "
+    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Your ban, Open flags, "
         .. "Moderation log, Clock",
         "panels can be removed")
 
@@ -1654,8 +1656,8 @@ test("the kernel names no rule's stub", function()
     local timers = require("kernel.timers")
     local still_read = {["1 was hidden by"]=true, ["1 was shown again"]=true, ["what 1 sees of"]=true,
         ["1 may message"]=true, ["1 can read the evidence of"]=true, ["the reactions 1 sees on"]=true,
-        ["1 reacted 2 to"]=true, ["1 took back 2 from"]=true, ["1 was notified 2 about"]=true,
-        ["1 read notifications up to"]=true, ["1 sent 2 in"]=true, ["1 reported 2 with evidence"]=true,
+        ["1 reacted 2 to"]=true, ["1 took back 2 from"]=true, ["1 sent 2 in"]=true,
+        ["1 reported 2 with evidence"]=true,
         ["say"]=true}
     local kernel_events = {[actions.DEFINED]=true, [timers.CANCELLED]=true}
     for stub in pairs(actions.KERNEL_ONLY) do kernel_events[stub] = true end
@@ -1692,6 +1694,32 @@ test("dry runs render the views", function()
     expect(has(out.replies, 'It would break the panel "Bad": oops'), "a dry run reports a panel that would fail")
     send(game, "alice", 'check proposal:\n    panel "Good" for $viewer: show "hi"')
     expect(not has(out.replies, "It would break"), "a dry run reports nothing for views that work")
+end)
+
+test("widgets", function()
+    -- Views can show text inputs, tabs, stacks, paged lists and presence (see KERNEL.md)
+    local game = game_with({"alice", "bob"})
+    enact(game, "alice", [[
+    panel "Widgets" for $viewer:
+        text input "Say": say (the typed text)
+        show tab "One": show "first"
+        show tab "Two": show "second"
+        show stack:
+            show "a"
+            show presence of $viewer
+        show list:
+            show "item 1"
+            show "item 2"]])
+    local parts = find(game:panels("bob"), "name", "Widgets").parts
+    local kinds = {}
+    for i, part in ipairs(parts or {}) do kinds[i] = part.kind end
+    expect(table.concat(kinds, " ") == "input tab tab stack list", "a view shows the new widgets (got "
+        .. table.concat(kinds, " ") .. ")")
+    expect(parts[1].run == "say (the typed text)", "a text input's code keeps the place for the typed text")
+    expect(parts[2].label == "One" and parts[2].parts[1].text == "first", "a tab has a label and its own widgets")
+    expect(parts[4].parts[2].kind == "presence" and parts[4].parts[2].person == "bob",
+        "a presence widget names a person by ID")
+    expect(#parts[5].parts == 2, "a list has an item for each widget in it")
 end)
 
 h.finish("nomic")

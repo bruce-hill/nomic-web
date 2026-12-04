@@ -120,11 +120,11 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
 #new-proposal svg { width: 20px; height: 20px; }
 #new-proposal span { font-size: 0; }
 #new-proposal span::after { content: "Create"; font-size: 14px; }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) { order: 4; width: 40px; height: 40px;
+:is(#toggle-sidebar, #open-messages, #open-settings) { order: 4; width: 40px; height: 40px;
   padding: 0; border-radius: 50%; color: var(--text); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: var(--pill); color: var(--text); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) svg { width: 20px; height: 20px; }
-#unread, #dm-unread { top: 2px; right: 2px; background: var(--error); color: var(--on-error); }
+:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: var(--pill); color: var(--text); }
+:is(#toggle-sidebar, #open-messages, #open-settings) svg { width: 20px; height: 20px; }
+#dm-unread { top: 2px; right: 2px; background: var(--error); color: var(--on-error); }
 
 /* The threads are pill chips. The first chip goes to the home page. */
 #thread-list { position: static; flex-wrap: wrap; gap: 8px; max-width: none; margin: 0; padding: 16px 0 8px; overflow: visible;
@@ -286,10 +286,10 @@ button.rule-ref { padding: 0 6px; }
 
 /* Popups and dialogs are white cards with round corners */
 #profile, #menu { border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 0; border-radius: 16px; background: var(--raised);
+:is(#login form, #settings, #dm-report, #propose) { border: 0; border-radius: 16px; background: var(--raised);
                                                                     box-shadow: var(--raised-shadow); }
-:is(#settings, #login, #dm-report, #propose, #notifications) h2 { font: 700 20px var(--sans); }
-:is(#settings, #dm-report, #propose, #notifications) .buttons button.secondary { background: var(--pill); color: var(--text); }
+:is(#settings, #login, #dm-report, #propose) h2 { font: 700 20px var(--sans); }
+:is(#settings, #dm-report, #propose) .buttons button.secondary { background: var(--pill); color: var(--text); }
 #login input, .setting select, #proposal-title { border: 1px solid transparent; border-radius: 16px; background: var(--pill); }
 #login input { height: 48px; padding: 0 16px; }
 #propose textarea { border-radius: 16px; }

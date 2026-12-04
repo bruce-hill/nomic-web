@@ -1,12 +1,10 @@
--- This file works out the panels, feeds and notifications that the page shows each
--- person. It sends each person only what changed. When the game changes, it also works
--- out the open menus again.
+-- This file works out the panels and feeds that the page shows each person. It sends each
+-- person only what changed. When the game changes, it also works out the open menus again.
 local Limits = require("nomsu_limits")
 local plain_data = require("plain_data")
 
 local Game = {}
 
-local MAX_NOTIFICATIONS = 50   -- notifications shown to a person
 
 local function note_shown(shown, person, value)
     local ok, text = pcall(plain_data.serialize, value)
@@ -40,7 +38,6 @@ function Game:show_panels()
         if note_shown(self.shown, id, views[id]) then self.panels_changed(id, views[id]) end
         local feeds, feeds_changed = self:feeds(id)
         if feeds_changed then self.feeds_changed(id, feeds) end
-        self:show_notifications(id)
         -- A menu is worked out again only if something that the menu read might have
         -- changed (see Kernel:changed_since)
         local open = self.menus[id]
@@ -60,32 +57,6 @@ function Game:show_panels()
             end
         end
     end
-end
-
--- A person's latest notifications, newest first, and the number that the person hasn't
--- read (see Kernel:notifications). The third result is whether the notifications changed
--- since the person was last shown them. The game keeps the reads of the work, so that it
--- works out the notifications again only after an event of a kind that the work read (see
--- Game:show_notifications).
-function Game:notifications(person)
-    self.notification_reads[person] = nil
-    if not self.sandbox:profile(person) then return {}, 0, false end
-    local sandbox = self.sandbox
-    -- (The reads are made in the transaction, since the transaction undoes changes to
-    -- tables that were made outside it. See Kernel:worked_out.)
-    local reads, list, unread = self:worked_out(function()
-        return sandbox:noting_reads(sandbox.notifications, sandbox, person, MAX_NOTIFICATIONS)
-    end)
-    self.notification_reads[person] = reads
-    return list, unread, note_shown(self.shown_notifications, person, {list, unread})
-end
-
--- Call notifications_changed if a person's notifications changed since the person was
--- last shown them
-function Game:show_notifications(person)
-    if not self.sandbox:changed_since(self.notification_reads[person]) then return end
-    local list, unread, changed = self:notifications(person)
-    if changed then self.notifications_changed(person, list, unread) end
 end
 
 -- A person's feeds, in order. The feed format is {name, items}, or {name, error} if

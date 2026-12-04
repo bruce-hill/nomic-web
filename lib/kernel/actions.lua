@@ -549,6 +549,13 @@ function actions.of(self)
         ["show"]=function(text) add_part({kind="text", text=Text(text)}) end,
         ["show heading"]=function(text) add_part({kind="heading", text=Text(text)}) end,
         ["show code"]=function(code) add_part({kind="code", code=Text(code)}) end,
+        -- Whether a person is online. The page shows a dot that it keeps up to date, so a
+        -- view never has to be worked out again only because someone came or went.
+        ["show presence of"]=function(person)
+            local id = self.people.ids[person]
+            if not id then error("Only a person has a presence.", 0) end
+            add_part({kind="presence", person=id})
+        end,
         ["show rule"]=function(number) add_part({kind="rule", number=number}) end,
         ["show header"]=function(...) add_part({kind="header", cells=texts(...)}) end,
         ["show row"]=function(...) add_part({kind="row", cells=texts(...)}) end,
@@ -675,6 +682,11 @@ function actions.of(self)
         show_details=function(summary, fn)
             add_part({kind="details", summary=Text(summary), parts=self:collect(fn)})
         end,
+        -- Show a tab, a stack or a paged list. fn() adds the widgets inside it.
+        -- Consecutive tabs form one bar of tabs, and the page shows one tab at a time.
+        show_tab=function(label, fn) add_part({kind="tab", label=Text(label), parts=self:collect(fn)}) end,
+        show_stack=function(fn) add_part({kind="stack", parts=self:collect(fn)}) end,
+        show_list=function(fn) add_part({kind="list", parts=self:collect(fn)}) end,
         button_code=function(templates, values) return views.button_code(self, templates, values) end,
         -- Send a request (plain data) from a player's action to the game (see (when
         -- $person says ...)). In the game's own sandbox, sending a request does nothing.

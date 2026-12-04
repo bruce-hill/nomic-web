@@ -121,13 +121,13 @@ header h1 a:hover { text-decoration: none; }
           border: 1px solid var(--chip-border); border-radius: 18px; color: var(--text); font-weight: 500; }
 #status::before { margin-right: 6px; font-size: 14px; }
 /* The icon buttons are round */
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) { order: 2; width: 40px; height: 40px;
+:is(#toggle-sidebar, #open-messages, #open-settings) { order: 2; width: 40px; height: 40px;
                                                                             border-radius: 50%; color: var(--icon); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: var(--control-hover);
+:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: var(--control-hover);
                                                                                   color: var(--text); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) svg { width: 22px; height: 22px; }
+:is(#toggle-sidebar, #open-messages, #open-settings) svg { width: 22px; height: 22px; }
 #toggle-sidebar[aria-expanded=true] { color: var(--icon); }
-#unread, #dm-unread { top: 2px; right: 2px; background: var(--error); color: var(--on-error); font-weight: 500; }
+#dm-unread { top: 2px; right: 2px; background: var(--error); color: var(--on-error); font-weight: 500; }
 
 /* The Compose button opens the proposal editor */
 #new-proposal { position: fixed; left: 8px; top: calc(var(--header-height) + 8px); z-index: 3; gap: 12px; height: 56px;
@@ -329,19 +329,13 @@ button.panel-edit { border: 0; border-radius: 10px; background: var(--search); f
 
 /* Popups and dialogs are cards with round corners and pill buttons */
 #profile, #menu { border: 0; border-radius: 12px; }
-:is(#settings, #dm-report, #propose, #notifications) { border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
-#notifications { width: calc(100% - 32px); max-width: 440px; padding: 20px; color: var(--text); background: var(--panel); }
-#notifications::backdrop { background: var(--dialog-backdrop); }
-#notifications h2 { margin: 0 0 12px; font: 400 22px var(--sans); }
+:is(#settings, #dm-report, #propose) { border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
 :is(#settings, #dm-report) h2 { font: 400 22px var(--sans); }
-button.notification { border: 0; border-radius: 8px; background: none; }
-button.notification:hover { background: var(--control-hover); filter: none; }
-button.notification.unread { background: var(--bg); font-weight: 700; }
-:is(#settings, #dm-report, #propose, #notifications) .buttons button { height: 36px; padding: 0 24px; border-radius: 18px;
+:is(#settings, #dm-report, #propose) .buttons button { height: 36px; padding: 0 24px; border-radius: 18px;
                                                                        font: 500 14px var(--sans); }
-:is(#settings, #dm-report, #propose, #notifications) .buttons button.secondary { border: 0; background: none;
+:is(#settings, #dm-report, #propose) .buttons button.secondary { border: 0; background: none;
                                                                                  color: var(--accent); }
-:is(#settings, #dm-report, #propose, #notifications) .buttons button.secondary:hover { background: rgb(from var(--accent) r g b / .08);
+:is(#settings, #dm-report, #propose) .buttons button.secondary:hover { background: rgb(from var(--accent) r g b / .08);
                                                                                        filter: none; }
 .setting select { padding: 6px 10px; border-color: var(--outline); background: var(--panel); }
 #dm-report blockquote, #dm-report-note { border-radius: 8px; }

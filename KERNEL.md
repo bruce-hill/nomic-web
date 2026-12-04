@@ -53,13 +53,9 @@ People are everyone who has come to the game.
   $emoji to $message) or ($person took back $emoji from $message) happen, the game sends
   each online person who was shown the message the message's new version. A reaction marks
   only its own message.
-- Notifications are events: ($person was notified $text about $ref) and ($person read
-  notifications up to $notification). The rules define both, and decide who gets notified
-  about what. The kernel sends each person the person's last 50 notifications, newest
-  first, as {id, text, ref, time, unread}, and the number of unread notifications. A
-  notification is unread if it came after the notification that the person's last read
-  event names. `id` is the notification's number, like 3 for (Notification 3). The
-  game sends the person the notifications again whenever they change.
+- Notifications are events that the rules define, like ($person was notified $text about
+  $ref). The kernel knows nothing about them. The rules show them in a panel (see
+  rules/23-notifications.nom).
 - Direct messages are private messages between two people. The kernel keeps them in its
   own tables (see lib/storage/direct_messages.lua), apart from the history and the events, so the
   rules never see them and a replay never touches them. The rules decide only who may
@@ -286,6 +282,18 @@ order. These are the widgets:
   proposes a revision of a proposal.
 - `(disabled button $label)`, `(disabled button $label because $reason)`: A button that
   can't be clicked. The button shows the reason when someone hovers over it.
+- `text input $label: ...`: A text box with a button, like (text input "Reply": say (the
+  typed text)). The body is like a button's body. When the person clicks the button, the
+  page puts the typed text in place of `(the typed text)`, as a text literal, and runs the
+  code.
+- `show tab $label: ...`: A tab with its own widgets. Consecutive tabs form one bar, and
+  the page shows one tab at a time.
+- `show stack: ...`: Widgets side by side.
+- `show list: ...`: A list whose items are the widgets in its body. The page shows the last
+  20 items, with a button that shows earlier ones.
+- `(show presence of $person)`: A dot that shows whether a person is online. The page
+  keeps the dot up to date, so a view never has to be worked out again only because
+  someone came or went.
 
 The page doesn't show a view that adds no widgets. Actions that a view calls can add
 widgets, so views can share widgets. Code outside a view can't add widgets.

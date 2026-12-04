@@ -183,9 +183,6 @@ end
 --                   panels change (see Game:panels)
 --   feeds_changed: fn(person, feeds), optional, called with a person's feeds when the
 --                  feeds change (see Game:feeds)
---   notifications_changed: fn(person, notifications, unread), optional, called with a
---                          person's notifications when they change (see
---                          Game:notifications)
 --   menu_changed: fn(person, request, sections, problem), optional, called with the new
 --                 contents of a person's open menu when the menu changes (see
 --                 Game:open_menu)
@@ -226,7 +223,7 @@ function Game.new(opts)
     self.starting_rules = opts.rules
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
     for _, name in ipairs({"panels_changed", "log", "menu_changed", "threads_changed", "feeds_changed",
-        "notifications_changed", "removed", "marked", "schedule_changed"}) do
+        "removed", "marked", "schedule_changed"}) do
         self[name] = opts[name] or ignore
     end
     self.online = opts.online or function() return self:everyone_ids() end
@@ -236,9 +233,7 @@ function Game.new(opts)
     -- each person was last shown panels (see Game:changed).
     self.shown, self.shown_at, self.changes = {}, {}, 0
     -- The serialized feeds that each person was last shown (see Game:feeds)
-    self.shown_feeds, self.shown_notifications = {}, {}
-    -- The reads of working out each person's notifications (see Game:notifications)
-    self.notification_reads = {}
+    self.shown_feeds = {}
     -- The menu that each person has open, by their ID (see Game:open_menu)
     self.menus = {}
     self.event_log = opts.event_log or events.in_memory()

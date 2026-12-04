@@ -222,11 +222,14 @@ understand it. A hook, like the protection predicate, is a statement of its own,
   the starting rules fail at 100 players.
 - Phase 4 is done, except for table talk. A composer needs the widgets of phase 5, so
   phase 6 removes the table-talk request.
-- Phase 5 is partly done: the keyed reconciler with its Node tests, panels and menus that
-  keep their unchanged widgets, the render check in the dry run, and the decision about a
-  button's request. Menus already are the subscribed views. Still to do: the rest of the
-  widget vocabulary (stacks, text and code inputs, tabs, paged lists, presence), and
-  moving the proposal editor and the notifications into rules.
+- Phase 5 is mostly done: the keyed reconciler with its Node tests, panels and menus that
+  keep their unchanged widgets, the render check in the dry run, the decision about a
+  button's request, and the widgets for text inputs, tabs, stacks, paged lists and
+  presence. Menus already are the subscribed views. The notifications are a panel that
+  the rules define, and the kernel's notification code, the bell and its dialog are gone.
+  A paged list pages on the page, not on the server, and presence uses the list of who's
+  online that the server already sends. Still to decide: whether the proposal editor
+  moves into rules. A code input waits for that decision.
 - Phase 8 is partly done: `(attest $event for $recipients)`, `(attested event of
   $attestation)` and the redaction of blobs. Reports as private messages wait for phase 7.
 - Phases 6 and 7 aren't started. They replace the chat and the direct messages, so they

@@ -18,6 +18,7 @@ import {captureRun} from "./log.js";
 import {showPage} from "./sidebar.js";
 import {NomsuEditor, forEditor} from "./editor.js";
 import {referencesIn} from "./lib/references.js";
+import {nomsuText} from "./lib/nomsu.js";
 import {threadAddress} from "./messages.js";
 
 const title = $("proposal-title"), description = $("proposal-description");
@@ -43,14 +44,6 @@ let controller = null;
 const indent = (text) => text.replace(/^(?=.)/gm, "    ");
 // The code with its references, without blank lines or spaces at the end
 const proposalCode = () => code.text().replace(/\s+$/, "");
-
-// Some text as a Nomsu text literal. Text has no escapes in Nomsu, so each line of the
-// text goes after a "|", and "$$" is a dollar sign (see nomsu.8.peg).
-function nomsuText(text) {
-  if (text === "") return '""';
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  return "(\n" + lines.map((line) => "    |" + line.replaceAll("$", () => "$$")).join("\n") + "\n)";
-}
 
 // The draft that the browser keeps, as JSON
 let saved = null;

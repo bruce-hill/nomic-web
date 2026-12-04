@@ -1,5 +1,4 @@
-# A notification about a reference, like (Post 4), opens the reference's thread when it's
-# clicked
+# A notification tells a person about a reference, like (Post 4)
 ($person was notified $text about $ref) is an event called (Notification $n)
 ..with checks: do nothing
 
@@ -17,3 +16,46 @@
 
 when $person says (mark notifications read up to $notification):
     $person read notifications up to $notification
+
+(the most notifications to show) means 20
+
+# The number of the last notification that a person read, or 0
+(the last notification that $person read) means:
+    the last time ($person read notifications up to ?$notification)
+    unless $notification: return 0
+    return ($notification as a reference to "Notification")
+
+# Each person sees their newest notifications, newest first. The unread ones are bold, and
+# a button marks them all read.
+panel "Notifications" for $viewer:
+    unless ($viewer is a person): return
+    $read = (the last notification that $viewer read)
+    $newest = (the last time ($viewer was notified (?) about (?)))
+    unless $newest: return
+    $unread = (the number of unread notifications of $viewer)
+    if ($unread > 0):
+        show heading "$unread unread"
+        $id = ($newest as a reference to "Notification")
+        button "Mark all read": mark notifications read up to (Notification $id)
+
+    $shown = 0
+    show list:
+        for $notification in times ($viewer was notified ?$text about ?$ref)
+        ..newest first:
+            if ($shown < (the most notifications to show)):
+                $shown += 1
+                $number = ($notification as a reference to "Notification")
+                $when = (Timestamp (the time of $notification))
+                if ($number > $read): show "*$text* $when"
+                ..else: show "$text $when"
+
+(the number of unread notifications of $person) means:
+    $read = (the last notification that $person read)
+    $count = 0
+    for $notification in times ($person was notified (?) about (?)) newest first:
+        if (($notification as a reference to "Notification") <= $read):
+            return $count
+
+        $count += 1
+
+    return $count

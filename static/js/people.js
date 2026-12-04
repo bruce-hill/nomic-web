@@ -121,8 +121,16 @@ export function hueOf(id) {
   return hue;
 }
 
-// Who's online, by ID
+// The IDs of the people who are online
+let online = new Set();
+export const isOnline = (id) => online.has(id);
+
+// Who's online, by ID. The presence widgets show it too (see widgets.js).
 function showUsers(users) {
+  online = new Set(users);
+  document.querySelectorAll(".presence[data-person]").forEach((dot) => {
+    dot.classList.toggle("online", online.has(dot.dataset.person));
+  });
   $("users").replaceChildren("Online: ");
   users.forEach((id, i) => {
     if (i) $("users").append(", ");

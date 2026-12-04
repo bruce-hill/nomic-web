@@ -140,3 +140,11 @@ export function highlightNomsu(src, {links, ranges, personHTML} = {}) {
   }
   return html;
 }
+
+// Some text as a Nomsu text literal. Text has no escapes in Nomsu, so each line of the
+// text goes after a "|", and "$$" is a dollar sign (see nomsu.8.peg).
+export function nomsuText(text) {
+  if (text === "") return '""';
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  return "(\n" + lines.map((line) => "    |" + line.replaceAll("$", () => "$$")).join("\n") + "\n)";
+}

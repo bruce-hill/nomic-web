@@ -1,8 +1,8 @@
 import {element} from "./dom.js";
 import {on, emit} from "./events.js";
 import {online} from "./connection.js";
-import {mentionsMe, personHTML} from "./people.js";
-import {highlightNomsu} from "./lib/nomsu.js";
+import {mentionsMe, personHTML, isOnline, nameOf} from "./people.js";
+import {highlightNomsu, nomsuText} from "./lib/nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
 import {withDisplayText} from "./refs.js";
 import {reconcile} from "./lib/reconcile.js";
@@ -208,6 +208,14 @@ const WIDGETS = {
   }},
   bar: {group: "bars", show: bar},
   button: {group: "buttons", show: button},
+  input: {show: input},
+  // Consecutive tabs form one bar, and the page shows one tab at a time (see GROUPS)
+  tab: {group: "tabs", show: (w) => isText(w.label) && Array.isArray(w.parts)
+    ? element("div", "tab", widgetElements(w.parts), {dataset: {label: w.label}}) : null},
+  stack: {show: (w) => Array.isArray(w.parts) ? element("div", "stack", widgetElements(w.parts)) : null},
+  list: {show: (w) => Array.isArray(w.parts) ? pagedList(widgetElements(w.parts)) : null},
+  presence: {show: (w) => isText(w.person) ? element("span", isOnline(w.person) ? "presence online" : "presence", {
+    dataset: {person: w.person}, title: `Whether ${nameOf(w.person)} is online`}) : null},
   // A collapsed section, with its summary and its own widgets
   details: {show: (w) => {
     if (!isText(w.summary) || !Array.isArray(w.parts)) return null;
@@ -240,6 +248,52 @@ function bar(w) {
   return node;
 }
 
+// A text input with a button. The button runs the widget's code with the typed text, as a
+// text literal, in place of (the typed text). Like a button that runs code, the input's
+// button works only while the page is online.
+function input(w) {
+  if (!isText(w.label) || !isText(w.run)) return null;
+  const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label});
+  const send = element("button", "run", w.label, {type: "submit", disabled: !online, title: w.run,
+    dataset: {needsConnection: ""}});
+  return element("form", "input", [box, send], {onsubmit: (e) => {
+    e.preventDefault();
+    if (!box.value.trim()) return;
+    emit("run code", w.run.replaceAll("(the typed text)", () => nomsuText(box.value)));
+    box.value = "";
+  }});
+}
+
+// A list of elements that shows its last LIST_PAGE elements, with a button that shows
+// LIST_PAGE more
+const LIST_PAGE = 20;
+function pagedList(items) {
+  const list = element("div", "list");
+  let shown = 0;
+  const more = element("button", "list-more", "Show earlier", {type: "button", onclick: () => showMore()});
+  function showMore() {
+    const next = Math.min(items.length, shown + LIST_PAGE);
+    list.prepend(...items.slice(items.length - next, items.length - shown));
+    shown = next;
+    if (shown < items.length) list.prepend(more); else more.remove();
+  }
+  showMore();
+  return list;
+}
+
+// A bar of tabs for the tabs in a group, with the first tab shown
+function arrangeTabs(node) {
+  const tabs = [...node.children];
+  const select = (chosen) => tabs.forEach((tab, i) => {
+    tab.hidden = tab !== chosen;
+    bar.children[i].setAttribute("aria-selected", String(tab === chosen));
+  });
+  const bar = element("div", "tab-bar", tabs.map((tab) => element("button", null, tab.dataset.label,
+    {type: "button", role: "tab", onclick: () => select(tab)})), {role: "tablist"});
+  node.prepend(bar);
+  select(tabs[0]);
+}
+
 // The elements that grouped widgets go in
 // Add a kind of widget. The format of `kind` is {show, group, starts}, like the kinds in
 // WIDGETS.
@@ -252,12 +306,16 @@ const GROUPS = {
   table: () => element("table"),
   buttons: () => element("div", "buttons"),
   changes: () => element("pre", "code changes"),
+  tabs: () => element("div", "tabs"),
 };
+
+// What happens to a group's element once it has all of its widgets
+const FINISH = {tabs: arrangeTabs};
 
 // A view's widgets as a list of elements. A widget that the page can't show, like a
 // widget of an unknown kind, shows a problem instead.
 export function widgetElements(parts) {
-  const out = [];
+  const out = [], groups = [];
   let group = null;
   for (const w of Array.isArray(parts) ? parts : []) {
     const kind = w && typeof w === "object" && Object.hasOwn(WIDGETS, w.kind) ? WIDGETS[w.kind] : null;
@@ -274,11 +332,13 @@ export function widgetElements(parts) {
     }
     if (!group || group.kind !== kind.group || (kind.starts && group.node.childElementCount)) {
       group = {kind: kind.group, node: GROUPS[kind.group]()};
+      groups.push(group);
       out.push(group.node);
     }
     group.node.append(node);
     group.last = w;
   }
+  for (const done of groups) if (FINISH[done.kind]) FINISH[done.kind](done.node);
   return out;
 }
 

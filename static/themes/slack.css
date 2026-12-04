@@ -116,12 +116,12 @@ header { position: relative; z-index: 3; height: var(--top); gap: 6px; padding: 
                 color: var(--topbar-text); font: 700 13px var(--sans); }
 #views button:hover:not(:disabled) { background: var(--topbar-hover); color: var(--topbar-bright); filter: none; }
 #views button[aria-pressed=true] { background: var(--topbar-pressed); box-shadow: none; color: var(--topbar-bright); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) { order: 4; width: 28px; height: 26px; padding: 0;
+:is(#toggle-sidebar, #open-messages, #open-settings) { order: 4; width: 28px; height: 26px; padding: 0;
   border-radius: 6px; color: var(--topbar-text); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: var(--topbar-hover);
+:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: var(--topbar-hover);
                                                                                   color: var(--topbar-bright); }
 #toggle-sidebar[aria-expanded=true] { color: var(--topbar-bright); }
-#unread, #dm-unread { background: var(--error); color: var(--on-error); }
+#dm-unread { background: var(--error); color: var(--on-error); }
 
 /* The workspace's name is at the top of the column of channels, with a divider below it.
    The button for a new post is the white compose button beside the name. */
@@ -309,12 +309,12 @@ button.rule-ref { padding: 0 6px; }
 /* Popups and dialogs are white boxes with round corners and a big shadow. The main button
    is green, and the other buttons are white with a grey border. */
 #profile, #menu { border: 0; border-radius: 8px; box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 0; border-radius: 8px;
+:is(#login form, #settings, #dm-report, #propose) { border: 0; border-radius: 8px;
   background: var(--raised); box-shadow: var(--raised-shadow); }
-:is(#settings, #login, #dm-report, #propose, #notifications) h2 { font: 900 22px var(--sans); }
-:is(#login, #settings, #dm-report, #propose, #notifications) .buttons button, #connect { height: 36px; padding: 0 16px;
+:is(#settings, #login, #dm-report, #propose) h2 { font: 900 22px var(--sans); }
+:is(#login, #settings, #dm-report, #propose) .buttons button, #connect { height: 36px; padding: 0 16px;
   border: 1px solid var(--green); background: var(--green); color: var(--on-green); }
-:is(#settings, #dm-report, #propose, #notifications) .buttons button.secondary { border-color: var(--button-border);
+:is(#settings, #dm-report, #propose) .buttons button.secondary { border-color: var(--button-border);
   background: var(--button);
                                                                                  color: var(--text); }
 #login input, .setting select, #proposal-title { height: 40px; border: 1px solid var(--control-border);

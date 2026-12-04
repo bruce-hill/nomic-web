@@ -170,12 +170,12 @@ header h1 a::before { content: "" / ""; width: 17px; height: 24px; background: v
 #new-proposal svg { width: 14px; height: 14px; }
 #new-proposal span { font-size: 0; }
 #new-proposal span::after { content: "Submit"; font-size: 12px; }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) {
+:is(#toggle-sidebar, #open-messages, #open-settings) {
   order: 4; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 3px; background: none; box-shadow: none;
   color: var(--bar-icon); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: var(--bar-icon-hover);
+:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: var(--bar-icon-hover);
                                                                                      color: var(--bar-text); }
-#unread, #dm-unread { background: var(--green); color: var(--on-green); }
+#dm-unread { background: var(--green); color: var(--on-green); }
 
 /* The threads are a band of small tabs under the header. The first tab goes to the home
    page. */
@@ -342,9 +342,9 @@ button.rule-ref { padding: 0 5px; }
 /* Popups and dialogs are pale panels with a dark green title bar */
 #profile, #menu { border: 1px solid var(--button-border); border-radius: 0; background: var(--light);
                   box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose, #notifications) {
+:is(#login form, #settings, #dm-report, #propose) {
   border: 1px solid var(--bar-bottom); border-radius: 0; background: var(--light); box-shadow: var(--raised-shadow); }
-:is(#settings, #login, #dm-report, #propose, #notifications) h2 {
+:is(#settings, #login, #dm-report, #propose) h2 {
   color: var(--link); font: 700 16px var(--title-font); }
 /* The settings and the new post's dialog have a dark green title bar */
 :is(#settings, #propose) h2 { background: linear-gradient(var(--bar-top), var(--bar-bottom)); color: var(--bar-text);

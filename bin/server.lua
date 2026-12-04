@@ -363,8 +363,6 @@ local function play(server, ws, id, profile)
     broadcast_users()
     for _, message in ipairs(game:recent(id)) do tell(id, message) end
     queue_json(conn, {type="feeds", feeds=game:feeds(id)})
-    local notifications, unread = game:notifications(id)
-    queue_json(conn, {type="notifications", notifications=notifications, unread=unread})
     queue_json(conn, dm_list_json(id))
 
     -- The client sends eleven kinds of messages:
@@ -549,9 +547,6 @@ game = Game.new({
     end,
     panels_changed=function(id, panels) queue_to(id, {type="panels", panels=panels}) end,
     feeds_changed=function(id, feeds) queue_to(id, {type="feeds", feeds=feeds}) end,
-    notifications_changed=function(id, notifications, unread)
-        queue_to(id, {type="notifications", notifications=notifications, unread=unread})
-    end,
     menu_changed=function(id, request, sections, problem)
         queue_to(id, {type="menu", request=request, sections=sections, error=problem})
     end,

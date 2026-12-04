@@ -130,13 +130,13 @@ header h1 a::before { content: "N" / "Nomic.party"; display: grid; place-items: 
 #status, #users { order: -1; font-size: 12px; }
 #users { margin: 0 auto 0 8px; }
 #views { order: 0; align-self: stretch; gap: 0; padding: 0; border-radius: 0; background: none; }
-:is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar) {
+:is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar) {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
   align-self: stretch; min-width: 80px; height: 52px; padding: 0 4px; border-radius: 0; background: none; box-shadow: none;
   color: var(--muted); font: 400 12px/1.33 var(--sans); }
-:is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar):hover:not(:disabled) {
+:is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar):hover:not(:disabled) {
   background: none; color: var(--text); text-decoration: none; }
-:is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar)::before {
+:is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar)::before {
   content: ""; width: 24px; height: 24px; flex: none; background: currentColor; mask-position: center; mask-size: contain;
   mask-repeat: no-repeat; }
 #views button[aria-pressed=true] { background: none; box-shadow: inset 0 -2px 0 var(--text); color: var(--text); }
@@ -152,9 +152,6 @@ header h1 a::before { content: "N" / "Nomic.party"; display: grid; place-items: 
 #open-messages { order: 2; }
 #open-messages::before { mask-image: var(--icon-messaging); }
 #open-messages::after { content: "Messaging"; }
-#open-notifications { order: 3; }
-#open-notifications::before { mask-image: var(--icon-bell); }
-#open-notifications::after { content: "Notifications"; }
 #open-settings { order: 4; }
 #open-settings::before { mask-image: var(--icon-gear); }
 #open-settings::after { content: "Settings ▾"; }
@@ -162,8 +159,8 @@ header h1 a::before { content: "N" / "Nomic.party"; display: grid; place-items: 
 #toggle-sidebar::before { mask-image: var(--icon-apps); }
 #toggle-sidebar::after { content: "Side panel ▾"; }
 #toggle-sidebar[aria-expanded=true] { color: var(--muted); }
-header :is(#new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar) svg { display: none; }
-#unread, #dm-unread { top: 2px; right: calc(50% - 20px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+header :is(#new-proposal, #open-messages, #open-settings, #toggle-sidebar) svg { display: none; }
+#dm-unread { top: 2px; right: calc(50% - 20px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
                       background: var(--error); color: var(--on-error); font: 600 11px/16px var(--sans); }
 
 /* The left column is a card with a cover, a picture and the recent threads. The cover is
@@ -386,15 +383,15 @@ button.rule-ref { padding: 0 6px; }
 
 /* Popups and dialogs are white cards. A dialog's title has a line under it. */
 #profile, #menu { border: 0; border-radius: 8px; box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 0; border-radius: 8px;
+:is(#login form, #settings, #dm-report, #propose) { border: 0; border-radius: 8px;
                                                                     background: var(--panel);
                                                                     box-shadow: var(--raised-shadow); }
-:is(#settings, #dm-report, #propose, #notifications) h2 { margin: -20px -20px 4px; padding: 16px 24px; border-bottom: 1px solid var(--border);
+:is(#settings, #dm-report, #propose) h2 { margin: -20px -20px 4px; padding: 16px 24px; border-bottom: 1px solid var(--border);
                                                          font: 400 20px var(--sans); }
 #propose h2 { margin: 0; }
 #login h2 { font: 400 24px var(--sans); }
-:is(#settings, #dm-report, #propose, #notifications) .buttons button { padding: 6px 16px; font-size: 16px; }
-:is(#settings, #dm-report, #propose, #notifications) .buttons button.secondary { box-shadow: inset 0 0 0 1px var(--blue);
+:is(#settings, #dm-report, #propose) .buttons button { padding: 6px 16px; font-size: 16px; }
+:is(#settings, #dm-report, #propose) .buttons button.secondary { box-shadow: inset 0 0 0 1px var(--blue);
                                                                                  background: none; color: var(--blue); }
 #login input, .setting select, #proposal-title { border: 1px solid var(--field-border); border-radius: 4px;
                                                  background: var(--panel); }
@@ -406,7 +403,7 @@ button.rule-ref { padding: 0 6px; }
 
 @media (max-width: 1180px) {
   main { grid-template-columns: 225px minmax(0, 1fr) 300px; padding-left: 16px; padding-right: 16px; }
-  :is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar) { min-width: 64px; }
+  :is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar) { min-width: 64px; }
   #status, #users { display: none; }
   header h1 { margin-right: auto; }
 }
@@ -442,14 +439,14 @@ button.rule-ref { padding: 0 6px; }
   main { grid-template-columns: minmax(0, 1fr); padding: 12px 0 16px; }
   #thread-list { padding: 0 12px; }
   header { padding: 0 8px; }
-  :is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings, #toggle-sidebar) { min-width: 44px;
+  :is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar) { min-width: 44px;
                                                                                                          flex: 1 1 0; font-size: 0; }
-  :is(#views button, #new-proposal, #open-messages, #open-notifications, #open-settings)::after,
+  :is(#views button, #new-proposal, #open-messages, #open-settings)::after,
   #new-proposal span::after, #views button[data-view=chat]::after { content: none; }
   #views { flex: 5 1 0; }
   #views button { flex: 1 1 0; }
   header h1 { margin-right: 8px; }
-  #unread, #dm-unread { right: calc(50% - 18px); }
+  #dm-unread { right: calc(50% - 18px); }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 12px; background: var(--bg); }
   :is(.feed-item, .feed-empty, .feed-problem, #thread-menu, .feed, form#editor, #reply-bar) { border-radius: 0; }
   .feed-tabs { padding: 0 12px; }

@@ -122,14 +122,14 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 #status.offline { color: var(--bar-bright); }
 #users { order: 4; margin-left: 8px; color: var(--on-accent); }
 #users b { color: var(--on-accent); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) { order: 5; padding: 2px; margin-left: 4px;
+:is(#toggle-sidebar, #open-messages, #open-settings) { order: 5; padding: 2px; margin-left: 4px;
                                                                             border: 0; border-radius: 0;
                                                                             color: var(--on-accent); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings):hover { background: none;
+:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: none;
                                                                                   color: var(--bar-bright); }
-:is(#toggle-sidebar, #open-messages, #open-notifications, #open-settings) svg { width: 15px; height: 15px; }
+:is(#toggle-sidebar, #open-messages, #open-settings) svg { width: 15px; height: 15px; }
 #toggle-sidebar[aria-expanded=true] { color: var(--on-accent); }
-#unread, #dm-unread { background: var(--bar-bright); color: var(--on-accent); }
+#dm-unread { background: var(--bar-bright); color: var(--on-accent); }
 
 /* The threads are a line of small grey links under the bar. The current thread is black. */
 #thread-list { position: static; flex-wrap: wrap; gap: 0; max-width: none; margin: 0; padding: 6px 10px 2px;
@@ -293,9 +293,9 @@ button.panel-edit:hover:not(:disabled) { background: none; text-decoration: unde
 /* Popups and dialogs are plain beige boxes */
 #profile, #menu { border-radius: 0; }
 #profile .avatar { border-radius: 0; }
-:is(#login form, #settings, #dm-report, #propose, #notifications) { border: 1px solid var(--muted); border-radius: 0;
+:is(#login form, #settings, #dm-report, #propose) { border: 1px solid var(--muted); border-radius: 0;
                                                                     background: var(--bg); box-shadow: var(--raised-shadow); }
-:is(#settings, #login, #propose, #dm-report, #notifications) h2 { font: bold var(--title-size) var(--sans); }
+:is(#settings, #login, #propose, #dm-report) h2 { font: bold var(--title-size) var(--sans); }
 #login input, .setting select, #proposal-title, #propose textarea { border: 1px solid var(--control-border);
                                                                     border-radius: 0; background: var(--field); }
 #propose #proposal-description, #proposal-code-hl { background: var(--field); }

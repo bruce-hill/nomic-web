@@ -98,6 +98,8 @@ local WIDGETS = {
     button={label="text", run="text?", fill="text?", opens="text?", proposal_title="text?",
         proposal_description="text?", proposal_code="text?", disabled="yes or no?", reason="text?"},
     details={summary="text", parts="widgets"},
+    input={label="text", run="text"}, tab={label="text", parts="widgets"}, stack={parts="widgets"},
+    list={parts="widgets"}, presence={person="text"},
     bar={label="text", count="number", total="number", meaning="text?"},
 }
 
@@ -163,6 +165,12 @@ function views.text_of(parts)
         if kind == "text" or kind == "heading" then lines[#lines + 1] = part.text end
         -- A collapsed section's text is its summary, so a message's text stays short
         if kind == "details" then lines[#lines + 1] = part.summary end
+        -- A tab, a stack and a list show their widgets
+        if kind == "tab" then lines[#lines + 1] = part.label end
+        if kind == "tab" or kind == "stack" or kind == "list" then
+            local inner = views.text_of(part.parts)
+            if inner ~= "" then lines[#lines + 1] = inner end
+        end
         if kind == "change" and (parts[i - 1] or {}).kind == "change" then
             lines[#lines] = string.sub(lines[#lines], 1, -5) .. part.code .. "\n```"
         elseif kind == "code" or kind == "change" then
@@ -194,6 +202,10 @@ function views.button_lua(env, body, clickables)
                 parts[i] = Text.as_lua(part)
             elseif part.type == "Action" and clickables[part:get_stub()] then
                 parts[i] = template(part)
+            elseif part.type == "Action" and part:get_stub() == "the typed text" then
+                -- A text input's button puts the person's text here (see (text input
+                -- $label $body))
+                parts[i] = "{typed = true}"
             elseif part.type == "Action" and type(part[1]) == "string" and string.match(part[1], "^%u")
                 and #part:get_args() > 0 then
                 -- An action like (Proposal $id) that looks clickable but isn't clickable
@@ -271,6 +283,7 @@ function views.button_code(sandbox, templates, values)
         for i, part in ipairs(template) do
             if type(part) == "string" then call[i] = part
             elseif part.hole then call[i] = views.literal(sandbox, values[part.hole])
+            elseif part.typed then call[i] = SyntaxTree{type="Action", "the", "typed", "text"}
             else call[i] = tree(part) end
         end
         return SyntaxTree(call)

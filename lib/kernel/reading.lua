@@ -1,4 +1,4 @@
--- What people can read: messages, threads, reactions, evidence and notifications. The
+-- What people can read: messages, threads, reactions and evidence. The
 -- rules say who sees what, and these methods ask the rules.
 local Text = require("text")
 local views = require("kernel.views")
@@ -22,8 +22,6 @@ local MAY_MESSAGE, CAN_READ_EVIDENCE = "1 may message", "1 can read the evidence
 local REACTIONS, MAX_REACTIONS = "the reactions 1 sees on", 20
 -- The events that change the reactions on a message (see Kernel:reacted_messages)
 local REACTED, TOOK_BACK = "1 reacted 2 to", "1 took back 2 from"
--- The events that notify a person and mark notifications read (see Kernel:notifications)
-local NOTIFIED, READ_UPTO = "1 was notified 2 about", "1 read notifications up to"
 
 local reading = {}
 
@@ -285,34 +283,6 @@ function methods:message_handles(after, newest_first)
         for i = 1, #list // 2 do list[i], list[#list + 1 - i] = list[#list + 1 - i], list[i] end
     end
     return list
-end
-
--- A person's latest notifications, newest first (max: `limit`), and the number of
--- notifications that the person hasn't read. A notification is the event ($person was
--- notified $text about $ref). The format is {id, text, ref, time, unread}. `id` is the
--- notification's number, like 3 for (Notification 3), and `time` is in milliseconds. A
--- notification is unread if it came after the notification that the person's last
--- ($person read notifications up to $notification) event names. The result is empty if
--- the rules don't define those events.
-function methods:notifications(person_id, limit)
-    if not self.events[NOTIFIED] then return {}, 0 end
-    local person = self:person(person_id)
-    local read_through = 0
-    if self.events[READ_UPTO] then
-        local _, _, _, handle = self.event_log:last(READ_UPTO, "=?", {n=2, person}, self.id_of, self.person_of, 0,
-            self.event_count)
-        read_through = handle and self:occurrence(handle) or 0
-    end
-    local unread = self.event_log:count(NOTIFIED, "=__", {n=3, person}, self.id_of, read_through, self.event_count)
-    local list = {}
-    local each = self.event_log:each(NOTIFIED, "=??", {n=3, person}, self.id_of, self.person_of, self.event_count, true)
-    while #list < limit do
-        local sequence, ordinal, _, text, ref = each()
-        if not sequence then break end
-        local _, _, time = self.event_log:by_sequence(sequence)
-        list[#list + 1] = {id=ordinal, text=Text(text), ref=Text(ref), time=time, unread=sequence > read_through}
-    end
-    return list, unread
 end
 
 return reading

@@ -31,6 +31,30 @@
     $run = (button code for $body)
     return (Lua "kernel_add_part({kind = 'button', label = tostring($($label as lua)), run = $run})")
 
+# A text input with a button, like (text input "Reply": say (the typed text)). The body is
+# like a button's body. The page puts the text that the person typed in place of (the typed
+# text), as a text literal, and runs the code.
+(text input $label $body) compiles to:
+    $run = (button code for $body)
+    return (Lua "kernel_add_part({kind = 'input', label = tostring($($label as lua)), run = $run})")
+
+# A tab, like (show tab "Votes": ...). Consecutive tabs form one bar of tabs, and the page
+# shows one tab's widgets at a time.
+(show tab $label $body) compiles to:
+    $fn = (\(func \$body) as lua)
+    return (Lua "kernel_show_tab($($label as lua expr), $fn)")
+
+# Widgets side by side, like (show stack: show "a"; show "b")
+(show stack $body) compiles to:
+    $fn = (\(func \$body) as lua)
+    return (Lua "kernel_show_stack($fn)")
+
+# A list of widgets that the page shows a page at a time, newest last, like the messages of
+# a thread. Each widget in the body is an item of the list.
+(show list $body) compiles to:
+    $fn = (\(func \$body) as lua)
+    return (Lua "kernel_show_list($fn)")
+
 ($call is clickable) compiles to:
     $call_lua = (clickable call $call (yes))
     return (Lua "kernel_clickable($call_lua);")
