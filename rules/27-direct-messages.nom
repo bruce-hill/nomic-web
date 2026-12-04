@@ -37,6 +37,7 @@ when $person says (unban $banned from direct messages):
 # The kernel calls this before it stores a direct message. The result is yes, or the
 # action denies with the reason that the sender sees.
 ($sender may message $recipient) means:
+    check that $sender isn't banned
     if ($sender is banned from direct messages):
         deny "You're banned from direct messages."
 

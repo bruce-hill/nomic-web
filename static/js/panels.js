@@ -1,6 +1,6 @@
 import {$, element, load, save} from "./dom.js";
 import {on} from "./events.js";
-import {widgetElements} from "./widgets.js";
+import {patchChildren, patchWidgets} from "./widgets.js";
 import {proposeEdit} from "./proposal.js";
 
 // Panels that the rules define. The server sends panels as a list of {name, parts} or
@@ -23,18 +23,25 @@ function showPanels(panels) {
   const box = $("game");
   const shown = (panels || []).filter((p) => p && (p.error !== undefined || (Array.isArray(p.parts) && p.parts.length)));
   if (!shown.length) return box.replaceChildren(element("p", null, "The rules don't show anything here yet."));
-  box.replaceChildren(...shown.map((panel) => {
+  // Each panel keeps its element while its name and its edit button stay, and its body
+  // keeps the widgets that didn't change
+  const items = shown.map((panel) => ({panel, key: JSON.stringify([String(panel.name),
+    definitions.get(String(panel.name)) !== undefined])}));
+  patchChildren(box, items, ({panel}) => {
     const name = String(panel.name), summary = element("summary", null, name), code = definitions.get(name);
-    const shown = panel.error !== undefined
-      ? [element("div", "problem", String(panel.error))] : widgetElements(panel.parts);
+    const body = element("div", "panel-body");
     // Themes place and style each panel by its name
-    const details = element("details", "panel", [summary, element("div", "panel-body", shown)],
+    const details = element("details", "panel", [summary, body],
       {dataset: {panel: name}, open: !closedPanels.has(name)});
+    details.showPanel = (panel) => {
+      if (panel.error !== undefined) body.replaceChildren(element("div", "problem", String(panel.error)));
+      else patchWidgets(body, panel.parts);
+    };
     if (code !== undefined) {
       summary.prepend(element("button", "panel-edit", "Edit", {
         title: "Propose a change to this panel",
         // Keep the click from opening or closing the panel too
-        onclick: (e) => { e.preventDefault(); proposeEdit(code); },
+        onclick: (e) => { e.preventDefault(); proposeEdit(definitions.get(name)); },
       }));
     }
     details.addEventListener("toggle", () => {
@@ -44,7 +51,8 @@ function showPanels(panels) {
       save("nomic-closed-panels", JSON.stringify([...closedPanels]));
     });
     return details;
-  }));
+  });
+  for (const {node, item} of box.shownItems) node.showPanel(item.panel);
 }
 
 export function initPanels() {

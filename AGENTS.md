@@ -16,7 +16,7 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   handles each entry of the history. `init.lua` is the `Kernel`. `kernel.nom` has the
   kernel's macros, and `actions.lua` has everything that the rules' code can call. Other
   files add methods to the `Kernel` by the part of the game that they're about. `enactment.lua`
-  enacts proposals, `reading.lua` says what people can read, `views.lua` works out panels,
+  enacts proposals, `attestations.lua` makes and checks attestations, `reading.lua` says what people can read, `views.lua` works out panels,
   feeds, menus and titles, and `analysis.lua` has the call graph.
   `player_sandbox.lua` builds the sandbox for people's code from the kernel's state.
 - `lib/sandbox/`: the sandbox that the kernel and people's code run in. The sandbox has the
@@ -34,12 +34,16 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   `events.js`). The scripts don't import each other in a cycle. A part that needs to act
   on a part above it sends an event instead, like "edit code". Each part changes only its own elements, and it enables its own buttons when the
   page goes online (see `online` in `connection.js`). `static/js/lib/` has the code that doesn't touch the page, like the
-  parsers and the highlighter. Code in `lib/` only imports other code in `lib/`. Node can
+  parsers, the highlighter and the keyed reconciler (`reconcile.js`). `tests/js/` tests it
+  with Node. Code in `lib/` only imports other code in `lib/`. Node can
   load it without a browser.
 - `static/css/*.css`: the core stylesheets, which lay out the page. `static/themes/*.css`:
   the themes. A theme sets the colors and fonts that the core reads, and it can restyle
   anything else. The theme link in `static/index.html` lists the themes, and people pick
   one in the settings (`static/js/settings.js`).
+- `bin/redact.lua`, `lib/redaction.lua`: the operator's command that removes text from the
+  whole record. `lib/attestation_blob.lua` is the text format of an attestation, which the
+  kernel and the command both read.
 - `bin/draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The
   helper runs outside the game and only reads the game's database.
 - `tests/test_*.lua`: the tests. `tests/test_kernel.lua` tests the kernel with the small

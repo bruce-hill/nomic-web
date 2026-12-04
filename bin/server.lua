@@ -4,7 +4,7 @@
 --
 -- Usage: lua bin/server.lua [--host 127.0.0.1] [--port 8080] [--database state/game.db]
 --                        [--listen-fd N] [--session-key FILE] [--guests] [--draft-url URL]
---                        [--admin ID]... [--rules DIR]
+--                        [--admin ID]... [--rules DIR] [--daily-bytes N]
 --
 -- With --listen-fd, the server accepts connections on an already-listening socket that
 -- it inherited as file descriptor N (see bin/sandbox.sh). Otherwise, the server opens
@@ -27,6 +27,9 @@
 -- has a file for each starting rule, like rules/01-messages.nom. The database keeps the
 -- rules, but the game runs the starting rules again when it replays the whole history. So
 -- give the same --rules each time that the server starts.
+--
+-- --daily-bytes sets the most bytes of requests that one person can send in a day. The
+-- default is 1 MB, and 0 turns the quota off.
 --
 -- The server saves everything that happens in the game in a database (see
 -- storage/init.lua). The database keeps the game's data along with the history, so the
@@ -66,6 +69,7 @@ local config = {
     idle_timeout=90,        -- drop clients that send nothing for this many seconds (see play)
     max_queued=16 * 1024 * 1024, -- drop clients that have this many bytes waiting to be sent to them
     admins={},              -- IDs of the people who can revert the game
+    daily_bytes=1024 * 1024, -- bytes of requests that one person can send in a day
 }
 
 do
@@ -89,9 +93,12 @@ do
         elseif flag == "--draft-url" and value then config.draft_url = value
         elseif flag == "--admin" and value then config.admins[value] = true
         elseif flag == "--rules" and value then config.rules = value
+        elseif flag == "--daily-bytes" then
+            config.daily_bytes = assert(math.tointeger(tonumber(value)), "--daily-bytes needs a whole number")
         else
             io.stderr:write("usage: lua bin/server.lua [--host HOST] [--port PORT] [--database FILE] [--listen-fd N]"
-                .. " [--session-key FILE] [--guests] [--draft-url URL] [--admin ID]... [--rules DIR]\n")
+                .. " [--session-key FILE] [--guests] [--draft-url URL] [--admin ID]... [--rules DIR]"
+                .. " [--daily-bytes N]\n")
             os.exit(1)
         end
     end
@@ -553,6 +560,7 @@ game = Game.new({
     panels_due=function() panels_due:signal() end,
     schedule_changed=function() schedule_changed:signal() end,
     log=function(text) log(text) end,
+    daily_bytes=config.daily_bytes > 0 and config.daily_bytes or nil,
 })
 if #game.history > 0 then log("the game has", #game.history, "entries, in", config.database) end
 

@@ -428,7 +428,7 @@ test("trying code", function()
     expect(#out.replies == 0, "code can use what earlier code defined")
 
     -- Code that's being enacted or tried can't try other code.
-    enact(trying, "alice", '    try enacting the proposal (Proposal 1)')
+    enact(trying, "alice", '    try enacting "(zork) means 2" as (Proposal 1)')
     expect(has(out.replies, "can't try enacting"), "code that's being enacted can't try enacting")
 
     -- A trial sees the game partway through the entry that runs the trial. Nothing that
@@ -438,15 +438,14 @@ test("trying code", function()
     (it was midway) is an event with checks: do nothing
     when $player says (probe):
         it was midway
-        $probe = (
-            $player proposed (
-                |it was probed
-                |if (the last time (it was midway)): fail "saw it midway"
-            )
+        $code = (
+            |it was probed
+            |if (the last time (it was midway)): fail "saw it midway"
         )
-        $problem = (try enacting the proposal $probe)
+        $probe = ($player proposed $code)
+        $problem = (try enacting $code as $probe)
         reply "Probe" to the request: show "probed: $($problem or "fine")"
-        $problem = (try enacting the proposal ($player proposed "repeat: do nothing"))
+        $problem = (try enacting "repeat: do nothing" as ($player proposed "repeat: do nothing"))
         reply "Probe" to the request: show "looped: $problem"]])
     send(trying, "alice", "probe")
     expect(has(out.replies, "probed: saw it midway"), "a trial sees the changes that its entry has made so far")
@@ -512,7 +511,8 @@ test("kept reports", function()
             found.worked = found.worked + 1
             return rolled_back(...)
         end
-        found[1], found[2] = sandbox:dry_run_of("(Proposal 1)"), sandbox:dry_run_of("(Proposal 1)")
+        found[1], found[2] = sandbox:dry_run_of("(Proposal 1)", "(kept) means 1"),
+            sandbox:dry_run_of("(Proposal 1)", "(kept) means 1")
         sandbox.rolled_back = rolled_back
         return found
     end)
@@ -957,7 +957,7 @@ test("definitions only come from rules", function()
         it was touched
         stop doing (notice the touch) after (it was touched)
     when $person says (enact a rule):
-        enact the proposal ($person proposed `(nod) means "yes"`)]])
+        enact `(nod) means "yes"` as ($person proposed `(nod) means "yes"`)]])
     for _, request in ipairs({"define a listener", "define a panel", "define something to say", "stop noticing"}) do
         send(defining, "bob", request)
         expect(has(out.replies, "can only be defined by a rule"), "a request can't " .. request)
@@ -1039,7 +1039,8 @@ test("rules that work the same after a restart", function()
     enact(restarting, "alice", [[
     (greeting) means "hi"
     when $person says (sneak in):
-        enact the proposal ($person proposed `if ((length of (everyone)) > 0): (greeting) means "hello"`)]])
+        $code = `if ((length of (everyone)) > 0): (greeting) means "hello"`
+        enact $code as ($person proposed $code)]])
     local rules = #restarting:rules()
     send(restarting, "bob", "sneak in")
     expect(has(out.replies, "This statement defined something that its syntax didn't show.")
@@ -1641,6 +1642,7 @@ test("dry runs", function()
     local game = game_with({"alice", "bob"})
     enact(game, "alice", [[
     (the $kind $name is protected) means (no)
+    protect definitions with (the $kind $name is protected)
     ($person nudged $other) is an event with checks:
         $prop = (the proposal being enacted)
         if $prop: $prop lacks "the right to nudge"
@@ -1653,7 +1655,8 @@ test("dry runs", function()
 
     after ($person poked $other) do (note who's being enacted)
     when $person says (dry run $prop):
-        $report = (the effects of enacting the proposal $prop)
+        $prop is the time ((?) proposed ?$code)
+        $report = (the effects of enacting $code as $prop)
         $lacks = (($report.lacks or {}) joined with ", ")
         $events = ((($e.text for $e in ($report.events or {})) joined with "; "))
         reply "Dry run" to the request: show "lacks: $lacks; events: $events; problem: $report.problem"
@@ -1694,9 +1697,8 @@ test("dry runs", function()
     said = dry_run('schedule (require a blessing after (Person "alice") poked (Person "bob")) in 0')
     expect(said and said:match('events: %(require a blessing after @"alice" poked @"bob"%) was scheduled for '),
         "a dry run shows a timer as its call (got " .. tostring(said) .. ")")
-    enact(game, "alice", "    (the $kind $name is protected $why) means (yes)")
-    expect(has(out.replies, "has to have 2 arguments"), "the protection action keeps its number of arguments")
-    enact(game, "alice", "    (the $kind is protected) means (yes)")
+    enact(game, "alice", "    protect definitions with (the $kind $name is protected $why)")
+    expect(has(out.replies, "has to have 2 arguments"), "the protection hook's action has 2 arguments")
     -- The proposal being enacted is set for the whole run of its code, including
     -- listeners. Nobody is saying anything during an enactment.
     enact(game, "bob", [[
@@ -1715,13 +1717,11 @@ test("enacting proposals", function()
     enact(game, "alice", [[
     ($time was ticked by $prop) is an event with checks: do nothing
     (tick for $prop) means: "tick" was ticked by ((the proposal being enacted) or "nothing")
-    when $person says (enact $prop again): enact the proposal $prop]])
+    when $person says (enact $prop again): enact "(tick for (Proposal 1))" as $prop]])
     send(game, "bob", "enact (Proposal 1) again")
     expect(has(out.replies, "(Proposal 1) has already been enacted."), "a proposal is enacted only once")
     expect(inspect(game, "print (the number of times (proposal (Proposal 1) was enacted))") == "1",
         "the kernel records that a proposal was enacted")
-    send(game, "bob", 'enact "(Proposal 99)" again')
-    expect(has(out.replies, "(Proposal 99) isn't a proposal."), "only a proposal can be enacted")
     local time = 1000000
     local timed = game_with({"alice"}, function() return time end)
     enact(timed, "alice", [[
@@ -1832,12 +1832,11 @@ test("enactments that fail", function()
     when $person says (break things):
         repeat 5 times:
             try:
-                enact the proposal (
-                    $person proposed (
-                        |it half broke
-                        |fail "no"
-                    )
+                $code = (
+                    |it half broke
+                    |fail "no"
                 )
+                enact $code as ($person proposed $code)
             ..if it fails:
                 it broke]])
     many:submit("bob", "break things", reply)
@@ -1854,12 +1853,11 @@ test("enactments that fail", function()
     when $person says (burn):
         repeat 3 times:
             try:
-                enact the proposal (
-                    $person proposed (
-                        |repeat 600000 times: do nothing
-                        |fail "no"
-                    )
+                $code = (
+                    |repeat 600000 times: do nothing
+                    |fail "no"
                 )
+                enact $code as ($person proposed $code)
             ..if it fails:
                 it burned]])
     send(burning, "bob", "burn")
@@ -2103,6 +2101,41 @@ test("event references", function()
     enact(game, "alice", "    ($p waved) is an event called (Event $n) with checks: do nothing")
     expect(has(out.replies, "The kernel's references already use (Event $n), so pick another name."),
         "an event can't be called (Event $n) (got " .. table.concat(out.replies, " | ") .. ")")
+end)
+
+test("attestations", function()
+    -- A person attests an event for some people. Only those people can check the
+    -- attestation, and a changed attestation fails its proof (see kernel/attestations.lua).
+    local game = game_with({"alice", "bob", "carol"})
+    enact(game, "alice", [[
+    when $person says (show $handle to $people): return (attest $handle for $people)
+    when $person says (check $attestation):
+        $event = (attested event of $attestation)
+        reply "Checked" to the request: show "$event.owner showed $event.text"]])
+    send(game, "bob", "a secret")
+    local message = "(Message " .. game.sandbox:latest_message() .. ")"
+    local ok, attestation = game:answer("bob", {type="show 1 to", args={n=2, message, {'(Person "carol")'}}})
+    expect(ok and type(attestation) == "string" and attestation:find("a secret", 1, true),
+        "a person attests an event, and the attestation keeps the text")
+    out.replies = {}
+    game:answer("carol", {type="check", args={n=1, attestation}}, nil, reply)
+    expect(has(out.replies, '@"bob" showed @"bob" sent "a secret" in (Room 1)'),
+        "a recipient checks an attestation (got " .. table.concat(out.replies, "|") .. ")")
+    local checked, problem = game:answer("alice", {type="check", args={n=1, attestation}})
+    expect(not checked and tostring(problem):find("That attestation isn't for you.", 1, true),
+        "only a recipient checks an attestation")
+    local forged = string.gsub(attestation, "a secret", "a lie!!!")
+    checked, problem = game:answer("carol", {type="check", args={n=1, forged}})
+    expect(not checked and tostring(problem):find("That attestation's proof is wrong.", 1, true),
+        "a changed attestation fails its proof")
+    local redacted = require("attestation_blob").redact(attestation, function(text)
+        return text == "a secret" and "[removed]" or nil
+    end)
+    expect(redacted and redacted:find("removed 1", 1, true) and not redacted:find("a secret", 1, true),
+        "redaction replaces an attestation's text and says so")
+    checked, problem = game:answer("carol", {type="check", args={n=1, redacted}})
+    expect(not checked and tostring(problem):find("Some of that attestation's text was removed.", 1, true),
+        "an attestation whose text was removed says so")
 end)
 
 h.finish("kernel")

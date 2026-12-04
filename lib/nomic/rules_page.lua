@@ -53,19 +53,15 @@ function Game:enactment_groups()
 end
 
 -- Each enactment: the rules that one proposal defined, or the starting rules. The format
--- is {author, proposal, time, rules}. `author` is the ID of the person who proposed the
--- code, or false. `proposal` is the proposal's reference, or false. `time` is the time
+-- is {proposal, time, rules}. `proposal` is the proposal's reference, or false. The kernel
+-- never reads the rules' proposal event, so the page shows the proposal's title instead of
+-- its author. `time` is the time
 -- that the proposal was enacted, in milliseconds since 1970, or false for the starting
 -- rules. `rules` lists the enactment's rules in order, as {number, version}.
 function Game:enactments()
     local list = {}
     for i, group in ipairs((self:enactment_groups())) do
-        local author = false
-        if group.definer then
-            local ok, person = pcall(self.sandbox.proposal_of, self.sandbox, group.definer)
-            author = ok and self.sandbox.people.ids[person] or false
-        end
-        list[i] = {author=author, proposal=group.definer or false, time=group.time or false, rules=group.rules}
+        list[i] = {proposal=group.definer or false, time=group.time or false, rules=group.rules}
     end
     return list
 end

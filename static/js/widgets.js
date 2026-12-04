@@ -5,6 +5,7 @@ import {mentionsMe, personHTML} from "./people.js";
 import {highlightNomsu} from "./lib/nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
 import {withDisplayText} from "./refs.js";
+import {reconcile} from "./lib/reconcile.js";
 
 // The widgets of a view. Panels, menus, and messages from the game show views (see the
 // views in lib/kernel/views.lua). A view is a list of widgets, like {kind: "text", text},
@@ -279,6 +280,52 @@ export function widgetElements(parts) {
     group.last = w;
   }
   return out;
+}
+
+// The blocks of a view: each widget on its own, or a run of widgets that go in one group,
+// like the rows of a table (see widgetElements). The format of a block is {group, parts}.
+function blocks(parts) {
+  const out = [];
+  let last = null;
+  for (const w of Array.isArray(parts) ? parts : []) {
+    const kind = w && typeof w === "object" && Object.hasOwn(WIDGETS, w.kind) ? WIDGETS[w.kind] : null;
+    const group = kind && kind.group;
+    if (group && last && last.group === group && !kind.starts) {
+      last.parts.push(w);
+      continue;
+    }
+    last = {group, parts: [w]};
+    out.push(last);
+  }
+  return out;
+}
+
+// Change a container's children into the elements for some items, and keep the elements
+// of the items that didn't change (see lib/reconcile.js). So an unchanged widget keeps
+// its focus, its scroll position and the text that someone is typing in it. key(item) is
+// the item's key, and make(item) makes the item's element. A key is the item as JSON
+// unless the item has a `key`. If other code changed the container's children, the
+// container starts again with new elements.
+export function patchChildren(container, items, make, key = (item) => item && item.key !== undefined
+  ? item.key : JSON.stringify(item)) {
+  const shown = container.shownItems;
+  if (!shown || shown.length !== container.childNodes.length || shown.some((s) => s.node.parentNode !== container)) {
+    container.replaceChildren();
+    container.shownItems = null;
+  }
+  container.shownItems = reconcile(container.shownItems || [], items, {
+    keyOf: key,
+    create: make,
+    insert: (node, before) => container.insertBefore(node, before),
+    remove: (node) => node.remove(),
+  });
+}
+
+// Change a container's children into a view's widgets, and keep the elements of the
+// widgets that didn't change
+export function patchWidgets(container, parts) {
+  patchChildren(container, blocks(parts), (block) => widgetElements(block.parts)[0],
+    (block) => block.parts.map((w) => w && w.key !== undefined ? w.key : JSON.stringify(w)).join("\n"));
 }
 
 export function initWidgets() {

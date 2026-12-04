@@ -39,6 +39,11 @@ end
 
 local actions = {}
 
+-- The kernel's hooks, with the number of arguments of each hook's action (see
+-- kernel_hook)
+local HOOKS = {protection=2}
+actions.HOOKS = HOOKS
+
 -- The events that only the kernel records, so only the kernel defines them (see
 -- kernel.nom)
 local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true,
@@ -48,11 +53,11 @@ local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["
 -- checks.
 local KERNEL_RECORDED = {["1 reported 2 with evidence"]=true}
 -- The stubs of the events that the kernel reads
-local PROPOSED, ENACTED, DEFINED = "1 proposed", "proposal 1 was enacted", "1 defined the 2 3 as"
+local ENACTED, DEFINED = "proposal 1 was enacted", "1 defined the 2 3 as"
 local PROFILED, SENT = "1 set their profile to", "1 sent 2 in"
 -- The event that the kernel records for a report of direct messages (see Game:dm_report)
 local REPORTED = "1 reported 2 with evidence"
-actions.PROPOSED, actions.ENACTED, actions.DEFINED, actions.PROFILED = PROPOSED, ENACTED, DEFINED, PROFILED
+actions.ENACTED, actions.DEFINED, actions.PROFILED = ENACTED, DEFINED, PROFILED
 actions.SENT, actions.REPORTED, actions.KERNEL_ONLY, actions.KERNEL_RECORDED = SENT, REPORTED, KERNEL_ONLY,
     KERNEL_RECORDED
 
@@ -564,13 +569,18 @@ function actions.of(self)
         -- kernel/timers.lua)
         ["cancel"]=function(timer) self:cancel(timer) end,
         ["1 is pending"]=function(timer) return self:is_pending(timer) end,
-        ["enact the proposal"]=function(prop) self:enact_proposal(prop) end,
-        -- What enacting a proposal would do now, as a report (see Kernel:dry_run_of)
-        ["the effects of enacting the proposal"]=function(prop)
-            return report_copy(self:dry_run_of(prop), self.people)
+        ["enact 1 as"]=function(code, prop) self:enact_proposal(prop, code) end,
+        -- Attestations (see kernel/attestations.lua)
+        ["attest 1 for"]=function(handle, recipients) return self:attest(handle, recipients) end,
+        ["attested event of"]=function(text) return report_copy(self:attested(text), self.people) end,
+        -- What enacting some code as a proposal would do now, as a report (see
+        -- Kernel:dry_run_of)
+        ["the effects of enacting 1 as"]=function(code, prop)
+            return report_copy(self:dry_run_of(prop, code), self.people)
         end,
-        -- The problem with enacting a proposal now, or nil (see Kernel:try_enacting)
-        ["try enacting the proposal"]=function(prop) return self:try_enacting(prop) end,
+        -- The problem with enacting some code as a proposal now, or nil (see
+        -- Kernel:try_enacting)
+        ["try enacting 1 as"]=function(code, prop) return self:try_enacting(prop, code) end,
         -- The proposal whose code is running, or nil. A dry run sets it too.
         ["the proposal being enacted"]=function() return self.proposal end,
         -- An action as people write it, like "censor $message $why", from its stub
@@ -753,6 +763,20 @@ function actions.of(self)
             return fn
         end,
         fire=function(...) return self:fire(...) end,
+        -- Register a hook: an action that the kernel calls by its stub to ask the rules
+        -- something, like whether a definition is protected (see Kernel:hook). `count` is
+        -- the action's number of arguments, which has to be the hook's.
+        hook=function(name, stub, count)
+            self:may_define("Hooks")
+            local wanted = HOOKS[name]
+            if not wanted then error("The kernel has no hook called " .. tostring(name) .. ".", 0) end
+            if count ~= wanted then
+                error("The kernel calls the " .. name .. " hook with " .. wanted .. " arguments, so the action "
+                    .. "has to have " .. wanted .. " arguments.", 0)
+            end
+            self:changed_definition("hook ", nil, name, "hook: " .. name)
+            self.hooks[name] = stub
+        end,
         -- Do an action after an event, with the event's arguments in some positions (see
         -- macros.listener_of). The listener is plain data, and the kernel calls the
         -- action by stub. The listener's rule is the rule whose code declares it. Doing

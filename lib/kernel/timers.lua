@@ -21,7 +21,7 @@ local SCHEDULED, WENT_OFF, CANCELLED = "1 with 2 3 4 5 was scheduled for", "1 we
 -- The arguments that a scheduled action can have. The scheduling event also has the
 -- action and the due time.
 local MAX_TIMER_ARGUMENTS = require("storage.events").MAX_ARGUMENTS - 2
-timers.SCHEDULED, timers.MAX_TIMER_ARGUMENTS = SCHEDULED, MAX_TIMER_ARGUMENTS
+timers.SCHEDULED, timers.CANCELLED, timers.MAX_TIMER_ARGUMENTS = SCHEDULED, CANCELLED, MAX_TIMER_ARGUMENTS
 
 -- A length of time in seconds, converted to a whole number of milliseconds. Returns nil
 -- if a timer can't wait that length of time.

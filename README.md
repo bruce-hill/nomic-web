@@ -67,6 +67,23 @@ The server saves the game in a SQLite database, `state/game.db`. After the serve
 changes, the server replays the whole history once. To start a fresh game, stop the server
 and run `make clean`, which deletes the database.
 
+## Removing illegal content
+
+The operator removes text from the whole record with `bin/redact.lua`, with the server
+stopped. No rule can call it. The command picks a whole text value by its entry and field,
+like `--entry 12 --field request.args.1`, every whole value with a SHA-256 hash
+(`--hash`), or an exact string inside any value (`--text`). The text becomes a placeholder,
+like `[removed]`. Stage 1 replaces the text in the journal, the events and the direct
+messages, and takes the old bytes out of the file. Stage 2 replays the redacted journal and
+lists the events whose shape changed. `--export FILE` writes the removed values to a file
+first, for evidence that the law requires. The operator's log (`state/redactions.log`)
+keeps the time, the entries and the hash of the removed text, but not the text. The game
+refuses a new request with a removed value. Backups need the same scrub, or a short
+retention.
+
+The server limits the bytes of requests that each person can send in a day, with
+`--daily-bytes` (default: 1 MB).
+
 ## Direct messages
 
 Players can send each other private direct messages from the Messages page. The server

@@ -116,16 +116,16 @@ People are everyone who has come to the game.
   kind is an error. Clickable actions are capitalized, like types, so they don't clash
   with variables. For example, Nomsu would give the variable $message the same Lua name
   as an action named (message $id).
-- `(enact the proposal $prop)`: Enact a proposal's code. The kernel reads the author and
-  the code from the proposal's event, ($author proposed $code). The code runs with the
-  proposal being enacted, and each of the code's top-level statements becomes a rule (see
-  "Rules are statements" below). Then the kernel records (proposal $prop was enacted). If
-  the code fails, the enactment does nothing, and the proposal stays open. A proposal is
-  enacted only once. Code that's being enacted or tried can't enact anything, and neither
-  can a panel.
-- `(the effects of enacting the proposal $prop)`: The proposal's dry run. The kernel runs
-  the proposal's code like an enactment, records (proposal $prop was enacted), and then
-  undoes everything. The report format is {.lacks, .events}, or {.problem} if the code
+- `(enact $code as $proposal)`: Enact some code as a proposal, like (enact (the code of
+  $prop) as $prop). The rules pass the code and the proposal's handle. The kernel never
+  reads the rules' proposal event. The code runs with the proposal being enacted, and each
+  of the code's top-level statements becomes a rule (see "Rules are statements" below).
+  Then the kernel records (proposal $prop was enacted). If the code fails, the enactment
+  does nothing, and the proposal stays open. A proposal is enacted only once. Code that's
+  being enacted or tried can't enact anything, and neither can a panel.
+- `(the effects of enacting $code as $proposal)`: The proposal's dry run. The kernel runs
+  the code like an enactment, records (proposal $prop was enacted), and then undoes
+  everything. The report format is {.lacks, .events}, or {.problem} if the code
   fails. `.lacks` lists the reasons that the proposal lacks, in order, without duplicates.
   The proposal's own lacks count as met, so the dry run takes the path that the real run
   takes once the proposal has them. `.events` lists the events that the dry run recorded,
@@ -133,11 +133,26 @@ People are everyone who has come to the game.
   `(Person "carol") became a moderator`. A dry run doesn't count against the limits of the
   code that asks for it, and it has fixed limits of its own. The kernel keeps the report
   while the game stays the same. A dry run can't start while code is being enacted.
-- `(try enacting the proposal $prop)`: Run a proposal's code like its dry run, and make
-  the slower checks too. Return the problem, or nil if there's no problem. The checks find
+- `(try enacting $code as $proposal)`: Run some code like its dry run, and make the slower
+  checks too. Return the problem, or nil if there's no problem. The checks find
   calls of actions that nothing defines, and code that wouldn't define the same things
   after a restart. The history records each try's result for replays. A run can try
   twice, and code that's being enacted or tried can't try anything.
+- `(attest $event for $recipients)`: An attestation of an event, as text, like (attest
+  (Message 12) for [(Person "carol")]). Only a person's request can attest, and the person
+  is the attestation's owner. The event is a handle of an event that the person can read.
+  `$recipients` is a list of people. The text holds the time, the owner, the recipients,
+  the event with its arguments and a proof, but no event number. Each text argument is
+  kept verbatim, so the operator's redaction finds it (see README.md). The text is an
+  argument of any event, so a person shows an event to other people by sending the text.
+- `(attested event of $attestation)`: The event in an attestation, as {.stub, .text,
+  .args, .time, .owner}, like {.text = '(Person "bob") sent "hi" in (Post 3)'}. `.time`
+  is in seconds since 1970, and `.owner` is the person who attested the event. The action
+  fails if the proof is wrong, if the text was removed, or if the code doesn't run for one
+  of the recipients. Code runs for the person whose request the game is handling, or for
+  the viewer of a panel, a menu or a feed. The proof is an HMAC with a key from the game's
+  secret. It's for the game only: the operator, and anything that can read the database,
+  can make a proof too.
 - `(the proposal being enacted)`: The proposal whose code is running, or nil. It's set for
   the whole run of the code, including the actions that the code calls and the listeners
   that its events fire, and in the proposal's dry run. A timer that the proposal
@@ -349,17 +364,25 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   be called (Rule $n), (Person $n), (Timestamp $n), (Event $n) or (Timer $n).
 - `(Event $n)`: The handle of the time that an event without a name happened, by the
   event's sequence number, like "(Event 12)".
-- The kernel reads some events by their stubs: ($author proposed $code), ($definer defined
-  the $kind $name as $code), ($timer was cancelled), ($target was hidden by
+- The kernel reads some of the rules' events by their stubs: ($target was hidden by
   $source), ($target was shown again), ($person reacted $emoji to $target), ($person took
   back $emoji from $message), ($person was notified $text about $ref), ($person read
-  notifications up to $notification) and ($sender sent $content in $thread).
-  A rule can't define one of them with another number of arguments. Only the
-  kernel defines (proposal $prop was enacted), ($timer went off at $time), ($person set
-  their profile to $profile) and the event that schedules a timer, since only the kernel
-  records them. The rules can't make those events happen either. The rules also define
-  `(the $kind $name is protected)`, which the kernel calls (see `($subject lacks
-  $reason)`), and they can't define it with another number of arguments.
+  notifications up to $notification) and ($sender sent $content in $thread). A rule
+  can't define one of them with another number of arguments. PLAN.md moves these into
+  the rules.
+- The kernel defines its own events. Only the kernel defines (proposal $prop was
+  enacted), ($timer went off at $time), ($person set their profile to $profile) and the
+  event that schedules a timer, since only the kernel records them. The rules can't make
+  those events happen either. The kernel also defines ($definer defined the $kind $name
+  as $code), called (Rule $n), and ($timer was cancelled). The rules register the checks
+  of these two events by defining them again with checks, like (($timer was cancelled)
+  is an event with checks: require majority approval). The event keeps the kernel's name.
+- `protect definitions with $call`: Register the hook that says whether a definition is
+  protected, like (protect definitions with (the $kind $name is protected)). The kernel
+  calls the hook's action by its stub, with a kind and a name (see `($subject lacks
+  $reason)`). The action has to have 2 arguments. The statement is a rule, with the key
+  "hook: protection", and the hook calls its action in the call graph. Without the hook,
+  no listener is protected.
 - `($subject lacks $reason)`: Stop an event because a subject, like a person, doesn't
   have something yet, like `$moderator lacks "moderator powers"`. A lack is a denial (see
   `(deny $reason)`). The message is "You lack $reason." for the person whose request the
@@ -367,8 +390,8 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   phrase that people read. In the dry run of a proposal, a lack whose subject is the
   proposal is recorded in the report, and the code goes on. A lack for another subject
   fails the dry run as usual. In code that a listener runs, a lack for a proposal counts
-  only if every listener whose action is running is protected. The kernel asks
-  `(the "listener" $key is protected)` about each one, with keys like
+  only if every listener whose action is running is protected. The kernel asks the
+  protection hook about each one, with "listener" and keys like
   "after ($1 voted $2 on $3): decide $3". Otherwise the lack is an error: "Only a
   protected listener can say that a proposal lacks something."
 - `(the person who is saying $pattern)`, `($person is saying $pattern)`: The person who
@@ -460,9 +483,9 @@ definition events of the entries that it undoes, so it forgets their rules.
 
 ### Definition events
 
-The rules define ($definer defined the $kind $name as $code), called (Rule $n), with its
-checks. The kernel records it before each statement that adds, changes or removes a
-definition, and only the kernel can make it happen. `$definer` is the
+The kernel defines ($definer defined the $kind $name as $code), called (Rule $n), and the
+rules register its checks. The kernel records it before each statement that adds, changes
+or removes a definition, and only the kernel can make it happen. `$definer` is the
 proposal being enacted, or nil for the starting rules. `$code` is the statement's code
 with the comment before it, or nil for a removal. The kinds and names come from the
 statement's syntax:
@@ -478,6 +501,7 @@ statement's syntax:
 | `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Message: Reply" |
 | `title of (…): …` | "title" | The clickable stub |
 | `(…) is clickable` | "clickable" | The stub |
+| `protect definitions with (…)` | "hook" | "protection" |
 
 - A statement can define only one thing. Variants of one action, like
   `(give $n {points, point})`, are one thing, with an event for each variant.

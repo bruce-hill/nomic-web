@@ -160,6 +160,9 @@ local SHAPES = {["panel 1 for"]={"panel", name=2}, ["feed 1 for"]={"feed", name=
     ["menu 1 on 2 for"]={"menu", name=2, call=4}, ["stop showing 1 on"]={"menu", name=3, call=5, removes=true},
     ["title of"]={"title", call=3}, ["1 is clickable"]={"clickable", call=1}}
 
+-- The statements that register a hook, by stub, with the hook's name (see kernel_hook)
+local HOOK_STATEMENTS = {["protect definitions with"]="protection"}
+
 -- The actions that a defining action defines. The result is each variant of the defining
 -- action's first argument that is an action. For example, ({a, b} means ...) defines (a)
 -- and (b), and ((give $n {point, points}) means ...) defines both variants of (give $n).
@@ -348,6 +351,8 @@ local function keys_of(statement)
         if shape.name and shape.call then key = name and call and call .. ": " .. name end
         if key then keys[1] = shape[1] .. ": " .. key end
         removes = shape.removes == true
+    elseif HOOK_STATEMENTS[stub] then
+        keys[1] = "hook: " .. HOOK_STATEMENTS[stub]
     elseif stub == "stop doing 1 after" then
         keys = listener_keys(statement[5], statement[3])
         removes, several = true, #keys > 1
@@ -555,8 +560,8 @@ function methods:calls_of(stub)
 end
 
 -- The keys of the definitions that a definition calls, as a set. A key is like "action
--- decide 1" (see analysis.split). A listener calls its action. Panels, menus, titles and
--- clickable actions call nothing here.
+-- decide 1" (see analysis.split). A listener and a hook call their actions. Panels, menus,
+-- titles and clickable actions call nothing here.
 function methods:calls_of_key(key)
     local kind, name = string.match(key, "^(%w+): (.*)$")
     local stubs = {}
@@ -567,6 +572,8 @@ function methods:calls_of_key(key)
             local listener = tables.find_by(listeners, "key", name)
             if listener then stubs[listener.action] = true end
         end
+    elseif kind == "hook" and self.hooks[name] then
+        stubs[self.hooks[name]] = true
     end
     local keys = {}
     for stub in next, stubs do keys[(self.events[stub] and "event: " or "action: ") .. stub] = true end

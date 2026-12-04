@@ -349,7 +349,10 @@ end
 -- One panel's contents for one person. The format is {name, parts}, or {name, error} if
 -- the panel failed. `parts` is the list of the panel's widgets, empty for a hidden panel.
 function methods:view_panel(panel, viewer)
+    local outer = self.viewing_for
+    self.viewing_for = viewer
     local ok, result = self:run_view(function() return self:collect(panel.fn, viewer) end)
+    self.viewing_for = outer
     if ok then
         local fits, problem = pcall(views.check_size, result, "What this panel shows can't be sent: ")
         if not fits then ok, result = false, problem end
@@ -412,7 +415,10 @@ end
 -- The rules decide each item's fields, and the page shows the fields that it knows. Each
 -- item has a `post`, a reference of a clickable action, like "(Post 3)".
 function methods:view_feed(feed, viewer)
+    local outer = self.viewing_for
+    self.viewing_for = viewer
     local ok, result = self:run_view(function() return feed.fn(viewer) end)
+    self.viewing_for = outer
     if ok then
         local plain_ok, items = pcall(self.plain, self, result)
         local valid = plain_ok and type(items) == "table" and #items <= MAX_FEED

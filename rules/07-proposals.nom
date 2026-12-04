@@ -75,11 +75,12 @@ when $person says (propose in $post: $code): propose $code by $person in $post
     check that $person can propose $code
     $prop = ($person proposed $code)
     $prop was proposed in $post
-    $problem = (try enacting the proposal $prop)
+    $problem = (try enacting $code as $prop)
     if $problem: deny "Your proposal has a problem: $problem"
     $person voted "yes" on $prop
     start the voting on $prop
     reply "Your proposal" to the request: show "You proposed $prop."
 
 (check that $person can propose $code) means:
+    check that $person isn't banned
     if (the game is over): deny "The game is over."

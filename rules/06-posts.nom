@@ -3,6 +3,7 @@
 # request makes a post. The game can post too, with no author.
 ($author posted $topic saying $body) is an event called (Post $n) with checks:
     if ($author == (nil)): return
+    check that $author isn't banned
     unless ($author is asking to post $topic saying $body):
         $author lacks "a request to start this post"
 

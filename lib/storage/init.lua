@@ -12,12 +12,17 @@
 --           an entry's events as they happen, in the transaction that saves the entry
 --           (see Game:commit). When the game replays entries, like after a revert, it
 --           first forgets their events. Replaying the entries records the events again.
+--   blocked_texts: the hashes of the text values that the operator removed (see
+--                  storage/events.lua)
 --   game_info: facts about the game's data, like the number of entries that the data
 --              includes (see EventLog:fact)
 --   dm_messages, dm_reads, dm_blocks, dm_reports: the direct messages between people,
 --   their blocks and the evidence of reports (see storage/direct_messages.lua).
 --                          Nothing about them is in the journal or in the events, so a
 --                          replay and a revert leave them as they are.
+--
+-- SQLite overwrites deleted content with zeros (secure_delete), so text that the operator
+-- removes leaves the file (see redaction.lua).
 --
 -- The database is in write-ahead-log mode, and a commit doesn't wait for the disk. So a
 -- crash of the machine can lose the last few entries. A crash never leaves part of an
@@ -33,6 +38,7 @@ local Storage = SqliteQueries.subclass("the database")
 local SCHEMA = [[
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
+PRAGMA secure_delete = ON;
 CREATE TABLE IF NOT EXISTS journal (
     seq INTEGER PRIMARY KEY,
     time INTEGER NOT NULL,

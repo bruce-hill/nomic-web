@@ -30,11 +30,11 @@ when $person says (say $message):
     do nothing
 
 when $person says (enact the code: $code):
-    enact the proposal ($person proposed $code)
+    enact $code as ($person proposed $code)
 
 # Anyone can try some code as a proposal, and hear the problem with enacting it
 when $person says (try the code: $code):
-    $problem = (try enacting the proposal ($person proposed $code))
+    $problem = (try enacting $code as ($person proposed $code))
     $result = ("Problem: $problem" if $problem else "No problem.")
     reply "Trial" to the request: show $result
 

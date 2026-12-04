@@ -9,12 +9,15 @@
     "handler: vote no on"
     "listener: after ($$1 voted $$2 on $$3): decide $$3"
     "listener: after (voting on $$1 ended): decide $$1"
-    "listener: after (proposal $$1 was enacted): require majority approval for $$1"
+    |listener: after (proposal $$1 was enacted): require majority approval for
+    .. $$1
+
     "event: 1 defined the 2 3 as"
+    "hook: protection"
 }
 
 # An action and an event with the same name are one definition. The kernel asks this about
-# each listener that says a proposal lacks something.
+# each listener that says a proposal lacks something (see the hook below).
 (the $kind $name is protected) means:
     $protected = (everything that (the protected definitions) calls)
     if ($protected contains "$kind: $name"): return (yes)
@@ -22,8 +25,10 @@
     if ($kind == "event"): return ($protected contains "action: $name")
     return (no)
 
-# The kernel records this before each statement that changes a definition. The starting
-# rules skip these checks.
+protect definitions with (the $kind $name is protected)
+
+# The kernel records this before each statement that changes a definition. These are the
+# event's checks. The starting rules skip them.
 ($definer defined the $kind $name as $code) is an event called (Rule $n) with
 ..checks:
     if (the $kind $name is protected): require supermajority approval

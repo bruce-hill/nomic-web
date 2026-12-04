@@ -23,7 +23,7 @@ ADMIN_FLAGS := $(foreach id,$(ADMINS),--admin $(id))
 export LUA_PATH := $(shell luarocks --lua-version=5.5 path --lr-path);;
 export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 
-LUA_SOURCES := bin/server.lua bin/auth.lua bin/draft.lua $(wildcard lib/*.lua) $(wildcard lib/*/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
+LUA_SOURCES := bin/server.lua bin/auth.lua bin/draft.lua bin/redact.lua $(wildcard lib/*.lua) $(wildcard lib/*/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
 TESTS := $(wildcard tests/test_*.lua)
 
 .PHONY: run live check fmt claude-hooks test clean lua
@@ -100,6 +100,7 @@ claude-hooks:
 
 test: check lua
 	@for t in $(TESTS); do $(LUA) "$$t" || exit 1; done
+	@node --test tests/js/
 
 clean:
 	rm -f state/game.db state/game.db-wal state/game.db-shm

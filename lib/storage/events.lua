@@ -15,6 +15,8 @@
 --           sequence number.
 --   texts: each long argument, by its hash (see storage/argument_codec.lua, which also
 --          says how each argument is kept)
+--   blocked_texts: the SHA-256 hashes of the text values that the operator removed (see
+--                  redaction.lua). The game refuses a new request with one of the values.
 --
 -- Writes to the record join the transactions of the game's sandbox (see
 -- EventLog:transaction). So when a transaction is rolled back, the events that happened
@@ -57,7 +59,8 @@ local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub 
     "CREATE INDEX IF NOT EXISTS events_by_ordinal ON events (stub, ordinal)",
     "CREATE INDEX IF NOT EXISTS events_by_entry ON events (entry)",
     "CREATE TABLE IF NOT EXISTS texts (hash TEXT PRIMARY KEY, kept TEXT NOT NULL) WITHOUT ROWID",
-    "CREATE TABLE IF NOT EXISTS game_info (name TEXT PRIMARY KEY, value TEXT NOT NULL)"}
+    "CREATE TABLE IF NOT EXISTS game_info (name TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    "CREATE TABLE IF NOT EXISTS blocked_texts (hash TEXT PRIMARY KEY) WITHOUT ROWID"}
 for i = 1, MAX_ARGUMENTS do
     SCHEMA[#SCHEMA + 1] = "CREATE INDEX IF NOT EXISTS events_by_a" .. i .. " ON events (stub, a" .. i .. ", sequence)"
 end
@@ -165,6 +168,9 @@ function events.open(db)
         return row[1]
     end
     self.delete_after = self:prepare("DELETE FROM events WHERE entry > ?")
+    self.insert_blocked = self:prepare("INSERT OR IGNORE INTO blocked_texts (hash) VALUES (?)")
+    self.select_blocked = self:prepare("SELECT 1 FROM blocked_texts WHERE hash = ?")
+    self.blocked_count = self:rows(self:prepare("SELECT COUNT(*) FROM blocked_texts"))[1][1]
     -- The prepared queries (see where), by kind and by the number of the argument whose
     -- index the query uses, or 0
     self.queries = {}
@@ -433,6 +439,34 @@ end
 function EventLog:forget_after(entry)
     -- The starting rules' events have no entry (see Kernel.start)
     if entry == 0 then self:rows(self.delete_all) else self:rows(self.delete_after, entry) end
+end
+
+-- Add the hash of a removed text value to the blocklist (see redaction.lua)
+function EventLog:block(hash)
+    self:rows(self.insert_blocked, hash)
+    self.blocked_count = self.blocked_count + 1
+end
+
+-- Whether some plain data has a text value whose hash is on the blocklist. The check
+-- hashes nothing while the blocklist is empty.
+function EventLog:has_blocked_text(value)
+    if self.blocked_count == 0 then return false end
+    local digest = require("openssl.digest")
+    local seen = {}
+    local function blocked(v)
+        if type(v) == "string" then
+            local hash = string.gsub(digest.new("sha256"):final(v), ".",
+                function(c) return string.format("%02x", string.byte(c)) end)
+            return self:rows(self.select_blocked, hash)[1] ~= nil
+        end
+        if type(v) ~= "table" or seen[v] then return false end
+        seen[v] = true
+        for _, item in pairs(v) do
+            if blocked(item) then return true end
+        end
+        return false
+    end
+    return blocked(value)
 end
 
 -- The text of one of the game's facts about its database as a whole, or nil if the

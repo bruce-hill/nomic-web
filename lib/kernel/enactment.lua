@@ -13,9 +13,6 @@ local DEFINED, ENACTED = actions.DEFINED, actions.ENACTED
 
 local MAX_TRIES = 2       -- the most uses of (try enacting) in one run (see methods:try_enacting)
 local SUMMARY_LENGTH = 48 -- the most codepoints in a summary of code for a title
--- The rules' action that says whether a definition is protected, and its number of
--- arguments (see methods:unprotected_listener)
-local PROTECTED, PROTECTED_ARGUMENTS = "the 1 2 is protected", 2
 
 local enactments = {}
 
@@ -56,13 +53,14 @@ function methods:changed_definition(before, stub, after, key)
     self.enactment.definitions[before .. label .. (after or "")] = true
 end
 
--- Enact a proposal's code, from the proposal's event ($author proposed $code). Each of
--- the code's top-level statements becomes a rule (see Kernel:plan). Then the kernel
--- records (proposal $prop was enacted). If the code fails or doesn't compile, it has done
+-- Enact some code as a proposal, like (enact $code as (Proposal 3)). The rules pass the
+-- code and the proposal's handle, and the kernel never reads the rules' proposal event.
+-- Each of the code's top-level statements becomes a rule (see Kernel:plan). Then the
+-- kernel records (proposal $prop was enacted). If the code fails or doesn't compile, it has done
 -- nothing, and none of its statements are rules (the definitions-are-rules invariant).
 -- The caller gets the error. A caller that catches the error carries on, and the steps
 -- that led to the enactment still count, like the vote that approved the code.
-function methods:enact_proposal(prop)
+function methods:enact_proposal(prop, code)
     if self.viewing then error("A panel can't enact anything.", 0) end
     if self.setting_up then error("A rule can't enact anything while the rules run again.", 0) end
     if not self.entry_number then error("Proposals can only be enacted while the game handles an entry.", 0) end
@@ -72,7 +70,7 @@ function methods:enact_proposal(prop)
     if self.enactment or self.proposal then
         error("Nothing can be enacted while other code is being enacted or tried.", 0)
     end
-    local code = self:unenacted_code(prop)
+    self:check_unenacted(prop, code)
     self:atomically(function()
         self.proposal = prop
         self:enact_code(prop, code, function()
@@ -83,11 +81,11 @@ function methods:enact_proposal(prop)
     end)
 end
 
--- The code of a proposal. This function fails if the kernel has enacted the proposal.
-function methods:unenacted_code(prop)
-    local _, code = self:proposal_of(prop)
+-- Fail if the code isn't text, or if the kernel has enacted the proposal
+function methods:check_unenacted(prop, code)
+    if type(code) ~= "string" then error("A proposal's code has to be text.", 0) end
+    if prop == nil then error("Code is enacted as a proposal, like (enact $code as (Proposal 3)).", 0) end
     if self:was_enacted(prop) then error(tostring(prop) .. " has already been enacted.", 0) end
-    return code
 end
 
 -- Run a proposal's code as an enactment in the running code's limits, and then record
@@ -101,9 +99,11 @@ function methods:enact_code(prop, code, checks)
 end
 
 -- The key of a running listener that isn't protected, or nil. A listener is protected
--- only if the rules' (the "listener" $key is protected) gives true.
+-- only if the rules' protection hook gives true for "listener" and the key (see
+-- kernel_hook). Without the hook, no listener is protected.
 function methods:unprotected_listener()
-    local protected = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(PROTECTED))
+    local stub = self.hooks.protection
+    local protected = stub and rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     for _, key in ipairs(self.listener_stack) do
         local ok, answer = pcall(protected, "listener", key)
         if not (ok and answer == true) then return key end
@@ -188,6 +188,7 @@ function methods:changed_definitions()
     for _, kept in ipairs({self.handlers, self.player_actions, self.quoted}) do
         for _, stub in ipairs(changedkeys(kept)) do changed["handler: " .. stub] = true end
     end
+    for _, name in ipairs(changedkeys(self.hooks)) do changed["hook: " .. name] = true end
     return changed
 end
 
@@ -210,8 +211,9 @@ function methods:implied_by(key, allowed)
     return false
 end
 
--- The dry run of a proposal: what enacting the proposal would do now. The report format
--- is {lacks, events}, or {problem} if the code fails. `lacks` lists the reasons that the
+-- The dry run of some code as a proposal: what enacting the code would do now. The report format
+-- is {lacks, events, broken}, or {problem} if the code fails. `broken` lists the views
+-- that would fail (see Kernel:broken_views). `lacks` lists the reasons that the
 -- proposal lacks, in order, without duplicates. The proposal's own lacks count as met, so
 -- the dry run takes the path that the real run takes once the proposal has what it lacks.
 -- `events` lists the events that the dry run recorded, in order, as {handle, text}.
@@ -220,15 +222,16 @@ end
 -- depend on time, so a replay computes the same answer. The code's work doesn't count
 -- against the limits of the code that asks. The sandbox keeps each report while the game
 -- stays the same (see Kernel:state_key).
-function methods:dry_run_of(prop)
+function methods:dry_run_of(prop, code)
     if self.enactment or self.proposal then
         error("A dry run can't start while code is being enacted or tried.", 0)
     end
     local key, kept = self:state_key(), self.dry_runs
-    if kept and kept.key == key and kept.reports[prop] then
+    local which = tostring(prop) .. "\0" .. tostring(code)
+    if kept and kept.key == key and kept.reports[which] then
         -- Code that gets a kept report depends on what the dry run read
-        self:add_reads(kept.reads[prop])
-        return kept.reports[prop]
+        self:add_reads(kept.reads[which])
+        return kept.reports[which]
     end
     -- The reads are noted inside the rolled-back work, since the rollback undoes changes
     -- to tables that were made outside it (see Kernel:worked_out_noting_reads)
@@ -237,22 +240,43 @@ function methods:dry_run_of(prop)
             local reads, result = self:noting_reads(function()
                 self.limits = self.REPLAYED_LIMITS
                 local ok, problem = self:run(function()
-                    local code = self:unenacted_code(prop)
+                    self:check_unenacted(prop, code)
                     -- The dry run's own code isn't run by the listeners that asked for it
                     self.dry_run, self.proposal = {prop=prop, lacks={}, seen={}, events={}}, prop
                     self.listener_stack = {}
                     self:enact_code(prop, code)
                 end, self.SILENT)
                 if not ok then return {problem=short(problem)} end
-                return {lacks=self.dry_run.lacks, events=self.dry_run.events}
+                local report = {lacks=self.dry_run.lacks, events=self.dry_run.events}
+                self.dry_run, self.proposal = nil, nil
+                report.broken = self:broken_views()
+                return report
             end)
             return {reads=reads, result=result}
         end)
         return worked.result, worked.reads
     end)
     if not (self.dry_runs and self.dry_runs.key == key) then self.dry_runs = {key=key, reports={}, reads={}} end
-    self.dry_runs.reports[prop], self.dry_runs.reads[prop] = report, reads
+    self.dry_runs.reports[which], self.dry_runs.reads[which] = report, reads
     return report
+end
+
+-- The problems of the panels and feeds that fail for a sample viewer, the first person in
+-- the game, as text. A dry run reports them, so voters see a proposal that would break the
+-- page.
+function methods:broken_views()
+    local ids = self:everyone_ids()
+    if #ids == 0 then return {} end
+    local viewer, broken = self:person(ids[1]), {}
+    for _, panel in ipairs(self.panels) do
+        local shown = self:view_panel(panel, viewer)
+        if shown.error then broken[#broken + 1] = 'the panel "' .. panel.name .. '": ' .. shown.error end
+    end
+    for _, feed in ipairs(self.feeds) do
+        local shown = self:view_feed(feed, viewer)
+        if shown.error then broken[#broken + 1] = 'the feed "' .. feed.name .. '": ' .. shown.error end
+    end
+    return broken
 end
 
 -- Run some code as the next enactment would run it, and return the code's report (see
@@ -358,11 +382,6 @@ function methods:check_new_actions()
     for _, name in ipairs(changedkeys(runtime)) do
         local value, stub = rawget(runtime, name), Text.from_lua_id(name)
         if type(value) == "function" then self:check_captures(self:label(stub), value) end
-        if stub == PROTECTED and type(value) == "function"
-            and debug.getinfo(value, "u").nparams ~= PROTECTED_ARGUMENTS then
-            error("The kernel calls (the $kind $name is protected) with 2 arguments, so the action has to have "
-                .. "2 arguments.", 0)
-        end
     end
 end
 
@@ -382,16 +401,18 @@ function methods:check_captures(what, fn)
     end
 end
 
--- Try enacting a proposal, and return the problem, or nil (see kernel/trial.lua).
+-- Try enacting some code as a proposal, and return the problem, or nil (see
+-- kernel/trial.lua).
 -- self.tried keeps the result of each try in a run, and the entry records the results for
 -- replays.
-function methods:try_enacting(prop)
+function methods:try_enacting(prop, code)
     if self.enactment or self.proposal then
         error("Code that's being enacted or tried can't try enacting anything.", 0)
     end
+    self:check_unenacted(prop, code)
     self.tries = self.tries + 1
     if self.tries > MAX_TRIES then error("That's too many tries at enacting.", 0) end
-    local problem = self.effects.try(prop, self.tries)
+    local problem = self.effects.try(prop, code, self.tries)
     self.tried[self.tries] = problem or false
     return problem
 end

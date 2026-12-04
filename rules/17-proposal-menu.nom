@@ -28,7 +28,8 @@ menu "Proposal" on (Post $id) for $viewer:
     ..else: show code (the code of $prop)
 
 (show what $prop needs) means:
-    show the dry run report (the effects of enacting the proposal $prop)
+    show the dry run report
+    ..(the effects of enacting (the code of $prop) as $prop)
 
 (show the vote bars of $prop) means:
     $players = (length of (everyone))

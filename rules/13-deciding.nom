@@ -12,7 +12,8 @@
 
 # Trying a proposal's code makes slower checks than the dry run, so a proposal can pass
 # its dry run and still fail
-($prop can't be enacted) means ((try enacting the proposal $prop) != (nil))
+($prop can't be enacted) means
+..((try enacting (the code of $prop) as $prop) != (nil))
 
 ($prop is open) means (
     all of:
@@ -34,12 +35,12 @@
     return $open
 
 ($prop has passed) means:
-    $report = (the effects of enacting the proposal $prop)
+    $report = (the effects of enacting (the code of $prop) as $prop)
     return ((not $report.problem) and ($report.lacks is empty))
 
 # A proposal also fails once it can't get majority approval, or once voting on it ends
 ($prop has failed) means:
-    if ((the effects of enacting the proposal $prop).problem != (nil)):
+    if ((the effects of enacting (the code of $prop) as $prop).problem != (nil)):
         return (yes)
 
     unless ($prop can still get majority approval): return (yes)
@@ -49,7 +50,7 @@
     unless ($prop is open): return
     if ($prop has passed):
         proposal $prop was approved
-        try: enact the proposal $prop
+        try: enact (the code of $prop) as $prop
         ..if it fails with $problem:
             $post = (the post of $prop)
             announce "⚠️ $prop passed, but it couldn't be enacted: $problem"

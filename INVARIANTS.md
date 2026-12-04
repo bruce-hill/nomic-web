@@ -7,6 +7,10 @@ Game code never yields, so the only concurrency is between the connections' coro
 - **replay**: Replaying the effective entries of `game.history` in a new sandbox gives the
   same data as the live game. A revert `{revert_to=N}` forgets the data after entry N and
   replays from there. The tests replay every game that they make (see tests/harness.lua).
+- **redaction**: Replaying a redacted journal gives the rebuilt data. The redaction command
+  replaces text in the journal, the events, `texts` and the direct messages, and the entry
+  numbers, sequence numbers and ordinals stay the same (see lib/redaction.lua). No table
+  and no file of the database keeps the removed text afterward.
 - **atomic-entries**: The game adds an entry to the history and saves it in one
   transaction. If saving fails, the entry never happened.
 - **connections**: Every person in `by_id` has a connection that is reading, and appears

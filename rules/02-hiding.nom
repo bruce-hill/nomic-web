@@ -12,8 +12,18 @@
     unless ($target can be hidden):
         deny "Only a message or a post can be shown again."
 
-    $moderator = (the person who is saying (unhide $target))
+    $moderator = (the moderator who is asking to show $target again)
     check that $moderator has moderator powers
+
+# A moderator shows a target again by asking, or by granting the author's appeal of the hide
+# (see rules/30-appeals.nom).
+(the moderator who is asking to show $target again) means:
+    $moderator = (the person who is saying (unhide $target))
+    if $moderator: return $moderator
+    $moderator = (the person who is saying (grant the appeal (?) saying (?)))
+    $hide = (the last time ($target was hidden by (?)))
+    if ($moderator and ($moderator is granting an appeal of $hide)):
+        return $moderator
 
 ($target can be hidden) means (($target is a message) or ($target is a post))
 

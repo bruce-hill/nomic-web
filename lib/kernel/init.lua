@@ -15,12 +15,13 @@ local errors = require("errors")
 local actions = require("kernel.actions")
 local reading = require("kernel.reading")
 local enactment = require("kernel.enactment")
+local attestations = require("kernel.attestations")
 local tables = require("tables")
 local views = require("kernel.views")
 local timers = require("kernel.timers")
 local hmac = require("openssl.hmac")
 local find_by, copy_of, sorted_keys = tables.find_by, tables.copy_of, tables.sorted_keys
-local PROPOSED, ENACTED, DEFINED, PROFILED = actions.PROPOSED, actions.ENACTED, actions.DEFINED, actions.PROFILED
+local ENACTED, DEFINED, PROFILED = actions.ENACTED, actions.DEFINED, actions.PROFILED
 local SENT, REPORTED, KERNEL_ONLY, KERNEL_RECORDED = actions.SENT, actions.REPORTED, actions.KERNEL_ONLY,
     actions.KERNEL_RECORDED
 local short, describe, for_log = errors.short, errors.describe, errors.for_log
@@ -243,6 +244,8 @@ function Kernel.new(event_log, time, starting)
     --   last. A key is a listener's key, like "after ($1 voted $2 on $3): decide $3" (see
     --   Kernel:fire).
     -- - handlers: the handler for each type of request, from (when $player says ...).
+    -- - hooks: the stub of the action of each hook that the rules registered, by the hook's
+    --   name, like "the 1 2 is protected" for "protection" (see kernel_hook).
     -- - timing: how many timers' actions are running (see timers.run).
     -- - proposal: the proposal whose code is running, or nil (see Kernel:enact_proposal).
     -- - dry_run: the dry run that's running, or nil (see Kernel:dry_run_of).
@@ -260,6 +263,8 @@ function Kernel.new(event_log, time, starting)
     --   the timer's action schedules starts at this time (see timers.schedule).
     -- - viewing: the function of the view that the game is working out, or nil (see
     --   Kernel:run_view).
+    -- - viewing_for: the viewer of the panel, menu or feed that the game is working out,
+    --   or nil (see Kernel:running_for).
     -- - reads: what the running view has read so far, or nil (see Kernel:noting_reads).
     -- - viewing_views: true while the sandbox works out views (see Kernel:worked_out).
     -- - views_kept: the views that the sandbox keeps (see Kernel:kept_views).
@@ -267,7 +272,7 @@ function Kernel.new(event_log, time, starting)
     self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, feeds={}, clickables={},
         events={}, event_checks={}, event_names={}, named_events={}, listener_stack={}, timing=0,
-        statement_defines={}, handlers={},
+        statement_defines={}, handlers={}, hooks={},
         event_log=event_log, event_count=event_log:latest(), enacting=0,
         people=new_people(function(id) return self:profile(id) end),
         building={}}, Kernel)
@@ -333,6 +338,8 @@ function Kernel.new(event_log, time, starting)
     -- the kernel's actions and the stdlib's actions, so rules can redefine those.
     self.base = copy_of(runtime)
     for stub in pairs(stub_actions) do self.base[Text.as_lua_id(stub)] = nil end
+    -- The rules register the checks of these kernel events by defining them again
+    for _, stub in ipairs({DEFINED, timers.CANCELLED}) do self.base[Text.as_lua_id(stub)] = nil end
     -- The calls in each chunk of code, by the chunk's text (see calls_in in
     -- kernel/analysis.lua)
     self.calls = {}
@@ -354,19 +361,16 @@ end
 -- A sandbox for a new game. `rules` is a list of the starting rules' code, by default
 -- rules/*.nom. The kernel records the rules' definition events, and then runs their code
 -- like a restart. So each definition's code compiles with its rule. A starting rule that
--- fails is the kernel's error. The starting rules have to define the definition event.
+-- fails is the kernel's error.
 function Kernel.start(event_log, rules)
     local sandbox = Kernel.new(event_log, nil, rules or default_rules)
     if #sandbox.problems > 0 then error("A starting rule failed: " .. sandbox.problems[1], 0) end
-    if not sandbox.events[DEFINED] then
-        error("The starting rules have to define ($definer defined the $kind $name as $code), "
-            .. "called (Rule $n).", 0)
-    end
     return sandbox
 end
 
 -- Record the definition events of the starting rules, with no definer, no entry and no
--- time. The definition event isn't defined yet, so its checks and listeners don't run.
+-- time. The rules haven't registered the definition event's checks yet, so its checks and
+-- listeners don't run.
 -- The events' handles number the rules from 1. A starting rule can only define things,
 -- since only definitions run again. Each variant of an action has an event.
 function Kernel:record_starting_rules(rules)
@@ -454,16 +458,6 @@ function Kernel:record_own(stub, ...)
     self.recording_own = nil
     if not ok then error(result, 0) end
     return result
-end
-
--- The author and the code of a proposal, from the proposal's event. This function fails
--- if `prop` isn't the handle of a proposal that the rules can see.
-function Kernel:proposal_of(prop)
-    local sequence, stub = self:occurrence(prop)
-    if not sequence or stub ~= PROPOSED then error(tostring(prop) .. " isn't a proposal.", 0) end
-    local author, code = self.event_log:arguments(sequence, self.person_of)
-    if type(code) ~= "string" then error(tostring(prop) .. " has no code.", 0) end
-    return author, code
 end
 
 -- Whether the kernel has enacted a proposal
@@ -756,7 +750,7 @@ Kernel.SOURCE = debug.getinfo(1, "S").source
 
 -- The kernel's methods that other files define, by the part of the game that they're
 -- about
-for _, module in ipairs({analysis, views, reading, enactment}) do
+for _, module in ipairs({analysis, views, reading, enactment, attestations}) do
     for name, fn in pairs(module.methods) do
         assert(rawget(Kernel, name) == nil, name)
         Kernel[name] = fn

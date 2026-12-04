@@ -30,8 +30,8 @@ local LIVE_LIMITS = {instructions=1e6, memory=256 * 1024, seconds=1}
 -- - reply(reply) gets each view that the rules send back to the person whose request the
 --   sandbox is handling. The reply format is {title, parts}. A reply isn't kept.
 -- - send(request) gets each request that the code sends, and returns the answer.
--- - try(prop, n) returns the problem with enacting the proposal for the run's nth try, or
---   nil. The entry records each try's result for replays.
+-- - try(prop, code, n) returns the problem with enacting some code as a proposal for the
+--   run's nth try, or nil. The entry records each try's result for replays.
 local function ignore() end
 
 -- Effects that do nothing, with `try` as the `try` effect
@@ -45,7 +45,7 @@ local VIEWING = inert(failing("A panel can't try enacting anything."))
 
 -- The effects for a replay of an entry. A replay gives the first run's results.
 local function replaying(entry)
-    return inert(function(_, n) return entry.recorded[n] or nil end)
+    return inert(function(_, _, n) return entry.recorded[n] or nil end)
 end
 
 local Sandbox = {}

@@ -1,11 +1,25 @@
-# Moderators hide messages, ban people and decide on reports. The game starts with no
-# moderators. A proposal with majority approval makes a person a moderator. A proposal
-# with majority approval also takes a person's moderator powers away, unless the person
-# asks to give them up.
+# Moderators hide messages, ban people and decide on flags and appeals. The first person
+# in the game becomes a moderator, so someone can act on abuse. After that, a proposal with
+# majority approval makes a person a moderator. A proposal with majority approval also
+# takes a person's moderator powers away, unless the person asks to give them up.
 ($person gained moderator powers) is an event with checks:
     unless ($person is a person): deny "Only a person can be a moderator."
     if ($person has moderator powers): deny "$person is already a moderator."
+    if ($person can be the first moderator): return
     require majority approval
+
+# Only the first person in the game can be the first moderator, and only before anyone
+# else had moderator powers.
+($person can be the first moderator) means:
+    if (((?) gained moderator powers) happened): return (no)
+    $people = (everyone)
+    return ($person == $people.1)
+
+(make $person the first moderator) means:
+    if ($person can be the first moderator): $person gained moderator powers
+
+after ($person set their profile to $profile) do
+..(make $person the first moderator)
 
 ($person lost moderator powers) is an event with checks:
     unless ($person has moderator powers): deny "$person isn't a moderator."

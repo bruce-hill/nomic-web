@@ -1,0 +1,64 @@
+# A moderator can ban a person from the game, with a reason that the person sees. A banned
+# person can't post, propose, vote, react or send messages, and the vote counts skip them.
+# A moderator can't ban another moderator. $source is the moderator who banned the person.
+($person was banned by $source because $reason) is an event with checks:
+    unless ($person is a person): deny "Only a person can be banned."
+    if ($person is banned): deny "$person is already banned."
+    if ($person has moderator powers): deny "A moderator can't be banned."
+    check that $source has moderator powers
+    unless ($source is saying (ban $person because $reason)):
+        $source lacks "a request to ban this person"
+
+    check that $reason can be a note
+
+# A moderator unbans a person by asking, or by granting the person's appeal of the ban
+# (see rules/30-appeals.nom).
+($person was unbanned by $source) is an event with checks:
+    unless ($person is banned): deny "$person isn't banned."
+    check that $source has moderator powers
+    $ban = (the last time ($person was banned by (?) because (?)))
+    unless (
+        ($source is saying (unban $person)) or
+        ..($source is granting an appeal of $ban)
+    ): $source lacks "a request to unban this person"
+
+($person is banned) is true from ($person was banned by (?) because (?)) until
+..($person was unbanned by (?))
+
+when $person says (ban $banned because $reason):
+    $banned was banned by $person because $reason
+
+when $person says (unban $banned): $banned was unbanned by $person
+
+(the reason that $person is banned) means:
+    the last time ($person was banned by (?) because ?$reason)
+    return $reason
+
+# The checks of posts, proposals, votes, reactions and messages call this
+(check that $person isn't banned) means:
+    if ($person is banned):
+        $reason = (the reason that $person is banned)
+        deny "You're banned from the game: $reason"
+
+# A note, like a flag's note or a ban's reason, is text of at most 1000 codepoints
+(check that $note can be a note) means:
+    unless ($note is text): deny "A note has to be text."
+    if ((the number of codepoints in $note) > 1000):
+        deny "A note can be at most 1000 codepoints."
+
+# A banned person sees the ban and its reason, with a button to appeal it
+panel "Your ban" for $viewer:
+    unless (($viewer is a person) and ($viewer is banned)): return
+    $ban = (the last time ($viewer was banned by ?$source because ?$reason))
+    show "$source banned you: $reason"
+    button "Appeal the ban" fills |appeal $ban saying ""
+
+# A moderator's menu for a person has a button to ban the person or to unban them
+menu "Ban" on (Person $who) for $viewer:
+    unless ($viewer is a person): return
+    unless (($viewer != $who) and ($viewer has moderator powers)): return
+    if ($who is banned):
+        button "Unban": unban $who
+    ..else:
+        unless ($who has moderator powers):
+            button "Ban" fills |ban $who because ""

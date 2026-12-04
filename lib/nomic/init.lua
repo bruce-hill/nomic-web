@@ -43,6 +43,7 @@ local MAX_PRINTED = 64 * 1024  -- bytes of printed text that the log keeps
 local MAX_PROFILE = 16        -- fields in a person's profile
 local ALARM_RETRY = 60000     -- milliseconds that timers wait if they're still due after an alarm
 local CHAT = "say"            -- the type of request for table talk, like (say $message)
+local DAY = 24 * 60 * 60 * 1000  -- milliseconds in a day
 local function ignore() end
 
 -- The system's time as a whole number of milliseconds since 1970. Each entry of the
@@ -211,6 +212,9 @@ end
 --          default is the starting rules in rules/*.nom.
 --   replay: if true, the game replays the whole history, even if the database already
 --           has the game's data (see Game:rebuild)
+--   daily_bytes: optional, the most bytes of requests that one person can send in a day
+--                (see Game:spend). The operator sets it, so a mistake in a rule can't fill
+--                the database.
 function Game.new(opts)
     local self = setmetatable({}, Game)
     self.history = opts.history or {}
@@ -250,7 +254,41 @@ function Game.new(opts)
     local head = math.tointeger(tonumber(log:fact("head") or "")) or 0
     if opts.replay or log:fact("version") ~= code_version.hash or head > #self.history then head = 0 end
     self:rebuild(trusted_entry(self.history, head))
+    self.daily_bytes = opts.daily_bytes
+    -- The bytes of each person's requests in the last day, as a list of {time, bytes} by
+    -- the person's ID. The game reads the last day of the history once.
+    self.spent = {}
+    if self.daily_bytes then
+        local i = #self.history
+        while i > 0 do
+            local entry = self.history[i]
+            if not entry.time or entry.time <= (self.last_time or 0) - DAY then break end
+            if entry.person and entry.request ~= nil then
+                local list = self.spent[entry.person] or {}
+                table.insert(list, 1, {entry.time, #plain_data.serialize(entry.request)})
+                self.spent[entry.person] = list
+            end
+            i = i - 1
+        end
+    end
     return self
+end
+
+-- Count `bytes` of a request against a person's daily quota (see Game.new's daily_bytes).
+-- Returns false if the request would go over the quota, and then nothing is counted.
+function Game:spend(person, bytes, time)
+    if not self.daily_bytes then return true end
+    local list, total = {}, bytes
+    for _, item in ipairs(self.spent[person] or {}) do
+        if item[1] > time - DAY then
+            list[#list + 1] = item
+            total = total + item[2]
+        end
+    end
+    self.spent[person] = list
+    if total > self.daily_bytes then return false end
+    list[#list + 1] = {time, bytes}
+    return true
 end
 
 -- The time to record for a new entry of the history, in milliseconds since 1970. The
@@ -375,7 +413,7 @@ function Game:handle_entry(entry, who, reply)
             send=ignore,
             -- A trial enacts a proposal and then undoes the code's work (see
             -- kernel/trial.lua)
-            try=function(prop) return trial(self.sandbox, prop, self.log) end,
+            try=function(prop, code) return trial(self.sandbox, prop, code, self.log) end,
         }
         local saved, sent, run_ok, result, output = pcall(self.commit, self, entry, function()
             local handled, answer, salvaged = self.sandbox:handle(entry, effects, #self.history + 1)
@@ -430,8 +468,14 @@ function Game:answer(person, request, thread, reply)
     if not ok or #request_text > MAX_REQUEST then
         return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
     end
+    if self.event_log:has_blocked_text(request) then
+        return false, "That text was removed from the game, so it can't be sent again."
+    end
     -- Timers that are already due run first, so the history stays in chronological order
     self:run_due()
+    if not self:spend(person, #request_text, self:now()) then
+        return false, "You've sent as much as you can today. Try again tomorrow."
+    end
     local kind = type(request) == "table" and tostring(request.type) or type(request)
     -- The rules can read the messages that were posted before this request (see
     -- Kernel:message_handles)

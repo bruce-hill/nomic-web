@@ -1,0 +1,109 @@
+# A person can flag a message or a post for the moderators, like (Flag 3), with a note.
+# Only the person's own request makes a flag. A person can make at most 5 flags an hour.
+($reporter flagged $target saying $note) is an event called (Flag $n) with
+..checks:
+    unless ($reporter is saying (flag $target saying $note)):
+        $reporter lacks "a request to flag this"
+
+    unless ($target can be flagged):
+        deny "You can only flag a message or a post."
+
+    check that $note can be a note
+    if (
+        (the number of flags by $reporter in the last hour) >=
+        ..(the most flags an hour)
+    ):
+        $most = (the most flags an hour)
+        deny "You can make at most $most flags an hour."
+
+($target can be flagged) means ($target can be hidden)
+(the most flags an hour) means 5
+
+(the number of flags by $person in the last hour) means:
+    $count = 0
+    $since = ((the current time) - (1 hour))
+    for $flag in times ($person flagged (?) saying (?)) newest first:
+        if ((the time of $flag) <= $since): return $count
+        $count += 1
+
+    return $count
+
+when $person says (flag $target saying $note):
+    $flag = ($person flagged $target saying $note)
+    reply "Your flag" to the request:
+        show "You flagged $target. The moderators will look at $flag."
+
+($value is a flag) means ($value is the time ((?) flagged (?) saying (?)))
+
+# A moderator closes a flag with a decision that the reporter sees
+($flag was closed by $moderator saying $decision) is an event with checks:
+    unless ($flag is a flag): deny "Only a flag can be closed."
+    if ($flag is closed): deny "$flag is already closed."
+    check that $moderator has moderator powers
+    unless ($moderator is saying (close $flag saying $decision)):
+        $moderator lacks "a request to close this flag"
+
+    check that $decision can be a note
+
+($flag is closed) means (($flag was closed by (?) saying (?)) happened)
+
+when $person says (close $flag saying $decision):
+    $flag was closed by $person saying $decision
+
+after ($reporter flagged $target saying $note) do
+..(tell the moderators about the flag by $reporter)
+
+(tell the moderators about the flag by $reporter) means:
+    $flag = (the last time ($reporter flagged ?$target saying (?)))
+    for $moderator in (the moderators):
+        notify $moderator about $flag saying "$reporter flagged $target."
+
+after ($flag was closed by $moderator saying $decision) do
+..(tell the reporter that $flag was closed)
+
+(tell the reporter that $flag was closed) means:
+    $flag is the time (?$reporter flagged ?$target saying (?))
+    the last time ($flag was closed by (?) saying ?$decision)
+    notify $reporter about $flag saying
+    .."Your flag of $target was closed: $decision"
+
+# The open flags, oldest first
+(the open flags) means:
+    $open = {}
+    for $flag in times ((?) flagged (?) saying (?)):
+        unless ($flag is closed): add $flag to $open
+
+    return $open
+
+# Moderators see the queue of open flags
+panel "Open flags" for $viewer:
+    unless (($viewer is a person) and ($viewer has moderator powers)): return
+    $open = (the open flags)
+    if ($open is empty): return
+    show header "Flag" "From" "About" "Note"
+    for $flag in $open:
+        $flag is the time (?$reporter flagged ?$target saying ?$note)
+        show row $flag $reporter $target $note
+
+# The reporter and the moderators see a flag. A moderator can close an open flag.
+menu "Flag" on (Flag $id) for $viewer:
+    $flag = (Flag $id)
+    unless ($flag is a flag): return
+    $flag is the time (?$reporter flagged ?$target saying ?$note)
+    unless (($viewer == $reporter) or ($viewer has moderator powers)): return
+    show "$reporter flagged $target: $note"
+    if ($flag is closed):
+        the last time ($flag was closed by ?$moderator saying ?$decision)
+        show "$moderator closed it: $decision"
+    ..else:
+        if ($viewer has moderator powers):
+            button "Close" fills |close $flag saying ""
+
+menu "Flag" on (Message $message) for $viewer:
+    unless ($viewer is a person): return
+    button "Flag" fills |flag $message saying ""
+
+menu "Flag" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless (($viewer is a person) and ($post is a post)): return
+    button "Flag" fills |flag $post saying ""

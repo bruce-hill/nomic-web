@@ -12,11 +12,8 @@ local short, describe = errors.short, errors.describe
 -- and it leaves the sandbox as the code left it. The code runs like a dry run (see
 -- Kernel:dry_run_of). So the proposal's own lacks count as met, and the trial finds the
 -- problems that the code would have once the proposal has what it lacks.
-local function problem_with(sandbox, prop)
+local function problem_with(sandbox, prop, code)
     sandbox.limits = LIVE_LIMITS
-    -- (The second result is the proposal's author, or the problem if there's no proposal)
-    local ok, author, code = pcall(sandbox.proposal_of, sandbox, prop)
-    if not ok then return {short(author), describe(author)} end
     local calls = {}
     local function run(fn)
         return analysis.with_calls_gathered(sandbox, calls, function() return sandbox:run(fn, SILENT) end)
@@ -37,19 +34,19 @@ local function problem_with(sandbox, prop)
 end
 
 -- The result of problem_with, rolled back so that nothing the code does lasts
-local function tried(sandbox, prop, log)
-    local results = table.pack(pcall(sandbox.rolled_back, sandbox, problem_with, sandbox, prop))
+local function tried(sandbox, prop, code, log)
+    local results = table.pack(pcall(sandbox.rolled_back, sandbox, problem_with, sandbox, prop, code))
     if results[1] then return results[3] end
     log("trying a proposal failed: " .. describe(results[2]))
     return {"Trying that didn't work."}
 end
 
--- Try enacting a proposal in the game's sandbox as it is now, which can be partway
+-- Try enacting some code as a proposal in the game's sandbox as it is now, which can be partway
 -- through an entry, and return the problem with the proposal, or nil. Trying is the
 -- kernel's work, so it doesn't count against the running code's limits. The tried code
 -- has limits of its own. The whole text of the problem goes to log(text).
-return function(sandbox, prop, log)
-    local result = Limits.run_unlimited(tried, sandbox, prop, log)
+return function(sandbox, prop, code, log)
+    local result = Limits.run_unlimited(tried, sandbox, prop, code, log)
     if result[2] then log("trying a proposal failed: " .. tostring(result[2])) end
     return result[1]
 end

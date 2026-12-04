@@ -24,7 +24,6 @@
 .rule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; color: var(--muted);
              margin: 0 0 6px; }
 .rule-head strong { color: var(--text); font-size: 13px; }
-.rule-author { color: var(--text); font-weight: 500; }
 .rule-badge { font-size: 11px; padding: 0 6px; border: 1px solid var(--border); border-radius: 4px; }
 .rule-card pre, .event-card pre { font-size: 13px; background: var(--bg); border: 1px solid var(--border);
                                   border-radius: 6px; padding: 8px 10px; margin: 0; white-space: pre; overflow-x: auto; }

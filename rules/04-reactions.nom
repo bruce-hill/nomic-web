@@ -4,6 +4,7 @@
     unless ($person is saying (react $emoji to $target)):
         $person lacks "a request to react to this"
 
+    check that $person isn't banned
     unless (($target is a message) or ($target is a post)):
         deny (
             |You can only react to a message or a post, like (Message 3) or

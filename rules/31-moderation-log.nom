@@ -1,0 +1,43 @@
+# Everyone can read the moderators' actions, newest first
+panel "Moderation log" for $viewer:
+    $actions = (the latest moderator actions)
+    if ($actions is empty): return
+    show details "Moderation log":
+        for $action in $actions: show $action.text
+
+(the most moderator actions in the log) means 20
+
+# The latest moderator actions, newest first, as {.time, .text}
+(the latest moderator actions) means:
+    $actions = {}
+    for $time in times (?$target was hidden by ?$source):
+        add {.time = (the time of $time), .text = "$source hid $target."} to
+        ..$actions
+
+    for $time in times (?$person was banned by ?$source because ?$reason):
+        add {
+            .time = (the time of $time)
+            .text = "$source banned $person: $reason"
+        } to $actions
+
+    for $time in times (?$person was unbanned by ?$source):
+        add {.time = (the time of $time), .text = "$source unbanned $person."}
+        ..to $actions
+
+    for $time in times (?$flag was closed by ?$source saying ?$decision):
+        add {
+            .time = (the time of $time)
+            .text = "$source closed $flag: $decision"
+        } to $actions
+
+    for $time in times
+    ..(?$appeal was decided ?$decision by ?$source saying ?$reason):
+        add {
+            .time = (the time of $time)
+            .text = "$source $decision $appeal: $reason"
+        } to $actions
+
+    $actions = ($actions sorted by $action -> -$action.time)
+    $most = (the most moderator actions in the log)
+    if ((length of $actions) > $most): $actions = ($actions up to $most)
+    return $actions

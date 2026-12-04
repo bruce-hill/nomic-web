@@ -12,12 +12,13 @@ when $person says (check proposal: $code):
         $indented = ($code indented)
         button "Edit" fills "check proposal:$(newline)$indented"
 
-# The report format is {.lacks, .events} or {.problem}
+# The report format is {.lacks, .events, .broken} or {.problem}. `.broken` lists the
+# panels and feeds that would fail.
 (check $code as a proposal by $person) means:
     $prop = ($person proposed $code)
-    $problem = (try enacting the proposal $prop)
+    $problem = (try enacting (the code of $prop) as $prop)
     if $problem: return {.problem = $problem}
-    return (the effects of enacting the proposal $prop)
+    return (the effects of enacting (the code of $prop) as $prop)
 
 (show the dry run report $report) means:
     if $report.problem:
@@ -30,6 +31,7 @@ when $person says (check proposal: $code):
         $needs = ($lacks joined in a phrase with "and")
         show "This needs $needs."
 
+    for $broken in ($report.broken or {}): show "It would break $broken"
     $events = (quantity (length of $report.events) "event")
     show details "Enacting it would make $events happen.":
         for $event in $report.events: show code $event.text

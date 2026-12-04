@@ -1,7 +1,7 @@
 import {element} from "./dom.js";
 import {on} from "./events.js";
 import {online, sendJSON} from "./connection.js";
-import {widgetElements} from "./widgets.js";
+import {widgetElements, patchChildren} from "./widgets.js";
 import {knownMessages, messagesAddress, threadAddress} from "./messages.js";
 import {myId, fullNameOf} from "./people.js";
 
@@ -107,13 +107,13 @@ function showMenu(msg) {
     discussLink.classList.toggle("hidden", !msg.discuss);
   }
   const sections = Array.isArray(msg.sections) ? msg.sections : [];
-  if (msg.error !== undefined && !menu.empty) menu.box.replaceChildren();
-  else if (msg.error !== undefined) menu.box.replaceChildren(element("div", "problem", String(msg.error)));
-  else if (!sections.length) menu.box.replaceChildren(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
-  else if (standing && menu.box === standing.box) menu.box.replaceChildren(...threadMenuBlocks(sections));
-  else {
-    menu.box.replaceChildren(...sections.map(sectionElement));
-  }
+  const replace = (...nodes) => menu.box.replaceChildren(...nodes);
+  if (msg.error !== undefined && !menu.empty) replace();
+  else if (msg.error !== undefined) replace(element("div", "problem", String(msg.error)));
+  else if (!sections.length) replace(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
+  else if (standing && menu.box === standing.box) replace(...threadMenuBlocks(sections));
+  // A changed menu keeps the sections that didn't change
+  else patchChildren(menu.box, sections, sectionElement);
   if (menu.shown) settle(menu.box);
   menu.shown = true;
 }

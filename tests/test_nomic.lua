@@ -377,7 +377,7 @@ test("feeds", function()
         for _, shown in ipairs(game:menu(person, post) or {}) do list[#list + 1] = shown.name end
         return table.concat(list, ", ")
     end
-    expect(names("bob", "(Post 1)") == "Post, React, Notifications",
+    expect(names("bob", "(Post 1)") == "Post, React, Notifications, Flag",
         "a post's page shows its details, its reactions and then its other actions")
     local details = section("bob", "Post").parts
     expect(#details == 2 and details[1].kind == "heading" and details[1].text == "first"
@@ -476,7 +476,7 @@ test("notifications", function()
 end)
 
 test("moderator powers", function()
-    -- Nobody starts as a moderator. A proposal with majority approval gives powers and
+    -- The first person is a moderator. A proposal with majority approval gives powers and
     -- takes them away. A moderator can give up their own powers (see
     -- rules/03-moderators.nom).
     local game = game_with({"alice", "bob", "carol"})
@@ -486,7 +486,10 @@ test("moderator powers", function()
     local function offered(viewer, who, label)
         return find(menu_parts(game, viewer, '(Person "' .. who .. '")', "Moderator"), "label", label)
     end
-    expect(not has_powers("alice"), "nobody starts as a moderator")
+    expect(has_powers("alice") and not has_powers("bob"), "the first person is a moderator")
+    game:submit("alice", "give up moderator powers", reply)
+    game:submit("alice", '(Person "alice") gained moderator powers', reply)
+    expect(not has_powers("alice"), "only the first moderator gets powers without a proposal")
     expect(offered("bob", "alice", "Propose moderator powers").fill
         == 'propose:\n    (Person "alice") gained moderator powers', "a person's menu proposes moderator powers")
     make_moderator(game, "alice")
@@ -504,6 +507,76 @@ test("moderator powers", function()
     expect(not has_powers("carol"), "a moderator can give up their own powers")
 end)
 
+test("bans, flags and appeals", function()
+    -- A moderator bans a person with a reason. A banned person can't post, vote or react,
+    -- and can appeal the ban. Another moderator decides the appeal. People flag messages
+    -- and posts for the moderators (see rules/28-bans.nom, rules/29-flags.nom and
+    -- rules/30-appeals.nom).
+    local time = 1000000
+    local game = new_game(nil, function() return time end)
+    for _, name in ipairs({"alice", "bob", "carol", "dave"}) do join(game, name) end
+    local function yes(code) return inspect(game, "print (" .. code .. ")") == "yes" end
+    make_moderator(game, "bob")
+    send(game, "carol", 'ban (Person "dave") because "spam"')
+    expect(has(out.replies, "You lack moderator powers."), "only a moderator can ban a person")
+    send(game, "alice", 'ban (Person "bob") because "spam"')
+    expect(has(out.replies, "A moderator can't be banned."), "a moderator can't ban another moderator")
+    send(game, "alice", 'ban (Person "dave") because "spam"')
+    expect(yes('(Person "dave") is banned'), "a moderator bans a person")
+    local panel = find(game:panels("dave"), "name", "Your ban")
+    expect(panel and #panel.parts > 0 and rendered(panel.parts[1].text):find("spam", 1, true),
+        "a banned person sees the reason")
+    send(game, "dave", 'start a post about "hi"')
+    expect(has(out.replies, "You're banned from the game: spam"), "a banned person can't post")
+    send(game, "carol", 'start a post about "hi"')
+    send(game, "dave", "react \"👍\" to (Post 1)")
+    expect(has(out.replies, "You're banned from the game: spam"), "a banned person can't react")
+    expect(inspect(game, "print (length of (the votes on (Proposal 1) if the undecided vote \"yes\").yes)") == "3",
+        "the vote counts skip banned people")
+
+    -- An appeal goes to a moderator other than the one who banned the person
+    local ban = inspect(game, 'print (the last time ((Person "dave") was banned by (?) because (?)))')
+    send(game, "dave", "appeal " .. ban .. ' saying "sorry"')
+    expect(has(out.replies, "You appealed " .. ban), "a banned person appeals the ban")
+    send(game, "dave", "appeal " .. ban .. ' saying "sorry"')
+    expect(has(out.replies, "You already appealed"), "a person appeals a ban once")
+    send(game, "alice", 'grant the appeal (Appeal 1) saying "ok"')
+    expect(has(out.replies, "Another moderator has to decide") and yes('(Person "dave") is banned'),
+        "the moderator who acted can't decide the appeal")
+    send(game, "bob", 'grant the appeal (Appeal 1) saying "ok"')
+    expect(not yes('(Person "dave") is banned'), "granting an appeal of a ban unbans the person")
+
+    -- Flags go to the moderators, and a person makes at most 5 flags an hour
+    for i = 1, 6 do send(game, "carol", 'flag (Post 1) saying "flag ' .. i .. '"') end
+    expect(has(out.replies, "You can make at most 5 flags an hour."), "a person makes at most 5 flags an hour")
+    expect(#find(game:panels("alice"), "name", "Open flags").parts == 6, "moderators see the open flags")
+    expect(#find(game:panels("carol"), "name", "Open flags").parts == 0, "only moderators see the open flags")
+    time = time + 61 * 60 * 1000
+    send(game, "carol", 'flag (Post 1) saying "again"')
+    expect(has(out.replies, "You flagged (Post 1)."), "a person can flag again an hour later")
+    send(game, "carol", 'close (Flag 1) saying "fine"')
+    expect(has(out.replies, "You lack moderator powers."), "only a moderator closes a flag")
+    send(game, "alice", 'close (Flag 1) saying "fine"')
+    expect(yes("(Flag 1) is closed"), "a moderator closes a flag")
+
+    -- A hidden message's author appeals the hide
+    send(game, "carol", "rude", "(Post 1)")
+    local message = "(Message " .. game.sandbox:latest_message() .. ")"
+    send(game, "bob", "hide " .. message)
+    local hide = inspect(game, "print (the last time (" .. message .. " was hidden by (?)))")
+    send(game, "dave", "appeal " .. hide .. ' saying "mine"')
+    expect(has(out.replies, "You can only appeal"), "only the author appeals a hide")
+    send(game, "carol", "appeal " .. hide .. ' saying "not rude"')
+    send(game, "alice", 'grant the appeal (Appeal 2) saying "fair"')
+    expect(not yes(message .. " is hidden"), "granting an appeal of a hide shows the message again")
+
+    -- Everyone reads the moderators' actions
+    local log = find(game:panels("dave"), "name", "Moderation log")
+    local text = require("kernel.views").text_of(log.parts[1].parts)
+    expect(text:find("granted (Appeal 2)", 1, true) and text:find("closed (Flag 1)", 1, true)
+        and text:find("banned", 1, true), "everyone reads the moderation log (got " .. text .. ")")
+end)
+
 test("direct messages", function()
     -- The rules decide who may message whom with bans (see rules/27-direct-messages.nom).
     -- The server keeps the messages and the blocks.
@@ -515,9 +588,8 @@ test("direct messages", function()
     -- A ban needs a moderator's request
     expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "no",
         "nobody starts out banned")
-    game:submit("alice", 'ban (Person "carol") from direct messages', reply)
+    game:submit("bob", 'ban (Person "carol") from direct messages', reply)
     expect(has(out.replies, "You lack moderator powers."), "only a moderator can ban a person")
-    make_moderator(game, "alice")
     enact(game, "bob", '    (Person "carol") was banned from direct messages by (Person "alice")')
     expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "no",
         "a proposal can't ban a person in a moderator's name")
@@ -992,7 +1064,8 @@ test("panels", function()
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play",
+    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, Open appeals, "
+        .. "Moderation log",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
@@ -1049,10 +1122,11 @@ test("panels", function()
         $seen = (the number of times ($viewer saw the clock))
         show "Seen $seen times"
     panel "Sneaky" for $viewer:
-        enact the proposal (Proposal 1)]])
+        enact "(nothing) means 1" as (Proposal 1)]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
-        == "Scoreboard, Game Over, Open proposals, How to play, Broken, Clock, Sneaky",
+        == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, Open appeals, Moderation log, "
+        .. "Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
     expect(panel("carol", "Sneaky").error == "A panel can't enact anything.", "panels can't enact anything")
@@ -1066,7 +1140,8 @@ test("panels", function()
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Clock",
+    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, Open appeals, "
+        .. "Moderation log, Clock",
         "panels can be removed")
 
     -- Each definition is a rule. A definition of something that's already defined is a new
@@ -1503,8 +1578,8 @@ test("messages' menus and hiding", function()
     end
     -- The message as a person is shown it
     local function shown(person) return find(game:recent(person), "id", id) end
-    expect(sections("bob", hello) == "Reply, React", "players can reply to messages")
-    expect(sections("dave", hello) == "Reply, React", "everyone has the menu of a message in a post")
+    expect(sections("bob", hello) == "Reply, React, Flag", "players can reply to messages")
+    expect(sections("dave", hello) == "Reply, React, Flag", "everyone has the menu of a message in a post")
     expect(sections("bob", "(Message 999)") == "That isn't a message you were sent.", "a message has to exist")
     expect(sections("bob", "(nope 5)") == "Only something clickable has a menu."
         and sections("bob", "(Message $x)") == "Only something clickable has a menu.",
@@ -1528,7 +1603,7 @@ test("messages' menus and hiding", function()
     make_moderator(game, "carol")
     enact(game, "alice", "    " .. hello .. ' was hidden by (Person "carol")')
     expect(shown("bob").censored == nil, "a proposal can't hide a message in a moderator's name")
-    send(game, "alice", "hide " .. hello)
+    send(game, "dave", "hide " .. hello)
     expect(has(out.replies, "You lack moderator powers.") and shown("bob").censored == nil,
         "a person without moderator powers can't ask to hide a message")
     expect(button("carol", hello, "Hide", "Hide message"), "a moderator's menu has a button to hide the message")
@@ -1544,7 +1619,7 @@ test("messages' menus and hiding", function()
     local still_hidden = find(restarted:recent("bob"), "id", id).censored
     expect(restarted.replayed_from == #game.history and not has(out.logged, "running the rules again")
         and still_hidden == why, "a hidden message stays hidden when the game restarts")
-    send(game, "alice", "unhide " .. hello)
+    send(game, "dave", "unhide " .. hello)
     expect(shown("bob").censored, "a person without moderator powers can't show a message again")
     send(game, "carol", "unhide " .. hello)
     local again = shown("bob")
@@ -1602,7 +1677,7 @@ test("messages' menus and hiding", function()
         "clicking a person shows their menu")
     expect(sections("bob", '(Person "nobody")') == "That isn't anyone who has come to the game.",
         "only people who have come to the game have menus")
-    expect(sections("bob", hello) == "React, Quote", "rules can add a section to a menu and take one away")
+    expect(sections("bob", hello) == "React, Flag, Quote", "rules can add a section to a menu and take one away")
 
     local proposal = game:menu("bob", "(Proposal 1)")
     expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
@@ -1634,6 +1709,56 @@ test("messages' menus and hiding", function()
     game:revert("alice", after, "redo")
     expect(shown("alice").censored and #out.marked > 0 and out.marked[1].censored,
         "a later revert can undo that, and tells people")
+end)
+
+test("the kernel names no rule's stub", function()
+    -- No Lua file in lib/ names an action or an event that a rule defines. The rules give
+    -- the kernel names through registrations, like a listener or a hook. The kernel's own
+    -- events, like the definition event, aren't the rules' stubs. The stubs below are the
+    -- ones that the kernel still reads until messages, reactions, hiding, notifications,
+    -- direct messages and reports move into the rules (see PLAN.md).
+    local actions = require("kernel.actions")
+    local timers = require("kernel.timers")
+    local still_read = {["1 was hidden by"]=true, ["1 was shown again"]=true, ["what 1 sees of"]=true,
+        ["1 may message"]=true, ["1 can read the evidence of"]=true, ["the reactions 1 sees on"]=true,
+        ["1 reacted 2 to"]=true, ["1 took back 2 from"]=true, ["1 was notified 2 about"]=true,
+        ["1 read notifications up to"]=true, ["1 sent 2 in"]=true, ["1 reported 2 with evidence"]=true,
+        ["say"]=true}
+    local kernel_events = {[actions.DEFINED]=true, [timers.CANCELLED]=true}
+    for stub in pairs(actions.KERNEL_ONLY) do kernel_events[stub] = true end
+    local game = new_game()
+    local stubs = {}
+    for _, rule in ipairs(game.sandbox.rules) do
+        local kind, name = string.match(rule.key, "^(%w+): (.*)$")
+        if (kind == "action" or kind == "event" or kind == "handler") and not kernel_events[name]
+            and not still_read[name] then
+            stubs[name] = true
+        end
+    end
+    local named = {}
+    local listing = io.popen("find lib -name '*.lua'")
+    for path in listing:lines() do
+        local f = assert(io.open(path))
+        -- (Comments can give examples of stubs)
+        local source = string.gsub(f:read("a"), "%-%-[^\n]*", "")
+        f:close()
+        for stub in pairs(stubs) do
+            if string.find(source, '"' .. stub .. '"', 1, true) then named[#named + 1] = path .. ": " .. stub end
+        end
+    end
+    listing:close()
+    table.sort(named)
+    expect(#named == 0, "no file in lib/ names a rule's stub (got " .. table.concat(named, "; ") .. ")")
+end)
+
+test("dry runs render the views", function()
+    -- A dry run renders the panels and feeds for a sample viewer, and it reports the
+    -- views that would fail
+    local game = game_with({"alice", "bob"})
+    send(game, "alice", 'check proposal:\n    panel "Bad" for $viewer: fail "oops"')
+    expect(has(out.replies, 'It would break the panel "Bad": oops'), "a dry run reports a panel that would fail")
+    send(game, "alice", 'check proposal:\n    panel "Good" for $viewer: show "hi"')
+    expect(not has(out.replies, "It would break"), "a dry run reports nothing for views that work")
 end)
 
 h.finish("nomic")

@@ -5,7 +5,7 @@ import {highlightNomsu} from "./lib/nomsu.js";
 import {indexesOfBytes} from "./lib/bytes.js";
 import {showPage, page} from "./sidebar.js";
 import {proposeEdit} from "./proposal.js";
-import {nameNode, personHTML} from "./people.js";
+import {personHTML} from "./people.js";
 import {formatInline} from "./format.js";
 
 // The rules, as the server sent them (see showRules), or null before the server sends them
@@ -28,8 +28,8 @@ const NOTES = {
 };
 
 // Show the rules. The format of `rules` is a list of {versions, in_force}, with a version
-// format of {code, kind, enactment}. The format of `enactments` is a list of {author,
-// proposal, time, rules}. Each item of an enactment's `rules` is [number, version], and
+// format of {code, kind, enactment}. The format of `enactments` is a list of {proposal,
+// time, rules}. Each item of an enactment's `rules` is [number, version], and
 // `version` counts from 1. `links` has a list for each rule. The format of each entry is
 // [start, stop, rule, action_start, action_stop, defined_start, defined_stop], as byte
 // offsets. Each entry links an action's words to the rule that defines the action, and
@@ -96,13 +96,12 @@ function ruleButton(number) {
 function versionOrigin(version, verb) {
   const enactment = info.enactments[version.enactment - 1] || {};
   const origin = element("span", "rule-origin");
-  if (!enactment.proposal && !enactment.author) {
+  if (!enactment.proposal) {
     origin.append(enactment.time ? `${verb} during the game` : "Starting rule");
     return origin;
   }
   origin.append(`${verb} by `);
-  if (enactment.proposal) origin.append(...formatInline(enactment.proposal));
-  if (enactment.author) origin.append(" from ", nameNode(enactment.author, "rule-author"));
+  origin.append(...formatInline(enactment.proposal));
   return origin;
 }
 
@@ -184,7 +183,7 @@ function renderChanges() {
   const list = element("ol", "rule-changes");
   for (let e = info.enactments.length - 1; e >= 0; e--) {
     const enactment = info.enactments[e];
-    if (!enactment.proposal && !enactment.author && !enactment.time) continue;
+    if (!enactment.proposal && !enactment.time) continue;
     const changed = enactment.rules.filter(([n, v]) => matches(ruleAt(n).versions[v - 1].code));
     if (!changed.length) continue;
     const head = element("div", "change-head", [versionOrigin({enactment: e + 1}, "Enacted")]);

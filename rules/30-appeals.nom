@@ -1,0 +1,162 @@
+# A person can appeal a hide of their own message or post, or their own ban, like (Appeal
+# 3). Only the person's own request makes an appeal, and a person appeals each hide or ban
+# once.
+($person appealed $action saying $note) is an event called (Appeal $n) with
+..checks:
+    unless ($person is saying (appeal $action saying $note)):
+        $person lacks "a request to appeal"
+
+    unless ($action is in force against $person):
+        deny (
+            |You can only appeal a hide or a ban of your own that's still in
+            .. force.
+        )
+
+    if (($person appealed $action saying (?)) happened):
+        deny "You already appealed $action."
+
+    check that $note can be a note
+
+when $person says (appeal $action saying $note):
+    $appeal = ($person appealed $action saying $note)
+    reply "Your appeal" to the request:
+        show "You appealed $action. Another moderator will decide $appeal."
+
+($value is an appeal) means ($value is the time ((?) appealed (?) saying (?)))
+
+# Whether $action is the latest ban of $person or the latest hide of their message or
+# post, and is still in force
+($action is in force against $person) means:
+    if ($action is the time ($person was banned by (?) because (?))):
+        return (
+            ($person is banned) and (
+                $action ==
+                ..(the last time ($person was banned by (?) because (?)))
+            )
+        )
+
+    unless ($action is the time (?$target was hidden by (?))): return (no)
+    unless ($person == (the author of the content $target)): return (no)
+    return (
+        ($target is hidden) and
+        ..($action == (the last time ($target was hidden by (?))))
+    )
+
+# The sender of a message or the author of a post
+(the author of the content $target) means:
+    if ($target is a post): return (the author of the post $target)
+    $target is the time (?$sender sent (?) in (?))
+    return $sender
+
+# The moderator who hid something or banned someone
+(the moderator who did $action) means:
+    if ($action is the time ((?) was banned by ?$source because (?))):
+        return $source
+
+    $action is the time ((?) was hidden by ?$source)
+    return $source
+
+# A moderator other than the one who acted grants or rejects an appeal, with a reason that
+# the person sees. Granting an appeal shows the target again or unbans the person.
+($appeal was decided $decision by $moderator saying $reason) is an event with
+..checks:
+    unless ($appeal is an appeal): deny "Only an appeal can be decided."
+    unless (($decision == "granted") or ($decision == "rejected")):
+        deny "An appeal is granted or rejected."
+
+    if ($appeal is decided): deny "$appeal is already decided."
+    check that $moderator has moderator powers
+    $appeal is the time ((?) appealed ?$action saying (?))
+    if ($moderator == (the moderator who did $action)):
+        deny "Another moderator has to decide an appeal of your own action."
+
+    unless ($moderator is asking to decide $appeal $decision saying $reason):
+        $moderator lacks "a request to decide this appeal"
+
+    check that $reason can be a note
+
+($moderator is asking to decide $appeal $decision saying $reason) means:
+    if ($decision == "granted"):
+        return ($moderator is saying (grant the appeal $appeal saying $reason))
+
+    return ($moderator is saying (reject the appeal $appeal saying $reason))
+
+($appeal is decided) means
+..(($appeal was decided (?) by (?) saying (?)) happened)
+
+when $person says (grant the appeal $appeal saying $reason):
+    $appeal was decided "granted" by $person saying $reason
+    undo the action of $appeal by $person
+
+when $person says (reject the appeal $appeal saying $reason):
+    $appeal was decided "rejected" by $person saying $reason
+
+(undo the action of $appeal by $moderator) means:
+    $appeal is the time (?$person appealed ?$action saying (?))
+    if ($action is the time ($person was banned by (?) because (?))):
+        $person was unbanned by $moderator
+        return
+
+    $action is the time (?$target was hidden by (?))
+    $target was shown again
+
+# The checks of showing again and unbanning call this
+($moderator is granting an appeal of $action) means:
+    for $appeal in times ((?) appealed $action saying (?)):
+        if ($moderator is saying (grant the appeal $appeal saying (?))):
+            return (yes)
+
+    return (no)
+
+after ($appeal was decided $decision by $moderator saying $reason) do
+..(tell the person about the decision of $appeal)
+
+(tell the person about the decision of $appeal) means:
+    $appeal is the time (?$person appealed (?) saying (?))
+    the last time ($appeal was decided ?$decision by (?) saying ?$reason)
+    notify $person about $appeal saying "Your appeal was $decision: $reason"
+
+(the open appeals) means:
+    $open = {}
+    for $appeal in times ((?) appealed (?) saying (?)):
+        unless ($appeal is decided): add $appeal to $open
+
+    return $open
+
+# Moderators see the queue of open appeals
+panel "Open appeals" for $viewer:
+    unless (($viewer is a person) and ($viewer has moderator powers)): return
+    $open = (the open appeals)
+    if ($open is empty): return
+    show header "Appeal" "From" "Of" "Note"
+    for $appeal in $open:
+        $appeal is the time (?$person appealed ?$action saying ?$note)
+        show row $appeal $person $action $note
+
+# The person and the moderators see an appeal. A moderator other than the one who acted
+# can decide an open appeal.
+menu "Appeal" on (Appeal $id) for $viewer:
+    $appeal = (Appeal $id)
+    unless ($appeal is an appeal): return
+    $appeal is the time (?$person appealed ?$action saying ?$note)
+    unless (($viewer == $person) or ($viewer has moderator powers)): return
+    show "$person appealed $action: $note"
+    if ($appeal is decided):
+        the last time
+        ..($appeal was decided ?$decision by ?$moderator saying ?$reason)
+
+        show "$moderator $decision it: $reason"
+        return
+
+    unless ($viewer has moderator powers): return
+    if ($viewer == (the moderator who did $action)): return
+    button "Grant" fills |grant the appeal $appeal saying ""
+    button "Reject" fills |reject the appeal $appeal saying ""
+
+# The author of a hidden message can appeal the hide
+menu "Appeal" on (Message $message) for $viewer:
+    unless ($message is a message): return
+    $hide = (the last time ($message was hidden by (?)))
+    unless ($hide and ($hide is in force against $viewer)): return
+    if (($viewer appealed $hide saying (?)) happened): return
+    button "Appeal the hide" fills |appeal $hide saying ""

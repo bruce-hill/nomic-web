@@ -36,7 +36,7 @@ count the people who haven't voted as yes votes. Once voting ends, only the vote
 ## The dry run
 
 A proposal's dry run runs the proposal's code and undoes it (see
-`(the effects of enacting the proposal $prop)` in KERNEL.md). The proposal's own lacks
+`(the effects of enacting $code as $proposal)` in KERNEL.md). The proposal's own lacks
 count as met, so the dry run takes the path that the real run takes once the proposal
 has the votes. The report lists the proposal's lacks and the events that its code made
 happen. The proposal's menu and the reply to `check proposal:` show the
@@ -56,8 +56,9 @@ protected definitions are the ways into the game's decisions:
 - the action that handles every request, `(handle $event)`,
 - the requests that propose, check proposals and vote,
 - the listeners that decide proposals after each vote and when voting ends,
-- the listener that requires a majority for every proposal, and
-- the definition event, whose checks decide what each change needs.
+- the listener that requires a majority for every proposal,
+- the definition event, whose checks decide what each change needs, and
+- the protection hook, which tells the kernel which action says what's protected.
 
 So the vote counter, `(check that $person can propose $code)`, `(decide $prop)`, the
 approval predicates and the protection predicate itself are protected. Changing them
@@ -71,8 +72,8 @@ definition. So redefining a protected action as an event needs a supermajority t
 Only a protected listener can say that a proposal lacks something. A proposal's code
 chooses the actions and events that it calls, and their checks can say that the proposal
 lacks something. A listener runs because of an event, so the proposal doesn't choose it.
-In code that a listener runs, the kernel asks `(the "listener" $key is protected)` about
-each listener on its stack. If any answer isn't true, a lack for a proposal is an error,
+In code that a listener runs, the kernel asks the protection hook (`(the "listener" $key is
+protected)`) about each listener on its stack. If any answer isn't true, a lack for a proposal is an error,
 and the listener's caller swallows the error. So a majority can't add a requirement to a
 proposal that doesn't call the majority's code.
 
@@ -80,15 +81,31 @@ proposal that doesn't call the majority's code.
 
 `($person gained moderator powers)` needs majority approval. `($person lost moderator
 powers)` needs majority approval too, unless the moderator asks to give up their own powers.
-The game starts with no moderators. A moderator's action is a request, and the action's
-checks confirm that the moderator is making it, so a proposal can't act in a moderator's
-name.
+The first person in the game becomes a moderator without approval, so someone can act on
+abuse. A moderator's action is a request, and the action's checks confirm that the
+moderator is making it, so a proposal can't act in a moderator's name.
 
 `($target was hidden by $moderator)` and `($target was shown again)` need moderator
 powers and the moderator's request. The target is a message or a post. `($target is hidden)` is true
 from the first event until the second. The rules' `(what $player sees of $message)` shows the reason in
 place of a hidden message. A hidden post leaves the feeds, and the post's title doesn't
 show the post's topic.
+
+## Bans, flags and appeals
+
+`($person was banned by $moderator because $reason)` and `($person was unbanned by
+$moderator)` need moderator powers and the moderator's request. A moderator can't ban
+another moderator. A banned person sees the reason, and can't post, propose, vote, react or
+send messages. The vote counts skip banned people.
+
+A person flags a message or a post for the moderators with `($person flagged $target saying
+$note)`, called (Flag $n). A person can make 5 flags an hour. A moderator closes a flag with
+a decision that the reporter sees.
+
+A person appeals a hide of their own message or post, or their own ban, with `($person
+appealed $action saying $note)`, called (Appeal $n). A moderator other than the one who
+acted grants or rejects the appeal. Granting the appeal shows the target again or unbans
+the person. Every player can read the moderators' actions in the moderation log.
 
 ## Direct messages
 

@@ -1,9 +1,9 @@
 # A message, like (Message 12), goes in the thread of a post. Only a person's own request
 # sends a message from them. A message from the game has no sender.
-($sender sent $content in $thread) is an event called (Message $n)
-..with checks:
+($sender sent $content in $thread) is an event called (Message $n) with checks:
     unless ($thread is a post): deny "Messages go in posts, not in $thread."
     if ($sender == (nil)): return
+    check that $sender isn't banned
     unless ($sender is asking to send $content in $thread):
         $sender lacks "a request to send this message"
 
@@ -11,8 +11,7 @@
 ($sender is asking to send $content in $thread) means:
     return ($sender is saying (say $content))
 
-(announce $message in $thread) means:
-    (nil) sent $message in $thread
+(announce $message in $thread) means: (nil) sent $message in $thread
 
 when $person says (say $message):
     $thread = (the thread of the request)
