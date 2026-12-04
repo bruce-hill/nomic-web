@@ -66,13 +66,10 @@ understand it. A hook, like the protection predicate, is a statement of its own,
   Larger components, like a message or a composer, are small rule functions that players
   can redefine.
 - The widget vocabulary is generic. It has stacks, text with clickable references,
-  buttons, text inputs, code inputs, tabs, details, paged lists, timestamps and presence
-  pips. A code input is a text input that the page highlights and completes with the
-  kernel's references and actions. A button can send a request and show the reply in a
-  slot, which is how a dry run works. The vocabulary has no HTML and no images. Text is
-  always text.
-- Phase 5 designs the vocabulary against the hardest pages: a long thread with a
-  composer, and the proposal editor with its dry run.
+  buttons, text inputs, tabs, details, paged lists, timestamps and presence pips. The
+  vocabulary has no HTML and no images. Text is always text.
+- Phase 5 designed the vocabulary against the hardest rule-defined page: a long thread
+  with a composer.
 - The page subscribes to the views that it shows. The kernel notes what each view reads.
   A read records the event's stub and the arguments that the query fixes, so a new
   message in one thread doesn't work out the views of other threads again. After each
@@ -198,8 +195,13 @@ understand it. A hook, like the protection predicate, is a statement of its own,
 - Some of the page isn't defined by the rules: login, the rules viewer, the list of
   actions that players can say, and a terminal. The terminal sends requests, like
   `propose:` and `vote yes on`, and shows their replies.
-- The proposal editor and the dry-run panel are rule-defined views. If a bad rule breaks
-  them, players can still propose and vote from the terminal.
+- The proposal editor is part of the shell too. It holds the code editor with its
+  highlighting and completions, the drafts that the browser keeps, and the button that
+  asks the drafting helper for code. The game knows nothing about the helper, so the
+  editor can't be a rule-defined view. The parts that matter to the rules are already the
+  rules': the editor checks code with the rules' `check proposal:` and shows the rules'
+  reply as the dry-run report, and it publishes with the rules' `start a post …
+  proposing:` request.
 - A dry run also renders the main views for a sample viewer, and it reports the failure
   if rendering fails.
 
@@ -222,14 +224,14 @@ understand it. A hook, like the protection predicate, is a statement of its own,
   the starting rules fail at 100 players.
 - Phase 4 is done, except for table talk. A composer needs the widgets of phase 5, so
   phase 6 removes the table-talk request.
-- Phase 5 is mostly done: the keyed reconciler with its Node tests, panels and menus that
+- Phase 5 is done: the keyed reconciler with its Node tests, panels and menus that
   keep their unchanged widgets, the render check in the dry run, the decision about a
   button's request, and the widgets for text inputs, tabs, stacks, paged lists and
   presence. Menus already are the subscribed views. The notifications are a panel that
   the rules define, and the kernel's notification code, the bell and its dialog are gone.
   A paged list pages on the page, not on the server, and presence uses the list of who's
-  online that the server already sends. Still to decide: whether the proposal editor
-  moves into rules. A code input waits for that decision.
+  online that the server already sends. The proposal editor stays in the shell (see "The
+  fixed shell"), so there's no code input.
 - Phase 8 is partly done: `(attest $event for $recipients)`, `(attested event of
   $attestation)` and the redaction of blobs. Reports as private messages wait for phase 7.
 - Phases 6 and 7 aren't started. They replace the chat and the direct messages, so they
@@ -334,16 +336,15 @@ This phase changes the kernel and the starting rules, and it keeps the page as i
 
 ### Phase 5: the page protocol and the fixed shell
 
-- Define the widget vocabulary against a long thread with a composer and against the
-  proposal editor with its dry run.
+- Define the widget vocabulary against a long thread with a composer.
 - Define the protocol for subscribing to views and for the updates. Check each tree's
   size.
 - Write the reconciler in `static/js/lib`, which Node can load. Add a Node test runner to
   `make test`, and test the reconciler with fixtures of trees.
 - Write the generic page renderer, with keys and paged lists.
 - Build the fixed shell with the terminal.
-- Move the proposal editor and the notifications into rules as the first views. Delete
-  `Kernel:notifications` and its page code.
+- Move the notifications into rules as the first view. Delete `Kernel:notifications` and
+  its page code. Keep the proposal editor in the shell.
 - Add the render check to the dry run.
 - Decide when the page shows a button's request, and build that display.
 
