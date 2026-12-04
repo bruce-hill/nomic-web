@@ -2138,4 +2138,28 @@ test("attestations", function()
         "an attestation whose text was removed says so")
 end)
 
+test("argument-level reads", function()
+    -- A query that needs an argument to equal a value depends only on the new events with
+    -- that value. So a view of one thread doesn't change with a message in another thread.
+    local game = game_with({"alice", "bob"})
+    local sandbox = game.sandbox
+    local function reads_of(code)
+        return sandbox:worked_out(sandbox.now, function()
+            return (sandbox:noting_reads(function() return sandbox:run(code, h.QUIET) end))
+        end)
+    end
+    local room1 = reads_of("return (the number of times ((?) sent (?) in (Room 1)))")
+    local any = reads_of("return (the number of times ((?) sent (?) in (?)))")
+    send(game, "bob", "hi", "(Room 2)")
+    expect(not sandbox:changed_since(room1), "a message in another thread doesn't change a read of one thread")
+    expect(sandbox:changed_since(any), "a message changes a read of every message")
+    send(game, "bob", "hi", "(Room 1)")
+    expect(sandbox:changed_since(room1), "a message in the thread changes a read of the thread")
+    -- A handle's event never changes once it has happened
+    local message = "(Message " .. sandbox:latest_message() .. ")"
+    local matched = reads_of("return (" .. message .. " is the time ((?) sent (?) in (?)))")
+    send(game, "bob", "more", "(Room 1)")
+    expect(not sandbox:changed_since(matched), "a new event doesn't change a read of a handle's event")
+end)
+
 h.finish("kernel")

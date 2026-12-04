@@ -10,6 +10,8 @@ local plain_data = require("plain_data")
 local tables = require("tables")
 local short = require("errors").short
 local analysis = require("kernel.analysis")
+local events = require("storage.events")
+local read_key, MAX_ARGUMENTS = events.read_key, events.MAX_ARGUMENTS
 
 local views = {}
 
@@ -315,10 +317,29 @@ function views.check_size(value, what)
     if not ok or #serialized > MAX_PANEL then error(what .. (ok and "it's too big" or serialized), 0) end
 end
 
+-- Note that some code read the events with a stub. `key` is nil if the code read every
+-- event with the stub. Otherwise the code read only the events that match the key (see
+-- events.read_key). `stubs` has true for a stub whose every event was read, or the set of
+-- keys that were read.
+local function note_stub(stubs, stub, key)
+    local read = stubs[stub]
+    if read == true then return end
+    if key == nil then stubs[stub] = true return end
+    read = read or {}
+    read[key] = true
+    stubs[stub] = read
+end
+
 -- Add the reads of some code to the reads of the code that runs it (see
 -- methods:noting_reads)
 function views.merge_reads(into, reads)
-    for stub in pairs(reads.stubs) do into.stubs[stub] = true end
+    for stub, read in pairs(reads.stubs) do
+        if read == true then
+            into.stubs[stub] = true
+        else
+            for key in pairs(read) do note_stub(into.stubs, stub, key) end
+        end
+    end
     into.every = into.every or reads.every
 end
 
@@ -481,7 +502,7 @@ function methods:noting_reads(fn, ...)
     local outer, log = self.reads, self.event_log
     local watch = log.watch
     local reads = {stubs={}, every=false, upto=self.event_count, rules=#self.rules, sandbox=self}
-    self.reads, log.watch = reads, function(stub) reads.stubs[stub] = true end
+    self.reads, log.watch = reads, function(stub, key) note_stub(reads.stubs, stub, key) end
     local _ <close> = setmetatable({}, {__close=function()
         self.reads, log.watch = outer, watch
         if outer then views.merge_reads(outer, reads) end
@@ -491,23 +512,39 @@ end
 
 -- Whether something that some code read might have changed since the code ran. `reads` is
 -- the code's reads, or nil. A new rule or a new sandbox can change anything. Otherwise,
--- only a new event that the code queried can change what the code read. If nothing
--- changed, the next check looks only at newer events.
+-- only a new event that the code queried can change what the code read. A query that
+-- needed an argument to equal a value only changes with a new event that has the value
+-- (see EventLog:note_read). If nothing changed, the next check looks only at newer events.
 function methods:changed_since(reads)
     if not reads or reads.sandbox ~= self or reads.rules ~= #self.rules then return true end
     local upto = self.event_count
     if reads.upto == upto then return false end
     if reads.every then return true end
-    -- The stubs of the new events are kept until another event happens, since many reads
-    -- are usually checked after each entry
-    local new = self.new_stubs
+    -- The new events are kept by stub until another event happens, since many reads are
+    -- usually checked after each entry
+    local new = self.new_events
     if not (new and new.upto == upto) then
         new = {upto=upto, after={}}
-        self.new_stubs = new
+        self.new_events = new
     end
-    new.after[reads.upto] = new.after[reads.upto] or self.event_log:stubs_between(reads.upto, upto)
-    for stub in pairs(reads.stubs) do
-        if new.after[reads.upto][stub] then return true end
+    local by_stub = new.after[reads.upto]
+    if not by_stub then
+        by_stub = {}
+        for _, row in ipairs(self.event_log:between(reads.upto, upto)) do
+            by_stub[row[1]] = by_stub[row[1]] or {}
+            table.insert(by_stub[row[1]], row)
+        end
+        new.after[reads.upto] = by_stub
+    end
+    for stub, read in pairs(reads.stubs) do
+        local rows = by_stub[stub]
+        if rows and read == true then return true end
+        for _, row in ipairs(rows or {}) do
+            if read[read_key("o", row[2])] then return true end
+            for i = 1, MAX_ARGUMENTS do
+                if read[read_key(i, row[2 + i])] then return true end
+            end
+        end
     end
     reads.upto = upto
     return false

@@ -157,8 +157,8 @@ function events.open(db)
         .. " UNION " .. timer .. "WHERE s.entry >= ?7 AND +s.stub = " .. scheduled .. " AND " .. pending
         .. " ORDER BY 4, 1")
     self.select_latest = self:prepare("SELECT COALESCE(MAX(sequence), 0) FROM events")
-    self.select_stubs_between = self:prepare("SELECT DISTINCT s.stub FROM events e JOIN stubs s ON s.id = e.stub "
-        .. "WHERE e.sequence > ? AND e.sequence <= ?")
+    self.select_between = self:prepare("SELECT s.stub, e.ordinal, " .. ARGUMENTS
+        .. " FROM events e JOIN stubs s ON s.id = e.stub WHERE e.sequence > ? AND e.sequence <= ?")
     self.insert_text = self:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
     self.select_text = self:prepare("SELECT kept FROM texts WHERE hash = ?")
     -- A long argument as `texts` keeps it, by its hash (see codec.decode)
@@ -231,19 +231,31 @@ function EventLog:add(sequence, entry, time, stub, ordinal, id_of, n, ...)
     self:rows(self.insert, table.unpack(values, 1, 5 + MAX_ARGUMENTS))
 end
 
--- Note that a query reads the events with a stub. The record calls watch(stub) if `watch`
--- is set. A sandbox sets `watch` to learn which events a view depends on (see
--- Kernel:noting_reads). Each query of the events by stub notes the stub. A query by
--- sequence number notes nothing, since an event never changes once it has happened.
-function EventLog:note_read(stub)
-    if self.watch then self.watch(stub) end
+-- The key of a read that only depends on the events with a stub whose argument number
+-- `position` is kept as `kept`, or whose ordinal is `kept` if `position` is "o" (see
+-- EventLog:note_read). Numbers that are equal have the same key, like 1 and 1.0.
+function events.read_key(position, kept)
+    if type(kept) == "number" then kept = "#" .. string.format("%.17g", kept) end
+    return position .. ":" .. tostring(kept)
+end
+local read_key = events.read_key
+
+-- Note that a query reads the events with a stub. The record calls watch(stub, key) if
+-- `watch` is set. A sandbox sets `watch` to learn which events a view depends on (see
+-- Kernel:noting_reads). `key` is nil if the query reads every event with the stub. A query
+-- that needs an argument to equal a value gives the key of that argument and its kept
+-- value (see events.read_key), since a new event with another value can't change the
+-- query's result. A query by sequence number notes nothing, since an event never changes
+-- once it has happened.
+function EventLog:note_read(stub, position, kept)
+    if self.watch then self.watch(stub, position and read_key(position, kept)) end
 end
 
--- The stubs of the events after number `after` and up to number `upto`, as a set
-function EventLog:stubs_between(after, upto)
-    local stubs = {}
-    for _, row in ipairs(self:rows(self.select_stubs_between, after, upto)) do stubs[row[1]] = true end
-    return stubs
+-- The events after number `after` and up to number `upto`, as a list of {stub, ordinal,
+-- a1, ..., a6} with the arguments as they're kept. Kernel:changed_since compares them with
+-- the keys of reads.
+function EventLog:between(after, upto)
+    return self:rows(self.select_between, after, upto)
 end
 
 -- The ordinal of the next time of an event with a name (see the events table)
@@ -305,7 +317,7 @@ end
 -- to number `upto`, or nil. id is the person's ID. person(id) gives the person with each
 -- ID. A person's profile is the second argument of their last profile event.
 function EventLog:latest_second(stub, id, upto, person)
-    self:note_read(stub)
+    self:note_read(stub, 1, "p" .. id)
     local row = self:rows(self.select_latest_second, stub, "p" .. id, upto)[1]
     if not row then return nil end
     return codec.decode(row[1], person, self.long_text)
@@ -333,8 +345,10 @@ function EventLog:pending(scheduled, went_off, cancelled, before, after, entry, 
     self:note_read(scheduled)
     self:note_read(went_off)
     self:note_read(cancelled)
-    -- Before the first alarm, every timer might be pending. Due times are never negative.
-    local alarm = self:rows(self.select_last_alarm, went_off, entry or math.maxinteger)[1] or {-1, -1}
+    -- Before the first alarm, every timer might be pending, and the first half of the query
+    -- finds them all, since due times are never negative. The second half then finds
+    -- nothing, so it doesn't scan every event.
+    local alarm = self:rows(self.select_last_alarm, went_off, entry or math.maxinteger)[1] or {-1, math.maxinteger}
     local timers = {}
     local rows = self:rows(self.select_pending, scheduled, went_off, cancelled, "s" .. before, after,
         alarm[1], alarm[2])
@@ -349,7 +363,7 @@ end
 
 -- The sequence number of the time of an event with an ordinal, or nil
 function EventLog:by_ordinal(stub, ordinal)
-    self:note_read(stub)
+    self:note_read(stub, "o", ordinal)
     local row = self:rows(self.select_by_ordinal, stub, ordinal)[1]
     return row and row[1]
 end
@@ -362,8 +376,7 @@ end
 -- index of the last argument that has to be equal, if there is one. The query also checks
 -- the other arguments that have to be equal. Events are named like sentences, with the
 -- person first and the target last, and the target has fewer events than the person.
-local function query(self, kind, stub, mask, values, id_of, after, upto)
-    self:note_read(stub)
+local function query(self, kind, stub, mask, values, id_of, after, upto, unnoted)
     local params, indexed = {stub=stub, after=after, upto=upto}, 0
     for i = 1, MAX_ARGUMENTS do
         local bound = string.sub(mask, i, i) == "="
@@ -377,6 +390,9 @@ local function query(self, kind, stub, mask, values, id_of, after, upto)
             indexed = i
         end
         params["bound" .. i] = bound and 1 or 0
+    end
+    if not unnoted then
+        if indexed > 0 then self:note_read(stub, indexed, params["value" .. indexed]) else self:note_read(stub) end
     end
     return self.queries[kind][indexed], params
 end
@@ -393,9 +409,10 @@ end
 
 -- The last of the query's events after number `after` and up to number `upto`. Returns
 -- the event's sequence number, ordinal and captured arguments, or nothing if there's no
--- such event.
-function EventLog:last(stub, mask, values, id_of, person, after, upto)
-    local row = self:rows(query(self, "last", stub, mask, values, id_of, after, upto))[1]
+-- such event. If `unnoted` is true, the query notes no read, like a query of one event that
+-- has already happened.
+function EventLog:last(stub, mask, values, id_of, person, after, upto, unnoted)
+    local row = self:rows(query(self, "last", stub, mask, values, id_of, after, upto, unnoted))[1]
     if not row then return end
     return row[1], row[ORDINAL], captured(self, row, mask, person)
 end

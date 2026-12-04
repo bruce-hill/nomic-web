@@ -841,8 +841,10 @@ function actions.of(self)
             local sequence, found_stub = self:occurrence(handle)
             local found = {}
             if sequence and found_stub == stub and sequence <= upto then
+                -- The event has happened, so the answer never changes, and the query notes
+                -- no read
                 found = table.pack(self.event_log:last(stub, mask, values, self.id_of, self.person_of, sequence - 1,
-                    sequence))
+                    sequence, true))
             end
             if set then set(table.unpack(found, 3, 2 + #mask)) end
             return found[1] ~= nil

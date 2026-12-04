@@ -21,8 +21,9 @@ Game code never yields, so the only concurrency is between the connections' coro
   out in a transaction that it always rolls back.
 - **view-reads**: What a panel, a menu or a title shows depends only on the rules, the
   viewer and the events. Each read of the events by stub goes through
-  `EventLog:note_read`. So the sandbox works out a view again only after a new rule, a
-  revert, or a new event of a kind that the view read. A view can't read the current time
+  `EventLog:note_read`, with the argument that the query needs to equal a value, if any.
+  So the sandbox works out a view again only after a new rule, a revert, or a new event
+  of a kind that the view read, with the argument's value if the read had one. A view can't read the current time
   (see the time invariant), so a view never has to be worked out again only because time
   passed.
 - **definitions-are-rules**: Each definition is a rule, and each rule is a definition

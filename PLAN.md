@@ -298,8 +298,9 @@ Results, measured on 2026-12-04 with throwaway scripts on one core:
   proposal's votes instead, and 100 players work. Ranking the Top feed of 200 posts went
   over the limit too. The Top feed now sorts the 25 newest posts by their 👍 minus their
   👎, with no timer and no stored ranking.
-- Argument-level reads aren't built yet. A thread's view reads the message stub, so a new
-  message in any thread works out every open thread's view again.
+- Argument-level reads are built. A query that needs an argument to equal a value notes
+  that argument, so a new message in one thread doesn't work out the views of other
+  threads. A query of a handle's event notes nothing, since the event never changes.
 - Private copies in one log with an indexed scope column are cheap. Writing a message as
   2 copies costs 8 microseconds. With 1,000,000 events, the newest 50 private events of a
   player with 2,000 conversations cost 0.03 milliseconds. A query for one conversation
@@ -309,9 +310,12 @@ Results, measured on 2026-12-04 with throwaway scripts on one core:
   Extrapolated, 100,000 entries take about a minute, and 1,000,000 entries take 10 to 20
   minutes. A checkpoint of the derived data isn't needed yet, but it is before 1,000,000
   entries.
-- Live entries get slower as the history grows: 6 milliseconds an entry over the first
-  2,000 entries, and 22 over the first 10,000. Something in each entry grows with the
-  history. Find it before the game is open to many players.
+- Live entries got slower as the history grew: 6 milliseconds an entry over the first
+  2,000 entries, and 22 over the first 10,000. Three things grew: the game worked out
+  every thread's title after each entry, every post's title read every post, and the
+  check for due timers scanned every event before the first alarm. After the fixes, an
+  entry takes 5 milliseconds at 2,000 entries and 8.5 at 8,000. Listing the threads still
+  grows with the posts.
 
 ### Phase 4: the kernel's contract
 
