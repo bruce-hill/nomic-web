@@ -17,16 +17,24 @@ local THREAD_PAGE = 50        -- messages in each page of a thread's older messa
 -- in kernel.nom). Only a reference with a title has a thread (see Game:has_thread). The
 -- rules work out the titles of the references in `threads`. Without `threads`, the rules
 -- work out the titles of the references in Kernel:thread_names. This function works out
--- the titles as of the last entry, so it doesn't read the clock.
+-- the titles as of the last entry, so it doesn't read the clock. The game keeps the titles
+-- of Kernel:thread_names while the threads stay the same and no event that the titles read
+-- happens. Then the result is the same table, so callers don't change the result.
 function Game:titles(threads)
+    local sandbox, all = self.sandbox, threads
+    if not threads then
+        all = Limits.run_unlimited(sandbox.thread_names, sandbox)
+        table.sort(all)
+    end
+    local key, kept = table.concat(all, "\n"), self.kept_titles
+    if not threads and kept and kept.key == key and not sandbox:changed_since(kept.reads) then return kept.titles end
     local titles = {}
     for reference, title in next, self:rule_titles() do titles[reference] = title end
-    local defined = Limits.run_unlimited(function()
-        local all = self.sandbox:thread_names()
-        table.sort(all)
-        return self.sandbox:titles(threads or all, self.last_time or 0)
+    local reads, defined = Limits.run_unlimited(function()
+        return sandbox:noting_reads(function() return sandbox:titles(all, self.last_time or 0) end)
     end)
     for reference, title in next, defined do titles[reference] = title end
+    if not threads then self.kept_titles = {key=key, reads=reads, titles=titles} end
     return titles
 end
 

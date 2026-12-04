@@ -436,10 +436,14 @@ function Game:handle_entry(entry, who, reply)
         -- the messages that mention titled things show the titles. A new rule, a new
         -- proposal or a new post can change the titles. The page adds a new thread to its
         -- list when it gets the threads.
-        local titles = plain_data.serialize(self:titles())
-        if titles ~= self.titles_sent then
-            self.titles_sent = titles
-            self.threads_changed()
+        local titles = self:titles()
+        if titles ~= self.titles_checked then
+            self.titles_checked = titles
+            local text = plain_data.serialize(titles)
+            if text ~= self.titles_sent then
+                self.titles_sent = text
+                self.threads_changed()
+            end
         end
         if run_ok then
             self:tell_messages(before)

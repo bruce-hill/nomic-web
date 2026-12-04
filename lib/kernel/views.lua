@@ -582,7 +582,11 @@ function methods:titles(references_list, time)
     end
     self:work_out_kept(time, wanted)
     local titles = {}
-    for _, want in ipairs(wanted) do titles[want.key] = kept[want.key].result end
+    for _, want in ipairs(wanted) do
+        titles[want.key] = kept[want.key].result
+        -- Code that notes its reads depends on what each title read, even a kept title
+        self:add_reads(kept[want.key].reads)
+    end
     return titles
 end
 
