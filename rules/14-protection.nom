@@ -2,7 +2,6 @@
 (the protected definitions) means {
     "action: handle"
     "handler: propose"
-    "handler: propose in"
     "handler: start a post about 1 saying 2 proposing"
     "handler: check proposal"
     "handler: vote yes on"

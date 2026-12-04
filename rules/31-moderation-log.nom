@@ -30,13 +30,6 @@ panel "Moderation log" for $viewer:
             .text = "$source closed $flag: $decision"
         } to $actions
 
-    for $time in times
-    ..(?$appeal was decided ?$decision by ?$source saying ?$reason):
-        add {
-            .time = (the time of $time)
-            .text = "$source $decision $appeal: $reason"
-        } to $actions
-
     $actions = ($actions sorted by $action -> -$action.time)
     $most = (the most moderator actions in the log)
     if ((length of $actions) > $most): $actions = ($actions up to $most)

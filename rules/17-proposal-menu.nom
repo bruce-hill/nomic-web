@@ -45,10 +45,3 @@ menu "Proposal" on (Post $id) for $viewer:
         .description = $description
         .code = (the code of $prop)
     }
-
-menu "Propose" on (Post $id) for $viewer:
-    $post = (Post $id)
-    unless ($post is a post): return
-    unless ($viewer == (the author of the post $post)): return
-    if (the game is over): return
-    button "Propose in this post" fills "propose in $post:$(newline)    "

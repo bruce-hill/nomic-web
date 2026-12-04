@@ -214,7 +214,9 @@ understand it. A hook, like the protection predicate, is a statement of its own,
 
 ## Status
 
-- Phase 1 is done.
+- Phase 1 is done. Later simplifications removed the separate appeal events (a person
+  appeals by flagging the hide or the ban), notification mutes, the separate ban from
+  direct messages, and proposing in an existing post.
 - Phase 2 is done. The quota counts the bytes of each person's requests.
 - Phase 3 is done, with the results in its section. The budget for each viewer holds, but
   the starting rules fail at 100 players.
@@ -290,11 +292,11 @@ Results, measured on 2026-12-04 with throwaway scripts on one core:
   post. That is 2.2 seconds of the server's time for each post. The feed reads every post,
   so it runs again for every viewer. A ranking that the rule works out once would remove
   most of this cost.
-- The starting rules fail at 100 players. Each message runs the reply notifications,
-  which ask several queries about every player, and the message goes over the
-  instructions limit. Ranking the Top feed of 200 posts goes over the limit too. The rules
-  need cheaper versions before the game grows: notify the people who engaged, from the
-  events of the thread, and rank fewer posts or keep the scores in events.
+- The starting rules failed at 100 players. Each message ran the reply notifications,
+  which asked several queries about every player, and the message went over the
+  instructions limit. The reply notifications now read the thread's messages and the
+  proposal's votes instead, and 100 players work. Ranking the Top feed of 200 posts still
+  goes over the limit.
 - Argument-level reads aren't built yet. A thread's view reads the message stub, so a new
   message in any thread works out every open thread's view again.
 - Private copies in one log with an indexed scope column are cheap. Writing a message as

@@ -1,12 +1,17 @@
 # A person can flag a message or a post for the moderators, like (Flag 3), with a note.
-# Only the person's own request makes a flag. A person can make at most 5 flags an hour.
+# A person appeals a hide of their own message or post, or their own ban, by flagging the
+# hide or the ban. Only the person's own request makes a flag. A person can make at most 5
+# flags an hour.
 ($reporter flagged $target saying $note) is an event called (Flag $n) with
 ..checks:
     unless ($reporter is saying (flag $target saying $note)):
         $reporter lacks "a request to flag this"
 
-    unless ($target can be flagged):
-        deny "You can only flag a message or a post."
+    unless ($reporter can flag $target):
+        deny (
+            |You can only flag a message, a post, or a hide or a ban of your own
+            .. that's still in force.
+        )
 
     check that $note can be a note
     if (
@@ -16,7 +21,9 @@
         $most = (the most flags an hour)
         deny "You can make at most $most flags an hour."
 
-($target can be flagged) means ($target can be hidden)
+($reporter can flag $target) means
+..(($target can be hidden) or ($target is in force against $reporter))
+
 (the most flags an hour) means 5
 
 (the number of flags by $person in the last hour) means:
@@ -35,11 +42,48 @@ when $person says (flag $target saying $note):
 
 ($value is a flag) means ($value is the time ((?) flagged (?) saying (?)))
 
-# A moderator closes a flag with a decision that the reporter sees
+# Whether $action is the latest ban of $person or the latest hide of their message or
+# post, and is still in force
+($action is in force against $person) means:
+    if ($action is the time ($person was banned by (?) because (?))):
+        return (
+            ($person is banned) and (
+                $action ==
+                ..(the last time ($person was banned by (?) because (?)))
+            )
+        )
+
+    unless ($action is the time (?$target was hidden by (?))): return (no)
+    unless ($person == (the author of the content $target)): return (no)
+    return (
+        ($target is hidden) and
+        ..($action == (the last time ($target was hidden by (?))))
+    )
+
+# The sender of a message or the author of a post
+(the author of the content $target) means:
+    if ($target is a post): return (the author of the post $target)
+    $target is the time (?$sender sent (?) in (?))
+    return $sender
+
+# The moderator who hid something or banned someone, or nil for anything else
+(the moderator who did $action) means:
+    if ($action is the time ((?) was banned by ?$source because (?))):
+        return $source
+
+    if ($action is the time ((?) was hidden by ?$source)): return $source
+
+# A moderator closes a flag with a decision that the reporter sees. A moderator can't
+# close a flag of their own hide or ban. To grant an appeal, a moderator shows the target
+# again or unbans the person, and then closes the flag.
 ($flag was closed by $moderator saying $decision) is an event with checks:
     unless ($flag is a flag): deny "Only a flag can be closed."
     if ($flag is closed): deny "$flag is already closed."
     check that $moderator has moderator powers
+    $flag is the time ((?) flagged ?$target saying (?))
+    if ($moderator == (the moderator who did $target)):
+        deny "Another moderator has to decide an appeal of your own action."
+
     unless ($moderator is saying (close $flag saying $decision)):
         $moderator lacks "a request to close this flag"
 
@@ -75,7 +119,7 @@ after ($flag was closed by $moderator saying $decision) do
 
     return $open
 
-# Moderators see the queue of open flags
+# Moderators see the queue of open flags, with the appeals among them
 panel "Open flags" for $viewer:
     unless (($viewer is a person) and ($viewer has moderator powers)): return
     $open = (the open flags)
@@ -85,7 +129,8 @@ panel "Open flags" for $viewer:
         $flag is the time (?$reporter flagged ?$target saying ?$note)
         show row $flag $reporter $target $note
 
-# The reporter and the moderators see a flag. A moderator can close an open flag.
+# The reporter and the moderators see a flag. A moderator can close an open flag, unless
+# the flag appeals the moderator's own action.
 menu "Flag" on (Flag $id) for $viewer:
     $flag = (Flag $id)
     unless ($flag is a flag): return
@@ -95,9 +140,11 @@ menu "Flag" on (Flag $id) for $viewer:
     if ($flag is closed):
         the last time ($flag was closed by ?$moderator saying ?$decision)
         show "$moderator closed it: $decision"
-    ..else:
-        if ($viewer has moderator powers):
-            button "Close" fills |close $flag saying ""
+        return
+
+    unless ($viewer has moderator powers): return
+    if ($viewer == (the moderator who did $target)): return
+    button "Close" fills |close $flag saying ""
 
 menu "Flag" on (Message $message) for $viewer:
     unless ($viewer is a person): return
@@ -107,3 +154,11 @@ menu "Flag" on (Post $id) for $viewer:
     $post = (Post $id)
     unless (($viewer is a person) and ($post is a post)): return
     button "Flag" fills |flag $post saying ""
+
+# The author of a hidden message can appeal the hide
+menu "Appeal" on (Message $message) for $viewer:
+    unless ($message is a message): return
+    $hide = (the last time ($message was hidden by (?)))
+    unless ($hide and ($hide is in force against $viewer)): return
+    if (($viewer flagged $hide saying (?)) happened): return
+    button "Appeal the hide" fills |flag $hide saying ""

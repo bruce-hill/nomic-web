@@ -102,19 +102,17 @@ A person flags a message or a post for the moderators with `($person flagged $ta
 $note)`, called (Flag $n). A person can make 5 flags an hour. A moderator closes a flag with
 a decision that the reporter sees.
 
-A person appeals a hide of their own message or post, or their own ban, with `($person
-appealed $action saying $note)`, called (Appeal $n). A moderator other than the one who
-acted grants or rejects the appeal. Granting the appeal shows the target again or unbans
-the person. Every player can read the moderators' actions in the moderation log.
+A person appeals a hide of their own message or post, or their own ban, by flagging the
+hide or the ban. A moderator other than the one who acted closes the flag. To grant the
+appeal, the moderator shows the target again or unbans the person first. Every player can
+read the moderators' actions in the moderation log.
 
 ## Direct messages
 
 The rules decide who may message whom (see `($sender may message $recipient)` in
 KERNEL.md). A person blocks and unblocks other people with no approval, and a block stops
-messages in both directions. The kernel keeps blocks, and the rules never see them.
-`($person was banned from direct messages by $moderator)` and
-`($person was unbanned from direct messages)` need moderator powers and the moderator's
-request. A banned person can't message anyone.
+messages in both directions. The kernel keeps blocks, and the rules never see them. A
+person who is banned from the game can't message anyone.
 
 A report of a direct message is an event that only the kernel records. The rules decide
 who can read a report's evidence with `($person can read the evidence of $report)`. Under

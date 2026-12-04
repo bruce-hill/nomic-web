@@ -204,13 +204,9 @@ start a post about "More points" saying (
     -- A post without a proposal starts no voting
     game:submit("bob", 'start a post about "Hello"', reply)
     expect(latest(game) == "(Proposal 1)", "a post without a proposal makes no proposal")
-    -- Only a post's author can propose in the post
-    send(game, "bob", 'propose in (Post 1):\n    (greeting) means "hi"')
-    expect(has(out.replies, "error: Only a post's author can propose in the post."),
-        "only a post's author can propose in the post")
-    game:submit("bob", 'propose in (Post 2):\n    (greeting) means "hi"', reply)
-    expect(latest(game) == "(Proposal 2)" and inspect(game, "print (the post of (Proposal 2))") == "(Post 2)",
-        "a discussion can turn into a proposal")
+    game:submit("bob", 'propose:\n    (greeting) means "hi"', reply)
+    expect(latest(game) == "(Proposal 2)" and inspect(game, "print (the post of (Proposal 2))") == "(Post 3)",
+        "proposing on its own starts a post")
     -- A problem from inside Nomsu's compiler doesn't start with the compiler's Lua file
     send(game, "bob", "check proposal:\n    (x) means (1 +)")
     local problem
@@ -377,7 +373,7 @@ test("feeds", function()
         for _, shown in ipairs(game:menu(person, post) or {}) do list[#list + 1] = shown.name end
         return table.concat(list, ", ")
     end
-    expect(names("bob", "(Post 1)") == "Post, React, Notifications, Flag",
+    expect(names("bob", "(Post 1)") == "Post, React, Flag",
         "a post's page shows its details, its reactions and then its other actions")
     local details = section("bob", "Post").parts
     expect(#details == 2 and details[1].kind == "heading" and details[1].text == "first"
@@ -431,19 +427,9 @@ test("notifications", function()
     game:submit("carol", "me too", reply, "(Post 1)")
     expect(#notified("alice") == 2 and #notified("bob") == 1 and #notified("carol") == 0,
         "a reply notifies the people who replied before, but not the person who just replied")
-    -- A reaction to a message in a thread counts as engaging with the thread
-    local carols = "(Message " .. game.sandbox:latest_message() .. ")"
-    game:submit("alice", 'react "👍" to ' .. carols, reply)
     game:submit("bob", "third", reply, "(Post 1)")
     expect(#notified("carol") == 1, "a person who replied engaged with the thread")
-    -- Muting a post stops its notifications
-    game:submit("alice", "mute (Post 1)", reply)
     local count = #notified("alice")
-    game:submit("bob", "fourth", reply, "(Post 1)")
-    expect(#notified("alice") == count and #notified("carol") == 2, "a muted post sends no notifications")
-    game:submit("alice", "unmute (Post 1)", reply)
-    game:submit("bob", "fifth", reply, "(Post 1)")
-    expect(#notified("alice") == count + 1, "unmuting a post brings its notifications back")
     -- Read status is an event, so it carries across devices
     local list, unread = game:notifications("bob")
     expect(unread == #list and unread > 0, "every notification starts unread")
@@ -462,7 +448,7 @@ test("notifications", function()
         if string.find(text, "was enacted", 1, true) then outcome = outcome + 1 end
     end
     expect(outcome == 1, "a proposal's outcome notifies the people who voted")
-    expect(#notified("alice") == count + 1, "a proposal's outcome doesn't notify people who didn't vote")
+    expect(#notified("alice") == count, "a proposal's outcome doesn't notify people who didn't vote")
     -- The game tells a person about new notifications, and only about changes
     local told = {}
     game.notifications_changed = function(person, _, count_unread)
@@ -472,7 +458,7 @@ test("notifications", function()
     expect(#told == 0, "the game doesn't tell a person about notifications that didn't change")
     game:submit("bob", "sixth", reply, "(Post 1)")
     game:show_notifications("alice")
-    expect(#told == 1 and told[1] == count + 2, "the game tells a person about a new notification once")
+    expect(#told == 1 and told[1] == count + 1, "the game tells a person about a new notification once")
 end)
 
 test("moderator powers", function()
@@ -508,10 +494,10 @@ test("moderator powers", function()
 end)
 
 test("bans, flags and appeals", function()
-    -- A moderator bans a person with a reason. A banned person can't post, vote or react,
-    -- and can appeal the ban. Another moderator decides the appeal. People flag messages
-    -- and posts for the moderators (see rules/28-bans.nom, rules/29-flags.nom and
-    -- rules/30-appeals.nom).
+    -- A moderator bans a person with a reason. A banned person can't post, vote or react.
+    -- People flag messages and posts for the moderators, and appeal a hide or a ban by
+    -- flagging it. Another moderator decides the appeal (see rules/28-bans.nom and
+    -- rules/29-flags.nom).
     local time = 1000000
     local game = new_game(nil, function() return time end)
     for _, name in ipairs({"alice", "bob", "carol", "dave"}) do join(game, name) end
@@ -534,17 +520,16 @@ test("bans, flags and appeals", function()
     expect(inspect(game, "print (length of (the votes on (Proposal 1) if the undecided vote \"yes\").yes)") == "3",
         "the vote counts skip banned people")
 
-    -- An appeal goes to a moderator other than the one who banned the person
+    -- A banned person appeals by flagging the ban. A moderator other than the one who
+    -- banned the person decides the appeal.
     local ban = inspect(game, 'print (the last time ((Person "dave") was banned by (?) because (?)))')
-    send(game, "dave", "appeal " .. ban .. ' saying "sorry"')
-    expect(has(out.replies, "You appealed " .. ban), "a banned person appeals the ban")
-    send(game, "dave", "appeal " .. ban .. ' saying "sorry"')
-    expect(has(out.replies, "You already appealed"), "a person appeals a ban once")
-    send(game, "alice", 'grant the appeal (Appeal 1) saying "ok"')
-    expect(has(out.replies, "Another moderator has to decide") and yes('(Person "dave") is banned'),
-        "the moderator who acted can't decide the appeal")
-    send(game, "bob", 'grant the appeal (Appeal 1) saying "ok"')
-    expect(not yes('(Person "dave") is banned'), "granting an appeal of a ban unbans the person")
+    send(game, "dave", "flag " .. ban .. ' saying "sorry"')
+    expect(has(out.replies, "You flagged " .. ban), "a banned person appeals the ban with a flag")
+    send(game, "alice", 'close (Flag 1) saying "ok"')
+    expect(has(out.replies, "Another moderator has to decide"), "the moderator who acted can't decide the appeal")
+    send(game, "bob", 'unban (Person "dave")')
+    send(game, "bob", 'close (Flag 1) saying "ok"')
+    expect(not yes('(Person "dave") is banned') and yes("(Flag 1) is closed"), "another moderator grants the appeal")
 
     -- Flags go to the moderators, and a person makes at most 5 flags an hour
     for i = 1, 6 do send(game, "carol", 'flag (Post 1) saying "flag ' .. i .. '"') end
@@ -554,62 +539,42 @@ test("bans, flags and appeals", function()
     time = time + 61 * 60 * 1000
     send(game, "carol", 'flag (Post 1) saying "again"')
     expect(has(out.replies, "You flagged (Post 1)."), "a person can flag again an hour later")
-    send(game, "carol", 'close (Flag 1) saying "fine"')
+    send(game, "carol", 'close (Flag 2) saying "fine"')
     expect(has(out.replies, "You lack moderator powers."), "only a moderator closes a flag")
-    send(game, "alice", 'close (Flag 1) saying "fine"')
-    expect(yes("(Flag 1) is closed"), "a moderator closes a flag")
+    send(game, "alice", 'close (Flag 2) saying "fine"')
+    expect(yes("(Flag 2) is closed"), "a moderator closes a flag")
 
     -- A hidden message's author appeals the hide
     send(game, "carol", "rude", "(Post 1)")
     local message = "(Message " .. game.sandbox:latest_message() .. ")"
     send(game, "bob", "hide " .. message)
     local hide = inspect(game, "print (the last time (" .. message .. " was hidden by (?)))")
-    send(game, "dave", "appeal " .. hide .. ' saying "mine"')
-    expect(has(out.replies, "You can only appeal"), "only the author appeals a hide")
-    send(game, "carol", "appeal " .. hide .. ' saying "not rude"')
-    send(game, "alice", 'grant the appeal (Appeal 2) saying "fair"')
-    expect(not yes(message .. " is hidden"), "granting an appeal of a hide shows the message again")
+    send(game, "dave", "flag " .. hide .. ' saying "mine"')
+    expect(has(out.replies, "You can only flag"), "only the author appeals a hide")
+    send(game, "carol", "flag " .. hide .. ' saying "not rude"')
+    expect(has(out.replies, "You flagged " .. hide), "the author appeals a hide with a flag")
 
     -- Everyone reads the moderators' actions
     local log = find(game:panels("dave"), "name", "Moderation log")
     local text = require("kernel.views").text_of(log.parts[1].parts)
-    expect(text:find("granted (Appeal 2)", 1, true) and text:find("closed (Flag 1)", 1, true)
+    expect(text:find("unbanned", 1, true) and text:find("closed (Flag 1)", 1, true)
         and text:find("banned", 1, true), "everyone reads the moderation log (got " .. text .. ")")
 end)
 
 test("direct messages", function()
-    -- The rules decide who may message whom with bans (see rules/27-direct-messages.nom).
+    -- The rules decide who may message whom with bans (see rules/27-direct-messages.nom and
+    -- rules/28-bans.nom).
     -- The server keeps the messages and the blocks.
     local game = game_with({"alice", "bob", "carol"})
     local function may(sender, recipient)
         return inspect(game, 'print ((Person "' .. sender .. '") may message (Person "' .. recipient .. '"))')
     end
     expect(may("alice", "bob") == "yes", "two people may message each other")
-    -- A ban needs a moderator's request
-    expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "no",
-        "nobody starts out banned")
-    game:submit("bob", 'ban (Person "carol") from direct messages', reply)
-    expect(has(out.replies, "You lack moderator powers."), "only a moderator can ban a person")
-    enact(game, "bob", '    (Person "carol") was banned from direct messages by (Person "alice")')
-    expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "no",
-        "a proposal can't ban a person in a moderator's name")
-    game:submit("alice", 'ban (Person "carol") from direct messages', reply)
-    expect(inspect(game, 'print ((Person "carol") is banned from direct messages)') == "yes",
-        "a moderator bans a person")
-    expect(string.find(may("carol", "bob"), "You're banned from direct messages.", 1, true),
+    -- A person banned from the game can't message anyone
+    game:submit("alice", 'ban (Person "carol") because "spam"', reply)
+    expect(string.find(may("carol", "bob"), "You're banned from the game: spam", 1, true),
         "a banned person can't message anyone")
     expect(may("bob", "carol") == "yes", "people can still message a banned person")
-    game:submit("bob", 'unban (Person "carol") from direct messages', reply)
-    expect(may("carol", "bob") ~= "yes", "only a moderator can unban a person")
-    game:submit("alice", 'unban (Person "carol") from direct messages', reply)
-    expect(may("carol", "bob") == "yes", "a moderator can unban a person")
-    -- A moderator's menu for a person offers a ban
-    local function offered(viewer, who, label)
-        return find(menu_parts(game, viewer, '(Person "' .. who .. '")', "Direct messages"), "label", label)
-    end
-    expect(offered("alice", "bob", "Ban from direct messages"), "a moderator's menu for a person has a ban button")
-    expect(not offered("bob", "carol", "Ban from direct messages"), "only a moderator's menu has a ban button")
-    expect(not offered("alice", "alice", "Ban from direct messages"), "a person's own menu doesn't offer a ban")
     -- A block isn't in the game, so the rules can't see it
     game:dm_block("alice", "bob", true)
     expect(may("bob", "alice") == "yes", "the rules don't know about blocks")
@@ -655,7 +620,7 @@ test("reports of direct messages", function()
     make_moderator(game, "frank")
     expect(#lines("frank") == 0, "a report keeps the reviewers that it was given")
     local function button(person, label) return find(menu_parts(game, person, report), "label", label) end
-    expect(button(reviewer, "Ban from direct messages") and not button("alice", "Ban from direct messages"),
+    expect(button(reviewer, "Ban") and not button("alice", "Ban"),
         "only reviewers can ban from a report")
 end)
 
@@ -1064,7 +1029,7 @@ test("panels", function()
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, Open appeals, "
+    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, "
         .. "Moderation log",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
@@ -1125,7 +1090,7 @@ test("panels", function()
         enact "(nothing) means 1" as (Proposal 1)]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
-        == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, Open appeals, Moderation log, "
+        == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, Moderation log, "
         .. "Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
@@ -1140,7 +1105,7 @@ test("panels", function()
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, Open appeals, "
+    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Your ban, Open flags, "
         .. "Moderation log, Clock",
         "panels can be removed")
 

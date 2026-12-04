@@ -11,16 +11,12 @@
 
     check that $reason can be a note
 
-# A moderator unbans a person by asking, or by granting the person's appeal of the ban
-# (see rules/30-appeals.nom).
+# Only a moderator's request unbans a person
 ($person was unbanned by $source) is an event with checks:
     unless ($person is banned): deny "$person isn't banned."
     check that $source has moderator powers
-    $ban = (the last time ($person was banned by (?) because (?)))
-    unless (
-        ($source is saying (unban $person)) or
-        ..($source is granting an appeal of $ban)
-    ): $source lacks "a request to unban this person"
+    unless ($source is saying (unban $person)):
+        $source lacks "a request to unban this person"
 
 ($person is banned) is true from ($person was banned by (?) because (?)) until
 ..($person was unbanned by (?))
@@ -46,12 +42,13 @@ when $person says (unban $banned): $banned was unbanned by $person
     if ((the number of codepoints in $note) > 1000):
         deny "A note can be at most 1000 codepoints."
 
-# A banned person sees the ban and its reason, with a button to appeal it
+# A banned person sees the ban and its reason, with a button to appeal it by flagging it
+# (see rules/29-flags.nom)
 panel "Your ban" for $viewer:
     unless (($viewer is a person) and ($viewer is banned)): return
     $ban = (the last time ($viewer was banned by ?$source because ?$reason))
     show "$source banned you: $reason"
-    button "Appeal the ban" fills |appeal $ban saying ""
+    button "Appeal the ban" fills |flag $ban saying ""
 
 # A moderator's menu for a person has a button to ban the person or to unban them
 menu "Ban" on (Person $who) for $viewer:

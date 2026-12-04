@@ -1,33 +1,28 @@
-# A reply notifies the people who engaged with the thread and can see the reply
+# A reply notifies the people who engaged with the thread, if they can see the reply
 after ($sender sent $content in $thread) do (notify about the reply in $thread)
 
 (notify about the reply in $thread) means:
     $message = (the last time (?$sender sent (?) in $thread))
     if ($sender == (nil)): return
-    for $person in (everyone):
-        if (
-            ($person != $sender) and ($person engaged with $thread) and
-            ..((what $person sees of $message) != (nil))
-        ): notify $person about $thread saying "$sender replied in $thread."
+    for $person in (the people who engaged with $thread):
+        if (($person != $sender) and ((what $person sees of $message) != (nil))):
+            notify $person about $thread saying "$sender replied in $thread."
 
-# A person engages with a post by starting it, replying, reacting or voting on its
-# proposal
-($person engaged with $thread) means:
-    unless ($thread is a post): return (no)
-    if ($person == (the author of the post $thread)): return (yes)
-    if ((the last time ($person sent (?) in $thread)) != (nil)):
-        return (yes)
+# The people who engaged with a thread: the post's author, the people who sent a message
+# in the thread, and the people who voted on the post's proposal. The list has each person
+# once.
+(the people who engaged with $thread) means:
+    $people = {}
+    unless ($thread is a post): return $people
+    $author = (the author of the post $thread)
+    if $author: add $author to $people
+    for $time in times (?$person sent (?) in $thread):
+        if ($person and (not ($people contains $person))):
+            add $person to $people
 
-    if ((the last time ($person reacted (?) to $thread)) != (nil)): return (yes)
-    if ($person reacted to a message in $thread): return (yes)
     $prop = (the proposal of $thread)
-    return (
-        ($prop != (nil)) and
-        ..((the last time ($person voted (?) on $prop)) != (nil))
-    )
+    if $prop:
+        for $time in times (?$person voted (?) on $prop):
+            unless ($people contains $person): add $person to $people
 
-($person reacted to a message in $thread) means:
-    for $time in times ($person reacted (?) to ?$message):
-        if ($message is the time ((?) sent (?) in $thread)): return (yes)
-
-    return (no)
+    return $people

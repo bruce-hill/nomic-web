@@ -6,52 +6,11 @@
 # people before it asks the rules. A person can report a direct message that someone sent
 # them. A report is the only way that a direct message gets into the game.
 
-# A moderator can ban a person from direct messages, or unban them. $source is the
-# moderator who banned the person.
-($person was banned from direct messages by $source) is an event with checks:
-    unless ($person is a person): deny "Only a person can be banned."
-    if ($person is banned from direct messages):
-        deny "$person is already banned."
-
-    check that $source has moderator powers
-    unless ($source is saying (ban $person from direct messages)):
-        $source lacks "a request to ban this person"
-
-($person was unbanned from direct messages) is an event with checks:
-    unless ($person is banned from direct messages):
-        deny "$person isn't banned."
-
-    $moderator = (the person who is saying (unban $person from direct messages))
-    check that $moderator has moderator powers
-
-($person is banned from direct messages) is true from
-..($person was banned from direct messages by (?)) until
-..($person was unbanned from direct messages)
-
-when $person says (ban $banned from direct messages):
-    $banned was banned from direct messages by $person
-
-when $person says (unban $banned from direct messages):
-    $banned was unbanned from direct messages
-
 # The kernel calls this before it stores a direct message. The result is yes, or the
 # action denies with the reason that the sender sees.
 ($sender may message $recipient) means:
     check that $sender isn't banned
-    if ($sender is banned from direct messages):
-        deny "You're banned from direct messages."
-
     return (yes)
-
-# A moderator's menu for a person has a button to ban the person from direct messages, or
-# to unban them
-menu "Direct messages" on (Person $who) for $viewer:
-    unless ($viewer is a person): return
-    unless (($viewer != $who) and ($viewer has moderator powers)): return
-    if ($who is banned from direct messages):
-        button "Unban from direct messages": unban $who from direct messages
-    ..else:
-        button "Ban from direct messages": ban $who from direct messages
 
 # The kernel records this event when a person reports a direct message that someone sent
 # them. The kernel keeps the evidence: the message, up to 5 messages before it, and the
@@ -104,4 +63,4 @@ menu "Report" on (Report $id) for $viewer:
     unless (($viewer == $reporter) or ($viewer reviews $report)): return
     show "$reporter reported $sender."
     if ($viewer reviews $report):
-        button "Ban from direct messages": ban $sender from direct messages
+        button "Ban" fills |ban $sender because ""

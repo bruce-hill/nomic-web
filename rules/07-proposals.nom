@@ -7,13 +7,12 @@
 ($author is asking to propose $code) means (
     any of:
         $author is saying (propose: $code)
-        $author is saying (propose in (?): $code)
         $author is saying (start a post about (?) saying (?) proposing: $code)
         $author is saying (check proposal: $code)
 )
 
-# Every proposal belongs to a post. The post's topic and body are the proposal's title and
-# description.
+# Every proposal belongs to a post, which the request that proposes it starts. The post's
+# topic and body are the proposal's title and description.
 ($prop was proposed in $post) is an event with checks:
     $author = (the author of $prop)
     unless ($post is a post):
@@ -30,7 +29,6 @@
 
 # A request that starts a post proposes in the post that it started
 ($author is asking to propose in $post) means:
-    if ($author is saying (propose in $post: ?)): return (yes)
     unless ($post == (the last time ($author posted (?) saying (?)))):
         return (no)
 
@@ -68,8 +66,6 @@ when $person says (propose: $code):
 when $person says (start a post about $topic saying $body proposing: $code):
     $post = (start a post about $topic by $person saying $body)
     propose $code by $person in $post
-
-when $person says (propose in $post: $code): propose $code by $person in $post
 
 (propose $code by $person in $post) means:
     check that $person can propose $code
