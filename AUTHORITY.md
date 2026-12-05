@@ -109,12 +109,11 @@ read the moderators' actions in the moderation log.
 
 ## Direct messages
 
-The rules decide who may message whom (see `($sender may message $recipient)` in
-KERNEL.md). A person blocks and unblocks other people with no approval, and a block stops
-messages in both directions. The kernel keeps blocks, and the rules never see them. A
-person who is banned from the game can't message anyone.
+Direct messages are private events (see rules/27-direct-messages.nom). A person who is
+banned from the game can't message anyone. A person blocks and unblocks other people with
+no approval. A block is the blocker's private event, and it only hides the other person's
+messages on the blocker's page, so the other person can't tell.
 
-A report of a direct message is an event that only the kernel records. The rules decide
-who can read a report's evidence with `($person can read the evidence of $report)`. Under
-the starting rules, the reporter and the reviewers can read it. The reviewers are the
-moderators other than the reporter and the sender when the report is made.
+A person reports a direct message that they were sent with an attestation of the message
+(see `(attest $event for $recipients)` in KERNEL.md). The report goes to the moderators
+other than the reporter and the sender, as a private event of each moderator.

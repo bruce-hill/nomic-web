@@ -50,12 +50,11 @@ local ok, err = pcall(function()
         local replace, hash = redaction.target(storage, how, options.placeholder)
         local report = redaction.scrub(storage, replace, hash, options.export)
         redaction.note(options.log, report, os.time())
-        print("Stage 1 changed " .. #report.entries .. " entries, " .. report.events .. " arguments of events and "
-            .. report.rows .. " other rows.")
+        print("Stage 1 changed " .. #report.entries .. " entries and " .. report.events .. " arguments of events.")
     end
     if options.stage ~= "1" then
         local differences, problems = redaction.rebuild(storage, function(log)
-            Game.new({history=storage:history(), event_log=storage.events, direct_messages=storage.direct_messages,
+            Game.new({history=storage:history(), event_log=storage.events,
                 record=function() end, tell=function() end, rules_changed=function() end, replay=true, log=log})
         end)
         for _, problem in ipairs(problems) do print("Problem: " .. problem) end

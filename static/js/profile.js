@@ -1,7 +1,7 @@
 import {element, selectedByDrag} from "./dom.js";
 import {personReference} from "./lib/references.js";
 import {fillMenu, popup, onHover, isShownBeside} from "./menus.js";
-import {messagesAddress} from "./messages.js";
+import {threadAddress} from "./messages.js";
 import {myId, nameOf, fullNameOf, hueOf, profileOf, profileUrl, fillAvatar} from "./people.js";
 
 // The popup with a person's picture, name, other profile facts, and menu, beside
@@ -43,9 +43,9 @@ function showProfile(id, anchor, focus, hover = false) {
   node.replaceChildren(picture, name, sub);
   if (facts.childElementCount) node.append(facts);
   if (links.childElementCount) node.append(links);
-  // A link to the direct messages with the person. The rules decide whether the person may
-  // be messaged when a message is sent (see rules/27-direct-messages.nom).
-  if (id !== myId) node.append(element("a", "profile-message", "Message", {href: messagesAddress(id)}));
+  // A link to the person's page, which has the direct messages with the person (see
+  // rules/27-direct-messages.nom)
+  if (id !== myId) node.append(element("a", "profile-message", "Message", {href: threadAddress(personReference(id))}));
   const menu = element("div", "profile-menu");
   node.append(menu);
   fillMenu(menu, personReference(id), undefined, hover);

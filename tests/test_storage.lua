@@ -173,33 +173,35 @@ expect(#fragile.history == before + 1 and fragile:profiles().carol ~= nil,
     "the game carries on once it can save again")
 storage:close()
 
--- Direct messages are saved in the database, apart from the journal and the events. A
--- restart keeps them, and a replay of the history leaves them as they are.
-clean()
-storage = Storage.open(path)
-local chatty
-chatty = Game.new(h.options({history=storage:history(), event_log=storage.events,
-    record=function(entry) storage:append(#chatty.history, entry) end,
-    direct_messages=storage.direct_messages}))
-chatty:set_profile("alice", {username="alice"})
-chatty:set_profile("bob", {username="bob"})
-expect(chatty:dm_send("alice", "bob", "private words"), "a game with a database sends a direct message")
-chatty:dm_read("bob", "alice", 1)
-chatty:dm_block("bob", "alice", true)
-local journal_has_it = false
-for entry in storage.db:urows("SELECT entry FROM journal") do
-    if string.find(entry, "private words", 1, true) then journal_has_it = true end
+-- Every query of the events reads the public events and the private events of its reader,
+-- and nothing else (see EventLog.reader)
+do
+    local log = require("storage.events").in_memory()
+    local function id_of(v) return type(v) == "table" and v.id or nil end
+    local function person(id) return {id=id} end
+    log:add(1, 1, 1000, "1 noted", 1, nil, id_of, 1, "public")
+    log:add(2, 1, 1000, "1 noted", 1, "alice", id_of, 1, "alice's secret")
+    log:add(3, 1, 1000, "1 noted", 1, "bob", id_of, 1, "bob's secret")
+    local function seen(reader)
+        log.reader = reader
+        local texts = {}
+        local each = log:each("1 noted", "?", {n=1}, id_of, person, 3, false)
+        while true do
+            local sequence, _, text = each()
+            if not sequence then break end
+            texts[#texts + 1] = text
+        end
+        local _, _, newest = log:last("1 noted", "?", {n=1}, id_of, person, 0, 3)
+        local count = log:count("1 noted", "_", {n=1}, id_of, 0, 3)
+        return table.concat(texts, ", ") .. " / " .. tostring(newest) .. " / " .. count
+    end
+    expect(seen(nil) == "public / public / 1", "a public query never reads a private event (got " .. seen(nil) .. ")")
+    expect(seen("alice") == "public, alice's secret / alice's secret / 2",
+        "a reader's query reads the reader's private events (got " .. seen("alice") .. ")")
+    expect(log:by_private_number("bob", 1) == 3 and log:next_private("alice") == 2 and log:public_count() == 1,
+        "each person's private events are numbered on their own")
+    log:close()
 end
-expect(not journal_has_it, "the journal doesn't have a direct message")
-storage:close()
-storage = Storage.open(path)
-local restarted = Game.new(h.options({history=storage:history(), event_log=storage.events,
-    direct_messages=storage.direct_messages, replay=true}))
-local conversation = restarted:dm_history("bob", "alice")
-expect(#conversation == 1 and conversation[1].text == "private words"
-    and restarted:dm_list("bob")[1].unread == 0, "a restart keeps the direct messages and what people read")
-expect(restarted:dm_blocks("bob")[1] == "alice", "a restart keeps the blocks")
-storage:close()
 
 clean()
 h.finish("storage")

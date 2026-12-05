@@ -29,15 +29,6 @@ Game code never yields, so the only concurrency is between the connections' coro
 - **definitions-are-rules**: Each definition is a rule, and each rule is a definition
   event. Code that fails as it's enacted has done nothing, including its definition
   events.
-- **sealed-dms**: Nothing about a direct message enters the history, the events table or a
-  sandbox. That includes the message's text and time, the fact that two people talk,
-  blocks, and a report's evidence. The kernel asks the rules about direct messages only
-  in a transaction that's always rolled back, and the question names only people and
-  reports. A replay and a revert leave direct messages as they are. Only the server's own
-  tables hold them, and the drafting helper never reads them. A report is the one thing
-  that the game learns: the reporter chooses to tell the game that they reported the
-  sender (see kernel-events). The kernel shows a message's text only to the two people
-  and to the people whom the rules allow to read a report's evidence.
 - **read-contexts**: Every query of the events reads the public events and the private
   events of one reader, or only the public events (see `EventLog.reader` and
   `Kernel:in_scope`). A view reads its viewer's private events. A request's handler reads
@@ -82,7 +73,5 @@ Game code never yields, so the only concurrency is between the connections' coro
   subject fails the dry run. In a listener's code, a lack for a proposal counts only if
   every running listener is protected.
 - **kernel-events**: Only the kernel records (proposal $prop was enacted) and its other
-  own events. The kernel also records the report event ($reporter reported $sender with
-  evidence $number), which the rules define. Only the reporter's own report of a message
-  that the sender sent them makes the event happen. `(the proposal being enacted)` is set only while the kernel enacts, tries or
+  own events. `(the proposal being enacted)` is set only while the kernel enacts, tries or
   dry-runs a proposal.

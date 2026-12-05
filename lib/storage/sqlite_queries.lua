@@ -1,5 +1,5 @@
--- The base class of the parts of the game's SQLite database (see storage/init.lua,
--- storage/events.lua and storage/direct_messages.lua). It checks SQLite's result codes
+-- The base class of the parts of the game's SQLite database (see storage/init.lua and
+-- storage/events.lua). It checks SQLite's result codes
 -- and keeps prepared statements. An object of a subclass has `db`, an lsqlite3
 -- connection, and a list of `statements`.
 local sqlite3 = require("lsqlite3")

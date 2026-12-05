@@ -29,8 +29,13 @@ end
 function methods:attest(handle, recipients)
     local owner = self.handling and self.handling.person
     if not owner then error("Only a person's request can attest an event.", 0) end
-    local sequence, stub = self:occurrence(handle)
+    -- The request can attest its sender's private events, like a direct message that the
+    -- sender got, though its handler doesn't read them
+    local _ <close> = self:in_scope(self.writer, self.writer, self.private_only)
+    local sequence, stub, _, scope = self:occurrence(handle)
     if not sequence then error(tostring(handle) .. " isn't an event that you can read.", 0) end
+    local reader = self.event_log.reader
+    self.event_log.reader = scope or reader
     if type(recipients) ~= "table" then error("An attestation is for a list of people.", 0) end
     local ids = {}
     for i, person in ipairs(recipients) do
@@ -40,6 +45,7 @@ function methods:attest(handle, recipients)
     -- (A stub leaves out the arguments at the end, so the count is the last argument that
     -- isn't nil)
     local args = table.pack(self.event_log:arguments(sequence, self.person_of))
+    self.event_log.reader = reader
     while args.n > 0 and args[args.n] == nil do args.n = args.n - 1 end
     return blob.make(self:attestation_key(), {time=self.now // 1000, owner=self.people.ids[owner],
         recipients=ids, stub=stub, args=args}, self.id_of)

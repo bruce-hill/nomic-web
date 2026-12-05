@@ -12,7 +12,6 @@ import {initMenus} from "./menus.js";
 import {initRules} from "./rules.js";
 import {initPanels} from "./panels.js";
 import {initFeeds} from "./feeds.js";
-import {initDirectMessages} from "./direct_messages.js";
 import {initSidebar} from "./sidebar.js";
 import {initActions} from "./actions.js";
 import {loadEmoji} from "./emoji.js";
@@ -98,7 +97,6 @@ initPanels();
 initInput();
 initProposalEditor();
 initSettings();
-initDirectMessages();
 initJoining();
 loadEmoji();
 

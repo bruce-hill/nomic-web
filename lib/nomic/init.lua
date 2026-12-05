@@ -29,7 +29,6 @@ local PlayerSandbox = require("kernel.player_sandbox")
 local Limits = require("nomsu_limits")
 local plain_data = require("plain_data")
 local events = require("storage.events")
-local direct_messages = require("storage.direct_messages")
 local view_text = require("kernel.views").text_of
 local errors = require("errors")
 local short, describe, is_denial = errors.short, errors.describe, errors.is_denial
@@ -183,10 +182,6 @@ end
 --   clock: fn(), optional, which returns the time as a whole number of milliseconds since
 --          1970. The default is the system's clock. A test can pass a clock of its own to
 --          choose the time.
---   direct_messages: the store of the direct messages (see storage/direct_messages.lua).
---                    If the messages are saved, the store is in the same database as the
---                    entries. Without `direct_messages`, the game keeps the messages in
---                    memory, and they aren't saved.
 --   rules: optional, a list of the starting rules' code (see Kernel.starting_rules). The
 --          game runs the starting rules when it starts over (see Game:rebuild). The
 --          default is the starting rules in rules/*.nom.
@@ -220,7 +215,6 @@ function Game.new(opts)
     -- The menu that each person has open, by their ID (see Game:open_menu)
     self.menus = {}
     self.event_log = opts.event_log or events.in_memory()
-    self.direct_messages = opts.direct_messages or direct_messages.in_memory()
     -- The database usually has the game's data as it was after the whole history (see
     -- EventLog:fact). Then the game replays nothing. The game replays the whole history if
     -- the data was made with other code, or if the database has data from entries that
@@ -565,7 +559,7 @@ function Game:submit(person, code, reply)
 end
 
 for _, part in ipairs({"nomic.threads", "nomic.panels", "nomic.menus",
-    "nomic.direct_messages", "nomic.rules_page"}) do
+    "nomic.rules_page"}) do
     for name, method in pairs(require(part)) do Game[name] = method end
 end
 

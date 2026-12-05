@@ -16,19 +16,20 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   handles each entry of the history. `init.lua` is the `Kernel`. `kernel.nom` has the
   kernel's macros, and `actions.lua` has everything that the rules' code can call. Other
   files add methods to the `Kernel` by the part of the game that they're about. `enactment.lua`
-  enacts proposals, `attestations.lua` makes and checks attestations, `reading.lua` says what people can read, `views.lua` works out panels,
+  enacts proposals, `attestations.lua` makes and checks attestations, `reading.lua` lists the references with threads, `views.lua` works out panels,
   feeds, menus and titles, and `analysis.lua` has the call graph.
   `player_sandbox.lua` builds the sandbox for people's code from the kernel's state.
 - `lib/sandbox/`: the sandbox that the kernel and people's code run in. The sandbox has the
   limits, the transactions and their rollbacks, the effects, and the copies of values that go
   in and out. Nothing in the folder depends on the kernel.
-- `lib/storage/`: the game's SQLite database. `init.lua` keeps the journal of entries,
-  `events.lua` keeps the events, and `direct_messages.lua` keeps the direct messages.
-  `argument_codec.lua` says how an event's argument is kept. `sqlite_queries.lua` is the base class of the three. Nothing in the folder depends on the
-  kernel.
+- `lib/storage/`: the game's SQLite database. `init.lua` keeps the journal of entries, and
+  `events.lua` keeps the public and private events. `argument_codec.lua` says how an
+  event's argument is kept. `sqlite_queries.lua` is the base class of the two. Nothing in
+  the folder depends on the kernel.
 - `lib/nomic/`: the game. `init.lua` keeps the kernel and the history of entries. The other
-  files add the methods for threads, messages, panels, menus, direct messages and the
-  rules page.
+  files add the methods for titles, panels, menus and the rules page. Messages, threads
+  and direct messages are the rules' events and views (see `rules/32-threads.nom` and
+  `rules/27-direct-messages.nom`).
 - `static/js/`: the page's scripts. `main.js` joins the game and starts each part of the
   page. Each part handles the server's messages about that part with `on` (see
   `events.js`). The scripts don't import each other in a cycle. A part that needs to act

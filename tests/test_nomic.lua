@@ -545,60 +545,75 @@ test("bans, flags and appeals", function()
 end)
 
 test("direct messages", function()
-    -- The rules decide who may message whom with bans (see rules/27-direct-messages.nom and
-    -- rules/28-bans.nom).
-    -- The server keeps the messages and the blocks.
-    local game = game_with({"alice", "bob", "carol"})
-    local function may(sender, recipient)
-        return inspect(game, 'print ((Person "' .. sender .. '") may message (Person "' .. recipient .. '"))')
+    -- Direct messages are private events. Each person keeps a copy, and a delivery makes the
+    -- recipient's copy. A person's page has the messages with the person (see
+    -- rules/27-direct-messages.nom).
+    local game = game_with({"alice", "bob", "carol", "dave"})
+    make_moderator(game, "dave")
+    local function message(from, to, text)
+        return game:answer(from, {type="message 1 saying", args={n=2, '(Person "' .. to .. '")', text}})
     end
-    expect(may("alice", "bob") == "yes", "two people may message each other")
-    -- A person banned from the game can't message anyone
+    -- The texts in a person's conversation with someone, as `viewer` sees them
+    local function conversation(viewer, other)
+        local section = find(game:menu(viewer, '(Person "' .. other .. '")'), "name", "Messages")
+        if not section then return "" end
+        local list = find(section.parts, "kind", "list")
+        local texts = {}
+        for _, item in ipairs(list and list.parts or {}) do
+            texts[#texts + 1] = item.text:match(": (.-) %(Timestamp")
+        end
+        return table.concat(texts, "|")
+    end
+    local function unread(person)
+        local panel = find(game:panels(person), "name", "Direct messages")
+        local rows = filter(panel and panel.parts or {}, "kind", "row")
+        return rows[1] and rows[1].cells[2]
+    end
+    expect(message("alice", "bob", "hi bob"), "a person sends a direct message")
+    message("bob", "alice", "hi alice")
+    message("alice", "bob", "secret plans")
+    expect(conversation("bob", "alice") == "hi bob|hi alice|secret plans"
+            and conversation("alice", "bob") == "hi bob|hi alice|secret plans",
+        "both people have the conversation (got " .. conversation("bob", "alice") .. ")")
+    expect(conversation("carol", "alice") == "" and conversation("carol", "bob") == "",
+        "nobody else reads the messages")
+    expect(inspect(game, "print (the number of times ((?) messaged (?) saying (?)))") == "0",
+        "a public query reads no direct message")
+    local ok, problem = message("alice", "alice", "me")
+    expect(not ok and problem:find("You can't message yourself.", 1, true), "nobody messages themselves")
+    -- Unread messages, and marking them read
+    expect(unread("bob") == "2", "the panel counts the unread messages (got " .. tostring(unread("bob")) .. ")")
+    local mark = find(menu_parts(game, "bob", '(Person "alice")', "Messages"), "label", "Mark read")
+    game:submit("bob", mark.run, reply)
+    expect(unread("bob") == "0", "marking messages read leaves none unread")
+    -- A block hides the other person's messages from the blocker, and the sender can't tell
+    game:submit("bob", 'block (Person "alice")', reply)
+    expect(message("alice", "bob", "are you there?"), "a blocked person can still send")
+    expect(conversation("bob", "alice") == "" and not find(game:panels("bob"), "name", "Direct messages").parts[1],
+        "the blocker doesn't see the blocked person's messages")
+    expect(conversation("alice", "bob"):find("are you there?", 1, true), "the sender keeps their own copy")
+    game:submit("bob", 'unblock (Person "alice")', reply)
+    expect(conversation("bob", "alice"):find("are you there?", 1, true), "unblocking shows the messages again")
+    -- A banned person can't message anyone
     game:submit("alice", 'ban (Person "carol") because "spam"', reply)
-    expect(string.find(may("carol", "bob"), "You're banned from the game: spam", 1, true),
-        "a banned person can't message anyone")
-    expect(may("bob", "carol") == "yes", "people can still message a banned person")
-    -- A block isn't in the game, so the rules can't see it
-    game:dm_block("alice", "bob", true)
-    expect(may("bob", "alice") == "yes", "the rules don't know about blocks")
-end)
-
-test("reports of direct messages", function()
-    -- A report goes to reviewers, who are picked when the report is made. The reporter
-    -- and the reviewers can read the evidence (see rules/27-direct-messages.nom).
-    local game = game_with({"alice", "bob", "carol", "dave", "erin", "frank"})
-    for _, person in ipairs({"alice", "carol", "dave", "erin"}) do make_moderator(game, person) end
-    game:dm_send("bob", "alice", "you're all wrong")
-    game:dm_send("alice", "bob", "please stop")
-    game:dm_send("bob", "alice", "never")
-    expect(game:dm_report("alice", "bob", 3, "harassment"), "a person reports a message that they were sent")
-    local report = "(Report 1)"
-    local function notified(person) return notifications_of(game, person, report) end
-    local function lines(person)
-        local list = {}
-        for _, part in ipairs(menu_parts(game, person, report)) do list[#list + 1] = part.text or part.label end
-        return list
+    ok, problem = message("carol", "bob", "buy now")
+    expect(not ok and problem:find("You're banned from the game: spam", 1, true), "a banned person can't message")
+    -- A report holds an attestation of the message for the moderators other than the two
+    -- people
+    local item = find(find(game:menu("bob", '(Person "alice")'), "name", "Messages").parts, "kind", "list").parts[1]
+    local copy = item.text:match("^(%(Private .-%))")
+    local report = find(menu_parts(game, "bob", copy, "Report"), "label", "Report")
+    expect(report and report.fill == "report " .. copy .. ' saying ""', "a message from someone else can be reported")
+    out.replies = {}
+    game:submit("bob", "report " .. copy .. ' saying "rude"', reply)
+    expect(has(out.replies, "The moderators will read your report."), "a person reports a message")
+    local function reports(person)
+        local panel = find(game:panels(person), "name", "Reports")
+        return panel and require("kernel.views").text_of(panel.parts) or ""
     end
-    local reviewers = {}
-    for _, person in ipairs({"carol", "dave", "erin", "frank"}) do
-        if #notified(person) == 1 then reviewers[#reviewers + 1] = person end
-    end
-    expect(#reviewers == 3 and #notified("alice") == 0 and #notified("frank") == 0,
-        "the moderators other than the two people review the report (got " .. #reviewers .. ")")
-    expect(#notified("bob") == 0, "the reported person isn't notified")
-    local mine = lines("alice")
-    expect(#mine == 5 and mine[2] == "Note: harassment" and string.find(mine[3], "you're all wrong", 1, true)
-        and string.find(mine[5], "never", 1, true),
-        "the reporter reads the evidence (got " .. table.concat(mine, "|") .. ")")
-    local reviewer = reviewers[1]
-    expect(#lines(reviewer) >= 5, "a reviewer reads the evidence")
-    expect(#lines("bob") == 0 and #lines("frank") == 0, "nobody else reads the report")
-    -- The reviewers stay the same when a person becomes a moderator
-    make_moderator(game, "frank")
-    expect(#lines("frank") == 0, "a report keeps the reviewers that it was given")
-    local function button(person, label) return find(menu_parts(game, person, report), "label", label) end
-    expect(button(reviewer, "Ban") and not button("alice", "Ban"),
-        "only reviewers can ban from a report")
+    expect(reports("dave"):find("hi bob", 1, true) and reports("dave"):find("rude", 1, true),
+        "a moderator reads the reported message and the note (got " .. reports("dave") .. ")")
+    expect(reports("alice") == "", "the reported person isn't a reviewer")
 end)
 
 test("threads", function()
@@ -915,8 +930,8 @@ test("panels", function()
     local rows = widgets("carol", "Scoreboard", "row")
     expect(#rows == 3 and rows[1].cells[1] == '(Person "alice")' and rows[1].cells[2] == "10"
         and part("carol", "Scoreboard", "header").cells[2] == "Points", "everyone who joins sees the scoreboard")
-    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Your ban, Open flags, "
-        .. "Moderation log",
+    expect(names("alice") == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Direct messages, "
+        .. "Reports, Your ban, Open flags, Moderation log",
         "panels are shown in the order they're defined")
     local game_over = panel("alice", "Game Over")
     expect(game_over and game_over.error == nil and #game_over.parts == 0, "a panel that shows nothing is hidden")
@@ -976,8 +991,8 @@ test("panels", function()
         enact "(nothing) means 1" as (Proposal 1)]])
     expect(part("carol", "Scoreboard", "text").text == "You have 10 points", "a panel can be redefined")
     expect(names("carol")
-        == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Your ban, Open flags, Moderation log, "
-        .. "Broken, Clock, Sneaky",
+        == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Direct messages, Reports, Your ban, "
+        .. "Open flags, Moderation log, Broken, Clock, Sneaky",
         "a redefined panel stays in its place (got " .. names("carol") .. ")")
     expect(panel("carol", "Broken").error == "oops", "a panel that fails shows its problem")
     expect(panel("carol", "Sneaky").error == "A panel can't enact anything.", "panels can't enact anything")
@@ -991,8 +1006,8 @@ test("panels", function()
     enact(shown, "alice", [[
     remove panel "Broken"
     remove panel "Sneaky"]])
-    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Your ban, Open flags, "
-        .. "Moderation log, Clock",
+    expect(names("carol") == "Scoreboard, Game Over, Open proposals, How to play, Notifications, Direct messages, "
+        .. "Reports, Your ban, Open flags, Moderation log, Clock",
         "panels can be removed")
 
     -- Each definition is a rule. A definition of something that's already defined is a new
@@ -1500,21 +1515,16 @@ end)
 test("the kernel names no rule's stub", function()
     -- No Lua file in lib/ names an action or an event that a rule defines. The rules give
     -- the kernel names through registrations, like a listener or a hook. The kernel's own
-    -- events, like the definition event, aren't the rules' stubs. The stubs below are the
-    -- ones that the kernel still reads until direct messages and reports move into the
-    -- rules (see PLAN.md).
+    -- events, like the definition event, aren't the rules' stubs.
     local actions = require("kernel.actions")
     local timers = require("kernel.timers")
-    local still_read = {["1 may message"]=true, ["1 can read the evidence of"]=true,
-        ["1 reported 2 with evidence"]=true}
     local kernel_events = {[actions.DEFINED]=true, [timers.CANCELLED]=true}
     for stub in pairs(actions.KERNEL_ONLY) do kernel_events[stub] = true end
     local game = new_game()
     local stubs = {}
     for _, rule in ipairs(game.sandbox.rules) do
         local kind, name = string.match(rule.key, "^(%w+): (.*)$")
-        if (kind == "action" or kind == "event" or kind == "handler") and not kernel_events[name]
-            and not still_read[name] then
+        if (kind == "action" or kind == "event" or kind == "handler") and not kernel_events[name] then
             stubs[name] = true
         end
     end

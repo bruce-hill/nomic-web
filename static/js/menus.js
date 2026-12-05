@@ -210,7 +210,8 @@ export function onHover(selector, open) {
 
 // The popup with a menu, beside `anchor`. `anchor` is the clicked or hovered element. The
 // menu's sections come first. A link to the reference's page comes last if the reference
-// has a title, like a post (see threads.js). The buttons in the
+// has a title, like a post, or is a person, whose page has the direct messages (see
+// threads.js). The buttons in the
 // menu's sections and the link close the popup. The buttons settle when hovering opens the
 // popup, since it can open under a pointer that's passing by.
 let menuPopup = null, menuBox = null, discussLink = null;
@@ -225,7 +226,7 @@ export function openMenu(reference, anchor, hover = false) {
   if (!isShownBeside(anchor)) {
     fillMenu(menuBox, reference, "There's nothing to do with this.", hover);
     discussLink.href = threadAddress(reference);
-    discussLink.classList.toggle("hidden", fullTitle(reference) === undefined);
+    discussLink.classList.toggle("hidden", fullTitle(reference) === undefined && !reference.startsWith("(Person "));
   }
   menuPopup.show(anchor, hover);
   if (!hover) menuPopup.node.focus({preventScroll: true});

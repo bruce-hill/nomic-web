@@ -1,5 +1,6 @@
--- Redaction removes text from the whole record of a game: the journal, the events,
--- `texts` and the direct messages. Only the operator runs it, from the server's host (see
+-- Redaction removes text from the whole record of a game: the journal, the events and
+-- `texts`. The events include the private events, like direct messages, and the
+-- attestations in events' arguments. Only the operator runs it, from the server's host (see
 -- bin/redact.lua), with the server stopped. No rule can call it.
 --
 -- The operator picks the text in one of three ways:
@@ -131,19 +132,16 @@ local function scrub_kept(kept, replace, long_text)
     return codec.encode(new, id_of)
 end
 
--- Every table of the database whose rows hold people's text, other than the journal and
--- the record of events, with the columns of text
-local TEXT_TABLES = {dm_messages={"text"}, dm_reports={"note"}}
 
 -- Stage 1: replace the text everywhere in the database, and take the old bytes out of the
 -- file. `export`, if set, is a path where the removed values are written first, with the
--- entry numbers. Returns a report {entries, events, rows, blocked}. `entries` lists the
--- journal entries that changed, `events` counts the changed events and `rows` counts the
--- other changed rows. `blocked` is the hash that the blocklist now has.
+-- entry numbers. Returns a report {entries, events, blocked}. `entries` lists the journal
+-- entries that changed, and `events` counts the changed arguments of events. `blocked` is
+-- the hash that the blocklist now has.
 function redaction.scrub(storage, replace, blocked_hash, export)
     local db = storage.db
     local log = storage.events
-    local report = {entries={}, events=0, rows=0, blocked=blocked_hash}
+    local report = {entries={}, events=0, blocked=blocked_hash}
     local found = {}
     local function exec(sql)
         if db:exec(sql) ~= 0 then error("Redacting failed: " .. db:errmsg(), 0) end
@@ -207,25 +205,6 @@ function redaction.scrub(storage, replace, blocked_hash, export)
             delete:step()
             delete:finalize()
         end
-        -- The other tables of people's text
-        for name, text_columns in pairs(TEXT_TABLES) do
-            for _, column in ipairs(text_columns) do
-                -- (Some of these tables have no rowid, so each update picks the rows by
-                -- their old text.)
-                local changes = {}
-                for text in db:urows("SELECT DISTINCT " .. column .. " FROM " .. name) do
-                    local new = type(text) == "string" and replace(text)
-                    if new then changes[#changes + 1] = {text, new} end
-                end
-                for _, change in ipairs(changes) do
-                    local set = db:prepare("UPDATE " .. name .. " SET " .. column .. " = ? WHERE " .. column .. " = ?")
-                    set:bind_values(change[2], change[1])
-                    set:step()
-                    set:finalize()
-                    report.rows = report.rows + db:changes()
-                end
-            end
-        end
         log:block(blocked_hash)
     end)
     if not ok then
@@ -245,13 +224,13 @@ function redaction.scrub(storage, replace, blocked_hash, export)
     return report
 end
 
--- The shape of the record of events: each event's sequence number, entry, stub and
--- ordinal
+-- The shape of the record of events: each event's sequence number, entry, stub, ordinal and
+-- scope
 local function shape(db)
     local rows = {}
-    for sequence, entry, stub, ordinal in db:urows("SELECT e.sequence, e.entry, s.stub, e.ordinal FROM events e "
-        .. "JOIN stubs s ON s.id = e.stub ORDER BY e.sequence") do
-        rows[sequence] = table.concat({tostring(entry), stub, tostring(ordinal)}, " ")
+    for sequence, entry, stub, ordinal, scope in db:urows("SELECT e.sequence, e.entry, s.stub, e.ordinal, e.scope "
+        .. "FROM events e JOIN stubs s ON s.id = e.stub ORDER BY e.sequence") do
+        rows[sequence] = table.concat({tostring(entry), stub, tostring(ordinal), tostring(scope)}, " ")
     end
     return rows
 end

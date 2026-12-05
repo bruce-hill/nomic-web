@@ -16,10 +16,6 @@
 --                  storage/events.lua)
 --   game_info: facts about the game's data, like the number of entries that the data
 --              includes (see EventLog:fact)
---   dm_messages, dm_reads, dm_blocks, dm_reports: the direct messages between people,
---   their blocks and the evidence of reports (see storage/direct_messages.lua).
---                          Nothing about them is in the journal or in the events, so a
---                          replay and a revert leave them as they are.
 --
 -- SQLite overwrites deleted content with zeros (secure_delete), so text that the operator
 -- removes leaves the file (see redaction.lua).
@@ -31,7 +27,6 @@ local sqlite3 = require("lsqlite3")
 local SqliteQueries = require("storage.sqlite_queries")
 local plain_data = require("plain_data")
 local events = require("storage.events")
-local direct_messages = require("storage.direct_messages")
 
 local Storage = SqliteQueries.subclass("the database")
 
@@ -61,7 +56,11 @@ function Storage.open(path)
     if count ~= last then error(path .. " is missing entries of the history", 0) end
     self.count = count
     self.events = events.open(db)
-    self.direct_messages = direct_messages.open(db)
+    -- Direct messages are private events now, so a database from before drops its own
+    -- tables of them
+    for _, name in ipairs({"dm_messages", "dm_reads", "dm_blocks", "dm_reports"}) do
+        SqliteQueries.check(db, db:exec("DROP TABLE IF EXISTS " .. name), "Dropping " .. name)
+    end
     return self
 end
 
@@ -108,7 +107,6 @@ end
 
 function Storage:close()
     self.events:close()
-    self.direct_messages:close()
     self:finalize()
     self.db:close()
 end

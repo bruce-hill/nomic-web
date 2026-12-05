@@ -52,8 +52,7 @@ export function timeElement(seconds) {
 // row's time. A row that starts a group has `who`, a list of an avatar and then the names
 // for the head, like the sender's name and a tag. Then the avatar goes in the gutter, and
 // the head with the names and the time starts the body. Another row has only the time in
-// its gutter. Returns {row, body}. The direct messages' rows use rowFrame too (see
-// direct_messages.js).
+// its gutter. Returns {row, body}.
 export function rowFrame(cls, hue, seconds, who) {
   const row = element("div", `row ${cls}${who ? " first" : ""}`), body = element("div", "body");
   const time = timeElement(seconds), [avatar, ...names] = who || [];

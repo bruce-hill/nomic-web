@@ -203,23 +203,6 @@ local function broadcast_users()
     broadcast({type="users", users=user_order, profiles=game:profiles()})
 end
 
--- A person's list of direct messages, and the IDs of the people that the person blocked,
--- as they're sent to the page (see Game:dm_list and Game:dm_blocks)
-local function dm_list_json(id)
-    return {type="dm_list", list=game:dm_list(id), blocked=game:dm_blocks(id)}
-end
-
--- Sends a direct message to the people in it who are online, and their lists of direct
--- messages. Each person gets the other person's ID as `with`.
-local function deliver_dm(sender, recipient, message)
-    for _, ids in ipairs({{sender, recipient}, {recipient, sender}}) do
-        if by_id[ids[1]] then
-            queue_to(ids[1], {type="dm", with=ids[2], message=message})
-            queue_to(ids[1], dm_list_json(ids[1]))
-        end
-    end
-end
-
 -- The rules, and the actions that people can use, as two messages
 local function rule_messages()
     local info = game:rule_info()
@@ -333,30 +316,14 @@ local function play(server, ws, id, profile)
     queue_json(conn, {type="panels", panels=game:panels(id)})
     broadcast_users()
     queue_json(conn, {type="feeds", feeds=game:feeds(id)})
-    queue_json(conn, dm_list_json(id))
 
-    -- The client sends ten kinds of messages:
+    -- The client sends five kinds of messages:
     -- - {code} is code to run (see Game:submit). Only the sender sees the code and the
     --   code's errors.
     -- - {menu, request} asks for the menu of something that the person clicked, by the
     --   thing's reference (see Game:open_menu). The server answers with the same request
     --   number. The server answers again whenever the menu changes, until {closed_menu =
     --   request} says that the person closed the menu.
-    -- - {dm_send, text} sends a direct message to the person whose ID is `dm_send` (see
-    --   Game:dm_send). The server sends the message to both people with {type="dm"}. If
-    --   the message isn't sent, the server sends the sender {type="dm_problem"}.
-    -- - {dm_history, before} asks for a page of the direct messages with the person whose
-    --   ID is `dm_history` (see Game:dm_history). The server answers with {type="dm_history"}.
-    -- - {dm_read, seq} says that the person read the direct messages from the person whose ID
-    --   is `dm_read`, up to message number `seq` (see Game:dm_read). The server answers with
-    --   the person's new {type="dm_list"}.
-    -- - {dm_report, seq, note} reports the direct message numbered `seq` from the person
-    --   whose ID is `dm_report` (see Game:dm_report). The server answers with
-    --   {type="dm_reported", with, problem}. `problem` is nil if the report was made.
-    -- - {dm_block, blocked} blocks the person whose ID is `dm_block` if `blocked` is
-    --   true, or unblocks them if it's false (see Game:dm_block). The server answers with
-    --   the person's new {type="dm_list"}, or with {type="dm_problem"}. The other person
-    --   isn't told.
     -- - {revert, reason} comes from an admin.
     -- - {ping=true} comes from the page every 25 seconds. The pings let the server drop a
     --   connection that has gone quiet, like a connection from a laptop that went to
@@ -390,26 +357,6 @@ local function play(server, ws, id, profile)
             local sections, problem = call_game("That menu couldn't be worked out.", "open_menu", id, message.menu,
                 request)
             queue_json(conn, {type="menu", request=request, sections=sections, error=problem})
-        elseif type(message.dm_send) == "string" then
-            local sent, problem = call_game("That message couldn't be sent.", "dm_send", id, message.dm_send,
-                message.text)
-            if sent then deliver_dm(id, message.dm_send, sent)
-            else queue_json(conn, {type="dm_problem", with=message.dm_send, text=problem}) end
-        elseif type(message.dm_history) == "string" then
-            local messages, more = call_game(nil, "dm_history", id, message.dm_history, message.before)
-            queue_json(conn, {type="dm_history", with=message.dm_history, messages=messages or {}, more=more or false})
-        elseif type(message.dm_read) == "string" then
-            call_game(nil, "dm_read", id, message.dm_read, message.seq)
-            queue_json(conn, dm_list_json(id))
-        elseif type(message.dm_report) == "string" then
-            local reported, problem = call_game("That report couldn't be sent.", "dm_report", id, message.dm_report,
-                message.seq, message.note)
-            queue_json(conn, {type="dm_reported", with=message.dm_report, problem=not reported and problem or nil})
-        elseif type(message.dm_block) == "string" then
-            local blocked, problem = call_game("That person couldn't be blocked.", "dm_block", id, message.dm_block,
-                message.blocked)
-            if blocked then queue_json(conn, dm_list_json(id))
-            else queue_json(conn, {type="dm_problem", with=message.dm_block, text=problem}) end
         elseif message.closed_menu ~= nil then
             game:close_menu(id, math.tointeger(message.closed_menu))
         elseif message.revert ~= nil and config.admins[id] then
@@ -483,7 +430,6 @@ game = Game.new({
     -- By now, the entry is the last entry of game.history
     record=function(entry) storage:append(#game.history, entry) end,
     event_log=storage.events,
-    direct_messages=storage.direct_messages,
     rules_changed=function()
         local rules, actions = rule_messages()
         broadcast(rules)

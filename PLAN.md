@@ -232,14 +232,24 @@ understand it. A hook, like the protection predicate, is a statement of its own,
   A paged list pages on the page, not on the server, and presence uses the list of who's
   online that the server already sends. The proposal editor stays in the shell (see "The
   fixed shell"), so there's no code input.
-- Phase 8 is partly done: `(attest $event for $recipients)`, `(attested event of
-  $attestation)` and the redaction of blobs. Reports as private messages wait for phase 7.
+- Phase 8 is done: `(attest $event for $recipients)`, `(attested event of
+  $attestation)`, the redaction of blobs, and reports of direct messages as private events
+  of the moderators with attestations. The kernel's evidence code is gone.
 - Phase 6 is done. A post's page is the post's rule-defined menu, which ends with the
   thread's messages and a box to reply. The kernel and the game no longer read messages,
   reactions or hiding, and table talk, (the thread of the request), messages that are
   views and the list of threads are gone. The terminal only runs code. Some themes still
   have styles for the old chat's quotes and message rows.
-- Phase 7 isn't started.
+- Phase 7 is done. Private events are in the events table with a scope column, and every
+  query reads the public events and its reader's private events. Each person's private
+  events have their own numbers, like (Private "guest:alice" 3). Deliveries run the
+  rules' hook in the recipient's scope after the request. The kernel doesn't record an
+  event for a delivery, since a replay runs the same request and the same deliveries
+  again. Direct messages, blocks, read markers and reports are the rules' private events,
+  and the kernel's tables of direct messages are gone. A person's page has the direct
+  messages with the person. Decision: a person's removal of their own copy of a message
+  would only affect that copy, and the other copies stay, like email. The rules don't
+  have a removal yet.
 
 ## Phases
 

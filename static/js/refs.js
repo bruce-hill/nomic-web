@@ -33,6 +33,8 @@ const EMOJI = {Proposal: "📝", Rule: "📜"};
 // thread's name in the list of threads (see fullTitle).
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
+  // A private event, like a direct message, shows as its number in its owner's scope
+  if (ref.kind === "Private" && typeof ref.args[1] === "number") return `✉️ ${ref.args[1]}`;
   if (ref.kind === "Timestamp" && typeof ref.args[0] === "number") {
     const date = new Date(ref.args[0] * 1000);
     if (!Number.isNaN(date.getTime())) return date.toLocaleString();

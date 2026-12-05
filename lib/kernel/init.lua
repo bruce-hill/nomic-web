@@ -22,7 +22,7 @@ local timers = require("kernel.timers")
 local hmac = require("openssl.hmac")
 local find_by, copy_of, sorted_keys = tables.find_by, tables.copy_of, tables.sorted_keys
 local ENACTED, DEFINED, PROFILED = actions.ENACTED, actions.DEFINED, actions.PROFILED
-local REPORTED, KERNEL_ONLY, KERNEL_RECORDED = actions.REPORTED, actions.KERNEL_ONLY, actions.KERNEL_RECORDED
+local KERNEL_ONLY = actions.KERNEL_ONLY
 local short, describe, for_log = errors.short, errors.describe, errors.for_log
 local NomsuCode, LuaCode, Source = code_obj.NomsuCode, code_obj.LuaCode, code_obj.Source
 local enhance_error = require("error_handling").enhance_error
@@ -582,7 +582,7 @@ function Kernel:guard(stub, ...)
     local own = self.recording_own
     self.recording_own = nil
     if self.setting_up then return end
-    if (KERNEL_ONLY[stub] or KERNEL_RECORDED[stub] or stub == DEFINED) and not own then
+    if (KERNEL_ONLY[stub] or stub == DEFINED) and not own then
         error("Only the kernel records (" .. analysis.event_pattern(self, stub) .. ").", 0)
     end
     local checks = self.event_checks[stub]
@@ -698,10 +698,7 @@ end
 -- history. Return whether the rules handled the entry, and then the answer or the error.
 -- The answer is a plain copy of the result of (handle $event). An entry with a profile
 -- instead of a request records ($person set their profile to $profile), and the rules
--- don't handle the entry. An entry with a report records ($reporter reported $sender for
--- $quotes saying $note) the same way. The entry's report is {sender, quotes, note}, with
--- the people as IDs.
--- A person's first profile is how they come to the game. An alarm entry runs the timers
+-- don't handle the entry. A person's first profile is how they come to the game. An alarm entry runs the timers
 -- that are due.
 --
 -- The rules handle the entry in a transaction. If the rules fail, the rollback puts the
@@ -715,14 +712,11 @@ function Kernel:handle(entry, effects, number)
     local runtime = self.nomsu.environment.RUNTIME_ENV
     -- No listener is running before the entry, even after a failure that left one running
     self.listener_stack, self.timing = {}, 0
-    if entry.profile or entry.report then
-        -- The kernel records the profile or the report as an event. A failure is the
-        -- kernel's own error.
+    if entry.profile then
+        -- The kernel records the profile as an event. A failure is the kernel's own error.
         self.now, self.entry_number = entry.time, number
         local ok, err = self:run(function()
-            if entry.profile then return self:record_own(PROFILED, self:person(entry.person), entry.profile) end
-            local report = entry.report
-            self:record_own(REPORTED, self:person(entry.person), self:person(report.sender), report.evidence)
+            return self:record_own(PROFILED, self:person(entry.person), entry.profile)
         end, effects or SILENT)
         self.now, self.entry_number = nil, nil
         if not ok then error(err, 0) end

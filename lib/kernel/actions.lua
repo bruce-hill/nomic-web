@@ -51,17 +51,10 @@ actions.HOOKS = HOOKS
 -- kernel.nom)
 local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true,
     [SCHEDULED]=true}
--- The events that only the kernel records, but that the rules define with their own
--- checks. The kernel runs the checks before it records the event, like any event's
--- checks.
-local KERNEL_RECORDED = {["1 reported 2 with evidence"]=true}
 -- The stubs of the events that the kernel reads
 local ENACTED, DEFINED = "proposal 1 was enacted", "1 defined the 2 3 as"
 local PROFILED = "1 set their profile to"
--- The event that the kernel records for a report of direct messages (see Game:dm_report)
-local REPORTED = "1 reported 2 with evidence"
-actions.ENACTED, actions.DEFINED, actions.PROFILED = ENACTED, DEFINED, PROFILED
-actions.REPORTED, actions.KERNEL_ONLY, actions.KERNEL_RECORDED = REPORTED, KERNEL_ONLY, KERNEL_RECORDED
+actions.ENACTED, actions.DEFINED, actions.PROFILED, actions.KERNEL_ONLY = ENACTED, DEFINED, PROFILED, KERNEL_ONLY
 
 -- The stdlib: general-purpose actions for text, lists and lengths of time, by stub.
 -- Nothing in the stdlib is about the game, so the rules can use these actions without

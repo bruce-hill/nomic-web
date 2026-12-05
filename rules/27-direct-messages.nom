@@ -1,66 +1,187 @@
-# Direct messages are private messages between two people. The server keeps them apart
-# from the game, so the rules never see a direct message. Before each one, the kernel asks
-# ($sender may message $recipient), and the rules decide who may message whom with bans. A
-# person can also block another person. The server keeps blocks apart from the game too,
-# so only the blocker knows about a block. The server refuses messages between the two
-# people before it asks the rules. A person can report a direct message that someone sent
-# them. A report is the only way that a direct message gets into the game.
+# Direct messages are private events. Each person keeps a copy of each message: the
+# sender's request makes the sender's copy and delivers the message to the recipient, and
+# the delivery makes the recipient's copy (see (deliver $event to $person) in KERNEL.md).
+# Only the two people can read the copies. A person can block another person, and then the
+# blocker's page leaves out the other person's messages. The other person can't tell. A
+# person can report a message to the moderators with an attestation of the message.
+($sender messaged $recipient saying $text) is a private event with checks:
+    if (the delivered event): return
+    unless ($sender is saying (message $recipient saying $text)):
+        $sender lacks "a request to send this message"
 
-# The kernel calls this before it stores a direct message. The result is yes, or the
-# action denies with the reason that the sender sees.
-($sender may message $recipient) means:
+    check that $sender may message $recipient
+    check that $text can be a message
+
+(check that $sender may message $recipient) means:
+    unless ($recipient is a person): deny "You can only message a person."
+    if ($sender == $recipient): deny "You can't message yourself."
     check that $sender isn't banned
-    return (yes)
 
-# The kernel records this event when a person reports a direct message that someone sent
-# them. The kernel keeps the evidence: the message, up to 5 messages before it, and the
-# reporter's note. $number is the evidence's number, and only the kernel can read it. The
-# game knows only who reported whom. Only the kernel records this event.
-($reporter reported $sender with evidence $number) is an event called
-..(Report $n) with checks: do nothing
+when $person says (message $recipient saying $text):
+    deliver ($person messaged $recipient saying $text) to $recipient
 
-($value is a report) means
-..($value is the time ((?) reported (?) with evidence (?)))
+($value is a direct message) means
+..($value is the time ((?) messaged (?) saying (?)))
 
-# A report's reviewers read the evidence and decide what to do. The reviewers are picked
-# when the report is made, so a reviewer doesn't change later.
-($reviewer was asked to review $report) is an event with checks:
-    unless ($report is a report): deny "Only a report can be reviewed."
+# A block is the blocker's private event
+($person blocked $other) is a private event with checks:
+    unless ($person is saying (block $other)):
+        $person lacks "a request to block"
 
-# The moderators other than the two people review a report by $reporter of $sender.
-(the reviewers for a report by $reporter of $sender) means:
+    unless ($other is a person): deny "You can only block a person."
+
+($person unblocked $other) is a private event with checks:
+    unless ($person is saying (unblock $other)):
+        $person lacks "a request to unblock"
+
+($person has blocked $other) is true from ($person blocked $other) until
+..($person unblocked $other)
+
+when $person says (block $other): $person blocked $other
+when $person says (unblock $other): $person unblocked $other
+
+# Read status is a private event, so it carries across devices
+($person read messages from $other up to $message) is a private event with
+..checks:
+    unless ($person is saying (mark messages from $other read up to $message)):
+        $person lacks "a request to mark messages read"
+
+when $person says (mark messages from $other read up to $message):
+    $person read messages from $other up to $message
+
+# The number of a private event, like 3 for (Private "guest:alice" 3)
+(the number of the private event $event) means:
+    $parts = ($event as a reference to "Private")
+    return $parts.2
+
+(the number of unread messages from $other to $person) means:
+    the last time ($person read messages from $other up to ?$last)
+    $read = ((the number of the private event $last) if $last else 0)
+    $count = 0
+    for $message in times ($other messaged $person saying (?)) newest first:
+        if ((the number of the private event $message) <= $read): return $count
+        $count += 1
+
+    return $count
+
+# A report holds an attestation of a message for the moderators (see (attest $event for
+# $recipients) in KERNEL.md). The reporter keeps a copy for each moderator, and each
+# moderator gets one.
+($reporter reported $evidence saying $note to $moderator) is a private event
+..with checks:
+    if (the delivered event): return
+    unless ($reporter is saying (report (?) saying $note)):
+        $reporter lacks "a request to report a message"
+
+    check that $note can be a note
+
+# The reviewers are the moderators other than the reporter and the sender. The reporter is
+# a recipient of the attestation too, so the request can read the message's sender.
+when $person says (report $message saying $note):
+    $recipients = (the moderators)
+    add $person to $recipients
+    $evidence = (attest $message for $recipients)
+    $event = (attested event of $evidence)
+    unless ($event.stub == "1 messaged 2 saying"):
+        deny "You can only report a direct message."
+
+    $reviewers = (the reviewers of a report by $person of $event.args.1)
+    if ($reviewers is empty):
+        deny "The game has no other moderators to report to."
+
+    for $reviewer in $reviewers:
+        deliver ($person reported $evidence saying $note to $reviewer) to
+        ..$reviewer
+
+    reply "Your report" to the request:
+        show "The moderators will read your report."
+
+(the reviewers of a report by $reporter of $sender) means:
     $reviewers = {}
-    for $person in (the moderators):
-        if (($person != $reporter) and ($person != $sender)):
-            add $person to $reviewers
+    for $moderator in (the moderators):
+        unless (($moderator == $reporter) or ($moderator == $sender)):
+            add $moderator to $reviewers
 
     return $reviewers
 
-($person reviews $report) means (($person was asked to review $report) happened)
+# The delivery hook makes the recipient's copy of a direct message or a report
+(receive $event for $person) means:
+    if ($event is the time (?$sender messaged ?$recipient saying ?$text)):
+        if ($recipient == $person): $sender messaged $recipient saying $text
+        return
 
-after ($reporter reported $sender with evidence $number) do
-..(ask for reviews of the report by $reporter of $sender)
+    if (
+        $event is the time
+        ..(?$reporter reported ?$evidence saying ?$note to ?$moderator)
+    ):
+        if ($moderator == $person):
+            $reporter reported $evidence saying $note to $moderator
 
-(ask for reviews of the report by $reporter of $sender) means:
-    $report = (the last time ($reporter reported $sender with evidence (?)))
-    for $reviewer in (the reviewers for a report by $reporter of $sender):
-        $reviewer was asked to review $report
-        notify $reviewer about $report saying "$reporter reported $sender."
+receive deliveries with (receive $event for $person)
 
-# The kernel asks this before it shows a person the evidence of a report. The reporter and
-# the reviewers can read the evidence.
-($person can read the evidence of $report) means:
-    $report is the time (?$reporter reported (?) with evidence (?))
-    if (($person == $reporter) or ($person reviews $report)): return (yes)
-    deny "Only the reporter and the reviewers can read the evidence."
+# The people that a person has messages with, the most recent conversation first
+(the people who have messages with $person) means:
+    $people = {}
+    for $message in times (?$sender messaged ?$recipient saying (?)) newest
+    ..first:
+        $other = ($recipient if ($sender == $person) else $sender)
+        unless (($people contains $other) or ($person has blocked $other)):
+            add $other to $people
 
-# The kernel adds the evidence to the menu for the people who can read it. Reviewers can
-# ban the reported person.
-menu "Report" on (Report $id) for $viewer:
-    $report = (Report $id)
-    unless ($report is a report): return
-    $report is the time (?$reporter reported ?$sender with evidence (?))
-    unless (($viewer == $reporter) or ($viewer reviews $report)): return
-    show "$reporter reported $sender."
-    if ($viewer reviews $report):
-        button "Ban" fills |ban $sender because ""
+    return $people
+
+# Each person sees their conversations, with the number of unread messages in each. A
+# person's menu has the conversation.
+panel "Direct messages" for $viewer:
+    unless ($viewer is a person): return
+    $people = (the people who have messages with $viewer)
+    if ($people is empty): return
+    show header "With" "Unread"
+    for $other in $people:
+        show row $other
+        .."$(the number of unread messages from $other to $viewer)"
+
+# A person's menu has the direct messages with the person, oldest first, and a box to send
+# one. The viewer can block the person, and mark the messages read.
+menu "Messages" on (Person $who) for $viewer:
+    unless (($viewer is a person) and ($viewer != $who)): return
+    if ($viewer has blocked $who):
+        show "You blocked $who."
+        button "Unblock": unblock $who
+        return
+
+    $last = (nil)
+    show list:
+        for $message in times (?$sender messaged ?$recipient saying ?$text):
+            if (($sender == $who) or ($recipient == $who)):
+                $when = (Timestamp (the time of $message))
+                show "$message $sender: $text $when"
+                if ($sender == $who): $last = $message
+
+    text input "Send": message $who saying (the typed text)
+    if ($last and ((the number of unread messages from $who to $viewer) > 0)):
+        button "Mark read": mark messages from $who read up to $last
+
+    button "Block": block $who
+
+# A direct message from someone else can be reported
+menu "Report" on (Private $scope $number) for $viewer:
+    $message = (Private $scope $number)
+    unless ($message is the time (?$sender messaged ?$recipient saying (?))):
+        return
+
+    unless ($recipient == $viewer): return
+    button "Report" fills |report $message saying ""
+
+# A moderator sees the reports, newest first, with the reported message
+panel "Reports" for $viewer:
+    unless (($viewer is a person) and ($viewer has moderator powers)): return
+    for $report in times
+    ..(?$reporter reported ?$evidence saying ?$note to $viewer) newest first:
+        try:
+            $event = (attested event of $evidence)
+            $text = $event.text
+            show "$reporter reported: $text"
+            show "Their note: $note"
+        ..if it fails with $problem:
+            show "$reporter reported a message: $problem"

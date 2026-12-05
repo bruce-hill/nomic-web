@@ -1,14 +1,12 @@
 import {$, load, save} from "./dom.js";
 import {emit} from "./events.js";
 
-// Which page is showing: "chat" (the log, with the sidebar's panels beside it), "rules" or
-// "messages" (see direct_messages.js)
+// Which page is showing: "chat" (the log, with the sidebar's panels beside it) or "rules"
 export let page = "chat";
 export function showPage(name) {
   page = name;
   $("panes").classList.toggle("hidden", name !== "chat");
   $("rules").classList.toggle("hidden", name !== "rules");
-  $("messages").classList.toggle("hidden", name !== "messages");
   save("nomic-page", name);
   showView();
 }

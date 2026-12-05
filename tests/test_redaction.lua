@@ -22,7 +22,7 @@ local function saved_game()
     clean()
     local storage = Storage.open(path)
     local game
-    game = Game.new(h.options({event_log=storage.events, direct_messages=storage.direct_messages,
+    game = Game.new(h.options({event_log=storage.events,
         record=function(entry) storage:append(#game.history, entry) end}))
     for _, name in ipairs({"alice", "bob"}) do game:set_profile(name, {username=name}) end
     return storage, game
@@ -55,30 +55,32 @@ end
 
 -- The game that a restarted server makes from the database
 local function replayed(storage)
-    return Game.new(h.options({history=storage:history(), event_log=storage.events,
-        direct_messages=storage.direct_messages}))
+    return Game.new(h.options({history=storage:history(), event_log=storage.events,}))
 end
 
--- Redacting a message, a rule's code and a long text leaves the same handles
+-- Redacting a message, a rule's code, a long text and a private event leaves the same
+-- handles
 do
     local storage, game = saved_game()
     h.submit(game, "bob", "this is ILLEGAL", ignore, "(Room 1)")
     h.submit(game, "alice", 'enact the code:\n    (secret phrase) means "ILLEGAL words"', ignore, "(Room 1)")
     h.submit(game, "bob", string.rep("long ", 100) .. "ILLEGAL" .. string.rep(" text", 100), ignore, "(Room 1)")
+    h.submit(game, "alice", 'enact the code:\n    ($p noted $t) is a private event with checks: do nothing\n'
+        .. '    when $p says (note $t): $p noted $t', ignore, "(Room 1)")
+    game:answer("bob", {type="note", args={n=1, "a private ILLEGAL note"}})
     h.submit(game, "bob", "fine", ignore, "(Room 1)")
-    game:dm_send("bob", "alice", "a direct ILLEGAL message")
     local before = h.fingerprint(game)
     local messages = #h.recent(game, "alice")
     expect(in_tables(storage, "ILLEGAL"), "the text starts in the database")
     local replace, hash = redaction.target(storage, {text="ILLEGAL"})
     local report = redaction.scrub(storage, replace, hash)
-    expect(#report.entries == 3 and report.rows == 1, "stage 1 changes the entries and the direct message (got "
-        .. #report.entries .. " entries and " .. report.rows .. " rows)")
+    expect(#report.entries == 4 and report.events == 5, "stage 1 changes the entries and the events (got "
+        .. #report.entries .. " entries and " .. report.events .. " arguments)")
     expect(not in_tables(storage, "ILLEGAL") and not in_files("ILLEGAL"),
         "stage 1 removes the text from every table and from the file")
     local differences, problems = redaction.rebuild(storage, function(log)
         Game.new(h.options({history=storage:history(), event_log=storage.events,
-            direct_messages=storage.direct_messages, replay=true, log=log}))
+            replay=true, log=log}))
     end)
     expect(#differences == 0 and #problems == 0, "stage 2 replays the journal with the same shape (got "
         .. table.concat(differences, "; ") .. table.concat(problems, "; ") .. ")")
@@ -121,7 +123,7 @@ do
     redaction.scrub(storage, replace, hash)
     local _, problems = redaction.rebuild(storage, function(log)
         Game.new(h.options({history=storage:history(), event_log=storage.events,
-            direct_messages=storage.direct_messages, replay=true, log=log}))
+            replay=true, log=log}))
     end)
     expect(#problems > 0, "stage 2 reports a rule that fails to load")
     expect(not in_tables(storage, "BREAKME") and not in_files("BREAKME"), "a failed stage 2 leaves no text")

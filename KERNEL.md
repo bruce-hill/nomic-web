@@ -29,34 +29,9 @@ People are everyone who has come to the game.
 - Notifications are events that the rules define, like ($person was notified $text about
   $ref). The kernel knows nothing about them. The rules show them in a panel (see
   rules/23-notifications.nom).
-- Direct messages are private messages between two people. The kernel keeps them in its
-  own tables (see lib/storage/direct_messages.lua), apart from the history and the events, so the
-  rules never see them and a replay never touches them. The rules decide only who may
-  message whom. The rules define `($sender may message $recipient)`, and the kernel calls
-  it before it stores each message. The action returns yes, or it denies with a reason
-  that the sender sees (see `(deny $reason)`). An action that returns nothing else counts
-  as a refusal. If the rules don't define the action, people may message each other. The
-  kernel asks in a transaction that's always rolled back, so the question leaves nothing
-  in the game. The question has only the two people in it, never the message. A person
-  can block another person, and then the kernel refuses messages between them before it
-  asks the rules. The kernel keeps blocks in its own tables, so the rules never see them,
-  and the refusal doesn't say who blocked whom. The kernel also refuses a message to
-  oneself, to someone who hasn't come to the game, and a blank
-  message, a message that isn't valid UTF-8 or a message of more than 4000 bytes. Each
-  person can make 30 tries a minute, including the tries that the rules refuse. A server
-  setting limits tries, because the rules can't see direct messages.
-- Reports: A person who was sent a direct message can report it. The kernel keeps the
-  report's evidence in its own tables: the reported message, up to 5 messages before it,
-  and the reporter's note of at most 1000 bytes. Then the kernel records
-  ($reporter reported $sender with evidence $number) in the game. `$number` is the
-  evidence's number. The rules define this event with its checks, called (Report $n), and
-  only the kernel records it. A check can deny the report, and then the reporter sees the
-  denial's reason and the kernel forgets the evidence. A person can make 5 reports an hour.
-  Before the kernel shows a person the menu of a report, it asks the rules'
-  `($person can read the evidence of $report)` like `($sender may message $recipient)`. If
-  the action returns yes, the menu ends with a section called "Reported messages" that
-  shows the note and the messages. If the rules don't define the action, nobody can read
-  the evidence. The game never gets the evidence, so a rule can't show it to anyone else.
+- Direct messages, blocks, read markers and reports are private events that the rules
+  define (see rules/27-direct-messages.nom and `($event is a private event with checks:
+  ...)` below). The kernel knows nothing about them.
 - Titles: The game works out the title of every time of an event that has a name and a
   title, like (Post 3) (see `title of $call: ...`). A rule's title comes from the kernel,
   and the rules define the other titles. The page shows a reference by its title.

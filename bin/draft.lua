@@ -109,14 +109,14 @@ end
 -- storage/events.lua). Variants of one action have the same code, and the list has the
 -- code once. In bin/draft.sh's sandbox, the helper can read the database only while the game
 -- server runs. SQLite needs the -wal and -shm files that the server keeps beside the
--- database, and the helper can't make them. The helper reads only the events and their
--- texts. It must never read the direct messages in the same database (see the sealed-dms
--- invariant).
+-- database, and the helper can't make them. The helper reads only the public events and
+-- their texts. It must never read a private event, like a direct message (see the
+-- read-contexts invariant).
 local RULES_IN_FORCE = [[
 SELECT e.ordinal, e.a1, COALESCE(t.kept, e.a4) FROM events e
 JOIN stubs s ON s.id = e.stub
 LEFT JOIN texts t ON e.a4 = 'h' || t.hash
-WHERE s.stub = '1 defined the 2 3 as' AND e.a4 IS NOT NULL
+WHERE s.stub = '1 defined the 2 3 as' AND e.a4 IS NOT NULL AND e.scope IS NULL
 AND e.sequence = (SELECT MAX(o.sequence) FROM events o WHERE o.stub = e.stub AND o.a2 IS e.a2 AND o.a3 IS e.a3)
 ORDER BY e.sequence]]
 local function read_rules()

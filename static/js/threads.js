@@ -5,7 +5,6 @@ import {showPage} from "./sidebar.js";
 import {referenceAt} from "./lib/references.js";
 import {setTitles, fullTitle, displayText} from "./refs.js";
 import {renameReferences} from "./format.js";
-import {personInAddress, showMessages, leftMessages} from "./direct_messages.js";
 import {threadAddress} from "./messages.js";
 
 // A thread is the page of a reference, like "(Post 7)". The page is the reference's menu,
@@ -13,10 +12,10 @@ import {threadAddress} from "./messages.js";
 // (see rules/32-threads.nom). The address of a thread's page is "#" and the reference,
 // like "#(Post%207)".
 //
-// The page has three kinds of pages, and the body's data-page says which one is showing.
-// "home" is the page at "#", which shows the feeds (see feeds.js). "thread" is a thread's
-// page. "messages" is the Messages page, at an address that starts with "#messages" (see
-// direct_messages.js).
+// The page has two kinds of pages, and the body's data-page says which one is showing.
+// "home" is the page at "#", which shows the feeds (see feeds.js). "thread" is the page of a
+// reference, like a post or a person. A person's page has the direct messages with the
+// person (see rules/27-direct-messages.nom).
 
 // The thread that's showing, or null for the home page
 export let thread = null;
@@ -56,25 +55,14 @@ function readAddress() {
   let address;
   try { address = decodeURIComponent(location.hash.slice(1)); } catch { address = ""; }
   thread = /^\(.+\)$/.test(address) ? address : null;
-  document.body.dataset.page = personInAddress(address) !== null ? "messages" : thread ? "thread" : "home";
+  document.body.dataset.page = thread ? "thread" : "home";
   return address;
 }
 
-// Leave the Messages page for another page that a button in the header shows. The address
-// goes back to the home page's address without showing the home page.
-function leaveMessages() {
-  if (personInAddress(readAddress()) === null) return;
-  history.replaceState(null, "", location.pathname + location.search);
-  readAddress();
-  leftMessages();
-}
-
-// Show the page that the address names: the home page, a thread's page or the Messages page.
-// Going to a page shows the chat page if the rules page is showing.
+// Show the page that the address names: the home page or a reference's page. Going to a page
+// shows the chat page if the rules page is showing.
 function showThread(going = true) {
-  const address = readAddress();
-  if (personInAddress(address) !== null) return showMessages(address);
-  leftMessages();
+  readAddress();
   fillStandingMenu($("thread-menu"), thread);
   showThreadList();
   if (going) showPage("chat");
@@ -89,8 +77,6 @@ function threadsConnected() {
 
 export function initThreads() {
   on("welcome", threadsConnected);
-  // The views in the header don't include the Messages page (see sidebar.js)
-  on("view chosen", leaveMessages);
   on("titles", (msg) => receiveTitles(msg.titles));
   window.addEventListener("hashchange", () => showThread());
   // The site title goes to the home page, even from the rules page or the home page

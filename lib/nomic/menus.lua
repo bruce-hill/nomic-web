@@ -9,8 +9,6 @@ local Game = {}
 -- (see references.lua). The reference can be like "(Proposal 15)". The reference can also
 -- name a person who has come to the game, like '(Person "guest:alice")'. The menu is a list of
 -- the sections that show something, and each section is like a panel (see Kernel:menu).
--- The kernel adds the evidence of a report for the people who can read it (see
--- Game:evidence_section).
 -- Returns nil and the problem if the clicked thing has no menu. Menus can't change the
 -- game.
 function Game:menu(person, reference)
@@ -23,12 +21,7 @@ function Game:menu(person, reference)
     local time = self:now()
     return Limits.run_unlimited(function()
         local sections, menu_reads = self.sandbox:menu(stub, args, person, time)
-        local evidence, evidence_reads = self.sandbox:worked_out_noting_reads(time, function()
-            return self:evidence_section(person, reference)
-        end)
         self.sandbox:add_reads(menu_reads)
-        self.sandbox:add_reads(evidence_reads)
-        if evidence then sections[#sections + 1] = evidence end
         return sections
     end)
 end
