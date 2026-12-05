@@ -1,25 +1,23 @@
 import {$, element, load, save} from "./dom.js";
 import {on} from "./events.js";
+import {send} from "./connection.js";
 import {formatMessage} from "./format.js";
-import {reactionsElement} from "./log.js";
 import {nameNode} from "./people.js";
 import {fullTitle} from "./refs.js";
-import {threadSummary} from "./threads.js";
 import {threadAddress} from "./messages.js";
 
 // Feeds are lists of posts that the rules define (see feed $name for $viewer in
 // KERNEL.md). The home page shows a tab for each feed, in the order that the rules define
 // them. The first feed is the default, and the page remembers the tab that you chose. A
-// feed's order changes only when the server sends the feeds again. The counts on each
-// item stay live: the reply count comes from the thread's summary (see threads.js). The
-// server sends the feeds again when a post's reactions or body change. A theme can
+// feed's order changes only when the server sends the feeds again. The server sends the
+// feeds again when a post's replies, reactions or body change. A theme can
 // restyle the tabs and the items, like one that looks like a forum or a link aggregator.
 
 const SELECTED_KEY = "nomic-feed";
 // A person as the server sends the person, like (Person "guest:alice")
 const PERSON = /^\(Person "([^"]+)"\)$/;
 // The feeds as the server sent them: a list of {name, items} or {name, error} (see
-// Game:feeds). An item is {post, author, body, reactions}. The rules decide an item's
+// Game:feeds). An item is {post, author, body, reactions, replies}. The rules decide an item's
 // fields (see rules/06-posts.nom), and only `post` is required.
 let feeds = [];
 let selected = load(SELECTED_KEY);
@@ -49,21 +47,39 @@ function tabs(current) {
   return bar;
 }
 
+// The reactions on a post, as small buttons with an emoji and a count, or null for no
+// reactions. `reactions` is a list of {emoji, count, mine}, and `reference` is the post's
+// reference. A button with a count of 0 shows only the emoji. Clicking a button reacts
+// with the emoji, or takes the reaction back if the person reacted with it (see
+// rules/04-reactions.nom). Themes style the buttons.
+function reactionsElement(reactions, reference) {
+  if (!Array.isArray(reactions) || !reactions.length) return null;
+  const list = element("div", "reactions");
+  for (const {emoji, count, mine} of reactions.filter((r) => r && typeof r.emoji === "string")) {
+    const shown = [element("span", "reaction-emoji", emoji)];
+    if (count > 0) shown.push(element("span", "reaction-count", String(count)));
+    const code = `${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`;
+    list.append(element("button", "reaction" + (mine ? " mine" : ""), shown, {
+      "aria-pressed": String(!!mine),
+      title: mine ? `Take back ${emoji}` : `React with ${emoji}`,
+      dataset: {emoji},
+      onclick: () => send(code),
+    }));
+  }
+  return list;
+}
+
 // An item for a post in a feed. The item shows the post's topic as a link to the post's
-// thread, the post's starter, the number of replies, the time of the last message, the
-// start of the post's body and the post's reactions.
-function postItem({post, author, body: bodyText, reactions: reacted}) {
-  const summary = threadSummary(post);
+// thread, the post's starter, the number of replies, the start of the post's body and
+// the post's reactions.
+function postItem({post, author, body: bodyText, reactions: reacted, replies: count}) {
   const item = element("article", "feed-item");
   const title = element("a", "feed-title", fullTitle(post) || post, {href: threadAddress(post)});
   const meta = element("div", "feed-meta");
   const authorId = typeof author === "string" && author.match(PERSON)?.[1];
   meta.append(authorId ? nameNode(authorId, "feed-starter") : element("span", "feed-starter", "Game"));
-  const replies = summary && summary.count ? summary.count : 0;
-  meta.append(element("span", "feed-replies", replies === 1 ? "1 reply" : `${replies} replies`));
-  if (summary && summary.time) {
-    meta.append(element("time", "feed-last", new Date(summary.time).toLocaleString([],
-      {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})));
+  if (Number.isInteger(count)) {
+    meta.append(element("span", "feed-replies", count === 1 ? "1 reply" : `${count} replies`));
   }
   item.append(title, meta);
   if (typeof bodyText === "string") item.append(element("div", "feed-body", [formatMessage(bodyText)]));
@@ -84,7 +100,4 @@ function showFeeds() {
 
 export function initFeeds() {
   on("feeds", (msg) => setFeeds(msg.feeds));
-  // The counts on the items come from the threads' summaries (see threads.js)
-  on("threads", showFeeds);
-  on("message", (msg) => { if (msg.kind === "chat" || msg.kind === "announce") showFeeds(); });
 }

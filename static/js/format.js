@@ -1,9 +1,8 @@
-import {element, scrollBehavior} from "./dom.js";
-import {personNode, personHTML, hueOf} from "./people.js";
+import {element} from "./dom.js";
+import {personNode, personHTML} from "./people.js";
 import {highlightNomsu} from "./lib/nomsu.js";
-import {knownMessages, messageRowOf} from "./messages.js";
-import {referenceAt, referencesIn, quoted} from "./lib/references.js";
-import {quoteWho, displayText, fullTitle} from "./refs.js";
+import {referenceAt, referencesIn} from "./lib/references.js";
+import {displayText, fullTitle} from "./refs.js";
 
 // Light formatting for messages, including table talk. The formats are `code`, fenced code
 // blocks, *bold*, /italic/, _underline_, [links](https://example.com), bare links, and
@@ -35,7 +34,7 @@ export function formatMessage(text) {
 }
 
 // The node that shows a reference (see lib/references.js). A person shows as their name,
-// a message as a quote of it, and a time as how long ago it was. Anything else that's
+// and a time as how long ago it was. Anything else that's
 // clickable shows as a pill. Clicking or hovering over the pill opens the reference's
 // menu (see initMenus in menus.js). Each node keeps the reference's text for selecting and copying (see the copy
 // handler in input.js). Each node also has the reference's text as data-ref.
@@ -43,7 +42,6 @@ function referenceNode(ref) {
   const [arg] = ref.args;
   let node;
   if (ref.kind === "Person" && typeof arg === "string") node = personNode(arg, ref.text);
-  else if (ref.kind === "Message" && Number.isInteger(arg)) node = quoteNode(arg, ref.text);
   else if (ref.kind === "Timestamp" && typeof arg === "number") node = relativeTime(arg, ref.text);
   else {
     // A span that acts like a button. A button's text can't be selected, so the reference in
@@ -75,29 +73,6 @@ export function renameReferences() {
 
 // The hidden text of a reference. The text is in the page so that selections include it.
 const rawText = (raw) => element("span", "raw", raw, {"aria-hidden": "true"});
-
-// A quote of a message, by its number. The quote shows the message's author and the start
-// of its text. Clicking the quote scrolls to the message, if it's still in the log. A
-// quote of a message that the server didn't send the page says that the message isn't in
-// the log. `raw` is the quote's reference.
-export function quoteNode(id, raw) {
-  const msg = knownMessages.get(id);
-  const who = element("span", "quote-who", quoteWho(msg));
-  const said = element("span", "quote-text", withReferences(quoted(msg)));
-  const node = element("button", "quote", [who, said, rawText(raw)], {
-    dataset: {id, ref: raw}, title: msg ? "Go to this message" : "This message isn't in the log",
-    onclick: () => {
-      const row = messageRowOf(id);
-      if (!row) return;
-      row.scrollIntoView({block: "center", behavior: scrollBehavior()});
-      row.classList.remove("flash");
-      void row.offsetWidth;
-      row.classList.add("flash");
-    },
-  });
-  if (msg && msg.from) node.style.setProperty("--hue", hueOf(msg.from));
-  return node;
-}
 
 // A time in seconds since 1970, shown as how long ago it was. Hovering shows the time
 // itself. keepTimesFresh keeps the "how long ago" text up to date. A time too far away to

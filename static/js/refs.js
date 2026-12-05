@@ -1,14 +1,9 @@
 import {escapeHTML} from "./lib/html.js";
-import {referenceAt, referencesIn, quoted} from "./lib/references.js";
+import {referenceAt, referencesIn} from "./lib/references.js";
 import {fullNameOf} from "./people.js";
-import {knownMessages} from "./messages.js";
 
 // How the page shows references (see lib/references.js). The page keeps and sends a
 // reference's text, and shows the reference as something else, like a person's name.
-
-// The author of a message, as a quote shows it. The author is the person's name, or
-// "Game", or "A message" if the log doesn't have the message.
-export const quoteWho = (msg) => !msg ? "A message" : msg.from ? fullNameOf(msg.from) : "Game";
 
 // The full names of some references, keyed by the references' text, like a proposal's
 // title
@@ -32,16 +27,12 @@ export function fullTitle(text) {
 const EMOJI = {Proposal: "📝", Rule: "📜"};
 
 // A reference as plain text, the way the page shows it. A person shows as "@" and their
-// name, a message as a quote of it, and a time as the date and time. Anything else shows
+// name, and a time as the date and time. Anything else shows
 // as the reference's text without parentheses, with the emoji of its kind, like "📝
 // Proposal 15". The full title shows where there's room, like when someone hovers over a
 // thread's name in the list of threads (see fullTitle).
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
-  if (ref.kind === "Message") {
-    const msg = knownMessages.get(ref.args[0]);
-    return `“${msg && msg.from ? "@" : ""}${quoteWho(msg)}: ${withDisplayText(quoted(msg))}”`;
-  }
   if (ref.kind === "Timestamp" && typeof ref.args[0] === "number") {
     const date = new Date(ref.args[0] * 1000);
     if (!Number.isNaN(date.getTime())) return date.toLocaleString();

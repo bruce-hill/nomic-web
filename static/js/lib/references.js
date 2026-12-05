@@ -50,27 +50,3 @@ export function referencesIn(text) {
 // A person as a reference, like (Person "guest:alice"). The ID has to fit in quotes (see
 // references.lua).
 export const personReference = (id) => `(Person "${id}")`;
-
-// A message as a reference, like "(Message 42)"
-export const messageReference = (id) => `(Message ${id})`;
-
-// The message that some text replies to, or null if the text doesn't start with a
-// message. The format is {id, length}. `id` is the message's number. `length` is the
-// length of the message's reference with the whitespace after it.
-const REPLY = /^\(Message ([1-9][0-9]*)\)[ \t]*\n?/;
-export function replyIn(text) {
-  const m = REPLY.exec(text);
-  return m && {id: Number(m[1]), length: m[0].length};
-}
-
-// The part of a message's text that a quote of the message shows, as text with references
-// in it. The quote shows the message's first line, without the reply at the start.
-// References to other messages become "…".
-const QUOTE_LENGTH = 100;
-export function quoted(msg) {
-  if (!msg) return "that isn't in the log";
-  if (msg.censored !== undefined) return "(hidden)";
-  const reply = replyIn(msg.text);
-  const text = (reply ? msg.text.slice(reply.length) : msg.text).split("\n")[0].replace(/\(Message [0-9]+\)/g, "…");
-  return [...text].length > QUOTE_LENGTH ? [...text].slice(0, QUOTE_LENGTH).join("") + "…" : text;
-}

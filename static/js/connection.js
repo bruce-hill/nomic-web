@@ -38,7 +38,5 @@ export function sendJSON(message) {
   return true;
 }
 
-// Send code or table talk to run, from a thread (see threads.js) or from the home page.
-// The server shows code as "input" when it runs the code. The server announces table talk
-// instead of showing it as input.
-export const send = (text, thread) => sendJSON({code: text, thread: thread || undefined});
+// Send code to run. The server shows the code as "input" when it runs the code.
+export const send = (text) => sendJSON({code: text});

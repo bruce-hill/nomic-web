@@ -19,11 +19,9 @@
               padding: 3px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); }
 .thread-tab:hover { color: var(--text); background: var(--panel); text-decoration: none; }
 .thread-tab[aria-current=page] { color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
-.thread-tab.unseen { color: var(--text); font-weight: 600; }
-.thread-tab.unseen::after { content: " ●"; content: " ●" / " (new)"; color: var(--accent); font-size: 10px; }
-/* The button at the top of a feed that shows the thread's older messages (see addHistory
-   in js/log.js), and the same button in a conversation of direct messages */
-.feed > button.older, #dm-log-body > button.older { display: block; margin: 4px auto 8px; padding: 4px 12px; font-size: 12px; font-weight: 500;
+/* The button at the top of a conversation of direct messages that shows the older
+   messages */
+#dm-log-body > button.older { display: block; margin: 4px auto 8px; padding: 4px 12px; font-size: 12px; font-weight: 500;
                        color: var(--text); background: var(--panel); border: 1px solid var(--border); }
 /* A thread's page starts with a card for the menu of the thread's reference, like a
    proposal and the vote on it. The thread's feed comes below. */
@@ -80,37 +78,13 @@ a.avatar:hover { text-decoration: none; }
 button.edit-run { margin-top: 6px; padding: 2px 10px; font-size: 12px; font-weight: 500; color: var(--text);
                   background: var(--panel); border: 1px solid var(--border); }
 button.edit-run:hover { border-color: var(--muted); }
-/* Buttons at the end of a row. The buttons show when the row is hovered. Each message has
-   a ⋯ button that opens its menu. For admins, each message also has a Revert button that
-   puts the game back in its state before the message. */
-button.revert, button.message-menu { flex: none; align-self: flex-start; padding: 0 8px; font-size: 11px; font-weight: 500;
-                                  background: var(--bg); color: var(--muted); border: 1px solid var(--border); opacity: 0; }
-.row:hover button.revert, .row:hover button.message-menu,
-button.revert:focus-visible, button.message-menu:focus-visible { opacity: 1; }
-button.message-menu:hover { color: var(--text); }
-/* Without hover, someone could tap a transparent button without seeing it, so the Revert
-   buttons are hidden */
-@media (hover: none) {
-  button.revert { visibility: hidden; }
-  .row:hover button.revert { visibility: visible; }
-  /* The ⋯ button is faint instead, since nothing else opens a message's menu */
-  button.message-menu { opacity: .5; }
-}
+/* For admins, the log has a button that puts the game back as it was after an earlier
+   entry */
+button.revert { margin-left: 6px; padding: 0 8px; font-size: 11px; font-weight: 500; background: var(--bg);
+                color: var(--muted); border: 1px solid var(--border); }
 button.revert:hover { color: var(--error); border-color: var(--error); }
-/* A quote of a message (see quoteNode in js/format.js). Clicking the quote goes to the
-   message. A reply shows a quote of the message that it answers, above its own text. */
-button.quote { display: inline-flex; gap: 6px; max-width: 100%; padding: 0 6px; font: inherit; font-size: 12.5px;
-               text-align: left; vertical-align: bottom; color: var(--muted); background: var(--quote-tint);
-               border-left: 3px solid hsl(var(--hue, 40) 55% var(--quote-edge-lightness)); border-radius: 3px; }
-button.quote:hover { color: var(--text); }
-.body > button.quote { display: flex; margin: 2px 0; }
-.quote-who { flex: none; font-weight: 600; color: hsl(var(--hue, 40) 70% var(--name-lightness)); }
-.quote-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-/* Copying a quote copies the quote's reference, written as the page shows it (see
-   displayText in js/refs.js) */
-.quote-who, .quote-text { user-select: none; }
 /* The hidden text has spaces. The text doesn't wrap, so a line can't break inside it. */
-.quote > .raw, time.relative > .raw, .ref-pill > .raw { font-size: 0; white-space: nowrap; }
+time.relative > .raw, .ref-pill > .raw { font-size: 0; white-space: nowrap; }
 .ref-name { user-select: none; }
 time.relative > .when { user-select: none; }
 /* Other clickable references, like (Proposal 15), look like a person (see nomsu.css).

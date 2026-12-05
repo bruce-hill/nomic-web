@@ -1,108 +1,57 @@
-import {$, element} from "./dom.js";
+import {$} from "./dom.js";
 import {send} from "./connection.js";
 import {on} from "./events.js";
-import {thread} from "./threads.js";
 import {NomsuEditor} from "./editor.js";
 import {updateHint} from "./completion.js";
-import {quoteNode} from "./format.js";
 import {showPage} from "./sidebar.js";
-import {scrollToEnd} from "./log.js";
-import {knownMessages, threadAddress} from "./messages.js";
-import {messageReference, replyIn, referencesIn} from "./lib/references.js";
+import {referencesIn} from "./lib/references.js";
 import {withDisplayText, referencesAsHTML} from "./refs.js";
 
-// The chat's editor, where people type table talk and code to run (see editor.js). Enter
-// sends finished text, and Ctrl+Up and Ctrl+Down go through the text sent before.
+// The editor at the bottom of the page, where people type code to run (see editor.js).
+// People chat with the rules' views instead, like the box at the end of a post's page.
+// Enter sends finished code, and Ctrl+Up and Ctrl+Down go through the code sent before.
 let history = [], historyPos = 0, draft = "";
 
 // The editor (see NomsuEditor), which initInput makes
 export let chat = null;
 
-// The number of the message that the typed text replies to, or null. The message shows as
-// a quote above the editor. The sent text starts with the message's reference, like
-// "(Message 42) hi", and the page shows it as a reply.
-let replyingTo = null;
-export function replyTo(id) {
-  replyingTo = id;
-  const bar = $("reply-bar");
-  bar.classList.toggle("hidden", id === null);
-  if (id === null) return bar.replaceChildren();
-  const cancel = element("button", "reply-cancel", "×", {
-    title: "Don't reply to this", "aria-label": "Don't reply to this",
-    onclick: () => { replyTo(null); chat.area.focus(); },
-  });
-  bar.replaceChildren("Replying to", quoteNode(id, messageReference(id)), cancel);
-}
-
-// Some text for the editor, without the reply at the text's start. The text can start with a
-// message to reply to, like the text that a rule's button fills in or previously sent text.
-// withoutReply sets the editor to reply to that message, or to no message.
-function withoutReply(text) {
-  const reply = replyIn(text);
-  replyTo(reply ? reply.id : null);
-  return reply ? text.slice(reply.length) : text;
-}
-
 // Put some text in the editor in place of the editor's text. Undo brings the old text
-// back. If the text is only a message to reply to, editAgain keeps the editor's text and
-// only sets the reply. References in the text show as they do elsewhere, like people as
-// their names (see forEditor). The home page has no editor, so a button there goes to the
-// thread of the first message that the text names, and fills in the editor on that page.
+// back. References in the text show as they do elsewhere, like people as their names (see
+// forEditor).
 function editAgain(text) {
-  if (!thread) {
-    const named = referencesIn(text).find((ref) => ref.kind === "Message");
-    const msg = named && knownMessages.get(Number(named.args[0]));
-    if (!msg || !msg.thread) return;
-    window.addEventListener("hashchange", () => editAgain(text), {once: true});
-    location.hash = threadAddress(msg.thread);
-    return;
-  }
-  const reply = replyIn(text);
-  if (reply && reply.length === text.length) {
-    replyTo(reply.id);
-    return chat.area.focus();
-  }
-  const rest = withoutReply(text);
   chat.area.focus();
   chat.area.select();
-  chat.typeWithReferences(rest, true);
+  chat.typeWithReferences(text, true);
   updateHint(chat);
 }
 
-// Send code or table talk to run, from the editor or from a panel's button. Returns
-// whether the text was sent. Only you see code that you run and its output. Table talk
-// can reply to a message by the message's number. The message's reference goes at the
-// start of the sent text.
-function run(text, reply = null) {
+// Send code to run, from the editor or from a button. Returns whether the code was sent.
+// Only you see code that you run and its output.
+function run(text) {
   if (!text.trim()) return false;
-  const sent = reply === null ? text : `${messageReference(reply)} ${text}`;
-  if (!send(sent, thread)) return false;
-  scrollToEnd();
-  if (history[history.length - 1] !== sent) history.push(sent);
+  if (!send(text)) return false;
+  if (history[history.length - 1] !== text) history.push(text);
   historyPos = history.length;
   return true;
 }
 
 function submit() {
-  if (!run(chat.text().trimEnd(), replyingTo)) return;
-  // The log shows the result of the sent text
+  if (!run(chat.text().trimEnd())) return;
+  // The log shows the result of the sent code
   showPage("chat");
   chat.setText("");
-  replyTo(null);
   updateHint(chat);
 }
 
-// Ctrl+Up and Ctrl+Down put earlier sent text in the editor. Going past the last sent
-// text brings back the text that was being typed. Returns whether the key went through
-// the history.
+// Ctrl+Up and Ctrl+Down put earlier sent code in the editor. Going past the last sent code
+// brings back the code that was being typed. Returns whether the key went through the
+// history.
 function goThroughHistory(e) {
   if (!(e.ctrlKey || e.metaKey) || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return false;
   e.preventDefault();
-  if (historyPos === history.length) {
-    draft = replyingTo === null ? chat.text() : `${messageReference(replyingTo)} ${chat.text()}`;
-  }
+  if (historyPos === history.length) draft = chat.text();
   historyPos = Math.max(0, Math.min(history.length, historyPos + (e.key === "ArrowUp" ? -1 : 1)));
-  chat.setText(withoutReply(historyPos === history.length ? draft : history[historyPos]));
+  chat.setText(historyPos === history.length ? draft : history[historyPos]);
   return true;
 }
 

@@ -234,8 +234,12 @@ understand it. A hook, like the protection predicate, is a statement of its own,
   fixed shell"), so there's no code input.
 - Phase 8 is partly done: `(attest $event for $recipients)`, `(attested event of
   $attestation)` and the redaction of blobs. Reports as private messages wait for phase 7.
-- Phases 6 and 7 aren't started. They replace the chat and the direct messages, so they
-  wait for the rest of phase 5.
+- Phase 6 is done. A post's page is the post's rule-defined menu, which ends with the
+  thread's messages and a box to reply. The kernel and the game no longer read messages,
+  reactions or hiding, and table talk, (the thread of the request), messages that are
+  views and the list of threads are gone. The terminal only runs code. Some themes still
+  have styles for the old chat's quotes and message rows.
+- Phase 7 isn't started.
 
 ## Phases
 

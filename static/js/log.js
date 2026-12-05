@@ -1,98 +1,17 @@
 import {$, element} from "./dom.js";
-import {myId, amAdmin, hueOf, mentionsMe, avatarNode, nameNode} from "./people.js";
-import {formatMessage, withReferences, quoteNode} from "./format.js";
+import {myId, amAdmin, hueOf, avatarNode} from "./people.js";
+import {formatMessage, withReferences} from "./format.js";
 import {on, emit} from "./events.js";
-import {send, sendJSON} from "./connection.js";
-import {knownMessages, messageRowOf} from "./messages.js";
-import {messageReference, replyIn} from "./lib/references.js";
-import {openMenu} from "./menus.js";
+import {sendJSON} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 
-const log = $("log"), home = $("feed");
+// The log shows what the code that you run does: your code's problems, the rules' replies
+// to it (startRun, addProblem, addReply, finishRun), notices from the game, like a
+// revert's announcement, and notes about the connection (addSystem). Only you see your
+// log. Messages are in the threads, which the rules show on each post's page (see
+// threads.js).
+const log = $("feed");
 
-// The log has a feed for the home page and a feed for each thread that the page has
-// messages for or is showing (see threads.js). Each feed has three kinds of rows:
-// messages from the game and chat from people (addMessage), the problems and replies of
-// code you ran, with the code (startRun, addProblem, addReply, finishRun), and notes
-// about the connection (addSystem). Every message is in a thread, so the home page's feed
-// has only the last two kinds of rows.
-const GROUP_SECONDS = 5 * 60;
-// The feeds by thread (see threads.js), with "" for the home page. `shown` is the feed
-// that's showing. Your code's problems and notes about the connection go in that feed.
-const feeds = new Map([["", home]]);
-let shown = home;
-// The thread of each feed, or null for the home page's feed
-const threadOf = new WeakMap([[home, null]]);
-// The feed of a thread, or of the home page if `thread` is null. feedOf makes a thread's
-// feed if the page doesn't have it.
-function feedOf(thread) {
-  let feed = feeds.get(thread || "");
-  if (!feed) {
-    feed = element("div", "feed hidden");
-    $("log-body").append(feed);
-    feeds.set(thread, feed);
-    threadOf.set(feed, thread);
-  }
-  return feed;
-}
-// The state of each feed's older messages. The page asks the server for a feed's older
-// messages a page at a time (see askOlder), first when the feed shows. The format is
-// {asked, loading, more, button}. `asked` is whether the page has asked for a page.
-// `loading` is whether the page is waiting for a page. `more` is whether the thread has
-// older messages than the feed has, and then `button` shows at the top of the feed. The
-// button asks for the next page.
-let histories = new WeakMap();
-function historyOf(feed) {
-  if (!histories.has(feed)) histories.set(feed, {asked: false, loading: false, more: false, button: null});
-  return histories.get(feed);
-}
-
-// Ask for the page of a feed's messages before the oldest message that the feed has
-function askOlder(feed) {
-  const history = historyOf(feed), oldest = feed.querySelector(".row[data-id]");
-  const thread = threadOf.get(feed) || undefined, before = oldest ? Number(oldest.dataset.id) : undefined;
-  // The server answers with {type="history"} (see addHistory)
-  if (history.loading || !sendJSON({history: true, thread, before})) return;
-  history.asked = history.loading = true;
-  if (history.button) history.button.disabled = true;
-}
-
-// Show a page of a thread's older messages at the top of the thread's feed. The page
-// format is {thread, messages, more} (see Game:thread_messages). The feed already has
-// some of the messages, like the recent messages that the server sent on connecting. The
-// page's other messages are older than the feed's.
-function addHistory(page) {
-  const feed = feedOf(page.thread || null), history = historyOf(feed);
-  history.loading = false;
-  history.more = !!page.more;
-  const groups = [];
-  let previous = null;
-  for (const msg of Array.isArray(page.messages) ? page.messages : []) {
-    if (!Number.isInteger(msg.id) || knownMessages.has(msg.id)) continue;
-    knownMessages.set(msg.id, msg);
-    const time = timeOf(msg), sender = senderOf(msg);
-    const grouped = previous && previous.sender === sender && time - previous.time < GROUP_SECONDS;
-    const row = messageRow(msg, grouped);
-    if (grouped) groups[groups.length - 1].append(row);
-    else groups.push(element("div", "group", [row]));
-    previous = {sender, time, row};
-  }
-  if (history.button) history.button.remove();
-  feed.prepend(...groups);
-  // A feed that had no messages continues the page's last group
-  if (previous && !lastGroups.has(feed)) lastGroups.set(feed, previous);
-  if (history.more) {
-    history.button ||= element("button", "older", "Show older messages", {onclick: () => askOlder(feed)});
-    history.button.disabled = false;
-    feed.prepend(history.button);
-  }
-}
-
-// The last message's sender, time, and row in each feed. The next message from the same
-// sender joins the last message's group if it comes soon after and nothing else came
-// between. Each group of messages is in a .group element, so a theme can lay out a group
-// as one post. The first row of a group has the sender's name and picture.
-const lastGroups = new WeakMap();
 // The code that you're running and its problems. `run` is set from when the server shows
 // the code as "input" until it says that the code is "done". The format is {code,
 // problems, replies, done}. `done` is non-nil only for a run that another part of the
@@ -110,17 +29,10 @@ export function captureRun(code, done) {
   captured = code === null ? null : {code: code.trim(), done};
 }
 
-// Make a change to a feed, and limit the feed's length. changeLog forgets the messages in
-// removed rows, so quotes of those messages say that they aren't in the log.
-function changeLog(feed, change) {
-  change();
-  while (feed.children.length > 2000) {
-    const first = feed.firstElementChild;
-    for (const row of [first, ...first.querySelectorAll(".row")]) {
-      if (row.dataset.id) knownMessages.delete(Number(row.dataset.id));
-    }
-    first.remove();
-  }
+// Add a row to the log, and keep the log's length limited
+function addRow(row) {
+  log.append(row);
+  while (log.children.length > 500) log.firstElementChild.remove();
 }
 
 // A time (in seconds), like "4:05 PM", with the date if it isn't today
@@ -135,65 +47,13 @@ export function timeElement(seconds) {
   return node;
 }
 
-// A button for admins that puts the game back in its state before the entry with this seq
-function revertButton(seq) {
-  return element("button", "revert", "Revert", {title: "Put the game back as it was before this", onclick: () => {
-    const reason = prompt("Put the game back as it was before this, for everyone? Why:");
-    // The game state before this entry equals the state after the previous entry. The
-    // server answers with an error if the revert fails (see Game:revert).
-    if (reason !== null) sendJSON({revert: seq - 1, reason: reason.trim() || undefined});
-  }});
-}
-
-// A button that opens a message's menu (see menus.js). The button shows when the message's
-// row is hovered.
-function menuButton(id) {
-  const button = element("button", "message-menu", "⋯", {
-    title: "What you can do with this message", "aria-haspopup": "dialog",
-    onclick: () => openMenu(messageReference(id), button),
-  });
-  return button;
-}
-
-// The reactions on a message or a post, as small buttons with an emoji and a count, or
-// null for no reactions. `reactions` is a list of {emoji, count, mine}, and `reference`
-// is the message's or the post's reference. A button with a count of 0 shows only the
-// emoji. Clicking a button reacts with the emoji, or takes the reaction back if the
-// person reacted with it (see rules/04-reactions.nom). Themes style the buttons.
-export function reactionsElement(reactions, reference) {
-  if (!Array.isArray(reactions) || !reactions.length) return null;
-  const list = element("div", "reactions");
-  for (const {emoji, count, mine} of reactions.filter((r) => r && typeof r.emoji === "string")) {
-    const shown = [element("span", "reaction-emoji", emoji)];
-    if (count > 0) shown.push(element("span", "reaction-count", String(count)));
-    const code = `${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`;
-    list.append(element("button", "reaction" + (mine ? " mine" : ""), shown, {
-      "aria-pressed": String(!!mine),
-      title: mine ? `Take back ${emoji}` : `React with ${emoji}`,
-      dataset: {emoji},
-      onclick: () => send(code),
-    }));
-  }
-  return list;
-}
-
-// The sender of a message. All the messages in a group have the same sender.
-function senderOf(msg) {
-  return msg.from ? "chat " + msg.from : "game";
-}
-
-// The server's times are in milliseconds, and the log's are in seconds
-function timeOf(msg) {
-  return (msg.time || Date.now()) / 1000;
-}
-
-// A row with a gutter and a body, like a message's row. The row's classes are "row",
-// `cls` and "first" if `who` is given. `hue` is the ID of the person whose hue the row
-// has, if any. `seconds` is the row's time. A row that starts a group has `who`, a list
-// of an avatar and then the names for the head, like the sender's name and a tag. Then
-// the avatar goes in the gutter, and the head with the names and the time starts the
-// body. Another row has only the time in its gutter. Returns {row, body}. The direct
-// messages' rows use rowFrame too (see direct_messages.js).
+// A row with a gutter and a body. The row's classes are "row", `cls` and "first" if `who`
+// is given. `hue` is the ID of the person whose hue the row has, if any. `seconds` is the
+// row's time. A row that starts a group has `who`, a list of an avatar and then the names
+// for the head, like the sender's name and a tag. Then the avatar goes in the gutter, and
+// the head with the names and the time starts the body. Another row has only the time in
+// its gutter. Returns {row, body}. The direct messages' rows use rowFrame too (see
+// direct_messages.js).
 export function rowFrame(cls, hue, seconds, who) {
   const row = element("div", `row ${cls}${who ? " first" : ""}`), body = element("div", "body");
   const time = timeElement(seconds), [avatar, ...names] = who || [];
@@ -201,124 +61,6 @@ export function rowFrame(cls, hue, seconds, who) {
   if (who) body.append(element("div", "head", [...names, time]));
   row.append(element("div", "gutter", [who ? avatar : time]), body);
   return {row, body};
-}
-
-// A row for a message from the server. The message format is {text, from, time, id, seq,
-// parts, censored}. People are their IDs. A message with `from` is chat that the person
-// `from` said. A message without `from` is from the game. A game message with widgets
-// (see widgets.js) shows them in place of its text. Only the game's messages show
-// widgets, so nobody's chat has buttons that do something that it doesn't say. A message
-// that starts with another message is a reply. A reply first shows a quote of the message
-// that it replies to. A hidden message shows the reason for the hiding in place of its
-// text. A row that's `grouped` with the previous row has no header, only the
-// message's time.
-function messageRow(msg, grouped) {
-  const cls = (msg.from ? "chat" : "game") + (mentionsMe(msg.text) ? " mentioned" : "");
-  const who = grouped ? null : [
-    msg.from ? avatarNode(msg.from) : element("div", "avatar", "§", {"aria-hidden": "true"}),
-    msg.from ? nameNode(msg.from, "name") : element("span", "name", "Game"),
-  ];
-  const {row, body} = rowFrame(cls, msg.from, timeOf(msg), who);
-  const text = element("div", "text");
-  if (typeof msg.censored === "string") {
-    text.classList.add("censored-message");
-    text.append("Hidden: ", ...withReferences(msg.censored));
-  } else if (!msg.from && Array.isArray(msg.parts)) {
-    text.className = "widgets";
-    text.append(...widgetElements(msg.parts));
-  } else {
-    const reply = replyIn(msg.text);
-    if (reply) body.append(quoteNode(reply.id, messageReference(reply.id)));
-    text.append(formatMessage(reply ? msg.text.slice(reply.length) : msg.text));
-  }
-  body.append(text);
-  const reactions = msg.id !== undefined && reactionsElement(msg.reactions, messageReference(msg.id));
-  if (reactions) body.append(reactions);
-  if (msg.id !== undefined) row.append(menuButton(msg.id));
-  if (amAdmin && msg.seq) row.append(revertButton(msg.seq));
-  if (msg.seq) row.dataset.seq = msg.seq;
-  if (msg.id !== undefined) row.dataset.id = msg.id;
-  return row;
-}
-
-// Show a message from the server (see messageRow) in the feed of its thread. The message
-// joins the previous message's group if both messages have the same sender, it comes soon
-// after, and nothing else came between them.
-function addMessage(msg) {
-  if (msg.id !== undefined) knownMessages.set(msg.id, msg);
-  const feed = feedOf(msg.thread);
-  changeLog(feed, () => appendMessage(feed, msg));
-}
-
-function appendMessage(feed, msg) {
-  const time = timeOf(msg), sender = senderOf(msg), last = lastGroups.get(feed);
-  const grouped = last && last.sender === sender && time - last.time < GROUP_SECONDS
-    && last.row.parentElement === feed.lastElementChild;
-  const row = messageRow(msg, grouped);
-  if (grouped) last.row.parentElement.append(row);
-  else feed.append(element("div", "group", [row]));
-  lastGroups.set(feed, {sender, time, row});
-}
-
-// Replace a row with a remade row. If the old row was the last group's row, the remade row
-// takes the old row's place in the group.
-function replaceRow(row, remade) {
-  const last = lastGroups.get(row.closest(".feed"));
-  row.replaceWith(remade);
-  if (last && last.row === row) last.row = remade;
-}
-
-// Show a thread's feed (see threads.js), or the home page's
-export function showFeed(thread) {
-  shown = feedOf(thread);
-  for (const feed of feeds.values()) feed.classList.toggle("hidden", feed !== shown);
-  if (thread && !historyOf(shown).asked) askOlder(shown);
-  scrollToEnd();
-}
-
-// Scroll to the bottom of the log (see #log in log.css)
-export const scrollToEnd = () => log.scrollTop = 0;
-
-// Update a message after it was hidden or shown again, or after its reactions changed.
-// The update format is {id, text, parts, censored, reactions} (see Game:refresh_chat). If
-// the message changed, markMessage remakes its row and quotes of it.
-function markMessage(update) {
-  const msg = knownMessages.get(update.id);
-  if (!msg) return;
-  const changed = {text: update.text, parts: update.parts, censored: update.censored,
-    reactions: update.reactions};
-  const before = {text: msg.text, parts: msg.parts, censored: msg.censored, reactions: msg.reactions};
-  if (JSON.stringify(changed) === JSON.stringify(before)) return;
-  Object.assign(msg, changed);
-  const row = messageRowOf(update.id);
-  changeLog(row ? row.closest(".feed") : shown, () => {
-    if (row) replaceRow(row, messageRow(msg, !row.classList.contains("first")));
-    for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(update.id)}"]`)) {
-      quote.replaceWith(quoteNode(update.id, messageReference(update.id)));
-    }
-  });
-}
-
-// Forget the log's messages, since they're from a game that the server doesn't have any
-// more. The new game numbers its messages again, so forgetting keeps the old messages
-// from being taken for the new game's messages. The old rows stay, but forgetMessages
-// removes or disables the rows' buttons that would act on the old messages.
-function forgetMessages() {
-  knownMessages.clear();
-  // The new game's threads have other messages, so the page asks for their pages again
-  document.querySelectorAll(".feed > button.older").forEach((button) => button.remove());
-  histories = new WeakMap();
-  for (const row of document.querySelectorAll(".feed .row[data-id]")) {
-    delete row.dataset.id;
-    row.querySelectorAll("button.message-menu").forEach((button) => button.remove());
-    row.querySelectorAll("button.quote").forEach((button) => button.disabled = true);
-  }
-  for (const quote of document.querySelectorAll("button.quote[data-id]")) {
-    // Remove the quote's number, so that markMessage doesn't remake it for the new game's
-    // message with that number
-    quote.disabled = true;
-    delete quote.dataset.id;
-  }
 }
 
 // Code that you ran. The server shows the code back to you before it runs the code. The
@@ -333,10 +75,9 @@ function startRun(msg) {
 }
 
 // The server is done running some code. The rules' replies and the code's problems show
-// in rows that are just for you. The rows come after the game's messages from the run.
-// If the code had no problem, each reply has its own row with the reply's title.
-// Otherwise, one row has the code, the replies, the problems and a button that puts the
-// code in the editor again.
+// in rows that are just for you. If the code had no problem, each reply has its own row
+// with the reply's title. Otherwise, one row has the code, the replies, the problems and
+// a button that puts the code in the editor again.
 function finishRun() {
   if (!run) return;
   const {code, problems, replies, done} = run;
@@ -354,12 +95,10 @@ function finishRun() {
 
 // A row that's just for you, with a name in its header
 function justYouRow(name, ...contents) {
-  changeLog(shown, () => {
-    const {row, body} = rowFrame("just-you run", myId, Date.now() / 1000,
-      [avatarNode(myId), element("span", "name", name), element("span", "tag", "just you")]);
-    body.append(...contents);
-    shown.append(element("div", "group", [row]));
-  });
+  const {row, body} = rowFrame("just-you run", myId, Date.now() / 1000,
+    [avatarNode(myId), element("span", "name", name), element("span", "tag", "just you")]);
+  body.append(...contents);
+  addRow(element("div", "group", [row]));
 }
 
 // A reply's view. The reply format is {title, parts}.
@@ -367,8 +106,7 @@ const replyElement = (reply) => element("div", "widgets", widgetElements(reply.p
 const problemElement = (text) => element("div", "out error", withReferences(text));
 
 // A problem with text that you sent. The problem waits to show with the code that you're
-// running (see finishRun). If no code is running, like for a problem with table talk, the
-// problem shows on its own.
+// running (see finishRun). If no code is running, the problem shows on its own.
 function addProblem(text) {
   if (run) return run.problems.push(text);
   if (captured) {
@@ -376,8 +114,7 @@ function addProblem(text) {
     captured = null;
     return done({problems: [text], replies: []});
   }
-  changeLog(shown, () => shown.append(element("div", "row first",
-    [element("div", "gutter"), element("div", "body", [problemElement(text)])])));
+  addRow(element("div", "row first", [element("div", "gutter"), element("div", "body", [problemElement(text)])]));
 }
 
 // A view that the rules sent back for code that you ran. The reply format is {title,
@@ -388,74 +125,37 @@ function addReply(reply) {
   justYouRow(reply.title, replyElement(reply));
 }
 
-// Remove the messages that you don't see any more, by their numbers, like the messages of
-// the entries that a revert undid (see Game:refresh_chat). Quotes of the messages say that
-// they aren't in the log.
-function removeMessages(ids) {
-  for (const id of ids) {
-    const row = messageRowOf(id);
-    knownMessages.delete(id);
-    if (row) {
-      const feed = row.closest(".feed"), last = lastGroups.get(feed), group = row.parentElement;
-      const next = row.nextElementSibling;
-      if (last && last.row === row) lastGroups.delete(feed);
-      row.remove();
-      if (group.classList.contains("group") && !group.children.length) group.remove();
-      // The next message in the group starts the group now, with the sender's name
-      const nextMsg = next && row.classList.contains("first") && knownMessages.get(Number(next.dataset.id));
-      if (nextMsg) replaceRow(next, messageRow(nextMsg, false));
-    }
-    for (const quote of document.querySelectorAll(`button.quote[data-id="${Number(id)}"]`)) {
-      quote.replaceWith(quoteNode(id, messageReference(id)));
-    }
-  }
-}
-
-export function addSystem(text) {
+export function addSystem(text, ...extra) {
   finishRun();
-  changeLog(shown, () => shown.append(element("div", "row system", text)));
+  addRow(element("div", "row system", [text, ...extra]));
 }
 
-// The id of the last message shown. On connecting, the server sends its recent messages
-// again. The page only updates the messages that are already in the log.
-let lastMessage = 0;
+// A button for admins that puts the game back as it was after an earlier entry of its
+// history (see Game:revert). `entries` is the number of entries in the history.
+function revertButton(entries) {
+  return element("button", "revert", "Revert…", {title: "Put the game back as it was after an earlier entry",
+    onclick: () => {
+      const to = Number(prompt(`Put the game back as it was after which entry, for everyone? (0 to ${entries - 1})`));
+      if (!Number.isInteger(to)) return;
+      const reason = prompt("Why?");
+      // The server answers with an error if the revert fails
+      if (reason !== null) sendJSON({revert: to, reason: reason.trim() || undefined});
+    }});
+}
 
-// Show a message from the server in the log
+// Show a message from the server in the log: your code, a problem, a reply or a notice
 function receiveMessage(msg) {
-  if (msg.id !== undefined) {
-    // The server sends a known message again after a reconnect. Since the page showed the
-    // message, the message might have been hidden or shown again. A revert lets a new
-    // message take an old message's number, so a message with another event number or
-    // time replaces the old message.
-    const known = knownMessages.get(msg.id);
-    if (known && known.seq === msg.seq && known.time === msg.time) return markMessage(msg);
-    if (known) removeMessages([msg.id]);
-    lastMessage = Math.max(lastMessage, msg.id);
-  }
-  if (msg.kind === "chat" || msg.kind === "announce") addMessage(msg);
-  else if (msg.kind === "input") startRun(msg);
+  if (msg.kind === "input") startRun(msg);
   else if (msg.kind === "error") addProblem(msg.text);
   else if (msg.kind === "view" && Array.isArray(msg.parts)) addReply(msg);
+  else if (msg.kind === "notice") addSystem(element("span", null, withReferences(msg.text)));
 }
 
 export function initLog() {
   on("welcome", (msg) => {
-    // A shorter chat means that the server started a new game. The new game numbers its
-    // messages again.
-    if (msg.last_message < lastMessage) {
-      lastMessage = 0;
-      forgetMessages();
-    }
+    if (amAdmin && Number.isInteger(msg.entries)) addSystem("You can put the game back as it was. ",
+      revertButton(msg.entries));
   });
   on("message", receiveMessage);
-  on("history", addHistory);
-  on("removed", (msg) => {
-    // The messages that you don't see any more, like the messages that a revert undid.
-    // Their numbers can be used again, so the page takes the next message with one of
-    // those numbers as new.
-    removeMessages(msg.ids);
-    lastMessage = Math.min(lastMessage, Math.min(...msg.ids) - 1);
-  });
-  on("marked", markMessage);
   on("done", finishRun);
 }

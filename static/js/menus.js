@@ -1,9 +1,9 @@
 import {element} from "./dom.js";
 import {on} from "./events.js";
 import {online, sendJSON} from "./connection.js";
-import {widgetElements, patchChildren} from "./widgets.js";
-import {knownMessages, messagesAddress, threadAddress} from "./messages.js";
-import {myId, fullNameOf} from "./people.js";
+import {widgetElements, patchChildren, patchWidgets} from "./widgets.js";
+import {threadAddress} from "./messages.js";
+import {fullTitle} from "./refs.js";
 
 // Menus that the rules define for clicked things, like a message or a person (see
 // Game:open_menu). When a menu opens, the page asks the server for the menu by the
@@ -77,41 +77,46 @@ function sectionElement(section) {
   return element("section", "menu-section", [element("h3", null, String(section.name)), ...shown]);
 }
 
-// The blocks of a thread's page above its messages. A thread's page doesn't show the
-// sections' names. A run of sections that have only buttons, like a post's reactions and
-// its other actions, is one row of buttons. The other sections are blocks of their own,
-// like a post's byline and body.
-function threadMenuBlocks(sections) {
+// Show a menu on a thread's page. The page doesn't show the sections' names. A run of
+// sections that have only buttons, like a post's reactions and its other actions, is one
+// row of buttons. The other sections are blocks of their own, like a post's byline and
+// body, and the thread's messages with the box to reply. Each block keeps its element, and
+// the element keeps the widgets that didn't change, so the text that someone is typing in
+// the box to reply survives a new message.
+function showThreadMenu(box, sections) {
   const blocks = [];
   let actions = null;
   for (const section of sections) {
     const parts = Array.isArray(section.parts) ? section.parts : [];
     if (section.error === undefined && parts.length && parts.every((part) => part.kind === "button")) {
-      if (!actions) blocks.push(actions = element("div", "menu-actions"));
-      actions.append(...widgetElements(parts));
+      if (!actions) blocks.push(actions = {key: `actions ${blocks.length}`, cls: "menu-actions", parts: []});
+      actions.parts.push(...parts);
       continue;
     }
     actions = null;
-    blocks.push(sectionElement(section));
+    const shown = section.error !== undefined ? [{kind: "text", text: String(section.error)}] : parts;
+    blocks.push({key: `section ${section.name}`, cls: "menu-section", parts: shown});
   }
-  return blocks;
+  const fill = (node, block) => {
+    patchWidgets(node, block.parts);
+    return node;
+  };
+  patchChildren(box, blocks, (block) => fill(element(block.cls === "menu-section" ? "section" : "div", block.cls),
+    block), (block) => block.key, (node, _old, block) => fill(node, block));
 }
 
 // Show the server's answer to a request for a menu, or the menu's new contents after a
-// change. The first answer says whether the menu's reference has a thread (`discuss`).
+// change
 function showMenu(msg) {
   const menu = current;
   if (!menu || menu.request !== msg.request) return;
   if (!menu.box.isConnected) return void (current = null);
-  if (discussLink && menu.box === menuBox && msg.discuss !== undefined) {
-    discussLink.classList.toggle("hidden", !msg.discuss);
-  }
   const sections = Array.isArray(msg.sections) ? msg.sections : [];
   const replace = (...nodes) => menu.box.replaceChildren(...nodes);
   if (msg.error !== undefined && !menu.empty) replace();
   else if (msg.error !== undefined) replace(element("div", "problem", String(msg.error)));
   else if (!sections.length) replace(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
-  else if (standing && menu.box === standing.box) replace(...threadMenuBlocks(sections));
+  else if (standing && menu.box === standing.box) showThreadMenu(menu.box, sections);
   // A changed menu keeps the sections that didn't change
   else patchChildren(menu.box, sections, sectionElement);
   if (menu.shown) settle(menu.box);
@@ -203,40 +208,24 @@ export function onHover(selector, open) {
   });
 }
 
-// The ID of the person who sent a message from someone else, by the message's reference
-// like "(Message 42)", or null. The page has to know the message (see knownMessages).
-function senderOfMessage(reference) {
-  const found = /^\(Message (\d+)\)$/.exec(reference);
-  const from = found && knownMessages.get(Number(found[1])) && knownMessages.get(Number(found[1])).from;
-  return from && from !== myId ? from : null;
-}
-
 // The popup with a menu, beside `anchor`. `anchor` is the clicked or hovered element. The
-// menu's sections come first. A link to the reference's thread comes last if the server
-// says that the reference has a thread (see showMenu and threads.js). The buttons in the
+// menu's sections come first. A link to the reference's page comes last if the reference
+// has a title, like a post (see threads.js). The buttons in the
 // menu's sections and the link close the popup. The buttons settle when hovering opens the
 // popup, since it can open under a pointer that's passing by.
-let menuPopup = null, menuBox = null, discussLink = null, personLink = null;
+let menuPopup = null, menuBox = null, discussLink = null;
 export function openMenu(reference, anchor, hover = false) {
   if (!menuPopup) {
-    menuPopup = popup("menu", "--menu-anchor", ".buttons button, .discuss, .message-person");
+    menuPopup = popup("menu", "--menu-anchor", ".buttons button, .discuss");
     menuPopup.node.setAttribute("aria-label", "Menu");
     menuBox = element("div", "menu-box");
-    personLink = element("a", "message-person");
-    discussLink = element("a", "discuss", "💬 Discuss");
-    menuPopup.node.append(menuBox, personLink, discussLink);
+    discussLink = element("a", "discuss", "💬 Open the page");
+    menuPopup.node.append(menuBox, discussLink);
   }
   if (!isShownBeside(anchor)) {
     fillMenu(menuBox, reference, "There's nothing to do with this.", hover);
     discussLink.href = threadAddress(reference);
-    discussLink.classList.add("hidden");
-    // A message from someone else has a link to the direct messages with the sender
-    const sender = senderOfMessage(reference);
-    personLink.classList.toggle("hidden", !sender);
-    if (sender) {
-      personLink.href = messagesAddress(sender);
-      personLink.textContent = `✉️ Message ${fullNameOf(sender)}`;
-    }
+    discussLink.classList.toggle("hidden", fullTitle(reference) === undefined);
   }
   menuPopup.show(anchor, hover);
   if (!hover) menuPopup.node.focus({preventScroll: true});

@@ -364,10 +364,12 @@ function blocks(parts) {
 // of the items that didn't change (see lib/reconcile.js). So an unchanged widget keeps
 // its focus, its scroll position and the text that someone is typing in it. key(item) is
 // the item's key, and make(item) makes the item's element. A key is the item as JSON
-// unless the item has a `key`. If other code changed the container's children, the
+// unless the item has a `key`. update(node, old, item), if given, changes the element of an
+// item whose key stayed and whose item changed, and returns the element. Without `update`,
+// the item gets a new element. If other code changed the container's children, the
 // container starts again with new elements.
 export function patchChildren(container, items, make, key = (item) => item && item.key !== undefined
-  ? item.key : JSON.stringify(item)) {
+  ? item.key : JSON.stringify(item), update = undefined) {
   const shown = container.shownItems;
   if (!shown || shown.length !== container.childNodes.length || shown.some((s) => s.node.parentNode !== container)) {
     container.replaceChildren();
@@ -376,6 +378,7 @@ export function patchChildren(container, items, make, key = (item) => item && it
   container.shownItems = reconcile(container.shownItems || [], items, {
     keyOf: key,
     create: make,
+    update,
     insert: (node, before) => container.insertBefore(node, before),
     remove: (node) => node.remove(),
   });
