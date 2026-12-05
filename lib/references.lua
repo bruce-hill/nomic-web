@@ -17,20 +17,12 @@ function references.is_quotable(text)
     return type(text) == "string" and not string.find(text, NOT_QUOTABLE)
 end
 
--- Lua patterns for a person and a message. The person pattern captures the person's ID.
+-- A Lua pattern for a person. The pattern captures the person's ID.
 references.PERSON_PATTERN = '%(Person "([^"\n$]+)"%)'
-references.MESSAGE_PATTERN = "%(Message [1-9]%d*%)"
 
 -- A person, by their ID, as text
 function references.person(id)
     return '(Person "' .. id .. '")'
-end
-
--- A message in the chat, by its number (see Kernel:handle_of), as text
-function references.message(id)
-    local whole = math.tointeger(id)
-    if not whole or whole < 1 then error("A message's ID has to be a whole number, at least 1.", 0) end
-    return "(Message " .. whole .. ")"
 end
 
 -- A time, in seconds since 1970 (rounded down to a whole second), as text

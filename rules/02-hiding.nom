@@ -28,7 +28,8 @@ when $person says (unhide $target): $target was shown again
     return {.hidden = "$source"}
 
 # A moderator can hide a message.
-menu "Hide" on (Message $message) for $viewer:
-    unless ($viewer is a person): return
+menu "Hide" on (Message $id) for $viewer:
+    $message = (Message $id)
+    unless (($viewer is a person) and ($message is a message)): return
     unless ($viewer has moderator powers): return
     button "Hide message": hide $message

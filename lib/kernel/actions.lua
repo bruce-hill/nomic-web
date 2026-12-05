@@ -54,12 +54,11 @@ local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["
 local KERNEL_RECORDED = {["1 reported 2 with evidence"]=true}
 -- The stubs of the events that the kernel reads
 local ENACTED, DEFINED = "proposal 1 was enacted", "1 defined the 2 3 as"
-local PROFILED, SENT = "1 set their profile to", "1 sent 2 in"
+local PROFILED = "1 set their profile to"
 -- The event that the kernel records for a report of direct messages (see Game:dm_report)
 local REPORTED = "1 reported 2 with evidence"
 actions.ENACTED, actions.DEFINED, actions.PROFILED = ENACTED, DEFINED, PROFILED
-actions.SENT, actions.REPORTED, actions.KERNEL_ONLY, actions.KERNEL_RECORDED = SENT, REPORTED, KERNEL_ONLY,
-    KERNEL_RECORDED
+actions.REPORTED, actions.KERNEL_ONLY, actions.KERNEL_RECORDED = REPORTED, KERNEL_ONLY, KERNEL_RECORDED
 
 -- The stdlib: general-purpose actions for text, lists and lengths of time, by stub.
 -- Nothing in the stdlib is about the game, so the rules can use these actions without
@@ -458,7 +457,7 @@ function actions.of(self)
     local function add_part(part)
         local building = self.building[#self.building]
         if not building then
-            error("Widgets, like (show $text), can only be shown in a panel, a menu or a message.", 0)
+            error("Widgets, like (show $text), can only be shown in a panel, a menu or a reply.", 0)
         end
         building[#building + 1] = views.widget(part)
     end
@@ -519,9 +518,6 @@ function actions.of(self)
         ["Event"]=references.event,
         -- A timer by its number, like "(Timer 3)" (see kernel/timers.lua)
         ["Timer"]=function(n) return references.call("Timer $", {n}) end,
-        -- The thread that the person whose request the game is handling sent it from, or
-        -- nil for a request from the home page
-        ["the thread of the request"]=function() return self.thread end,
         -- When an event happened, in seconds since 1970, by the handle of the time
         ["the time of"]=function(handle)
             charge(QUERY_COST)
@@ -647,21 +643,12 @@ function actions.of(self)
     -- kernel_fire is the action (kernel fire $stub $...). No variable has that Lua name.
     -- Rules can't replace these functions (see Sandbox:check_variables).
     local internals = {
-        -- Send a message from the game that's a view, in a thread.
-        -- fn() adds the view's widgets (see Kernel:collect). The message is the rules'
-        -- event ($sender sent $content in $thread), with no sender and {parts}
-        -- as the content. If the view has no widgets, this function sends nothing.
-        post_view=function(fn, thread)
-            local parts = self:collect(fn)
-            if #parts == 0 then return end
-            views.check_size(parts, "This message can't be posted: ")
-            return self:fire(SENT, nil, {parts=parts}, thread)
-        end,
-        -- Send a view with a title back to the person whose request the game is handling,
-        -- like post_view. The sandbox checks the limits itself, so a replay fails in the
-        -- same places as the first run (the replay invariant). A replay doesn't run the
-        -- code that the first run tried (see Kernel:try_enacting). So a reply from code
-        -- that's being tried doesn't count, and goes nowhere.
+        -- Send a view with a title back to the person whose request the game is handling.
+        -- fn() adds the view's widgets (see Kernel:collect). The sandbox checks the limits
+        -- itself, so a replay fails in the same places as the first run (the replay
+        -- invariant). A replay doesn't run the code that the first run tried (see
+        -- Kernel:try_enacting). So a reply from code that's being tried doesn't count, and
+        -- goes nowhere.
         reply_view=function(title, fn)
             if self.effects == self.SILENT then return end
             local handling = self.handling

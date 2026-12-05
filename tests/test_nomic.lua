@@ -234,18 +234,17 @@ test("posts", function()
     local game = game_with({"alice", "bob"})
     game:submit("alice", 'start a post about "cats"', reply)
     game:submit("bob", 'start a post about "cats" saying "Look at this cat."', reply)
-    local threads = game:threads("alice")
-    expect(#threads == 2, "two posts with the same topic get two threads")
     local titles = game:titles()
     expect(titles["(Post 1)"] == "cats" and titles["(Post 2)"] == "cats", "a post's title is its topic")
-    expect(#game:thread_messages("alice", "(Post 1)") == 0 and #game:thread_messages("alice", "(Post 2)") == 0,
-        "a post's body isn't a message in its thread")
+    expect(h.latest_message(game) == 0, "a post's body isn't a message in its thread")
     expect(inspect(game, "print (the body of (Post 1))") == "", "a post can have no body")
     expect(inspect(game, "print (the body of (Post 2))") == "Look at this cat.", "a post has its body")
     game:submit("alice", 'start a post about "idea" saying "" proposing:\n    do nothing', reply)
     expect(inspect(game, "print (the body of (Post 3))") == "", "a post with a proposal and no description has no body")
-    send(game, "bob", "hello?")
-    expect(has(out.replies, "error: Every message goes in a thread."), "table talk outside a thread is refused")
+    out.replies = {}
+    game:submit("bob", "hello?", reply)
+    expect(has(out.replies, "error: That isn't code. To say something, use the box at the end of a post's page."),
+        "text that isn't code is refused, since people chat on a post's page")
     expect(string.find(inspect(game, '(Person "bob") posted "forged" saying ""'),
         "lacks a request to start this post", 1, true),
         "only the author's own request makes a post")
@@ -256,9 +255,9 @@ test("reactions", function()
     -- reactions (see rules/04-reactions.nom)
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'start a post about "hello"', reply)
-    game:submit("alice", "hello", reply, "(Post 1)")
-    local message = "(Message " .. game.sandbox:latest_message() .. ")"
-    local function reactions(person) return find(game:recent(person), "text", "hello").reactions end
+    h.submit(game, "alice", "hello", reply, "(Post 1)")
+    local message = "(Message " .. h.latest_message(game) .. ")"
+    local function reactions(person) return find(h.recent(game, person), "text", "hello").reactions end
     expect(#reactions("carol") == 0, "a message starts with no reactions")
     game:submit("bob", 'react "👍" to ' .. message, reply)
     game:submit("carol", 'react "👍" to ' .. message, reply)
@@ -282,13 +281,11 @@ test("reactions", function()
     -- page
     send(game, "bob", 'take back "👍" from ' .. message)
     expect(reactions("carol")[1].count == 1, "taking a reaction back lowers the count")
-    local marked = find(out.marked, "id", tonumber(message:match("%d+")))
-    expect(marked and marked.reactions[1].count == 1, "a reaction marks only its own message on people's pages")
     -- A hidden message shows no reactions
     make_moderator(game, "alice")
     send(game, "alice", "hide " .. message .. '')
     local hidden
-    for _, shown in ipairs(game:recent("carol")) do
+    for _, shown in ipairs(h.recent(game, "carol")) do
         if shown.censored then hidden = shown end
     end
     expect(hidden and hidden.reactions == nil, "a hidden message shows no reactions")
@@ -407,15 +404,15 @@ test("notifications", function()
     local function unread(person)
         return tonumber(inspect(game, 'print (the number of unread notifications of (Person "' .. person .. '"))'))
     end
-    game:submit("bob", "sounds good", reply, "(Post 1)")
+    h.submit(game, "bob", "sounds good", reply, "(Post 1)")
     expect(#notified("alice") == 1 and string.find(notified("alice")[1], 'replied in (Post 1)', 1, true),
         "a reply notifies the post's author")
     expect(#notified("bob") == 0 and #notified("carol") == 0,
         "a reply doesn't notify the person who replied or people who didn't engage")
-    game:submit("carol", "me too", reply, "(Post 1)")
+    h.submit(game, "carol", "me too", reply, "(Post 1)")
     expect(#notified("alice") == 2 and #notified("bob") == 1 and #notified("carol") == 0,
         "a reply notifies the people who replied before, but not the person who just replied")
-    game:submit("bob", "third", reply, "(Post 1)")
+    h.submit(game, "bob", "third", reply, "(Post 1)")
     expect(#notified("carol") == 1, "a person who replied engaged with the thread")
     local count = #notified("alice")
     -- Read status is an event, so it carries across devices
@@ -532,7 +529,7 @@ test("bans, flags and appeals", function()
 
     -- A hidden message's author appeals the hide
     send(game, "carol", "rude", "(Post 1)")
-    local message = "(Message " .. game.sandbox:latest_message() .. ")"
+    local message = "(Message " .. h.latest_message(game) .. ")"
     send(game, "bob", "hide " .. message)
     local hide = inspect(game, "print (the last time (" .. message .. " was hidden by (?)))")
     send(game, "dave", "flag " .. hide .. ' saying "mine"')
@@ -604,134 +601,43 @@ test("reports of direct messages", function()
         "only reviewers can ban from a report")
 end)
 
-test("a thread's messages", function()
-    -- A thread has only the messages that were sent in it
-    local game = game_with({"alice", "bob"})
-    game:submit("alice", 'start a post about "one"', reply)
-    game:submit("alice", 'start a post about "two"', reply)
-    game:submit("bob", "in one", reply, "(Post 1)")
-    game:submit("bob", "in two", reply, "(Post 2)")
-    local one, two = game:thread_messages("alice", "(Post 1)"), game:thread_messages("alice", "(Post 2)")
-    expect(#one == 1 and one[1].text == "in one" and #two == 1 and two[1].text == "in two",
-        "a thread has only the messages sent in it")
-end)
-
-test("a thread's older messages", function()
-    -- People read a thread's older messages a page at a time, newest page first. The game
-    -- keeps what each person was shown, so hiding an older message changes it on the
-    -- person's page.
-    local game = game_with({"alice", "bob"})
-    local topic = "(Post 1)"
-    game:submit("alice", 'start a post about "history"', reply)
-    for i = 1, 120 do game:submit("bob", "post " .. i, reply, topic) end
-    local page, more = game:thread_messages("alice", topic)
-    expect(#page == 50 and page[1].text == "post 71" and page[50].text == "post 120" and more,
-        "a thread's first page has its latest messages, in chronological order")
-    local pages = {page}
-    while more do
-        page, more = game:thread_messages("alice", topic, page[1].id)
-        table.insert(pages, 1, page)
-    end
-    expect(#pages == 3 and #pages[1] == 20 and pages[1][1].text == "post 1"
-        and pages[1][20].text == "post 20", "the last page of a thread has its first message")
-    local hidden_thread = game:thread_messages("alice", "(Post 99)")
-    expect(#hidden_thread == 0, "a thread without a title has no messages")
-    local oldest = pages[1][2]
-    make_moderator(game, "alice")
-    out.marked = {}
-    send(game, "alice", "hide (Message " .. oldest.id .. ')')
-    local marked
-    for _, message in ipairs(out.marked) do
-        if message.id == oldest.id and message.to[1] == "alice" then marked = message end
-    end
-    expect(marked and marked.censored, "hiding an older message that someone loaded changes it on their page")
-end)
-
 test("threads", function()
-    -- Each thread is about something clickable, like a post. A thread starts with its
-    -- first message, and a proposal is discussed in its post's thread.
-    local game = game_with({"alice", "bob", "carol"})
+    -- Each post has a thread on its page, with the messages sent in it (see
+    -- rules/32-threads.nom). A proposal is discussed in its post's thread. (The clock stands
+    -- still, since working out a menu reads the clock.)
+    local game = game_with({"alice", "bob", "carol"}, function() return 1000000 end)
     game:submit("alice", 'propose:\n    # A greeting\n    (greeting) means "hi"', reply)
-    local threads = game:threads("carol")
-    expect(#threads == 1 and threads[1].thread == "(Post 1)",
-        "a proposal's post's thread is listed before it has messages")
+    game:submit("alice", 'start a post about "two"', reply)
     expect(game:titles({"(Proposal 1)"})["(Proposal 1)"] == "Proposal 1: A greeting (open)",
         "a proposal is titled with its first line and its status")
-    -- Table talk from a thread's page goes in the thread
-    local function texts(person, thread)
+    local function texts(person, post)
         local list = {}
-        for _, message in ipairs(game:recent(person)) do
-            if message.thread == thread then list[#list + 1] = message.text end
+        local thread = find(game:menu(person, post), "name", "Messages")
+        for _, item in ipairs(find(thread.parts, "kind", "list").parts) do
+            list[#list + 1] = item.text:match(": (.-) %(Timestamp") or item.text
         end
         return table.concat(list, "\n")
     end
-    game:submit("bob", "looks good", reply, "(Post 1)")
-    local first = game.sandbox:latest_message()
-    game:submit("bob", "but why?", reply, "(Post 1)")
-    expect(texts("carol", "(Post 1)") == "looks good\nbut why?", "table talk from a thread goes in the thread")
-    threads = game:threads("carol")
-    expect(#threads == 1 and threads[1].thread == "(Post 1)" and threads[1].last > first,
-        "each thread says when someone last spoke in it")
-    expect(threads[1].count == 2 and threads[1].first_from == "bob" and threads[1].last_from == "bob"
-        and threads[1].time > 0, "each thread has a summary of its messages")
-    send(game, "bob", "and this rule?", "(Rule 1)")
-    expect(has(out.replies, "Messages go in posts, not in (Rule 1)."),
-        "messages only go in the threads of posts")
-    expect(game:threads("carol")[1].thread == "(Post 1)", "the most recently active thread comes first")
+    h.say(game, "bob", "looks good", "(Post 1)")
+    h.say(game, "bob", "but why?", "(Post 1)")
+    h.say(game, "bob", "in two", "(Post 2)")
+    expect(texts("carol", "(Post 1)") == "looks good\nbut why?" and texts("carol", "(Post 2)") == "in two",
+        "a thread has only the messages sent in it")
+    h.say(game, "bob", "and this rule?", "(Rule 1)")
+    expect(has(out.replies, "Messages go in posts, not in (Rule 1)."), "messages only go in the threads of posts")
     -- Everyone can read a thread, even people who join later
     join(game, "dave")
-    expect(string.find(texts("dave", "(Post 1)"), "looks good", 1, true),
-        "someone who joins later can read a thread")
-    expect(game:threads("dave")[1].last > 0, "someone who joins later sees when someone last spoke in a thread")
-    expect(find(game:threads("dave"), "thread", "(Post 1)").count == 2, "a thread's summary counts its messages")
-    local in_thread = find(game:recent("dave"), "thread", "(Post 1)")
-    expect(game:menu("dave", "(Message " .. in_thread.id .. ")") ~= nil,
-        "someone who joins later has menus for a thread's messages")
-    send(game, "bob", "hi", "(Nothing 9)")
-    expect(has(out.replies, "error: There's no thread about (Nothing 9)"), "only something clickable has a thread")
-    send(game, "bob", "hi", "(Proposal 1 2)")
-    expect(has(out.replies, "error: There's no thread about (Proposal 1 2)"),
-        "a thread's reference has as many arguments as the clickable action")
-    expect(string.find(inspect(game, 'announce "hi" in "hello"'),
-        "has to be about something clickable", 1, true), "the rules can only post in threads about clickable things")
+    expect(texts("dave", "(Post 1)") == "looks good\nbut why?", "someone who joins later can read a thread")
     -- A proposal's outcome goes in the proposal's post's thread
     vote_no(game, "bob")
     vote_no(game, "carol")
-    local outcome = '❌ (Person "alice")\'s (Proposal 1) was rejected.'
-    expect(string.find(texts("carol", "(Post 1)"), outcome, 1, true),
-        "a proposal's outcome is posted in the proposal's post's thread")
-    -- Players can start a post about any topic (see rules/06-posts.nom)
+    expect(texts("dave", "(Post 1)"):find("(Proposal 1) was rejected.", 1, true),
+        "a proposal's outcome goes in its post's thread")
+    -- A post's topic is one short line (see rules/06-posts.nom)
     send(game, "carol", 'start a post about ""')
     expect(has(out.replies, "error: A post's topic can't be empty."), "a topic can't be empty")
-    game:submit("carol", 'start a post about "' .. string.rep("🐱", 81) .. '"', reply)
+    send(game, "carol", 'start a post about "' .. string.rep("🐱", 81) .. '"')
     expect(has(out.replies, "error: A post's topic can be at most 80 codepoints."), "a topic can't be too long")
-    game:submit("carol", 'start a post about "cat photos"', reply)
-    expect(game:threads("dave")[1].thread == "(Post 2)" and game:threads("dave")[1].count == 0
-        and game:titles()["(Post 2)"] == "cat photos", "starting a post puts its thread in everyone's list")
-    -- Only a reference with a title has a thread. So the rules' checks on posts hold even
-    -- for a post from a thread's page.
-    out.replies = {}
-    for _, thread in ipairs({"(Post 99)", '(Person "alice")', "(Proposal 99)"}) do
-        game:submit("bob", "hi", reply, thread)
-        expect(has(out.replies, "error: There's no thread about " .. rendered(thread)),
-            "there's no thread about " .. thread)
-    end
-    -- A rule can hide a thread by taking away its reference's title. The thread leaves the
-    -- list, and nobody can post in it. Giving the title back brings the thread back.
-    local cats = "(Post 2)"
-    game:submit("bob", "so cute", reply, cats)
-    local function listed(person) return find(game:threads(person), "thread", cats) ~= nil end
-    enact(game, "alice", [[
-    title of (Post $id):
-        if ($id == 2): return (nil)
-        return "post $id"]])
-    send(game, "bob", "still here?", cats)
-    expect(not listed("dave") and texts("dave", cats) == ""
-        and has(out.replies, "error: There's no thread about " .. cats),
-        "a thread whose reference has no title isn't listed, and nobody can post in it")
-    enact(game, "alice", "    title of (Post $id): return (the topic of (Post $id))")
-    expect(listed("dave") and string.find(texts("dave", cats), "so cute", 1, true),
-        "giving a reference its title back brings its thread back")
 end)
 
 test("proposals end at their deadlines", function()
@@ -968,7 +874,7 @@ test("checking proposals", function()
     expect(latest(game) == nil, "checking code doesn't make a proposal")
     -- The reply has a button that puts the check in the editor again
     local view
-    game:submit("bob", 'check proposal:\n    (winning points) means 150\n    (x) means 1', function(_, kind, v)
+    h.submit(game, "bob", 'check proposal:\n    (winning points) means 150\n    (x) means 1', function(_, kind, v)
         if kind == "view" then view = v end
     end)
     local edit = find(view and view.parts, "kind", "button")
@@ -1229,49 +1135,22 @@ propose:
     expect(not failing.history[#failing.history].failed, "the request that voted didn't fail")
 end)
 
-test("views in messages, and buttons", function()
+test("buttons", function()
     local game = game_with({"alice", "bob", "carol"})
-    -- The last message that someone was sent, as Game:recent gives it
+    game:submit("alice", 'start a post about "pokes"', reply)
+    -- The last message that someone sees (see harness.recent)
     local function last_message(person)
-        local recent = game:recent(person)
+        local recent = h.recent(game, person)
         return recent[#recent]
     end
     -- The widgets of one kind in a list of widgets
     local function of_kind(parts, kind) return filter(parts, "kind", kind) end
-    -- A rule posts each proposal with its changes, what it needs, and buttons to vote on
-    -- it
-    enact(game, "bob", [[
-    after ($author proposed $code in $post) do (post the proposal in $post)
-    (post the proposal in $post) means:
-        post the proposal (the proposal of $post) in $post
-    (post the proposal $prop in $post) means:
-        post in $post:
-            show changes (the code of $prop)
-            show what $prop needs
-            show the vote on $prop for (nil)]])
-    game:submit("alice", "propose:\n    (greeting) means \"hi\"", reply)
-    local announcement = last_message("bob")
-    local buttons = of_kind(announcement.parts, "button")
-    expect(announcement.from == nil and of_kind(announcement.parts, "change")[1].code == '(greeting) means "hi"'
-        and #buttons == 2 and buttons[1].run == 'vote yes on (Proposal 2)',
-        "a message can show a proposal's code, and buttons to vote on it")
-    expect(string.find(announcement.text, '```nomsu\n(greeting) means "hi"\n```', 1, true),
-        "a message's text includes its widgets' text")
-    local details = of_kind(announcement.parts, "details")[1]
-    expect(details and details.summary:match("^Enacting it would make %d+ events happen%.$")
-            and #of_kind(details.parts, "code") > 0 and not string.find(announcement.text, "was enacted", 1, true),
-        "a message keeps a dry run's events in a collapsed section, outside the message's text")
-    game:submit("bob", buttons[1].run, reply)
-    expect(inspect(game, "print (greeting)") == "hi", "the buttons in a message vote")
-    game:submit("bob", "hello", reply, "(Post 2)")
-    expect(last_message("alice").from == "bob" and last_message("alice").parts == nil, "chat has no widgets")
 
     -- A button stores the code that it runs. Each argument in the code is written out as a
     -- literal, with the value that the argument had when the button was shown.
     enact(game, "alice", [==[
     when $player says (poke $who with $what): announce "$player poked $who with $what" in (Post 1)
     when $player says (oops): show "hi"
-    when $player says (say nothing): post in (Post 1): do nothing
     panel "Poke" for $viewer:
         $stuff = {1, 2.5, .note = "it's $$5"}
         button "Poke yourself": poke $viewer with $stuff
@@ -1289,10 +1168,7 @@ test("views in messages, and buttons", function()
     panel "Odd page" for $viewer:
         kernel add part {.kind = "button", .label = "Odd", .opens = "rules"}
     panel "Odd draft" for $viewer:
-        kernel add part {.kind = "button", .label = "Odd", .run = "oops", .proposal_code = "x"}
-    post in (Post 1):
-        show heading "Poking"
-        button "Poke": poke (Person "alice") with (Message 1)]==])
+        kernel add part {.kind = "button", .label = "Odd", .run = "oops", .proposal_code = "x"}]==])
     local poke = game:panels("bob")
     local function panel(name) return find(poke, "name", name) end
     local poking = of_kind(panel("Poke").parts, "button")
@@ -1322,16 +1198,7 @@ test("views in messages, and buttons", function()
     expect(string.find(last_message("carol").text, 'poked (Person "bob") with', 1, true),
         "a button runs code that the person could have typed")
     game:submit("bob", "oops", reply)
-    expect(has(out.replies, "can only be shown in a panel, a menu or a message"), "widgets are only shown in views")
-    local posted
-    for _, message in ipairs(game:recent("bob")) do
-        if message.parts and message.parts[1].kind == "heading" then posted = message end
-    end
-    expect(posted and posted.parts[2].run == 'poke (Person "alice") with (Message 1)',
-        "a rule can post a view as a message, and the message keeps its widgets")
-    local before = game.sandbox:latest_message()
-    game:submit("bob", "say nothing", reply)
-    expect(game.sandbox:latest_message() == before, "a message that shows nothing isn't posted")
+    expect(has(out.replies, "can only be shown in a panel, a menu or a reply"), "widgets are only shown in views")
     expect(inspect(game, "print (button \"x\" fills \"y\")"):match("^error"), "the game's code can't show widgets")
 end)
 
@@ -1492,8 +1359,8 @@ end)
 test("messages' menus and hiding", function()
     local game = game_with({"alice", "bob", "carol"})
     game:submit("alice", 'start a post about "hello there"', reply)
-    game:submit("alice", "hello there", reply, "(Post 1)")
-    local id = game.sandbox:latest_message()
+    h.submit(game, "alice", "hello there", reply, "(Post 1)")
+    local id = h.latest_message(game)
     local post = "(Post 1)"
     -- Dave joins after alice's message. A message for everyone is for people who join later
     -- too.
@@ -1512,25 +1379,17 @@ test("messages' menus and hiding", function()
         return find(menu_parts(game, person, reference, section), "label", label)
     end
     -- The message as a person is shown it
-    local function shown(person) return find(game:recent(person), "id", id) end
-    expect(sections("bob", hello) == "Reply, React, Flag", "players can reply to messages")
-    expect(sections("dave", hello) == "Reply, React, Flag", "everyone has the menu of a message in a post")
-    expect(sections("bob", "(Message 999)") == "That isn't a message you were sent.", "a message has to exist")
+    local function shown(person) return find(h.recent(game, person), "id", id) end
+    expect(sections("bob", hello) == "React, Flag", "players can react to messages and flag them")
+    expect(sections("dave", hello) == "React, Flag", "everyone has the menu of a message in a post")
+    expect(sections("bob", "(Message 999)") == "", "a message that isn't there has an empty menu")
     expect(sections("bob", "(nope 5)") == "Only something clickable has a menu."
         and sections("bob", "(Message $x)") == "Only something clickable has a menu.",
         "only a clickable call, with literal arguments, has a menu")
 
-    -- A reply is table talk that starts with the message. References in table talk don't
-    -- make the table talk code.
-    expect(button("bob", hello, "Reply", "Reply").fill == hello .. " ", "replying puts the message in the editor")
-    game:submit("bob", hello .. ' hi (Person "alice")', reply, post)
-    expect(last_said(game, "carol") == hello .. ' hi (Person "alice")',
-        "a reply is table talk that starts with a message")
-    game:submit("bob", 'say "$(Proposal 15)"', reply, post)
+    -- In people's code, a clickable call is its text
+    game:submit("bob", 'say "$(Proposal 15)" in ' .. post, reply)
     expect(last_said(game, "carol") == "(Proposal 15)", "in people's code, a clickable call is its text")
-    game:submit("bob", hello .. ' say "code"', reply, post)
-    expect(last_said(game, "carol") == "code",
-        "code after a message's reference runs, and doesn't reply to the message")
 
     -- Only a moderator can hide a message. The game doesn't send a hidden
     -- message's text. A proposal and a rule can't act in a moderator's name.
@@ -1546,20 +1405,17 @@ test("messages' menus and hiding", function()
     local hidden = shown("bob")
     expect(hidden.text == "" and hidden.censored and hidden.censored:match('carol'),
         "a hidden message names the moderator who hid it")
-    expect(out.marked[#out.marked].text == "" and out.marked[#out.marked].censored,
-        "people are told that a message was hidden")
     local why = hidden.censored
     out.logged = {}
     local restarted = new_game(game.history, nil, true)
-    local still_hidden = find(restarted:recent("bob"), "id", id).censored
+    local still_hidden = find(h.recent(restarted, "bob"), "id", id).censored
     expect(restarted.replayed_from == #game.history and not has(out.logged, "running the rules again")
         and still_hidden == why, "a hidden message stays hidden when the game restarts")
     send(game, "dave", "unhide " .. hello)
     expect(shown("bob").censored, "a person without moderator powers can't show a message again")
     send(game, "carol", "unhide " .. hello)
     local again = shown("bob")
-    expect(again.text == "hello there" and again.censored == nil and out.marked[#out.marked].text == "hello there",
-        "a moderator can show a message again")
+    expect(again.text == "hello there" and again.censored == nil, "a moderator can show a message again")
 
     -- Rules can read the messages that come in requests. Rules can only read messages from
     -- before the request. An event keeps a message as its reference.
@@ -1583,7 +1439,7 @@ test("messages' menus and hiding", function()
     local quoted = ask("bob", {type="cite", args={n=1, hello}})
     expect(quoted:match("^@\"alice\" said 'hello there' at %d+$"),
         "the rules can read a message in a request, by its reference (got " .. quoted .. ")")
-    local next_id = "(Message " .. (game.sandbox:latest_message() + 1) .. ")"
+    local next_id = "(Message " .. (h.latest_message(game) + 1) .. ")"
     expect(ask("bob", {type="cite", args={n=1, next_id}}) == "not a message",
         "the rules can't read messages from after the request")
     expect(ask("bob", {type="cite", args={n=1, "(Message 0)"}}) == "not a message", "messages count from 1")
@@ -1594,8 +1450,7 @@ test("messages' menus and hiding", function()
         "the rules can read the arguments of their own references")
     expect(ask("bob", {type="keep", args={n=1, hello}}) == "nil" and inspect(game, "print (the kept message)") == hello,
         "an event keeps a message as its reference")
-    expect(game:menu("bob", "(Message 999)") == nil, "there's no menu for a message that isn't there")
-    game:submit("bob", "$said = (cite " .. hello .. ")\nsay $said", reply, post)
+    game:submit("bob", "$said = (cite " .. hello .. ")\nsay $said in " .. post, reply)
     expect(string.find(rendered(last_said(game, "carol")), "@\"alice\" said 'hello there'", 1, true),
         "people's code can name messages")
 
@@ -1604,7 +1459,7 @@ test("messages' menus and hiding", function()
     menu "Points" on (Person $who) for $viewer:
         show "$who has $($who's points) points, says $viewer"
     menu "Quote" on (Message $m) for $viewer: show "$m"
-    stop showing "Reply" on (Message $m)]])
+    stop showing "React" on (Message $m)]])
     local points = game:menu("bob", '(Person "alice")')
     local points_section = find(points, "name", "Points")
     expect(points_section
@@ -1612,7 +1467,7 @@ test("messages' menus and hiding", function()
         "clicking a person shows their menu")
     expect(sections("bob", '(Person "nobody")') == "That isn't anyone who has come to the game.",
         "only people who have come to the game have menus")
-    expect(sections("bob", hello) == "React, Flag, Quote", "rules can add a section to a menu and take one away")
+    expect(sections("bob", hello) == "Flag, Quote", "rules can add a section to a menu and take one away")
 
     local proposal = game:menu("bob", "(Proposal 1)")
     expect(proposal and proposal[1].name == "Proposal" and proposal[1].parts[2].code,
@@ -1636,29 +1491,22 @@ test("messages' menus and hiding", function()
     send(game, "carol", "hide " .. hello .. '')
     local after = #game.history
     expect(shown("alice").censored, "the message is hidden")
-    out.marked = {}
     game:revert("alice", before, "undo")
-    expect(shown("alice").censored == nil and #out.marked > 0 and out.marked[1].censored == nil,
-        "reverting shows a hidden message again, and tells people")
-    out.marked = {}
+    expect(shown("alice").censored == nil, "reverting shows a hidden message again")
     game:revert("alice", after, "redo")
-    expect(shown("alice").censored and #out.marked > 0 and out.marked[1].censored,
-        "a later revert can undo that, and tells people")
+    expect(shown("alice").censored, "a later revert can undo that")
 end)
 
 test("the kernel names no rule's stub", function()
     -- No Lua file in lib/ names an action or an event that a rule defines. The rules give
     -- the kernel names through registrations, like a listener or a hook. The kernel's own
     -- events, like the definition event, aren't the rules' stubs. The stubs below are the
-    -- ones that the kernel still reads until messages, reactions, hiding, notifications,
-    -- direct messages and reports move into the rules (see PLAN.md).
+    -- ones that the kernel still reads until direct messages and reports move into the
+    -- rules (see PLAN.md).
     local actions = require("kernel.actions")
     local timers = require("kernel.timers")
-    local still_read = {["1 was hidden by"]=true, ["1 was shown again"]=true, ["what 1 sees of"]=true,
-        ["1 may message"]=true, ["1 can read the evidence of"]=true, ["the reactions 1 sees on"]=true,
-        ["1 reacted 2 to"]=true, ["1 took back 2 from"]=true, ["1 sent 2 in"]=true,
-        ["1 reported 2 with evidence"]=true,
-        ["say"]=true}
+    local still_read = {["1 may message"]=true, ["1 can read the evidence of"]=true,
+        ["1 reported 2 with evidence"]=true}
     local kernel_events = {[actions.DEFINED]=true, [timers.CANCELLED]=true}
     for stub in pairs(actions.KERNEL_ONLY) do kernel_events[stub] = true end
     local game = new_game()
@@ -1701,7 +1549,7 @@ test("widgets", function()
     local game = game_with({"alice", "bob"})
     enact(game, "alice", [[
     panel "Widgets" for $viewer:
-        text input "Say": say (the typed text)
+        text input "Say": say (the typed text) in (Post 1)
         show tab "One": show "first"
         show tab "Two": show "second"
         show stack:
@@ -1715,7 +1563,8 @@ test("widgets", function()
     for i, part in ipairs(parts or {}) do kinds[i] = part.kind end
     expect(table.concat(kinds, " ") == "input tab tab stack list", "a view shows the new widgets (got "
         .. table.concat(kinds, " ") .. ")")
-    expect(parts[1].run == "say (the typed text)", "a text input's code keeps the place for the typed text")
+    expect(parts[1].run == "say (the typed text) in (Post 1)",
+        "a text input's code keeps the place for the typed text")
     expect(parts[2].label == "One" and parts[2].parts[1].text == "first", "a tab has a label and its own widgets")
     expect(parts[4].parts[2].kind == "presence" and parts[4].parts[2].person == "bob",
         "a presence widget names a person by ID")

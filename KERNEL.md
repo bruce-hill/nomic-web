@@ -12,7 +12,7 @@ People are everyone who has come to the game.
 
 - `(print $text)`: Write some text in the server's log. People's code can't print.
   People's code shows things to people with the actions that the rules give it, like
-  (say $message).
+  (say $message in $thread).
 - `(Person $id)`: The person with an ID, like "guest:alice", or with the text of a person
   reference, like '(Person "guest:alice")'. Each person is one object, so rules can
   compare people and use people as keys. Rules can read $person.id, $person.username and
@@ -23,36 +23,9 @@ People are everyone who has come to the game.
   has come to the game once the kernel has recorded ($person set their profile to
   $profile) for them.
 - `($value is a person)`: Whether a value is a person.
-- Messages are events. The rules define ($sender sent $content in $thread),
-  called (Message $n), with its checks. `$sender` is a person, or nil for a
-  message from the game. `$content` is text, a person, or a view as {.parts}.
-  `$thread` is a reference, like (Post 7), and it can't be nil, so every message
-  goes in a thread. The kernel checks these arguments before the event's checks
-  run. A message's handle, like "(Message 42)", is a reference, and the page
-  shows it as a quote of the message.
-- `(the thread of the request)`: The thread that the person whose request the game is
-  handling sent it from, or nil for a request from the home page (see Game:submit).
-- `(what $player sees of $message)`: The rules define this action, and the kernel calls
-  it for each message that it shows a person. The result is the content that the person
-  sees, nil if they don't see the message, or {.hidden = $reason} for a message
-  that's hidden. If the action fails, or the rules don't define it, everyone
-  sees the content, and the game logs the failure. The game works out each new
-  message for the people who are online after each entry. After a revert, or an
-  entry that hid a message, showed one again or changed a definition, the game
-  works out each person's recent messages again. It tells them about the
-  messages that changed or that they don't see any more. Other events don't
-  change older messages on open pages until the person connects again.
-- `(the reactions $viewer sees on $target)`: The rules define this action, and the kernel
-  calls it for each message that it shows a person, after `(what $player sees of
-  $message)`. The result is a list of at most 20 items like {.emoji, .count, .mine}.
-  `.emoji` is text of at most 32 bytes, `.count` is a whole number of at least 0, and
-  `.mine` is yes or no. The page shows an item with a count of 0 as a reaction that nobody
-  chose yet. The message format has the list as `reactions`. A hidden message has no
-  reactions. If the action fails, or the rules don't define it, the message has no
-  reactions, and the game logs the failure. After an entry that made ($person reacted
-  $emoji to $message) or ($person took back $emoji from $message) happen, the game sends
-  each online person who was shown the message the message's new version. A reaction marks
-  only its own message.
+- Messages, threads, reactions and hiding are events and views that the rules define. The
+  kernel knows nothing about them. A post's page is the post's menu, and the rules end it
+  with the thread's messages and a box to reply (see rules/32-threads.nom).
 - Notifications are events that the rules define, like ($person was notified $text about
   $ref). The kernel knows nothing about them. The rules show them in a panel (see
   rules/23-notifications.nom).
@@ -84,26 +57,13 @@ People are everyone who has come to the game.
   the action returns yes, the menu ends with a section called "Reported messages" that
   shows the note and the messages. If the rules don't define the action, nobody can read
   the evidence. The game never gets the evidence, so a rule can't show it to anyone else.
-- Threads: A thread is a discussion. Each thread is about a
-  reference to a clickable action, like (Proposal 7). Only a reference with a title has a
-  thread (see `title of $call: ...`). A rule's title comes from the kernel, and the rules
-  define the other titles. The game works out the title of every time of an event that
-  has a name and a title, like (Post 3), so a post has a title before its thread has
-  messages. A thread's page shows the reference's menu at the top and the thread's messages below.
-  The page lists threads by their last messages for everyone, and shows each thread by the
-  reference's title. The page also lists the threads of the posts in a person's feeds
-  before the threads have messages, from where each post started. A reference that loses its title loses its thread. Then the page
-  doesn't list the thread or show the thread's messages, and people can't post in the
-  thread. The rules can post in any thread, so the rules have to check titles themselves.
-- `post in $thread: ...`: Send a message from the game that's a view (see
-  below) in the thread. The game works out the view once, as the message is sent, so
-  everyone sees the same widgets. The message's content is {.parts},
-  with the view's widgets. The page shows the message's text as the text of its widgets,
-  without the buttons.
+- Titles: The game works out the title of every time of an event that has a name and a
+  title, like (Post 3) (see `title of $call: ...`). A rule's title comes from the kernel,
+  and the rules define the other titles. The page shows a reference by its title.
 - `reply $title to the request: ...`: Send a view (see below) back to the person whose
   request the rules are handling, like (reply "Your proposal" to the request: ...). Only
   that person sees the reply. The page shows the reply with its title in place of the
-  person's code. A reply isn't a message, so the chat doesn't keep it. Only the rules
+  person's code. A reply isn't a message, so no thread keeps it. Only the rules
   that handle a request can reply, at most 8 times for each request. A reply from code
   that's being tried goes nowhere.
 - `($text as a reference to $name)`: The argument of a reference of the named kind. For
@@ -243,7 +203,7 @@ doesn't check the stdlib's actions. Nomsu's core library has more actions, like
 
 ## Views
 
-Panels, menus and the game's messages show views. A view is code that adds widgets in
+Panels, menus, feeds and replies show views. A view is code that adds widgets in
 order. These are the widgets:
 
 - `(show $text)`, `(show heading $text)`, `(show code $code)`: Some text, a heading, or
@@ -258,13 +218,13 @@ order. These are the widgets:
   only run once (see "Rules are statements" below).
 - `show details $summary: ...`: A collapsed section, like (show details "What it would do":
   show "..."). The view shows the summary, and the section's widgets show when someone
-  opens it. A message's text has only the summary.
+  opens it. A reply's text has only the summary.
 - `(show header $cell ...)`, `(show row $cell ...)`: A row of a table, with headings or
   with cells (as text). Consecutive rows form one table, and a header starts a new table.
 - `(show bar $label at $count of $total)`: A bar that fills `$count` parts of `$total`,
   like (show bar "Approve" at 2 of 4). Neither number can be negative. The page shows
   the label, the bar, and the count, and the bar is full when `$count` reaches `$total`.
-  Consecutive bars form one group. A message's text has each bar as "label: count of
+  Consecutive bars form one group. A reply's text has each bar as "label: count of
   total".
 - `(show bar $label at $count of $total as $meaning)`: A bar with a meaning, like (show
   bar "Yes" at 2 of 4 as "yes"). The theme colors a bar by its meaning. The default theme
@@ -304,8 +264,8 @@ Rules can redefine the kernel's actions and the stdlib's actions. Rules can't re
 the kernel's internals, like `(kernel fire $stub $...)`, Nomsu's own actions, like
 `(fail $msg)` and `(set of $list)`, or Lua's functions. Compiled macros call some of those
 by another name, like `(at $source fail $msg)` for `(fail $msg)`. The call graph only sees
-the macro, so a change to one of them would be unseen. The starting rules define the
-players' `(say $message)` in place of Nomsu's `(say)`.
+the macro, so a change to one of them would be unseen. Nomsu's `(say)` is gone, since it
+writes to the server's output.
 
 - `panel $name for $viewer: ...`: Define a panel. Everyone who has come to the game sees
   the panel. The panel is a view, and the game works it out for each viewer. A new panel
@@ -336,9 +296,8 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   the times of events, like (Event 12), are clickable.
 - `menu $name on $call for $viewer: ...`: Make a call clickable, and define a section of
   its menu. Like a panel, the section is a view for one person. The section also gets the
-  call's arguments. For a person reference, the argument is the person. For a message
-  reference, the argument is the message. Only the people who were sent a message see its
-  menu. Each section has a name. A new section with the name of an existing section for
+  call's arguments. For a person reference, the argument is the person. Each section has a
+  name. A new section with the name of an existing section for
   the same action replaces the old one, in its place.
 - `title of $call: ...`: Define the title of a clickable action, like (Proposal $n), from
   the call's arguments. A title is text, like "Proposal 7: More points", or nil for no
@@ -372,12 +331,6 @@ players' `(say $message)` in place of Nomsu's `(say)`.
   be called (Rule $n), (Person $n), (Timestamp $n), (Event $n) or (Timer $n).
 - `(Event $n)`: The handle of the time that an event without a name happened, by the
   event's sequence number, like "(Event 12)".
-- The kernel reads some of the rules' events by their stubs: ($target was hidden by
-  $source), ($target was shown again), ($person reacted $emoji to $target), ($person took
-  back $emoji from $message), ($person was notified $text about $ref), ($person read
-  notifications up to $notification) and ($sender sent $content in $thread). A rule
-  can't define one of them with another number of arguments. PLAN.md moves these into
-  the rules.
 - The kernel defines its own events. Only the kernel defines (proposal $prop was
   enacted), ($timer went off at $time), ($person set their profile to $profile) and the
   event that schedules a timer, since only the kernel records them. The rules can't make

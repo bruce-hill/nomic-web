@@ -6,9 +6,8 @@ local plain_data = require("plain_data")
 local Game = {}
 
 -- The menu that a person sees on clicking something. `reference` names the clicked thing
--- (see references.lua). The reference can be like "(Proposal 15)", or it can name a
--- message that the person was sent, like "(Message 42)". The reference can also name a
--- person who has come to the game, like '(Person "guest:alice")'. The menu is a list of
+-- (see references.lua). The reference can be like "(Proposal 15)". The reference can also
+-- name a person who has come to the game, like '(Person "guest:alice")'. The menu is a list of
 -- the sections that show something, and each section is like a panel (see Kernel:menu).
 -- The kernel adds the evidence of a report for the people who can read it (see
 -- Game:evidence_section).
@@ -17,10 +16,7 @@ local Game = {}
 function Game:menu(person, reference)
     local stub, args = self.sandbox:reference(reference)
     if not stub then return nil, "Only something clickable has a menu." end
-    if stub == "Message" then
-        local seen = self:seen_by({person}, {reference})[person]
-        if #seen == 0 then return nil, "That isn't a message you were sent." end
-    elseif stub == "Person" and not self.sandbox:profile(args[1]) then
+    if stub == "Person" and not self.sandbox:profile(args[1]) then
         return nil, "That isn't anyone who has come to the game."
     end
     if not self.sandbox:profile(person) then return nil, "Only people who have come to the game have menus." end

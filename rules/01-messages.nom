@@ -7,32 +7,30 @@
     unless ($sender is asking to send $content in $thread):
         $sender lacks "a request to send this message"
 
+    check that $content can be a message
+
 # A person sends a message by saying it in a thread, like with the box at the end of a
 # post's page (see rules/32-threads.nom)
-($sender is asking to send $content in $thread) means (
-    ($sender is saying (say $content in $thread)) or
-    ..($sender is saying (say $content))
-)
+($sender is asking to send $content in $thread) means
+..($sender is saying (say $content in $thread))
 
 when $person says (say $message in $thread): $person sent $message in $thread
 (announce $message in $thread) means: (nil) sent $message in $thread
 
-when $person says (say $message):
-    $thread = (the thread of the request)
-    unless $thread:
-        deny (
-            |Every message goes in a thread. Start a post with + New, or reply
-            .. in a post's thread.
-        )
+(check that $content can be a message) means:
+    unless ($content is text): deny "A message has to be text."
+    if (($content with whitespace trimmed) == ""):
+        deny "A message can't be empty."
 
-    $person sent $message in $thread
+    if ((the number of codepoints in $content) > 4000):
+        deny "A message can be at most 4000 codepoints."
 
-# What a player sees of a message, or nil. The game asks this for each message that it
-# shows.
+# What a player sees of a message, or nil. A post's page asks this for each message (see
+# rules/32-threads.nom).
 (what $player sees of $message) means:
     $message is the time (?$sender sent ?$content in ?$thread)
     if ($message is hidden): return (the notice for the hidden $message)
     return $content
 
 ($value is a message) means ($value is the time ((?) sent (?) in (?)))
-menu "Reply" on (Message $message) for $viewer: button "Reply" fills "$message "
+($viewer can see $message) means ((what $viewer sees of $message) != (nil))

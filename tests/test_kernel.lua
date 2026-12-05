@@ -9,14 +9,10 @@ local plain_data = require("plain_data")
 
 h.rules = Kernel.starting_rules("tests/rules")
 
--- Every message goes in a thread. A test that gives no thread talks in (Room 1) (see
--- tests/rules/01-basics.nom).
-local submit, answer = Game.submit, Game.answer
+-- Text that isn't code is said in a thread, (Room 1) by default, like the box at the end
+-- of a post's page (see harness.submit and tests/rules/01-basics.nom)
 function Game:submit(person, code, reply, thread)
-    return submit(self, person, code, reply, thread or "(Room 1)")
-end
-function Game:answer(person, request, thread, reply)
-    return answer(self, person, request, thread or "(Room 1)", reply)
+    return h.submit(self, person, code, reply, thread)
 end
 
 local out, test, expect, has, inspect = h.out, h.test, h.expect, h.has, h.inspect
@@ -404,8 +400,6 @@ test("saying", function()
         announce "$player shouts $message!"]])
     send(talking, "alice", 'say "hey"')
     expect(has(out.announced, '@"alice" shouts hey!'), "rules can redefine say")
-    send(talking, "alice", "hey there")
-    expect(has(out.announced, '@"alice" shouts hey there!'), "table talk is handled like say")
 end)
 
 test("trying code", function()
@@ -650,41 +644,6 @@ test("looping over tables", function()
         "looping over a table's keys gives the same game in a replay (live " .. live .. ")")
 end)
 
-test("the chat's backlog", function()
-    -- When people connect, the game shows them the last 100 messages that they were sent.
-    -- The count doesn't depend on how many people there are.
-    local game = game_with({"alice", "bob", "carol", "dave"})
-    for i = 1, 120 do game:submit("bob", 'say "message ' .. i .. '"', reply) end
-    local recent = game:recent("alice")
-    expect(#recent == 100 and recent[100].text == "message 120" and recent[1].text == "message 21",
-        "a person is shown the last 100 messages that they were sent (got " .. #recent .. ")")
-    expect(recent[100].from == "bob" and recent[99].id < recent[100].id,
-        "the backlog says who sent each message, in order")
-end)
-
-test("numbered announcements", function()
-    -- Announcements are numbered by their place in the history. Replaying gives the same
-    -- numbers.
-    local seqs = {}
-    local numbered = Game.new(options({
-        tell=function(recipient, message) if recipient == "alice" then seqs[#seqs + 1] = message.seq end end,
-    }))
-    join(numbered, "alice")
-    numbered:submit("alice", 'say "hello"', reply)
-    numbered:submit("alice", 'do: $x = "quietly"', reply)
-    join(numbered, "bob")
-    numbered:submit("bob", 'say "hi"', reply)
-    -- Entries 1 and 3 set alice's and bob's profiles.
-    expect(table.concat(seqs, " ") == "2 4", "announcements are numbered by history entry (got "
-        .. table.concat(seqs, " ") .. ")")
-    local recent = {}
-    for _, said in ipairs(numbered:recent("alice")) do
-        if said.from then recent[#recent + 1] = said.seq .. '=@"' .. said.from .. '": ' .. said.text end
-    end
-    expect(table.concat(recent, " ") == "2=@\"alice\": hello 4=@\"bob\": hi",
-        "recent announcements keep their numbers (got " .. table.concat(recent, " ") .. ")")
-end)
-
 test("doing things after events", function()
     -- Rules can say what to do after an event. Several rules can say what to do after the
     -- same event.
@@ -776,7 +735,7 @@ test("doing things after events", function()
     send(events, "dave", 'bribe (Person "erin")')
     local said = table.concat(out.announced, "\n")
     local _, arrests = string.gsub(said, "was arrested", "")
-    expect(arrests == 2 * #events:everyone_ids() and string.find(said, '@"dave" was arrested.', 1, true)
+    expect(arrests == 2 and string.find(said, '@"dave" was arrested.', 1, true)
             and string.find(said, '@"erin" was arrested.', 1, true),
         "an event can do the same action with different arguments (got " .. said .. ")")
     enact_events('    after ($a bribed $b) do (arrest (Person "erin"))')
@@ -870,16 +829,17 @@ test("referring to rules", function()
     expect(string.find(inspect(referring, "print (this proposal)"),
             "Only a proposal's one-time code has a proposal.", 1, true),
         "code that isn't in a proposal has no proposal to refer to")
-    expect(string.find(inspect(referring, 'post in (Rule 1): show rule "8"'),
-            "has to be a rule's number", 1, true),
-        "a rule widget needs a rule's number")
-    expect(string.find(inspect(referring, 'post in (Rule 1): show bar "Yes" at -1 of 3'),
-            "has to be a number that isn't negative", 1, true),
-        "a bar's count can't be negative")
-    expect(string.find(inspect(referring, 'post in (Rule 1): show bar "Yes" at "2" of 3'),
-            "has to be a number that isn't negative", 1, true),
-        "a bar's count has to be a number")
     local views = require("kernel.views")
+    local function problem(widget)
+        local ok, err = pcall(views.widget, widget)
+        return not ok and err or ""
+    end
+    expect(problem({kind="rule", number="8"}):find("has to be a rule's number", 1, true),
+        "a rule widget needs a rule's number")
+    expect(problem({kind="bar", label="Yes", count=-1, total=3}):find("has to be a number that isn't negative", 1,
+            true), "a bar's count can't be negative")
+    expect(problem({kind="bar", label="Yes", count="2", total=3}):find("has to be a number that isn't negative", 1,
+            true), "a bar's count has to be a number")
     expect(views.text_of({views.widget({kind = "bar", label = "Yes", count = 2.0, total = 3})}) == "Yes: 2 of 3",
         "a message's text has each bar's label and counts")
     enact(referring, "alice", '    do:\n        announce "enacted by $(this proposal)"')
@@ -1786,16 +1746,14 @@ test("hiding messages", function()
         the last time ($message was hidden by ?$source)
         return {.hidden = "$source"}]])
     game:submit("bob", 'say "buy my stuff"', reply)
-    local recent = game:recent("alice")
+    local recent = h.recent(game, "alice")
     local id = recent[#recent].id
     enact(game, "alice", "    (Message " .. id .. ') was hidden by (this proposal)')
-    local hidden = find(game:recent("alice"), "id", id)
+    local hidden = find(h.recent(game, "alice"), "id", id)
     expect(hidden and hidden.text == "" and hidden.censored and hidden.censored:match("^%(Proposal %d+%)$"),
         "a hidden message shows the notice that the rules give")
-    expect(#out.marked > 0 and out.marked[1].id == id and out.marked[1].censored,
-        "the people who were shown a message are told that it changed")
     enact(game, "alice", "    (Message " .. id .. ") was shown again")
-    hidden = find(game:recent("alice"), "id", id)
+    hidden = find(h.recent(game, "alice"), "id", id)
     expect(hidden and not hidden.censored and hidden.text == "buy my stuff", "showing a message again shows it")
 end)
 
@@ -2113,12 +2071,12 @@ test("attestations", function()
         $event = (attested event of $attestation)
         reply "Checked" to the request: show "$event.owner showed $event.text"]])
     send(game, "bob", "a secret")
-    local message = "(Message " .. game.sandbox:latest_message() .. ")"
+    local message = "(Message " .. h.latest_message(game) .. ")"
     local ok, attestation = game:answer("bob", {type="show 1 to", args={n=2, message, {'(Person "carol")'}}})
     expect(ok and type(attestation) == "string" and attestation:find("a secret", 1, true),
         "a person attests an event, and the attestation keeps the text")
     out.replies = {}
-    game:answer("carol", {type="check", args={n=1, attestation}}, nil, reply)
+    game:answer("carol", {type="check", args={n=1, attestation}}, reply)
     expect(has(out.replies, '@"bob" showed @"bob" sent "a secret" in (Room 1)'),
         "a recipient checks an attestation (got " .. table.concat(out.replies, "|") .. ")")
     local checked, problem = game:answer("alice", {type="check", args={n=1, attestation}})
@@ -2156,7 +2114,7 @@ test("argument-level reads", function()
     send(game, "bob", "hi", "(Room 1)")
     expect(sandbox:changed_since(room1), "a message in the thread changes a read of the thread")
     -- A handle's event never changes once it has happened
-    local message = "(Message " .. sandbox:latest_message() .. ")"
+    local message = "(Message " .. h.latest_message(game) .. ")"
     local matched = reads_of("return (" .. message .. " is the time ((?) sent (?) in (?)))")
     send(game, "bob", "more", "(Room 1)")
     expect(not sandbox:changed_since(matched), "a new event doesn't change a read of a handle's event")

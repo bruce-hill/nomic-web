@@ -172,27 +172,27 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   numbers, booleans, people and nil, so give each value that rules will query an argument
   of its own. An event has at most 6 arguments, and each argument is at most 64 KB, as
   text or as a table.
-- **Panels, menus and the game's messages are views.** A view is code that shows widgets
-  in order. The widgets are `show "text"`, `show heading "..."`, `show code $code`,
+- **Panels, menus, feeds and replies are views.** A view is code that shows widgets in
+  order. The widgets include `show "text"`, `show heading "..."`, `show code $code`,
   `show header "Player" "Points"`, `show row $p ($p's points)`,
-  `button "Vote yes": vote yes on (Proposal $id)`, `button "Reply" fills "$message "`,
-  and `disabled button "Vote yes" because "You voted."`. Consecutive rows form a table. An
-  action that a view calls can show widgets too, so views can share widgets. Rules define
-  views with `panel "Scoreboard" for $viewer: ...`,
-  `menu "Vote" on (Proposal $n) for $viewer: ...` and
-  `post to (everyone) in (Post 3): ...`.
+  `button "Vote yes": vote yes on (Proposal $id)`, `button "Flag" fills "flag $post "`,
+  `text input "Reply": say (the typed text) in (Post 3)` and
+  `disabled button "Vote yes" because "You voted."` (see `KERNEL.md`). Consecutive rows
+  form a table. An action that a view calls can show widgets too, so views can share
+  widgets. Rules define views with `panel "Scoreboard" for $viewer: ...` and
+  `menu "Vote" on (Proposal $n) for $viewer: ...`. A post's page is the post's menu, and
+  the rules end it with the post's thread (see `rules/32-threads.nom`).
 - **Buttons only run actions that players can say.** A button's code is calls of actions
   that players can say, with the arguments written out as the page shows them, like `vote
   yes on (Proposal 15)`. The page shows this code when someone hovers over the
-  button. Clicking the button runs the code as if the player typed it. Only the game's
-  messages can have widgets, so people's chat can't have buttons.
+  button. Clicking the button runs the code as if the player typed it. Messages are text,
+  so people's chat can't have buttons.
 - **Panels and menus can't change the game.** The game works out a panel or a menu, and
   then undoes every change that its code made. The game only works out panels for people
-  who are online. The game works out a message that's a view once, as the message is
-  posted.
+  who are online.
 - **References are code.** Text mentions a clickable thing, like a person or a message, as
   a call with literal arguments. Examples are `(Person "rc:1234")`, `(Message 42)` and
-  `(Proposal 15)`. A reference means the same in table talk as in code. The page shows
+  `(Proposal 15)`. A reference means the same in a message as in code. The page shows
   references as pills. Clicking a pill opens a menu that rules define with `menu "Vote" on
   (Proposal $n) for $viewer: ...`. In people's code, a clickable call returns its text, so
   a request has the text. A message's reference is the handle of the message's event, so

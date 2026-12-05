@@ -12,11 +12,6 @@ expect(references.timestamp(1763560000.75) == "(Timestamp 1763560000)", "a time 
 for _, bad in ipairs({"soon", 1/0, 0/0}) do
     expect(not pcall(references.timestamp, bad), "a time has to be a number of seconds, not " .. tostring(bad))
 end
-expect(references.message(42) == "(Message 42)" and references.message(42.0) == "(Message 42)",
-    "a message is its number")
-for _, bad in ipairs({0, 4.5, "4x"}) do
-    expect(not pcall(references.message, bad), "a message's number has to be a whole number, not " .. tostring(bad))
-end
 expect(references.rule(8) == "(Rule 8)", "a rule is its number")
 for _, bad in ipairs({0, 2.5, "8x"}) do
     expect(not pcall(references.rule, bad),

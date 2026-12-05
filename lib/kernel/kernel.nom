@@ -11,10 +11,6 @@
     $fn = \(func $viewer \$body)
     return (Lua "kernel_feed($($name as lua expr), $($fn as lua))")
 
-(post in $thread $body) compiles to:
-    $fn = \(func \$body)
-    return (Lua "kernel_post_view($($fn as lua), $($thread as lua expr))")
-
 (reply $title to the request $body) compiles to:
     $fn = \(func \$body)
     return (Lua "kernel_reply_view($($title as lua expr), $($fn as lua))")
@@ -71,7 +67,6 @@
     return (Lua "kernel_remove_menu($call_lua, $($name as lua));")
 
 (Person $id) is clickable
-(Message $id) is clickable
 (Timestamp $seconds) is clickable
 (Rule $number) is clickable
 

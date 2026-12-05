@@ -123,8 +123,8 @@ local schedule_changed = condition.new()
 -- Each connection's own coroutine writes the connection's queued messages, so game code
 -- never waits on a slow client. The server drops a client that reads too slowly to keep
 -- up, even if the client is fast enough not to time out. Otherwise, the client's queue
--- could grow forever. A person who connects gets at most about 7MB at once. The 7MB is up
--- to 100 recent messages of 64KB each, plus the rules.
+-- could grow forever. A person who connects gets the rules, the panels and the feeds at
+-- once.
 local function queue_text(conn, text)
     if conn.behind then return end
     conn.out[#conn.out + 1] = text
@@ -177,50 +177,24 @@ local function truncated(text)
     return string.sub(text, 1, config.max_output) .. "\n... (truncated)"
 end
 
--- A message as it's sent to the page (see send)
-local function message_json(kind, text, message)
-    return {type="message", kind=kind, text=truncated(text), from=message.from,
-        parts=message.parts, thread=message.thread, id=message.id, seq=message.seq, time=message.time,
-        censored=message.censored, title=message.title, reactions=message.reactions}
+-- Sends some text to one person: a reply to some code, or a notice from the game, like a
+-- revert's announcement. A reply's kind is "input", "error" or "view", and only the person
+-- who ran the code gets the reply. A reply that's a view has a `title` and `parts`. A
+-- notice's kind is "notice".
+local function send(id, text, kind, view)
+    view = view or {}
+    queue_to(id, {type="message", kind=kind, text=truncated(text), parts=view.parts, title=view.title})
 end
 
--- Sends some text to one person. The text is a reply to some code or a message from the
--- game. A reply's kind is "input", "error" or "view", and only the person who ran the
--- code gets the reply. A reply that's a view has a `title` and `parts`. A message from
--- the game has the kind "chat" if someone said the message (see Game.new's tell). A
--- message from the game has an id and a seq. The id is the message's number, like 12 for
--- (Message 12). A notice from the kernel has no id.
--- A client that reconnects uses the ids to skip the messages that the client already has.
--- The seq is the position in the game's history of the entry that posted the message.
--- Older messages can be censored (see Game:recent). A message from the game that's a view
--- has `parts`. The parts are the widgets that the view shows (see kernel_post_view in
--- kernel/actions.lua). A message has the reference of its thread.
-local function send(id, text, kind, message)
-    queue_to(id, message_json(kind, text, message or {}))
-end
-
-local function tell(id, message)
-    return send(id, message.text, message.from and "chat" or "announce", message)
+local function tell(id, notice)
+    return send(id, notice.text, "notice")
 end
 
 local game = nil
 
--- The threads, with a summary of each thread's messages (see Game:threads), and the
--- titles of references
-local function threads_json(id, titles)
-    return {type="threads", threads=game:threads(id, titles), titles=titles}
-end
-
--- Sends the current text of the messages whose marks changed (see Game:marks). Each
--- message's update goes to the online people that the message was posted to.
-local function marked(messages)
-    for _, message in ipairs(messages) do
-        local update = json.encode({type="marked", id=message.id, text=truncated(message.text),
-            parts=message.parts, censored=message.censored, reactions=message.reactions or {}})
-        for _, id in ipairs(message.to) do
-            if by_id[id] then queue_text(by_id[id], update) end
-        end
-    end
+-- The titles of references, like the titles of posts (see Game:titles)
+local function titles_json()
+    return {type="titles", titles=game:titles()}
 end
 
 -- Sends everyone the list of people who are online and the profiles of everyone who has
@@ -348,34 +322,26 @@ local function play(server, ws, id, profile)
     -- A failure to set the profile must not skip the cleanup below. The same goes for a
     -- failed submission.
     call_game(nil, "set_profile", id, profile)
-    queue_json(conn, {type="welcome", id=id, name=profile.username, last_message=game.sandbox:latest_message(),
-        admin=config.admins[id], draft_url=config.draft_url})
-    -- Send the threads and titles first, so the text that mentions a titled reference
-    -- shows the reference's title
-    local titles = game:titles()
-    queue_json(conn, threads_json(id, titles))
+    queue_json(conn, {type="welcome", id=id, name=profile.username, admin=config.admins[id],
+        draft_url=config.draft_url, entries=#game.history})
+    -- Send the titles first, so the text that mentions a titled reference shows the
+    -- reference's title
+    queue_json(conn, titles_json())
     local rules, actions = rule_messages()
     queue_json(conn, rules)
     queue_json(conn, actions)
     queue_json(conn, {type="panels", panels=game:panels(id)})
-    -- Send the people before the messages, so clients know the names of the people in the
-    -- messages
     broadcast_users()
-    for _, message in ipairs(game:recent(id)) do tell(id, message) end
     queue_json(conn, {type="feeds", feeds=game:feeds(id)})
     queue_json(conn, dm_list_json(id))
 
-    -- The client sends eleven kinds of messages:
-    -- - {code, thread} is code to run (see Game:submit). Only the sender sees the code
-    --   and the code's errors. `thread` is the thread that the code came from, or nil for
-    --   the home page.
+    -- The client sends ten kinds of messages:
+    -- - {code} is code to run (see Game:submit). Only the sender sees the code and the
+    --   code's errors.
     -- - {menu, request} asks for the menu of something that the person clicked, by the
     --   thing's reference (see Game:open_menu). The server answers with the same request
     --   number. The server answers again whenever the menu changes, until {closed_menu =
     --   request} says that the person closed the menu.
-    -- - {history=true, thread, before} asks for a page of a thread's messages (see
-    --   Game:thread_messages). The server answers with the thread, the messages, and
-    --   whether the thread has older messages.
     -- - {dm_send, text} sends a direct message to the person whose ID is `dm_send` (see
     --   Game:dm_send). The server sends the message to both people with {type="dm"}. If
     --   the message isn't sent, the server sends the sender {type="dm_problem"}.
@@ -416,26 +382,14 @@ local function play(server, ws, id, profile)
         if type(message) ~= "table" then message = {} end
         if type(message.code) == "string" then
             local function reply(reply_text, kind, view) send(id, reply_text, kind, view) end
-            local thread = type(message.thread) == "string" and message.thread or nil
-            call_game(nil, "submit", id, message.code, reply, thread)
+            call_game(nil, "submit", id, message.code, reply)
             -- Everything that the submission sent has been queued
             queue_json(conn, {type="done"})
         elseif type(message.menu) == "string" then
             local request = math.tointeger(message.request)
             local sections, problem = call_game("That menu couldn't be worked out.", "open_menu", id, message.menu,
                 request)
-            -- `discuss` says whether the clicked thing has a thread (see Game:has_thread)
-            local checked, discuss = pcall(game.has_thread, game, message.menu)
-            queue_json(conn, {type="menu", request=request, sections=sections, error=problem,
-                discuss=checked and discuss})
-        elseif message.history == true then
-            local thread = type(message.thread) == "string" and message.thread or nil
-            local messages, more = call_game(nil, "thread_messages", id, thread, math.tointeger(message.before))
-            local list = {}
-            for i, shown in ipairs(messages or {}) do
-                list[i] = message_json(shown.from and "chat" or "announce", shown.text, shown)
-            end
-            queue_json(conn, {type="history", thread=thread, messages=list, more=more or false})
+            queue_json(conn, {type="menu", request=request, sections=sections, error=problem})
         elseif type(message.dm_send) == "string" then
             local sent, problem = call_game("That message couldn't be sent.", "dm_send", id, message.dm_send,
                 message.text)
@@ -530,21 +484,12 @@ game = Game.new({
     record=function(entry) storage:append(#game.history, entry) end,
     event_log=storage.events,
     direct_messages=storage.direct_messages,
-    -- The page drops the messages that a person doesn't see any more, like the messages
-    -- of the entries that a revert undid
-    removed=function(id, ids) queue_to(id, {type="removed", ids=ids}) end,
-    marked=marked,
     rules_changed=function()
         local rules, actions = rule_messages()
         broadcast(rules)
         broadcast(actions)
     end,
-    threads_changed=function()
-        local titles = game:titles()
-        for _, id in ipairs(user_order) do
-            queue_json(by_id[id], threads_json(id, titles))
-        end
-    end,
+    titles_changed=function() broadcast(titles_json()) end,
     panels_changed=function(id, panels) queue_to(id, {type="panels", panels=panels}) end,
     feeds_changed=function(id, feeds) queue_to(id, {type="feeds", feeds=feeds}) end,
     menu_changed=function(id, request, sections, problem)

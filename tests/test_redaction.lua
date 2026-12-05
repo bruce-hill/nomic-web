@@ -62,13 +62,13 @@ end
 -- Redacting a message, a rule's code and a long text leaves the same handles
 do
     local storage, game = saved_game()
-    game:submit("bob", "this is ILLEGAL", ignore, "(Room 1)")
-    game:submit("alice", 'enact the code:\n    (secret phrase) means "ILLEGAL words"', ignore, "(Room 1)")
-    game:submit("bob", string.rep("long ", 100) .. "ILLEGAL" .. string.rep(" text", 100), ignore, "(Room 1)")
-    game:submit("bob", "fine", ignore, "(Room 1)")
+    h.submit(game, "bob", "this is ILLEGAL", ignore, "(Room 1)")
+    h.submit(game, "alice", 'enact the code:\n    (secret phrase) means "ILLEGAL words"', ignore, "(Room 1)")
+    h.submit(game, "bob", string.rep("long ", 100) .. "ILLEGAL" .. string.rep(" text", 100), ignore, "(Room 1)")
+    h.submit(game, "bob", "fine", ignore, "(Room 1)")
     game:dm_send("bob", "alice", "a direct ILLEGAL message")
     local before = h.fingerprint(game)
-    local messages = #game:recent("alice")
+    local messages = #h.recent(game, "alice")
     expect(in_tables(storage, "ILLEGAL"), "the text starts in the database")
     local replace, hash = redaction.target(storage, {text="ILLEGAL"})
     local report = redaction.scrub(storage, replace, hash)
@@ -84,7 +84,7 @@ do
         .. table.concat(differences, "; ") .. table.concat(problems, "; ") .. ")")
     local after = replayed(storage)
     local texts = {}
-    for _, message in ipairs(after:recent("alice")) do texts[#texts + 1] = message.text end
+    for _, message in ipairs(h.recent(after, "alice")) do texts[#texts + 1] = message.text end
     expect(#texts == messages and texts[1] == "this is [removed]" and texts[#texts] == "fine",
         "the messages keep their places, with the placeholder")
     expect(h.inspect(after, "print (secret phrase)") == "[removed] words", "a rule keeps working with the placeholder")
@@ -96,7 +96,7 @@ end
 -- A whole value that the operator picks by its entry and field is blocked from then on
 do
     local storage, game = saved_game()
-    game:submit("bob", "a doxxing post", ignore, "(Room 1)")
+    h.submit(game, "bob", "a doxxing post", ignore, "(Room 1)")
     local entry = #game.history
     storage:close()
     storage = Storage.open(path)
@@ -104,7 +104,7 @@ do
     redaction.scrub(storage, replace, hash)
     game = replayed(storage)
     local problems = {}
-    game:submit("bob", "a doxxing post", function(text, kind) if kind == "error" then problems[1] = text end end,
+    h.submit(game, "bob", "a doxxing post", function(text, kind) if kind == "error" then problems[1] = text end end,
         "(Room 1)")
     expect(problems[1] == "That text was removed from the game, so it can't be sent again.",
         "the game refuses a value on the blocklist")
@@ -116,7 +116,7 @@ end
 -- the problem
 do
     local storage, game = saved_game()
-    game:submit("alice", 'enact the code:\n    (BREAKME phrase) means "ok"', ignore, "(Room 1)")
+    h.submit(game, "alice", 'enact the code:\n    (BREAKME phrase) means "ok"', ignore, "(Room 1)")
     local replace, hash = redaction.target(storage, {text="BREAKME"}, "((")
     redaction.scrub(storage, replace, hash)
     local _, problems = redaction.rebuild(storage, function(log)
@@ -134,8 +134,8 @@ h.test("daily quota", function()
     h.join(game, "alice")
     local problems = {}
     local function reply(text, kind) if kind == "error" then problems[#problems + 1] = text end end
-    game:submit("alice", string.rep("a", 120), reply, "(Room 1)")
-    game:submit("alice", string.rep("b", 120), reply, "(Room 1)")
+    h.submit(game, "alice", string.rep("a", 120), reply, "(Room 1)")
+    h.submit(game, "alice", string.rep("b", 120), reply, "(Room 1)")
     expect(problems[1] == "You've sent as much as you can today. Try again tomorrow.",
         "the game refuses a request over the daily quota")
 end)

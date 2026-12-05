@@ -24,13 +24,6 @@ function Game:show_panels()
     for _, id in ipairs(self.online()) do
         if joined[id] and self.shown_at[id] ~= self.changes then ids[#ids + 1] = id end
     end
-    -- Working out people's recent messages again is slow, so the game does it only when
-    -- an entry might have changed what people see of older messages (see
-    -- Kernel:changed_what_people_see)
-    if self.chat_stale then
-        self.chat_stale = false
-        self:refresh_chat(self.online())
-    end
     if #ids == 0 then return end
     local views = Limits.run_unlimited(function() return self.sandbox:view(ids, self:now()) end)
     for _, id in ipairs(ids) do

@@ -68,10 +68,10 @@ storage = Storage.open(path)
 local game
 game = Game.new(h.options({event_log=storage.events, record=function(entry) storage:append(#game.history, entry) end}))
 for _, name in ipairs({"alice", "bob"}) do game:set_profile(name, {username=name}) end
-game:submit("bob", 'say "hi"', ignore, "(Room 1)")
+h.submit(game, "bob", 'say "hi"', ignore, "(Room 1)")
 game:submit("alice", 'enact the code:\n    give (Person "alice") 2 points\n    give (Person "bob") 3 points', ignore,
     "(Room 1)")
-game:submit("alice", 'say "hello"', ignore, "(Room 1)")
+h.submit(game, "alice", 'say "hello"', ignore, "(Room 1)")
 storage:close()
 storage = Storage.open(path)
 entries = storage:history()
@@ -92,19 +92,15 @@ expect(#rows == 4 and game.sandbox.event_count == starting + 8 and rows[1].time 
 storage:close()
 storage = Storage.open(path)
 local last = #storage:history()
-local told_removed = {}
 game = Game.new(h.options({history=storage:history(), event_log=storage.events,
-    record=function(entry) storage:append(#game.history, entry) end,
-    removed=function(person, ids) told_removed[person] = ids end}))
-game:recent("bob")
+    record=function(entry) storage:append(#game.history, entry) end}))
 game:revert("alice", 2, "test")
 local undone = saved_events(storage)
-expect(#undone == 0 and game.sandbox.event_count == starting + 2 and #game:recent("bob") == 0,
+expect(#undone == 0 and game.sandbox.event_count == starting + 2 and #h.recent(game, "bob") == 0,
     "a revert forgets the events of the entries it undoes, including their messages")
-expect(told_removed.bob and #told_removed.bob == 2, "the people who were shown the messages are told that they're gone")
 game:revert("alice", last, "undo")
 local said = {}
-for _, message in ipairs(game:recent("bob")) do said[#said + 1] = message.text end
+for _, message in ipairs(h.recent(game, "bob")) do said[#said + 1] = message.text end
 expect(#said == 2 and said[1] == "hi" and said[2] == "hello", "a later revert puts the messages back")
 local redone = saved_events(storage)
 expect(#redone == #rows and redone[#redone].stub == rows[#rows].stub and redone[#redone].time == rows[#rows].time,
@@ -122,7 +118,7 @@ do
     local playing = Game.new(options(h.hourly()))
     for _, name in ipairs({"alice", "bob"}) do playing:set_profile(name, {username=name}) end
     for i = 1, 300 do
-        playing:submit(i % 2 == 0 and "alice" or "bob", 'say "message ' .. i .. '"', ignore, "(Room 1)")
+        h.submit(playing, i % 2 == 0 and "alice" or "bob", 'say "message ' .. i .. '"', ignore, "(Room 1)")
     end
     local entries_then = #playing.history
     long:close()
@@ -138,10 +134,10 @@ do
         "a game starts from the database's data, with its whole history there to read")
     expect(reads > 0 and reads < entries_then / 2, "only some entries are read when it starts (" .. reads
         .. " of " .. entries_then .. ")")
-    local recent = restarted:recent("alice")
-    expect(#recent == 100 and string.find(recent[100].text, "message 300", 1, true),
-        "the recent messages are the last ones")
-    restarted:submit("alice", 'say "after"', ignore, "(Room 1)")
+    local recent = h.recent(restarted, "alice")
+    expect(#recent == 300 and string.find(recent[300].text, "message 300", 1, true),
+        "a restarted game has its messages")
+    h.submit(restarted, "alice", 'say "after"', ignore, "(Room 1)")
     expect(#restarted.history == entries_then + 1 and long:entry(entries_then + 1).request ~= nil,
         "the game goes on, and saves what's next")
     long:close()
@@ -158,7 +154,7 @@ local fragile = new_game(game.history, function(entry)
 end)
 saving = false
 local events_before = fragile.event_log:latest()
-local answered, problem = fragile:answer("bob", {type="say", args={n=1, "hi"}})
+local answered, problem = fragile:answer("bob", {type="say 1 in", args={n=2, "hi", "(Room 1)"}})
 expect(not answered and string.find(problem, "couldn't save that", 1, true), "the person is told it wasn't saved")
 expect(#fragile.history == before, "an entry that can't be saved isn't in the history")
 expect(fragile.event_log:latest() == events_before and fragile.sandbox.event_count == events_before,
@@ -166,9 +162,9 @@ expect(fragile.event_log:latest() == events_before and fragile.sandbox.event_cou
 ok, err = pcall(fragile.set_profile, fragile, "carol", {username="carol"})
 expect(not ok and err == "disk full" and fragile:profiles().carol == nil
     and #fragile:everyone_ids() == 2, "a profile that can't be saved doesn't change the game")
-fragile:submit("alice", 'say "lost"', ignore, "(Room 1)")
+h.submit(fragile, "alice", 'say "lost"', ignore, "(Room 1)")
 expect(#fragile.history == before, "table talk that can't be saved isn't in the history")
-local lost = fragile:recent("alice")
+local lost = h.recent(fragile, "alice")
 expect(#lost == 0 or not string.find(lost[#lost].text, "lost", 1, true),
     "table talk that can't be saved isn't in the chat")
 saving = true

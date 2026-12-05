@@ -10,16 +10,16 @@ panel "How to play" for $viewer: show (how to play)
         |Everything starts with a post. Click "+ New" to start one with a topic,
         .. a body and, if you like, a proposal. Switch between feeds, like "New"
         .. and "Top", with the tabs on the home page. Open a post to discuss it
-        .. in its thread. Plain text that you type in a thread is sent as a
-        .. message in the thread. You can react to a post or a message with an
-        .. emoji. Code written in [Nomsu](https://nomsu.bruce-hill.com) is run
-        .. on the server.
+        .. in its thread, with the box at the end of the post's page. You can
+        .. react to a post or a message with an emoji. Code that you type in the
+        .. box at the bottom of the page is
+        .. [Nomsu](https://nomsu.bruce-hill.com), and it runs on the server.
         |
         |To change the rules, use Nomsu code to make a proposal:
         |```nomsu
         |propose:
-        |    when $$player says (wave):
-        |        announce "$$player waves." in (the thread of the request)
+        |    when $$player says (wave in $$post):
+        |        announce "$$player waves." in $$post
         |```
         |Everyone votes on your proposal with the "✅ Vote yes" and "❌ Vote no"
         .. buttons. A proposal passes once more than half of the players vote

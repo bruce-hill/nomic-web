@@ -81,10 +81,10 @@ when $person says (take back $emoji from $target):
 
     return $reactions
 
-menu "React" on (Message $message) for $viewer:
+menu "React" on (Message $id) for $viewer:
+    $message = (Message $id)
     unless ($message is a message): return
     unless ($viewer can react to $message): return
-    $id = ($message as a reference to "Message")
     for $emoji in (the reactions to choose from):
         if ($viewer has reacted $emoji to $message):
             button "-$emoji": take back $emoji from (Message $id)

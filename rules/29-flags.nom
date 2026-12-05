@@ -146,8 +146,9 @@ menu "Flag" on (Flag $id) for $viewer:
     if ($viewer == (the moderator who did $target)): return
     button "Close" fills |close $flag saying ""
 
-menu "Flag" on (Message $message) for $viewer:
-    unless ($viewer is a person): return
+menu "Flag" on (Message $id) for $viewer:
+    $message = (Message $id)
+    unless (($viewer is a person) and ($viewer can see $message)): return
     button "Flag" fills |flag $message saying ""
 
 menu "Flag" on (Post $id) for $viewer:
@@ -156,7 +157,8 @@ menu "Flag" on (Post $id) for $viewer:
     button "Flag" fills |flag $post saying ""
 
 # The author of a hidden message can appeal the hide
-menu "Appeal" on (Message $message) for $viewer:
+menu "Appeal" on (Message $id) for $viewer:
+    $message = (Message $id)
     unless ($message is a message): return
     $hide = (the last time ($message was hidden by (?)))
     unless ($hide and ($hide is in force against $viewer)): return

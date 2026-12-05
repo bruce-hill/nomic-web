@@ -6,12 +6,14 @@
 # from the game has no sender.
 ($sender sent $content in $thread) is an event called (Message $n) with checks:
     if ($sender == (nil)): return
-    unless ($sender is saying (say $content)):
-        $sender lacks "a request to send this message"
+    unless (
+        ($sender is saying (say $content in $thread)) or
+        ..(($thread == (Room 1)) and ($sender is saying (say $content)))
+    ): $sender lacks "a request to send this message"
 
 ($value is a message) means ($value is the time ((?) sent (?) in (?)))
-# The kernel's tests talk in a room, since every message goes in a thread. A request from
-# a test that gives no thread goes in (Room 1) (see tests/test_kernel.lua).
+# The kernel's tests talk in a room, since every message goes in a thread. Text that a test
+# says without a thread goes in (Room 1) (see harness.say).
 (Room $n) is clickable
 title of (Room $n): return "Room $n"
 (announce $message) means: (nil) sent $message in (Room 1)
@@ -20,9 +22,9 @@ title of (Room $n): return "Room $n"
     $message is the time (?$sender sent ?$content in (?))
     return $content
 
-# Table talk is sent with this action
-when $person says (say $message):
-    $person sent $message in (the thread of the request)
+# People talk with these actions. A message without a room goes in (Room 1).
+when $person says (say $message in $room): $person sent $message in $room
+when $person says (say $message): $person sent $message in (Room 1)
 
 # Anyone can enact any code at once, without a vote. The code is a proposal, and the kernel
 # enacts the proposal's code.

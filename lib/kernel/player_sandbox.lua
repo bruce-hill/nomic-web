@@ -23,11 +23,9 @@ function PlayerSandbox.new(game)
     local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={},
         origins={}, game=game, clickables=game.clickables, effects=Sandbox.SILENT, people=game.people,
         enacting=0}, PlayerSandbox)
-    -- The kernel's references. In a person's sandbox, (Message $id) is the message's
-    -- reference as text, like "(Message 42)", since the sandbox can't read messages. The
-    -- rules read the message from that text with (Message $ref).
+    -- The kernel's references
     self.nomsu = nomsu.Runtime{
-        environment={Person=function(id) return self:person(id) end, Message=references.message,
+        environment={Person=function(id) return self:person(id) end,
             Timestamp=references.timestamp, Rule=references.rule,
             Proposal=references.proposal},
         limits=Sandbox.LIVE_LIMITS,

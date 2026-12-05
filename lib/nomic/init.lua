@@ -42,7 +42,6 @@ local MAX_REQUESTS = 16       -- requests that one submission can send
 local MAX_PRINTED = 64 * 1024  -- bytes of printed text that the log keeps
 local MAX_PROFILE = 16        -- fields in a person's profile
 local ALARM_RETRY = 60000     -- milliseconds that timers wait if they're still due after an alarm
-local CHAT = "say"            -- the type of request for table talk, like (say $message)
 local DAY = 24 * 60 * 60 * 1000  -- milliseconds in a day
 local function ignore() end
 
@@ -143,23 +142,14 @@ function Game:worked_out(fn)
     return table.unpack(results, 1, results.n)
 end
 
--- Log the first of the problems with the rules' (what $player sees of $message)
-function Game:log_seeing_problems(problems)
-    if #problems > 0 then self.log("working out what people see of messages failed: " .. problems[1]) end
-end
-
 -- opts:
 --   history: the entries that earlier sessions passed to `record`, as a list or as an
 --            object that acts like a list (see Storage:history). The game adds new
 --            entries to the end of the history. Without `history`, the game starts with
 --            an empty list.
---   tell: fn(recipient, message), called with each message that the game sends to a
---         person. A message is the rules' event ($sender sent $content in
---         $thread), as the person sees it (see Kernel:seen). The format is {id, text,
---         from, parts, thread, seq, time, censored}. `id` is the message's
---         number, and `seq` is the position of the message's entry in the history. `time`
---         is the message's time in milliseconds since 1970 (see Game:now). A notice from
---         the kernel, like a revert's announcement, has only `text`, and it isn't kept.
+--   tell: fn(recipient, notice), called with each notice that the game sends to a
+--         person, like a revert's announcement or a listener's failure. The notice
+--         format is {text}. A notice isn't kept.
 --   record: fn(entry), called with each new entry. `record` must save the entry so that
 --           the game can replay it later. If `record` can't save the entry, it
 --           raises an error, and the entry didn't happen.
@@ -170,15 +160,8 @@ end
 --              isn't saved.
 --   rules_changed: fn(rules), called with the list of rules when a rule is enacted or the
 --                  game is put back as it was
---   threads_changed: fn(), optional, called when the titles change or the game is put
---                    back as it was. The titles can change (see Game:titles), and people's
---                    lists of threads can change after a revert (see Game:threads).
---   removed: fn(person, ids), optional, called with the numbers of the messages that a
---            person was shown and doesn't see any more, like the messages of the entries
---            that a revert undid (see Game:refresh_chat)
---   marked: fn(messages), optional, called with the messages that people were shown and
---           now see differently, like a message that was hidden. Each message has `to`, a
---           list of the IDs of the people who see it this way.
+--   titles_changed: fn(), optional, called when the titles change or the game is put
+--                   back as it was (see Game:titles)
 --   panels_changed: fn(person, panels), optional, called with a person's panels when the
 --                   panels change (see Game:panels)
 --   feeds_changed: fn(person, feeds), optional, called with a person's feeds when the
@@ -222,8 +205,8 @@ function Game.new(opts)
     self.clock = opts.clock or system_clock
     self.starting_rules = opts.rules
     self.tell, self.record, self.rules_changed = opts.tell, opts.record, opts.rules_changed
-    for _, name in ipairs({"panels_changed", "log", "menu_changed", "threads_changed", "feeds_changed",
-        "removed", "marked", "schedule_changed"}) do
+    for _, name in ipairs({"panels_changed", "log", "menu_changed", "titles_changed", "feeds_changed",
+        "schedule_changed"}) do
         self[name] = opts[name] or ignore
     end
     self.online = opts.online or function() return self:everyone_ids() end
@@ -238,9 +221,6 @@ function Game.new(opts)
     self.menus = {}
     self.event_log = opts.event_log or events.in_memory()
     self.direct_messages = opts.direct_messages or direct_messages.in_memory()
-    -- The messages that each person was shown, by their IDs, and whether people might see
-    -- some of them differently now (see Game:refresh_chat)
-    self.chat_shown, self.chat_stale = {}, false
     -- The database usually has the game's data as it was after the whole history (see
     -- EventLog:fact). Then the game replays nothing. The game replays the whole history if
     -- the data was made with other code, or if the database has data from entries that
@@ -352,9 +332,8 @@ end
 -- entries back makes their data again by replaying them. A revert is the kernel's work, not
 -- the rules' work, so broken rules can't stop it. A revert is an entry of its own,
 -- so nothing is lost from the history. A later revert to an entry before this revert
--- undoes this revert. Messages are events, so a revert forgets the messages of the
--- entries that it undoes, and the game tells people (see Game:refresh_chat). The game
--- tells everyone who has come to the game about the revert, in a notice.
+-- undoes this revert. The game tells everyone who has come to the game about the revert,
+-- in a notice.
 function Game:revert(person, to, reason)
     if math.type(to) ~= "integer" or to < 0 or to >= #self.history then
         error("The game can only be put back to an earlier entry of its history.", 0)
@@ -367,8 +346,7 @@ function Game:revert(person, to, reason)
     local entry = {person=person, revert_to=to, reason=reason, time=self:now()}
     self:commit(entry, function() return nil end)
     self:rebuild(trusted_entry(self.history, to))
-    self:refresh_chat(self.online())
-    self.threads_changed()
+    self.titles_changed()
     for _, id in ipairs(self:everyone_ids()) do self.tell(id, {text=text}) end
     self.rules_changed(self:rules())
     self:changed()
@@ -396,7 +374,7 @@ function Game:handle_entry(entry, who, reply)
         local printed, notices, replies = {}, {}, {}
         local recorded = {}
         entry.recorded = recorded
-        local rule_count, before = self.sandbox:rule_count(), self.sandbox.event_count
+        local rule_count = self.sandbox:rule_count()
         local effects = {
             -- If the rules fail, Kernel:handle undoes everything here along with the
             -- rules' work. The table that `failed` returns survives, because
@@ -427,21 +405,16 @@ function Game:handle_entry(entry, who, reply)
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
             return false
         end
-        -- If the titles changed, send the threads and titles before the messages. Then
-        -- the messages that mention titled things show the titles. A new rule, a new
-        -- proposal or a new post can change the titles. The page adds a new thread to its
-        -- list when it gets the threads.
+        -- A new rule, a new proposal or a new post can change the titles, which the page
+        -- shows for references
         local titles = self:titles()
         if titles ~= self.titles_checked then
             self.titles_checked = titles
             local text = plain_data.serialize(titles)
             if text ~= self.titles_sent then
                 self.titles_sent = text
-                self.threads_changed()
+                self.titles_changed()
             end
-        end
-        if run_ok then
-            self:tell_messages(before)
         end
         for _, notice in ipairs(run_ok and notices or {}) do self.tell(notice.to, {text=notice.text}) end
         if run_ok and reply then
@@ -459,10 +432,10 @@ function Game:handle_entry(entry, who, reply)
     end)
 end
 
--- The game handles a request. `thread` is the thread that the request came from, or nil
--- (see Game:submit). Returns whether the game handled the request, followed by the answer
--- or the problem as text. The rules' replies go to `reply` (see Game:handle_entry).
-function Game:answer(person, request, thread, reply)
+-- The game handles a request. Returns whether the game handled the request, followed by
+-- the answer or the problem as text. The rules' replies go to `reply` (see
+-- Game:handle_entry).
+function Game:answer(person, request, reply)
     local ok, request_text = pcall(plain_data.serialize, request)
     if not ok or #request_text > MAX_REQUEST then
         return false, "That request can't be sent: " .. (ok and "it's too big" or request_text), false
@@ -476,9 +449,7 @@ function Game:answer(person, request, thread, reply)
         return false, "You've sent as much as you can today. Try again tomorrow."
     end
     local kind = type(request) == "table" and tostring(request.type) or type(request)
-    -- The rules can read the messages that were posted before this request (see
-    -- Kernel:message_handles)
-    local entry = {person=person, request=request, time=self:now(), thread=thread}
+    local entry = {person=person, request=request, time=self:now()}
     local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request", reply)
     if not saved then return false, "The game couldn't save that, so it didn't happen." end
     if not run_ok and is_denial(result) then return false, short(result) end
@@ -545,12 +516,10 @@ function Game:set_profile(person, profile)
 end
 
 -- Commit an entry that the kernel records as an event, like a profile or a report (see
--- Kernel:handle). The event's listeners can send messages. If the rules' checks deny the
--- event, this function raises the denial, and the entry didn't happen.
+-- Kernel:handle). If the rules' checks deny the event, this function raises the denial,
+-- and the entry didn't happen.
 function Game:commit_kernel_entry(entry)
-    local before = self.sandbox.event_count
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
-    self:tell_messages(before)
     self:changed()
 end
 
@@ -559,27 +528,13 @@ end
 -- The kind is "input", "error" or "view". `view` is non-nil only for a view that the
 -- rules reply with (see Game:handle_entry). The game handles each request as soon as the
 -- code sends it. The code gets the answer, or it fails with the problem.
--- If the submitted text isn't code (see PlayerSandbox:is_code), the text is table talk.
--- The game handles table talk as a (say $message) request, so people don't have to quote
--- what they say. Table talk that replies to a message starts with the message's
--- reference, like "(Message 42) hi". The game checks whether the text after the reference
--- is code. Code doesn't reply to anything. The game shows code back to the person first
--- with reply(code, "input").
--- Other people don't see the code. A person can submit text from the thread about a
--- reference, like "(Proposal 7)". The messages of text from a thread go in that thread
--- (see Kernel:handle).
-function Game:submit(person, code, reply, thread)
-    if thread ~= nil and not self:has_thread(thread) then
-        reply("There's no thread about " .. tostring(thread) .. ", so that wasn't sent.", "error")
-        return
-    end
-    local said = string.match(code, "^%s*(.-)%s*$")
-    local replying, rest = string.match(said, "^(" .. references.MESSAGE_PATTERN .. ")%s*(.*)$")
-    if replying then code = rest end
+-- Text that isn't code (see PlayerSandbox:is_code) is a problem, since people chat with
+-- the rules' views, like the box at the end of a post's page. The game shows code back to
+-- the person first with reply(code, "input"). Other people don't see the code.
+function Game:submit(person, code, reply)
     local sandbox = PlayerSandbox.new(self.sandbox)
     if not sandbox:is_code(code) then
-        local ok, problem = self:answer(person, {type=CHAT, args={n=1, said}}, thread, reply)
-        if not ok then reply(problem, "error") end
+        reply("That isn't code. To say something, use the box at the end of a post's page.", "error")
         return
     end
     reply(code, "input")
@@ -591,7 +546,7 @@ function Game:submit(person, code, reply, thread)
                 error("That's too many requests at once (the limit is " .. MAX_REQUESTS .. ").", 0)
             end
             requests = requests + 1
-            local answered, result = self:answer(person, self.sandbox:plain(request), thread, reply)
+            local answered, result = self:answer(person, self.sandbox:plain(request), reply)
             if not answered then
                 request_failed = true
                 error(result, 0)
@@ -606,7 +561,7 @@ function Game:submit(person, code, reply, thread)
     end
 end
 
-for _, part in ipairs({"nomic.threads", "nomic.messages", "nomic.panels", "nomic.menus",
+for _, part in ipairs({"nomic.threads", "nomic.panels", "nomic.menus",
     "nomic.direct_messages", "nomic.rules_page"}) do
     for name, method in pairs(require(part)) do Game[name] = method end
 end

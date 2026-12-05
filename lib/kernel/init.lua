@@ -22,8 +22,7 @@ local timers = require("kernel.timers")
 local hmac = require("openssl.hmac")
 local find_by, copy_of, sorted_keys = tables.find_by, tables.copy_of, tables.sorted_keys
 local ENACTED, DEFINED, PROFILED = actions.ENACTED, actions.DEFINED, actions.PROFILED
-local SENT, REPORTED, KERNEL_ONLY, KERNEL_RECORDED = actions.SENT, actions.REPORTED, actions.KERNEL_ONLY,
-    actions.KERNEL_RECORDED
+local REPORTED, KERNEL_ONLY, KERNEL_RECORDED = actions.REPORTED, actions.KERNEL_ONLY, actions.KERNEL_RECORDED
 local short, describe, for_log = errors.short, errors.describe, errors.for_log
 local NomsuCode, LuaCode, Source = code_obj.NomsuCode, code_obj.LuaCode, code_obj.Source
 local enhance_error = require("error_handling").enhance_error
@@ -163,7 +162,6 @@ end
 -- log already has the events, so it doesn't keep them again, and there's no handle.
 function Kernel:fire(stub, ...)
     self:check_is_event(stub)
-    if stub == SENT then self:check_message(...) end
     self:guard(stub, ...)
     local handle, args = nil, table.pack(...)
     if not self.setting_up then
@@ -564,27 +562,6 @@ function Kernel:guard(stub, ...)
     if checks then checks(...) end
 end
 
--- Fail unless a message's arguments are what the page can show (see
--- Kernel:seen). The sender is a person or nil. The content is text, a person
--- or a view, as {parts}. The thread is nil or a reference, like (Proposal 7).
--- Game:submit checks the title of a person's thread before the entry. Working
--- out a title here would run the rules inside the rules.
-function Kernel:check_message(sender, content, thread)
-    local ids = self.people.ids
-    if sender ~= nil and not ids[sender] then
-        error("A message can only be from a person, not " .. type(sender) .. ".", 0)
-    end
-    -- (Table talk that's only a person's reference comes to the rules as the person)
-    if type(content) ~= "string" and not ids[content]
-        and not (type(content) == "table" and type(content.parts) == "table") then
-        error("A message's content has to be text or a view, not " .. type(content) .. ".", 0)
-    end
-    if thread == nil then error("Every message goes in a thread, like (Post 7).", 0) end
-    if not self:reference(thread) then
-        error("A thread has to be about something clickable, like (Post 7), not " .. tostring(thread) .. ".", 0)
-    end
-end
-
 -- The number of the last event that the rules can see. While the rules run again (see
 -- Kernel.new), the rules see no events.
 function Kernel:visible_count()
@@ -695,7 +672,7 @@ function Kernel:handle(entry, effects, number)
     end
     -- While the sandbox handles the entry, its events have the entry's time. The rules
     -- read times only from events, so a replay gives the rules the same times.
-    self.now, self.thread, self.entry_number = entry.time, entry.thread, number
+    self.now, self.entry_number = entry.time, number
     -- Each entry's random numbers come from the game's secret and the entry's number, so
     -- a replay gives the same random numbers
     local seed = hmac.new(self.event_log:fact("secret"), "sha256"):final(tostring(number))
@@ -717,7 +694,7 @@ function Kernel:handle(entry, effects, number)
     -- same way
     if not ok and type(result) == "table" and result[1] == FAILED then result, salvaged = result[2], result[3] end
     runtime.event, self.handling = nil, nil
-    self.now, self.thread, self.entry_number = nil, nil, nil
+    self.now, self.entry_number = nil, nil
     return ok, result, salvaged
 end
 

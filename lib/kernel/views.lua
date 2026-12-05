@@ -583,16 +583,13 @@ end
 -- The menu that a person sees when they click a reference, worked out like panels. The
 -- second result is the reads of the work (see Kernel:noting_reads). `viewer` is the
 -- person's ID. The menu lists the sections that show something, in the same format as
--- panels. A person's menu gets the person, and a message's menu gets the message's
--- handle, like "(Message 12)".
+-- panels. A person's menu gets the person.
 function methods:menu(stub, args, viewer, time)
     return self:worked_out_noting_reads(time, function()
         local clickable = self.clickables[stub]
         if not clickable then error("That isn't clickable.", 0) end
         local targets = {table.unpack(args)}
-        if stub == "Message" then
-            targets[1] = references.message(args[1])
-        elseif stub == "Person" then
+        if stub == "Person" then
             targets[1] = self:person(args[1])
         end
         local sections = {}
