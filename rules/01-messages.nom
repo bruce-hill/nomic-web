@@ -7,10 +7,14 @@
     unless ($sender is asking to send $content in $thread):
         $sender lacks "a request to send this message"
 
-# A person sends a message by saying it
-($sender is asking to send $content in $thread) means:
-    return ($sender is saying (say $content))
+# A person sends a message by saying it in a thread, like with the box at the end of a
+# post's page (see rules/32-threads.nom)
+($sender is asking to send $content in $thread) means (
+    ($sender is saying (say $content in $thread)) or
+    ..($sender is saying (say $content))
+)
 
+when $person says (say $message in $thread): $person sent $message in $thread
 (announce $message in $thread) means: (nil) sent $message in $thread
 
 when $person says (say $message):

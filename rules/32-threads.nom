@@ -1,0 +1,37 @@
+# A post's page ends with its thread: the messages that the viewer sees, oldest first, and
+# a box to reply. The page shows the last messages, and earlier ones when someone asks.
+menu "Messages" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless ($post is a post): return
+    show list:
+        for $message in times ((?) sent (?) in $post):
+            show the message $message for $viewer
+
+    if ($viewer is a person):
+        text input "Reply": say (the typed text) in (Post $id)
+
+# A message shows its reference, its sender, its content, its reactions and its time.
+# Clicking the reference opens the message's menu, like the buttons to react to it.
+(show the message $message for $viewer) means:
+    $content = (what $viewer sees of $message)
+    if ($content == (nil)): return
+    $message is the time (?$sender sent (?) in (?))
+    $who = ("$sender" if $sender else "The game")
+    $when = (Timestamp (the time of $message))
+    if ($message is hidden):
+        $why = $content.hidden
+        show "$message $who: _Hidden by $why._ $when"
+        return
+
+    $reactions = (the reaction counts $viewer sees on $message)
+    show "$message $who: $content$reactions $when"
+
+# The reactions on a message as text, like " 👍 2 🎉 1"
+(the reaction counts $viewer sees on $message) means:
+    $text = ""
+    for $reaction in (the reactions $viewer sees on $message):
+        $emoji = $reaction.emoji
+        $count = $reaction.count
+        if ($count > 0): $text = "$text $emoji $count"
+
+    return $text

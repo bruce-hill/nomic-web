@@ -93,7 +93,8 @@ title of (Post $id):
 (the most posts in a feed) means 100
 (the most bytes of a body in a feed) means 600
 
-# A feed's item for a post. The item format is {.post, .author, .body, .reactions}.
+# A feed's item for a post. The item format is {.post, .author, .body, .reactions,
+# .replies}. `.replies` is the number of messages in the post's thread.
 # `.author` is nil for a post from the game, and `.body` is nil for a post without a body.
 # The body is cut short, with "…" at its end, for a feed, and `.reactions` is the list
 # that the viewer sees (see rules/04-reactions.nom).
@@ -108,6 +109,7 @@ title of (Post $id):
         .author = (the author of the post $post)
         .body = $body
         .reactions = (the reactions $viewer sees on $post)
+        .replies = (the number of times ((?) sent (?) in $post))
     }
 
 (the feed items of $posts for $viewer) means:

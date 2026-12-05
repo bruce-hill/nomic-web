@@ -364,7 +364,7 @@ test("feeds", function()
         for _, shown in ipairs(game:menu(person, post) or {}) do list[#list + 1] = shown.name end
         return table.concat(list, ", ")
     end
-    expect(names("bob", "(Post 1)") == "Post, React, Flag",
+    expect(names("bob", "(Post 1)") == "Post, React, Flag, Messages",
         "a post's page shows its details, its reactions and then its other actions")
     local details = section("bob", "Post").parts
     expect(#details == 2 and details[1].kind == "heading" and details[1].text == "first"
@@ -1720,6 +1720,30 @@ test("widgets", function()
     expect(parts[4].parts[2].kind == "presence" and parts[4].parts[2].person == "bob",
         "a presence widget names a person by ID")
     expect(#parts[5].parts == 2, "a list has an item for each widget in it")
+end)
+
+test("thread pages", function()
+    -- A post's page ends with the messages that the viewer sees and a box to reply (see
+    -- rules/32-threads.nom)
+    local game = game_with({"alice", "bob", "carol"})
+    game:submit("alice", 'start a post about "plans"', reply)
+    game:answer("bob", {type="say 1 in", args={n=2, "first!", "(Post 1)"}})
+    local function thread(person)
+        return find(game:menu(person, "(Post 1)"), "name", "Messages")
+    end
+    local parts = thread("carol").parts
+    local list = find(parts, "kind", "list")
+    expect(#list.parts == 1 and rendered(list.parts[1].text):find('@"bob": first!', 1, true),
+        "a post's page lists the thread's messages")
+    local input = find(parts, "kind", "input")
+    expect(input and input.run == "say (the typed text) in (Post 1)", "a post's page has a box to reply")
+    game:answer("carol", {type="react 1 to", args={n=2, "👍", "(Message 1)"}})
+    expect(thread("alice").parts[1].parts[1].text:find("👍 1", 1, true), "a message shows its reactions")
+    make_moderator(game, "carol")
+    game:answer("alice", {type="hide", args={n=1, "(Message 1)"}})
+    expect(thread("carol").parts[1].parts[1].text:find("Hidden by", 1, true), "a hidden message shows who hid it")
+    local ok = game:answer("bob", {type="say 1 in", args={n=2, "hi", "(Proposal 9)"}})
+    expect(not ok, "a message goes in a post's thread")
 end)
 
 h.finish("nomic")
