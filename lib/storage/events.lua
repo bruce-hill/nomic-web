@@ -9,14 +9,21 @@
 --           the number of the event's stub from `stubs`, and the event's arguments, one
 --           to a column (a1 to a8). Each argument position has an index with the stub, so
 --           a query that matches any argument can use an index. Every row and every index
---           has the stub, so the table keeps the stub as a number. A row's `ordinal` is
---           the number in the time's handle (see Kernel:fire). An event with a name, like
---           (Proposal $n), numbers its own times from 1. Any other event's ordinal is its
---           sequence number.
+--           has the stub, so the table keeps the stub as a number. A row's `scope` is the
+--           ID of the one person who can read a private event, or NULL for a public event.
+--           A row's `ordinal` is the number in the time's handle (see Kernel:fire). A
+--           public event with a name, like (Proposal $n), numbers its own times from 1.
+--           Any other public event's ordinal is its number among the public events. Each
+--           person's private events are numbered from 1.
 --   texts: each long argument, by its hash (see storage/argument_codec.lua, which also
 --          says how each argument is kept)
 --   blocked_texts: the SHA-256 hashes of the text values that the operator removed (see
 --                  redaction.lua). The game refuses a new request with one of the values.
+--
+-- Every query of the events reads the public events and the private events of
+-- EventLog.reader, the ID of the person whose private events the running code may read.
+-- With no reader, a query reads only public events. The kernel sets the reader (see
+-- Kernel:in_scope).
 --
 -- Writes to the record join the transactions of the game's sandbox (see
 -- EventLog:transaction). So when a transaction is rolled back, the events that happened
@@ -54,7 +61,9 @@ local ARGUMENTS = table.concat(COLUMNS, ", ")
 
 local SCHEMA = {"CREATE TABLE IF NOT EXISTS stubs (id INTEGER PRIMARY KEY, stub TEXT NOT NULL UNIQUE)",
     "CREATE TABLE IF NOT EXISTS events (sequence INTEGER PRIMARY KEY, entry INTEGER, time INTEGER, "
-    .. "stub INTEGER NOT NULL, " .. table.concat(COLUMNS, ", ") .. ", ordinal INTEGER NOT NULL)",
+    .. "stub INTEGER NOT NULL, " .. table.concat(COLUMNS, ", ") .. ", ordinal INTEGER NOT NULL, scope TEXT)",
+    "CREATE INDEX IF NOT EXISTS events_by_scope ON events (scope, sequence)",
+    "CREATE INDEX IF NOT EXISTS events_by_scope_ordinal ON events (scope, ordinal)",
     "CREATE INDEX IF NOT EXISTS events_by_stub ON events (stub, sequence)",
     "CREATE INDEX IF NOT EXISTS events_by_ordinal ON events (stub, ordinal)",
     "CREATE INDEX IF NOT EXISTS events_by_entry ON events (entry)",
@@ -84,8 +93,10 @@ local function where(text, indexed)
     -- Without the unary +, SQLite picks the stub's index for the sequence range, and a
     -- query for an argument that few events have scans every event with the stub.
     local range = indexed > 0 and "+sequence" or "sequence"
+    -- A query reads the public events and the private events of its reader (see
+    -- EventLog.reader)
     local conditions = {"stub = (SELECT id FROM stubs WHERE stub = :stub) AND " .. range .. " > :after AND "
-        .. range .. " <= :upto"}
+        .. range .. " <= :upto AND (scope IS NULL OR scope IS :reader)"}
     if indexed > 0 then conditions[2] = string.format("a%d IS :value%d", indexed, indexed) end
     for i = 1, MAX_ARGUMENTS do
         conditions[#conditions + 1] = string.format("(:bound%d = 0 OR a%d IS :value%d)", i, i, i)
@@ -103,21 +114,34 @@ local EventLog = SqliteQueries.subclass("the record of events")
 -- The record also keeps the game's facts in the same database (see EventLog:fact). Writes
 -- to the facts join the record's transactions.
 function events.open(db)
-    for _, statement in ipairs(SCHEMA) do
+    for i, statement in ipairs(SCHEMA) do
         SqliteQueries.check(db, db:exec(statement), "Setting up the record of events")
+        -- (A database from before private events gets the scope column)
+        if i == 2 then
+            local has_scope = false
+            for _, name in db:urows("PRAGMA table_info(events)") do has_scope = has_scope or name == "scope" end
+            if not has_scope then
+                SqliteQueries.check(db, db:exec("ALTER TABLE events ADD COLUMN scope TEXT"), "Adding the scope column")
+            end
+        end
     end
     local self = setmetatable({db=db, statements={}}, EventLog)
     self.select_fact = self:prepare("SELECT value FROM game_info WHERE name = ?")
     self.insert_fact = self:prepare("INSERT OR REPLACE INTO game_info (name, value) VALUES (?, ?)")
     self.insert_stub = self:prepare("INSERT OR IGNORE INTO stubs (stub) VALUES (?)")
-    self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, ordinal, " .. ARGUMENTS
-        .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?), ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
+    self.insert = self:prepare("INSERT INTO events (sequence, entry, time, stub, ordinal, scope, " .. ARGUMENTS
+        .. ") VALUES (?, ?, ?, (SELECT id FROM stubs WHERE stub = ?), ?, ?" .. string.rep(", ?", MAX_ARGUMENTS) .. ")")
     self.select_next_ordinal = self:prepare("SELECT COALESCE(MAX(ordinal), 0) + 1 FROM events "
-        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?)")
-    self.select_by_sequence = self:prepare("SELECT s.stub, e.ordinal, e.time, e.entry FROM events e "
+        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND scope IS NULL")
+    self.select_next_private = self:prepare("SELECT COALESCE(MAX(ordinal), 0) + 1 FROM events WHERE scope = ?")
+    self.select_public_count = self:prepare("SELECT COUNT(*) FROM events WHERE scope IS NULL")
+    self.select_by_sequence = self:prepare("SELECT s.stub, e.ordinal, e.time, e.entry, e.scope FROM events e "
         .. "JOIN stubs s ON s.id = e.stub WHERE e.sequence = ?")
+    self.select_public_number = self:prepare("SELECT e.sequence, s.stub FROM events e JOIN stubs s ON s.id = e.stub "
+        .. "WHERE e.scope IS NULL AND e.ordinal = ?")
+    self.select_private_number = self:prepare("SELECT sequence FROM events WHERE scope = ? AND ordinal = ?")
     self.select_by_ordinal = self:prepare("SELECT sequence FROM events "
-        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ?")
+        .. "WHERE stub = (SELECT id FROM stubs WHERE stub = ?) AND ordinal = ? AND scope IS NULL")
     self.select_arguments = self:prepare("SELECT " .. ARGUMENTS .. " FROM events WHERE sequence = ?")
     self.delete_all = self:prepare("DELETE FROM events")
     self.select_latest_second = self:prepare("SELECT a2 FROM events WHERE stub = (SELECT id FROM stubs WHERE stub = ?) "
@@ -205,19 +229,20 @@ function EventLog:transaction(fn, ...)
 end
 
 -- Record that an event happened. The record keeps the event's sequence number, the number
--- of the history entry that it happened in, its time, its stub, its ordinal, and n
--- arguments (...). `entry` is nil for an event that happens outside an entry, like in a
+-- of the history entry that it happened in, its time, its stub, its ordinal, its scope,
+-- and n arguments (...). The scope is the ID of the one person who can read a private
+-- event, or nil for a public event. `entry` is nil for an event that happens outside an entry, like in a
 -- panel. A panel's changes are always undone.
-function EventLog:add(sequence, entry, time, stub, ordinal, id_of, n, ...)
+function EventLog:add(sequence, entry, time, stub, ordinal, scope, id_of, n, ...)
     if n > MAX_ARGUMENTS then error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0) end
-    local values = {sequence, entry, time, stub, ordinal}
+    local values = {sequence, entry, time, stub, ordinal, scope}
     for i = 1, n do
         local kept, long = codec.encode((select(i, ...)), id_of)
         if long then self:rows(self.insert_text, string.sub(kept, 2), long) end
-        values[5 + i] = kept
+        values[6 + i] = kept
     end
     self:rows(self.insert_stub, stub)
-    self:rows(self.insert, table.unpack(values, 1, 5 + MAX_ARGUMENTS))
+    self:rows(self.insert, table.unpack(values, 1, 6 + MAX_ARGUMENTS))
 end
 
 -- The key of a read that only depends on the events with a stub whose argument number
@@ -247,17 +272,44 @@ function EventLog:between(after, upto)
     return self:rows(self.select_between, after, upto)
 end
 
--- The ordinal of the next time of an event with a name (see the events table)
+-- The ordinal of the next public time of an event with a name (see the events table)
 function EventLog:next_ordinal(stub)
     self:note_read(stub)
     return self:rows(self.select_next_ordinal, stub)[1][1]
 end
 
--- The stub, ordinal, time and entry of the event with a sequence number, or nothing if
--- there's no such event
+-- The ordinal of the next private event in a scope. A person's private events are
+-- numbered from 1, so public events have no gaps that private events made.
+function EventLog:next_private(scope)
+    return self:rows(self.select_next_private, scope)[1][1]
+end
+
+-- The number of public events. A public event without a name has the next number as its
+-- ordinal, like 12 for (Event 12).
+function EventLog:public_count()
+    return self:rows(self.select_public_count)[1][1]
+end
+
+-- The sequence number of the public event without a name whose number is `number`, or nil.
+-- is_named(stub) says whether a stub's event has a name, since an event with a name has
+-- ordinals of its own.
+function EventLog:by_public_number(number, is_named)
+    for _, row in ipairs(self:rows(self.select_public_number, number)) do
+        if not is_named(row[2]) then return row[1] end
+    end
+end
+
+-- The sequence number of the private event in a scope with an ordinal, or nil
+function EventLog:by_private_number(scope, number)
+    local row = self:rows(self.select_private_number, scope, number)[1]
+    return row and row[1]
+end
+
+-- The stub, ordinal, time, entry and scope of the event with a sequence number, or nothing
+-- if there's no such event
 function EventLog:by_sequence(sequence)
     local row = self:rows(self.select_by_sequence, sequence)[1]
-    if row then return row[1], row[2], row[3], row[4] end
+    if row then return row[1], row[2], row[3], row[4], row[5] end
 end
 
 -- The decoded arguments of the event with a sequence number. person(id) gives the person
@@ -333,7 +385,7 @@ end
 -- the other arguments that have to be equal. Events are named like sentences, with the
 -- person first and the target last, and the target has fewer events than the person.
 local function query(self, kind, stub, mask, values, id_of, after, upto, unnoted)
-    local params, indexed = {stub=stub, after=after, upto=upto}, 0
+    local params, indexed = {stub=stub, after=after, upto=upto, reader=self.reader}, 0
     for i = 1, MAX_ARGUMENTS do
         local bound = string.sub(mask, i, i) == "="
         if bound then

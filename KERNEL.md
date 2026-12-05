@@ -94,6 +94,29 @@ People are everyone who has come to the game.
   calls of actions that nothing defines, and code that wouldn't define the same things
   after a restart. The history records each try's result for replays. A run can try
   twice, and code that's being enacted or tried can't try anything.
+- `($event is a private event with checks: ...)`: Define a private event. Only one person
+  can read each time of a private event: the person whose request's handler or delivery
+  made it happen. A view reads the public events and the viewer's private events. A
+  request's handler reads only public events, and its private events happen in the scope
+  of the person who sent the request. A private event's checks and listeners read the
+  public events and the event's scope, and they can only make private events happen in
+  that scope. Everything else, like a public event's checks, a timer or an enactment,
+  reads only public events and can't make a private event happen. A private event's
+  handle names its scope, like (Private "guest:alice" 3). Each person's private events
+  are numbered from 1, so the public handles, like (Event 12), have no gaps.
+- `(deliver $event to $person)`: Deliver an event to a person, like a copy of a private
+  message. Only a request's handler can deliver, at most 20 events for each request. The
+  event's arguments count against the sender's daily bytes. After the request's handler,
+  the kernel runs the rules' delivery hook for each delivery, in the recipient's scope,
+  with the event's handle and the recipient. The hook reads the delivered event, the
+  public events and the recipient's private events, and it decides what happens in the
+  recipient's scope, like a copy of the event or nothing. A delivery that fails does
+  nothing, and nobody hears about it, so the sender's reply never depends on it. Nobody
+  is saying anything while a hook runs, and `(the delivered event)` is the event's
+  handle. A replay runs the same deliveries again.
+- `receive deliveries with $call`: Register the delivery hook, like (receive deliveries
+  with (receive $event for $person)). The action has 2 arguments. The statement is a rule,
+  with the key "hook: delivery".
 - `(attest $event for $recipients)`: An attestation of an event, as text, like (attest
   (Message 12) for [(Person "carol")]). Only a person's request can attest, and the person
   is the attestation's owner. The event is a handle of an event that the person can read.

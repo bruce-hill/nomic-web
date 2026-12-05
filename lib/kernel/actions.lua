@@ -7,6 +7,7 @@ local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local analysis = require("kernel.analysis")
 local Limits = require("nomsu_limits")
+local plain_data = require("plain_data")
 local MAX_ARGUMENTS = require("storage.events").MAX_ARGUMENTS
 local references = require("references")
 local views = require("kernel.views")
@@ -20,7 +21,7 @@ local MAX_REPLIES = 8 -- views that handling one request can send back to its se
 
 -- The stubs of the kernel's own references (see references.lua). Only the definition
 -- event can be called (Rule $n), and no event can have another of these names.
-local KERNEL_REFERENCES = {Person=true, Timestamp=true, Rule=true, Event=true}
+local KERNEL_REFERENCES = {Person=true, Timestamp=true, Rule=true, Event=true, Private=true}
 
 -- The instructions that each query of the events costs, and each event that (for each
 -- time ...) visits. SQLite does the work, and Nomsu can't count SQLite's work.
@@ -41,7 +42,9 @@ local actions = {}
 
 -- The kernel's hooks, with the number of arguments of each hook's action (see
 -- kernel_hook)
-local HOOKS = {protection=2}
+local HOOKS = {protection=2, delivery=2}
+-- The most events that one request can deliver (see kernel_deliver)
+local MAX_DELIVERIES = 20
 actions.HOOKS = HOOKS
 
 -- The events that only the kernel records, so only the kernel defines them (see
@@ -516,6 +519,9 @@ function actions.of(self)
         ["Rule"]=references.rule,
         -- A time that an unnamed event happened, by the event's number, like "(Event 12)"
         ["Event"]=references.event,
+        -- A private event by its scope and its number in the scope, like
+        -- (Private "guest:alice" 3) (see Kernel:handle_of)
+        ["Private"]=function(scope, number) return references.call("Private $ $", {scope, number}) end,
         -- A timer by its number, like "(Timer 3)" (see kernel/timers.lua)
         ["Timer"]=function(n) return references.call("Timer $", {n}) end,
         -- When an event happened, in seconds since 1970, by the handle of the time
@@ -573,6 +579,30 @@ function actions.of(self)
         ["cancel"]=function(timer) self:cancel(timer) end,
         ["1 is pending"]=function(timer) return self:is_pending(timer) end,
         ["enact 1 as"]=function(code, prop) self:enact_proposal(prop, code) end,
+        -- Deliver an event to a person, like a copy of a private message (see
+        -- Kernel:deliver_all). Only a request's handler can deliver, at most
+        -- MAX_DELIVERIES times. The event's arguments count against the sender's daily
+        -- bytes (see Game:spend).
+        ["deliver 1 to"]=function(handle, person)
+            local handling = self.handling
+            if not handling then error("Only a person's request can deliver an event.", 0) end
+            local id = self.people.ids[person]
+            if not id then error("An event is delivered to a person.", 0) end
+            -- The handler can deliver its own private events, though it doesn't read them
+            local _ <close> = self:in_scope(self.writer, self.writer, self.private_only)
+            local sequence = self:occurrence(handle)
+            if not sequence then error(tostring(handle) .. " isn't an event that you can deliver.", 0) end
+            if #handling.deliveries >= MAX_DELIVERIES then
+                error("A request can deliver at most " .. MAX_DELIVERIES .. " events.", 0)
+            end
+            handling.deliveries[#handling.deliveries + 1] = {handle=handle, recipient=id}
+            local args = table.pack(self.event_log:arguments(sequence, self.person_of))
+            local ok, text = pcall(plain_data.serialize, args, self.id_of)
+            self.delivered_bytes = (self.delivered_bytes or 0) + (ok and #text or 0)
+        end,
+        -- The handle of the event that the delivery hook is delivering, or nil (see
+        -- Kernel:deliver_all)
+        ["the delivered event"]=function() return self.delivering end,
         -- Attestations (see kernel/attestations.lua)
         ["attest 1 for"]=function(handle, recipients) return self:attest(handle, recipients) end,
         ["attested event of"]=function(text) return report_copy(self:attested(text), self.people) end,
@@ -725,11 +755,16 @@ function actions.of(self)
         end,
         -- Define an event with its checks, or nil for the kernel's own events. `name` and
         -- `pattern` are the stub and pattern of the event's name, like "Proposal" and
-        -- "Proposal $", or nil. Defining an event again replaces its checks, and keeps
-        -- its listeners, its times and its name. The handles of the event's times use the
-        -- name.
-        event=function(stub, fn, checks, name, pattern)
+        -- "Proposal $", or nil. `private` is true for a private event (see Kernel:fire),
+        -- which has no name. Defining an event again replaces its checks, and keeps its
+        -- listeners, its times, its name and whether it's private. The handles of the
+        -- event's times use the name.
+        event=function(stub, fn, checks, name, pattern, private)
             self:may_define("Events", checks)
+            if self.events[stub] and (self.private_events[stub] or false) ~= (private or false) then
+                error("An event keeps whether it's private.", 0)
+            end
+            if private then self.private_events[stub] = true end
             local count = debug.getinfo(fn, "u").nparams
             if count > MAX_ARGUMENTS then
                 error("An event can have at most " .. MAX_ARGUMENTS .. " arguments.", 0)
@@ -837,13 +872,19 @@ function actions.of(self)
         -- If `set` is given, set(...) gets the captured arguments, or nils.
         is_the_time=function(handle, stub, mask, values, set)
             local upto = query(stub, QUERY_COST)
-            local sequence, found_stub = self:occurrence(handle)
+            local sequence, found_stub, _, scope = self:occurrence(handle)
             local found = {}
             if sequence and found_stub == stub and sequence <= upto then
                 -- The event has happened, so the answer never changes, and the query notes
-                -- no read
-                found = table.pack(self.event_log:last(stub, mask, values, self.id_of, self.person_of, sequence - 1,
-                    sequence, true))
+                -- no read. The query reads in the event's scope, since the code can read the
+                -- event, like an event that the kernel is delivering.
+                local reader = self.event_log.reader
+                self.event_log.reader = scope or reader
+                found = table.pack(pcall(self.event_log.last, self.event_log, stub, mask, values, self.id_of,
+                    self.person_of, sequence - 1, sequence, true))
+                self.event_log.reader = reader
+                if not found[1] then error(found[2], 0) end
+                found = table.pack(table.unpack(found, 2, found.n))
             end
             if set then set(table.unpack(found, 3, 2 + #mask)) end
             return found[1] ~= nil
@@ -965,7 +1006,7 @@ function actions.of(self)
     }
     -- The Lua code that defines an event. `name` is the event's name, like (Proposal $n),
     -- or nil. `checks` is the Lua code of the function that runs the checks, or nil.
-    compile_helpers.event_lua = function(event, name, checks)
+    compile_helpers.event_lua = function(event, name, checks, private)
         local env = self.nomsu.environment
         if type(event) ~= "table" or event.type ~= "Action" then
             env.at_1_fail(event, "Compile error: An event has to be an action.")
@@ -992,6 +1033,8 @@ function actions.of(self)
                     .. "like (Proposal $n).")
             end
             lua:add(", ", compile_helpers.clickable_call(name, true))
+        elseif private then
+            lua:add(", nil, nil, true")
         end
         lua:add(");")
         return lua

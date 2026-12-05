@@ -2120,4 +2120,63 @@ test("argument-level reads", function()
     expect(not sandbox:changed_since(matched), "a new event doesn't change a read of a handle's event")
 end)
 
+test("private events and deliveries", function()
+    -- A private event is in the scope of one person. Views read the viewer's private
+    -- events, and a public query never reads them. A delivery runs the rules' hook in the
+    -- recipient's scope, after the request.
+    local game = game_with({"alice", "bob", "carol"})
+    enact(game, "alice", [[
+    ($person noted $text) is a private event with checks: do nothing
+    when $person says (note $text): return ($person noted $text)
+    ($sender whispered $text to $recipient) is a private event with checks:
+        if (the delivered event): return
+        unless ($sender is saying (whisper $text to $recipient)):
+            $sender lacks "a request to whisper"
+    when $person says (whisper $text to $other):
+        deliver ($person whispered $text to $other) to $other
+        return "sent"
+    (receive $event for $person) means:
+        $event is the time (?$sender whispered ?$text to ?$recipient)
+        if ($text == "drop me"): return
+        $sender whispered $text to $recipient
+    receive deliveries with (receive $event for $person)
+    panel "Private" for $viewer:
+        for $time in times (?$who noted ?$text): show "note: $text"
+        for $time in times (?$who whispered ?$text to (?)): show "whisper from $who: $text"
+    ($thing was leaked) is an event with checks: do nothing
+    (leak $text) means: $text was leaked
+    after ($person noted $text) do (leak $text)
+    ($person was poked) is an event with checks: do nothing
+    when $person says (poke): return ($person was poked)]])
+    local function private(person)
+        local panel = find(game:panels(person), "name", "Private")
+        local lines = {}
+        for _, part in ipairs(panel and panel.parts or {}) do lines[#lines + 1] = h.rendered(part.text) end
+        return table.concat(lines, "\n")
+    end
+    local _, before = game:answer("bob", {type="poke", args={n=0}})
+    local ok, note = game:answer("bob", {type="note", args={n=1, "secret"}})
+    expect(ok and note == '(Private "bob" 1)',
+        "a private event's handle names its scope (got " .. tostring(note) .. ")")
+    local _, after = game:answer("bob", {type="poke", args={n=0}})
+    local number = function(event) return tonumber(event:match("%d+")) end
+    expect(number(after) == number(before) + 1, "private events leave no gap in the public handles (got "
+        .. before .. " and " .. after .. ")")
+    expect(private("bob") == "note: secret" and private("alice") == "", "a view reads only its viewer's private events")
+    expect(inspect(game, "print (the number of times ((?) noted (?)))") == "0", "a public query reads no private event")
+    expect(inspect(game, "print (the number of times ((?) was leaked))") == "0",
+        "code that runs for a private event can't make a public event happen")
+    local sent, answer = game:answer("bob", {type="whisper 1 to", args={n=2, "hi", '(Person "carol")'}})
+    expect(sent and answer == "sent" and private("carol") == 'whisper from @"bob": hi'
+            and private("bob"):find('whisper from @"bob": hi', 1, true) and private("alice") == "",
+        "a delivery copies an event into the recipient's scope")
+    local dropped, same = game:answer("bob", {type="whisper 1 to", args={n=2, "drop me", '(Person "carol")'}})
+    expect(dropped and same == "sent" and not private("carol"):find("drop me", 1, true),
+        "the delivery hook can drop an event, and the sender's reply is the same")
+    expect(game.sandbox.delivered_bytes > 0, "a delivered event counts its bytes")
+    local copy = '(Private "bob" 2)'
+    expect(inspect(game, "print (" .. copy .. " is the time ((?) whispered (?) to (?)))") == "no",
+        "code without the scope can't read a private event by its handle")
+end)
+
 h.finish("kernel")

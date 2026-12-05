@@ -160,16 +160,36 @@ end
 -- an event without a name. Each listener gets the original arguments, and runs
 -- atomically, even if an earlier listener failed. While the rules run in Kernel.new, the
 -- log already has the events, so it doesn't keep them again, and there's no handle.
+--
+-- A private event is in the scope of the person whose code makes it happen (see
+-- Kernel:in_scope). Its checks and listeners read the public events and that person's
+-- private events, and they can only make private events happen in that scope. A public
+-- event's checks and listeners read only public events. So no public event depends on a
+-- private event.
 function Kernel:fire(stub, ...)
     self:check_is_event(stub)
+    local private, scope = self.private_events[stub], nil
+    if private then
+        scope = self.writer
+        if not scope then
+            error("Only code that runs for a person can make a private event happen, like a request's handler.", 0)
+        end
+    elseif self.private_only then
+        error("Code that runs for a private event can only make private events happen.", 0)
+    end
+    local _ <close> = self:in_scope(scope, scope, private)
     self:guard(stub, ...)
     local handle, args = nil, table.pack(...)
     if not self.setting_up then
         local sequence = self.event_count + 1
-        local ordinal = self.event_names[stub] and self.event_log:next_ordinal(stub) or sequence
-        self.event_log:add(sequence, self.entry_number, self.now, stub, ordinal, self.id_of, args.n, ...)
+        local ordinal
+        if private then ordinal = self.event_log:next_private(scope)
+        elseif self.event_names[stub] then ordinal = self.event_log:next_ordinal(stub)
+        else ordinal = self.public_count + 1 end
+        if not private then self.public_count = self.public_count + 1 end
+        self.event_log:add(sequence, self.entry_number, self.now, stub, ordinal, scope, self.id_of, args.n, ...)
         self.event_count = sequence
-        handle = self:handle_of(stub, sequence, ordinal)
+        handle = self:handle_of(stub, sequence, ordinal, scope)
         if self.dry_run then
             local text = Limits.run_unlimited(self.event_text, self, stub, args)
             table.insert(self.dry_run.events, {handle=handle, text=text})
@@ -238,6 +258,11 @@ function Kernel.new(event_log, time, starting)
     -- - event_names: the name of each event that has one, by the event's stub. The format
     --   is {stub, pattern}, like {"Proposal", "Proposal $"}.
     -- - named_events: the stub of each event with a name, by the name's stub.
+    -- - private_events: true for the stub of each private event (see Kernel:fire).
+    -- - reader, writer, private_only: the scope that the running code reads and writes (see
+    --   Kernel:in_scope).
+    -- - public_count: the number of public events. The next public event without a name
+    --   has the next number, like (Event 12).
     -- - listener_stack: the keys of the listeners whose actions are running, innermost
     --   last. A key is a listener's key, like "after ($1 voted $2 on $3): decide $3" (see
     --   Kernel:fire).
@@ -269,7 +294,7 @@ function Kernel.new(event_log, time, starting)
     local self
     self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, feeds={}, clickables={},
-        events={}, event_checks={}, event_names={}, named_events={}, listener_stack={}, timing=0,
+        events={}, event_checks={}, event_names={}, named_events={}, private_events={}, listener_stack={}, timing=0,
         statement_defines={}, handlers={}, hooks={},
         event_log=event_log, event_count=event_log:latest(), enacting=0,
         people=new_people(function(id) return self:profile(id) end),
@@ -346,6 +371,7 @@ function Kernel.new(event_log, time, starting)
     self.nomsu.environment.RANDOM.seed(1)
     if starting then self:record_starting_rules(starting) end
     self:load_definitions()
+    self.public_count = event_log:public_count()
     for name, value in pairs(self.base) do
         if rawget(self.nomsu.environment.RUNTIME_ENV, name) ~= value then
             self.problems[#self.problems + 1] = self:base_problem(name)
@@ -383,8 +409,9 @@ function Kernel:record_starting_rules(rules)
             for _, key in ipairs(statement.keys) do
                 local kind, name = string.match(key, "^(%w+): (.*)$")
                 local sequence = self.event_count + 1
-                self.event_log:add(sequence, nil, nil, DEFINED, self.event_log:next_ordinal(DEFINED), self.id_of, 4,
-                    nil, kind, name, not statement.removes and statement.text or nil)
+                local ordinal = self.event_log:next_ordinal(DEFINED)
+                self.event_log:add(sequence, nil, nil, DEFINED, ordinal, nil, self.id_of, 4, nil, kind, name,
+                    not statement.removes and statement.text or nil)
                 self.event_count = sequence
             end
         end
@@ -568,32 +595,69 @@ function Kernel:visible_count()
     return self.setting_up and 0 or self.event_count
 end
 
--- The handle of the time that an event happened, from its stub, sequence number and
--- ordinal
-function Kernel:handle_of(stub, sequence, ordinal)
+-- The handle of the time that an event happened, from its stub and ordinal. (The second
+-- argument, the event's sequence number, isn't part of a handle.) A private event's handle
+-- has its scope, which is the reader's unless `scope` is given, like (Private
+-- "guest:alice" 3). A public event's handle is its name with the ordinal, like (Proposal
+-- 7), or (Event 12) for an event without a name.
+function Kernel:handle_of(stub, _, ordinal, scope)
+    if self.private_events[stub] then
+        return references.call("Private $ $", {scope or self.reader, ordinal})
+    end
     local name = self.event_names[stub]
     if name then return references.call(name.pattern, {ordinal}) end
-    return references.event(sequence)
+    return references.event(ordinal)
 end
 
--- The sequence number, stub and time in milliseconds of the time that a handle refers to,
--- or nil if the rules can't see such a time
+-- Run code in a scope until the result is closed, like (local _ <close> =
+-- self:in_scope(...)). `reader` is the ID of the person whose private events the code's
+-- queries read (see EventLog.reader), or nil for public events only. `writer` is the ID
+-- of the person in whose scope the code's private events happen, or nil if the code can't
+-- make private events happen. `private_only` is true for code that can only make private
+-- events happen, like a private event's checks and listeners.
+local scope_closer = {__close=function(saved)
+    local self = saved.sandbox
+    self.reader, self.writer, self.private_only = saved.reader, saved.writer, saved.private_only
+    self.event_log.reader = saved.reader
+end}
+function Kernel:in_scope(reader, writer, private_only)
+    local saved = setmetatable({sandbox=self, reader=self.reader, writer=self.writer,
+        private_only=self.private_only}, scope_closer)
+    self.reader, self.writer, self.private_only = reader, writer, private_only or nil
+    self.event_log.reader = reader
+    return saved
+end
+
+-- The sequence number, stub, time in milliseconds and scope of the time that a handle
+-- refers to, or nil if the rules can't see such a time
 function Kernel:occurrence(handle)
     local name, args = self:reference(handle)
     if not name then return nil end
     local sequence
     if name == "Event" then
-        sequence = math.tointeger(args[1])
+        local number = math.tointeger(args[1])
+        local function is_named(stub) return self.event_names[stub] end
+        sequence = number and self.event_log:by_public_number(number, is_named)
+        -- An event without a name that hasn't happened yet can be any kind of event
+        if self.reads and not sequence then self.reads.every = true end
+    elseif name == "Private" then
+        -- The code can read a private event of its reader, or the event that the kernel is
+        -- delivering (see Kernel:deliver)
+        if args[1] ~= self.reader and handle ~= self.delivering then return nil end
+        sequence = self.event_log:by_private_number(args[1], args[2])
     elseif self.named_events[name] then
         sequence = self.event_log:by_ordinal(self.named_events[name], args[1])
     end
     local upto = self:visible_count()
-    -- An event without a name that hasn't happened yet can be any kind of event
-    if self.reads and name == "Event" and sequence and sequence > upto then self.reads.every = true end
     if not sequence or sequence < 1 or sequence > upto then return nil end
-    local stub, _, time = self.event_log:by_sequence(sequence)
-    if not stub or (name == "Event") ~= (self.event_names[stub] == nil) then return nil end
-    return sequence, stub, time
+    local stub, _, time, _, scope = self.event_log:by_sequence(sequence)
+    if not stub then return nil end
+    if name == "Private" then
+        if not self.private_events[stub] then return nil end
+    elseif self.private_events[stub] or (name == "Event") ~= (self.event_names[stub] == nil) then
+        return nil
+    end
+    return sequence, stub, time, scope
 end
 
 -- The person who sent the request that the game is handling, if the request matches a
@@ -667,9 +731,10 @@ function Kernel:handle(entry, effects, number)
     if not entry.alarm then
         -- The rules can change $event, but (handle $event) uses the kernel's own copy
         local person = self:person(entry.person)
-        self.handling = {person=person, request=self:from_plain(entry.request), replies=0}
+        self.handling = {person=person, request=self:from_plain(entry.request), replies=0, deliveries={}}
         runtime.event = {person=person, request=self:from_plain(entry.request)}
     end
+    self.delivered_bytes = 0
     -- While the sandbox handles the entry, its events have the entry's time. The rules
     -- read times only from events, so a replay gives the rules the same times.
     self.now, self.entry_number = entry.time, number
@@ -679,7 +744,11 @@ function Kernel:handle(entry, effects, number)
     self.nomsu.environment.RANDOM.seed(string.unpack(">I4", seed))
     local ok, result = pcall(self.transaction, self, function()
         local code = entry.alarm and "kernel run timers" or "return (handle $event)"
+        -- A request's handler reads public events, and its private events happen in the
+        -- scope of the person who sent it (see Kernel:fire)
+        local _ <close> = self:in_scope(nil, not entry.alarm and entry.person or nil)
         local ran, answer = self:run(code, effects)
+        if ran and self.handling then self:deliver_all(effects) end
         if ran then
             -- If a rule kept data in a variable, the rollback undoes the request
             local kept, problem = pcall(self.check_variables, self)
@@ -696,6 +765,36 @@ function Kernel:handle(entry, effects, number)
     runtime.event, self.handling = nil, nil
     self.now, self.entry_number = nil, nil
     return ok, result, salvaged
+end
+
+-- Run the deliveries of the request that the game is handling (see kernel_deliver), after
+-- the request's handler. Each delivery runs the rules' delivery hook in the recipient's
+-- scope, with the delivered event's handle and the recipient, in a transaction of its own.
+-- The hook reads the delivered event, the public events and the recipient's private
+-- events, and it decides what happens in the recipient's scope. The hook can make a copy
+-- of the event, or nothing. A delivery that fails does nothing, and nobody hears about it,
+-- so the sender's reply never depends on the recipient. Nobody is saying anything while a
+-- hook runs.
+function Kernel:deliver_all(effects)
+    local deliveries, handling = self.handling.deliveries, self.handling
+    if #deliveries == 0 then return end
+    local stub = self.hooks.delivery
+    local fn = stub and rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
+    self.handling = nil
+    for _, delivery in ipairs(deliveries) do
+        if type(fn) == "function" then
+            self:run(function()
+                self:atomically(function()
+                    local _ <close> = self:in_scope(delivery.recipient, delivery.recipient, true)
+                    self.delivering = delivery.handle
+                    local ok, err = pcall(fn, delivery.handle, self:person(delivery.recipient))
+                    self.delivering = nil
+                    if not ok then error(err, 0) end
+                end)
+            end, effects or SILENT)
+        end
+    end
+    self.handling = handling
 end
 
 -- Replay the entries of the history at some indices, in order. Return the errors that

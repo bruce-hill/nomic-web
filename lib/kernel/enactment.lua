@@ -182,7 +182,7 @@ function methods:changed_definitions()
         end
     end
     for _, stub in ipairs(changedkeys(env.COMPILE_RULES)) do changed["action: " .. stub] = true end
-    for _, kept in ipairs({self.events, self.event_checks, self.event_names}) do
+    for _, kept in ipairs({self.events, self.event_checks, self.event_names, self.private_events}) do
         for _, stub in ipairs(changedkeys(kept)) do changed["event: " .. stub] = true end
     end
     for _, kept in ipairs({self.handlers, self.player_actions, self.quoted}) do

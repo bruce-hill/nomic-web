@@ -250,8 +250,9 @@ function Game.new(opts)
 end
 
 -- Count `bytes` of a request against a person's daily quota (see Game.new's daily_bytes).
--- Returns false if the request would go over the quota, and then nothing is counted.
-function Game:spend(person, bytes, time)
+-- Returns false if the request would go over the quota, and then nothing is counted unless
+-- `anyway` is true, like for the events that a handled request delivered.
+function Game:spend(person, bytes, time, anyway)
     if not self.daily_bytes then return true end
     local list, total = {}, bytes
     for _, item in ipairs(self.spent[person] or {}) do
@@ -261,9 +262,9 @@ function Game:spend(person, bytes, time)
         end
     end
     self.spent[person] = list
-    if total > self.daily_bytes then return false end
+    if total > self.daily_bytes and not anyway then return false end
     list[#list + 1] = {time, bytes}
-    return true
+    return total <= self.daily_bytes
 end
 
 -- The time to record for a new entry of the history, in milliseconds since 1970. The
@@ -452,6 +453,8 @@ function Game:answer(person, request, reply)
     local entry = {person=person, request=request, time=self:now()}
     local saved, run_ok, result = self:handle_entry(entry, person .. "'s \"" .. kind .. "\" request", reply)
     if not saved then return false, "The game couldn't save that, so it didn't happen." end
+    -- The events that the request delivered count against the sender's daily bytes
+    if run_ok then self:spend(person, self.sandbox.delivered_bytes or 0, entry.time, true) end
     if not run_ok and is_denial(result) then return false, short(result) end
     if not run_ok then return false, "The game had an error: " .. short(result) end
     if result ~= nil then

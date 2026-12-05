@@ -70,8 +70,13 @@
 (Timestamp $seconds) is clickable
 (Rule $number) is clickable
 
-# A time that an event happened, by the event's number among all events (see kernel_fire)
+# A time that a public event without a name happened, by the event's number among the
+# public events (see kernel_fire)
 (Event $number) is clickable
+
+# A time that a private event happened, by its scope and its number among the scope's
+# private events, like (Private "guest:alice" 3)
+(Private $scope $number) is clickable
 
 # The kernel asks a hook's action about the game, like whether a definition is protected.
 # The rules register each hook with a statement, like (protect definitions with (the $kind
@@ -83,6 +88,16 @@
     $count = "$(length of $args)"
     $stub = (stub of $call $example)
     return (Lua "kernel_hook('protection', $stub, $count);")
+
+# Register the hook that receives each delivered event in its recipient's scope, like
+# (receive deliveries with (receive $event for $person)) (see (deliver $event to $person)).
+# The hook's action decides what happens in the recipient's scope.
+(receive deliveries with $call) compiles to:
+    $example = "an action, like (receive deliveries with (receive $$event for $$person))"
+    $args = (with $call: get args)
+    $count = "$(length of $args)"
+    $stub = (stub of $call $example)
+    return (Lua "kernel_hook('delivery', $stub, $count);")
 
 # Rules can define the title of a clickable action, like "Proposal 7: More points" for
 # (Proposal 7). Like a menu, the title's code computes the title from the clickable
@@ -148,6 +163,15 @@
     $params = (with $event: get args)
     $checks_lua = (\(func \$params \$checks) as lua)
     return (event lua $event $name $checks_lua)
+
+# A private event, like (($sender messaged $recipient saying $text) is a private event with
+# checks: ...). Only one person can read each time of a private event: the person whose
+# request, delivery or private event made it happen (see Kernel:fire). A private event has
+# no name, and its handles are like (Private "guest:alice" 3).
+($event is a private event with checks $checks) compiles to:
+    $params = (with $event: get args)
+    $checks_lua = (\(func \$params \$checks) as lua)
+    return (event lua $event (nil) $checks_lua (yes))
 
 # Only the kernel defines events without checks, like the events that only the kernel
 # records. The rules register the checks of the definition event and the cancel event by

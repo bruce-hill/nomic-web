@@ -38,6 +38,15 @@ Game code never yields, so the only concurrency is between the connections' coro
   that the game learns: the reporter chooses to tell the game that they reported the
   sender (see kernel-events). The kernel shows a message's text only to the two people
   and to the people whom the rules allow to read a report's evidence.
+- **read-contexts**: Every query of the events reads the public events and the private
+  events of one reader, or only the public events (see `EventLog.reader` and
+  `Kernel:in_scope`). A view reads its viewer's private events. A request's handler reads
+  only public events, and its private events happen in the requester's scope. A private
+  event's checks and listeners, and a delivery's hook, read and write only one person's
+  scope, and they can't make a public event happen. A public event's checks and
+  listeners, timers and the kernel's own code read only public events. So no public event
+  depends on a private event. Private events have their own numbers, so public handles
+  have no gaps that private events made.
 - **table-order**: A loop over a table visits the positive whole number keys in order, and
   then the other keys in the order they were added.
 - **time**: Rules can only tell the time from the history. An event's time is the time of

@@ -133,7 +133,7 @@ end
 -- hidden by (?)) until ($message was shown again)), defines an action.
 local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
     ["1 is an event"]=true, ["1 is an event with checks"]=true, ["1 is an event called 2 with checks"]=true,
-    ["1 is true from 2 until"]=true}
+    ["1 is a private event with checks"]=true, ["1 is true from 2 until"]=true}
 -- The stubs of the actions whose arguments are patterns of events or requests, like (the
 -- last time ($person voted (?))). A pattern isn't a call (see
 -- analysis.calls_by_definition). A block argument, like a loop's body, is code.
@@ -147,7 +147,7 @@ local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
 
 -- The kind of definition that each defining action makes, if the kind isn't "action"
 local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
-    ["1 is an event called 2 with checks"]="event"}
+    ["1 is an event called 2 with checks"]="event", ["1 is a private event with checks"]="event"}
 
 -- The statements that define or remove a panel, a feed, a section of a menu, a title or a
 -- clickable action, by stub. The format is {kind, name, call, removes}. `kind` is the
@@ -161,7 +161,7 @@ local SHAPES = {["panel 1 for"]={"panel", name=2}, ["feed 1 for"]={"feed", name=
     ["title of"]={"title", call=3}, ["1 is clickable"]={"clickable", call=1}}
 
 -- The statements that register a hook, by stub, with the hook's name (see kernel_hook)
-local HOOK_STATEMENTS = {["protect definitions with"]="protection"}
+local HOOK_STATEMENTS = {["protect definitions with"]="protection", ["receive deliveries with"]="delivery"}
 
 -- The actions that a defining action defines. The result is each variant of the defining
 -- action's first argument that is an action. For example, ({a, b} means ...) defines (a)

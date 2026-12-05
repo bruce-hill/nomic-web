@@ -383,6 +383,8 @@ end
 -- One panel's contents for one person. The format is {name, parts}, or {name, error} if
 -- the panel failed. `parts` is the list of the panel's widgets, empty for a hidden panel.
 function methods:view_panel(panel, viewer)
+    -- A view reads the public events and the viewer's private events
+    local _ <close> = self:in_scope(viewer and self.people.ids[viewer], nil)
     local outer = self.viewing_for
     self.viewing_for = viewer
     local ok, result = self:run_view(function() return self:collect(panel.fn, viewer) end)
@@ -449,6 +451,7 @@ end
 -- The rules decide each item's fields, and the page shows the fields that it knows. Each
 -- item has a `post`, a reference of a clickable action, like "(Post 3)".
 function methods:view_feed(feed, viewer)
+    local _ <close> = self:in_scope(viewer and self.people.ids[viewer], nil)
     local outer = self.viewing_for
     self.viewing_for = viewer
     local ok, result = self:run_view(function() return feed.fn(viewer) end)
