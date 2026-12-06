@@ -1,7 +1,7 @@
 # A person can flag a message or a post for the moderators, like (Flag 3), with a note.
 # A person appeals a hide of their own message or post, or their own ban, by flagging the
-# hide or the ban. Only the person's own request makes a flag. A person can make at most 5
-# flags an hour.
+# hide or the ban. A banned person can only flag their ban or a hide of their own. Only the
+# person's own request makes a flag. A person can make at most 5 flags an hour.
 ($reporter flagged $target saying $note) is an event called (Flag $n) with
 ..checks:
     unless ($reporter is saying (flag $target saying $note)):
@@ -21,8 +21,10 @@
         $most = (the most flags an hour)
         deny "You can make at most $most flags an hour."
 
-($reporter can flag $target) means
-..(($target can be hidden) or ($target is in force against $reporter))
+($reporter can flag $target) means:
+    if ($target is in force against $reporter): return (yes)
+    if ($reporter is banned): return (no)
+    return ($target can be hidden)
 
 (the most flags an hour) means 5
 
@@ -67,6 +69,15 @@ when $person says (flag $target saying $note):
     return $sender
 
 # The moderator who hid something or banned someone, or nil for anything else
+# Whether a moderator can decide a flag of $target: not of the moderator's own hide or ban,
+# and not of the moderator's own message or post
+($moderator can decide a flag of $target) means:
+    if ($moderator == (the moderator who did $target)): return (no)
+    if ($target can be hidden):
+        return ($moderator != (the author of the content $target))
+
+    return (yes)
+
 (the moderator who did $action) means:
     if ($action is the time ((?) was banned by ?$source because (?))):
         return $source
@@ -74,15 +85,18 @@ when $person says (flag $target saying $note):
     if ($action is the time ((?) was hidden by ?$source)): return $source
 
 # A moderator closes a flag with a decision that the reporter sees. A moderator can't
-# close a flag of their own hide or ban. To grant an appeal, a moderator shows the target
+# close a flag of their own hide or ban, or a flag of their own message or post. To grant an appeal, a moderator shows the target
 # again or unbans the person, and then closes the flag.
 ($flag was closed by $moderator saying $decision) is an event with checks:
     unless ($flag is a flag): deny "Only a flag can be closed."
     if ($flag is closed): deny "$flag is already closed."
     check that $moderator has moderator powers
     $flag is the time ((?) flagged ?$target saying (?))
-    if ($moderator == (the moderator who did $target)):
-        deny "Another moderator has to decide an appeal of your own action."
+    unless ($moderator can decide a flag of $target):
+        deny (
+            |Another moderator has to decide a flag of your own action or your
+            .. own words.
+        )
 
     unless ($moderator is saying (close $flag saying $decision)):
         $moderator lacks "a request to close this flag"
@@ -143,7 +157,7 @@ menu "Flag" on (Flag $id) for $viewer:
         return
 
     unless ($viewer has moderator powers): return
-    if ($viewer == (the moderator who did $target)): return
+    unless ($viewer can decide a flag of $target): return
     button "Close" fills |close $flag saying ""
 
 menu "Flag" on (Message $id) for $viewer:
@@ -156,11 +170,19 @@ menu "Flag" on (Post $id) for $viewer:
     unless (($viewer is a person) and ($post is a post)): return
     button "Flag" fills |flag $post saying ""
 
-# The author of a hidden message can appeal the hide
+# The author of a hidden message or post can appeal the hide
 menu "Appeal" on (Message $id) for $viewer:
     $message = (Message $id)
     unless ($message is a message): return
-    $hide = (the last time ($message was hidden by (?)))
+    show the appeal of the hide of $message for $viewer
+
+menu "Appeal" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless ($post is a post): return
+    show the appeal of the hide of $post for $viewer
+
+(show the appeal of the hide of $target for $viewer) means:
+    $hide = (the last time ($target was hidden by (?)))
     unless ($hide and ($hide is in force against $viewer)): return
     if (($viewer flagged $hide saying (?)) happened): return
     button "Appeal the hide" fills |flag $hide saying ""

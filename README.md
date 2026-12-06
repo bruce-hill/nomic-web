@@ -73,9 +73,9 @@ The operator removes text from the whole record with `bin/redact.lua`, with the 
 stopped. No rule can call it. The command picks a whole text value by its entry and field,
 like `--entry 12 --field request.args.1`, every whole value with a SHA-256 hash
 (`--hash`), or an exact string inside any value (`--text`). The text becomes a placeholder,
-like `[removed]`. Stage 1 replaces the text in the journal, the events and the direct
-messages, and takes the old bytes out of the file. Stage 2 replays the redacted journal and
-lists the events whose shape changed. `--export FILE` writes the removed values to a file
+like `[removed]`. Stage 1 replaces the text in the journal, the public and private events
+and the attestations in them, and takes the old bytes out of the file. Stage 2 replays the
+redacted journal and lists the events whose shape changed. `--export FILE` writes the removed values to a file
 first, for evidence that the law requires. The operator's log (`state/redactions.log`)
 keeps the time, the entries and the hash of the removed text, but not the text. The game
 refuses a new request with a removed value. Backups need the same scrub, or a short
@@ -124,14 +124,14 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   before each time the event happens, and a check stops the event with `(deny $reason)` or
   `($subject lacks $reason)`. An event that anyone can make happen says
   `with checks: do nothing`.
-- **Proposals need approval.** A proposal is some sealed code that players vote on for a
-  day. The proposal's code runs with `(the proposal being enacted)`, and the checks of its
-  events ask for approval, like `(require majority approval)`. The kernel records a
-  definition event before each statement that defines something, so every change to a
-  definition needs approval. Changing a protected definition, like the vote counter,
-  needs a supermajority. A proposal's dry run shows what it still needs and what it would
-  do. rules/12-approval.nom and rules/14-protection.nom define all of this, and
-  `AUTHORITY.md` explains the design.
+- **Proposals need approval.** A proposal is some code that the rules seal, and players
+  vote on the proposal for a day. The proposal's code runs with
+  `(the proposal being enacted)`, and the checks of its events ask for approval, like
+  `(require majority approval)`. The kernel records a definition event before each
+  statement that defines something, so every change to a definition needs approval.
+  Changing a protected definition, like the vote counter, needs a supermajority. A
+  proposal's dry run shows what it still needs and what it would do. rules/12-approval.nom
+  and rules/14-protection.nom define all of this, and `AUTHORITY.md` explains the design.
 - **A statement defines one thing, in its syntax.** A statement can't define several
   things, and it can't define something inside an `if` or a loop.
 - **Only rules define things.** A rule defines actions, the actions that players can say,

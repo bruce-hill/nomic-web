@@ -80,38 +80,46 @@ function redaction.target(storage, how, placeholder)
     end, wanted
 end
 
--- A copy of plain data with each string replaced as `replace` says, and whether anything
--- changed. Keys stay as they are.
-local function scrubbed(value, replace, seen)
-    if type(value) == "string" then
-        -- An attestation keeps its text in fields with lengths, so the text is replaced in
-        -- each field, and the attestation says that its text was removed
-        if string.sub(value, 1, #blob.HEADER) == blob.HEADER then
-            local new = blob.redact(value, replace)
-            if new then return new, true end
-            return value, false
-        end
-        local new = replace(value)
-        if new then return new, true end
-        return value, false
+-- People in the record as stand-ins that keep only the ID (see
+-- storage/argument_codec.lua)
+local function person(id) return {__person=id} end
+local function id_of(v) return type(v) == "table" and v.__person or nil end
+
+-- A copy of plain data with each string, and each key that's a string, replaced as
+-- `replace` says, and whether anything changed
+local scrubbed
+local function scrubbed_text(value, replace)
+    -- An attestation keeps its text in fields with lengths, so the text is replaced in each
+    -- field, and the attestation says that its text was removed. Text that's still in the
+    -- blob after that, like a whole blob that's the target, is replaced in the whole blob.
+    -- Then the blob is damaged, and the game says so.
+    if string.sub(value, 1, #blob.HEADER) == blob.HEADER then
+        local new = blob.redact(value, function(kind, text)
+            if kind == "s" then return replace(text) end
+            local data, changed = scrubbed(plain_data.deserialize(text, person), replace)
+            return changed and plain_data.serialize(data, id_of) or nil
+        end)
+        if new and new ~= value then return scrubbed_text(new, replace), true end
     end
+    local new = replace(value)
+    if new then return new, true end
+    return value, false
+end
+function scrubbed(value, replace, seen)
+    if type(value) == "string" then return scrubbed_text(value, replace) end
     if type(value) ~= "table" or value.__person then return value, false end
     seen = seen or {}
     if seen[value] then return seen[value], false end
     local copy, changed = {}, false
     seen[value] = copy
     for k, v in pairs(value) do
+        local new_key, did_key = scrubbed(k, replace, seen)
         local new, did = scrubbed(v, replace, seen)
-        copy[k] = new
-        changed = changed or did
+        copy[new_key] = new
+        changed = changed or did or did_key
     end
     return copy, changed
 end
-
--- People in the record as stand-ins that keep only the ID (see
--- storage/argument_codec.lua)
-local function person(id) return {__person=id} end
-local function id_of(v) return type(v) == "table" and v.__person or nil end
 
 -- An argument as the record keeps it, with the text replaced. Returns the new kept form
 -- and its long text, or nil if nothing changed. `long_text(hash)` reads `texts`.
@@ -176,11 +184,14 @@ function redaction.scrub(storage, replace, blocked_hash, export)
             events[#events + 1] = row
         end
         local insert_text = db:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
+        -- The long texts that stage 1 adds. A placeholder can hold the text, so these stay.
+        local added = {}
         for _, row in ipairs(events) do
             for i = 1, 6 do
                 local new, long = scrub_kept(row[1 + i], replace, log.long_text)
                 if new then
                     if long then
+                        added[string.sub(new, 2)] = true
                         insert_text:bind_values(string.sub(new, 2), long)
                         insert_text:step()
                         insert_text:reset()
@@ -197,7 +208,7 @@ function redaction.scrub(storage, replace, blocked_hash, export)
         -- The long texts that held the text, which no event keeps now
         local stale = {}
         for h, kept in db:urows("SELECT hash, kept FROM texts") do
-            if scrub_kept(kept, replace, log.long_text) then stale[#stale + 1] = h end
+            if not added[h] and scrub_kept(kept, replace, log.long_text) then stale[#stale + 1] = h end
         end
         for _, h in ipairs(stale) do
             local delete = db:prepare("DELETE FROM texts WHERE hash = ?")
@@ -206,16 +217,16 @@ function redaction.scrub(storage, replace, blocked_hash, export)
             delete:finalize()
         end
         log:block(blocked_hash)
+        -- The evidence leaves the database only after the export is written
+        if export then
+            local f = assert(io.open(export, "w"))
+            for _, item in ipairs(found) do f:write("entry ", item.entry, ": ", item.text, "\n") end
+            f:close()
+        end
     end)
     if not ok then
         db:exec("ROLLBACK")
         error(err, 0)
-    end
-    -- The evidence leaves the database only after the export is written
-    if export then
-        local f = assert(io.open(export, "w"))
-        for _, item in ipairs(found) do f:write("entry ", item.entry, ": ", item.text, "\n") end
-        f:close()
     end
     exec("COMMIT")
     exec("PRAGMA wal_checkpoint(TRUNCATE)")

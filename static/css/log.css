@@ -87,8 +87,6 @@ time.relative > .when { user-select: none; }
    js/format.js). */
 .ref-pill { cursor: pointer; }
 .ref-pill:hover { background: rgb(from var(--pill) r g b / .28); text-decoration: none; }
-.row.flash { animation: flash 1.5s ease-out; }
-@keyframes flash { from { background: rgb(from var(--accent) r g b / .25); } }
 .out { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 6px 11px 0; }
 .out.error { color: var(--error); background: rgb(from var(--error) r g b / .08); border-left: 2px solid var(--error);
              border-radius: 0 4px 4px 0; margin-top: 6px; padding: 5px 10px; }

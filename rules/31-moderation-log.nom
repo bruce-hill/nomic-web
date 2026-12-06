@@ -14,6 +14,12 @@ panel "Moderation log" for $viewer:
         add {.time = (the time of $time), .text = "$source hid $target."} to
         ..$actions
 
+    for $time in times (?$target was shown again by ?$source):
+        add {
+            .time = (the time of $time)
+            .text = "$source showed $target again."
+        } to $actions
+
     for $time in times (?$person was banned by ?$source because ?$reason):
         add {
             .time = (the time of $time)

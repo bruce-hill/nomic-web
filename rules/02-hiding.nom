@@ -8,28 +8,41 @@
     unless ($source is saying (hide $target)):
         $source lacks "a request to hide this"
 
-($target was shown again) is an event with checks:
+($target was shown again by $source) is an event with checks:
     unless ($target can be hidden):
         deny "Only a message or a post can be shown again."
 
-    $moderator = (the person who is saying (unhide $target))
-    check that $moderator has moderator powers
+    check that $source has moderator powers
+    unless ($source is saying (unhide $target)):
+        $source lacks "a request to show this again"
 
 ($target can be hidden) means (($target is a message) or ($target is a post))
 
 ($target is hidden) is true from ($target was hidden by (?)) until
-..($target was shown again)
+..($target was shown again by (?))
 
 when $person says (hide $target): $target was hidden by $person
-when $person says (unhide $target): $target was shown again
+when $person says (unhide $target): $target was shown again by $person
 
 (the notice for the hidden $message) means:
     the last time ($message was hidden by ?$source)
     return {.hidden = "$source"}
 
-# A moderator can hide a message.
+# A moderator can hide a message or a post, or show it again
 menu "Hide" on (Message $id) for $viewer:
     $message = (Message $id)
     unless (($viewer is a person) and ($message is a message)): return
     unless ($viewer has moderator powers): return
-    button "Hide message": hide $message
+    if ($message is hidden):
+        button "Show message again": unhide $message
+    ..else:
+        button "Hide message": hide $message
+
+menu "Hide" on (Post $id) for $viewer:
+    $post = (Post $id)
+    unless (($viewer is a person) and ($post is a post)): return
+    unless ($viewer has moderator powers): return
+    if ($post is hidden):
+        button "Show post again": unhide $post
+    ..else:
+        button "Hide post": hide $post

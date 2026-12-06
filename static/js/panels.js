@@ -24,7 +24,7 @@ function showPanels(panels) {
   const shown = (panels || []).filter((p) => p && (p.error !== undefined || (Array.isArray(p.parts) && p.parts.length)));
   if (!shown.length) return box.replaceChildren(element("p", null, "The rules don't show anything here yet."));
   // Each panel keeps its element while its name and its edit button stay, and its body
-  // keeps the widgets that didn't change
+  // keeps the widgets that didn't change (see showPanel below)
   const items = shown.map((panel) => ({panel, key: JSON.stringify([String(panel.name),
     definitions.get(String(panel.name)) !== undefined])}));
   patchChildren(box, items, ({panel}) => {
@@ -51,7 +51,7 @@ function showPanels(panels) {
       save("nomic-closed-panels", JSON.stringify([...closedPanels]));
     });
     return details;
-  });
+  }, undefined, (node) => node);
   for (const {node, item} of box.shownItems) node.showPanel(item.panel);
 }
 

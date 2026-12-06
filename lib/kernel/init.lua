@@ -261,6 +261,8 @@ function Kernel.new(event_log, time, starting)
     -- - private_events: true for the stub of each private event (see Kernel:fire).
     -- - reader, writer, private_only: the scope that the running code reads and writes (see
     --   Kernel:in_scope).
+    -- - public_views: true while the views read only public events, for any viewer (see
+    --   Kernel:broken_views).
     -- - public_count: the number of public events. The next public event without a name
     --   has the next number, like (Event 12).
     -- - listener_stack: the keys of the listeners whose actions are running, innermost
@@ -645,6 +647,8 @@ function Kernel:occurrence(handle)
         -- delivering (see Kernel:deliver)
         if args[1] ~= self.reader and handle ~= self.delivering then return nil end
         sequence = self.event_log:by_private_number(args[1], args[2])
+        -- A private event that hasn't happened yet can be any kind of event
+        if self.reads and not sequence then self.reads.every = true end
     elseif self.named_events[name] then
         sequence = self.event_log:by_ordinal(self.named_events[name], args[1])
     end
@@ -742,6 +746,9 @@ function Kernel:handle(entry, effects, number)
         -- scope of the person who sent it (see Kernel:fire)
         local _ <close> = self:in_scope(nil, not entry.alarm and entry.person or nil)
         local ran, answer = self:run(code, effects)
+        -- Each run starts a new list of tries, so the handler's tries are kept before the
+        -- deliveries run
+        local tried = self.tried
         if ran and self.handling then self:deliver_all(effects) end
         if ran then
             -- If a rule kept data in a variable, the rollback undoes the request
@@ -749,7 +756,7 @@ function Kernel:handle(entry, effects, number)
             if not kept then ran, answer = false, problem end
         end
         if not ran then error({FAILED, answer, effects and effects.failed and effects.failed()}, 0) end
-        self.handled_tries = self.tried
+        self.handled_tries = tried
         return answer
     end)
     local salvaged
@@ -768,10 +775,13 @@ end
 -- events, and it decides what happens in the recipient's scope. The hook can make a copy
 -- of the event, or nothing. A delivery that fails does nothing, and nobody hears about it,
 -- so the sender's reply never depends on the recipient. Nobody is saying anything while a
--- hook runs.
+-- hook runs. A hook can't try enacting code, since the entry records only the handler's
+-- tries.
 function Kernel:deliver_all(effects)
     local deliveries, handling = self.handling.deliveries, self.handling
     if #deliveries == 0 then return end
+    effects = setmetatable({try=function() error("A delivery can't try enacting code.", 0) end},
+        {__index=effects or SILENT})
     local stub = self.hooks.delivery
     local fn = stub and rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     self.handling = nil
@@ -785,7 +795,7 @@ function Kernel:deliver_all(effects)
                     self.delivering = nil
                     if not ok then error(err, 0) end
                 end)
-            end, effects or SILENT)
+            end, effects)
         end
     end
     self.handling = handling

@@ -1,6 +1,6 @@
 import {element} from "./dom.js";
 import {on, emit} from "./events.js";
-import {online} from "./connection.js";
+import {online, send} from "./connection.js";
 import {mentionsMe, personHTML, isOnline, nameOf} from "./people.js";
 import {highlightNomsu, nomsuText} from "./lib/nomsu.js";
 import {formatMessage, formatInline} from "./format.js";
@@ -213,7 +213,7 @@ const WIDGETS = {
   tab: {group: "tabs", show: (w) => isText(w.label) && Array.isArray(w.parts)
     ? element("div", "tab", widgetElements(w.parts), {dataset: {label: w.label}}) : null},
   stack: {show: (w) => Array.isArray(w.parts) ? element("div", "stack", widgetElements(w.parts)) : null},
-  list: {show: (w) => Array.isArray(w.parts) ? pagedList(widgetElements(w.parts)) : null},
+  list: {show: (w) => Array.isArray(w.parts) ? pagedList(w.parts) : null},
   presence: {show: (w) => isText(w.person) ? element("span", isOnline(w.person) ? "presence online" : "presence", {
     dataset: {person: w.person}, title: `Whether ${nameOf(w.person)} is online`}) : null},
   // A collapsed section, with its summary and its own widgets
@@ -250,34 +250,41 @@ function bar(w) {
 
 // A text input with a button. The button runs the widget's code with the typed text, as a
 // text literal, in place of (the typed text). Like a button that runs code, the input's
-// button works only while the page is online.
+// button works only while the page is online. The box keeps the text if the page can't
+// send the code.
 function input(w) {
   if (!isText(w.label) || !isText(w.run)) return null;
   const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label});
-  const send = element("button", "run", w.label, {type: "submit", disabled: !online, title: w.run,
+  const submit = element("button", "run", w.label, {type: "submit", disabled: !online, title: w.run,
     dataset: {needsConnection: ""}});
-  return element("form", "input", [box, send], {onsubmit: (e) => {
+  return element("form", "input", [box, submit], {onsubmit: (e) => {
     e.preventDefault();
     if (!box.value.trim()) return;
-    emit("run code", w.run.replaceAll("(the typed text)", () => nomsuText(box.value)));
-    box.value = "";
+    if (send(w.run.replaceAll("(the typed text)", () => nomsuText(box.value)))) box.value = "";
   }});
 }
 
-// A list of elements that shows its last LIST_PAGE elements, with a button that shows
-// LIST_PAGE more
+// A list of widgets that shows its last LIST_PAGE blocks (see blocks), with a button that
+// shows LIST_PAGE more. list.showParts(parts) changes the list's widgets. The list keeps
+// the blocks that it shows and the number of pages that it shows.
 const LIST_PAGE = 20;
-function pagedList(items) {
-  const list = element("div", "list");
-  let shown = 0;
-  const more = element("button", "list-more", "Show earlier", {type: "button", onclick: () => showMore()});
-  function showMore() {
-    const next = Math.min(items.length, shown + LIST_PAGE);
-    list.prepend(...items.slice(items.length - next, items.length - shown));
-    shown = next;
-    if (shown < items.length) list.prepend(more); else more.remove();
+function pagedList(parts) {
+  const items = element("div", "list-items");
+  const more = element("button", "list-more", "Show earlier", {type: "button", onclick: () => {
+    shown += LIST_PAGE;
+    show();
+  }});
+  const list = element("div", "list", [more, items]);
+  let shown = LIST_PAGE, all = [];
+  function show() {
+    patchBlocks(items, all.slice(-shown));
+    more.hidden = all.length <= shown;
   }
-  showMore();
+  list.showParts = (parts) => {
+    all = blocks(parts);
+    show();
+  };
+  list.showParts(parts);
   return list;
 }
 
@@ -384,12 +391,31 @@ export function patchChildren(container, items, make, key = (item) => item && it
   });
 }
 
+// A block's element. A block of a group has more than one element when one of its
+// widgets shows a problem, and then the elements go in a wrapper.
+function blockElement(block) {
+  const nodes = widgetElements(block.parts);
+  return nodes.length === 1 ? nodes[0] : element("div", "widget-block", nodes);
+}
+
+// A block's key. A list's key is the same as the list's items change, so the list keeps
+// its element (see pagedList).
+const blockKey = (block) => block.parts.map((w) => w && w.key !== undefined ? w.key
+  : w && w.kind === "list" ? "list" : JSON.stringify(w)).join("\n");
+
+// Change a container's children into the elements of some blocks
+function patchBlocks(container, list) {
+  patchChildren(container, list, blockElement, blockKey, (node, old, block) => {
+    const w = block.parts[0];
+    if (!node.showParts || block.parts.length !== 1 || !Array.isArray(w.parts)) return blockElement(block);
+    node.showParts(w.parts);
+    return node;
+  });
+}
+
 // Change a container's children into a view's widgets, and keep the elements of the
 // widgets that didn't change
-export function patchWidgets(container, parts) {
-  patchChildren(container, blocks(parts), (block) => widgetElements(block.parts)[0],
-    (block) => block.parts.map((w) => w && w.key !== undefined ? w.key : JSON.stringify(w)).join("\n"));
-}
+export const patchWidgets = (container, parts) => patchBlocks(container, blocks(parts));
 
 export function initWidgets() {
   const enable = (enabled) => document.querySelectorAll("button[data-needs-connection]").forEach((b) => b.disabled = !enabled);

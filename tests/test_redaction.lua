@@ -95,6 +95,33 @@ do
     storage:close()
 end
 
+-- Redaction finds text in an attestation's fields, in a table that an attestation keeps,
+-- in text that only starts like an attestation, and in a table's keys
+do
+    local blob = require("attestation_blob")
+    local storage, game = saved_game()
+    local attestation = blob.make("key", {time=1, owner="alice", recipients={"bob"}, stub="noted",
+        args={n=2, 'she said "SECRET"', {note='a "SECRET" b'}}}, function() end)
+    h.submit(game, "bob", attestation, ignore, "(Room 1)")
+    h.submit(game, "bob", blob.HEADER .. 'not really "SECRET"', ignore, "(Room 1)")
+    h.submit(game, "alice", 'enact the code:\n    ($p noted $t) is a private event with checks: do nothing\n'
+        .. '    when $p says (note $t): $p noted $t', ignore, "(Room 1)")
+    game:answer("bob", {type="note", args={n=1, {['a "SECRET" key']=1}}})
+    local replace, hash = redaction.target(storage, {text='"SECRET"'})
+    redaction.scrub(storage, replace, hash)
+    expect(not in_tables(storage, "SECRET") and not in_files("SECRET"),
+        "stage 1 removes the text from attestations, fake attestations and keys")
+    local kept
+    for text in storage.db:urows("SELECT entry FROM journal") do
+        local entry = require("plain_data").deserialize(text)
+        local value = entry.request and entry.request.args and entry.request.args[1]
+        if type(value) == "string" and string.find(value, "removed 1", 1, true) then kept = value end
+    end
+    expect(kept and select(2, blob.read("key", kept, function(id) return id end))
+        == "Some of that attestation's text was removed.", "the attestation says that its text was removed")
+    storage:close()
+end
+
 -- A whole value that the operator picks by its entry and field is blocked from then on
 do
     local storage, game = saved_game()

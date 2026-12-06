@@ -238,8 +238,7 @@ understand it. A hook, like the protection predicate, is a statement of its own,
 - Phase 6 is done. A post's page is the post's rule-defined menu, which ends with the
   thread's messages and a box to reply. The kernel and the game no longer read messages,
   reactions or hiding, and table talk, (the thread of the request), messages that are
-  views and the list of threads are gone. The terminal only runs code. Some themes still
-  have styles for the old chat's quotes and message rows.
+  views and the list of threads are gone. The terminal only runs code.
 - Phase 7 is done. Private events are in the events table with a scope column, and every
   query reads the public events and its reader's private events. Each person's private
   events have their own numbers, like (Private "guest:alice" 3). Deliveries run the
@@ -263,7 +262,8 @@ replaces the reports.
 - A moderator can ban a person from the game and unban them, with a reason that the
   person sees. A moderator can't ban another moderator.
 - The checks for posting, proposing, voting and reacting deny a banned person. The rules
-  that count players for approval skip banned people.
+  that count players for approval still count banned people. Otherwise one moderator could
+  pass any proposal by banning the voters.
 - A person can report any post or message, and can make at most 5 reports an hour.
   Moderators see a queue of open reports and close each with a decision.
 - A person can appeal a hide or a ban. A moderator other than the one who acted decides

@@ -130,29 +130,31 @@ function blob.read(key, text, person)
     return fields
 end
 
--- A blob with its text replaced as replace(text) says, and "removed 1" if any text
--- changed, or nil if nothing changed. replace(text) gives the new text, or nil. The proof
--- stays as it was, so it fails.
+-- A blob with its text fields replaced as replace(kind, text) says, and "removed 1" if any
+-- text changed. The result is the same text if nothing changed, or nil if the text isn't a
+-- blob. The kind is "t" for a table argument, and "s" for every other text field: the
+-- owner's ID, the recipients' IDs, the stub, and the text and person arguments.
+-- replace(kind, text) gives the new text, or nil. The proof stays as it was, so it fails.
 function blob.redact(text, replace)
     local fields = parse(text)
     if not fields then return nil end
     local changed = false
-    local function scrub(value)
-        local new = replace(value)
+    local function scrub(value, kind)
+        local new = replace(kind or "s", value)
         if new then changed = true end
-        return new or value
+        return field(new or value)
     end
-    local parts = {HEADER, tostring(fields.time), "\n", field(scrub(fields.owner)), tostring(#fields.recipients), "\n"}
-    for _, id in ipairs(fields.recipients) do parts[#parts + 1] = field(id) end
-    parts[#parts + 1] = field(fields.stub)
+    local parts = {HEADER, tostring(fields.time), "\n", scrub(fields.owner), tostring(#fields.recipients), "\n"}
+    for _, id in ipairs(fields.recipients) do parts[#parts + 1] = scrub(id) end
+    parts[#parts + 1] = scrub(fields.stub)
     parts[#parts + 1] = tostring(fields.args.n) .. "\n"
     for i = 1, fields.args.n do
         local kind, value = fields.args[i][1], fields.args[i][2]
-        if kind == "s" or kind == "t" then parts[#parts + 1] = kind .. field(scrub(value))
-        elseif kind == "p" then parts[#parts + 1] = kind .. field(value)
+        if kind == "s" or kind == "p" then parts[#parts + 1] = kind .. scrub(value)
+        elseif kind == "t" then parts[#parts + 1] = kind .. scrub(value, "t")
         else parts[#parts + 1] = kind .. value .. "\n" end
     end
-    if not changed then return nil end
+    if not changed then return text end
     return table.concat(parts) .. "removed 1\n" .. fields.proof
 end
 

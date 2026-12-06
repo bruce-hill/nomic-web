@@ -500,8 +500,10 @@ test("bans, flags and appeals", function()
     send(game, "carol", 'start a post about "hi"')
     send(game, "dave", "react \"👍\" to (Post 1)")
     expect(has(out.replies, "You're banned from the game: spam"), "a banned person can't react")
-    expect(inspect(game, "print (length of (the votes on (Proposal 1) if the undecided vote \"yes\").yes)") == "3",
-        "the vote counts skip banned people")
+    send(game, "dave", 'flag (Post 1) saying "spam"')
+    expect(has(out.replies, "You can only flag"), "a banned person can only flag their own ban or hide")
+    expect(inspect(game, "print (length of (the votes on (Proposal 1) if the undecided vote \"yes\").yes)") == "4",
+        "the vote counts count banned people")
 
     -- A banned person appeals by flagging the ban. A moderator other than the one who
     -- banned the person decides the appeal.
@@ -525,6 +527,8 @@ test("bans, flags and appeals", function()
     send(game, "carol", 'close (Flag 2) saying "fine"')
     expect(has(out.replies, "You lack moderator powers."), "only a moderator closes a flag")
     send(game, "alice", 'close (Flag 2) saying "fine"')
+    expect(has(out.replies, "Another moderator has to decide"), "a moderator can't close a flag of their own post")
+    send(game, "bob", 'close (Flag 2) saying "fine"')
     expect(yes("(Flag 2) is closed"), "a moderator closes a flag")
 
     -- A hidden message's author appeals the hide
@@ -536,12 +540,17 @@ test("bans, flags and appeals", function()
     expect(has(out.replies, "You can only flag"), "only the author appeals a hide")
     send(game, "carol", "flag " .. hide .. ' saying "not rude"')
     expect(has(out.replies, "You flagged " .. hide), "the author appeals a hide with a flag")
+    send(game, "carol", "unhide " .. message)
+    expect(has(out.replies, "You lack moderator powers."), "only a moderator shows a message again")
+    send(game, "bob", "unhide " .. message)
+    expect(not yes(message .. " is hidden"), "a moderator shows a message again")
 
     -- Everyone reads the moderators' actions
     local log = find(game:panels("dave"), "name", "Moderation log")
     local text = require("kernel.views").text_of(log.parts[1].parts)
     expect(text:find("unbanned", 1, true) and text:find("closed (Flag 1)", 1, true)
-        and text:find("banned", 1, true), "everyone reads the moderation log (got " .. text .. ")")
+        and text:find("banned", 1, true) and text:find("again", 1, true),
+        "everyone reads the moderation log (got " .. text .. ")")
 end)
 
 test("direct messages", function()
@@ -583,6 +592,10 @@ test("direct messages", function()
     expect(not ok and problem:find("You can't message yourself.", 1, true), "nobody messages themselves")
     -- Unread messages, and marking them read
     expect(unread("bob") == "2", "the panel counts the unread messages (got " .. tostring(unread("bob")) .. ")")
+    out.replies = {}
+    game:submit("bob", 'mark messages from (Person "alice") read up to "junk"', reply)
+    expect(has(out.replies, "You can only mark messages read up to a message from"),
+        "a read marker has to be a message from the other person")
     local mark = find(menu_parts(game, "bob", '(Person "alice")', "Messages"), "label", "Mark read")
     game:submit("bob", mark.run, reply)
     expect(unread("bob") == "0", "marking messages read leaves none unread")

@@ -8,8 +8,8 @@ Game code never yields, so the only concurrency is between the connections' coro
   same data as the live game. A revert `{revert_to=N}` forgets the data after entry N and
   replays from there. The tests replay every game that they make (see tests/harness.lua).
 - **redaction**: Replaying a redacted journal gives the rebuilt data. The redaction command
-  replaces text in the journal, the events, `texts` and the direct messages, and the entry
-  numbers, sequence numbers and ordinals stay the same (see lib/redaction.lua). No table
+  replaces text in the journal, the public and private events, `texts` and the attestations
+  in events' arguments. The entry numbers, sequence numbers and ordinals stay the same (see lib/redaction.lua). No table
   and no file of the database keeps the removed text afterward.
 - **atomic-entries**: The game adds an entry to the history and saves it in one
   transaction. If saving fails, the entry never happened.
@@ -58,9 +58,9 @@ Game code never yields, so the only concurrency is between the connections' coro
 - **timers**: Timers go off in the history. An alarm entry runs each due timer once, in
   order of due time, and records ($timer went off at $time). While a timer runs, its
   events have its due time. A timer goes off at most once.
-- **proposals**: A proposal is an event, `($author proposed $code in $post)`, and its code is
-  sealed. Nobody can propose or vote in someone else's name. The kernel enacts only
-  proposals, and only once.
+- **proposals**: A proposal is an event, `($author proposed $code in $post)`. The rules seal
+  the proposal's code and choose what to enact. Nobody can propose or vote in someone
+  else's name. The kernel records each enactment and enacts a proposal only once.
 - **requests**: The game handles a request only while it's the one being handled, and only
   as from the person who sent it. Rules can't reach the handlers.
 - **definition-record**: The kernel records `($definer defined the $kind $name as $code)`

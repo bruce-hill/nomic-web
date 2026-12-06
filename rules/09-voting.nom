@@ -34,19 +34,18 @@ when $person says (vote no on $prop): $person voted "no" on $prop
 (the number of $vote votes on $prop) means
 ..(the number of times ((?) voted $vote on $prop))
 
-# The votes format is {.yes, .no}. Each field is a list of people. The votes skip banned
-# people.
+# The votes format is {.yes, .no}. Each field is a list of people. The votes count banned
+# people, so a moderator can't change a vote's outcome by banning the voters.
 (the votes on $prop if the undecided vote $vote) means:
     $votes = {.yes = {}, .no = {}}
     $voted = {}
     for $time in times (?$person voted ?$their_vote on $prop):
-        unless ($person is banned): add $person to $votes.$their_vote
+        add $person to $votes.$their_vote
         $voted.$person = (yes)
 
     unless (voting on $prop has ended):
         for $person in (everyone):
-            unless ($voted.$person or ($person is banned)):
-                add $person to $votes.$vote
+            unless $voted.$person: add $person to $votes.$vote
 
     return $votes
 

@@ -98,10 +98,14 @@ local DATA = {
 function harness.fingerprint(g)
     local lines = {}
     for _, query in ipairs(DATA) do
-        for row in g.event_log.db:rows(query) do
-            for i = 1, #row do row[i] = tostring(row[i]) end
-            lines[#lines + 1] = table.concat(row, "|")
+        -- A row can have NULL columns in the middle, like the scope of a public event, so
+        -- the loop counts the statement's columns
+        local statement = g.event_log.db:prepare(query)
+        for row in statement:rows() do
+            for i = 1, statement:columns() do row[i] = tostring(row[i]) end
+            lines[#lines + 1] = table.concat(row, "|", 1, statement:columns())
         end
+        statement:finalize()
     end
     local in_force = {}
     for i = 1, g.sandbox:rule_count() do in_force[i] = g.sandbox:rule_in_force(i) and "1" or "0" end

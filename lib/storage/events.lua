@@ -7,7 +7,7 @@
 --           the number of the history entry that the event happened in (`entry`), and the
 --           event's time in milliseconds since 1970, like an entry's time. A row also has
 --           the number of the event's stub from `stubs`, and the event's arguments, one
---           to a column (a1 to a8). Each argument position has an index with the stub, so
+--           to a column (a1 to a6). Each argument position has an index with the stub, so
 --           a query that matches any argument can use an index. Every row and every index
 --           has the stub, so the table keeps the stub as a number. A row's `scope` is the
 --           ID of the one person who can read a private event, or NULL for a public event.

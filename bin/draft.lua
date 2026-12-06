@@ -117,7 +117,8 @@ SELECT e.ordinal, e.a1, COALESCE(t.kept, e.a4) FROM events e
 JOIN stubs s ON s.id = e.stub
 LEFT JOIN texts t ON e.a4 = 'h' || t.hash
 WHERE s.stub = '1 defined the 2 3 as' AND e.a4 IS NOT NULL AND e.scope IS NULL
-AND e.sequence = (SELECT MAX(o.sequence) FROM events o WHERE o.stub = e.stub AND o.a2 IS e.a2 AND o.a3 IS e.a3)
+AND e.sequence = (SELECT MAX(o.sequence) FROM events o WHERE o.stub = e.stub AND o.a2 IS e.a2 AND o.a3 IS e.a3
+    AND o.scope IS NULL)
 ORDER BY e.sequence]]
 local function read_rules()
     local db = sqlite3.open(config.database, sqlite3.OPEN_READONLY)

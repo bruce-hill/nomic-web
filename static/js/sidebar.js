@@ -1,5 +1,4 @@
 import {$, load, save} from "./dom.js";
-import {emit} from "./events.js";
 
 // Which page is showing: "chat" (the log, with the sidebar's panels beside it) or "rules"
 export let page = "chat";
@@ -83,7 +82,6 @@ export function initSidebar() {
   for (const b of document.querySelectorAll("#views button")) {
     b.addEventListener("click", () => {
       const view = b.dataset.view;
-      emit("view chosen", view);
       showPage(view === "rules" ? "rules" : "chat");
       if (view === "game") showSidebar(true);
       else if (view === "chat" && narrow()) showSidebar(false);

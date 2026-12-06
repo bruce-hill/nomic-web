@@ -26,8 +26,6 @@ export const nameOf = (id) => (profiles[id] && profiles[id].username) || id;
 // The name that shows for a person. The name is the person's full name if they have one,
 // and otherwise their username.
 export const fullNameOf = (id) => (profiles[id] && profiles[id].name) || nameOf(id);
-// Whether someone with some ID has come to the game
-export const isKnown = (id) => Object.hasOwn(profiles, id);
 // The IDs of everyone who has come to the game. Typing "@" completes these people (see
 // completion.js).
 export const everyone = () => Object.keys(profiles);

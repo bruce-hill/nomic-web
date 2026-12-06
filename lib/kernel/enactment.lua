@@ -220,14 +220,16 @@ end
 --
 -- The code runs in a transaction that's always rolled back. The code's limits don't
 -- depend on time, so a replay computes the same answer. The code's work doesn't count
--- against the limits of the code that asks. The sandbox keeps each report while the game
--- stays the same (see Kernel:state_key).
+-- against the limits of the code that asks. The dry run reads only public events, so its
+-- report is the same for every reader (the read-contexts invariant). The sandbox keeps
+-- each report while the game stays the same (see Kernel:state_key).
 function methods:dry_run_of(prop, code)
     if self.enactment or self.proposal then
         error("A dry run can't start while code is being enacted or tried.", 0)
     end
+    local _ <close> = self:in_scope(nil, self.writer)
     local key, kept = self:state_key(), self.dry_runs
-    local which = tostring(prop) .. "\0" .. tostring(code)
+    local which = tostring(prop) .. "\0" .. tostring(code) .. "\0" .. tostring(self.writer)
     if kept and kept.key == key and kept.reports[which] then
         -- Code that gets a kept report depends on what the dry run read
         self:add_reads(kept.reads[which])
@@ -263,11 +265,15 @@ end
 
 -- The problems of the panels and feeds that fail for a sample viewer, the first person in
 -- the game, as text. A dry run reports them, so voters see a proposal that would break the
--- page.
+-- page. The views read no private events, so the problems can't show the viewer's private
+-- events to the people who read the report.
 function methods:broken_views()
     local ids = self:everyone_ids()
     if #ids == 0 then return {} end
     local viewer, broken = self:person(ids[1]), {}
+    local outer = self.public_views
+    self.public_views = true
+    local _ <close> = setmetatable({}, {__close=function() self.public_views = outer end})
     for _, panel in ipairs(self.panels) do
         local shown = self:view_panel(panel, viewer)
         if shown.error then broken[#broken + 1] = 'the panel "' .. panel.name .. '": ' .. shown.error end

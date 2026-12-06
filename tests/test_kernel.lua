@@ -1868,7 +1868,7 @@ test("attestations", function()
     checked, problem = game:answer("carol", {type="check", args={n=1, forged}})
     expect(not checked and tostring(problem):find("That attestation's proof is wrong.", 1, true),
         "a changed attestation fails its proof")
-    local redacted = require("attestation_blob").redact(attestation, function(text)
+    local redacted = require("attestation_blob").redact(attestation, function(_, text)
         return text == "a secret" and "[removed]" or nil
     end)
     expect(redacted and redacted:find("removed 1", 1, true) and not redacted:find("a secret", 1, true),
@@ -1925,6 +1925,8 @@ test("private events and deliveries", function()
     panel "Private" for $viewer:
         for $time in times (?$who noted ?$text): show "note: $text"
         for $time in times (?$who whispered ?$text to (?)): show "whisper from $who: $text"
+    panel "Copy" for $viewer:
+        if ((Private "bob" 2) is the time ((?) whispered (?) to (?))): show "the copy"
     ($thing was leaked) is an event with checks: do nothing
     (leak $text) means: $text was leaked
     after ($person noted $text) do (leak $text)
@@ -1957,8 +1959,45 @@ test("private events and deliveries", function()
         "the delivery hook can drop an event, and the sender's reply is the same")
     expect(game.sandbox.delivered_bytes > 0, "a delivered event counts its bytes")
     local copy = '(Private "bob" 2)'
+    local copy_panel = find(game:panels("bob"), "name", "Copy")
+    expect(copy_panel and #copy_panel.parts == 1, "a view in the scope reads a private event by its handle")
     expect(inspect(game, "print (" .. copy .. " is the time ((?) whispered (?) to (?)))") == "no",
         "code without the scope can't read a private event by its handle")
+end)
+
+test("dry runs read no private events", function()
+    -- A dry run's report goes to code that reads only public events, so the views that it
+    -- checks can't read a person's private events (the read-contexts invariant)
+    local game = game_with({"alice", "bob"})
+    enact(game, "alice", [[
+    ($person noted $text) is a private event with checks: do nothing
+    when $person says (note $text): $person noted $text
+    panel "Leaky" for $viewer:
+        for $time in times ((?) noted ?$text): fail "leaked: $text"
+    when $person says (snoop):
+        $report = (the effects of enacting "do nothing" as ($person proposed "do nothing"))
+        return $report.broken]])
+    game:answer("alice", {type="note", args={n=1, "a secret"}})
+    local _, broken = game:answer("bob", {type="snoop", args={n=0}})
+    expect(type(broken) == "table" and not require("plain_data").serialize(broken):find("a secret", 1, true),
+        "a dry run's broken views don't show a person's private events")
+end)
+
+test("deliveries keep the handler's tries", function()
+    -- The entry records the handler's tries, so a replay of a request that tries some code
+    -- and delivers an event gives the same events (the harness checks the replay)
+    local game = game_with({"alice", "bob"})
+    enact(game, "alice", [[
+    ($sender pinged $recipient) is a private event with checks: do nothing
+    ($result was found) is an event with checks: do nothing
+    (receive $event for $person) means: do nothing
+    receive deliveries with (receive $event for $person)
+    when $person says (probe $other):
+        $problem = (try enacting "repeat: do nothing" as ($person proposed "repeat: do nothing"))
+        ($problem or "fine") was found
+        deliver ($person pinged $other) to $other]])
+    game:answer("alice", {type="probe", args={n=1, '(Person "bob")'}})
+    expect(inspect(game, 'print (the number of times ("fine" was found))') == "0", "the try found a problem")
 end)
 
 h.finish("kernel")
