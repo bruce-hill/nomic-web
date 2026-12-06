@@ -26,22 +26,22 @@
   --raised: #ffffff; --raised-border: #e5ebee;
   --raised-shadow: 0 8px 24px rgba(0,0,0,.18), 0 1px 3px rgba(0,0,0,.1);
   --backdrop: rgba(255,255,255,.95); --dialog-backdrop: rgba(15,26,28,.5);
-  --hover-tint: transparent; --quote-tint: rgba(0,0,0,.04);
-  --name-lightness: 32%; --avatar-lightness: 50%; --quote-edge-lightness: 50%;
+  --hover-tint: transparent;
+  --name-lightness: 32%; --avatar-lightness: 50%;
   --nt-word: #0f1a1c; --nt-op: #0a449b; --nt-var: #6a3ec2; --nt-num: #b35900; --nt-text: #00835c;
   --nt-esc: #d93900; --nt-key: #0a449b; --nt-punct: #576f76; --nt-comment: #8ba2ad;
   --bar-track: #e5ebee; --bar-other: #0a449b;
   /* The community's own colors: the logo's orange, the pills' grey, a hovered card's grey,
      and the side panel's cards */
   --brand: #ff4500; --pill: #e5ebee; --pill-hover: #d5dfe3; --card-hover: #f6f8f9; --side: #f6f8f9;
-  /* The text on the logo's orange, on the unread count, and on the current thread's chip.
+  /* The text on the logo's orange and on the current thread's chip.
      The current thread's chip has the text color as its background. */
-  --on-brand: #ffffff; --on-error: #ffffff; --on-text: #ffffff;
+  --on-brand: #ffffff; --on-text: #ffffff;
   /* The community's banner: its gradient, its name's color and its name's shadow */
   --banner: linear-gradient(120deg, #ff4500, #ff8717 45%, #ffb000 70%, #0dd3bb);
   --banner-text: #ffffff; --banner-shadow: 0 1px 3px rgba(0,0,0,.35);
-  /* The tint behind a message that mentions the person, and the border of a text box */
-  --mention-tint: #fff4e5; --field-border: #8ba2ad;
+  /* The border of a text box */
+  --field-border: #8ba2ad;
   /* The fill of the person's own downvote */
   --downvote: #6a5cff;
 }
@@ -57,16 +57,16 @@
   --raised: #1a1f22; --raised-border: #333d42;
   --raised-shadow: 0 8px 24px rgba(0,0,0,.6), 0 1px 3px rgba(0,0,0,.4);
   --backdrop: rgba(14,17,19,.95); --dialog-backdrop: rgba(0,0,0,.6);
-  --hover-tint: transparent; --quote-tint: rgba(255,255,255,.05);
-  --name-lightness: 72%; --avatar-lightness: 55%; --quote-edge-lightness: 55%;
+  --hover-tint: transparent;
+  --name-lightness: 72%; --avatar-lightness: 55%;
   --nt-word: #eef1f3; --nt-op: #648efc; --nt-var: #b39ef0; --nt-num: #f0a13a; --nt-text: #2cc58a;
   --nt-esc: #ff6b4a; --nt-key: #648efc; --nt-punct: #8ba2ad; --nt-comment: #71878f;
   --bar-track: #2a3236; --bar-other: #648efc;
   --brand: #ff4500; --pill: #2a3236; --pill-hover: #333d42; --card-hover: #181c1f; --side: #181c1f;
-  --on-brand: #ffffff; --on-error: #ffffff; --on-text: #0e1113;
+  --on-brand: #ffffff; --on-text: #0e1113;
   --banner: linear-gradient(120deg, #ff4500, #ff8717 45%, #ffb000 70%, #0dd3bb);
   --banner-text: #ffffff; --banner-shadow: 0 1px 3px rgba(0,0,0,.35);
-  --mention-tint: #2b1a12; --field-border: #4e5e64;
+  --field-border: #4e5e64;
   --downvote: #6a5cff;
 }
 
@@ -80,7 +80,6 @@ main { display: grid; grid-template-columns: minmax(0, 756px) 316px; justify-con
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 756px); }
 #panes, #chat, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
-#reply-bar { grid-column: 1; grid-row: 4; }
 form#editor { grid-column: 1; grid-row: 5; }
 /* The suggestions come and go as people type, so they don't take room in the page. The
    suggestions are positioned in the comment box's grid cell, on top of the box. The cell
@@ -88,9 +87,6 @@ form#editor { grid-column: 1; grid-row: 5; }
 #completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%; z-index: 4;
                border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 16px 0 0; }
-/* The Messages page fills the page, and its log scrolls inside the page */
-#messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch; height: calc(100vh - 88px); min-height: 420px;
-            margin-top: 16px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 72px; max-height: calc(100vh - 88px);
            margin-top: 16px; padding: 0; background: none; }
@@ -120,11 +116,10 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
 #new-proposal svg { width: 20px; height: 20px; }
 #new-proposal span { font-size: 0; }
 #new-proposal span::after { content: "Create"; font-size: 14px; }
-:is(#toggle-sidebar, #open-messages, #open-settings) { order: 4; width: 40px; height: 40px;
+:is(#toggle-sidebar, #open-settings) { order: 4; width: 40px; height: 40px;
   padding: 0; border-radius: 50%; color: var(--text); }
-:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: var(--pill); color: var(--text); }
-:is(#toggle-sidebar, #open-messages, #open-settings) svg { width: 20px; height: 20px; }
-#dm-unread { top: 2px; right: 2px; background: var(--error); color: var(--on-error); }
+:is(#toggle-sidebar, #open-settings):hover { background: var(--pill); color: var(--text); }
+:is(#toggle-sidebar, #open-settings) svg { width: 20px; height: 20px; }
 
 /* The threads are pill chips. The first chip goes to the home page. */
 #thread-list { position: static; flex-wrap: wrap; gap: 8px; max-width: none; margin: 0; padding: 16px 0 8px; overflow: visible;
@@ -135,8 +130,6 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
 .thread-tab[aria-current=page] { background: var(--text); box-shadow: none; color: var(--on-text); }
 .thread-tab:first-child { font-size: 0; }
 .thread-tab:first-child::before { content: "← Home" / "Home"; font-size: 12px; }
-.thread-tab.unseen { color: var(--text); font-weight: 700; }
-.thread-tab.unseen::after { color: var(--brand); }
 
 /* The home page is the community: its banner, the feeds as sort chips, and the posts as
    cards with lines between them (see js/feeds.js) */
@@ -162,8 +155,6 @@ button.feed-tab[aria-selected=true] { background: var(--pill); color: var(--text
 .feed-meta { display: contents; font-size: 12px; }
 .feed-starter { order: 1; color: var(--text); font-weight: 600; }
 .feed-starter::before { content: "u/"; }
-.feed-last { order: 2; color: var(--muted); }
-.feed-last::before { content: "• " / ""; }
 .feed-title { order: 3; flex-basis: 100%; margin: 4px 0 2px; color: var(--text); font-size: 18px; font-weight: 600;
               line-height: 1.3; }
 .feed-title:hover { text-decoration: none; }
@@ -222,15 +213,12 @@ button.reaction[data-emoji="👎"] { order: -1; margin-left: -4px; padding-left:
 .row:not(.first) .gutter time { display: none; }
 .text { font-size: 14px; line-height: 1.43; }
 .row .reactions { margin-top: 4px; }
-.row button.message-menu, .row button.revert { width: 32px; padding: 0; border: 0; border-radius: 50%; background: none;
-                                               color: var(--muted); }
-.row button.message-menu:hover { background: var(--pill); filter: none; }
-.row.mentioned { background: var(--mention-tint); box-shadow: none; border-radius: 12px; }
+.row button.revert { width: 32px; padding: 0; border: 0; border-radius: 50%; background: none;
+                     color: var(--muted); }
 .row.just-you { border-radius: 0 12px 12px 0; }
 .row.system { margin: 12px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 0; border-radius: 8px;
                                                                                   background: var(--side); }
-button.quote { border-radius: 8px; }
 
 /* People and references are links */
 :is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none; font-weight: 600; }
@@ -250,7 +238,6 @@ form#editor:focus-within { border-color: var(--text); }
 #send svg { display: none; }
 #send span { font-size: 0; }
 #send span::after { content: "Comment"; font-size: 12px; }
-#reply-bar { margin-top: 12px; border: 0; border-radius: 12px; background: var(--side); }
 #completions { background: var(--raised); }
 
 /* The side panel is a column of grey cards */
@@ -276,20 +263,12 @@ button.rule-ref { padding: 0 6px; }
 .rule-card, .rule-changes > li, .event-card { border-color: var(--border); border-radius: 16px; }
 .rule-card pre, .event-card pre { border: 0; background: var(--side); }
 
-/* The Messages page */
-#dm-new, #dm-send { border-radius: 999px; }
-#dm-find { border: 0; border-radius: 999px; background: var(--pill); }
-.dm-row[aria-current=page] { background: var(--pill); }
-#dm-editor { border: 1px solid var(--field-border); border-radius: 20px; }
-#dm-code, #dm-code-hl { border: 0; }
-#dm-code-hl { background: none; }
-
 /* Popups and dialogs are white cards with round corners */
 #profile, #menu { border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose) { border: 0; border-radius: 16px; background: var(--raised);
-                                                                    box-shadow: var(--raised-shadow); }
-:is(#settings, #login, #dm-report, #propose) h2 { font: 700 20px var(--sans); }
-:is(#settings, #dm-report, #propose) .buttons button.secondary { background: var(--pill); color: var(--text); }
+:is(#login form, #settings, #propose) { border: 0; border-radius: 16px; background: var(--raised);
+                                        box-shadow: var(--raised-shadow); }
+:is(#settings, #login, #propose) h2 { font: 700 20px var(--sans); }
+:is(#settings, #propose) .buttons button.secondary { background: var(--pill); color: var(--text); }
 #login input, .setting select, #proposal-title { border: 1px solid transparent; border-radius: 16px; background: var(--pill); }
 #login input { height: 48px; padding: 0 16px; }
 #propose textarea { border-radius: 16px; }

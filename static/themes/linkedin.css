@@ -16,8 +16,6 @@
   --icon-game: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z'/></svg>");
   --icon-rules: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill-rule='evenodd' d='M7 2h13v20H7a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zm11 16H7a1 1 0 0 0 0 2h11zM9 4v7l2.5-1.5L14 11V4z'/></svg>");
   --icon-post: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M21.13 2.86a3 3 0 0 0-4.17 0l-13 13L2 22l6.19-2L21.13 7a3 3 0 0 0 0-4.16zM6.77 18.57l-1.35-1.34L16.64 6 18 7.35z'/></svg>");
-  --icon-messaging: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M16 4H8a7 7 0 0 0 0 14h4v4l8.16-5.39A6.78 6.78 0 0 0 23 11a7 7 0 0 0-7-7zm-8 8.25A1.25 1.25 0 1 1 9.25 11 1.25 1.25 0 0 1 8 12.25zm4 0A1.25 1.25 0 1 1 13.25 11 1.25 1.25 0 0 1 12 12.25zm4 0A1.25 1.25 0 1 1 17.25 11 1.25 1.25 0 0 1 16 12.25z'/></svg>");
-  --icon-bell: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M22 19h-8.28a2 2 0 1 1-3.44 0H2v-1a4.52 4.52 0 0 1 1.17-2.83l1-1.17h15.7l1 1.17A4.42 4.42 0 0 1 22 18zM18.21 7.44A6.27 6.27 0 0 0 12 2a6.27 6.27 0 0 0-6.21 5.44L5 13h14z'/></svg>");
   --icon-gear: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path fill-rule='evenodd' d='M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L14.9 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.4 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.9h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'/></svg>");
   --icon-apps: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 3h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 10h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4zM3 17h4v4H3zm7 0h4v4h-4zm7 0h4v4h-4z'/></svg>");
   --icon-comment: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M7 9h10v1H7zm0 4h7v-1H7zm16-2a6.78 6.78 0 0 1-2.84 5.61L12 22v-4H8A7 7 0 0 1 8 4h8a7 7 0 0 1 7 7zm-2 0a5 5 0 0 0-5-5H8a5 5 0 0 0 0 10h6v2.28L19 15a4.79 4.79 0 0 0 2-4z'/></svg>");
@@ -35,8 +33,8 @@
   --raised: #ffffff; --raised-border: #e8e8e8;
   --raised-shadow: 0 0 0 1px rgba(140,140,140,.2), 0 4px 16px rgba(0,0,0,.24);
   --backdrop: rgba(244,242,238,.96); --dialog-backdrop: rgba(0,0,0,.75);
-  --hover-tint: rgba(0,0,0,.08); --quote-tint: rgba(0,0,0,.05);
-  --name-lightness: 32%; --avatar-lightness: 45%; --quote-edge-lightness: 50%;
+  --hover-tint: rgba(0,0,0,.08);
+  --name-lightness: 32%; --avatar-lightness: 45%;
   --nt-word: rgba(0,0,0,.9); --nt-op: #0a66c2; --nt-var: #7a3e9d; --nt-num: #915907; --nt-text: #01754f;
   --nt-esc: #cb112d; --nt-key: #0a66c2; --nt-punct: #666666; --nt-comment: #999999;
   --bar-track: #e8e8e8; --bar-other: #0a66c2;
@@ -45,13 +43,12 @@
      the cards' outline */
   --blue: #0a66c2; --blue-dark: #004182; --green: #01754f; --bubble: #f2f2f2; --flat-hover: #ebebeb;
   --card-shadow: 0 0 0 1px rgba(0,0,0,.08);
-  /* The tint behind a hovered secondary button, the text on the green and on the error
-     color, the grey cover of the left card, the outline of a text box and of a chip, the
-     background of a search box, and the bubbles of a comment that mentions the person and
-     of a comment that's just for you */
-  --blue-tint: rgba(112,181,249,.1); --on-green: #ffffff; --on-error: #ffffff; --cover: #a0b4b7;
+  /* The tint behind a hovered secondary button, the text on the green, the grey cover of
+     the left card, the outline of a text box and of a chip, the background of a search
+     box, and the bubble of a comment that's just for you */
+  --blue-tint: rgba(112,181,249,.1); --on-green: #ffffff; --cover: #a0b4b7;
   --field-border: #8c8c8c; --chip-border: #666666; --search-bg: #edf3f8;
-  --mention-bubble: #e8f3ff; --just-you-bubble: #f3ecf7;
+  --just-you-bubble: #f3ecf7;
   /* The default picture of a person: a grey silhouette */
   --ghost: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' fill='%23e9e5df'/><circle cx='24' cy='19' r='8' fill='%23a8a197'/><path d='M8 44c1.5-9.5 8-14 16-14s14.5 4.5 16 14z' fill='%23a8a197'/></svg>");
 }
@@ -68,16 +65,16 @@
   --raised: #1d2226; --raised-border: #38434f;
   --raised-shadow: 0 0 0 1px rgba(255,255,255,.15), 0 4px 16px rgba(0,0,0,.6);
   --backdrop: rgba(0,0,0,.92); --dialog-backdrop: rgba(0,0,0,.75);
-  --hover-tint: rgba(255,255,255,.08); --quote-tint: rgba(255,255,255,.08);
-  --name-lightness: 72%; --avatar-lightness: 65%; --quote-edge-lightness: 60%;
+  --hover-tint: rgba(255,255,255,.08);
+  --name-lightness: 72%; --avatar-lightness: 65%;
   --nt-word: rgba(255,255,255,.9); --nt-op: #71b7fb; --nt-var: #c79be2; --nt-num: #e7a33e; --nt-text: #7fc15e;
   --nt-esc: #fc9295; --nt-key: #71b7fb; --nt-punct: #a7a9ab; --nt-comment: #8c8f92;
   --bar-track: #38434f; --bar-other: #71b7fb;
   --blue: #71b7fb; --blue-dark: #a8d4ff; --green: #7fc15e; --bubble: #283036; --flat-hover: #2c3238;
   --card-shadow: 0 0 0 1px rgba(255,255,255,.08);
-  --blue-tint: rgba(112,181,249,.15); --on-green: rgba(0,0,0,.9); --on-error: rgba(0,0,0,.9); --cover: #4a5a5e;
+  --blue-tint: rgba(112,181,249,.15); --on-green: rgba(0,0,0,.9); --cover: #4a5a5e;
   --field-border: #8c99a6; --chip-border: #a7a9ab; --search-bg: #38434f;
-  --mention-bubble: #1f3a55; --just-you-bubble: #352b3f;
+  --just-you-bubble: #352b3f;
   --ghost: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' fill='%2338434f'/><circle cx='24' cy='19' r='8' fill='%238c99a6'/><path d='M8 44c1.5-9.5 8-14 16-14s14.5 4.5 16 14z' fill='%238c99a6'/></svg>");
 }
 
@@ -95,7 +92,6 @@ main:has(#sidebar.hidden) { grid-template-columns: 225px minmax(0, 555px); }
 #post-feeds { grid-column: 2; grid-row: 1; }
 #thread-menu { grid-column: 2; grid-row: 2; }
 .feed { grid-column: 2; grid-row: 3; }
-#reply-bar { grid-column: 2; grid-row: 4; }
 form#editor { grid-column: 2; grid-row: 5; }
 /* The suggestions come and go as people type, so they don't take room in the page. The
    suggestions are positioned in the comment box's grid cell, above the box. The cell
@@ -103,9 +99,6 @@ form#editor { grid-column: 2; grid-row: 5; }
 #completions { position: absolute; grid-column: 2 / 3; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%; z-index: 4;
                border: 0; border-radius: 8px; background: var(--panel); box-shadow: var(--raised-shadow); }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
-/* The Messages page fills the page, and its log scrolls inside the page */
-#messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch; height: calc(100vh - 100px); min-height: 420px;
-            border-radius: 8px; background: var(--panel); box-shadow: var(--card-shadow); overflow: hidden; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 3; grid-row: 1 / -1; width: auto; position: sticky; top: 76px; max-height: calc(100vh - 100px);
            padding: 0; background: none; }
@@ -130,13 +123,13 @@ header h1 a::before { content: "N" / "Nomic.party"; display: grid; place-items: 
 #status, #users { order: -1; font-size: 12px; }
 #users { margin: 0 auto 0 8px; }
 #views { order: 0; align-self: stretch; gap: 0; padding: 0; border-radius: 0; background: none; }
-:is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar) {
+:is(#views button, #new-proposal, #open-settings, #toggle-sidebar) {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
   align-self: stretch; min-width: 80px; height: 52px; padding: 0 4px; border-radius: 0; background: none; box-shadow: none;
   color: var(--muted); font: 400 12px/1.33 var(--sans); }
-:is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar):hover:not(:disabled) {
+:is(#views button, #new-proposal, #open-settings, #toggle-sidebar):hover:not(:disabled) {
   background: none; color: var(--text); text-decoration: none; }
-:is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar)::before {
+:is(#views button, #new-proposal, #open-settings, #toggle-sidebar)::before {
   content: ""; width: 24px; height: 24px; flex: none; background: currentColor; mask-position: center; mask-size: contain;
   mask-repeat: no-repeat; }
 #views button[aria-pressed=true] { background: none; box-shadow: inset 0 -2px 0 var(--text); color: var(--text); }
@@ -149,9 +142,6 @@ header h1 a::before { content: "N" / "Nomic.party"; display: grid; place-items: 
 #new-proposal::before { mask-image: var(--icon-post); }
 #new-proposal span { font-size: 0; }
 #new-proposal span::after { content: "Post"; font-size: 12px; }
-#open-messages { order: 2; }
-#open-messages::before { mask-image: var(--icon-messaging); }
-#open-messages::after { content: "Messaging"; }
 #open-settings { order: 4; }
 #open-settings::before { mask-image: var(--icon-gear); }
 #open-settings::after { content: "Settings ▾"; }
@@ -159,9 +149,7 @@ header h1 a::before { content: "N" / "Nomic.party"; display: grid; place-items: 
 #toggle-sidebar::before { mask-image: var(--icon-apps); }
 #toggle-sidebar::after { content: "Side panel ▾"; }
 #toggle-sidebar[aria-expanded=true] { color: var(--muted); }
-header :is(#new-proposal, #open-messages, #open-settings, #toggle-sidebar) svg { display: none; }
-#dm-unread { top: 2px; right: calc(50% - 20px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
-                      background: var(--error); color: var(--on-error); font: 600 11px/16px var(--sans); }
+header :is(#new-proposal, #open-settings, #toggle-sidebar) svg { display: none; }
 
 /* The left column is a card with a cover, a picture and the recent threads. The cover is
    the card's background, the picture is the card's first pseudo-element and the "Recent"
@@ -180,8 +168,6 @@ header :is(#new-proposal, #open-messages, #open-settings, #toggle-sidebar) svg {
 .thread-tab[aria-current=page] { background: none; box-shadow: inset 2px 0 0 var(--green); color: var(--text); }
 .thread-tab:first-child { font-size: 0; }
 .thread-tab:first-child::before { content: "⌂ Home feed" / "Home"; font-size: 12px; color: inherit; }
-.thread-tab.unseen { color: var(--text); font-weight: 700; }
-.thread-tab.unseen::after { color: var(--blue); }
 
 /* The home page is the feed. Above the posts is a line with "Sort by:" and the feeds. */
 [data-page=home] :is(.feed, #thread-menu) { display: none; }
@@ -204,14 +190,8 @@ button.feed-tab[aria-selected=true]::after { content: " ▾" / ""; font-size: 10
 .feed-item::before { content: ""; grid-column: 1; grid-row: 1 / 3; width: 48px; height: 48px; border-radius: 50%;
                      background: var(--ghost) center / cover; }
 .feed-meta { display: contents; }
-.feed-starter { grid-column: 2 / -1; grid-row: 1; align-self: end; justify-self: start; margin-left: 8px; color: var(--text); font-size: 14px; font-weight: 600; }
-.feed-item:not(:has(.feed-last)) .feed-starter { grid-row: 1 / 3; align-self: center; }
+.feed-starter { grid-column: 2 / -1; grid-row: 1 / 3; align-self: center; justify-self: start; margin-left: 8px; color: var(--text); font-size: 14px; font-weight: 600; }
 .feed-starter:hover { color: var(--blue); text-decoration: underline; }
-.feed-last { grid-column: 2 / -1; grid-row: 2; align-self: start; margin-left: 8px; display: flex; align-items: center; gap: 4px;
-             color: var(--muted); font-size: 12px; }
-.feed-last::after { content: "• " / ""; order: 1; }
-.feed-last::before { content: ""; order: 2; width: 14px; height: 14px; background: currentColor;
-                     mask: var(--icon-globe) center / contain no-repeat; }
 .feed-title { grid-column: 1 / -1; grid-row: 3; margin: 12px 0 2px; color: var(--text); font-size: 14px; font-weight: 600; }
 .feed-title:hover { color: var(--blue); text-decoration: none; }
 .feed-title::after { content: ""; position: absolute; inset: 0; }
@@ -306,18 +286,15 @@ button.reaction[data-emoji="🎉"]::after { content: "Celebrate"; }
 .row time { color: var(--muted); font-size: 12px; }
 .row:not(.first) .gutter time { display: none; }
 .text { font-size: 14px; line-height: 1.43; }
-.row button.message-menu, .row button.revert { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
-                                               background: none; color: var(--muted); }
-.row button.message-menu:hover:not(:disabled) { background: var(--flat-hover); }
-.row.mentioned, .row.just-you { background: none; box-shadow: none; }
-.row.mentioned .body { background: var(--mention-bubble); }
+.row button.revert { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+                     background: none; color: var(--muted); }
+.row.just-you { background: none; box-shadow: none; }
 .row.just-you .body { background: var(--just-you-bubble); }
 .row.just-you .text { color: var(--text); }
 .row.system { margin: 8px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 0; border-radius: 4px;
                                                                                    background: var(--panel); }
 #thread-menu pre.code, .panel-body pre.code { background: var(--bubble); }
-button.quote { border-radius: 4px; background: var(--quote-tint); color: var(--text); }
 
 /* People and references are blue links */
 :is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--blue);
@@ -343,9 +320,6 @@ form#editor::before { content: ""; width: 40px; height: 40px; flex: none; border
 #send span { font-size: 0; }
 #send span::after { content: "Post"; font-size: 14px; }
 form#editor:has(#send:disabled) #send { display: none; }
-#reply-bar { margin: 0; padding: 8px 16px; border: 0; border-radius: 0; background: var(--panel);
-             box-shadow: var(--card-shadow);
-             clip-path: inset(0 -1px); }
 
 /* The side panel is a column of white cards */
 #game { gap: 8px; }
@@ -373,26 +347,18 @@ button.rule-ref { padding: 0 6px; }
                                               box-shadow: var(--card-shadow); }
 .rule-card pre, .event-card pre { border: 0; background: var(--bubble); }
 
-/* The Messages page */
-#dm-new, #dm-send { border-radius: 24px; }
-#dm-find { border: 0; border-radius: 4px; background: var(--search-bg); }
-.dm-row[aria-current=page] { background: var(--search-bg); box-shadow: inset 2px 0 0 var(--green); }
-#dm-editor { border: 1px solid var(--field-border); border-radius: 8px; }
-#dm-code, #dm-code-hl { border: 0; }
-#dm-code-hl { background: none; }
-
 /* Popups and dialogs are white cards. A dialog's title has a line under it. */
 #profile, #menu { border: 0; border-radius: 8px; box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose) { border: 0; border-radius: 8px;
-                                                                    background: var(--panel);
-                                                                    box-shadow: var(--raised-shadow); }
-:is(#settings, #dm-report, #propose) h2 { margin: -20px -20px 4px; padding: 16px 24px; border-bottom: 1px solid var(--border);
-                                                         font: 400 20px var(--sans); }
+:is(#login form, #settings, #propose) { border: 0; border-radius: 8px;
+                                        background: var(--panel);
+                                        box-shadow: var(--raised-shadow); }
+:is(#settings, #propose) h2 { margin: -20px -20px 4px; padding: 16px 24px; border-bottom: 1px solid var(--border);
+                              font: 400 20px var(--sans); }
 #propose h2 { margin: 0; }
 #login h2 { font: 400 24px var(--sans); }
-:is(#settings, #dm-report, #propose) .buttons button { padding: 6px 16px; font-size: 16px; }
-:is(#settings, #dm-report, #propose) .buttons button.secondary { box-shadow: inset 0 0 0 1px var(--blue);
-                                                                                 background: none; color: var(--blue); }
+:is(#settings, #propose) .buttons button { padding: 6px 16px; font-size: 16px; }
+:is(#settings, #propose) .buttons button.secondary { box-shadow: inset 0 0 0 1px var(--blue);
+                                                     background: none; color: var(--blue); }
 #login input, .setting select, #proposal-title { border: 1px solid var(--field-border); border-radius: 4px;
                                                  background: var(--panel); }
 #login input { height: 52px; padding: 0 12px; font-size: 16px; }
@@ -403,7 +369,7 @@ button.rule-ref { padding: 0 6px; }
 
 @media (max-width: 1180px) {
   main { grid-template-columns: 225px minmax(0, 1fr) 300px; padding-left: 16px; padding-right: 16px; }
-  :is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar) { min-width: 64px; }
+  :is(#views button, #new-proposal, #open-settings, #toggle-sidebar) { min-width: 64px; }
   #status, #users { display: none; }
   header h1 { margin-right: auto; }
 }
@@ -415,7 +381,6 @@ button.rule-ref { padding: 0 6px; }
   #post-feeds { grid-column: 1; grid-row: 2; }
   #thread-menu { grid-column: 1; grid-row: 3; }
   .feed { grid-column: 1; grid-row: 4; }
-  #reply-bar { grid-column: 1; grid-row: 5; }
   form#editor { grid-column: 1; grid-row: 6; }
   #completions { grid-column: 1 / 2; grid-row: 6 / 7; }
   #sidebar { grid-column: 2; }
@@ -439,16 +404,15 @@ button.rule-ref { padding: 0 6px; }
   main { grid-template-columns: minmax(0, 1fr); padding: 12px 0 16px; }
   #thread-list { padding: 0 12px; }
   header { padding: 0 8px; }
-  :is(#views button, #new-proposal, #open-messages, #open-settings, #toggle-sidebar) { min-width: 44px;
-                                                                                                         flex: 1 1 0; font-size: 0; }
-  :is(#views button, #new-proposal, #open-messages, #open-settings)::after,
+  :is(#views button, #new-proposal, #open-settings, #toggle-sidebar) { min-width: 44px;
+                                                                       flex: 1 1 0; font-size: 0; }
+  :is(#views button, #new-proposal, #open-settings)::after,
   #new-proposal span::after, #views button[data-view=chat]::after { content: none; }
   #views { flex: 5 1 0; }
   #views button { flex: 1 1 0; }
   header h1 { margin-right: 8px; }
-  #dm-unread { right: calc(50% - 18px); }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 12px; background: var(--bg); }
-  :is(.feed-item, .feed-empty, .feed-problem, #thread-menu, .feed, form#editor, #reply-bar) { border-radius: 0; }
+  :is(.feed-item, .feed-empty, .feed-problem, #thread-menu, .feed, form#editor) { border-radius: 0; }
   .feed-tabs { padding: 0 12px; }
 }
 @media (max-width: 900px) {

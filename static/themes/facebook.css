@@ -22,17 +22,15 @@
   --raised: #ffffff; --raised-border: #ced0d4;
   --raised-shadow: 0 12px 28px rgba(0,0,0,.2), 0 2px 4px rgba(0,0,0,.1);
   --backdrop: rgba(240,242,245,.92); --dialog-backdrop: rgba(244,244,244,.8);
-  --hover-tint: transparent; --quote-tint: rgba(0,0,0,.04);
-  --name-lightness: 30%; --avatar-lightness: 50%; --quote-edge-lightness: 50%;
+  --hover-tint: transparent;
+  --name-lightness: 30%; --avatar-lightness: 50%;
   --nt-word: #050505; --nt-op: #1877f2; --nt-var: #8a3ffc; --nt-num: #c4422d; --nt-text: #2e7d32;
   --nt-esc: #c4422d; --nt-key: #1877f2; --nt-punct: #65676b; --nt-comment: #8a8d91;
   --bar-track: transparent; --bar-other: #1877f2;
   /* The group's own colors: comment bubbles, hovered controls, and the cards' shadow */
   --bubble: #f0f2f5; --control: #e4e6eb; --card-shadow: 0 1px 2px rgba(0,0,0,.2);
-  /* The tile of the group's picture, the bubble of a comment that mentions the person, and
-     the background of a quote button */
+  /* The tile of the group's picture */
   --logo-gradient: linear-gradient(135deg, #1877f2, #6b4fe8 55%, #e4405f);
-  --mention-bubble: #fff4d6; --quote-button: rgba(0,0,0,.05);
 }
 /* The dark mode: the social network's own dark mode, with dark grey cards on a near-black
    page */
@@ -47,14 +45,13 @@
   --raised: #242526; --raised-border: #3e4042;
   --raised-shadow: 0 12px 28px rgba(0,0,0,.5), 0 2px 4px rgba(0,0,0,.3);
   --backdrop: rgba(24,25,26,.92); --dialog-backdrop: rgba(0,0,0,.6);
-  --hover-tint: transparent; --quote-tint: rgba(255,255,255,.05);
-  --name-lightness: 72%; --avatar-lightness: 45%; --quote-edge-lightness: 55%;
+  --hover-tint: transparent;
+  --name-lightness: 72%; --avatar-lightness: 45%;
   --nt-word: #e4e6eb; --nt-op: #4599ff; --nt-var: #b794ff; --nt-num: #ff8a65; --nt-text: #6cd47a;
   --nt-esc: #ff8a65; --nt-key: #4599ff; --nt-punct: #b0b3b8; --nt-comment: #8a8d91;
   --bar-track: transparent; --bar-other: #2d88ff;
   --bubble: #3a3b3c; --control: #3a3b3c; --card-shadow: 0 1px 2px rgba(0,0,0,.4);
   --logo-gradient: linear-gradient(135deg, #1877f2, #6b4fe8 55%, #e4405f);
-  --mention-bubble: #4a4225; --quote-button: rgba(255,255,255,.08);
 }
 
 /* The window scrolls the whole page. The feed and the posts are a column in the middle,
@@ -67,7 +64,6 @@ main { display: grid; grid-template-columns: minmax(0, 680px) 340px; justify-con
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 680px); }
 #panes, #chat, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
-#reply-bar { grid-column: 1; grid-row: 4; }
 form#editor { grid-column: 1; grid-row: 5; }
 /* The suggestions come and go as people type, so they don't take room in the page. They
    are positioned in the comment box's grid cell. The cell names both of its lines, since
@@ -77,9 +73,6 @@ form#editor { grid-column: 1; grid-row: 5; }
                               z-index: 3; }
 #completions { z-index: 4; border-radius: 8px; box-shadow: var(--raised-shadow); border: 0; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
-/* The Messages page fills the page, and its log scrolls inside the page */
-#messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch; height: calc(100vh - 120px); min-height: 420px;
-            border-radius: 8px; overflow: hidden; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; padding: 0; background: none;
            position: sticky; top: 16px; max-height: calc(100vh - 32px); }
@@ -166,11 +159,8 @@ body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child)
 .row .tag { grid-column: 1; grid-row: 10; justify-self: start; margin: 3px 0 0 12px; }
 .row .head time { grid-column: 2; grid-row: 10; padding: 3px 12px 0; font-size: 12px; }
 .row.game .widgets .text { padding: 0; }
-.row button.message-menu, .row button.revert { align-self: center; border: 0; border-radius: 50%; padding: 2px 8px;
-                                               background: none; color: var(--muted); }
-.row button.message-menu:hover { background: var(--control); }
-.row.mentioned { background: none; box-shadow: none; }
-.row.mentioned .body > :is(:not(.head), .name) { background: var(--mention-bubble); }
+.row button.revert { align-self: center; border: 0; border-radius: 50%; padding: 2px 8px;
+                     background: none; color: var(--muted); }
 .row.just-you { background: none; padding-left: 0; border-left: 0; }
 .row.just-you .body > :is(:not(.head), .name) {
   background: color-mix(in srgb, var(--whisper) 10%, var(--panel));
@@ -179,7 +169,6 @@ body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child)
 .row.system { margin: 12px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { background: var(--panel);
   border-radius: 6px; }
-button.quote { background: var(--quote-button); border-radius: 6px; }
 
 /* People and references are bold names, like links */
 :is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; background: none; box-shadow: none; font-weight: 600; }
@@ -206,7 +195,6 @@ form#editor { position: relative; margin: 0; padding: 8px 16px 16px; border-top:
 #send { position: absolute; right: 22px; bottom: 20px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
         justify-content: center; background: var(--accent); color: var(--on-accent); }
 #send span { display: none; }
-#reply-bar { background: var(--panel); border: 0; border-top: 1px solid var(--border); }
 #completions { background: var(--panel); }
 
 /* The side panel is a column of cards */

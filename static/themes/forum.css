@@ -24,8 +24,8 @@
   --raised: #ffffff; --raised-border: #98aab1;
   --raised-shadow: 3px 3px 0 rgba(0,0,0,.18);
   --backdrop: rgba(229,229,229,.92); --dialog-backdrop: rgba(0,0,0,.3);
-  --hover-tint: #efefef; --quote-tint: #fafafa;
-  --name-lightness: 30%; --avatar-lightness: 42%; --quote-edge-lightness: 45%;
+  --hover-tint: #efefef;
+  --name-lightness: 30%; --avatar-lightness: 42%;
   --nt-word: #006600; --nt-op: #007700; --nt-var: #0000bb; --nt-num: #a0522d; --nt-text: #dd0000;
   --nt-esc: #c71585; --nt-key: #0000bb; --nt-punct: #007700; --nt-comment: #ff8000;
   --bar-track: #ffffff; --bar-other: #3d7fc7;
@@ -43,14 +43,14 @@
   /* The grey buttons, and the small buttons on posts and panels */
   --button-top: #ffffff; --button-bottom: #d6d6d6; --button-text: #000000; --button-border: #555555;
   --button-hover-top: #fafafa; --button-hover-bottom: #c2d6e3; --small-button-text: #333333;
-  /* Fields and the boxes of code and quotes inside posts */
+  /* Fields and the boxes of code inside posts */
   --field: #ffffff; --field-border: #555555; --inset: #fafafa; --code-text: #006600;
   /* The times on posts, and the edges of pictures and small buttons */
   --time: #444444; --time-faint: #777777; --frame-edge: #888888;
   /* The pictures' initials, and the game's picture */
   --avatar-text: #ffffff; --avatar-text-shadow: #000000;
   --game-avatar: linear-gradient(135deg, #c0392b, #6d1a12);
-  /* The yellow behind announcements and mentions, and the purple behind rows that are just for you */
+  /* The yellow behind notices, and the purple behind rows that are just for you */
   --highlight: #fff7d6; --highlight-edge: #e3c25a; --just-you-tint: #f3eafa;
   /* The bars' edges, and the colors that the bars mix in for their shine and shade */
   --bar-edge: #555555; --bar-shine: #ffffff; --bar-shade: #000000;
@@ -67,8 +67,8 @@
   --raised: #262a30; --raised-border: #4a5663;
   --raised-shadow: 3px 3px 0 rgba(0,0,0,.5);
   --backdrop: rgba(18,20,23,.92); --dialog-backdrop: rgba(0,0,0,.55);
-  --hover-tint: #262a30; --quote-tint: #24282d;
-  --name-lightness: 77%; --avatar-lightness: 55%; --quote-edge-lightness: 60%;
+  --hover-tint: #262a30;
+  --name-lightness: 77%; --avatar-lightness: 55%;
   --nt-word: #8fce8f; --nt-op: #6fc06f; --nt-var: #99acff; --nt-num: #e0a070; --nt-text: #ff8080;
   --nt-esc: #f08fc8; --nt-key: #99acff; --nt-punct: #6fc06f; --nt-comment: #ffa040;
   --bar-track: #1e2126; --bar-other: #5a9ae0;
@@ -101,7 +101,6 @@ main { border-top: 0; display: grid; grid-template-columns: minmax(0, 1fr) 280px
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
 #panes, #chat, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 10px 0 0; }
-#reply-bar { grid-column: 1; grid-row: 4; }
 /* The suggestions come and go as people type, so they don't take room in the page. They
    are positioned in the reply box's grid cell. The cell names both of its lines, since an
    absolute item's "auto" line is the page's edge. The suggestions sit on top of the reply
@@ -111,9 +110,6 @@ main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
 #completions { bottom: calc(100% - 10px); box-shadow: var(--raised-shadow); }
 form#editor { grid-column: 1; grid-row: 5; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; }
-/* The Messages page fills the board, and its log scrolls inside the page */
-#messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch;
-            height: calc(100vh - 150px); min-height: 420px; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 0; max-height: 100vh; }
 a:hover { color: var(--hover-link); }
@@ -151,7 +147,6 @@ header h1 { min-width: 150px; height: 56px; padding: 0 14px; display: grid; plac
 .thread-tab:first-child::before { content: "Nomic.party Index"; font-size: 12px; }
 .thread-tab[aria-current=page]:not(:first-child) { color: var(--text); background: none; box-shadow: none; }
 .thread-tab[aria-current=page]:not(:first-child)::before { content: "->"; margin: 0 6px; color: var(--text); }
-.thread-tab.unseen::after { content: none; }
 .feed { max-width: none; margin: 0 10px; }
 .feed > button.older { margin: 0 0 8px; }
 
@@ -208,11 +203,11 @@ button.feed-tab[aria-selected=true] { color: var(--text); }
 .group > .row:not(.first) .gutter { grid-column: 2; grid-row: 1; width: auto; padding-top: 1px; }
 .group > .row:not(.first) .gutter time { opacity: 1; padding: 0; font-size: 10px; color: var(--time-faint); }
 .group > .row .body { grid-column: 1; grid-row: 1; }
-.group > .row button.message-menu, .group > .row button.revert { grid-column: 3; grid-row: 1; margin-top: 4px;
-                                                                 padding: 0 5px; font: bold 9px var(--sans);
-                                                                 color: var(--small-button-text);
-                                                                 border: 1px solid var(--frame-edge); }
-.group > .row.first button.message-menu, .group > .row.first button.revert { margin-top: 6px; }
+.group > .row button.revert { grid-column: 3; grid-row: 1; margin-top: 4px;
+                              padding: 0 5px; font: bold 9px var(--sans);
+                              color: var(--small-button-text);
+                              border: 1px solid var(--frame-edge); }
+.group > .row.first button.revert { margin-top: 6px; }
 .row .avatar { width: 64px; height: 64px; border: 1px solid var(--frame-edge); border-radius: 0;
                color: var(--avatar-text); font: bold 28px var(--serif);
                text-shadow: 1px 1px 0 var(--avatar-text-shadow);
@@ -220,7 +215,6 @@ button.feed-tab[aria-selected=true] { color: var(--text); }
 .row.game .name { color: var(--error); }
 .row.game .avatar { border-radius: 0; color: var(--avatar-text); border-color: var(--frame-edge);
                     background: var(--game-avatar); }
-.group > .row.mentioned { background: var(--highlight); box-shadow: inset 3px 0 var(--announce); }
 .group > .row.just-you { background: var(--just-you-tint); padding-left: 5px; box-shadow: none; }
 .row.just-you .text { color: var(--text); }
 .row.just-you .tag { padding: 0 4px; border-radius: 0; }
@@ -233,8 +227,6 @@ button.feed-tab[aria-selected=true] { color: var(--text); }
                                color: var(--code-text); }
 :is(.widgets, .panel-body, .menu-section) pre.code { background: var(--inset); border-color: var(--rule-line);
                                                     border-radius: 0; }
-button.quote { border-radius: 0; background: var(--inset); border: 1px solid var(--rule-line); font: 11px var(--sans);
-               border-left: 3px solid hsl(var(--hue, 40) 55% var(--quote-edge-lightness)); }
 
 /* Notes about the connection are the board's announcements */
 .row.system { display: block; margin: 0 0 8px; padding: 4px 6px; border: 1px solid var(--highlight-edge);
@@ -278,15 +270,14 @@ button.panel-edit { border-radius: 2px; font: bold 9px var(--sans); line-height:
 
 /* The editor is the box for posting a reply, at the end of the topic */
 form#editor { margin: 10px 10px 0; border: 1px solid var(--line); background: var(--row2); }
-#completions, #reply-bar { border: 1px solid var(--line); background: var(--row1); }
-#reply-bar { margin: 10px 10px -11px; }
+#completions { border: 1px solid var(--line); background: var(--row1); }
 form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -16px 6px; padding: 5px 16px;
                       color: var(--head-label); font-weight: bold; font-size: 11px;
                       background: linear-gradient(var(--head), var(--head2)); }
 #code, #code-hl { border-radius: 0; border-color: var(--field-border); }
 #code-hl { background: var(--field); }
 #send { padding: 0 14px; }
-#completions, #reply-bar { background: var(--row1); }
+#completions { background: var(--row1); }
 
 /* The rules are the board's sticky topics */
 #rules h2 { font: bold 18px "Trebuchet MS", var(--sans); }

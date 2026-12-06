@@ -30,8 +30,8 @@
   --raised: #ffffff; --raised-border: #d6d6d6;
   --raised-shadow: 0 4px 20px rgba(0,0,0,.15), 0 0 0 1px rgba(0,0,0,.06);
   --backdrop: rgba(255,255,255,.96); --dialog-backdrop: rgba(0,0,0,.4);
-  --hover-tint: #f5f5f5; --quote-tint: rgba(0,0,0,.035);
-  --name-lightness: 30%; --avatar-lightness: 50%; --quote-edge-lightness: 70%;
+  --hover-tint: #f5f5f5;
+  --name-lightness: 30%; --avatar-lightness: 50%;
   --nt-word: #333333; --nt-op: #0077b3; --nt-var: #8d6bc8; --nt-num: #b57a00; --nt-text: #2a7d4b;
   --nt-esc: #d1453b; --nt-key: #0077b3; --nt-punct: #777777; --nt-comment: #999999;
   --bar-track: #e8e8e8; --bar-other: #6e7ad9;
@@ -57,9 +57,9 @@
      reactions have a grey border that darkens on hover. */
   --reaction-border: #d0d0d0; --reaction-hover-border: #999999;
   --mine-border: #92b8e0; --mine: #ebf3fb; --mine-text: #1d5f9e;
-  /* The line between groups of messages, a message that mentions the person, a row
-     that's just for you, and a mention of the person */
-  --divider: #ededed; --mentioned: #fdf0ef; --mentioned-edge: #e0786f; --just-you: #f3f0fa;
+  /* The line between groups of messages, a row that's just for you, and a mention of the
+     person */
+  --divider: #ededed; --just-you: #f3f0fa;
   --mention-me: #f3d4d1;
   /* The fill behind a mention or a reference, and the fill on hover */
   --pill-tint: rgba(0,0,0,.07); --pill-tint-hover: rgba(0,0,0,.12);
@@ -85,8 +85,8 @@
   --raised: #2c2c2c; --raised-border: #444444;
   --raised-shadow: 0 4px 20px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.4);
   --backdrop: rgba(29,29,29,.96); --dialog-backdrop: rgba(0,0,0,.6);
-  --hover-tint: #2a2a2a; --quote-tint: rgba(255,255,255,.05);
-  --name-lightness: 75%; --avatar-lightness: 65%; --quote-edge-lightness: 50%;
+  --hover-tint: #2a2a2a;
+  --name-lightness: 75%; --avatar-lightness: 65%;
   --nt-word: #e0e0e0; --nt-op: #5cb4e8; --nt-var: #b39ddb; --nt-num: #e0a93a; --nt-text: #5fbf86;
   --nt-esc: #ee7a70; --nt-key: #66c7c0; --nt-punct: #a0a0a0; --nt-comment: #8c8c8c;
   --bar-track: #333333; --bar-other: #7c87e0;
@@ -100,7 +100,7 @@
   --picked-border: #5361a8; --picked: #2a2f4f; --picked-text: #bcc5f7;
   --reaction-border: #444444; --reaction-hover-border: #777777;
   --mine-border: #3e6a96; --mine: #1e2f40; --mine-text: #a8cdf2;
-  --divider: #2e2e2e; --mentioned: #3a2524; --mentioned-edge: #c8625a; --just-you: #2a2536;
+  --divider: #2e2e2e; --just-you: #2a2536;
   --mention-me: #5a302c;
   --pill-tint: rgba(255,255,255,.08); --pill-tint-hover: rgba(255,255,255,.14);
   --code-border: #383838; --code: #1a1a1a;
@@ -138,11 +138,10 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 #views button[aria-pressed=true] { background: var(--selected); box-shadow: none; color: var(--text); }
 #new-proposal { order: 3; margin-left: 6px; border: 1px solid var(--control-border); color: var(--text);
                 background: var(--control); }
-:is(#toggle-sidebar, #open-messages, #open-settings) { order: 4; width: 30px; height: 30px; padding: 0;
+:is(#toggle-sidebar, #open-settings) { order: 4; width: 30px; height: 30px; padding: 0;
   border-radius: 4px; color: var(--icon); }
-:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: var(--hover-tint);
+:is(#toggle-sidebar, #open-settings):hover { background: var(--hover-tint);
   color: var(--icon-hover); }
-#dm-unread { background: var(--send); color: var(--on-send); }
 
 /* The left sidebar has the channel, and the channel's topics below the channel. The home
    page is the channel's own row. */
@@ -161,9 +160,6 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 .thread-tab:first-child::after { content: ""; position: absolute; left: 8px; top: 7px; width: 14px; height: 14px;
                                  background: var(--channel-dark); mask: var(--icon-hash) center / contain no-repeat; }
 .thread-tab:first-child::before { padding-left: 20px; }
-.thread-tab.unseen { font-weight: 700; }
-.thread-tab.unseen:not(:first-child)::after { content: "" / " (new)"; position: absolute; right: 10px; top: 50%; width: 8px;
-  height: 8px; margin-top: -4px; border-radius: 50%; background: var(--send); }
 
 /* The message list */
 #log { padding: 0 0 12px; }
@@ -204,7 +200,6 @@ button.feed-tab[aria-selected=true]::before { content: "✓ " / ""; }
 .feed-replies { grid-column: 5; grid-row: 1; justify-self: start; padding: 0 6px; border-radius: 9px;
                 background: var(--chip); color: var(--chip-text); font-size: 12px; font-weight: 600;
                 line-height: 18px; }
-.feed-last { grid-column: 6; grid-row: 1; justify-self: end; color: var(--muted); font-size: 13px; }
 .feed-body, .feed-item .reactions { display: none; }
 .feed-empty, .feed-problem { padding: 12px; border-top: 1px solid var(--border); }
 
@@ -261,10 +256,8 @@ button.reaction.mine { border-color: var(--mine-border); background: var(--mine)
 .row:not(.first) .gutter time { display: none; }
 .text { font-size: 15px; line-height: 1.4; }
 .row .reactions { margin-top: 4px; }
-.row button.message-menu, .row button.revert { width: 26px; padding: 0; border: 0; border-radius: 4px; background: none;
-                                               color: var(--muted); }
-.row button.message-menu:hover { background: var(--selected); filter: none; }
-.row.mentioned { background: var(--mentioned); box-shadow: inset 3px 0 0 var(--mentioned-edge); }
+.row button.revert { width: 26px; padding: 0; border: 0; border-radius: 4px; background: none;
+                     color: var(--muted); }
 .row.just-you { background: var(--just-you); box-shadow: inset 3px 0 0 var(--whisper); }
 .row.system { margin: 8px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code {
@@ -293,7 +286,6 @@ form#editor::before { content: "nomic  ›  this topic"; flex-basis: 100%; heigh
 #send:disabled { opacity: .55; }
 #send svg, #send span { display: none; }
 #send::before { content: ""; width: 16px; height: 16px; background: currentColor; mask: var(--icon-send) center / contain no-repeat; }
-#reply-bar { padding: 4px 16px; border: 0; border-top: 1px solid var(--border); background: var(--compose); }
 #completions { padding: 6px 16px; background: var(--bg); }
 
 /* The right sidebar */
@@ -327,25 +319,16 @@ button.rule-ref { padding: 0 6px; }
 .rule-card, .rule-changes > li, .event-card { border-color: var(--border); border-radius: 6px; }
 .rule-card pre, .event-card pre { border-radius: 4px; background: var(--code); }
 
-/* The Messages page */
-#dm-sidebar { background: var(--side); }
-#dm-new, #dm-send { background: var(--send); color: var(--on-send); }
-#dm-find { border: 1px solid var(--control-border); border-radius: 4px; }
-.dm-row[aria-current=page] { background: var(--selected); }
-#dm-editor { padding: 8px 12px; border-top: 1px solid var(--border); background: var(--compose); }
-#dm-code, #dm-code-hl { border: 1px solid var(--control-border); border-radius: 4px; font: 15px/1.4 var(--sans); }
-#dm-code-hl { background: var(--control); }
-
 /* Popovers and modals have the raised color and round corners. A modal's main button is blue, and its
    other buttons are grey. */
 #profile, #menu { border: 1px solid var(--raised-border); border-radius: 6px; box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose) { border: 0; border-radius: 8px;
-                                                                    background: var(--raised);
-                                                                    box-shadow: var(--raised-shadow); }
-:is(#settings, #login, #dm-report, #propose) h2 { font: 600 22px var(--sans); }
-:is(#settings, #dm-report, #propose, #login) .buttons button:not(.secondary), #connect {
+:is(#login form, #settings, #propose) { border: 0; border-radius: 8px;
+                                        background: var(--raised);
+                                        box-shadow: var(--raised-shadow); }
+:is(#settings, #login, #propose) h2 { font: 600 22px var(--sans); }
+:is(#settings, #propose, #login) .buttons button:not(.secondary), #connect {
   background: var(--send); color: var(--on-send); }
-:is(#settings, #dm-report, #propose) .buttons button.secondary { border: 0;
+:is(#settings, #propose) .buttons button.secondary { border: 0;
   background: var(--secondary); color: var(--text); }
 #login input, .setting select, #proposal-title { border: 1px solid var(--control-border); border-radius: 4px;
                                                  background: var(--control); }
@@ -367,8 +350,6 @@ button.rule-ref { padding: 0 6px; }
   #thread-list::before { content: none; }
   .thread-tab { padding: 2px 10px; }
   .thread-tab:first-child { padding-left: 8px; }
-  .thread-tab.unseen:not(:first-child)::after { content: " ●" / " (new)"; position: static; width: auto; height: auto; margin: 0;
-                                                border-radius: 0; background: none; color: var(--send); font-size: 10px; }
   #log-body { padding: 0 8px; }
   #thread-list { margin: 0 -8px; }
   .feed-item { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-rows: auto auto; padding: 6px 10px; row-gap: 2px; }
@@ -376,7 +357,6 @@ button.rule-ref { padding: 0 6px; }
   .feed-title { grid-column: 2 / -1; }
   .feed-starter { grid-column: 2; grid-row: 2; font-size: 13px; }
   .feed-replies { grid-column: 3; grid-row: 2; }
-  .feed-last { grid-column: 3; grid-row: 1; display: none; }
   .feed-items { padding-top: 0; background: none; }
   #sidebar { width: auto; border-left: 0; }
   form#editor { padding: 8px; }

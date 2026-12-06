@@ -19,10 +19,6 @@
               padding: 3px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); }
 .thread-tab:hover { color: var(--text); background: var(--panel); text-decoration: none; }
 .thread-tab[aria-current=page] { color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
-/* The button at the top of a conversation of direct messages that shows the older
-   messages */
-#dm-log-body > button.older { display: block; margin: 4px auto 8px; padding: 4px 12px; font-size: 12px; font-weight: 500;
-                       color: var(--text); background: var(--panel); border: 1px solid var(--border); }
 /* A thread's page starts with a card for the menu of the thread's reference, like a
    proposal and the vote on it. The thread's feed comes below. */
 #thread-menu { display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); max-width: 928px;
@@ -59,7 +55,6 @@ a.avatar:hover { text-decoration: none; }
 .gutter time { opacity: 0; padding-top: 3px; font-size: 10px; }
 .row:hover .gutter time, .row:focus-within .gutter time { opacity: 1; }
 .text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
-.row.mentioned { background: rgb(from var(--announce) r g b / .08); box-shadow: inset 3px 0 var(--announce); }
 /* A row that's just for you (see justYouRow), like the reply to your code, is tinted, with
    a dashed edge and a tag, so that more than color sets it apart. */
 .row.just-you { background: rgb(from var(--whisper) r g b / .17); box-shadow: none; padding-left: 13px;
@@ -94,7 +89,6 @@ time.relative > .when { user-select: none; }
 .ref-pill:hover { background: rgb(from var(--pill) r g b / .28); text-decoration: none; }
 .row.flash { animation: flash 1.5s ease-out; }
 @keyframes flash { from { background: rgb(from var(--accent) r g b / .25); } }
-.censored-message { color: var(--muted); font-style: italic; }
 .out { font: 13px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; padding: 6px 11px 0; }
 .out.error { color: var(--error); background: rgb(from var(--error) r g b / .08); border-left: 2px solid var(--error);
              border-radius: 0 4px 4px 0; margin-top: 6px; padding: 5px 10px; }

@@ -21,7 +21,6 @@
   --icon-game: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z'/></svg>");
   --icon-label: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M17.63 5.84A2 2 0 0 0 16 5L5 5.01A2 2 0 0 0 3 7v10a2 2 0 0 0 2 1.99L16 19a2 2 0 0 0 1.63-.84L22 12l-4.37-6.16zM16 17H5V7h11l3.55 5L16 17z'/></svg>");
   --icon-pencil: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z'/></svg>");
-  --icon-search: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16a6.47 6.47 0 0 0 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z'/></svg>");
   --icon-trash: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z'/></svg>");
 }
 /* The light mode: Gmail's default light theme */
@@ -36,8 +35,8 @@
   --raised: #ffffff; --raised-border: transparent;
   --raised-shadow: 0 2px 6px 2px rgba(60,64,67,.15), 0 1px 2px rgba(60,64,67,.3);
   --backdrop: #f0f4f9; --dialog-backdrop: rgba(32,33,36,.4);
-  --hover-tint: transparent; --quote-tint: rgba(0,0,0,.04);
-  --name-lightness: 32%; --avatar-lightness: 45%; --quote-edge-lightness: 50%;
+  --hover-tint: transparent;
+  --name-lightness: 32%; --avatar-lightness: 45%;
   --nt-word: #1f1f1f; --nt-op: #0b57d0; --nt-var: #8430ce; --nt-num: #b06000; --nt-text: #188038;
   --nt-esc: #c5221f; --nt-key: #0b57d0; --nt-punct: #5f6368; --nt-comment: #747775;
   --bar-track: #e9eef6; --bar-other: var(--accent);
@@ -51,10 +50,10 @@
   /* The border of the status chip and of the label chips, the border of the outlined
      buttons and fields, and the fill of the folder chip and of a hovered reaction */
   --chip-border: #c4c7c5; --outline: #747775; --chip: #dde3ea;
-  /* The fill of a reaction, the text on the unread count and on people's pictures */
-  --reaction: #edf2fa; --on-error: #ffffff; --on-avatar: #ffffff;
-  /* A message that mentions the person, its edge, and a mention of the person */
-  --mentioned: #fef7e0; --mentioned-edge: #f9ab00; --mention-me: #fde293; --mention-me-text: #7a4100;
+  /* The fill of a reaction, and the text on people's pictures */
+  --reaction: #edf2fa; --on-avatar: #ffffff;
+  /* A mention of the person, and the mention's text */
+  --mention-me: #fde293; --mention-me-text: #7a4100;
   /* The compose window's title bar, its title, its shadow, and the tint behind it */
   --title-bar: #f2f6fc; --title-bar-text: #041e49;
   --window-shadow: 0 8px 10px 1px rgba(0,0,0,.14), 0 3px 14px 2px rgba(0,0,0,.12),
@@ -79,8 +78,8 @@
   --raised: #2d2e30; --raised-border: transparent;
   --raised-shadow: 0 2px 6px 2px rgba(0,0,0,.4), 0 1px 2px rgba(0,0,0,.6);
   --backdrop: #111111; --dialog-backdrop: rgba(0,0,0,.6);
-  --hover-tint: transparent; --quote-tint: rgba(255,255,255,.05);
-  --name-lightness: 75%; --avatar-lightness: 45%; --quote-edge-lightness: 60%;
+  --hover-tint: transparent;
+  --name-lightness: 75%; --avatar-lightness: 45%;
   --nt-word: #e8eaed; --nt-op: #8ab4f8; --nt-var: #d7aefb; --nt-num: #fcad70; --nt-text: #81c995;
   --nt-esc: #f28b82; --nt-key: #78d9ec; --nt-punct: #9aa0a6; --nt-comment: #8e918f;
   --bar-track: #35363a; --bar-other: var(--accent);
@@ -88,8 +87,8 @@
   --icon: #c4c7c5; --row-line: #2d2e30; --control-hover: rgba(232,234,237,.08);
   --label: #c4c7c5; --folder-text: #e8eaed;
   --chip-border: #5f6368; --outline: #8e918f; --chip: #3c4043;
-  --reaction: #35363a; --on-error: #202124; --on-avatar: #ffffff;
-  --mentioned: #332d1a; --mentioned-edge: #fdd663; --mention-me: #5c4813; --mention-me-text: #fde293;
+  --reaction: #35363a; --on-avatar: #ffffff;
+  --mention-me: #5c4813; --mention-me-text: #fde293;
   --title-bar: #3c4043; --title-bar-text: #e8eaed;
   --window-shadow: 0 8px 10px 1px rgba(0,0,0,.5), 0 3px 14px 2px rgba(0,0,0,.4),
                    0 5px 5px -3px rgba(0,0,0,.6);
@@ -121,13 +120,12 @@ header h1 a:hover { text-decoration: none; }
           border: 1px solid var(--chip-border); border-radius: 18px; color: var(--text); font-weight: 500; }
 #status::before { margin-right: 6px; font-size: 14px; }
 /* The icon buttons are round */
-:is(#toggle-sidebar, #open-messages, #open-settings) { order: 2; width: 40px; height: 40px;
-                                                                            border-radius: 50%; color: var(--icon); }
-:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: var(--control-hover);
-                                                                                  color: var(--text); }
-:is(#toggle-sidebar, #open-messages, #open-settings) svg { width: 22px; height: 22px; }
+:is(#toggle-sidebar, #open-settings) { order: 2; width: 40px; height: 40px;
+                                       border-radius: 50%; color: var(--icon); }
+:is(#toggle-sidebar, #open-settings):hover { background: var(--control-hover);
+                                             color: var(--text); }
+:is(#toggle-sidebar, #open-settings) svg { width: 22px; height: 22px; }
 #toggle-sidebar[aria-expanded=true] { color: var(--icon); }
-#dm-unread { top: 2px; right: 2px; background: var(--error); color: var(--on-error); font-weight: 500; }
 
 /* The Compose button opens the proposal editor */
 #new-proposal { position: fixed; left: 8px; top: calc(var(--header-height) + 8px); z-index: 3; gap: 12px; height: 56px;
@@ -177,9 +175,6 @@ header h1 a:hover { text-decoration: none; }
 .thread-tab:not(:first-child) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
                                 line-height: 32px; }
 .thread-tab:not(:first-child)::before { display: inline-block; margin-right: 18px; vertical-align: -5px; }
-/* A label with unseen messages is bold, with a dot at the end */
-.thread-tab.unseen { color: var(--folder-text); font-weight: 700; }
-.thread-tab.unseen::after { content: " ●" / " (new)"; color: var(--accent); font-size: 10px; }
 
 /* The inbox. Each feed is a category tab, and the selected tab has a bar under it. */
 #log { padding: 0; }
@@ -213,7 +208,6 @@ button.feed-tab[aria-selected=true]::after { content: ""; position: absolute; le
 .feed-body, .feed-body * { white-space: nowrap; }
 .feed-body :is(p, div, pre, blockquote) { display: inline; margin: 0; padding: 0; border: 0; background: none; }
 .feed-replies { grid-column: 5; padding-left: 16px; color: var(--muted); font-size: 12px; }
-.feed-last { grid-column: 6; padding-left: 16px; font-size: 12px; font-weight: 700; text-align: right; }
 .feed-item .reactions { grid-column: 4; grid-row: 1; flex-wrap: nowrap; margin: 0 0 0 16px; }
 .feed-starter, .feed-item .reactions { position: relative; z-index: 1; }
 .feed-empty, .feed-problem { margin: 0; padding: 16px 24px; }
@@ -240,13 +234,10 @@ button.feed-tab[aria-selected=true]::after { content: ""; position: absolute; le
 .head time { margin-left: auto; font-size: 12px; }
 .row time { color: var(--muted); }
 .text { line-height: 20px; }
-.row.mentioned { background: var(--mentioned); box-shadow: inset 3px 0 var(--mentioned-edge); }
 .row.system { margin: 16px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 0; background: var(--bg); }
-button.quote { border-radius: 4px; }
-.row button.message-menu, .row button.revert { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
-                                               background: none; color: var(--icon); font-size: 16px; }
-.row button.message-menu:hover { background: var(--control-hover); }
+.row button.revert { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+                     background: none; color: var(--icon); font-size: 16px; }
 .row button.revert:hover { background: rgb(from var(--error) r g b / .1); color: var(--error); }
 
 /* Buttons in messages, menus and panels are outlined pills, like a mail's Reply button */
@@ -275,9 +266,8 @@ form#editor { flex-direction: column; align-items: flex-start; gap: 8px; margin:
 #code-hl { background: none; }
 #send { height: 36px; padding: 0 24px; border-radius: 18px; font: 500 14px var(--sans); }
 #send svg { display: none; }
-#completions, #reply-bar { margin: 0 24px 0 72px; border: 0; border-radius: 12px; }
+#completions { margin: 0 24px 0 72px; border: 0; border-radius: 12px; }
 #completions { background: var(--bg); }
-#reply-bar { border-left: 3px solid var(--accent); border-radius: 0 12px 12px 0; background: var(--bg); }
 
 /* The side panel is inside the card, on the right. Each panel is a pale rounded card. */
 #sidebar { padding: 16px 16px 16px 12px; background: var(--panel); }
@@ -306,39 +296,17 @@ button.panel-edit { border: 0; border-radius: 10px; background: var(--search); f
 .rule-card pre, .event-card pre { border: 0; background: var(--bg); }
 .rule-table tr.opens:hover td, .rule-table tr.opens[aria-expanded=true] td { background: var(--bg); }
 
-/* The Messages page fills the card. The current conversation is selected like a folder. */
-#dm-sidebar { background: var(--panel); }
-#dm-sidebar-head h2 { font: 400 18px var(--sans); }
-#dm-new { height: 36px; padding: 0 16px; border-radius: 12px; background: var(--compose); color: var(--compose-text);
-          font: 500 14px var(--sans); }
-#dm-find { height: 40px; padding: 0 16px; border: 0; border-radius: 20px; background: var(--search); font-size: 14px; }
-.dm-row { border-bottom-color: var(--row-line); }
-.dm-row:hover { box-shadow: var(--row-shadow); }
-.dm-row[aria-current=page] { background: var(--selected); box-shadow: none; }
-.dm-row .name { color: var(--text); }
-#dm-head { min-height: 56px; }
-#dm-block { height: 32px; padding: 0 14px; border: 1px solid var(--outline); border-radius: 16px; background: none;
-            font: 500 13px var(--sans); }
-#dm-menu-button { width: 32px; height: 32px; padding: 0; border-radius: 50%; }
-#dm-menu-button:hover { background: var(--control-hover); }
-#dm-log-body { max-width: none; }
-#dm-editor { margin: 8px 24px 16px; padding: 12px 16px; border: 0; border-radius: 16px; box-shadow: var(--card-shadow); }
-#dm-code, #dm-code-hl { padding: 4px 0; border: 0; }
-#dm-code-hl { background: none; }
-#dm-send { align-self: flex-end; height: 36px; padding: 0 20px; border-radius: 18px; font: 500 14px var(--sans); }
-
 /* Popups and dialogs are cards with round corners and pill buttons */
 #profile, #menu { border: 0; border-radius: 12px; }
-:is(#settings, #dm-report, #propose) { border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
-:is(#settings, #dm-report) h2 { font: 400 22px var(--sans); }
-:is(#settings, #dm-report, #propose) .buttons button { height: 36px; padding: 0 24px; border-radius: 18px;
-                                                                       font: 500 14px var(--sans); }
-:is(#settings, #dm-report, #propose) .buttons button.secondary { border: 0; background: none;
-                                                                                 color: var(--accent); }
-:is(#settings, #dm-report, #propose) .buttons button.secondary:hover { background: rgb(from var(--accent) r g b / .08);
-                                                                                       filter: none; }
+:is(#settings, #propose) { border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
+#settings h2 { font: 400 22px var(--sans); }
+:is(#settings, #propose) .buttons button { height: 36px; padding: 0 24px; border-radius: 18px;
+                                           font: 500 14px var(--sans); }
+:is(#settings, #propose) .buttons button.secondary { border: 0; background: none;
+                                                     color: var(--accent); }
+:is(#settings, #propose) .buttons button.secondary:hover { background: rgb(from var(--accent) r g b / .08);
+                                                           filter: none; }
 .setting select { padding: 6px 10px; border-color: var(--outline); background: var(--panel); }
-#dm-report blockquote, #dm-report-note { border-radius: 8px; }
 
 /* The proposal editor is a compose window in the bottom right corner. The title bar is
    pale, the fields are separated by lines, and Send is at the bottom left with the trash
@@ -405,7 +373,6 @@ button.panel-edit { border: 0; border-radius: 10px; background: var(--search); f
   .feed-item { grid-template-columns: minmax(0, 1fr) auto auto; padding: 10px 16px; }
   .feed-starter { grid-column: 1; grid-row: 1; padding-right: 8px; }
   .feed-replies { grid-column: 2; grid-row: 1; padding-left: 0; }
-  .feed-last { grid-column: 3; grid-row: 1; padding-left: 12px; }
   .feed-title { grid-column: 1 / -1; grid-row: 2; }
   .feed-body { grid-column: 1 / -1; grid-row: 3; padding-left: 0; }
   .feed-body::before { content: none; }
@@ -413,9 +380,8 @@ button.panel-edit { border: 0; border-radius: 10px; background: var(--search); f
   #thread-menu { padding: 16px; }
   .row { padding: 0 16px 0 12px; gap: 12px; }
   .feed > button.older { margin-left: 16px; }
-  form#editor, #completions, #reply-bar { margin-left: 12px; margin-right: 12px; }
+  form#editor, #completions { margin-left: 12px; margin-right: 12px; }
   #sidebar { background: var(--panel); }
-  #dm-editor { margin: 8px 12px 12px; }
 }
 @media (max-width: 600px) {
   #views button { padding: 0 10px; }

@@ -31,13 +31,12 @@
      panels. */
   --raised: #ffffff; --raised-border: #c4c8da;
   --raised-shadow: 0 12px 32px rgba(55,96,191,.18), 0 2px 6px rgba(55,96,191,.12);
-  /* The tints behind the login screen, behind dialogs, behind a hovered message and behind
-     a quote */
+  /* The tints behind the login screen, behind dialogs and behind a hovered message */
   --backdrop: rgba(225,226,231,.9); --dialog-backdrop: rgba(55,64,90,.35);
-  --hover-tint: rgba(55,96,191,.04); --quote-tint: rgba(55,96,191,.06);
+  --hover-tint: rgba(55,96,191,.04);
   /* Each person has a hue (see js/people.js). These lightnesses make the color of the
-     person's name, the person's picture, and the edge of a quote of the person. */
-  --name-lightness: 38%; --avatar-lightness: 55%; --quote-edge-lightness: 55%;
+     person's name and the person's picture. */
+  --name-lightness: 38%; --avatar-lightness: 55%;
   /* The colors of Nomsu's syntax (see nomsu.css) */
   --nt-word: #343b58; --nt-op: #006a83; --nt-var: #9854f1; --nt-num: #b15c00; --nt-text: #587539;
   --nt-esc: #007197; --nt-key: #118c74; --nt-punct: #6172b0; --nt-comment: #848cb5;
@@ -56,8 +55,8 @@
   --raised: #282c36; --raised-border: #414756;
   --raised-shadow: 0 12px 32px rgba(0,0,0,.6), 0 2px 6px rgba(0,0,0,.4);
   --backdrop: rgba(10,11,14,.85); --dialog-backdrop: rgba(10,11,14,.7);
-  --hover-tint: rgba(255,255,255,.025); --quote-tint: rgba(255,255,255,.04);
-  --name-lightness: 76%; --avatar-lightness: 70%; --quote-edge-lightness: 60%;
+  --hover-tint: rgba(255,255,255,.025);
+  --name-lightness: 76%; --avatar-lightness: 70%;
   --nt-word: #e6e9f2; --nt-op: #89ddff; --nt-var: #bb9af7; --nt-num: #ff9e64; --nt-text: #9ece6a;
   --nt-esc: #2ac3de; --nt-key: #73daca; --nt-punct: #9aa5ce; --nt-comment: #8089ab;
   --bar-track: var(--bg); --bar-other: var(--accent);

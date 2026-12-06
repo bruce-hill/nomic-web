@@ -42,8 +42,8 @@
   --raised: #f2f7f0; --raised-border: #9aab99;
   --raised-shadow: 0 4px 14px rgba(47,59,51,.3);
   --backdrop: rgba(218,228,217,.95); --dialog-backdrop: rgba(47,59,51,.45);
-  --hover-tint: rgba(255,255,255,.35); --quote-tint: rgba(47,59,51,.06);
-  --name-lightness: 30%; --avatar-lightness: 45%; --quote-edge-lightness: 50%;
+  --hover-tint: rgba(255,255,255,.35);
+  --name-lightness: 30%; --avatar-lightness: 45%;
   --nt-word: #2f3b33; --nt-op: #3b5a4a; --nt-var: #6b4c8a; --nt-num: #9a6a00; --nt-text: #2e7d32;
   --nt-esc: #b3261e; --nt-key: #3b5a4a; --nt-punct: #5b6b5d; --nt-comment: #8a988b;
   --bar-track: #c5d3c5; --bar-other: #3b5a4a;
@@ -87,8 +87,8 @@
   --raised: #1f2821; --raised-border: #3f4d44;
   --raised-shadow: 0 4px 14px rgba(0,0,0,.6);
   --backdrop: rgba(18,24,20,.95); --dialog-backdrop: rgba(0,0,0,.6);
-  --hover-tint: rgba(255,255,255,.04); --quote-tint: rgba(255,255,255,.05);
-  --name-lightness: 74%; --avatar-lightness: 50%; --quote-edge-lightness: 58%;
+  --hover-tint: rgba(255,255,255,.04);
+  --name-lightness: 74%; --avatar-lightness: 50%;
   --nt-word: #e2e9e3; --nt-op: #7fdcb6; --nt-var: #b89ae6; --nt-num: #e6b84a; --nt-text: #5fd07a;
   --nt-esc: #ff8a7a; --nt-key: #7fdcb6; --nt-punct: #9cab9f; --nt-comment: #82938a;
   --bar-track: #2a342d; --bar-other: #00e59b;
@@ -122,17 +122,12 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 1
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
 #panes, #chat, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
-#reply-bar { grid-column: 1; grid-row: 4; }
 form#editor { grid-column: 1; grid-row: 5; }
 /* The suggestions are positioned in the comment box's grid cell, on top of the box. The
    cell names both of its lines, since an absolute item's "auto" line is the page's edge. */
 #completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%; z-index: 4;
                border: 1px solid var(--button-border); border-radius: 0; box-shadow: var(--raised-shadow); }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 16px 0 0; }
-/* The Messages page fills the page, and its log scrolls inside the page */
-#messages { grid-column: 1 / -1; grid-row: 1 / -1; align-self: stretch; height: calc(100vh - 84px); min-height: 420px;
-            margin-top: 16px; border: 1px solid var(--border); border-radius: 0; overflow: hidden;
-            background: var(--panel); }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 60px; max-height: calc(100vh - 76px);
            margin-top: 16px; padding: 0; background: none; }
@@ -170,12 +165,11 @@ header h1 a::before { content: "" / ""; width: 17px; height: 24px; background: v
 #new-proposal svg { width: 14px; height: 14px; }
 #new-proposal span { font-size: 0; }
 #new-proposal span::after { content: "Submit"; font-size: 12px; }
-:is(#toggle-sidebar, #open-messages, #open-settings) {
+:is(#toggle-sidebar, #open-settings) {
   order: 4; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 3px; background: none; box-shadow: none;
   color: var(--bar-icon); }
-:is(#toggle-sidebar, #open-messages, #open-settings):hover { background: var(--bar-icon-hover);
-                                                                                     color: var(--bar-text); }
-#dm-unread { background: var(--green); color: var(--on-green); }
+:is(#toggle-sidebar, #open-settings):hover { background: var(--bar-icon-hover);
+                                             color: var(--bar-text); }
 
 /* The threads are a band of small tabs under the header. The first tab goes to the home
    page. */
@@ -189,7 +183,6 @@ header h1 a::before { content: "" / ""; width: 17px; height: 24px; background: v
                                  color: var(--bar-text); }
 .thread-tab:first-child { font-size: 0; }
 .thread-tab:first-child::before { content: "« Browse" / "Home"; font-size: 11px; }
-.thread-tab.unseen::after { color: var(--green); }
 
 /* The feeds are tabs on top of the gallery's panel. The current tab joins the panel. */
 [data-page=home] :is(.feed, #thread-menu) { display: none; }
@@ -225,7 +218,6 @@ button.feed-tab[aria-selected=true] { border-bottom-color: var(--light); backgro
 .feed-meta { display: flex; flex-direction: column; align-items: center; color: var(--muted); font-size: 11px; }
 .feed-starter { position: relative; z-index: 1; color: var(--muted); }
 .feed-starter::before { content: "by ~"; }
-.feed-last { display: none; }
 .feed-replies { order: 2; color: var(--muted); }
 .feed-body { display: none; }
 .feed-item .reactions { position: relative; z-index: 1; justify-content: center; margin: 3px 0 0; }
@@ -278,8 +270,7 @@ button.reaction.mine { border-color: var(--bar-bottom); background: var(--button
 .row:not(.first) .gutter time { display: none; }
 .text { padding-top: 3px; font-size: 12px; line-height: 1.5; }
 .row .reactions { margin-top: 4px; }
-.row button.message-menu, .row button.revert { width: 24px; height: 20px; padding: 0; }
-.row.mentioned { background: var(--mention-tint); box-shadow: inset 3px 0 0 var(--green); }
+.row button.revert { width: 24px; height: 20px; padding: 0; }
 .row.system { margin: 10px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 1px solid var(--border);
   border-radius: 0; background: var(--field); }
@@ -302,7 +293,6 @@ form#editor { flex-direction: column; align-items: flex-end; gap: 6px; margin: 1
 #send svg { display: none; }
 #send span { font-size: 0; }
 #send span::after { content: "Submit Comment"; font-size: 12px; }
-#reply-bar { margin-top: 12px; border: 1px solid var(--border); border-radius: 0; background: var(--band-2); }
 #completions { background: var(--light); }
 
 /* The side panel is a column of pale panels with bold green headings on a darker band */
@@ -330,21 +320,12 @@ button.rule-ref { padding: 0 5px; }
 .rule-card, .rule-changes > li, .event-card { border-color: var(--border); border-radius: 0; background: var(--light); }
 .rule-card pre, .event-card pre { border: 1px solid var(--band); background: var(--field); }
 
-/* The Messages page */
-#dm-sidebar { background: var(--band-2); }
-#dm-find { border: 1px solid var(--field-border); border-radius: 0; background: var(--field); }
-.dm-row[aria-current=page] { background: var(--light); }
-#dm-editor { border: 1px solid var(--field-border); border-radius: 0; background: var(--field); }
-#dm-code, #dm-code-hl { border: 0; }
-#dm-code-hl { background: none; }
-#dm-send { border-color: var(--green-edge); background: var(--green-button); color: var(--on-green); }
-
 /* Popups and dialogs are pale panels with a dark green title bar */
 #profile, #menu { border: 1px solid var(--button-border); border-radius: 0; background: var(--light);
                   box-shadow: var(--raised-shadow); }
-:is(#login form, #settings, #dm-report, #propose) {
+:is(#login form, #settings, #propose) {
   border: 1px solid var(--bar-bottom); border-radius: 0; background: var(--light); box-shadow: var(--raised-shadow); }
-:is(#settings, #login, #dm-report, #propose) h2 {
+:is(#settings, #login, #propose) h2 {
   color: var(--link); font: 700 16px var(--title-font); }
 /* The settings and the new post's dialog have a dark green title bar */
 :is(#settings, #propose) h2 { background: linear-gradient(var(--bar-top), var(--bar-bottom)); color: var(--bar-text);

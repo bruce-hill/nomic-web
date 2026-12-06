@@ -29,10 +29,10 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Icon buttons in the header. The side panel's icon is a window, and the window's right
    side is filled in when the side panel shows. The settings' icon is a gear. */
-#toggle-sidebar, #open-settings, #open-messages { display: grid; place-items: center; padding: 4px; background: none; color: var(--muted);
+#toggle-sidebar, #open-settings { display: grid; place-items: center; padding: 4px; background: none; color: var(--muted);
                                   border-radius: 6px; }
-#toggle-sidebar:hover, #open-settings:hover:hover, #open-messages:hover { color: var(--text);
-                                                                                          background: var(--bg); }
+#toggle-sidebar:hover, #open-settings:hover { color: var(--text);
+                                              background: var(--bg); }
 #toggle-sidebar svg, #open-settings svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
 #open-settings svg { stroke-linecap: round; stroke-linejoin: round; }
 #toggle-sidebar .fill { fill: currentColor; stroke: none; opacity: 0; transition: opacity .15s; }
@@ -75,14 +75,14 @@ button:disabled { opacity: .4; cursor: default; }
 #rc-login:hover { text-decoration: none; }
 #login .err { color: var(--error); min-height: 1em; }
 .hidden { display: none !important; }
-/* The dialogs: the settings, the report of a direct message (see messages.css) and the
-   proposal editor (see proposal.css). Each dialog sets its own maximum width. */
-:is(#settings, #dm-report, #propose) { width: calc(100% - 32px); padding: 0; border: 1px solid var(--border);
-                                       border-radius: 10px; background: var(--panel); color: var(--text); }
-:is(#settings, #dm-report, #propose)::backdrop { background: var(--dialog-backdrop); }
-:is(#settings, #dm-report, #propose) h2 { margin: 0; font-size: 17px; }
-:is(#settings, #dm-report, #propose) .buttons { display: flex; justify-content: flex-end; gap: 8px; }
-:is(#settings, #dm-report, #propose) .buttons button { padding: 8px 16px; }
+/* The dialogs: the settings and the proposal editor (see proposal.css). Each dialog sets its
+   own maximum width. */
+:is(#settings, #propose) { width: calc(100% - 32px); padding: 0; border: 1px solid var(--border);
+                           border-radius: 10px; background: var(--panel); color: var(--text); }
+:is(#settings, #propose)::backdrop { background: var(--dialog-backdrop); }
+:is(#settings, #propose) h2 { margin: 0; font-size: 17px; }
+:is(#settings, #propose) .buttons { display: flex; justify-content: flex-end; gap: 8px; }
+:is(#settings, #propose) .buttons button { padding: 8px 16px; }
 /* The settings (see js/settings.js). Each setting is a row with its name and its control. */
 #settings { max-width: 360px; }
 #settings form { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
@@ -182,14 +182,6 @@ pre.code.changes .change-note { font: 11px/1.6 var(--sans); color: var(--muted);
 .rule-view .rule-origin { color: var(--muted); font-size: 12px; }
 .rule-view pre.code { max-height: 50vh; overflow: auto; }
 .menu-note { color: var(--muted); }
-
-/* The speech bubble in the header opens the Messages page (see js/direct_messages.js), and
-   its badge shows the number of people who sent you messages that you haven't read. */
-#open-messages { position: relative; }
-#open-messages { text-decoration: none; }
-#open-messages svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-#dm-unread { position: absolute; top: 0; right: 0; min-width: 14px; padding: 0 3px; border-radius: 7px; font-size: 10px;
-          line-height: 14px; text-align: center; background: var(--accent); color: var(--on-accent); }
 
 /* The widgets for text inputs, tabs, stacks, paged lists and presence (see widgets.js) */
 .input { display: flex; gap: 6px; align-items: flex-end; }

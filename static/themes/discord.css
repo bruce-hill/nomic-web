@@ -25,8 +25,8 @@
   --raised: #ffffff; --raised-border: #e3e5e8;
   --raised-shadow: 0 8px 16px rgba(0,0,0,.12);
   --backdrop: rgba(242,243,245,.9); --dialog-backdrop: rgba(0,0,0,.5);
-  --hover-tint: #f5f6f7; --quote-tint: rgba(0,0,0,.03);
-  --name-lightness: 30%; --avatar-lightness: 50%; --quote-edge-lightness: 50%;
+  --hover-tint: #f5f6f7;
+  --name-lightness: 30%; --avatar-lightness: 50%;
   --nt-word: #313338; --nt-op: #005fcc; --nt-var: #005fcc; --nt-num: #a0249c; --nt-text: #8a5a00;
   --nt-esc: #b54a00; --nt-key: #005fcc; --nt-punct: #4e5058; --nt-comment: #6d6f78;
   --bar-track: #e3e5e8; --bar-other: var(--accent);
@@ -50,8 +50,8 @@
   --raised: #111214; --raised-border: #1e1f22;
   --raised-shadow: 0 8px 16px rgba(0,0,0,.24);
   --backdrop: rgba(0,0,0,.85); --dialog-backdrop: rgba(0,0,0,.7);
-  --hover-tint: #2e3035; --quote-tint: rgba(255,255,255,.03);
-  --name-lightness: 72%; --avatar-lightness: 55%; --quote-edge-lightness: 60%;
+  --hover-tint: #2e3035;
+  --name-lightness: 72%; --avatar-lightness: 55%;
   --nt-word: #dbdee1; --nt-op: #00a8fc; --nt-var: #00a8fc; --nt-num: #f47fff; --nt-text: #f0b232;
   --nt-esc: #ff9f43; --nt-key: #00a8fc; --nt-punct: #b5bac1; --nt-comment: #80848e;
   --bar-track: #1e1f22; --bar-other: var(--accent);
@@ -104,8 +104,7 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
                  padding: 6px; color: var(--muted); background: none; }
 #open-settings:hover { background: var(--hovered); color: var(--text); filter: none; }
 
-/* The home page and the threads are the channels. A channel with unseen messages is
-   brighter, with a pill at its left edge. */
+/* The home page and the thread are the channels. */
 #thread-list { position: fixed; left: var(--rail-width); top: 48px; bottom: 52px; width: var(--channels); z-index: 2;
                display: flex; flex-direction: column; gap: 2px; max-width: none; margin: 0; padding: 0 8px 8px;
                overflow-x: hidden; overflow-y: auto; background: none; border: 0; }
@@ -118,9 +117,6 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 .thread-tab:first-child { text-transform: lowercase; }
 .thread-tab:hover { background: var(--hovered); color: var(--text); text-decoration: none; }
 .thread-tab[aria-current=page] { background: var(--selected); color: var(--bright); box-shadow: none; }
-.thread-tab.unseen { color: var(--bright); font-weight: 600; }
-.thread-tab.unseen::after { content: ""; position: absolute; left: 0; top: 50%; width: 4px; height: 8px;
-                            margin-top: -4px; border-radius: 0 4px 4px 0; background: var(--bright); }
 
 /* The chat. Each group of messages starts with the sender's round picture and name. */
 #log { padding: 0 0 16px; }
@@ -136,8 +132,8 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 .row.game .name { color: var(--bright); }
 .row.game .name::after { content: "BOT"; margin-left: 4px; padding: 1px 4px; border-radius: 4px; vertical-align: 2px;
                          background: var(--accent); color: var(--on-accent); font-size: 10px; font-weight: 700; }
-.row button.message-menu, .row button.revert { color: var(--muted); background: var(--bg);
-                                               border-color: var(--border); }
+.row button.revert { color: var(--muted); background: var(--bg);
+                     border-color: var(--border); }
 .row.system { margin: 16px 0; }
 /* A message from the game with more than text is an embedded card */
 .row.game .widgets:has(> :not(.text)) { margin-top: 4px; padding: 10px 14px 14px; border-radius: 4px;
@@ -183,8 +179,8 @@ form#editor { position: relative; padding: 0 16px 24px; border-top: 0; backgroun
 #send { position: absolute; right: 26px; bottom: 30px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
         justify-content: center; }
 #send span { display: none; }
-#completions, #reply-bar { margin: 0 16px; border-top: 0; border-radius: 8px 8px 0 0;
-                                          background: var(--panel); }
+#completions { margin: 0 16px; border-top: 0; border-radius: 8px 8px 0 0;
+               background: var(--panel); }
 
 /* Popups, dialogs and the rules */
 #profile, #menu { border-radius: 8px; }
@@ -223,7 +219,6 @@ body:has(#panes.hidden) #status::before, body:has(#panes.hidden) #status::after 
                  overflow-x: auto; background: var(--bg); border-bottom: 1px solid var(--rail); }
   #thread-list::before { content: none; }
   .thread-tab { font-size: 14px; }
-  .thread-tab.unseen::after { content: " ●"; position: static; width: auto; height: auto; margin: 0; background: none; }
   #sidebar { width: auto; }
   .row { padding-right: 16px; }
 }
