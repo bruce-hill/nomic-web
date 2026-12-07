@@ -8,14 +8,13 @@ form#editor { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 10px 16px 1
    highlighted copy of the text shows through from behind. */
 .code-wrap { position: relative; display: flex; }
 #code-wrap { flex: 1; min-width: 0; }
-textarea, .code-hl { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
-                     font: 13px/1.45 var(--mono); tab-size: 4; white-space: pre-wrap;
-                     overflow-wrap: break-word; word-break: normal; scrollbar-gutter: stable; }
+.code-wrap textarea, .code-hl { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px;
+                                font: 13px/1.45 var(--mono); tab-size: 4; white-space: pre-wrap;
+                                overflow-wrap: break-word; word-break: normal; scrollbar-gutter: stable; }
 /* The textarea grows to fit the typed text */
-textarea { flex: 1; field-sizing: content; min-height: 84px; max-height: 40vh; resize: none; position: relative;
-           background: transparent; color: transparent; caret-color: var(--text); }
-textarea::placeholder { color: var(--muted); }
-textarea::selection { background: rgb(from var(--accent) r g b / .3); color: transparent; }
+.code-wrap textarea { flex: 1; field-sizing: content; min-height: 84px; max-height: 40vh; resize: none;
+                      position: relative; background: transparent; color: transparent; caret-color: var(--text); }
+.code-wrap textarea::selection { background: rgb(from var(--accent) r g b / .3); color: transparent; }
 .code-hl { position: absolute; inset: 0; margin: 0; overflow: hidden; pointer-events: none; user-select: none;
            background: var(--bg); border-color: transparent; color: var(--text); }
 /* The actions that fit the code being typed (see js/completion.js) */
@@ -26,13 +25,15 @@ textarea::selection { background: rgb(from var(--accent) r g b / .3); color: tra
 .completions .more { color: var(--muted); }
 .completions .chosen { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 /* The message that the typed text replies to (see replyTo in js/input.js) */
-#send { display: flex; align-items: center; gap: 6px; }
+/* The code box at the bottom of a thread's page starts one line tall. The Send button
+   stays at the bottom of the box, one line tall. */
+#code { min-height: 0; }
+#send { display: flex; align-items: center; gap: 6px; align-self: flex-end; padding: 8px 16px; }
 #send svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 /* On a phone, the textarea starts one line tall and grows. Like in other chat apps, the Send
    button is a small round button in the textarea's bottom corner. */
 @media (max-width: 600px) {
   form#editor { position: relative; padding: 8px 10px 10px; }
-  #code { min-height: 0; }
   #code, #code-hl { padding-right: 42px; }
   #send { position: absolute; right: 14px; bottom: 14px; width: 29px; height: 29px; padding: 0;
           border-radius: 50%; justify-content: center; }

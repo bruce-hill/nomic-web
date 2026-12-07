@@ -67,6 +67,9 @@ a.avatar:hover { text-decoration: none; }
                                background: var(--panel); border: 1px solid var(--border); border-radius: 4px; }
 .text code { padding: 0 4px; }
 .text pre.fenced { margin: 4px 0; padding: 7px 10px; }
+/* The side panel is too narrow for most lines of code, so code there scrolls sideways
+   rather than wrapping */
+.panel-body .text pre.fenced { white-space: pre; overflow-x: auto; }
 .nt-mention.me { color: var(--announce); background: rgb(from var(--announce) r g b / .16); box-shadow: 0 0 0 1px rgb(from var(--announce) r g b / .4); }
 /* Code that you ran that had a problem, with a button that puts it in the editor again */
 .row.run .name { color: var(--whisper); }

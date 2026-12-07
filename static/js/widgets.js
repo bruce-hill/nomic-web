@@ -140,7 +140,7 @@ function markRanges(line, text, ranges) {
 }
 
 // The note before a change that replaces nothing. Code that only runs once has its own note.
-const addedNote = (w) => w.once ? "Runs once, as the code is enacted:" : "Adds:";
+const addedNote = (w) => w.once ? "Runs once, as the code is enacted:" : "Adds to the rules:";
 
 // A part of some code, shown as its change to the rules (see Sandbox:changes). The change
 // shows the lines that the part replaces, the new lines, and the rule that has the

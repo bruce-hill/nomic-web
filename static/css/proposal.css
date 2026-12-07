@@ -16,11 +16,8 @@
 .propose-label-row button { margin-left: auto; padding: 4px 12px; }
 #proposal-title { padding: 7px 10px; font: inherit; color: var(--text); background: var(--bg);
                   border: 1px solid var(--border); border-radius: 6px; }
-/* The description is prose, so its text shows, unlike a textarea of code (see editor.css).
-   The description keeps its own height in the dialog's column. */
-#propose #proposal-description { flex: none; min-height: 84px; max-height: 30vh; font-family: var(--sans);
-                                 font-size: 14px; color: var(--text); background: var(--bg); caret-color: auto; }
-#propose #proposal-description::selection { color: var(--text); }
+/* The description keeps its own height in the dialog's column, and grows to fit its text */
+#proposal-description { flex: none; field-sizing: content; min-height: 84px; max-height: 30vh; resize: none; }
 /* The code fills the rest of the dialog */
 #proposal-code-wrap { flex: 1 0 auto; min-height: 200px; }
 #proposal-code { max-height: none; }

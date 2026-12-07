@@ -28,7 +28,8 @@ when $person says (unhide $target): $target was shown again by $person
     the last time ($message was hidden by ?$source)
     return {.hidden = "$source"}
 
-# A moderator can hide a message or a post, or show it again
+# A moderator can hide a message, or show it again. A post's page has the button to hide
+# the post (see 19-post-actions.nom).
 menu "Hide" on (Message $id) for $viewer:
     $message = (Message $id)
     unless (($viewer is a person) and ($message is a message)): return
@@ -37,12 +38,3 @@ menu "Hide" on (Message $id) for $viewer:
         button "Show message again": unhide $message
     ..else:
         button "Hide message": hide $message
-
-menu "Hide" on (Post $id) for $viewer:
-    $post = (Post $id)
-    unless (($viewer is a person) and ($post is a post)): return
-    unless ($viewer has moderator powers): return
-    if ($post is hidden):
-        button "Show post again": unhide $post
-    ..else:
-        button "Hide post": hide $post

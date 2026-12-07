@@ -32,8 +32,7 @@ when $person says (check proposal: $code):
         show "This needs $needs."
 
     for $broken in ($report.broken or {}): show "It would break $broken"
-    $events = (quantity (length of $report.events) "event")
-    show details "Enacting it would make $events happen.":
+    show details "What enacting it would do":
         for $event in $report.events: show code $event.text
 
 # A supermajority is also a majority, so "majority approval" is left out next to

@@ -94,7 +94,7 @@ end
 local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
     header={cells="cells"}, row={cells="cells"}, rule={number="rule"},
-    change={code="text", old="text?", rule="rule?", amends="yes or no?"},
+    change={code="text", old="text?", rule="rule?", amends="yes or no?", once="yes or no?"},
     button={label="text", run="text?", fill="text?", opens="text?", proposal_title="text?",
         proposal_description="text?", proposal_code="text?", disabled="yes or no?", reason="text?"},
     details={summary="text", parts="widgets"},

@@ -123,14 +123,16 @@ export function hueOf(id) {
 let online = new Set();
 export const isOnline = (id) => online.has(id);
 
-// Who's online, by ID. The presence widgets show it too (see widgets.js).
+// Who's online, by ID. The presence widgets show it too (see widgets.js). The header
+// lists the other people who are online by name. The header already shows the viewer.
 function showUsers(users) {
   online = new Set(users);
   document.querySelectorAll(".presence[data-person]").forEach((dot) => {
     dot.classList.toggle("online", online.has(dot.dataset.person));
   });
-  $("users").replaceChildren("Online: ");
-  users.forEach((id, i) => {
+  const others = users.filter((id) => id !== myId).sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+  $("users").replaceChildren(others.length ? "Online: " : "");
+  others.forEach((id, i) => {
     if (i) $("users").append(", ");
     $("users").append(element("b", null, [nameNode(id, "")]));
   });

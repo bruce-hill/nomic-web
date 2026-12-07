@@ -47,7 +47,6 @@ function initJoining() {
     save("nomic-name", msg.name);
     $("login").close();
     setStatus(true, msg.name);
-    addSystem(`Connected as ${msg.name}. See "How to play" in the side panel for how this works.`);
     chat.area.focus();
   });
   on("rejected", (msg) => {

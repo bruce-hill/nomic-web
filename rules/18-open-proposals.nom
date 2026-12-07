@@ -7,5 +7,3 @@ panel "Open proposals" for $viewer:
             $yes = (the number of "yes" votes on $prop)
             $no = (the number of "no" votes on $prop)
             show row (the author of $prop) $prop "$yes yes, $no no"
-
-    button "Propose something" opens the proposal editor

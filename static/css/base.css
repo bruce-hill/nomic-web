@@ -56,6 +56,10 @@ body:has(#rules:not(.hidden)) #toggle-sidebar { visibility: hidden; }
   #views button[data-view=game] { display: block; }
 }
 textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+/* A box for prose. A Nomsu editor's box looks different (see editor.css). */
+textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border);
+           border-radius: 6px; padding: 6px 10px; }
+textarea::placeholder { color: var(--muted); }
 button { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 6px; padding: 0 18px;
          font-weight: 600; cursor: pointer; user-select: none; }
 button:disabled { opacity: .4; cursor: default; }
@@ -141,10 +145,14 @@ button:disabled { opacity: .4; cursor: default; }
 :is(.widgets, .panel-body, .menu-section) td { padding: 3px 6px 3px 0; vertical-align: top; }
 :is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--announce); }
 :is(.widgets, .panel-body, .menu-section) .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-:is(.widgets, .panel-body, .menu-section) .buttons button { padding: 4px 12px; font-size: 12px; line-height: 18px; }
-:is(.widgets, .panel-body, .menu-section) .buttons button.unavailable { pointer-events: none; }
-:is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: var(--panel); color: var(--text);
-                                                                 border: 1px solid var(--border); }
+/* A thread's card puts the buttons of several sections in one row (see .menu-actions in
+   log.css) */
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { padding: 4px 12px; font-size: 12px;
+                                                                           line-height: 18px; }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.unavailable { pointer-events: none; }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { background: var(--panel);
+                                                                                color: var(--text);
+                                                                                border: 1px solid var(--border); }
 .menu-section pre.code { background: var(--bg); }
 /* Bars (see bar in js/widgets.js). Consecutive bars share columns, so their tracks line
    up. Each bar shows its count, and a theme can show its percentage instead. A bar's
@@ -183,9 +191,13 @@ pre.code.changes .change-note { font: 11px/1.6 var(--sans); color: var(--muted);
 .rule-view pre.code { max-height: 50vh; overflow: auto; }
 .menu-note { color: var(--muted); }
 
-/* The widgets for text inputs, tabs, stacks, paged lists and presence (see widgets.js) */
+/* The widgets for text inputs, tabs, stacks, paged lists and presence (see widgets.js). An
+   input's box grows to fit the typed text. The box starts one line tall, as tall as the
+   input's button. */
 .input { display: flex; gap: 6px; align-items: flex-end; }
-.input .input-text { flex: 1; min-height: 0; height: auto; resize: vertical; font: inherit; }
+.input .input-text { flex: 1; field-sizing: content; min-height: 0; max-height: 40vh; line-height: 20px;
+                     resize: none; }
+.input button { padding: 8px 14px; font-size: 13px; line-height: 18px; }
 .tab-bar { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
 .tab-bar button { padding: 3px 10px; border: 0; border-radius: 0; background: none; color: var(--muted); }
 .tab-bar button[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }

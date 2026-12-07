@@ -4,7 +4,7 @@ import {highlightNomsu} from "./lib/nomsu.js";
 import {referenceAt, referencesIn} from "./lib/references.js";
 import {displayText, fullTitle} from "./refs.js";
 
-// Light formatting for messages, including table talk. The formats are `code`, fenced code
+// Light formatting for messages. The formats are `code`, fenced code
 // blocks, *bold*, /italic/, _underline_, [links](https://example.com), bare links, and
 // references like (Person "guest:alice"). A fenced code block that starts with ```nomsu is
 // highlighted. The markers of *bold*, /italic/, and _underline_ only count at the edges of

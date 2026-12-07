@@ -2,8 +2,8 @@
 # order of the files is the order of the sections.
 
 # Each reaction shows its count. A reaction that the viewer chose ends with a check mark,
-# and clicking the reaction takes it back. The post's author sees the counts but can't
-# react.
+# and clicking the reaction takes it back. The post's author can't react, so the author
+# sees only the reactions that other people chose.
 menu "React" on (Post $id) for $viewer:
     $post = (Post $id)
     unless ($post is a post): return
@@ -21,16 +21,19 @@ menu "React" on (Post $id) for $viewer:
         return
 
     unless ($viewer can react to $post):
-        disabled button $label because "You can't react to your own post."
+        if ($count > 0):
+            disabled button $label because "You can't react to your own post."
+
         return
 
     button $label: react $emoji to (Post $id)
 
-# A moderator can hide a post
+# A moderator can hide a post, or show it again
 menu "Hide" on (Post $id) for $viewer:
     $post = (Post $id)
-    unless ($post is a post): return
-    unless ($viewer is a person): return
+    unless (($viewer is a person) and ($post is a post)): return
     unless ($viewer has moderator powers): return
-    if ($post is hidden): return
-    button "Hide post": hide $post
+    if ($post is hidden):
+        button "Show post again": unhide $post
+    ..else:
+        button "Hide post": hide $post
