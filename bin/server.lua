@@ -320,10 +320,11 @@ local function play(server, ws, id, profile)
     -- The client sends five kinds of messages:
     -- - {code} is code to run (see Game:submit). Only the sender sees the code and the
     --   code's errors.
-    -- - {menu, request} asks for the menu of something that the person clicked, by the
-    --   thing's reference (see Game:open_menu). The server answers with the same request
-    --   number. The server answers again whenever the menu changes, until {closed_menu =
-    --   request} says that the person closed the menu.
+    -- - {menu, request, page} asks for the menu of something that the person clicked, by
+    --   the thing's reference (see Game:open_menu). If `page` is true, it asks for the
+    --   thing's page instead. The server answers with the same request number. The server
+    --   answers again whenever the menu changes, until {closed_menu = request} says that
+    --   the person closed the menu.
     -- - {revert, reason} comes from an admin.
     -- - {ping=true} comes from the page every 25 seconds. The pings let the server drop a
     --   connection that has gone quiet, like a connection from a laptop that went to
@@ -355,7 +356,7 @@ local function play(server, ws, id, profile)
         elseif type(message.menu) == "string" then
             local request = math.tointeger(message.request)
             local sections, problem = call_game("That menu couldn't be worked out.", "open_menu", id, message.menu,
-                request)
+                request, message.page == true)
             queue_json(conn, {type="menu", request=request, sections=sections, error=problem})
         elseif message.closed_menu ~= nil then
             game:close_menu(id, math.tointeger(message.closed_menu))

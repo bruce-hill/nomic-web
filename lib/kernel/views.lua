@@ -599,11 +599,13 @@ function methods:add_reads(reads)
     if self.reads then views.merge_reads(self.reads, reads) end
 end
 
--- The menu that a person sees when they click a reference, worked out like panels. The
--- second result is the reads of the work (see Kernel:noting_reads). `viewer` is the
--- person's ID. The menu lists the sections that show something, in the same format as
--- panels. A person's menu gets the person.
-function methods:menu(stub, args, viewer, time)
+-- The menu that a person sees when they click a reference, or the reference's page if
+-- `page` is true, worked out like panels. The second result is the reads of the work (see
+-- Kernel:noting_reads). `viewer` is the person's ID. The result lists the sections that
+-- show something, in the same format as panels. A page has the menu's sections and then
+-- the page's own sections, and each of the page's own sections has `page` set to true. A
+-- person's menu and page get the person.
+function methods:menu(stub, args, viewer, time, page)
     return self:worked_out_noting_reads(time, function()
         local clickable = self.clickables[stub]
         if not clickable then error("That isn't clickable.", 0) end
@@ -612,14 +614,19 @@ function methods:menu(stub, args, viewer, time)
             targets[1] = self:person(args[1])
         end
         local sections = {}
-        for _, section in ipairs(clickable.sections) do
+        local function show(section, on_page)
             local function fn(v)
                 local given = {table.unpack(targets, 1, #args)}
                 given[#args + 1] = v
                 return section.fn(table.unpack(given, 1, #args + 1))
             end
             local shown = self:view_panel({name=section.name, fn=fn}, self:person(viewer))
+            shown.page = on_page or nil
             if shown.error or #shown.parts > 0 then sections[#sections + 1] = shown end
+        end
+        for _, section in ipairs(clickable.menu) do show(section, false) end
+        if page then
+            for _, section in ipairs(clickable.page) do show(section, true) end
         end
         return sections
     end)
@@ -658,11 +665,12 @@ end
 
 -- The clickable actions, sorted by stub (see Kernel:clickable). The entry format is
 -- {stub, pattern, rule}. `rule` is the rule that defines the first section of the
--- action's menu, or nil if no rule does.
+-- action's menu, or of the action's page if the menu has no sections, or nil if no rule
+-- does.
 function methods:clickable_list()
     local list = {}
     for stub, clickable in next, self.clickables do
-        local first = clickable.sections[1]
+        local first = clickable.menu[1] or clickable.page[1]
         list[#list + 1] = {stub=stub, pattern=clickable.pattern, rule=first and analysis.rule_of(self, first.fn)}
     end
     table.sort(list, function(a, b) return a.stub < b.stub end)

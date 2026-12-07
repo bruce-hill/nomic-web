@@ -115,8 +115,10 @@ button.reaction.mine { color: var(--text); border-color: var(--accent, var(--mut
 /* A message in a thread (see message in js/widgets.js). The message's time opens the
    message's menu. */
 .row.message { position: relative; padding-left: 0; padding-right: 0; border-radius: 6px; }
-/* The viewer's own messages have a tinted edge, so that a conversation shows who said what */
-.row.message.mine { box-shadow: inset 3px 0 0 hsl(var(--hue) 55% var(--avatar-lightness)); }
+/* The viewer's own messages have a tinted background, so that a conversation shows who said
+   what */
+.row.message.mine { background: hsl(var(--hue) 55% var(--avatar-lightness) / .08); }
+.row.message.mine:hover { background: hsl(var(--hue) 55% var(--avatar-lightness) / .14); }
 /* The button that opens a message's menu shows when the message is hovered or focused. A
    touch screen can't hover, so there the button always shows. */
 button.message-actions { position: absolute; top: 0; right: 4px; padding: 0 8px; font-size: 16px; line-height: 22px;

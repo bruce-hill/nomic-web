@@ -37,7 +37,7 @@ function Game:show_panels()
         if open and self.sandbox:changed_since(open.reads) then
             local sandbox = self.sandbox
             local worked, reads, sections, problem = xpcall(sandbox.noting_reads, debug.traceback, sandbox,
-                self.menu, self, id, open.reference)
+                self.menu, self, id, open.reference, open.page)
             if not worked then
                 self.log("working out a menu failed: " .. tostring(reads))
                 reads, sections, problem = nil, nil, "That menu couldn't be worked out."

@@ -171,7 +171,7 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   numbers, booleans, people and nil, so give each value that rules will query an argument
   of its own. An event has at most 6 arguments, and each argument is at most 64 KB, as
   text or as a table.
-- **Panels, menus, feeds and replies are views.** A view is code that shows widgets in
+- **Panels, menus, pages, feeds and replies are views.** A view is code that shows widgets in
   order. The widgets include `show "text"`, `show heading "..."`, `show code $code`,
   `show header "Player" "Points"`, `show row $p ($p's points)`,
   `button "Vote yes": vote yes on (Proposal $id)`,
@@ -179,16 +179,18 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   `disabled button "Vote yes" because "You voted."` (see `KERNEL.md`). Consecutive rows
   form a table. An action that a view calls can show widgets too, so views can share
   widgets. Rules define views with `panel "Scoreboard" for $viewer: ...` and
-  `menu "Vote" on (Proposal $n) for $viewer: ...`. A post's page is the post's menu, and
-  the rules end it with the post's thread (see `rules/32-threads.nom`).
+  `menu "Vote" on (Proposal $n) for $viewer: ...`. A post's page shows the post's menu and
+  then the sections that `page "Messages" on (Post $id) for $viewer: ...` defines, like
+  the post's thread (see `rules/32-threads.nom`). A popup of the menu doesn't show the
+  page's sections.
 - **Buttons only run actions that players can say.** A button's code is calls of actions
   that players can say, with the arguments written out as the page shows them, like `vote
   yes on (Proposal 15)`. The page shows this code when someone hovers over the
   button. Clicking the button runs the code as if the player typed it. Messages are text,
   so people's chat can't have buttons.
-- **Panels and menus can't change the game.** The game works out a panel or a menu, and
-  then undoes every change that its code made. The game only works out panels for people
-  who are online.
+- **Panels, menus and pages can't change the game.** The game works out a panel, a menu
+  or a page, and then undoes every change that its code made. The game only works out
+  panels for people who are online.
 - **References are code.** Text mentions a clickable thing, like a person or a message, as
   a call with literal arguments. Examples are `(Person "rc:1234")`, `(Message 42)` and
   `(Proposal 15)`. A reference means the same in a message as in code. The page shows

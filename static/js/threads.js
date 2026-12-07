@@ -9,10 +9,10 @@ import {threadAddress} from "./messages.js";
 import {profileElements} from "./profile.js";
 import {hueOf} from "./people.js";
 
-// A thread is the page of a reference, like "(Post 7)". The page is the reference's menu,
-// which the rules define, and which ends with the thread's messages and a box to reply
-// (see rules/32-threads.nom). The address of a thread's page is "#" and the reference,
-// like "#(Post%207)".
+// A thread is the page of a reference, like "(Post 7)". The rules define the page as the
+// reference's menu followed by the page's own sections. A post's page ends with the
+// thread's messages and a box to reply (see rules/32-threads.nom). The address of a
+// thread's page is "#" and the reference, like "#(Post%207)".
 //
 // The page has two kinds of pages, and the body's data-page says which one is showing.
 // "home" is the page at "#", which shows the feeds (see feeds.js). "thread" is the page of a
@@ -94,8 +94,12 @@ function threadsConnected() {
 export function initThreads() {
   on("welcome", threadsConnected);
   on("titles", (msg) => receiveTitles(msg.titles));
-  // The profiles come with the list of people
-  on("users", showThreadProfile);
+  // The profiles come with the list of people. The breadcrumb shows a person's page by
+  // the person's name.
+  on("users", () => {
+    showThreadList();
+    showThreadProfile();
+  });
   window.addEventListener("hashchange", () => showThread());
   // The site title goes to the home page, even from the rules page or the home page
   // itself

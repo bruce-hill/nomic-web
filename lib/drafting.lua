@@ -189,10 +189,12 @@ can redefine one at a time, like the starting rules do. Name an action with a ph
 verb, like `(the title of $prop)` or `(announce $message)`. A one-word name like
 `(score $p)` clashes with the variable `$score`.
 
-Panels, menus and posts are views. A view shows widgets, like `show "text"`,
+Panels, menus, pages and posts are views. A view shows widgets, like `show "text"`,
 `show header "Player" "Points"`, `show row $p ($p's points)` and
 `button "Vote yes": vote yes on (Proposal $id)`. A button runs actions that players can
-say. Panels and menus can't change the game.
+say. Panels, menus and pages can't change the game. A reference's page shows the
+reference's menu and then the page's own sections, like a post's thread. Rules define
+those sections with `page $name on (Post $id) for $viewer: ...`.
 
 ```nomsu
 panel "Scoreboard" for $viewer:

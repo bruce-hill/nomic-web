@@ -596,6 +596,26 @@ test("views: styled buttons and text inputs", function()
         "a widget without a style has none")
 end)
 
+test("views: a page has the menu's sections and then its own", function()
+    -- A reference's page shows the reference's menu and then the page's own sections. A
+    -- menu doesn't show the page's sections (see `page $name on $call for $viewer` in
+    -- KERNEL.md).
+    local game = game_with({"alice"})
+    enact(game, "alice", [[
+    (Wave $n) is clickable
+    page "Talk" on (Wave $n) for $viewer: show "talk about wave $n"
+    menu "Look" on (Wave $n) for $viewer: show "a wave"]])
+    local function names(sections)
+        local list = {}
+        for _, section in ipairs(sections or {}) do list[#list + 1] = section.name .. (section.page and "*" or "") end
+        return table.concat(list, ",")
+    end
+    expect(names(game:menu("alice", "(Wave 1)")) == "Look", "a menu leaves out the page's sections")
+    expect(names(game:menu("alice", "(Wave 1)", true)) == "Look,Talk*", "a page has the menu and then its own sections")
+    enact(game, "alice", [[    stop showing page "Talk" on (Wave $n)]])
+    expect(names(game:menu("alice", "(Wave 1)", true)) == "Look", "a page's section can be removed")
+end)
+
 test("requests: requests that fail", function()
     -- A request that the rules fail to handle does nothing. The game undoes the rules'
     -- changes from before the failure, and doesn't deliver the rules' messages.

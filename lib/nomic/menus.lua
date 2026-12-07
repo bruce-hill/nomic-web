@@ -7,11 +7,12 @@ local Game = {}
 
 -- The menu that a person sees on clicking something. `reference` names the clicked thing
 -- (see references.lua). The reference can be like "(Proposal 15)". The reference can also
--- name a person who has come to the game, like '(Person "guest:alice")'. The menu is a list of
--- the sections that show something, and each section is like a panel (see Kernel:menu).
--- Returns nil and the problem if the clicked thing has no menu. Menus can't change the
--- game.
-function Game:menu(person, reference)
+-- name a person who has come to the game, like '(Person "guest:alice")'. The menu is a
+-- list of the sections that show something, and each section is like a panel (see
+-- Kernel:menu). If `page` is true, the result is the clicked thing's page instead, which
+-- has the menu's sections and then the page's own sections. Returns nil and the problem
+-- if the clicked thing has no menu. Menus and pages can't change the game.
+function Game:menu(person, reference, page)
     local stub, args = self.sandbox:reference(reference)
     if not stub then return nil, "Only something clickable has a menu." end
     if stub == "Person" and not self.sandbox:profile(args[1]) then
@@ -20,21 +21,21 @@ function Game:menu(person, reference)
     if not self.sandbox:profile(person) then return nil, "Only people who have come to the game have menus." end
     local time = self:now()
     return Limits.run_unlimited(function()
-        local sections, menu_reads = self.sandbox:menu(stub, args, person, time)
+        local sections, menu_reads = self.sandbox:menu(stub, args, person, time, page == true)
         self.sandbox:add_reads(menu_reads)
         return sections
     end)
 end
 
--- Open a menu for a person (see Game:menu). Whenever the game changes, it works out
--- the menu again with the person's panels (see Game:show_panels). The game stops when the
--- person closes the menu or opens another one. `request` is the page's name for the menu.
--- The game sends `request` to the page with each change. Returns the menu, or nil and the
--- problem, like Game:menu.
-function Game:open_menu(person, reference, request)
-    local reads, sections, problem = self.sandbox:noting_reads(self.menu, self, person, reference)
-    self.menus[person] = {reference=reference, request=request, shown=plain_data.serialize({sections, problem}),
-        reads=reads}
+-- Open a menu or a page for a person (see Game:menu). Whenever the game changes, it works
+-- out the menu again with the person's panels (see Game:show_panels). The game stops when
+-- the person closes the menu or opens another one. `request` is the page's name for the
+-- menu. The game sends `request` to the page with each change. Returns the menu, or nil
+-- and the problem, like Game:menu.
+function Game:open_menu(person, reference, request, page)
+    local reads, sections, problem = self.sandbox:noting_reads(self.menu, self, person, reference, page)
+    self.menus[person] = {reference=reference, page=page, request=request,
+        shown=plain_data.serialize({sections, problem}), reads=reads}
     return sections, problem
 end
 

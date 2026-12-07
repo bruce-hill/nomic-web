@@ -119,7 +119,8 @@ button.settling:disabled { opacity: 1; }
 /* A person's profile is in the profile popup and at the top of the person's page (see
    #thread-profile in log.css) */
 :is(#profile, #thread-profile) .profile-heading { display: flex; align-items: center; gap: 12px; }
-:is(#profile, #thread-profile) .avatar { flex: none; width: 56px; height: 56px; font-size: 28px; border-radius: 8px; }
+:is(#profile, #thread-profile) .profile-heading .avatar { flex: none; width: 56px; height: 56px; font-size: 28px;
+                                                          border-radius: 8px; }
 :is(#profile, #thread-profile) .profile-titles { min-width: 0; overflow-wrap: anywhere; }
 :is(#profile, #thread-profile) .profile-name { font-size: 16px; font-weight: 700;
                                                color: hsl(var(--hue) 70% var(--name-lightness)); }

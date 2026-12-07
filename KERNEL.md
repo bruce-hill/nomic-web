@@ -24,8 +24,9 @@ People are everyone who has come to the game.
   $profile) for them.
 - `($value is a person)`: Whether a value is a person.
 - Messages, threads, reactions and hiding are events and views that the rules define. The
-  kernel knows nothing about them. A post's page is the post's menu, and the rules end it
-  with the thread's messages and a box to reply (see rules/32-threads.nom).
+  kernel knows nothing about them. A post's page has the post's menu and then the page's
+  own sections. The rules end the page with the thread's messages and a box to reply (see
+  rules/32-threads.nom).
 - Notifications are events that the rules define, like ($person was notified $text about
   $ref). The kernel knows nothing about them. The rules show them in a panel (see
   rules/23-notifications.nom).
@@ -94,7 +95,7 @@ People are everyone who has come to the game.
   with the key "hook: delivery".
 - `(an attestation of $event)`: An attestation of an event, like (an attestation of
   (Private "guest:bob" 3)). It says that the event happened and that the person who
-  attested it could read it. Only a panel, a menu or a feed can attest, and its viewer
+  attested it could read it. Only a panel, a menu, a page or a feed can attest, and its viewer
   attests. A dry run's views can't attest. The event is a handle of an event that the
   viewer can read. An attestation is plain data, {.body, .signature}. The body is {.stub,
   .args, .attested_by, .time}, like this:
@@ -334,6 +335,13 @@ writes to the server's output.
   a topic's thread by giving the topic no title.
 - `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
   showing "Vote" on (Proposal $n)).
+- `page $name on $call for $viewer: ...`: Make a call clickable, and define a section of
+  its page. The page is the call's own place on the site, like a post with its thread or
+  a person with the direct messages. The page shows the call's menu and then the page's
+  sections. A popup of the menu doesn't show the page's sections. A page's section is like
+  a section of a menu in every other way.
+- `(stop showing page $name on $call)`: Stop showing a section of a call's page, like (stop
+  showing page "Messages" on (Post $id)).
 - `($event is an event with checks: ...)`: Define ($event), like ($player voted $vote),
   with the checks that the kernel runs each time before the event happens. The checks are
   a block whose variables are the event's own variables. A check stops the event by
@@ -485,6 +493,7 @@ statement's syntax:
 | `panel $name for $viewer: …`, `remove panel $name` | "panel" | The panel's name |
 | `feed $name for $viewer: …`, `remove feed $name` | "feed" | The feed's name |
 | `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Message: Reply" |
+| `page $name on (…) for $viewer: …`, `stop showing page $name on (…)` | "page" | The clickable stub and the name, like "Post: Messages" |
 | `title of (…): …` | "title" | The clickable stub |
 | `(…) is clickable` | "clickable" | The stub |
 | `protect definitions with (…)` | "hook" | "protection" |

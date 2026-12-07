@@ -141,15 +141,16 @@ local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
 local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
     ["1 is an event called 2 with checks"]="event", ["1 is a private event with checks"]="event"}
 
--- The statements that define or remove a panel, a feed, a section of a menu, a title or a
--- clickable action, by stub. The format is {kind, name, call, removes}. `kind` is the
--- kind of the statement's key. `name` is the position of the argument that's the name as
--- plain text, and `call` is the position of the argument that's the clickable call. A key
--- has the call's stub, then ": " and the name, or only the one that the statement has.
--- `removes` is true for a statement that removes the definition.
+-- The statements that define or remove a panel, a feed, a section of a menu or a page, a
+-- title or a clickable action, by stub. The format is {kind, name, call, removes}. `kind`
+-- is the kind of the statement's key. `name` is the position of the argument that's the
+-- name as plain text, and `call` is the position of the argument that's the clickable
+-- call. A key has the call's stub, then ": " and the name, or only the one that the
+-- statement has. `removes` is true for a statement that removes the definition.
 local SHAPES = {["panel 1 for"]={"panel", name=2}, ["feed 1 for"]={"feed", name=2},
     ["remove panel"]={"panel", name=3, removes=true}, ["remove feed"]={"feed", name=3, removes=true},
     ["menu 1 on 2 for"]={"menu", name=2, call=4}, ["stop showing 1 on"]={"menu", name=3, call=5, removes=true},
+    ["page 1 on 2 for"]={"page", name=2, call=4}, ["stop showing page 1 on"]={"page", name=4, call=6, removes=true},
     ["title of"]={"title", call=3}, ["1 is clickable"]={"clickable", call=1}}
 
 -- The statements that register a hook, by stub, with the hook's name (see kernel_hook)
@@ -321,15 +322,16 @@ end
 
 -- The keys that a top-level statement defines, from the statement's syntax alone. Each
 -- key is a kind and a name, like "action: greet 1", "event: 1 waved", "handler: approve",
--- "panel: Scoreboard", "menu: Message: Reply", "title: Proposal", "clickable: Post" and
--- "listener: after ($1 voted $2): tally $2" (see analysis.listener_key). A definition
--- defines an action (see DEFINERS), an event, a request's handler, a panel, a section of
--- a menu, a title, a clickable action, or a listener for events. The first result is
--- empty for a statement that isn't a definition. The second result is true for a
--- statement that removes a panel, a section of a menu or a listener. Its key is the key
--- of the definition that it removes. The third result is true for a statement that
--- defines several things, like a listener for a list of events. Variants of one action,
--- like (give $n {points, point}), are one thing.
+-- "panel: Scoreboard", "menu: Message: Reply", "page: Post: Messages", "title: Proposal",
+-- "clickable: Post" and "listener: after ($1 voted $2): tally $2" (see
+-- analysis.listener_key). A definition defines an action (see DEFINERS), an event, a
+-- request's handler, a panel, a section of a menu or a page, a title, a clickable action,
+-- or a listener for events. The first result is empty for a statement that isn't a
+-- definition. The second result is true for a statement that removes a panel, a section
+-- of a menu or a page, or a listener. Its key is the key of the definition that it
+-- removes. The third result is true for a statement that defines several things, like a
+-- listener for a list of events. Variants of one action, like (give $n {points, point}),
+-- are one thing.
 local function keys_of(statement)
     local keys, removes, several = {}, false, false
     if type(statement) ~= "table" or statement.type ~= "Action" then return keys end
@@ -552,8 +554,8 @@ function methods:calls_of(stub)
 end
 
 -- The keys of the definitions that a definition calls, as a set. A key is like "action
--- decide 1" (see analysis.split). A listener and a hook call their actions. Panels, menus,
--- titles and clickable actions call nothing here.
+-- decide 1" (see analysis.split). A listener and a hook call their actions. Panels,
+-- menus, pages, titles and clickable actions call nothing here.
 function methods:calls_of_key(key)
     local kind, name = string.match(key, "^(%w+): (.*)$")
     local stubs = {}

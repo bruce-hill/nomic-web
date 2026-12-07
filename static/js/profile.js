@@ -27,8 +27,8 @@ function showProfile(id, anchor, focus, hover = false) {
   const menu = element("div", "profile-menu");
   node.append(menu);
   fillMenu(menu, personReference(id), undefined, hover);
-  // A link to the person's page, which has the direct messages with the person (see
-  // rules/27-direct-messages.nom). The menu already has a box to send a message.
+  // A link to the person's page, which has the direct messages with the person and the
+  // box to send one (see rules/27-direct-messages.nom)
   if (id !== myId) {
     node.append(element("a", "profile-message", "Open conversation", {href: threadAddress(personReference(id))}));
   }

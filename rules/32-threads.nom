@@ -1,6 +1,6 @@
 # A post's page ends with its thread: the messages that the viewer sees, oldest first, and
 # a box to reply. The page shows the last messages, and earlier ones when someone asks.
-menu "Messages" on (Post $id) for $viewer:
+page "Messages" on (Post $id) for $viewer:
     $post = (Post $id)
     unless ($post is a post): return
     if ((the number of times ((?) sent (?) in $post)) == 0):

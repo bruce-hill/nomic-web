@@ -8,11 +8,12 @@ import {fullTitle} from "./refs.js";
 // Menus that the rules define for clicked things, like a message or a person (see
 // Game:open_menu). When a menu opens, the page asks the server for the menu by the
 // clicked thing's reference. The server answers with a list of sections or with a
-// problem. Each section is like a panel, and the section format is {name, parts} or
-// {name, error}. The server answers again whenever the menu changes, until the page says
-// that it was closed. The server keeps one open menu for each person, so opening another
-// menu replaces the open one. Each request has a number, and the answers include it. So
-// the page ignores answers for a menu that isn't open any more.
+// problem. Each section is like a panel, and the section format is {name, parts, page} or
+// {name, error, page}. `page` is true only for the sections of a page that aren't in the
+// menu. The server answers again whenever the menu changes, until the page says that it
+// was closed. The server keeps one open menu for each person, so opening another menu
+// replaces the open one. Each request has a number, and the answers include it. So the
+// page ignores answers for a menu that isn't open any more.
 let requests = 0;
 // The open menu, or null. The format is {request, box, empty, shown}.
 let current = null;
@@ -35,12 +36,14 @@ export function fillMenu(box, reference, empty, settleFirst = false) {
 }
 
 // Ask for the menu of something like fillMenu does, but keep the box's contents until the
-// answers come
+// answers come. The box at the top of a thread's page gets the thing's page, which has
+// the menu's sections and then the page's own sections (see Kernel:menu).
 function askForMenu(box, reference, empty, settleFirst = false) {
   const request = ++requests;
   current = null;
+  const page = Boolean(standing && standing.box === box);
   // The server answers with {type="menu", request} (see showMenu)
-  if (!sendJSON({menu: reference, request})) {
+  if (!sendJSON({menu: reference, request, page})) {
     if (empty) box.replaceChildren(element("div", "menu-note", "Not connected."));
     return;
   }
@@ -77,12 +80,12 @@ function sectionElement(section) {
   return element("section", "menu-section", [element("h3", null, String(section.name)), ...shown]);
 }
 
-// Show a menu on a thread's page. The page doesn't show the sections' names. A run of
-// sections that have only buttons, like a post's reactions and its other actions, is one
-// row of buttons. The other sections are blocks of their own, like a post's byline and
-// body, and the thread's messages with the box to reply. Each block keeps its element, and
-// the element keeps the widgets that didn't change, so the text that someone is typing in
-// the box to reply survives a new message.
+// Show a thread's page. The page doesn't show the sections' names. A run of sections that
+// have only buttons, like a post's reactions and its other actions, is one row of
+// buttons. The other sections are blocks of their own, like a post's byline and body, and
+// the thread's messages with the box to reply. Each block keeps its element, and the
+// element keeps the widgets that didn't change, so the text that someone is typing in the
+// box to reply survives a new message.
 function showThreadMenu(box, sections) {
   const blocks = [];
   let actions = null;
@@ -95,7 +98,7 @@ function showThreadMenu(box, sections) {
     }
     actions = null;
     const shown = section.error !== undefined ? [{kind: "text", text: String(section.error)}] : parts;
-    blocks.push({key: `section ${section.name}`, cls: "menu-section", parts: shown});
+    blocks.push({key: `${section.page ? "page" : "menu"} ${section.name}`, cls: "menu-section", parts: shown});
   }
   const fill = (node, block) => {
     patchWidgets(node, block.parts);

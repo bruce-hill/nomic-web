@@ -653,10 +653,30 @@ function actions.of(self)
             return handler(event.person, table.unpack(args, 1, args.n or #args))
         end,
     }
-    -- Note a change to a menu's section or to a listener (see changed_definition)
-    local function changed_menu(stub, name)
-        self:changed_definition('menu "' .. name .. '" on ', stub, nil, "menu: " .. stub .. ": " .. name)
+    -- Note a change to a section of a menu or a page (see changed_definition). `kind` is
+    -- "menu" or "page".
+    local function changed_section(kind, stub, name)
+        self:changed_definition(kind .. ' "' .. name .. '" on ', stub, nil, kind .. ": " .. stub .. ": " .. name)
     end
+    local SECTION_GRANTS = {menu="Menus", page="Pages"}
+    -- Define a section of a clickable call's menu or page (see Kernel:clickable)
+    local function define_section(kind, stub, pattern, name, fn)
+        self:may_define(SECTION_GRANTS[kind], fn)
+        if type(name) ~= "string" or type(fn) ~= "function" then
+            error("A section of a " .. kind .. " needs a name and a function.", 0)
+        end
+        define_named(self:clickable(stub, pattern)[kind], name, fn)
+        changed_section(kind, stub, name)
+    end
+    local function remove_section(kind, stub, name)
+        self:may_define(SECTION_GRANTS[kind])
+        local clickable = self.clickables[stub]
+        if clickable and views.named(clickable[kind], name) then
+            changed_section(kind, stub, name)
+            remove_named(clickable[kind], name)
+        end
+    end
+    -- Note a change to a listener (see changed_definition)
     local function changed_listener(stub, label, key)
         self:changed_definition("after ", stub, " do (" .. label .. ")", "listener: " .. key)
     end
@@ -735,26 +755,15 @@ function actions.of(self)
             -- defines those actions itself.
             define_reference(stub, pattern)
         end,
-        menu=function(stub, pattern, name, fn)
-            self:may_define("Menus", fn)
-            if type(name) ~= "string" or type(fn) ~= "function" then
-                error("A section of a menu needs a name and a function.", 0)
-            end
-            define_named(self:clickable(stub, pattern).sections, name, fn)
-            changed_menu(stub, name)
-        end,
+        menu=function(stub, pattern, name, fn) define_section("menu", stub, pattern, name, fn) end,
+        page=function(stub, pattern, name, fn) define_section("page", stub, pattern, name, fn) end,
         title_of=function(stub, pattern, fn)
             self:may_define("Titles", fn)
             self:clickable(stub, pattern).title = fn
             self:changed_definition("title of ", stub, nil, "title: " .. stub)
         end,
-        remove_menu=function(stub, _, name)
-            self:may_define("Menus")
-            if self.clickables[stub] and views.named(self.clickables[stub].sections, name) then
-                changed_menu(stub, name)
-                remove_named(self.clickables[stub].sections, name)
-            end
-        end,
+        remove_menu=function(stub, _, name) remove_section("menu", stub, name) end,
+        remove_page=function(stub, _, name) remove_section("page", stub, name) end,
         -- Define an event with its checks, or nil for the kernel's own events. `name` and
         -- `pattern` are the stub and pattern of the event's name, like "Proposal" and
         -- "Proposal $", or nil. `private` is true for a private event (see Kernel:fire),

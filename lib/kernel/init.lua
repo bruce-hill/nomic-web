@@ -147,7 +147,7 @@ end
 function Kernel:clickable(stub, pattern)
     if type(stub) ~= "string" or type(pattern) ~= "string" then error("Only an action can be clickable.", 0) end
     if not self.clickables[stub] then
-        self.clickables[stub] = {pattern=pattern, sections={}}
+        self.clickables[stub] = {pattern=pattern, menu={}, page={}}
         self:changed_definition("", stub, " is clickable", "clickable: " .. stub)
     end
     return self.clickables[stub]
@@ -247,9 +247,10 @@ function Kernel.new(event_log, time, starting)
     -- - panels: the panels that (panel $name for $viewer: ...) defined, in the order they
     --   were first defined. Each panel is {name, fn}.
     -- - clickables: the calls that ($call is clickable) made clickable, by the call's
-    --   stub. The format is {pattern, sections}. `pattern` is the call with "$" for each
-    --   argument, like "Proposal $". `sections` is the call's menu, in the same format as
-    --   `panels`.
+    --   stub. The format is {pattern, menu, page}. `pattern` is the call with "$" for
+    --   each argument, like "Proposal $". `menu` has the sections of the call's menu, and
+    --   `page` has the sections that the call's page shows after the menu. Both are in
+    --   the same format as `panels`.
     -- - events: the events that ($event is an event with checks ...) defined, by stub.
     --   Each event has a list of the listeners that run after the event, in the order
     --   they were first added. Each listener is {key, action, positions, label, rule}
@@ -453,14 +454,14 @@ function Kernel:note_rule(number, kind, name, code, definer, time)
 end
 
 -- Remove a definition, like a statement that removes it (see analysis.split). Only
--- panels, sections of menus and listeners can be removed.
+-- panels, sections of menus and pages, and listeners can be removed.
 function Kernel:remove_definition(kind, name)
     if kind == "panel" or kind == "feed" then
         views.remove_named(self[kind .. "s"], name)
-    elseif kind == "menu" then
+    elseif kind == "menu" or kind == "page" then
         local stub, section = string.match(name, "^(.-): (.*)$")
         local clickable = stub and self.clickables[stub]
-        if clickable then views.remove_named(clickable.sections, section) end
+        if clickable then views.remove_named(clickable[kind], section) end
     elseif kind == "listener" then
         local event, key = string.match(name, "^(.-): (.*)$")
         local _, i = find_by(event and self.events[event] or {}, "key", key)

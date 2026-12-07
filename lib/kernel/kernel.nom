@@ -85,6 +85,20 @@
     $call_lua = (clickable call $call)
     return (Lua "kernel_remove_menu($call_lua, $($name as lua));")
 
+# A section of a clickable call's page, like (page "Messages" on (Post $id) for $viewer:
+# ...). The page shows the call's menu and then the page's sections. A menu doesn't show
+# the page's sections.
+(page $name on $call for $viewer $body) compiles to:
+    $call_lua = (clickable call $call (yes))
+    $params = (with $call: get args)
+    add $viewer to $params
+    $fn = (\(func \$params \$body) as lua)
+    return (Lua "kernel_page($call_lua, $($name as lua), $fn);")
+
+(stop showing page $name on $call) compiles to:
+    $call_lua = (clickable call $call)
+    return (Lua "kernel_remove_page($call_lua, $($name as lua));")
+
 (Person $id) is clickable
 (Timestamp $seconds) is clickable
 (Rule $number) is clickable

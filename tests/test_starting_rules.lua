@@ -87,16 +87,17 @@ local function look(g, person, limit)
         mention(reference)
     end
     for _, id in ipairs(g:everyone_ids()) do mention('(Person "' .. id .. '")') end
-    -- (Opening a menu can mention more references, so the list grows in the loop)
+    -- A reference's page has the reference's menu and the page's own sections. (Opening a
+    -- page can mention more references, so the list grows in the loop.)
     local opened = 0
     while #pending > 0 and opened < (limit or math.huge) do
         local reference = table.remove(pending, limit and math.random(#pending) or 1)
         opened = opened + 1
-        local sections, problem = g:menu(person, reference)
-        if not sections then problems[#problems + 1] = "the menu of " .. reference .. " failed: " .. problem end
+        local sections, problem = g:menu(person, reference, true)
+        if not sections then problems[#problems + 1] = "the page of " .. reference .. " failed: " .. problem end
         for _, section in ipairs(sections or {}) do
             if section.error then
-                problems[#problems + 1] = "the menu of " .. reference .. " failed in " .. section.name .. ": "
+                problems[#problems + 1] = "the page of " .. reference .. " failed in " .. section.name .. ": "
                     .. section.error
             end
             check(section.parts)

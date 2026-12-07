@@ -17,10 +17,10 @@ Game code never yields, so the only concurrency is between the connections' coro
   once in `user_order`.
 - **player-sandbox**: A player's sandbox never sees or changes the game. It can only use
   Nomsu and the request-sending actions that `(when $player says ...)` rules define.
-- **rolled-back-views**: Panels and menus can't change the game. The sandbox works them
-  out in a transaction that it always rolls back.
-- **view-reads**: What a panel, a menu or a title shows depends only on the rules, the
-  viewer and the events. Each read of the events by stub goes through
+- **rolled-back-views**: Panels, menus and pages can't change the game. The sandbox works
+  them out in a transaction that it always rolls back.
+- **view-reads**: What a panel, a menu, a page or a title shows depends only on the rules,
+  the viewer and the events. Each read of the events by stub goes through
   `EventLog:note_read`, with the argument that the query needs to equal a value, if any.
   So the sandbox works out a view again only after a new rule, a revert, or a new event
   of a kind that the view read, with the argument's value if the read had one. A view can't read the current time

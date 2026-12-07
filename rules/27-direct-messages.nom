@@ -159,16 +159,22 @@ panel "Direct messages" for $viewer:
         show row $other
         .."$(the number of unread messages from $other to $viewer)"
 
-# A person's menu has the direct messages with the person, oldest first, and a box to send
+# A person's menu has a button to block the person or to unblock them
+menu "Block" on (Person $who) for $viewer:
+    unless (($viewer is a person) and ($viewer != $who)): return
+    if ($viewer has blocked $who):
+        button "Unblock": unblock $who
+    ..else:
+        button "Block" styled "quiet": block $who
+
+# A person's page has the direct messages with the person, oldest first, and a box to send
 # one. Clicking a message's time opens the message's menu, which has the box to report the
-# message. The viewer can block the person, and mark the messages read. Sending a message
-# also marks the messages before it read (see (the number of unread messages from $other to
-# $person)).
-menu "Messages" on (Person $who) for $viewer:
+# message. The viewer can mark the messages read. Sending a message also marks the
+# messages before it read (see (the number of unread messages from $other to $person)).
+page "Messages" on (Person $who) for $viewer:
     unless (($viewer is a person) and ($viewer != $who)): return
     if ($viewer has blocked $who):
         show "You blocked $who."
-        button "Unblock": unblock $who
         return
 
     $last = (nil)
@@ -186,8 +192,6 @@ menu "Messages" on (Person $who) for $viewer:
     if ($last and ((the number of unread messages from $who to $viewer) > 0)):
         button "Mark read" styled "quiet":
             mark messages from $who read up to $last
-
-    button "Block" styled "quiet": block $who
 
 # A direct message from someone else can be reported, with a note. The report sends an
 # attestation of the message.
