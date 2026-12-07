@@ -25,24 +25,14 @@
 # kernel/views.lua).
 (button $label $body) compiles to:
     $run = (button code for $body)
-    return (
-        Lua (
-            |kernel_add_part({kind = 'button', label =
-            .. tostring($($label as lua)), run = $run})
-        )
-    )
+    return (Lua "kernel_add_part({kind = 'button', label = tostring($($label as lua)), run = $run})")
 
 # A text input with a button, like (text input "Reply": say (the typed text)). The body is
 # like a button's body. The page puts the text that the person typed in place of (the typed
 # text), as a text literal, and runs the code.
 (text input $label $body) compiles to:
     $run = (button code for $body)
-    return (
-        Lua (
-            |kernel_add_part({kind = 'input', label =
-            .. tostring($($label as lua)), run = $run})
-        )
-    )
+    return (Lua "kernel_add_part({kind = 'input', label = tostring($($label as lua)), run = $run})")
 
 # A tab, like (show tab "Votes": ...). Consecutive tabs form one bar of tabs, and the page
 # shows one tab's widgets at a time.
@@ -99,11 +89,7 @@
 # $name is protected)). A hook's action is plain data: the kernel calls the action by its
 # stub (see Kernel:hook).
 (protect definitions with $call) compiles to:
-    $example = (
-        |an action, like (protect definitions with (the $$kind $$name is
-        .. protected))
-    )
-
+    $example = "an action, like (protect definitions with (the $$kind $$name is protected))"
     $args = (with $call: get args)
     $count = "$(length of $args)"
     $stub = (stub of $call $example)
@@ -113,9 +99,7 @@
 # (receive deliveries with (receive $event for $person)) (see (deliver $event to $person)).
 # The hook's action decides what happens in the recipient's scope.
 (receive deliveries with $call) compiles to:
-    $example =
-    .."an action, like (receive deliveries with (receive $$event for $$person))"
-
+    $example = "an action, like (receive deliveries with (receive $$event for $$person))"
     $args = (with $call: get args)
     $count = "$(length of $args)"
     $stub = (stub of $call $example)
@@ -137,8 +121,7 @@
 (this rule) compiles to:
     $rule = (definition rule of (this tree))
     unless $rule:
-        at (this tree) fail
-        .."Compile error: Only code in a definition has a rule."
+        at (this tree) fail "Compile error: Only code in a definition has a rule."
 
     return (Lua (quote $rule))
 
@@ -148,15 +131,11 @@
 # rule) instead.
 (this proposal) compiles to:
     if (definition rule of (this tree)):
-        at (this tree) fail (
-            |Compile error: A definition has no proposal. Use (this rule)
-            .. instead.
-        )
+        at (this tree) fail "Compile error: A definition has no proposal. Use (this rule) instead."
 
     $prop = (proposal being compiled)
     unless $prop:
-        at (this tree) fail
-        .."Compile error: Only a proposal's one-time code has a proposal."
+        at (this tree) fail "Compile error: Only a proposal's one-time code has a proposal."
 
     return (Lua (quote $prop))
 
@@ -205,9 +184,7 @@
 # defining the event again with its checks, like (($timer was cancelled) is an event with
 # checks: ...). An event keeps its name.
 ($event is an event) compiles to: return (event lua $event (nil) (nil))
-
-($event is an event called $name) compiles to:
-    return (event lua $event $name (nil))
+($event is an event called $name) compiles to: return (event lua $event $name (nil))
 
 # Stop an event because a subject, like a person or a proposal, doesn't have something
 # yet, like ($moderator lacks "moderator powers"). A lack is a denial (see (deny
@@ -215,12 +192,7 @@
 # handling, and "$subject lacks $reason." for anyone else.
 ($subject lacks $reason) compiles to:
     $source = (quote (this tree).source)
-    return (
-        Lua (
-            |kernel_lacks($source, $($subject as lua expr),
-            .. $($reason as lua expr))
-        )
-    )
+    return (Lua "kernel_lacks($source, $($subject as lua expr), $($reason as lua expr))")
 
 # The person who sent the request that the game is handling, if the request matches a
 # pattern, like (the person who is saying (vote yes on $prop)). Otherwise the result is
@@ -245,11 +217,7 @@
 # with the same arguments after the same event again changes nothing (see
 # analysis.listener_key). The actions run in the order they were first added.
 (after $events do $call) compiles to:
-    $example = (
-        |an event, like (after ($$player voted $$vote on $$prop) do (check the
-        .. outcome of $$prop))
-    )
-
+    $example = "an event, like (after ($$player voted $$vote on $$prop) do (check the outcome of $$prop))"
     return (listeners lua $events $call "kernel_after" $example)
 
 # Queries of the events (see kernel/actions.lua), like (the last time ($person submitted
@@ -264,11 +232,7 @@
 # since ($person resigned)). The other event can be a list of events. If the other events
 # never happened, every time counts.
 (the last time $event since $other) compiles to:
-    $example = (
-        |an event, like (the last time ($$p became a moderator) since ($$p
-        .. resigned))
-    )
-
+    $example = "an event, like (the last time ($$p became a moderator) since ($$p resigned))"
     $args = (match query (nomsu environment) $event $example).args
     $since = (since query (nomsu environment) $other $example)
     return (Lua "kernel_last_time($args, $since)")
@@ -277,9 +241,7 @@
 # ($vote is the time (?$voter voted "yes" on $prop)). The query also sets the captured
 # variables.
 ($reference is the time $event) compiles to:
-    $example =
-    .."an event, like ($$handle is the time (?$$voter voted (?) on $$prop))"
-
+    $example = "an event, like ($$handle is the time (?$$voter voted (?) on $$prop))"
     $args = (match query (nomsu environment) $event $example).args
     return (Lua "kernel_is_the_time($($reference as lua expr), $args)")
 
@@ -292,11 +254,7 @@
     return (Lua "kernel_count_times($call)")
 
 (the number of times $event since $other) compiles to:
-    $example = (
-        |an event, like (the number of times ($$p voted (?)) since (proposal (?)
-        .. was enacted))
-    )
-
+    $example = "an event, like (the number of times ($$p voted (?)) since (proposal (?) was enacted))"
     $call = (match query (nomsu environment) $event $example).call
     $since = (since query (nomsu environment) $other $example)
     return (Lua "kernel_count_times($call, $since)")
@@ -316,10 +274,7 @@
 # event can be a list of events. The events can only use the action's variables.
 ($predicate is true from $start until $stop) compiles to:
     check state predicate (nomsu environment) $predicate $start $stop
-    return (
-        \(\$predicate means ((the last time \$start since \$stop) != (nil))) as
-        ..lua
-    )
+    return (\(\$predicate means ((the last time \$start since \$stop) != (nil))) as lua)
 
 # The Lua code for (schedule ...) passes the call's stub, the call's arguments, the delay
 # and the start, if there is one, to kernel_schedule (see macros.scheduled_call and
@@ -331,26 +286,22 @@
     return (Lua "kernel_schedule($arg, ($($delay as lua)))")
 
 (schedule $call $delay after $start) compiles to:
-    $example =
-    .."an action to do later, like (schedule (tick) (1 day) after $$prop)"
-
+    $example = "an action to do later, like (schedule (tick) (1 day) after $$prop)"
     $arg = (scheduled call (nomsu environment) $call $example)
     return (Lua "kernel_schedule($arg, $($delay as lua), $($start as lua))")
 
 # The kernel records this event when it schedules a timer (see kernel/timers.lua). $action
 # is the action's stub, $due is in seconds since 1970, and $arg1 to $arg4 are the action's
 # arguments. Rules find timers with (the last timer for $call), not with this event.
-($action with $arg1 $arg2 $arg3 $arg4 was scheduled for $due) is an event called
-..(Timer $n) with checks: do nothing
+($action with $arg1 $arg2 $arg3 $arg4 was scheduled for $due) is an event called (Timer $n)
+..with checks: do nothing
 
 # The last timer for a call, like (the last timer for (end the voting on ?$prop)). The
 # call matches a timer's action like a query of the events matches an event: (?) matches
 # any argument, and ?$var captures an argument. The result is the timer's handle, like
 # "(Timer 3)", or nil. A timer that went off or was cancelled still counts.
 (the last timer for $call) compiles to:
-    $example =
-    .."an action, like (the last timer for (end the voting on ?$$prop))"
-
+    $example = "an action, like (the last timer for (end the voting on ?$$prop))"
     $args = (timer query (nomsu environment) $call $example).args
     return (Lua "kernel_last_time($args)")
 
@@ -364,11 +315,7 @@
 # Stop doing an action after some events, like (stop doing (check the outcome of $prop)
 # after ($person voted $vote on $prop))
 (stop doing $call after $events) compiles to:
-    $example = (
-        |an event, like (stop doing (check the outcome of $$prop) after
-        .. ($$player voted $$vote on $$prop))
-    )
-
+    $example = "an event, like (stop doing (check the outcome of $$prop) after ($$player voted $$vote on $$prop))"
     return (listeners lua $events $call "kernel_stop_doing" $example)
 
 (when $person says $pattern $body) compiles to:
@@ -379,8 +326,7 @@
         # An argument that's a block of just a variable, like (propose: $code), is code.
         # The action gets the code as text.
         $is_code = (
-            ($arg.type == "Block") and ((length of $arg) == 1) and
-            ..($arg.1.type == "Var")
+            ($arg.type == "Block") and ((length of $arg) == 1) and ($arg.1.type == "Var")
         )
 
         $var = ($arg.1 if $is_code else $arg)
@@ -395,13 +341,7 @@
     $args = ($names joined with ", ")
     $quoted_text = ($quoted joined with ", ")
     $handler = (\(func \$params \$body) as lua)
-    $lua = (
-        Lua (
-            |$id = function($args) kernel_send({type=$type, args={n=$count,
-            .. $args}}) end;
-        )
-    )
-
+    $lua = (Lua "$id = function($args) kernel_send({type=$type, args={n=$count, $args}}) end;")
     with $lua:
         add (newline) "kernel_set_handler($type, " $handler ");" (newline)
         add "kernel_player_action($type, $id, {$quoted_text});"
@@ -410,14 +350,8 @@
 
 # The stub of an action, as text, like "censor" for (action: censor $message $why)
 (action $call) compiles to:
-    $tree = (
-        $call.1 if (($call.type == "Block") and ((length of $call) == 1)) else
-        ..$call
-    )
-
-    return (
-        Lua (stub of $tree "an action, like (action: censor $$message $$why)")
-    )
+    $tree = ($call.1 if (($call.type == "Block") and ((length of $call) == 1)) else $call)
+    return (Lua (stub of $tree "an action, like (action: censor $$message $$why)"))
 
 # The stubs of some actions, as a list, like {"vote yes on", "vote no on"} for (actions:
 # vote yes on $prop, vote no on $prop)

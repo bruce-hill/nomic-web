@@ -570,6 +570,7 @@ test("views: widgets", function()
     expect(refused_widget({kind="bar", label="Yes", count=-1, total=3}), "a bar's count can't be negative")
     expect(refused_widget({kind="button", label="Go", run="x", fill="y"}), "a button does only one thing")
     expect(refused_widget({kind="nothing"}), "a widget has a kind")
+    expect(refused_widget({kind="message", reference="(Message 1)", parts={}}), "a message has a time")
 end)
 
 test("requests: requests that fail", function()

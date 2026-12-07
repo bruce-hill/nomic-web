@@ -106,13 +106,11 @@ button.reaction { display: inline-flex; align-items: center; gap: 4px; padding: 
 button.reaction:hover { color: var(--text); border-color: var(--muted); }
 button.reaction.mine { color: var(--text); border-color: var(--accent, var(--muted)); }
 
-/* A message in a thread (see message in js/widgets.js). A message that continues its
-   sender's last message has no head and no picture. Its time shows in the gutter on hover.
-   The time opens the message's menu. */
+/* A message in a thread (see message in js/widgets.js). The message's time opens the
+   message's menu. */
 .row.message { padding-left: 0; padding-right: 0; border-radius: 6px; }
-.row.message:not(.first) :is(.head, .avatar), .row.message.first .gutter time { display: none; }
-.row.message time.opens-menu { cursor: pointer; }
-.row.message time.opens-menu:hover { color: var(--text); text-decoration: underline; }
+.row time.opens-menu { cursor: pointer; }
+.row time.opens-menu:hover { color: var(--text); text-decoration: underline; }
 .row.message .widgets { display: flex; flex-direction: column; gap: 4px; }
 /* The buttons in a message, like the message's reactions, are small pills */
 .row.message .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
