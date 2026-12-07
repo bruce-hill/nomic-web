@@ -189,7 +189,7 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
 :is(.widgets, .panel-body, .menu-section) th { border: 0; font-weight: 600; }
 :is(.widgets, .panel-body, .menu-section) td { padding: 6px 6px 6px 0; }
 :is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--accent); font-weight: 600; }
-.panel-body .buttons button.fill { width: 100%; background: var(--control); border: 0; }
+.panel-body .buttons button.secondary { width: 100%; background: var(--control); border: 0; }
 
 /* Popups, dialogs and the rules are white cards */
 #profile, #menu { border: 0; border-radius: 8px; }

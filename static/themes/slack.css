@@ -202,7 +202,7 @@ button.reaction.mine { border-color: var(--reaction-mine-border); background: va
   font: 700 13px var(--sans); }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button:hover:not(:disabled) {
   background: var(--button-hover); filter: none; }
-:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { border-color: var(--green);
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { border-color: var(--green);
   background: var(--green); color: var(--on-green); }
 
 /* Each message has a square picture, a bold name, a grey time and the text. A message

@@ -27,12 +27,13 @@
     $run = (button code for $body)
     return (Lua "kernel_add_part({kind = 'button', label = tostring($($label as lua)), run = $run})")
 
-# A text input with a button, like (text input "Reply": say (the typed text)). The body is
-# like a button's body. The page puts the text that the person typed in place of (the typed
-# text), as a text literal, and runs the code.
-(text input $label $body) compiles to:
+# A text input with a button, like (text input "Reply" placeholder "Say something": say (the
+# typed text)). The placeholder is the hint in the empty box. The body is like a button's
+# body. The page puts the text that the person typed in place of (the typed text), as a
+# text literal, and runs the code.
+(text input $label placeholder $hint $body) compiles to:
     $run = (button code for $body)
-    return (Lua "kernel_add_part({kind = 'input', label = tostring($($label as lua)), run = $run})")
+    return (Lua "kernel_add_part({kind = 'input', label = tostring($($label as lua)), placeholder = tostring($($hint as lua)), run = $run})")
 
 # A tab, like (show tab "Votes": ...). Consecutive tabs form one bar of tabs, and the page
 # shows one tab's widgets at a time.

@@ -163,7 +163,9 @@ menu "Messages" on (Person $who) for $viewer:
                 show "$message $sender: $text $when"
                 if ($sender == $who): $last = $message
 
-    text input "Send": message $who saying (the typed text)
+    text input "Send" placeholder "Write a message":
+        message $who saying (the typed text)
+
     if ($last and ((the number of unread messages from $who to $viewer) > 0)):
         button "Mark read": mark messages from $who read up to $last
 
@@ -178,7 +180,8 @@ menu "Report" on (Private $scope $number) for $viewer:
 
     unless ($recipient == $viewer): return
     $evidence = (an attestation of $message)
-    text input "Report": report $evidence saying (the typed text)
+    text input "Report" placeholder "What is wrong with it?":
+        report $evidence saying (the typed text)
 
 # A moderator sees the reports, newest first, with the reported message
 panel "Reports" for $viewer:

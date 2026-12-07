@@ -239,7 +239,7 @@ button.reaction.mine { border-color: var(--bar-bottom); background: var(--button
 #thread-menu .menu-actions { gap: 6px; padding-top: 8px; border-top: 1px solid var(--band); }
 .menu-actions .buttons + .buttons > button:first-child { margin-left: 0; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { height: 26px; padding: 0 12px; }
-:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { border-color: var(--green-edge);
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { border-color: var(--green-edge);
   background: var(--green-button); color: var(--on-green); text-shadow: var(--green-text-shadow); }
 .feed { max-width: none; margin: 0; padding: 12px 0 4px; }
 .feed::before { content: "Comments"; display: block; padding: 6px 10px; border: 1px solid var(--border);

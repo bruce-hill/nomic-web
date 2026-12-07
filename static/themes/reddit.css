@@ -185,8 +185,8 @@ button.reaction[data-emoji="👎"] { order: -1; margin-left: -4px; padding-left:
   border-radius: 999px; background: var(--pill); color: var(--text); font: 600 12px var(--sans); }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button:hover:not(:disabled) { background: var(--pill-hover);
                                                                                                 filter: none; }
-:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { background: var(--accent);
-                                                                                 color: var(--on-accent); }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { background: var(--accent);
+                                                                                      color: var(--on-accent); }
 .feed { max-width: none; margin: 0; padding: 4px 0 8px; }
 .feed > button.older { margin: 8px 0; height: 32px; border: 0; background: var(--pill); color: var(--text); }
 

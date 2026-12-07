@@ -560,7 +560,6 @@ function actions.of(self)
             if type(code) ~= "string" then error("Only code (as text) can be shown as changes.", 0) end
             for _, part in ipairs(self:changes(code)) do add_part(part) end
         end,
-        ["button 1 fills"]=function(label, text) add_part({kind="button", label=Text(label), fill=Text(text)}) end,
         ["button 1 opens the proposal editor"]=show_editor_button,
         ["button 1 opens the proposal editor with"]=show_editor_button,
         ["disabled button"]=show_disabled_button,

@@ -8,7 +8,8 @@ menu "Messages" on (Post $id) for $viewer:
             show the message $message for $viewer
 
     if ($viewer is a person):
-        text input "Reply": say (the typed text) in (Post $id)
+        text input "Reply" placeholder "Write a reply":
+            say (the typed text) in (Post $id)
 
 # A message shows its sender, its time, its content and its reactions. Clicking the time
 # opens the message's menu, like the buttons to hide the message.

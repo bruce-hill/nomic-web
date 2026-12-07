@@ -142,8 +142,8 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
   background: var(--rail); border-color: var(--code-border); }
 :is(.widgets, .panel-body, .menu-section) .buttons button { padding: 2px 16px; min-height: 32px; font-size: 14px;
                                                              line-height: 20px; background: var(--secondary); }
-:is(.widgets, .panel-body, .menu-section) .buttons button.fill { background: var(--secondary);
-                                                                  color: var(--on-secondary); border: 0; }
+:is(.widgets, .panel-body, .menu-section) .buttons button.secondary { background: var(--secondary);
+                                                                       color: var(--on-secondary); border: 0; }
 .bar-track { height: 6px; border-radius: 3px; }
 
 /* People and references */

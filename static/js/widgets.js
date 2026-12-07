@@ -20,10 +20,9 @@ const cells = (w) => Array.isArray(w.cells) ? w.cells : [];
 const tableRow = (tag, values) => element("tr", null, values.map((value) =>
   element(tag, null, isText(value) ? formatInline(value) : [], tag === "th" ? {scope: "col"} : {})));
 
-// A button runs its code as if you'd typed it, puts its text in the editor, or opens the
-// proposal editor. Hovering over a button that runs code or puts text in the editor shows
-// the code or text. Buttons that run code or put text in the editor are enabled only
-// while the page is online (see initWidgets). A button that the widget disables can't be
+// A button runs its code as if you'd typed it, or opens the proposal editor. Hovering over
+// a button that runs code shows the code. Buttons that run code are enabled only while the
+// page is online (see initWidgets). A button that the widget disables can't be
 // clicked, even while the page is online. Hovering over the disabled button's wrapper
 // shows the reason, if the widget gives one. The reason goes on the wrapper because some
 // browsers don't show the titles of disabled buttons.
@@ -39,11 +38,10 @@ function button(w) {
     return element("button", "opens", isText(w.label) ? w.label : "Propose",
       {onclick: () => emit("open proposal editor", draft)});
   }
-  const runs = isText(w.run), text = runs ? w.run : w.fill;
-  if (!isText(text)) return null;
-  return element("button", runs ? "run" : "fill", isText(w.label) ? w.label : text, {
-    disabled: !online, title: text, dataset: {needsConnection: ""},
-    onclick: () => emit(runs ? "run code" : "edit code", text),
+  if (!isText(w.run)) return null;
+  return element("button", "run", isText(w.label) ? w.label : w.run, {
+    disabled: !online, title: w.run, dataset: {needsConnection: ""},
+    onclick: () => emit("run code", w.run),
   });
 }
 
@@ -254,8 +252,8 @@ function bar(w) {
 // button works only while the page is online. The box keeps the text if the page can't
 // send the code.
 function input(w) {
-  if (!isText(w.label) || !isText(w.run)) return null;
-  const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label});
+  if (!isText(w.label) || !isText(w.placeholder) || !isText(w.run)) return null;
+  const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label, placeholder: w.placeholder});
   const submit = element("button", "run", w.label, {type: "submit", disabled: !online, title: w.run,
     dataset: {needsConnection: ""}});
   const form = element("form", "input", [box, submit], {onsubmit: (e) => {

@@ -231,8 +231,8 @@ button.reaction.mine { border-color: var(--mine-border); background: var(--mine)
   border: 1px solid var(--control-border); border-radius: 4px; background: var(--control); color: var(--text);
   font: 600 14px var(--sans); }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button:hover:not(:disabled) { background: var(--hover-tint); filter: none; }
-:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { border-color: var(--send); background: var(--send);
-                                                                                color: var(--on-send); }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { border-color: var(--send); background: var(--send);
+                                                                                     color: var(--on-send); }
 #thread-menu .menu-actions .buttons button { height: 24px; padding: 0 8px; font-size: 13px; }
 [data-page=thread] .feed, #thread-menu:not(:empty) + .feed { padding: 0 0 6px; border: 1px solid var(--border); border-top: 0;
                                                             border-radius: 0 0 6px 6px; }

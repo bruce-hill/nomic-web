@@ -568,7 +568,9 @@ test("views: widgets", function()
     local function refused_widget(widget) return not pcall(views.widget, widget) end
     expect(refused_widget({kind="rule", number="8"}), "a rule widget needs a rule's number")
     expect(refused_widget({kind="bar", label="Yes", count=-1, total=3}), "a bar's count can't be negative")
-    expect(refused_widget({kind="button", label="Go", run="x", fill="y"}), "a button does only one thing")
+    expect(refused_widget({kind="button", label="Go", run="x", opens="proposal editor"}),
+        "a button does only one thing")
+    expect(refused_widget({kind="input", label="Send", run="x"}), "a text input has a placeholder")
     expect(refused_widget({kind="nothing"}), "a widget has a kind")
     expect(refused_widget({kind="message", reference="(Message 1)", parts={}}), "a message has a time")
 end)

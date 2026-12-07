@@ -63,6 +63,7 @@ textarea::placeholder { color: var(--muted); }
 button { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 6px; padding: 0 18px;
          font-weight: 600; cursor: pointer; user-select: none; }
 button:disabled { opacity: .4; cursor: default; }
+button.settling:disabled { opacity: 1; }
 #login { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 16px;
          background: var(--backdrop); color: var(--text); }
 #login[open] { display: flex; align-items: center; justify-content: center; }
@@ -114,20 +115,29 @@ button:disabled { opacity: .4; cursor: default; }
   #profile { position-anchor: --profile-anchor; position-area: block-end span-inline-end; margin: 6px 0; }
   #menu { position-anchor: --menu-anchor; position-area: block-end span-inline-start; margin: 4px 0; }
 }
-#profile { width: 240px; padding: 16px; }
-#profile .avatar { width: 100%; height: auto; aspect-ratio: 1; font-size: 72px; border-radius: 8px; margin-bottom: 10px; }
+#profile { width: 300px; padding: 14px; }
+#profile .profile-heading { display: flex; align-items: center; gap: 12px; }
+#profile .avatar { flex: none; width: 56px; height: 56px; font-size: 28px; border-radius: 8px; }
+#profile .profile-titles { min-width: 0; overflow-wrap: anywhere; }
 #profile .profile-name { font-size: 16px; font-weight: 700; color: hsl(var(--hue) 70% var(--name-lightness)); }
 #profile .profile-sub { color: var(--muted); font-size: 13px; }
 #profile dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 10px 0 0; font-size: 13px; }
 #profile dt { color: var(--muted); }
 #profile dd { margin: 0; }
-#profile .profile-links { display: flex; gap: 14px; margin-top: 12px; font-size: 13px; }
+#profile .profile-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 13px; }
 /* Menus that the rules define (see js/menus.js). A message's ⋯ button opens one menu, and a
    person's profile has another menu at the bottom. */
 #menu { min-width: 180px; max-width: 320px; padding: 10px 12px; }
-#menu, .menu-box, .profile-menu { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+#menu, .menu-box { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
 #menu:not(:popover-open) { display: none; }
+/* A profile's menu is one wrapping row of buttons. The menu's sections don't show their
+   names or their own boxes. A section's text input has a row of its own. */
+.profile-menu { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .profile-menu:not(:empty) { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.profile-menu .menu-section { display: contents; }
+.profile-menu .menu-section h3 { display: none; }
+.profile-menu .input { flex: 1 0 100%; }
+a.profile-message { display: block; margin-top: 10px; font-size: 13px; }
 .menu-section { display: flex; flex-direction: column; gap: 6px; }
 .menu-section h3 { margin: 0; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase;
                    letter-spacing: .04em; }
@@ -150,9 +160,9 @@ button:disabled { opacity: .4; cursor: default; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { padding: 4px 12px; font-size: 12px;
                                                                            line-height: 18px; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.unavailable { pointer-events: none; }
-:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { background: var(--panel);
-                                                                                color: var(--text);
-                                                                                border: 1px solid var(--border); }
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { background: var(--panel);
+                                                                                     color: var(--text);
+                                                                                     border: 1px solid var(--border); }
 .menu-section pre.code { background: var(--bg); }
 /* Bars (see bar in js/widgets.js). Consecutive bars share columns, so their tracks line
    up. Each bar shows its count, and a theme can show its percentage instead. A bar's

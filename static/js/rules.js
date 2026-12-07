@@ -329,7 +329,7 @@ function ruleView(number) {
   shown.dataset.ruleView = number;
   if (!rule) return shown;
   const latest = latestOf(rule), pre = element("pre", "code", {innerHTML: highlightNomsu(latest.code, {personHTML})});
-  const go = element("button", "fill", "Go to the rule", {onclick: () => showRule(number)});
+  const go = element("button", "secondary", "Go to the rule", {onclick: () => showRule(number)});
   const head = element("div", "rule-origin",
     [`Rule ${number} · `, versionOrigin(latest, versionVerb(latest, rule.versions.length - 1))]);
   shown.append(head, pre, element("div", "buttons", [go]));

@@ -123,11 +123,15 @@ function showMenu(msg) {
   menu.shown = true;
 }
 
-// Disable the buttons in a changed menu for a moment
+// Disable the buttons in a changed menu for a moment. The buttons keep their normal look
+// (see .settling in base.css), since they aren't unavailable.
 function settle(box) {
   const buttons = [...box.querySelectorAll(".buttons button:not(:disabled)")];
-  buttons.forEach((b) => b.disabled = true);
-  setTimeout(() => buttons.forEach((b) => b.disabled = !online && "needsConnection" in b.dataset), SETTLE_MS);
+  buttons.forEach((b) => { b.disabled = true; b.classList.add("settling"); });
+  setTimeout(() => buttons.forEach((b) => {
+    b.disabled = !online && "needsConnection" in b.dataset;
+    b.classList.remove("settling");
+  }), SETTLE_MS);
 }
 
 // The open popup, or null. Popups are popovers, and popovers close each other, so only one

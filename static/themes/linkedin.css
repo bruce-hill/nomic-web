@@ -253,10 +253,10 @@ button.reaction[data-emoji="🎉"]::after { content: "Celebrate"; }
   box-shadow: inset 0 0 0 1px var(--blue); background: none; color: var(--blue); font: 600 14px/20px var(--sans); }
 :is(.widgets, .panel-body, .menu-section) .buttons button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--blue-dark);
   background: var(--blue-tint); color: var(--blue-dark); }
-:is(.widgets, .panel-body, .menu-section) .buttons button.fill { box-shadow: none; background: var(--blue);
-                                                                 color: var(--on-accent); }
-:is(.widgets, .panel-body, .menu-section) .buttons button.fill:hover:not(:disabled) { background: var(--blue-dark);
-                                                                                      color: var(--on-accent); }
+:is(.widgets, .panel-body, .menu-section) .buttons button.secondary { box-shadow: none; background: var(--blue);
+                                                                      color: var(--on-accent); }
+:is(.widgets, .panel-body, .menu-section) .buttons button.secondary:hover:not(:disabled) { background: var(--blue-dark);
+                                                                                           color: var(--on-accent); }
 .feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: var(--panel); box-shadow: var(--card-shadow);
         clip-path: inset(0 -1px); }
 .feed > button.older { margin: 8px 0; padding: 4px 8px; border-radius: 4px; background: none; color: var(--muted);

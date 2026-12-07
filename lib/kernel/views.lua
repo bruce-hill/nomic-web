@@ -95,10 +95,10 @@ local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
     header={cells="cells"}, row={cells="cells"}, rule={number="rule"},
     change={code="text", old="text?", rule="rule?", amends="yes or no?", once="yes or no?"},
-    button={label="text", run="text?", fill="text?", opens="text?", proposal_title="text?",
+    button={label="text", run="text?", opens="text?", proposal_title="text?",
         proposal_description="text?", proposal_code="text?", disabled="yes or no?", reason="text?"},
     details={summary="text", parts="widgets"},
-    input={label="text", run="text"}, tab={label="text", parts="widgets"}, stack={parts="widgets"},
+    input={label="text", placeholder="text", run="text"}, tab={label="text", parts="widgets"}, stack={parts="widgets"},
     list={parts="widgets"}, presence={person="text"},
     message={reference="text", from="text?", time="number", parts="widgets"},
     bar={label="text", count="number", total="number", meaning="text?"},
@@ -142,11 +142,11 @@ function views.widget(part)
     -- A button that isn't disabled does exactly one thing. The only page that a button
     -- opens is the proposal editor.
     if part.kind == "button" then
-        local actions = (copy.run and 1 or 0) + (copy.fill and 1 or 0) + (copy.opens and 1 or 0)
+        local actions = (copy.run and 1 or 0) + (copy.opens and 1 or 0)
         if copy.disabled and actions > 0 then
-            error("A disabled button doesn't run code, fill the editor or open a page.", 0)
+            error("A disabled button doesn't run code or open a page.", 0)
         elseif not copy.disabled and actions ~= 1 then
-            error("A button either runs some code, fills the editor with some text, or opens a page.", 0)
+            error("A button either runs some code or opens a page.", 0)
         elseif copy.opens and copy.opens ~= "proposal editor" then
             error("A button can only open the proposal editor.", 0)
         elseif not copy.opens and (copy.proposal_title or copy.proposal_description or copy.proposal_code) then

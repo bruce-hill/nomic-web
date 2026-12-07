@@ -9,8 +9,7 @@ when $person says (check proposal: $code):
         show "Your proposal will look like:"
         show changes $code
         show the dry run report $report
-        $indented = ($code indented)
-        button "Edit" fills "check proposal:$(newline)$indented"
+        button "Edit" opens the proposal editor with {.code = $code}
 
 # The report format is {.lacks, .events, .broken} or {.problem}. `.broken` lists the
 # panels and feeds that would fail.

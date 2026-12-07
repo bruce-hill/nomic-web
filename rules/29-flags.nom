@@ -158,17 +158,18 @@ menu "Flag" on (Flag $id) for $viewer:
 
     unless ($viewer has moderator powers): return
     unless ($viewer can decide a flag of $target): return
-    button "Close" fills |close $flag saying ""
+    text input "Close" placeholder "Decision":
+        close $flag saying (the typed text)
 
 menu "Flag" on (Message $id) for $viewer:
     $message = (Message $id)
     unless (($viewer is a person) and ($viewer can see $message)): return
-    button "Flag" fills |flag $message saying ""
+    text input "Flag" placeholder "Why?": flag $message saying (the typed text)
 
 menu "Flag" on (Post $id) for $viewer:
     $post = (Post $id)
     unless (($viewer is a person) and ($post is a post)): return
-    button "Flag" fills |flag $post saying ""
+    text input "Flag" placeholder "Why?": flag $post saying (the typed text)
 
 # The author of a hidden message or post can appeal the hide
 menu "Appeal" on (Message $id) for $viewer:
@@ -185,4 +186,5 @@ menu "Appeal" on (Post $id) for $viewer:
     $hide = (the last time ($target was hidden by (?)))
     unless ($hide and ($hide is in force against $viewer)): return
     if (($viewer flagged $hide saying (?)) happened): return
-    button "Appeal the hide" fills |flag $hide saying ""
+    text input "Appeal" placeholder "Why the hide is wrong":
+        flag $hide saying (the typed text)

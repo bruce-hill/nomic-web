@@ -245,7 +245,6 @@ order. These are the widgets:
   argument as the view is shown, and writes it as a literal. For example, (vote yes on
   (Proposal $id)) becomes (vote yes on (Proposal 15)). A call of a clickable
   action stays a call. Consecutive buttons form one bar.
-- `(button $label fills $text)`: A button that puts some text in the person's editor.
 - `(button $label opens the proposal editor)`, `(button $label opens the proposal editor
   with $draft)`: A button that opens the proposal editor. In the proposal editor, the
   person writes, checks and publishes a proposal. The draft format is {.title, .description, .code}, and each field
@@ -253,10 +252,11 @@ order. These are the widgets:
   proposes a revision of a proposal.
 - `(disabled button $label)`, `(disabled button $label because $reason)`: A button that
   can't be clicked. The button shows the reason when someone hovers over it.
-- `text input $label: ...`: A text box with a button, like (text input "Reply": say (the
-  typed text)). The body is like a button's body. When the person clicks the button, the
-  page puts the typed text in place of `(the typed text)`, as a text literal, and runs the
-  code.
+- `text input $label placeholder $hint: ...`: A text box with a button, like (text input
+  "Reply" placeholder "Write a reply": say (the typed text)). The label is the button's
+  text, and the placeholder is the hint in the empty box. The body is like a button's
+  body. When the person clicks the button, the page puts the typed text in place of `(the
+  typed text)`, as a text literal, and runs the code.
 - `show tab $label: ...`: A tab with its own widgets. Consecutive tabs form one bar, and
   the page shows one tab at a time.
 - `show stack: ...`: Widgets side by side.

@@ -45,20 +45,11 @@ when $person says (give up moderator powers): $person lost moderator powers
 
     return $moderators
 
-# A person's menu has a button to propose making the person a moderator, or to propose
-# taking the powers away. A moderator can also give up their own powers.
+# A moderator can give up their own powers from their menu.
 menu "Moderator" on (Person $who) for $viewer:
-    unless ($viewer is a person): return
-    if ($who has moderator powers):
-        if ($viewer == $who):
-            button "Give up moderator powers": give up moderator powers
-        ..else:
-            button "Propose removing moderator powers" fills (
-                |propose:
-                |    $who lost moderator powers
-            )
-    ..else:
-        button "Propose moderator powers" fills (
-            |propose:
-            |    $who gained moderator powers
-        )
+    unless (
+        ($viewer is a person) and ($viewer == $who) and
+        ..($who has moderator powers)
+    ): return
+
+    button "Give up moderator powers": give up moderator powers

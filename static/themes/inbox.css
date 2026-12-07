@@ -244,7 +244,7 @@ button.feed-tab[aria-selected=true]::after { content: ""; position: absolute; le
 
 /* Buttons in messages, menus and panels are outlined pills, like a mail's Reply button */
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button,
-:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.fill { height: 36px; padding: 0 16px;
+:is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { height: 36px; padding: 0 16px;
   border: 1px solid var(--outline); border-radius: 18px; background: none; color: var(--label);
   font: 500 14px var(--sans); }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button:hover:not(:disabled) { background: var(--control-hover);

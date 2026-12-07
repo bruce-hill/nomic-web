@@ -115,7 +115,7 @@ function request(kind, text, done) {
 // A check's report has the rules' replies, without the buttons that put code in the code
 // box
 const replyElements = (replies) => replies.map((reply) => element("div", "widgets",
-  widgetElements((reply.parts || []).filter((part) => !(part.kind === "button" && part.fill)))));
+  widgetElements((reply.parts || []).filter((part) => !(part.kind === "button" && part.opens)))));
 
 const problemElements = (problems) => problems.map((text) => element("div", "problem", withReferences(text)));
 

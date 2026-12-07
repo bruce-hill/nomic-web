@@ -40,15 +40,21 @@ function showProfile(id, anchor, focus, hover = false) {
     link("GitHub ↗", `https://github.com/${profile.github}`);
   }
   node.style.setProperty("--hue", hueOf(id));
-  node.replaceChildren(picture, name, sub);
+  const titles = element("div", "profile-titles");
+  titles.append(name, sub);
+  const heading = element("div", "profile-heading");
+  heading.append(picture, titles);
+  node.replaceChildren(heading);
   if (facts.childElementCount) node.append(facts);
   if (links.childElementCount) node.append(links);
-  // A link to the person's page, which has the direct messages with the person (see
-  // rules/27-direct-messages.nom)
-  if (id !== myId) node.append(element("a", "profile-message", "Message", {href: threadAddress(personReference(id))}));
   const menu = element("div", "profile-menu");
   node.append(menu);
   fillMenu(menu, personReference(id), undefined, hover);
+  // A link to the person's page, which has the direct messages with the person (see
+  // rules/27-direct-messages.nom). The menu already has a box to send a message.
+  if (id !== myId) {
+    node.append(element("a", "profile-message", "Open conversation", {href: threadAddress(personReference(id))}));
+  }
   profilePopup.show(anchor, hover);
   if (focus) node.focus({preventScroll: true});
 }
