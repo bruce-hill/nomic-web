@@ -26,6 +26,12 @@ let guests = false;
 // How the last connection went: whether the server welcomed the person, turned them away,
 // or closed the connection because they connected again somewhere else
 let welcomed = false, rejected = false, replaced = false;
+// The page reconnects by itself after it loses a connection that the server welcomed.
+// `joinedAs` is the name of the last join. `retryMs` is the wait before the next try, and
+// it doubles after each failed try, up to MAX_RETRY_MS. `retryMs` is 0 while the page
+// isn't reconnecting.
+let joinedAs = null, retryMs = 0, retryTimer = null;
+const FIRST_RETRY_MS = 1000, MAX_RETRY_MS = 30 * 1000;
 
 function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
@@ -34,8 +40,17 @@ function setStatus(online, text) {
 
 // Connect as the person in the session cookie, or as a guest named `name`
 function join(name) {
+  clearTimeout(retryTimer);
+  joinedAs = name;
   welcomed = rejected = replaced = false;
   connect(name);
+}
+
+// Try to connect again after a wait
+function retry() {
+  retryMs = retryMs ? Math.min(2 * retryMs, MAX_RETRY_MS) : FIRST_RETRY_MS;
+  setStatus(false, "reconnecting");
+  retryTimer = setTimeout(() => join(joinedAs), retryMs);
 }
 
 // The handlers of the messages about joining. The other parts of the page add their
@@ -44,6 +59,8 @@ function join(name) {
 function initJoining() {
   on("welcome", (msg) => {
     welcomed = true;
+    if (retryMs) addSystem("Reconnected.");
+    retryMs = 0;
     save("nomic-name", msg.name);
     $("login").close();
     setStatus(true, msg.name);
@@ -64,12 +81,17 @@ function initJoining() {
   on("replaced", () => replaced = true);
   on("closed", () => {
     setStatus(false, "offline");
+    // A connection in another tab replaced this one, so a reconnection here would replace
+    // that one in turn
+    if (!replaced && !rejected && (welcomed || retryMs)) {
+      if (welcomed) addSystem("Disconnected from the server. Reconnecting…");
+      retry();
+      return;
+    }
+    retryMs = 0;
     if (replaced) {
       addSystem("You connected somewhere else, like in another tab, so this one was disconnected.");
       $("login-err").textContent = "Connected somewhere else. Reconnect here?";
-    } else if (welcomed) {
-      addSystem("Disconnected from server.");
-      $("login-err").textContent = "Disconnected. Reconnect?";
     } else if (!rejected) {
       $("login-err").textContent = "Couldn't connect to the server.";
     }
@@ -102,6 +124,10 @@ $("login").querySelector("form").addEventListener("submit", (e) => {
   e.preventDefault();
   $("login-err").textContent = "";
   join(guests ? $("name").value.trim() : null);
+});
+// When the network comes back, a reconnection doesn't wait for its timer
+window.addEventListener("online", () => {
+  if (retryMs) join(joinedAs);
 });
 $("name").value = load("nomic-name") || "";
 $("login").showModal();
