@@ -124,7 +124,6 @@ function methods:run_rule(planned)
     self.statement_defines[planned.text] = #planned.keys > 0
     if planned.several then error("A statement can define only one thing.", 0) end
     local number = self:record_definitions(planned)
-    if number then self.rule_numbers[planned.text] = number end
     local _ <close> = setmetatable({sandbox=self, outer=self.current_rule}, rule_closer)
     self.current_rule = number
     -- The statement runs in a transaction of its own, so the kernel can see what it

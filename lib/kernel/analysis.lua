@@ -60,21 +60,17 @@ local function is_games_function(fn)
     return string.sub(source, 1, 1) == "@" and string.sub(source, 2, #NOMSU_DIRECTORY + 1) ~= NOMSU_DIRECTORY
 end
 
--- The function that defines an action in a sandbox. The result is the action's compile
--- rule if it has one, and otherwise the function that the action calls. The result is nil
--- if nothing defines the action.
-local function definition_of(sandbox, stub)
-    local env = sandbox.nomsu.environment
-    local fn = rawget(env.COMPILE_RULES, stub) or rawget(env.RUNTIME_ENV, Text.as_lua_id(stub))
-    return type(fn) == "function" and fn or nil
-end
+-- The kinds of definitions whose key is a stub (see keys_of), in the order that
+-- analysis.rule_of tries them
+local STUB_KINDS = {"action", "handler", "event"}
 
--- The number of the rule that defines a function, or nil if no rule does. Nomsu keeps the
--- code of each chunk that it ran, by the chunk's name, like "<anonymous file #3>". A
--- function's debug info names the function's chunk.
-function analysis.rule_of(sandbox, fn)
-    local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
-    return chunk and sandbox.rule_numbers[sandbox.nomsu.environment.SOURCES[chunk]]
+-- The number of the rule that defines an action now, or nil if no rule does. A request's
+-- handler and an event define their stubs too.
+function analysis.rule_of(sandbox, stub)
+    for _, kind in ipairs(STUB_KINDS) do
+        local number = sandbox.owners[kind .. ": " .. stub]
+        if number then return number end
+    end
 end
 
 -- Call visit(stub, fn, pattern, origin) for each action that code can use in this
@@ -107,10 +103,10 @@ end
 -- nil if no rule does.
 function analysis.actions(sandbox)
     local found, seen = {}, {}
-    analysis.each_action(sandbox, function(_, fn, pattern, origin)
+    analysis.each_action(sandbox, function(stub, fn, pattern, origin)
         if seen[pattern] then return end
         seen[pattern] = true
-        local rule = origin and analysis.rule_of(sandbox.game, origin) or analysis.rule_of(sandbox, fn)
+        local rule = analysis.rule_of(origin and sandbox.game or sandbox, stub)
         found[#found + 1] = {pattern=pattern, game=origin ~= nil or is_games_function(fn),
             rule=rule}
     end)
@@ -419,8 +415,7 @@ function analysis.rule_links(sandbox, code, number, definitions)
         if type(t) ~= "table" then return end
         if t.type == "Action" then
             local stub = t:get_stub()
-            local fn = definition_of(sandbox, stub)
-            local rule = fn and analysis.rule_of(sandbox, fn)
+            local rule = analysis.rule_of(sandbox, stub)
             local defined = rule and definitions[rule] and definitions[rule][stub] or {}
             local own = rule == number and defined[1] == t.source.start - 1
             -- A syntax tree only has the locations of the tree's arguments. So the loop
@@ -544,11 +539,9 @@ end
 -- are the calls in its checks. A request's handler has the calls of the request's stub.
 function methods:calls_of(stub)
     local calls = {}
-    local fn = self.player_actions[stub] or rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
-    if type(fn) ~= "function" then return calls end
-    local chunk = string.match(debug.getinfo(fn, "S").source, "^@(.-)%[")
-    local code = chunk and self.nomsu.environment.SOURCES[chunk]
-    if type(code) ~= "string" then return calls end
+    local number = self.owners["handler: " .. stub] or analysis.rule_of(self, stub)
+    local code = number and self:rule_code(number)
+    if not code then return calls end
     for called in next, self:calls_in(code)[stub] or {} do calls[called] = true end
     return calls
 end

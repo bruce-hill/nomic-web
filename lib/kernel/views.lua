@@ -9,7 +9,6 @@ local tree_to_nomsu = require("nomsu_printer").tree_to_nomsu
 local plain_data = require("plain_data")
 local tables = require("tables")
 local short = require("errors").short
-local analysis = require("kernel.analysis")
 local events = require("storage.events")
 local read_key, MAX_ARGUMENTS = events.read_key, events.MAX_ARGUMENTS
 
@@ -671,8 +670,10 @@ end
 function methods:clickable_list()
     local list = {}
     for stub, clickable in next, self.clickables do
-        local first = clickable.menu[1] or clickable.page[1]
-        list[#list + 1] = {stub=stub, pattern=clickable.pattern, rule=first and analysis.rule_of(self, first.fn)}
+        local kind = clickable.menu[1] and "menu" or "page"
+        local first = clickable[kind][1]
+        list[#list + 1] = {stub=stub, pattern=clickable.pattern,
+            rule=first and self.owners[kind .. ": " .. stub .. ": " .. first.name]}
     end
     table.sort(list, function(a, b) return a.stub < b.stub end)
     return list

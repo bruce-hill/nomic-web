@@ -228,7 +228,6 @@ end
 -- same things as when it was enacted.
 function Kernel.new(event_log, time, starting)
     -- The sandbox's fields:
-    -- - rule_numbers: each rule's number, by the text of the rule's code.
     -- - rules: each rule, by number. A rule is a definition event, ($definer defined the
     --   $kind $name as $code), called (Rule $n). The format is {key, code, definer,
     --   time}. `key` is the kind and the name, like "action: wave" (see analysis.split).
@@ -295,7 +294,7 @@ function Kernel.new(event_log, time, starting)
     -- - viewing_views: true while the sandbox works out views (see Kernel:worked_out).
     -- - views_kept: the views that the sandbox keeps (see Kernel:kept_views).
     local self
-    self = setmetatable({rule_numbers={}, rules={}, owners={}, player_actions={},
+    self = setmetatable({rules={}, owners={}, player_actions={},
         quoted={}, action_rules={}, origins={}, effects=SILENT, panels={}, feeds={}, clickables={},
         events={}, event_checks={}, event_names={}, named_events={}, private_events={}, listener_stack={}, timing=0,
         statement_defines={}, handlers={}, hooks={},
@@ -437,7 +436,7 @@ function Kernel:load_definitions()
         if code == nil then
             self:remove_definition(kind, name)
         elseif code ~= last_code or definer ~= last_definer then
-            self.rule_numbers[code], self.statement_defines[code], self.current_rule = number, true, number
+            self.statement_defines[code], self.current_rule = true, number
             local ok, err = self:run(function() self.nomsu.environment:run(code) end, SILENT)
             self.current_rule = nil
             if not ok then self.problems[#self.problems + 1] = "rule " .. number .. ": " .. describe(err) end

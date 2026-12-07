@@ -19,7 +19,7 @@ PlayerSandbox.__index = PlayerSandbox
 -- that players can use to the function in the game's sandbox that the action stands for.
 -- `action_rules` has the compile rules for those actions.
 function PlayerSandbox.new(game)
-    local self = setmetatable({rules={}, rule_numbers={}, player_actions={}, quoted=game.quoted, action_rules={},
+    local self = setmetatable({rules={}, owners={}, player_actions={}, quoted=game.quoted, action_rules={},
         origins={}, game=game, clickables=game.clickables, effects=Sandbox.SILENT, people=game.people,
         enacting=0}, PlayerSandbox)
     -- The kernel's references

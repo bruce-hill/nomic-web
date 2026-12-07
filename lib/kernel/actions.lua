@@ -839,7 +839,7 @@ function actions.of(self)
                 error("What's done after an event needs an action, positions and a label.", 0)
             end
             local key = analysis.listener_name(stub, action, positions)
-            local rule = analysis.rule_of(self, debug.getinfo(2, "f").func)
+            local rule = self.current_rule
             local listeners = self.events[stub]
             changed_listener(stub, label, key)
             local listener = find_by(listeners, "key", key)
