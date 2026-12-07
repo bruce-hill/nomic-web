@@ -1,7 +1,8 @@
 -- Redaction removes text from the whole record of a game: the journal, the events and
--- `texts`. The events include the private events, like direct messages, and the
--- attestations in events' arguments. Only the operator runs it, from the server's host (see
--- bin/redact.lua), with the server stopped. No rule can call it.
+-- `texts`. The events include the private events, like direct messages. The record
+-- includes the attestations in requests and in events' arguments. Only the operator runs
+-- it, from the server's host (see bin/redact.lua), with the server stopped. No rule can
+-- call it.
 --
 -- The operator picks the text in one of three ways:
 --   entry and field: the whole text value at a field of an entry of the journal, like
@@ -20,7 +21,6 @@
 local digest = require("openssl.digest")
 local plain_data = require("plain_data")
 local codec = require("storage.argument_codec")
-local blob = require("attestation_blob")
 
 local redaction = {}
 
@@ -86,27 +86,15 @@ local function person(id) return {__person=id} end
 local function id_of(v) return type(v) == "table" and v.__person or nil end
 
 -- A copy of plain data with each string, and each key that's a string, replaced as
--- `replace` says, and whether anything changed
-local scrubbed
-local function scrubbed_text(value, replace)
-    -- An attestation keeps its text in fields with lengths, so the text is replaced in each
-    -- field, and the attestation says that its text was removed. Text that's still in the
-    -- blob after that, like a whole blob that's the target, is replaced in the whole blob.
-    -- Then the blob is damaged, and the game says so.
-    if string.sub(value, 1, #blob.HEADER) == blob.HEADER then
-        local new = blob.redact(value, function(kind, text)
-            if kind == "s" then return replace(text) end
-            local data, changed = scrubbed(plain_data.deserialize(text, person), replace)
-            return changed and plain_data.serialize(data, id_of) or nil
-        end)
-        if new and new ~= value then return scrubbed_text(new, replace), true end
+-- `replace` says, and whether anything changed. An attestation whose text changed gets
+-- `.redacted = true`, so the game says that its text was removed (see
+-- kernel/attestations.lua).
+local function scrubbed(value, replace, seen)
+    if type(value) == "string" then
+        local new = replace(value)
+        if new then return new, true end
+        return value, false
     end
-    local new = replace(value)
-    if new then return new, true end
-    return value, false
-end
-function scrubbed(value, replace, seen)
-    if type(value) == "string" then return scrubbed_text(value, replace) end
     if type(value) ~= "table" or value.__person then return value, false end
     seen = seen or {}
     if seen[value] then return seen[value], false end
@@ -118,6 +106,7 @@ function scrubbed(value, replace, seen)
         copy[new_key] = new
         changed = changed or did or did_key
     end
+    if changed and type(copy.body) == "table" and copy.signature ~= nil then copy.redacted = true end
     return copy, changed
 end
 
@@ -184,7 +173,8 @@ function redaction.scrub(storage, replace, blocked_hash, export)
             events[#events + 1] = row
         end
         local insert_text = db:prepare("INSERT OR IGNORE INTO texts (hash, kept) VALUES (?, ?)")
-        -- The long texts that stage 1 adds. A placeholder can hold the text, so these stay.
+        -- The long texts that stage 1 adds. A placeholder can hold the text, so these
+        -- stay.
         local added = {}
         for _, row in ipairs(events) do
             for i = 1, 6 do
@@ -235,8 +225,8 @@ function redaction.scrub(storage, replace, blocked_hash, export)
     return report
 end
 
--- The shape of the record of events: each event's sequence number, entry, stub, ordinal and
--- scope
+-- The shape of the record of events: each event's sequence number, entry, stub, ordinal
+-- and scope
 local function shape(db)
     local rows = {}
     for sequence, entry, stub, ordinal, scope in db:urows("SELECT e.sequence, e.entry, s.stub, e.ordinal, e.scope "

@@ -611,14 +611,23 @@ test("direct messages", function()
     game:submit("alice", 'ban (Person "carol") because "spam"', reply)
     ok, problem = message("carol", "bob", "buy now")
     expect(not ok and problem:find("You're banned from the game: spam", 1, true), "a banned person can't message")
-    -- A report holds an attestation of the message for the moderators other than the two
-    -- people
+    -- A report holds an attestation of the message, which the reporter's menu makes. The
+    -- report goes to the moderators other than the two people.
     local item = find(find(game:menu("bob", '(Person "alice")'), "name", "Messages").parts, "kind", "list").parts[1]
     local copy = item.text:match("^(%(Private .-%))")
     local report = find(menu_parts(game, "bob", copy, "Report"), "label", "Report")
-    expect(report and report.fill == "report " .. copy .. ' saying ""', "a message from someone else can be reported")
+    expect(report and report.kind == "input" and report.run:find("hi bob", 1, true),
+        "a message from someone else can be reported with an attestation")
+    local code = report.run:gsub("%(the typed text%)", function() return '"rude"' end)
     out.replies = {}
-    game:submit("bob", "report " .. copy .. ' saying "rude"', reply)
+    game:submit("alice", code, reply)
+    expect(has(out.replies, "You can only report a message with your own attestation of it."),
+        "nobody else can send a person's attestation")
+    out.replies = {}
+    game:submit("bob", (code:gsub("hi bob", "hi BOB")), reply)
+    expect(has(out.replies, "That attestation's proof is wrong."), "a changed attestation fails its proof")
+    out.replies = {}
+    game:submit("bob", code, reply)
     expect(has(out.replies, "The moderators will read your report."), "a person reports a message")
     local function reports(person)
         local panel = find(game:panels(person), "name", "Reports")

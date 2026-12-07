@@ -43,8 +43,7 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   anything else. The theme link in `static/index.html` lists the themes, and people pick
   one in the settings (`static/js/settings.js`).
 - `bin/redact.lua`, `lib/redaction.lua`: the operator's command that removes text from the
-  whole record. `lib/attestation_blob.lua` is the text format of an attestation, which the
-  kernel and the command both read.
+  whole record.
 - `bin/draft.lua`, `lib/drafting.lua`: the helper for AI-assisted drafts of proposals. The
   helper runs outside the game and only reads the game's database.
 - `tests/test_*.lua`: the tests. `tests/test_kernel.lua` tests the kernel with the small

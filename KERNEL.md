@@ -92,21 +92,34 @@ People are everyone who has come to the game.
 - `receive deliveries with $call`: Register the delivery hook, like (receive deliveries
   with (receive $event for $person)). The action has 2 arguments. The statement is a rule,
   with the key "hook: delivery".
-- `(attest $event for $recipients)`: An attestation of an event, as text, like (attest
-  (Message 12) for [(Person "carol")]). Only a person's request can attest, and the person
-  is the attestation's owner. The event is a handle of an event that the person can read.
-  `$recipients` is a list of people. The text holds the time, the owner, the recipients,
-  the event with its arguments and a proof, but no event number. Each text argument is
-  kept verbatim, so the operator's redaction finds it (see README.md). The text is an
-  argument of any event, so a person shows an event to other people by sending the text.
-- `(attested event of $attestation)`: The event in an attestation, as {.stub, .text,
-  .args, .time, .owner}, like {.text = '(Person "bob") sent "hi" in (Post 3)'}. `.time`
-  is in seconds since 1970, and `.owner` is the person who attested the event. The action
-  fails if the proof is wrong, if the text was removed, or if the code doesn't run for one
-  of the recipients. Code runs for the person whose request the game is handling, or for
-  the viewer of a panel, a menu or a feed. The proof is an HMAC with a key from the game's
-  secret. It's for the game only: the operator, and anything that can read the database,
-  can make a proof too.
+- `(an attestation of $event)`: An attestation of an event, like (an attestation of
+  (Private "guest:bob" 3)). It says that the event happened and that the person who
+  attested it could read it. Only a panel, a menu or a feed can attest, and its viewer
+  attests. A dry run's views can't attest. The event is a handle of an event that the
+  viewer can read. An attestation is plain data, {.body, .signature}. The body is {.stub,
+  .args, .attested_by, .time}, like this:
+
+  ```
+  {
+      .stub = "1 messaged 2 saying"
+      .args = {(Person "guest:alice"), (Person "guest:bob"), "hi"}
+      .attested_by = (Person "guest:bob")
+      .time = 1796666054
+  }
+  ```
+
+  `.time` is the event's time in seconds since 1970. The body has no event number. The
+  signature is an HMAC of the body in hex, with a key from the game's secret. The order of
+  the body's keys doesn't matter to the signature. The operator's redaction adds
+  `.redacted = (yes)` to an attestation whose text it replaced (see README.md). A view
+  puts the attestation in a button's code, and the viewer shows the event to other people
+  by sending it. So a request's handler only gets an attestation as an argument of the
+  request, and it never reads a private event.
+- `(attested event of $attestation)`: The event in an attestation, as {.stub, .args,
+  .attested_by, .time, .text}. `.text` is the event as code, like '(Person "bob") sent "hi" in
+  (Post 3)'. Any code can check an attestation. The action fails if the signature is
+  wrong or if the text was removed. The signature is for the game only: the operator, and
+  anything that can read the database, can make a signature too.
 - `(the proposal being enacted)`: The proposal whose code is running, or nil. It's set for
   the whole run of the code, including the actions that the code calls and the listeners
   that its events fire, and in the proposal's dry run. A timer that the proposal

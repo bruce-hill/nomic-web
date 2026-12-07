@@ -97,7 +97,7 @@ understand it. A hook, like the protection predicate, is a statement of its own,
   log as the public events, with an indexed scope column. A public event has no scope.
 - A private message is one copy for each person. When Bob sends Alice a message, the
   request writes Bob's copy in Bob's scope, and it delivers the message to Alice. Each copy
-  has one owner, and the owner is the author of an attestation. A query for one player is a
+  has one owner, and only the owner can attest the copy. A query for one player is a
   range scan on the scope column, however many conversations the player has.
 - Rendering for a player reads the public events and the private events in the player's
   scope. The checks of a private event read the public events and the events in the
@@ -139,22 +139,22 @@ understand it. A hook, like the protection predicate, is a statement of its own,
 
 ### Attestations
 
-- `(attest $event for $recipients)` gives a text blob for any event that the requester can
-  read, public or private. The blob is opaque. It holds a timestamp, the owner who asked,
-  the recipients, the event with its arguments, and a proof. The proof is an HMAC with a
-  key that comes from the game's `secret` fact. The blob has no event number.
-- `(attested event of $attestation)` checks the proof, and it checks that the code runs
-  for a player among the recipients. It returns the event with the timestamp and the
-  owner. It fails if the proof is wrong or the code is outside the recipients. Rule code
-  can't use an attested event without checking it.
-- An attestation is text, so it can be an argument of any event. A player divulges a
-  private event by sending the blob in another private event, like a message to a
-  moderator. A blob that someone pastes into a public post reveals only the text that the
-  owner could have pasted anyway, and it doesn't verify there.
-- The blob keeps each text argument verbatim, with a length before it, so redaction finds
-  the text. The redaction command replaces the text and sets a flag that says the text was
-  removed. The proof then fails, and `(attested event of ...)` says that the text was
-  removed.
+- `(an attestation of $event)` gives plain data, {.body, .signature}, for any event that a
+  view's viewer can read, public or private. Only a view can attest, so a request's
+  handler never reads a private event. A view puts the attestation in a button's code. The
+  body is {.stub, .args, .attested_by, .time}, with the event's time and no event number.
+  The signature is an HMAC of the body, with a key that comes from the game's `secret`
+  fact.
+- `(attested event of $attestation)` checks the signature. It returns the body's fields
+  and the event as code. It fails if the signature is wrong. Any code can check an
+  attestation. Rule code can't use an attested event without checking it.
+- An attestation is data, so it can be an argument of any request or event. A player
+  divulges a private event by sending the attestation, like in a report to the
+  moderators. An attestation that someone pastes into a public post reveals only the text
+  that the person who attested it could have pasted anyway.
+- Redaction scrubs text inside an attestation like inside any table, and it adds
+  `.redacted = (yes)`. The signature then fails, and `(attested event of ...)` says that
+  the text was removed.
 - The HMAC is for the game. The operator and anything that can read the database can forge
   a proof, and the documents say so.
 
@@ -232,9 +232,11 @@ understand it. A hook, like the protection predicate, is a statement of its own,
   A paged list pages on the page, not on the server, and presence uses the list of who's
   online that the server already sends. The proposal editor stays in the shell (see "The
   fixed shell"), so there's no code input.
-- Phase 8 is done: `(attest $event for $recipients)`, `(attested event of
-  $attestation)`, the redaction of blobs, and reports of direct messages as private events
-  of the moderators with attestations. The kernel's evidence code is gone.
+- Phase 8 is done: `(an attestation of $event)`, `(attested event of $attestation)`, the
+  redaction of blobs, and reports of direct messages as private events of the moderators
+  with attestations. The kernel's evidence code is gone. Decision: only a view attests.
+  The reporter's menu on a message puts the attestation in the report's code, so the
+  report's handler reads the message only from the attestation that the request sends.
 - Phase 6 is done. A post's page is the post's rule-defined menu, which ends with the
   thread's messages and a box to reply. The kernel and the game no longer read messages,
   reactions or hiding, and table talk, (the thread of the request), messages that are
@@ -388,7 +390,7 @@ This phase changes the kernel and the starting rules, and it keeps the page as i
 
 ### Phase 8: attestations and reports
 
-- Add `(attest $event for $recipients)` and `(attested event of $attestation)`.
+- Add `(an attestation of $event)` and `(attested event of $attestation)`.
 - A report is a private message to the moderators that holds an attestation. It replaces
   the reports of phase 1.
 - Extend the redaction command for the blobs.

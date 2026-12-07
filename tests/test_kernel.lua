@@ -1844,36 +1844,41 @@ test("event references", function()
 end)
 
 test("attestations", function()
-    -- A person attests an event for some people. Only those people can check the
-    -- attestation, and a changed attestation fails its proof (see kernel/attestations.lua).
+    -- A view attests an event that its viewer can read, and the viewer shows the
+    -- attestation to other people by sending it. Anyone can check an attestation, and a
+    -- changed attestation fails its signature (see kernel/attestations.lua).
     local game = game_with({"alice", "bob", "carol"})
     enact(game, "alice", [[
-    when $person says (show $handle to $people): return (attest $handle for $people)
+    ($person noted $text) is a private event with checks: do nothing
+    when $person says (note $text): return ($person noted $text)
+    panel "Proofs" for $viewer:
+        for $note in times ((?) noted (?)):
+            $proof = (an attestation of $note)
+            button "Check": check $proof
+    when $person says (attest $handle): return (an attestation of $handle)
     when $person says (check $attestation):
         $event = (attested event of $attestation)
-        reply "Checked" to the request: show "$event.owner showed $event.text"]])
-    send(game, "bob", "a secret")
-    local message = "(Message " .. h.latest_message(game) .. ")"
-    local ok, attestation = game:answer("bob", {type="show 1 to", args={n=2, message, {'(Person "carol")'}}})
-    expect(ok and type(attestation) == "string" and attestation:find("a secret", 1, true),
-        "a person attests an event, and the attestation keeps the text")
+        reply "Checked" to the request: show "$event.attested_by showed $event.text"]])
+    local _, note = game:answer("bob", {type="note", args={n=1, "a secret"}})
+    local function proofs(person)
+        local panel = find(game:panels(person), "name", "Proofs")
+        return panel and panel.parts or {}
+    end
+    local check = proofs("bob")[1] and proofs("bob")[1].run
+    expect(type(check) == "string" and check:find("a secret", 1, true) and check:find(".signature", 1, true)
+        and #proofs("alice") == 0, "a view attests an event that its viewer can read (got " .. tostring(check) .. ")")
+    local ok, problem = game:answer("bob", {type="attest", args={n=1, note}})
+    expect(not ok and tostring(problem):find("Only a view can attest an event.", 1, true),
+        "a request's handler can't attest an event")
     out.replies = {}
-    game:answer("carol", {type="check", args={n=1, attestation}}, reply)
-    expect(has(out.replies, '@"bob" showed @"bob" sent "a secret" in (Room 1)'),
-        "a recipient checks an attestation (got " .. table.concat(out.replies, "|") .. ")")
-    local checked, problem = game:answer("alice", {type="check", args={n=1, attestation}})
-    expect(not checked and tostring(problem):find("That attestation isn't for you.", 1, true),
-        "only a recipient checks an attestation")
-    local forged = string.gsub(attestation, "a secret", "a lie!!!")
-    checked, problem = game:answer("carol", {type="check", args={n=1, forged}})
-    expect(not checked and tostring(problem):find("That attestation's proof is wrong.", 1, true),
-        "a changed attestation fails its proof")
-    local redacted = require("attestation_blob").redact(attestation, function(_, text)
-        return text == "a secret" and "[removed]" or nil
-    end)
-    expect(redacted and redacted:find("removed 1", 1, true) and not redacted:find("a secret", 1, true),
-        "redaction replaces an attestation's text and says so")
-    checked, problem = game:answer("carol", {type="check", args={n=1, redacted}})
+    game:submit("carol", check, reply)
+    expect(has(out.replies, '@"bob" showed @"bob" noted "a secret"'),
+        "anyone checks an attestation (got " .. table.concat(out.replies, "|") .. ")")
+    out.replies = {}
+    game:submit("carol", (check:gsub("a secret", "a lie!!!")), reply)
+    expect(has(out.replies, "That attestation's proof is wrong."), "a changed attestation fails its signature")
+    local checked
+    checked, problem = game:answer("carol", {type="check", args={n=1, {body={}, signature="00", redacted=true}}})
     expect(not checked and tostring(problem):find("Some of that attestation's text was removed.", 1, true),
         "an attestation whose text was removed says so")
 end)

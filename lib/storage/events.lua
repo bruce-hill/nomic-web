@@ -498,7 +498,8 @@ end
 -- database doesn't have the fact. The facts are:
 --   secret: random text that seeds each entry's random numbers with the entry's number
 --           (see Kernel:handle). So a replay gives the same random numbers, and nobody
---           can predict them without the secret. Nothing else reads the secret.
+--           can predict them without the secret. The key of attestations' proofs comes
+--           from the secret too (see kernel/attestations.lua).
 --   version: the version of the code that made the game's data (see
 --            kernel/code_version.lua). The game replays the whole history when the code's
 --            version changes.

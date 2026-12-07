@@ -597,7 +597,7 @@ function actions.of(self)
         -- Kernel:deliver_all)
         ["the delivered event"]=function() return self.delivering end,
         -- Attestations (see kernel/attestations.lua)
-        ["attest 1 for"]=function(handle, recipients) return self:attest(handle, recipients) end,
+        ["an attestation of"]=function(handle) return self:attest(handle) end,
         ["attested event of"]=function(text) return report_copy(self:attested(text), self.people) end,
         -- What enacting some code as a proposal would do now, as a report (see
         -- Kernel:dry_run_of)

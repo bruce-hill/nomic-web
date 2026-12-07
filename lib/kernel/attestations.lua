@@ -1,9 +1,10 @@
--- Attestations: a person shows an event to other people with a proof that the game made
--- (see attestation_blob.lua). The proof is an HMAC with a key from the game's secret, so
--- it's for the game only. The operator, and anything that can read the database, can
--- make a proof too.
+-- Attestations: a person shows an event to other people with a proof that the game made.
+-- An attestation is plain data, {.body, .signature}. The body is the event:
+-- {.stub, .args, .attested_by, .time}. The signature is an HMAC of the body, in hex, with
+-- a key from the game's secret. So the proof is for the game only. The operator, and anything
+-- that can read the database, can make a proof too. The redaction command adds
+-- `.redacted = (yes)` to an attestation whose text it replaced (see redaction.lua).
 local hmac = require("openssl.hmac")
-local blob = require("attestation_blob")
 
 local attestations = {}
 
@@ -11,60 +12,83 @@ local attestations = {}
 local methods = {}
 attestations.methods = methods
 
--- The key of the proofs, from the game's secret (see EventLog:fact)
+local function hex(bytes)
+    return (string.gsub(bytes, ".", function(c) return string.format("%02x", string.byte(c)) end))
+end
+
+-- A value as text that's the same for equal values, whatever order the tables' keys were
+-- added in. Each text has its length before it, so no text can look like the text of
+-- another value. id_of(v) is the ID of a person v.
+local function canonical(value, id_of, seen)
+    local kind = type(value)
+    if kind == "string" then return "s" .. #value .. ":" .. value end
+    if kind == "number" then return "d" .. string.format("%.17g", value) end
+    if kind == "boolean" then return value and "y" or "n" end
+    local id = id_of(value)
+    if id then return "p" .. #id .. ":" .. id end
+    if kind ~= "table" or getmetatable(value) ~= nil then error("An attestation can only hold data.", 0) end
+    seen = seen or {}
+    if seen[value] then error("An attestation can't hold a table with a cycle.", 0) end
+    seen[value] = true
+    local fields = {}
+    for k, v in pairs(value) do fields[#fields + 1] = canonical(k, id_of, seen) .. "=" .. canonical(v, id_of, seen) end
+    seen[value] = nil
+    table.sort(fields)
+    return "{" .. table.concat(fields, ",") .. "}"
+end
+
+-- The key of the signatures, from the game's secret (see EventLog:fact)
 function methods:attestation_key()
     return hmac.new(self.event_log:fact("secret"), "sha256"):final("attestation")
 end
 
--- The person whom the running code runs for: the person whose request the game is
--- handling, or the viewer of the view that the game is working out. Nil otherwise.
-function methods:running_for()
-    return self.handling and self.handling.person or self.viewing_for
+-- The signature of an attestation's body
+function methods:attestation_signature(body)
+    return hex(hmac.new(self:attestation_key(), "sha256"):final(canonical(body, self.id_of)))
 end
 
--- An attestation of an event for some people, as text (see attestation_blob.lua). Only a
--- person's request can attest, and the person is the attestation's owner. The event is a
--- handle of an event that the person can read, like "(Message 12)". `recipients` is a list
--- of people. The blob has the time of the entry, but no event number.
-function methods:attest(handle, recipients)
-    local owner = self.handling and self.handling.person
-    if not owner then error("Only a person's request can attest an event.", 0) end
-    -- The request can attest its sender's private events, like a direct message that the
-    -- sender got, though its handler doesn't read them
-    local _ <close> = self:in_scope(self.writer, self.writer, self.private_only)
-    local sequence, stub, _, scope = self:occurrence(handle)
+-- An attestation of an event. It says that the event happened and that the person who
+-- attested it could read it. Only a view can attest, and the view's viewer attests. The
+-- event is a handle of an event that the viewer can read, like (Private "guest:bob" 3).
+-- The body has the event's time in seconds, but no event number. A view shows the
+-- attestation to its viewer, like in a button's code, and the viewer shows it to other
+-- people by sending it. So a request's handler gets an attestation only as an argument of
+-- the request, and it never reads a private event (the read-contexts invariant). A dry
+-- run's views can't attest (see Kernel:broken_views).
+function methods:attest(handle)
+    local viewer = not self.handling and not self.public_views and self.viewing_for
+    if not viewer then error("Only a view can attest an event.", 0) end
+    local sequence, stub, time = self:occurrence(handle)
     if not sequence then error(tostring(handle) .. " isn't an event that you can read.", 0) end
-    local reader = self.event_log.reader
-    self.event_log.reader = scope or reader
-    if type(recipients) ~= "table" then error("An attestation is for a list of people.", 0) end
-    local ids = {}
-    for i, person in ipairs(recipients) do
-        ids[i] = self.people.ids[person]
-        if not ids[i] then error("An attestation is for a list of people.", 0) end
-    end
     -- (A stub leaves out the arguments at the end, so the count is the last argument that
     -- isn't nil)
     local args = table.pack(self.event_log:arguments(sequence, self.person_of))
-    self.event_log.reader = reader
     while args.n > 0 and args[args.n] == nil do args.n = args.n - 1 end
-    return blob.make(self:attestation_key(), {time=self.now // 1000, owner=self.people.ids[owner],
-        recipients=ids, stub=stub, args=args}, self.id_of)
+    local list = {}
+    for i = 1, args.n do
+        if args[i] == nil then error("An attestation can't hold an event with a missing argument.", 0) end
+        list[i] = args[i]
+    end
+    local body = {stub=stub, args=list, attested_by=viewer, time=time // 1000}
+    return {body=body, signature=self:attestation_signature(body)}
 end
 
--- The event in an attestation, as {stub, text, args, time, owner}, if the proof is right
--- and the code runs for one of the attestation's recipients. `text` is the event as code,
--- like '(Person "bob") sent "hi" in (Post 3)'. `time` is in seconds since 1970, and
--- `owner` is the person who attested the event. This function fails otherwise.
-function methods:attested(text)
-    local fields, problem = blob.read(self:attestation_key(), text, self.person_of)
-    if not fields then error(problem, 0) end
-    local reader = self:running_for()
-    local id = reader and self.people.ids[reader]
-    local allowed = false
-    for _, recipient in ipairs(fields.recipients) do allowed = allowed or recipient == id end
-    if not allowed then error("That attestation isn't for you.", 0) end
-    return {stub=fields.stub, text=self:event_text(fields.stub, fields.args), args=fields.args, time=fields.time,
-        owner=self:person(fields.owner)}
+-- The event in an attestation, as {stub, args, attested_by, time, text}, if the signature
+-- is right. `text` is the event as code, like '(Person "bob") sent "hi" in (Post 3)'.
+-- `time` is in seconds since 1970, and `attested_by` is the person who attested the
+-- event. This function fails otherwise. Any code can check an attestation, since the
+-- person who attested the event chose to show it.
+function methods:attested(attestation)
+    if type(attestation) ~= "table" or type(attestation.body) ~= "table"
+        or type(attestation.signature) ~= "string" then
+        error("That isn't an attestation.", 0)
+    end
+    if attestation.redacted then error("Some of that attestation's text was removed.", 0) end
+    local body = attestation.body
+    local ok, signature = pcall(self.attestation_signature, self, body)
+    if not ok or signature ~= attestation.signature then error("That attestation's proof is wrong.", 0) end
+    return {stub=body.stub, args=body.args, attested_by=body.attested_by, time=body.time,
+        text=self:event_text(body.stub, body.args)}
 end
 
 return attestations

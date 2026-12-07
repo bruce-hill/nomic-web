@@ -3,8 +3,8 @@
 # the delivery makes the recipient's copy (see (deliver $event to $person) in KERNEL.md).
 # Only the two people can read the copies. A person can block another person, and then the
 # blocker's page leaves out the other person's direct messages. A block doesn't hide
-# messages in threads. The other person can't tell. A
-# person can report a message to the moderators with an attestation of the message.
+# messages in threads. The other person can't tell. A person can report a message to the
+# moderators with an attestation of the message.
 ($sender messaged $recipient saying $text) is a private event with checks:
     if (the delivered event): return
     unless ($sender is saying (message $recipient saying $text)):
@@ -68,26 +68,27 @@ when $person says (mark messages from $other read up to $message):
 
     return $count
 
-# A report holds an attestation of a message for the moderators (see (attest $event for
-# $recipients) in KERNEL.md). The reporter keeps a copy for each moderator, and each
-# moderator gets one.
+# A report holds an attestation of a message (see (an attestation of $event) in
+# KERNEL.md). The reporter's menu on a message makes the attestation, and the report
+# request sends it. So the request's handler reads the message only from the attestation.
+# The reporter keeps a copy of the report for each moderator, and each moderator gets one.
 ($reporter reported $evidence saying $note to $moderator) is a private event
 ..with checks:
     if (the delivered event): return
-    unless ($reporter is saying (report (?) saying $note)):
+    unless ($reporter is saying (report $evidence saying $note)):
         $reporter lacks "a request to report a message"
 
     check that $note can be a note
 
-# The reviewers are the moderators other than the reporter and the sender. The reporter is
-# a recipient of the attestation too, so the request can read the message's sender.
-when $person says (report $message saying $note):
-    $recipients = (the moderators)
-    add $person to $recipients
-    $evidence = (attest $message for $recipients)
+# The reviewers are the moderators other than the reporter and the sender
+when $person says (report $evidence saying $note):
     $event = (attested event of $evidence)
-    unless ($event.stub == "1 messaged 2 saying"):
-        deny "You can only report a direct message."
+    unless ($event.attested_by == $person):
+        deny "You can only report a message with your own attestation of it."
+
+    unless (
+        ($event.stub == "1 messaged 2 saying") and ($event.args.2 == $person)
+    ): deny "You can only report a direct message that you got."
 
     $reviewers = (the reviewers of a report by $person of $event.args.1)
     if ($reviewers is empty):
@@ -168,14 +169,16 @@ menu "Messages" on (Person $who) for $viewer:
 
     button "Block": block $who
 
-# A direct message from someone else can be reported
+# A direct message from someone else can be reported, with a note. The report sends an
+# attestation of the message.
 menu "Report" on (Private $scope $number) for $viewer:
     $message = (Private $scope $number)
     unless ($message is the time (?$sender messaged ?$recipient saying (?))):
         return
 
     unless ($recipient == $viewer): return
-    button "Report" fills |report $message saying ""
+    $evidence = (an attestation of $message)
+    text input "Report": report $evidence saying (the typed text)
 
 # A moderator sees the reports, newest first, with the reported message
 panel "Reports" for $viewer:

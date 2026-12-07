@@ -75,8 +75,10 @@ like `--entry 12 --field request.args.1`, every whole value with a SHA-256 hash
 (`--hash`), or an exact string inside any value (`--text`). The text becomes a placeholder,
 like `[removed]`. Stage 1 replaces the text in the journal, the public and private events
 and the attestations in them, and takes the old bytes out of the file. Stage 2 replays the
-redacted journal and lists the events whose shape changed. `--export FILE` writes the removed values to a file
-first, for evidence that the law requires. The operator's log (`state/redactions.log`)
+redacted journal and lists the events whose shape changed. An attestation whose text was
+removed fails its check, so a report of a removed message is gone after stage 2, and stage
+2 lists the report's events. `--export FILE` writes the removed values to a file first,
+for evidence that the law requires. The operator's log (`state/redactions.log`)
 keeps the time, the entries and the hash of the removed text, but not the text. The game
 refuses a new request with a removed value. Backups need the same scrub, or a short
 retention.

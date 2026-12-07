@@ -289,7 +289,7 @@ function Kernel.new(event_log, time, starting)
     -- - viewing: the function of the view that the game is working out, or nil (see
     --   Kernel:run_view).
     -- - viewing_for: the viewer of the panel, menu or feed that the game is working out,
-    --   or nil (see Kernel:running_for).
+    --   or nil (see Kernel:attest).
     -- - reads: what the running view has read so far, or nil (see Kernel:noting_reads).
     -- - viewing_views: true while the sandbox works out views (see Kernel:worked_out).
     -- - views_kept: the views that the sandbox keeps (see Kernel:kept_views).

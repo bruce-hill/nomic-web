@@ -115,5 +115,6 @@ no approval. A block is the blocker's private event, and it only hides the other
 messages on the blocker's page, so the other person can't tell.
 
 A person reports a direct message that they were sent with an attestation of the message
-(see `(attest $event for $recipients)` in KERNEL.md). The report goes to the moderators
-other than the reporter and the sender, as a private event of each moderator.
+(see `(an attestation of $event)` in KERNEL.md). The person's menu on the message makes
+the attestation, and the report request sends it. The report goes to the moderators other
+than the reporter and the sender, as a private event of each moderator.
