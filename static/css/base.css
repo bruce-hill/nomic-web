@@ -116,15 +116,20 @@ button.settling:disabled { opacity: 1; }
   #menu { position-anchor: --menu-anchor; position-area: block-end span-inline-start; margin: 4px 0; }
 }
 #profile { width: 300px; padding: 14px; }
-#profile .profile-heading { display: flex; align-items: center; gap: 12px; }
-#profile .avatar { flex: none; width: 56px; height: 56px; font-size: 28px; border-radius: 8px; }
-#profile .profile-titles { min-width: 0; overflow-wrap: anywhere; }
-#profile .profile-name { font-size: 16px; font-weight: 700; color: hsl(var(--hue) 70% var(--name-lightness)); }
-#profile .profile-sub { color: var(--muted); font-size: 13px; }
-#profile dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 10px 0 0; font-size: 13px; }
-#profile dt { color: var(--muted); }
-#profile dd { margin: 0; }
-#profile .profile-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; font-size: 13px; }
+/* A person's profile is in the profile popup and at the top of the person's page (see
+   #thread-profile in log.css) */
+:is(#profile, #thread-profile) .profile-heading { display: flex; align-items: center; gap: 12px; }
+:is(#profile, #thread-profile) .avatar { flex: none; width: 56px; height: 56px; font-size: 28px; border-radius: 8px; }
+:is(#profile, #thread-profile) .profile-titles { min-width: 0; overflow-wrap: anywhere; }
+:is(#profile, #thread-profile) .profile-name { font-size: 16px; font-weight: 700;
+                                               color: hsl(var(--hue) 70% var(--name-lightness)); }
+:is(#profile, #thread-profile) .profile-sub { color: var(--muted); font-size: 13px; }
+:is(#profile, #thread-profile) dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 10px 0 0;
+                                    font-size: 13px; }
+:is(#profile, #thread-profile) dt { color: var(--muted); }
+:is(#profile, #thread-profile) dd { margin: 0; }
+:is(#profile, #thread-profile) .profile-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px;
+                                                font-size: 13px; }
 /* Menus that the rules define (see js/menus.js). A message's ⋯ button opens one menu, and a
    person's profile has another menu at the bottom. */
 #menu { min-width: 180px; max-width: 320px; padding: 10px 12px; }
@@ -168,9 +173,13 @@ a.profile-message { display: block; margin-top: 10px; font-size: 13px; }
                                                                                      color: var(--text);
                                                                                      border: 1px solid var(--border); }
 /* A button's style (see styled in js/widgets.js). The rules choose the names, and a theme
-   can style any name. This stylesheet styles "danger", for buttons that are hard to undo. */
+   can style any name. This stylesheet styles "danger", for buttons that are hard to undo,
+   and "quiet", for buttons that matter less than the others nearby. */
 :is(.widgets, .panel-body, .menu-section, .menu-actions, .input) button.style-danger { background: var(--error);
                                                                                       color: var(--on-accent); }
+:is(.widgets, .panel-body, .menu-section, .menu-actions, .input) button.style-quiet { background: var(--panel);
+                                                                                     color: var(--text);
+                                                                                     border: 1px solid var(--border); }
 .menu-section pre.code { background: var(--bg); }
 /* Bars (see bar in js/widgets.js). Consecutive bars share columns, so their tracks line
    up. Each bar shows its count, and a theme can show its percentage instead. A bar's

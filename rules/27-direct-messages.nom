@@ -58,13 +58,20 @@ when $person says (mark messages from $other read up to $message):
     $parts = ($event as a reference to "Private")
     return $parts.2
 
+# A person has read the messages from someone that they marked read, and the messages from
+# someone before their own last message to that person
 (the number of unread messages from $other to $person) means:
     the last time ($person read messages from $other up to ?$last)
     $read = ((the number of the private event $last) if $last else 0)
     $count = 0
-    for $message in times ($other messaged $person saying (?)) newest first:
-        if ((the number of the private event $message) <= $read): return $count
-        $count += 1
+    for $message in times (?$sender messaged ?$recipient saying (?)) newest
+    ..first:
+        if (($sender == $person) and ($recipient == $other)): return $count
+        if (($sender == $other) and ($recipient == $person)):
+            if ((the number of the private event $message) <= $read):
+                return $count
+
+            $count += 1
 
     return $count
 
@@ -136,19 +143,27 @@ receive deliveries with (receive $event for $person)
 
     return $people
 
-# Each person sees their conversations, with the number of unread messages in each. A
-# person's menu has the conversation.
+# Each person sees their conversations, with the number of unread messages in each and in
+# all of them. A person's menu has the conversation.
 panel "Direct messages" for $viewer:
     unless ($viewer is a person): return
     $people = (the people who have messages with $viewer)
     if ($people is empty): return
+    $total = 0
+    for $other in $people:
+        $total += (the number of unread messages from $other to $viewer)
+
+    if ($total > 0): show heading "$total unread"
     show header "With" "Unread"
     for $other in $people:
         show row $other
         .."$(the number of unread messages from $other to $viewer)"
 
 # A person's menu has the direct messages with the person, oldest first, and a box to send
-# one. The viewer can block the person, and mark the messages read.
+# one. Clicking a message's time opens the message's menu, which has the box to report the
+# message. The viewer can block the person, and mark the messages read. Sending a message
+# also marks the messages before it read (see (the number of unread messages from $other to
+# $person)).
 menu "Messages" on (Person $who) for $viewer:
     unless (($viewer is a person) and ($viewer != $who)): return
     if ($viewer has blocked $who):
@@ -160,17 +175,19 @@ menu "Messages" on (Person $who) for $viewer:
     show list:
         for $message in times (?$sender messaged ?$recipient saying ?$text):
             if (($sender == $who) or ($recipient == $who)):
-                $when = (Timestamp (the time of $message))
-                show "$message $sender: $text $when"
+                show message $message from $sender at (the time of $message):
+                    show $text
+
                 if ($sender == $who): $last = $message
 
     text input "Send" placeholder "Write a message":
         message $who saying (the typed text)
 
     if ($last and ((the number of unread messages from $who to $viewer) > 0)):
-        button "Mark read": mark messages from $who read up to $last
+        button "Mark read" styled "quiet":
+            mark messages from $who read up to $last
 
-    button "Block" styled "danger": block $who
+    button "Block" styled "quiet": block $who
 
 # A direct message from someone else can be reported, with a note. The report sends an
 # attestation of the message.

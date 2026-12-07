@@ -6,6 +6,8 @@ import {referenceAt} from "./lib/references.js";
 import {setTitles, fullTitle, displayText} from "./refs.js";
 import {renameReferences} from "./format.js";
 import {threadAddress} from "./messages.js";
+import {profileElements} from "./profile.js";
+import {hueOf} from "./people.js";
 
 // A thread is the page of a reference, like "(Post 7)". The page is the reference's menu,
 // which the rules define, and which ends with the thread's messages and a box to reply
@@ -51,6 +53,17 @@ function showThreadList() {
   $("thread-list").replaceChildren(...tabs);
 }
 
+// A person's page starts with the person's profile, above the person's menu. Other pages
+// have no profile.
+function showThreadProfile() {
+  const box = $("thread-profile"), m = thread && /^\(Person "([^"]+)"\)$/.exec(thread);
+  const id = m ? m[1] : null;
+  box.hidden = !id;
+  if (!id) return box.replaceChildren();
+  box.style.setProperty("--hue", hueOf(id));
+  box.replaceChildren(...profileElements(id));
+}
+
 // Set the thread and the kind of page that the address names. Returns the address, without
 // the "#".
 function readAddress() {
@@ -67,6 +80,7 @@ function showThread(going = true) {
   readAddress();
   fillStandingMenu($("thread-menu"), thread);
   showThreadList();
+  showThreadProfile();
   if (going) showPage("posts");
 }
 
@@ -80,6 +94,8 @@ function threadsConnected() {
 export function initThreads() {
   on("welcome", threadsConnected);
   on("titles", (msg) => receiveTitles(msg.titles));
+  // The profiles come with the list of people
+  on("users", showThreadProfile);
   window.addEventListener("hashchange", () => showThread());
   // The site title goes to the home page, even from the rules page or the home page
   // itself

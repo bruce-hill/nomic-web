@@ -52,13 +52,17 @@ panel "Your ban" for $viewer:
     text input "Appeal" placeholder "Why the ban is wrong":
         report $ban saying (the typed text)
 
-# A moderator's menu for a person has a button to ban the person or to unban them
+# A moderator's menu for a person has a box to ban the person, or a button to unban them.
+# The box and the button are in a collapsed section, so that nobody bans someone by
+# mistake.
 menu "Ban" on (Person $who) for $viewer:
     unless ($viewer is a person): return
     unless (($viewer != $who) and ($viewer has moderator powers)): return
     if ($who is banned):
-        button "Unban": unban $who
+        show details "Moderation":
+            button "Unban": unban $who
     ..else:
         unless ($who has moderator powers):
-            text input "Ban" styled "danger" placeholder "Reason":
-                ban $who because (the typed text)
+            show details "Moderation":
+                text input "Ban" styled "danger" placeholder
+                .."Reason for the ban": ban $who because (the typed text)

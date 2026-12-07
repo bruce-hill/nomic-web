@@ -245,10 +245,12 @@ order. These are the widgets:
   argument as the view is shown, and writes it as a literal. For example, (vote yes on
   (Proposal $id)) becomes (vote yes on (Proposal 15)). A call of a clickable
   action stays a call. Consecutive buttons form one bar.
-- `button $label styled $style: ...`: A button with a style, like (button "Block" styled "danger":
-  block $who). A style is a name of at most 20 lowercase letters, digits and hyphens. It
-  starts with a letter. The page adds the class "style-" and the name to the button. The
-  default theme styles "danger" in red, and a theme can style any other name.
+- `button $label styled $style: ...`: A button with a style, like (button "Block" styled
+  "quiet": block $who). A style is a name of at most 20 lowercase letters, digits and
+  hyphens. It starts with a letter. The page adds the class "style-" and the name to the
+  button. The default theme styles "danger" in red for buttons that are hard to undo. The
+  default theme styles "quiet" as a plain button for buttons that matter less than the
+  others nearby. A theme can style any other name.
 - `(button $label opens the proposal editor)`, `(button $label opens the proposal editor
   with $draft)`: A button that opens the proposal editor. In the proposal editor, the
   person writes, checks and publishes a proposal. The draft format is {.title, .description, .code}, and each field

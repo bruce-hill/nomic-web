@@ -155,7 +155,8 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 .ref-pill:hover:not(.code-hl *) { background: rgb(from var(--pill) r g b / .35); }
 
 /* A thread's topic, like a proposal and its vote, is a pinned card at the top */
-#thread-menu { margin: 16px auto 8px; border: 0; border-left: 4px solid var(--accent); border-radius: 4px; }
+:is(#thread-menu, #thread-profile) { margin: 16px auto 8px; border: 0; border-left: 4px solid var(--accent);
+                                      border-radius: 4px; }
 
 /* The side panel is the member list */
 #sidebar { width: var(--members); padding: 0 8px 8px; }

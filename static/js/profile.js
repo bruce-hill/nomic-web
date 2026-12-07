@@ -21,10 +21,29 @@ function showProfile(id, anchor, focus, hover = false) {
     if (focus) node.focus({preventScroll: true});
     return;
   }
+  node.style.setProperty("--hue", hueOf(id));
+  node.replaceChildren(...profileElements(id));
+  node.querySelector(".profile-name").id = "profile-name";
+  const menu = element("div", "profile-menu");
+  node.append(menu);
+  fillMenu(menu, personReference(id), undefined, hover);
+  // A link to the person's page, which has the direct messages with the person (see
+  // rules/27-direct-messages.nom). The menu already has a box to send a message.
+  if (id !== myId) {
+    node.append(element("a", "profile-message", "Open conversation", {href: threadAddress(personReference(id))}));
+  }
+  profilePopup.show(anchor, hover);
+  if (focus) node.focus({preventScroll: true});
+}
+
+// A person's picture, name, other profile facts, and links. The profile popup and the
+// person's page show them (see threads.js). The element that holds them sets --hue to the
+// person's hue.
+export function profileElements(id) {
   const profile = profileOf(id), url = profileUrl(id);
   const picture = element("div", "avatar");
   fillAvatar(picture, id);
-  const name = element("div", "profile-name", fullNameOf(id), {id: "profile-name"});
+  const name = element("div", "profile-name", fullNameOf(id));
   const sub = element("div", "profile-sub", ["@" + nameOf(id), profile.pronouns].filter(Boolean).join(" · "));
   const facts = element("dl");
   const fact = (label, value) => {
@@ -39,24 +58,14 @@ function showProfile(id, anchor, focus, hover = false) {
   if (typeof profile.github === "string" && /^[A-Za-z0-9-]+$/.test(profile.github)) {
     link("GitHub ↗", `https://github.com/${profile.github}`);
   }
-  node.style.setProperty("--hue", hueOf(id));
   const titles = element("div", "profile-titles");
   titles.append(name, sub);
   const heading = element("div", "profile-heading");
   heading.append(picture, titles);
-  node.replaceChildren(heading);
-  if (facts.childElementCount) node.append(facts);
-  if (links.childElementCount) node.append(links);
-  const menu = element("div", "profile-menu");
-  node.append(menu);
-  fillMenu(menu, personReference(id), undefined, hover);
-  // A link to the person's page, which has the direct messages with the person (see
-  // rules/27-direct-messages.nom). The menu already has a box to send a message.
-  if (id !== myId) {
-    node.append(element("a", "profile-message", "Open conversation", {href: threadAddress(personReference(id))}));
-  }
-  profilePopup.show(anchor, hover);
-  if (focus) node.focus({preventScroll: true});
+  const nodes = [heading];
+  if (facts.childElementCount) nodes.push(facts);
+  if (links.childElementCount) nodes.push(links);
+  return nodes;
 }
 
 export function initProfiles() {

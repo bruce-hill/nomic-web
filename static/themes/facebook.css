@@ -122,8 +122,8 @@ body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child)
 .thread-tab:first-child { display: inline-block; margin-bottom: 4px; font-size: 0; }
 .thread-tab:first-child::before { content: "← Recent posts"; color: var(--muted); font-size: 13px; font-weight: 600; }
 .thread-tab:first-child:hover { text-decoration: underline; text-decoration-color: var(--muted); }
-#thread-menu { width: auto; max-width: none; margin: 0; padding: 4px 16px 12px; border: 0; border-radius: 0;
-               background: var(--panel); font-size: 15px; }
+:is(#thread-menu, #thread-profile) { width: auto; max-width: none; margin: 0; padding: 4px 16px 12px; border: 0;
+                                     border-radius: 0; background: var(--panel); font-size: 15px; }
 #thread-menu .heading { font-size: 24px; }
 #thread-menu .menu-actions { padding-top: 8px; border-top: 1px solid var(--border); }
 .feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: var(--panel);

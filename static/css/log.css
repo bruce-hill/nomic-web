@@ -26,6 +26,11 @@
                margin: 0 auto 8px; padding: 12px 14px; font-size: 14px;
                background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
 #thread-menu:empty { display: none; }
+/* A person's page has the person's profile above the person's menu (see showThreadProfile
+   in js/threads.js) */
+#thread-profile { width: calc(100% - 32px); max-width: 928px; margin: 0 auto 8px; padding: 12px 14px;
+                  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+#thread-profile[hidden] { display: none; }
 #thread-menu .menu-section h3 { display: none; }
 #thread-menu .heading { font-size: 20px; font-weight: 700; line-height: 1.25; }
 /* A row of buttons in the card: the groups of buttons, like a post's reactions and its
@@ -110,6 +115,8 @@ button.reaction.mine { color: var(--text); border-color: var(--accent, var(--mut
 /* A message in a thread (see message in js/widgets.js). The message's time opens the
    message's menu. */
 .row.message { position: relative; padding-left: 0; padding-right: 0; border-radius: 6px; }
+/* The viewer's own messages have a tinted edge, so that a conversation shows who said what */
+.row.message.mine { box-shadow: inset 3px 0 0 hsl(var(--hue) 55% var(--avatar-lightness)); }
 /* The button that opens a message's menu shows when the message is hovered or focused. A
    touch screen can't hover, so there the button always shows. */
 button.message-actions { position: absolute; top: 0; right: 4px; padding: 0 8px; font-size: 16px; line-height: 22px;

@@ -228,9 +228,10 @@ button.reaction.mine { border-color: var(--bar-bottom); background: var(--button
 
 /* A thread's page is a deviation. The artwork is framed on a darker green stage, and the
    title, the artist, the description and the buttons are on a pale panel below it. */
-#thread-menu { width: auto; max-width: none; margin: 16px 0 0; padding: 0 16px 14px; gap: 8px;
-               border: 1px solid var(--border); border-radius: 0; background: var(--light);
-               box-shadow: var(--highlight); }
+:is(#thread-menu, #thread-profile) { width: auto; max-width: none; margin: 16px 0 0; padding: 0 16px 14px;
+                                     gap: 8px; border: 1px solid var(--border); border-radius: 0; background: var(--light);
+                                     box-shadow: var(--highlight); }
+#thread-profile { padding-top: 14px; }
 /* The stage is the top of the panel's background, and the artwork is framed in its middle */
 #thread-menu { background: linear-gradient(var(--band) 0 400px, var(--border) 400px 401px, var(--light) 401px); }
 #thread-menu::before { content: ""; align-self: center; width: min(80%, 480px); height: 320px; margin: 34px 0 30px;

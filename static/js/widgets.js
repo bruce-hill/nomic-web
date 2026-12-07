@@ -1,7 +1,7 @@
 import {element} from "./dom.js";
 import {on, emit} from "./events.js";
 import {online, send} from "./connection.js";
-import {mentionsMe, personHTML, isOnline, nameOf, avatarNode, nameNode, hueOf} from "./people.js";
+import {mentionsMe, personHTML, isOnline, nameOf, avatarNode, nameNode, hueOf, myId} from "./people.js";
 import {highlightNomsu, nomsuText} from "./lib/nomsu.js";
 import {formatMessage, formatInline, relativeTime} from "./format.js";
 import {withDisplayText} from "./refs.js";
@@ -279,7 +279,8 @@ function input(w) {
 // game has no sender. The message's time and the message's "⋯" button open the message's
 // menu (see initMenus in menus.js). A message starts with the picture in the gutter and a head with the name and
 // the time, like a row of the log (see rowFrame in log.js). joinMessages changes the
-// message's elements when the message continues the sender's last message.
+// message's elements when the message continues the sender's last message. The viewer's own
+// messages have the class "mine".
 function message(w) {
   if (!isText(w.reference) || !Number.isFinite(w.time) || !Array.isArray(w.parts)) return null;
   const from = isText(w.from) ? w.from : null;
@@ -301,6 +302,7 @@ function message(w) {
   const row = element("div", from ? "row message first" : "row message game first", [gutter, body, actions],
     {dataset: {from: from || "", time: String(w.time)}});
   if (from) row.style.setProperty("--hue", hueOf(from));
+  if (from && from === myId) row.classList.add("mine");
   row.joins = (joins) => {
     if (joins === !row.classList.contains("first")) return;
     row.classList.toggle("first", !joins);

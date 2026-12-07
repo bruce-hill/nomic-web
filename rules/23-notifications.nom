@@ -46,8 +46,8 @@ panel "Notifications" for $viewer:
                 $shown += 1
                 $number = ($notification as a reference to "Notification")
                 $when = (Timestamp (the time of $notification))
-                if ($number > $read): show "*$text* $when"
-                ..else: show "$text $when"
+                if ($number > $read): show "$when · *$text*"
+                ..else: show "$when · $text"
 
 (the number of unread notifications of $person) means:
     $read = (the last notification that $person read)
