@@ -426,7 +426,7 @@ end
 
 -- Runs a test, unless the command line names other tests. To run only some tests, give
 -- part of their names, like this:
---     lua tests/test_nomic.lua panels
+--     lua tests/test_kernel.lua panels
 function harness.test(name, fn)
     if only and not string.find(name, only, 1, true) then return end
     harness.clear()

@@ -48,7 +48,8 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   helper runs outside the game and only reads the game's database.
 - `tests/test_*.lua`: the tests. `tests/test_kernel.lua` tests the kernel with the small
   starting rules in `tests/rules/`, so a change to `rules/*.nom` can't break it.
-  `tests/test_nomic.lua` tests the game's own starting rules. `tests/harness.lua` has the
+  `tests/test_starting_rules.lua` plays a game with the game's own starting rules, with
+  clicks chosen at random, and checks that nothing fails. `tests/harness.lua` has the
   helpers that both use. When a test ends, the harness replays each game that the test
   made and checks that the replay has the same data (the replay invariant).
 
