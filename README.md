@@ -121,11 +121,11 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   defined, it hides the action. Use a phrase, like `(the title of $prop)`, or a verb,
   like `(announce $message)`. For the same reason, clickable actions are
   capitalized, like `(Proposal $id)`.
-- **Every change is an event with checks.** Define an event with
+- **Every change is an event.** Define an event with
   `($player waved at $someone) is an event with checks: ...`. The kernel runs the checks
   before each time the event happens, and a check stops the event with `(deny $reason)` or
-  `($subject lacks $reason)`. An event that anyone can make happen says
-  `with checks: do nothing`.
+  `($subject lacks $reason)`. An event that any code can make happen is defined without
+  checks, like `($player waved at $someone) is an event`.
 - **Proposals need approval.** A proposal is some code that the rules seal, and players
   vote on the proposal for a day. The proposal's code runs with
   `(the proposal being enacted)`, and the checks of its events ask for approval, like

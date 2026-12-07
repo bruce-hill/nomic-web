@@ -42,7 +42,7 @@ local actions = {}
 
 -- The kernel's hooks, with the number of arguments of each hook's action (see
 -- kernel_hook)
-local HOOKS = {protection=2, delivery=2}
+local HOOKS = {protection=2, delivery=2, titles=2}
 -- The most events that one request can deliver (see kernel_deliver)
 local MAX_DELIVERIES = 20
 actions.HOOKS = HOOKS
@@ -762,14 +762,9 @@ function actions.of(self)
         end,
         menu=function(stub, pattern, name, fn) define_section("menu", stub, pattern, name, fn) end,
         page=function(stub, pattern, name, fn) define_section("page", stub, pattern, name, fn) end,
-        title_of=function(stub, pattern, fn)
-            self:may_define("Titles", fn)
-            self:clickable(stub, pattern).title = fn
-            self:changed_definition("title of ", stub, nil, "title: " .. stub)
-        end,
         remove_menu=function(stub, _, name) remove_section("menu", stub, name) end,
         remove_page=function(stub, _, name) remove_section("page", stub, name) end,
-        -- Define an event with its checks, or nil for the kernel's own events. `name` and
+        -- Define an event with its checks, or nil for an event without checks. `name` and
         -- `pattern` are the stub and pattern of the event's name, like "Proposal" and
         -- "Proposal $", or nil. `private` is true for a private event (see Kernel:fire),
         -- which has no name. Defining an event again replaces its checks, and keeps its
@@ -814,8 +809,10 @@ function actions.of(self)
         end,
         fire=function(...) return self:fire(...) end,
         -- Register a hook: an action that the kernel calls by its stub to ask the rules
-        -- something, like whether a definition is protected (see Kernel:hook). `count` is
-        -- the action's number of arguments, which has to be the hook's.
+        -- something, like whether a definition is protected (see Kernel:hook). The titles
+        -- hook is an event that the kernel reads instead (see Kernel:titles_after).
+        -- `count` is the number of the action's or the event's arguments, which has to be
+        -- the hook's.
         hook=function(name, stub, count)
             self:may_define("Hooks")
             local wanted = HOOKS[name]
@@ -1026,9 +1023,6 @@ function actions.of(self)
         local env = self.nomsu.environment
         if type(event) ~= "table" or event.type ~= "Action" then
             env.at_1_fail(event, "Compile error: An event has to be an action.")
-        end
-        if checks == nil and not self.loading_kernel then
-            env.at_1_fail(event, "Compile error: An event needs checks, like `with checks: do nothing`.")
         end
         local names = {}
         for i, arg in ipairs(event:get_args()) do

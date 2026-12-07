@@ -1,7 +1,8 @@
 # Authority
 
 The rules say what each change to the game needs. Every change to the game is an event,
-and each event has checks that the rules write (see KERNEL.md). rules/12-approval.nom
+and an event's checks, which the rules write, say what the event needs (see KERNEL.md).
+Any code can make an event without checks happen. rules/12-approval.nom
 defines approval, and rules/14-protection.nom defines protection, with plain predicates.
 The kernel knows nothing about votes or approval, so players can change all of it.
 
@@ -88,8 +89,8 @@ moderator is making it, so a proposal can't act in a moderator's name.
 `($target was hidden by $moderator)` and `($target was shown again)` need moderator
 powers and the moderator's request. The target is a message or a post. `($target is hidden)` is true
 from the first event until the second. The rules' `(what $player sees of $message)` shows the reason in
-place of a hidden message. A hidden post leaves the feeds, and the post's title doesn't
-show the post's topic.
+place of a hidden message. A hidden post leaves the feeds, and the game titles it "A hidden post"
+until it's shown again.
 
 ## Bans, reports and appeals
 

@@ -15,7 +15,6 @@
 # The kernel's tests talk in a room, since every message goes in a thread. Text that a test
 # says without a thread goes in (Room 1) (see harness.say).
 (Room $n) is clickable
-title of (Room $n): return "Room $n"
 (announce $message) means: (nil) sent $message in (Room 1)
 
 (what $player sees of $message) means:

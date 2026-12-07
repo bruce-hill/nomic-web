@@ -19,7 +19,7 @@ Game code never yields, so the only concurrency is between the connections' coro
   Nomsu and the request-sending actions that `(when $player says ...)` rules define.
 - **rolled-back-views**: Panels, menus and pages can't change the game. The sandbox works
   them out in a transaction that it always rolls back.
-- **view-reads**: What a panel, a menu, a page or a title shows depends only on the rules,
+- **view-reads**: What a panel, a feed, a menu or a page shows depends only on the rules,
   the viewer and the events. Each read of the events by stub goes through
   `EventLog:note_read`, with the argument that the query needs to equal a value, if any.
   So the sandbox works out a view again only after a new rule, a revert, or a new event

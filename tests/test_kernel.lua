@@ -1006,8 +1006,8 @@ test("views: when panels are computed", function()
 end)
 
 test("view-reads: which changes make views be worked out again", function()
-    -- The sandbox keeps each panel, title and feed that it works out. The game gets the
-    -- same table for a kept view, and a new table for a view that was worked out again.
+    -- The sandbox keeps each panel and feed that it works out. The game gets the same
+    -- table for a kept view, and a new table for a view that was worked out again.
     local g = game_with({"alice", "bob"})
     enact(g, "alice", [[
     ($person waved) is an event with checks: do nothing
@@ -1016,28 +1016,20 @@ test("view-reads: which changes make views be worked out again", function()
         $count = (the number of times ((?) waved))
         show "$count waves"
     (Wave $n) is clickable
-    title of (Wave $n):
-        $count = (the number of times ((?) waved))
-        return "Wave $n of $count"
     feed "Waves" for $viewer:
         $list = {}
         for $i in (1 to (the number of times ((?) waved))): add {.post = (Wave $i)} to $list
         return $list]])
     local function panel() return find(g:panels("bob"), "name", "Waves") end
     local function feed() return find(g:feeds("bob"), "name", "Waves") end
-    -- Titles are text, so the test checks whether the sandbox kept the title's entry
-    local function title()
-        g:titles({"(Wave 1)"})
-        return g.sandbox.views_kept.titles["(Wave 1)"]
-    end
-    local waves, waves_feed, waves_title = panel(), feed(), title()
+    local waves, waves_feed = panel(), feed()
     expect(panel() == waves and feed() == waves_feed, "a view isn't worked out again when nothing has changed")
     handle(g, "alice", {type="say", args={"hi"}})
-    expect(panel() == waves and feed() == waves_feed and title() == waves_title,
+    expect(panel() == waves and feed() == waves_feed,
         "a view isn't worked out again after an event that it didn't read")
     handle(g, "bob", {type="wave"})
     local waved = panel()
-    expect(waved ~= waves and feed() ~= waves_feed and title() ~= waves_title,
+    expect(waved ~= waves and feed() ~= waves_feed,
         "a view is worked out again after an event that it read")
     enact(g, "alice", '    (the greeting) means "hi"')
     expect(panel() ~= waved, "every view is worked out again after a new rule")
@@ -1092,6 +1084,34 @@ test("views: feeds", function()
     expect(feed_named("Bad") == nil, "a feed can be removed")
     enact(g, "alice", '    feed "Waves" for $viewer: return {}')
     expect(#feed_named("Waves").items == 0, "a new feed replaces the feed with the same name")
+end)
+
+test("titles: a reference's title is its latest title event", function()
+    -- The rules register the event that titles things. The game keeps each reference's
+    -- latest title, and it sends only the titles that an entry changed.
+    local sent = {}
+    local g = game_with({"alice", "bob"}, nil, {titles_changed=function(titles, all)
+        sent[#sent + 1] = {titles=titles, all=all}
+    end})
+    enact(g, "alice", [[
+    ($thing was titled $title) is an event
+    titles are recorded by ($thing was titled $title)
+    when $person says (retitle $thing as $title): $thing was titled $title]])
+    expect(g:titles()["(Room 1)"] == nil and g:titles()["(Rule 1)"],
+        "a rule has a title, and another reference has no title until an event titles it")
+    sent = {}
+    send(g, "bob", 'retitle (Room 1) as "Lobby"')
+    expect(g:titles()["(Room 1)"] == "Lobby" and #sent == 1 and sent[1].titles["(Room 1)"] == "Lobby"
+            and not sent[1].all and next(sent[1].titles, next(sent[1].titles)) == nil,
+        "an entry sends only the titles that it changed")
+    send(g, "bob", 'retitle (Room 1) as "Hall"')
+    expect(g:titles()["(Room 1)"] == "Hall", "a later title replaces an earlier one")
+    sent = {}
+    send(g, "bob", 'say "hi"')
+    expect(#sent == 0, "an entry that titles nothing sends no titles")
+    g:revert("alice", #g.history - 2)
+    local last = sent[#sent]
+    expect(last and last.all and last.titles["(Room 1)"] == "Lobby", "a revert sends every title")
 end)
 
 test("events-table: the record of events", function()
@@ -1169,8 +1189,7 @@ test("event-checks: events with checks", function()
     expect(times(game, "((?) waved at (?))") == "2",
         "defining an event again replaces its checks and keeps its history")
     local rules = #game:rules()
-    for _, code in ipairs({"($person shrugged) is an event",
-            "(proposal $p was enacted) is an event with checks: do nothing",
+    for _, code in ipairs({"(proposal $p was enacted) is an event with checks: do nothing",
             "($p waved) is an event called (Event $n) with checks: do nothing",
             "($person waved at $other) is an event called (Wave $n) with checks: do nothing"}) do
         enact(game, "alice", "    " .. code)
@@ -1227,10 +1246,6 @@ test("queries: handles", function()
     ($person asked $question) is an event called (Question $n) with checks: do nothing
     ($person answered $question) is an event with checks: do nothing
     ($person waved) is an event with checks: do nothing
-    title of (Question $n):
-        $question = (Question $n)
-        $question is the time (?$who asked ?$what)
-        return "Question $n: $what"
     when $person says (ask $what): announce "asked $($person asked $what)"
     when $person says (answer $question): announce "answered $($person answered $question)"]])
     send(game, "bob", 'ask "why"')
@@ -1258,7 +1273,6 @@ print "$no $none"]]) == 'yes @"alice" how\nno no', "(is the time) only matches t
     expect(inspect(game, "print ((the time of (Question 1)) > 0)") == "yes"
             and string.find(inspect(game, "print (the time of (Question 9))"), "^error"),
         "(the time of $handle) is when the event happened")
-    expect(game:titles({"(Question 1)"})["(Question 1)"] == "Question 1: why", "a named event's handle has a title")
     expect(inspect(game, "print (Event 1)") == "(Event 1)", "(Event $n) gives the reference")
     -- A revert forgets the times, so their numbers are used again
     game:revert("alice", before + 2, "test")
@@ -1375,13 +1389,12 @@ test("definitions-are-rules: definition events", function()
     panel "Waves" for $viewer: show "waves"
     (Wave $n) is clickable
     menu "Look" on (Wave $n) for $viewer: show "a wave"
-    title of (Wave $n): return "Wave $n"
     remove panel "Waves"
     give (Person "bob") 1 points]])
     local listed = string.gsub(inspect(game, "list the definitions of (the last proposal)"), "%(Rule %d+%) ", "")
     expect(listed == table.concat({"action wave defined", "event 1 waved defined", "handler shrug defined",
             "listener after ($1 waved): wave defined", "panel Waves defined", "clickable Wave defined",
-            "menu Wave: Look defined", "title Wave defined", "panel Waves removed"}, "\n"),
+            "menu Wave: Look defined", "panel Waves removed"}, "\n"),
         "each statement that defines something records its kind and name (got " .. listed .. ")")
     local first = string.match(inspect(game, "list the definitions of (the last proposal)"), "^%(Rule (%d+)%)")
     expect(first and game.sandbox:rule_code(tonumber(first)) == '(wave) means "hi"',

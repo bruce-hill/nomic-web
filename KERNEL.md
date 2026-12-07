@@ -33,9 +33,10 @@ People are everyone who has come to the game.
 - Direct messages, blocks, read markers and reports are private events that the rules
   define (see rules/27-direct-messages.nom and `($event is a private event with checks:
   ...)` below). The kernel knows nothing about them.
-- Titles: The game works out the title of every time of an event that has a name and a
-  title, like (Post 3) (see `title of $call: ...`). A rule's title comes from the kernel,
-  and the rules define the other titles. The page shows a reference by its title.
+- Titles: A reference's title, like the title of (Post 3), is the title in the latest
+  time of the rules' title event (see `titles are recorded by $call`). A rule's title comes
+  from the kernel. The page shows a reference by its title. A title is data, so a change to
+  the rules doesn't change the titles that the events already gave.
 - `reply $title to the request: ...`: Send a view (see below) back to the person whose
   request the rules are handling, like (reply "Your proposal" to the request: ...). Only
   that person sees the reply. The page shows the reply with its title in place of the
@@ -328,14 +329,6 @@ writes to the server's output.
   call's arguments. For a person reference, the argument is the person. Each section has a
   name. A new section with the name of an existing section for
   the same action replaces the old one, in its place.
-- `title of $call: ...`: Define the title of a clickable action, like (Proposal $n), from
-  the call's arguments. A title is text, like "Proposal 7: More points", or nil for no
-  title. The page shows the title where there's room, like in the list of threads, and
-  when someone hovers over the pill. The game works out titles like panels, so no change
-  that the definition makes lasts. A new title definition replaces the old one. The game
-  works out the titles of the references that threads are about. Only a reference with a
-  title has a thread, so the rules decide which threads exist. For example, a rule can hide
-  a topic's thread by giving the topic no title.
 - `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
   showing "Vote" on (Proposal $n)).
 - `page $name on $call for $viewer: ...`: Make a call clickable, and define a section of
@@ -349,9 +342,9 @@ writes to the server's output.
   with the checks that the kernel runs each time before the event happens. The checks are
   a block whose variables are the event's own variables. A check stops the event by
   failing, like with `(deny $reason)` or `($subject lacks $reason)`. The call graph counts
-  the checks' calls as the event's calls. Checks don't run while the rules run again. An
-  event without any checks says `with checks: do nothing`. A definition without checks is
-  a compile error. Defining the event again replaces its checks, and keeps its listeners
+  the checks' calls as the event's calls. Checks don't run while the rules run again.
+  `($event is an event)` and `($event is an event called (Name $n))` define an event
+  without checks. Defining the event again replaces its checks, and keeps its listeners
   and the times it happened. An event has at most 6 arguments, and each argument is at
   most 64 KB, as text or as a table (see storage/events.lua). The game keeps a long argument once,
   by its hash, however many events have it.
@@ -361,8 +354,7 @@ writes to the server's output.
   ran when the event happened.
 - `($event is an event called (Name $n) with checks: ...)`: Define an event whose times
   have their own numbers, from 1. Each time's handle is the name with its number, like
-  "(Proposal 7)". The name is clickable, and the rules can give it a title with
-  `title of`. An event keeps the name that it was first defined with. The definition
+  "(Proposal 7)". The name is clickable. An event keeps the name that it was first defined with. The definition
   event has to be called (Rule $n), so its handles number the rules. No other event can
   be called (Rule $n), (Person $n), (Timestamp $n), (Event $n) or (Timer $n).
 - `(Event $n)`: The handle of the time that an event without a name happened, by the
@@ -380,6 +372,12 @@ writes to the server's output.
   $reason)`). The action has to have 2 arguments. The statement is a rule, with the key
   "hook: protection", and the hook calls its action in the call graph. Without the hook,
   no listener is protected.
+- `titles are recorded by $call`: Register the event that titles things, like (titles are
+  recorded by ($thing was titled $title)). The event has 2 arguments: a reference's text
+  and the title. A reference's title is the title in the event's latest time with the
+  reference, if the title is text of at most 1024 bytes. The game sends the page each
+  title that an entry gives. The statement is a rule, with the key "hook: titles". Without
+  the hook, only rules have titles, like (Rule 6).
 - `($subject lacks $reason)`: Stop an event because a subject, like a person, doesn't
   have something yet, like `$moderator lacks "moderator powers"`. A lack is a denial (see
   `(deny $reason)`). The message is "You lack $reason." for the person whose request the
@@ -497,9 +495,9 @@ statement's syntax:
 | `feed $name for $viewer: …`, `remove feed $name` | "feed" | The feed's name |
 | `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Message: Reply" |
 | `page $name on (…) for $viewer: …`, `stop showing page $name on (…)` | "page" | The clickable stub and the name, like "Post: Messages" |
-| `title of (…): …` | "title" | The clickable stub |
 | `(…) is clickable` | "clickable" | The stub |
 | `protect definitions with (…)` | "hook" | "protection" |
+| `titles are recorded by (…)` | "hook" | "titles" |
 
 - A statement can define only one thing. Variants of one action, like
   `(give $n {points, point})`, are one thing, with an event for each variant.

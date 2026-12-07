@@ -23,10 +23,10 @@ import {hueOf} from "./people.js";
 export let thread = null;
 
 // Set the titles of references (see Game:titles), like the titles of posts. References
-// show as their titles everywhere, like in the editor. The server sends the titles again
-// when a title changes.
-function receiveTitles(titles) {
-  setTitles(Object.entries(titles && typeof titles === "object" ? titles : {}));
+// show as their titles everywhere, like in the editor. The server sends every title when
+// the page connects, and then each title that changes.
+function receiveTitles(titles, all) {
+  setTitles(Object.entries(titles && typeof titles === "object" ? titles : {}), all === true);
   renameReferences();
   showThreadList();
 }
@@ -93,7 +93,7 @@ function threadsConnected() {
 
 export function initThreads() {
   on("welcome", threadsConnected);
-  on("titles", (msg) => receiveTitles(msg.titles));
+  on("titles", (msg) => receiveTitles(msg.titles, msg.all));
   // The profiles come with the list of people. The breadcrumb shows a person's page by
   // the person's name.
   on("users", () => {

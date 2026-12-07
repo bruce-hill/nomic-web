@@ -8,8 +8,10 @@ import {fullNameOf} from "./people.js";
 // The full names of some references, keyed by the references' text, like a proposal's
 // title
 const titles = new Map();
-export function setTitles(entries) {
-  titles.clear();
+// Add some titles. If `all` is true, the entries are every title, and the page forgets the
+// titles that it had.
+export function setTitles(entries, all) {
+  if (all) titles.clear();
   for (const [text, title] of entries) titles.set(text, title);
 }
 

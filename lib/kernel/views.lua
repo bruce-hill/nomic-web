@@ -328,9 +328,8 @@ function views.remove_named(list, name)
     if i then table.remove(list, i) end
 end
 
-local MAX_PANEL = 16 * 1024   -- the most bytes in one panel's contents for one person
-local MAX_FEED = 200          -- the most items that a feed shows
-local MAX_KEPT_TITLES = 10000 -- the most titles that the sandbox keeps (see methods:titles)
+local MAX_PANEL = 16 * 1024 -- the most bytes in one panel's contents for one person
+local MAX_FEED = 200        -- the most items that a feed shows
 
 -- Fail unless a value fits in MAX_PANEL bytes as data. The error is `what` and the
 -- problem.
@@ -428,13 +427,13 @@ function methods:worked_out(time, fn)
 end
 
 -- The views that the sandbox keeps until a rule changes. The format is {rules, panels,
--- titles, title_count}. `rules` is the number of rules when the sandbox started keeping
--- the views. `panels` has each person's panels by ID and then by panel. `titles` has the
--- titles by the references' text. Each kept view is {reads, result}.
+-- feeds}. `rules` is the number of rules when the sandbox started keeping the views.
+-- `panels` and `feeds` have each person's panels or feeds by ID and then by definition.
+-- Each kept view is {reads, result}.
 function methods:kept_views()
     local kept = self.views_kept
     if not (kept and kept.rules == #self.rules) then
-        kept = {rules=#self.rules, panels={}, feeds={}, titles={}, title_count=0}
+        kept = {rules=#self.rules, panels={}, feeds={}}
         self.views_kept = kept
     end
     return kept
@@ -630,37 +629,6 @@ function methods:menu(stub, args, viewer, time, page)
         end
         return sections
     end)
-end
-
--- The titles of some references, by the references' text (see (title of $call $body)).
--- The sandbox works out and keeps titles like panels. A reference has no title if nothing
--- titles it, or if the title fails or isn't text.
-function methods:titles(references_list, time)
-    local all = self:kept_views()
-    -- Anyone can ask about the title of any reference, like a thread that someone posts
-    -- in. So the sandbox starts over once it keeps too many titles.
-    if all.title_count > MAX_KEPT_TITLES then all.titles, all.title_count = {}, 0 end
-    local kept = all.titles
-    local wanted = {}
-    for _, reference in ipairs(references_list) do
-        local stub, args = self:reference(reference)
-        local clickable = stub and self.clickables[stub]
-        if clickable and clickable.title then
-            if not kept[reference] then all.title_count = all.title_count + 1 end
-            wanted[#wanted + 1] = {kept=kept, key=reference, fn=function()
-                local ok, title = self:run_view(function() return clickable.title(table.unpack(args)) end)
-                if ok and type(title) == "string" and #title <= self.MAX_FIELD then return title end
-            end}
-        end
-    end
-    self:work_out_kept(time, wanted)
-    local titles = {}
-    for _, want in ipairs(wanted) do
-        titles[want.key] = kept[want.key].result
-        -- Code that notes its reads depends on what each title read, even a kept title
-        self:add_reads(kept[want.key].reads)
-    end
-    return titles
 end
 
 -- The clickable actions, sorted by stub (see Kernel:clickable). The entry format is

@@ -43,12 +43,18 @@ when $person says (start a post about $topic saying $body):
 
 (start a post about $topic by $person saying $body) means:
     if (the game is over): deny "The game is over."
-    $post = ($person posted $topic saying $body)
+    $post = (record a post about $topic by $person saying $body)
     reply "Your post" to the request: show "You started $post."
     return $post
 
 (the game posts $topic saying $body) means:
-    return ((nil) posted $topic saying $body)
+    return (record a post about $topic by (nil) saying $body)
+
+# A new post's title is its topic
+(record a post about $topic by $author saying $body) means:
+    $post = ($author posted $topic saying $body)
+    $post was titled $topic
+    return $post
 
 ($value is a post) means ($value is the time ((?) posted (?) saying (?)))
 
@@ -60,18 +66,24 @@ when $person says (start a post about $topic saying $body):
     $post is the time ((?) posted ?$topic saying (?))
     return $topic
 
-# A hidden post's topic and body aren't shown
-(the shown topic of $post) means:
-    unless ($post is hidden): return (the topic of $post)
+# A thing's title, like a post's title. The page shows a reference, like (Post 3), by the
+# reference's latest title. The game titles a post with its topic.
+($thing was titled $title) is an event
+titles are recorded by ($thing was titled $title)
 
-(the title of the post $post) means:
-    $topic = (the shown topic of $post)
-    if $topic: return $topic
-    return "A hidden post"
+(the title of $thing) means:
+    the last time ($thing was titled ?$title)
+    return $title
 
-title of (Post $id):
-    $post = (Post $id)
-    if ($post is a post): return (the title of the post $post)
+# A hidden post's title doesn't show its topic
+(hide the title of $target) means:
+    if ($target is a post): $target was titled "A hidden post"
+
+(show the title of $target) means:
+    if ($target is a post): $target was titled (the topic of $target)
+
+after ($target was hidden by $source) do (hide the title of $target)
+after ($target was shown again by $source) do (show the title of $target)
 
 # A post's body, or nil for a post without a body or a hidden post
 (the body of $post) means:
@@ -123,7 +135,7 @@ title of (Post $id):
 menu "Post" on (Post $id) for $viewer:
     $post = (Post $id)
     unless ($post is a post): return
-    show heading (the title of the post $post)
+    show heading (the title of $post)
     $author = (the author of the post $post)
     $when = (the time of $post)
     if $author: show "/From $author, $(Timestamp $when)/"

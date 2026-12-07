@@ -132,14 +132,15 @@
     $stub = (stub of $call $example)
     return (Lua "kernel_hook('delivery', $stub, $count);")
 
-# Rules can define the title of a clickable action, like "Proposal 7: More points" for
-# (Proposal 7). Like a menu, the title's code computes the title from the clickable
-# action's arguments. The page shows the title.
-(title of $call $body) compiles to:
-    $call_lua = (clickable call $call (yes))
-    $params = (with $call: get args)
-    $fn = (\(func \$params \$body) as lua)
-    return (Lua "kernel_title_of($call_lua, $fn);")
+# Register the event that titles things, like (titles are recorded by ($thing was titled
+# $title)). A reference's title is the title in the reference's latest time of the event,
+# and the page shows the reference by that title (see Kernel:titles_after).
+(titles are recorded by $call) compiles to:
+    $example = "an event, like (titles are recorded by ($$thing was titled $$title))"
+    $args = (with $call: get args)
+    $count = "$(length of $args)"
+    $stub = (stub of $call $example)
+    return (Lua "kernel_hook('titles', $stub, $count);")
 
 # The rule that some code is in, as a reference to the rule, like "(Rule 6)". Each
 # top-level statement is a rule. The kernel finds the rule when Nomsu compiles the code.
@@ -206,10 +207,10 @@
     $checks_lua = (\(func \$params \$checks) as lua)
     return (event lua $event (nil) $checks_lua (yes))
 
-# Only the kernel defines events without checks, like the events that only the kernel
-# records. The rules register the checks of the definition event and the cancel event by
-# defining the event again with its checks, like (($timer was cancelled) is an event with
-# checks: ...). An event keeps its name.
+# An event without checks, like (($thing was titled $title) is an event). Any code can make
+# the event happen. The rules register the checks of the kernel's definition event and
+# cancel event by defining the event again with its checks, like (($timer was cancelled)
+# is an event with checks: ...). An event keeps its name.
 ($event is an event) compiles to: return (event lua $event (nil) (nil))
 ($event is an event called $name) compiles to: return (event lua $event $name (nil))
 

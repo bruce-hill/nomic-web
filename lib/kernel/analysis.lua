@@ -137,20 +137,21 @@ local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
 local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
     ["1 is an event called 2 with checks"]="event", ["1 is a private event with checks"]="event"}
 
--- The statements that define or remove a panel, a feed, a section of a menu or a page, a
--- title or a clickable action, by stub. The format is {kind, name, call, removes}. `kind`
--- is the kind of the statement's key. `name` is the position of the argument that's the
--- name as plain text, and `call` is the position of the argument that's the clickable
--- call. A key has the call's stub, then ": " and the name, or only the one that the
--- statement has. `removes` is true for a statement that removes the definition.
+-- The statements that define or remove a panel, a feed, a section of a menu or a page, or
+-- a clickable action, by stub. The format is {kind, name, call, removes}. `kind` is the
+-- kind of the statement's key. `name` is the position of the argument that's the name as
+-- plain text, and `call` is the position of the argument that's the clickable call. A key
+-- has the call's stub, then ": " and the name, or only the one that the statement has.
+-- `removes` is true for a statement that removes the definition.
 local SHAPES = {["panel 1 for"]={"panel", name=2}, ["feed 1 for"]={"feed", name=2},
     ["remove panel"]={"panel", name=3, removes=true}, ["remove feed"]={"feed", name=3, removes=true},
     ["menu 1 on 2 for"]={"menu", name=2, call=4}, ["stop showing 1 on"]={"menu", name=3, call=5, removes=true},
     ["page 1 on 2 for"]={"page", name=2, call=4}, ["stop showing page 1 on"]={"page", name=4, call=6, removes=true},
-    ["title of"]={"title", call=3}, ["1 is clickable"]={"clickable", call=1}}
+    ["1 is clickable"]={"clickable", call=1}}
 
 -- The statements that register a hook, by stub, with the hook's name (see kernel_hook)
-local HOOK_STATEMENTS = {["protect definitions with"]="protection", ["receive deliveries with"]="delivery"}
+local HOOK_STATEMENTS = {["protect definitions with"]="protection", ["receive deliveries with"]="delivery",
+    ["titles are recorded by"]="titles"}
 
 -- The actions that a defining action defines. The result is each variant of the defining
 -- action's first argument that is an action. For example, ({a, b} means ...) defines (a)

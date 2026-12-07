@@ -41,9 +41,9 @@ local function each_widget(parts, fn)
     end
 end
 
--- Works out what a person sees: the person's panels, feeds and menus, and the titles.
+-- Works out what a person sees: the person's panels, feeds and menus.
 -- Each view that fails is a problem. The person can open the menu of each clickable
--- reference that a view mentions, and of each reference with a thread. The person opens
+-- reference that a view mentions, and of each reference with a title. The person opens
 -- every menu, or only `limit` menus at random. The result is the code that the person can
 -- run by clicking a button or filling in an input, and the list of problems.
 local function look(g, person, limit)
@@ -79,13 +79,10 @@ local function look(g, person, limit)
         if feed.error then problems[#problems + 1] = "the feed " .. feed.name .. " failed: " .. feed.error end
         for _, item in ipairs(feed.items or {}) do mention(item.post) end
     end
-    local titles = g:titles()
-    local threads = g.sandbox:thread_names()
-    table.sort(threads)
-    for _, reference in ipairs(threads) do
-        if not titles[reference] then problems[#problems + 1] = reference .. " has no title" end
-        mention(reference)
-    end
+    local titled = {}
+    for reference in next, g:titles() do titled[#titled + 1] = reference end
+    table.sort(titled)
+    for _, reference in ipairs(titled) do mention(reference) end
     for _, id in ipairs(g:everyone_ids()) do mention('(Person "' .. id .. '")') end
     -- A reference's page has the reference's menu and the page's own sections. (Opening a
     -- page can mention more references, so the list grows in the loop.)

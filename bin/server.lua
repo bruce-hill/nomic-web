@@ -192,9 +192,10 @@ end
 
 local game = nil
 
--- The titles of references, like the titles of posts (see Game:titles)
-local function titles_json()
-    return {type="titles", titles=game:titles()}
+-- Some titles of references, like the titles of posts (see Game:titles). `all` is true
+-- when `titles` has every title, so the page forgets the titles that it had.
+local function titles_json(titles, all)
+    return {type="titles", titles=titles, all=all or nil}
 end
 
 -- Sends everyone the list of people who are online and the profiles of everyone who has
@@ -309,7 +310,7 @@ local function play(server, ws, id, profile)
         draft_url=config.draft_url, entries=#game.history})
     -- Send the titles first, so the text that mentions a titled reference shows the
     -- reference's title
-    queue_json(conn, titles_json())
+    queue_json(conn, titles_json(game:titles(), true))
     local rules, actions = rule_messages()
     queue_json(conn, rules)
     queue_json(conn, actions)
@@ -436,7 +437,7 @@ game = Game.new({
         broadcast(rules)
         broadcast(actions)
     end,
-    titles_changed=function() broadcast(titles_json()) end,
+    titles_changed=function(titles, all) broadcast(titles_json(titles, all)) end,
     panels_changed=function(id, panels) queue_to(id, {type="panels", panels=panels}) end,
     feeds_changed=function(id, feeds) queue_to(id, {type="feeds", feeds=feeds}) end,
     menu_changed=function(id, request, sections, problem)

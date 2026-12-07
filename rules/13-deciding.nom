@@ -77,11 +77,18 @@ after (proposal $prop was enacted) do (congratulate the author of $prop)
 
 after (proposal $prop was rejected) do (announce the rejection of $prop)
 
-# A proposal's title looks like "Proposal 7: More points (open)".
-title of (Proposal $id):
-    $prop = (Proposal $id)
-    unless ($prop is a proposal): return (nil)
-    $topic = (the shown topic of (the post of $prop))
-    $status = (the status of the proposal $prop)
-    unless $topic: return "Proposal $id ($status)"
-    return "Proposal $id: $topic ($status)"
+# A proposal's title looks like "Proposal 7: More points". The game titles a proposal when
+# the proposal is made, and again when its post gets a new title, like when the post is
+# hidden.
+(the title of the proposal $prop) means:
+    $id = ($prop as a reference to "Proposal")
+    $topic = (the title of (the post of $prop))
+    return "Proposal $id: $topic"
+
+(retitle the proposal in $post) means:
+    unless $post: return
+    $prop = (the proposal of $post)
+    if $prop: $prop was titled (the title of the proposal $prop)
+
+after ($author proposed $code in $post) do (retitle the proposal in $post)
+after ($thing was titled $title) do (retitle the proposal in $thing)

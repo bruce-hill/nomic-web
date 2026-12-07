@@ -431,13 +431,14 @@ function EventLog:count(stub, mask, values, id_of, after, upto)
     return self:rows(query(self, "count", stub, mask, values, id_of, after, upto))[1][1]
 end
 
--- An iterator over the query's events up to number `upto`, in chronological order or
--- newest first. The iterator gives each event's sequence number, ordinal and captured
--- arguments.
+-- An iterator over the query's events after number `after` (or 0) and up to number
+-- `upto`, in chronological order or newest first. The iterator gives each event's
+-- sequence number, ordinal and captured arguments.
 -- The iterator reads the events a page at a time. So the loop's body can query the events
 -- too, or add more events. The iterator doesn't visit the added events.
-function EventLog:each(stub, mask, values, id_of, person, upto, newest_first)
-    local statement, params = query(self, newest_first and "newest" or "oldest", stub, mask, values, id_of, 0, upto)
+function EventLog:each(stub, mask, values, id_of, person, upto, newest_first, after)
+    local statement, params = query(self, newest_first and "newest" or "oldest", stub, mask, values, id_of,
+        after or 0, upto)
     local page, i = {}, 0
     return function()
         i = i + 1

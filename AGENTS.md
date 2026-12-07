@@ -16,8 +16,8 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   handles each entry of the history. `init.lua` is the `Kernel`. `kernel.nom` has the
   kernel's macros, and `actions.lua` has everything that the rules' code can call. Other
   files add methods to the `Kernel` by the part of the game that they're about. `enactment.lua`
-  enacts proposals, `attestations.lua` makes and checks attestations, `reading.lua` lists the references with threads, `views.lua` works out panels,
-  feeds, menus and titles, and `analysis.lua` has the call graph.
+  enacts proposals, `attestations.lua` makes and checks attestations, `reading.lua` reads the titles from the title events, `views.lua` works out panels,
+  feeds and menus, and `analysis.lua` has the call graph.
   `player_sandbox.lua` builds the sandbox for people's code from the kernel's state.
 - `lib/sandbox/`: the sandbox that the kernel and people's code run in. The sandbox has the
   limits, the transactions and their rollbacks, the effects, and the copies of values that go

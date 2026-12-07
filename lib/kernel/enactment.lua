@@ -192,8 +192,8 @@ function methods:changed_definitions()
 end
 
 -- Whether a change that a statement made goes with one of the statement's own
--- definitions. An event's name is clickable and is an action. A menu, a page or a title
--- makes its call clickable, and something clickable is an action.
+-- definitions. An event's name is clickable and is an action. A menu or a page makes its
+-- call clickable, and something clickable is an action.
 function methods:implied_by(key, allowed)
     local kind, name = string.match(key, "^(%w+): (.*)$")
     if kind ~= "clickable" and kind ~= "action" then return false end
@@ -201,8 +201,8 @@ function methods:implied_by(key, allowed)
         local other_kind, other_name = string.match(other, "^(%w+): (.*)$")
         local event_name = other_kind == "event" and self.event_names[other_name]
         if event_name and event_name.stub == name then return true end
-        if kind == "clickable" and (other_kind == "menu" or other_kind == "page" or other_kind == "title")
-            and string.match(other_name, "^(.-): ") == name or other_name == name and other_kind == "title" then
+        if kind == "clickable" and (other_kind == "menu" or other_kind == "page")
+            and string.match(other_name, "^(.-): ") == name then
             return true
         end
         if kind == "action" and other_kind == "clickable" and other_name == name then return true end

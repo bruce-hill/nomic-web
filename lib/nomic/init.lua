@@ -156,8 +156,9 @@ end
 --              isn't saved.
 --   rules_changed: fn(rules), called with the list of rules when a rule is enacted or the
 --                  game is put back as it was
---   titles_changed: fn(), optional, called when the titles change or the game is put
---                   back as it was (see Game:titles)
+--   titles_changed: fn(titles, all), optional, called with the titles that changed. `all`
+--                   is true when `titles` has every title, like after a revert (see
+--                   Game:note_new_titles).
 --   panels_changed: fn(person, panels), optional, called with a person's panels when the
 --                   panels change (see Game:panels)
 --   feeds_changed: fn(person, feeds), optional, called with a person's feeds when the
@@ -338,7 +339,7 @@ function Game:revert(person, to, reason)
     local entry = {person=person, revert_to=to, reason=reason, time=self:now()}
     self:commit(entry, function() return nil end)
     self:rebuild(trusted_entry(self.history, to))
-    self.titles_changed()
+    self:note_new_titles()
     for _, id in ipairs(self:everyone_ids()) do self.tell(id, {text=text}) end
     self.rules_changed(self:rules())
     self:changed()
@@ -397,17 +398,8 @@ function Game:handle_entry(entry, who, reply)
             self.log("saving " .. who .. " failed, so it didn't happen: " .. tostring(sent))
             return false
         end
-        -- A new rule, a new proposal or a new post can change the titles, which the page
-        -- shows for references
-        local titles = self:titles()
-        if titles ~= self.titles_checked then
-            self.titles_checked = titles
-            local text = plain_data.serialize(titles)
-            if text ~= self.titles_sent then
-                self.titles_sent = text
-                self.titles_changed()
-            end
-        end
+        -- The new titles go first, so the page shows the titles in the replies
+        self:note_new_titles()
         for _, notice in ipairs(run_ok and notices or {}) do self.tell(notice.to, {text=notice.text}) end
         if run_ok and reply then
             for _, view in ipairs(replies) do reply(view_text(view.parts), "view", view) end
@@ -521,6 +513,7 @@ end
 -- and the entry didn't happen.
 function Game:commit_kernel_entry(entry)
     self:commit(entry, function() self.sandbox:handle(entry, nil, #self.history + 1) end)
+    self:note_new_titles()
     self:changed()
 end
 
