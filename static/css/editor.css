@@ -24,13 +24,12 @@ form#editor { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 10px 16px 1
 .completions .language { opacity: .6; }
 .completions .more { color: var(--muted); }
 .completions .chosen { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
-/* The message that the typed text replies to (see replyTo in js/input.js) */
-/* The code box at the bottom of a thread's page starts one line tall. The Send button
+/* The code box at the bottom of a thread's page starts one line tall. The Run button
    stays at the bottom of the box, one line tall. */
 #code { min-height: 0; }
 #send { display: flex; align-items: center; gap: 6px; align-self: flex-end; padding: 8px 16px; }
-#send svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-/* On a phone, the textarea starts one line tall and grows. Like in other chat apps, the Send
+#send svg { fill: currentColor; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* On a phone, the textarea starts one line tall and grows. Like in other chat apps, the Run
    button is a small round button in the textarea's bottom corner. */
 @media (max-width: 600px) {
   form#editor { position: relative; padding: 8px 10px 10px; }

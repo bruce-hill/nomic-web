@@ -318,7 +318,7 @@ form#editor::before { content: ""; width: 40px; height: 40px; flex: none; border
 #send { flex: none; margin-left: auto; height: 28px; padding: 0 12px; font-size: 14px; }
 #send svg { display: none; }
 #send span { font-size: 0; }
-#send span::after { content: "Post"; font-size: 14px; }
+#send span::after { content: "Run"; font-size: 14px; }
 form#editor:has(#send:disabled) #send { display: none; }
 
 /* The side panel is a column of white cards */

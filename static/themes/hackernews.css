@@ -237,7 +237,7 @@ form#editor { flex-direction: column; align-items: flex-start; gap: 6px; margin:
 #send { height: auto; padding: 1px 8px; }
 #send svg { display: none; }
 #send span { font-size: 0; }
-#send span::after { content: "add comment"; font-size: var(--title-size); }
+#send span::after { content: "run"; font-size: var(--title-size); }
 #completions { border: 1px solid var(--muted); border-radius: 0; background: var(--bg); }
 
 /* The side panel is a column of plain sections, each with a bold title */

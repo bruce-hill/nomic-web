@@ -15,7 +15,7 @@
   /* The widths of the two sidebars and the navbar's height */
   --left: 260px; --right: 260px; --navbar: 40px;
   /* The icons that the rules below use as masks */
-  --icon-send: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M2.5 3.2 18 10 2.5 16.8l1.9-6L12 10 4.4 9.2z'/></svg>");
+  --icon-run: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><path d='M5 3.5v13L16 10z'/></svg>");
   --icon-hash: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M6.3 1.5 5.6 5H2.5v1.6h2.8l-.6 2.8H1.5V11h2.9l-.7 3.5h1.6l.7-3.5h2.8l-.7 3.5h1.6l.7-3.5h3.1V9.4h-2.8l.6-2.8h3.2V5h-2.9l.7-3.5H10L9.3 5H6.5l.7-3.5zm-.3 5.1h2.8l-.6 2.8H5.4z'/></svg>");
 }
 /* The light mode: Zulip's default light theme */
@@ -285,7 +285,7 @@ form#editor::before { content: "nomic  ›  this topic"; flex-basis: 100%; heigh
         color: var(--on-send); }
 #send:disabled { opacity: .55; }
 #send svg, #send span { display: none; }
-#send::before { content: ""; width: 16px; height: 16px; background: currentColor; mask: var(--icon-send) center / contain no-repeat; }
+#send::before { content: ""; width: 16px; height: 16px; background: currentColor; mask: var(--icon-run) center / contain no-repeat; }
 #completions { padding: 6px 16px; background: var(--bg); }
 
 /* The right sidebar */

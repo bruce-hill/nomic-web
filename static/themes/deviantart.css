@@ -292,7 +292,7 @@ form#editor { flex-direction: column; align-items: flex-end; gap: 6px; margin: 1
         color: var(--on-green); text-shadow: var(--green-text-shadow); }
 #send svg { display: none; }
 #send span { font-size: 0; }
-#send span::after { content: "Submit Comment"; font-size: 12px; }
+#send span::after { content: "Run"; font-size: 12px; }
 #completions { background: var(--light); }
 
 /* The side panel is a column of pale panels with bold green headings on a darker band */

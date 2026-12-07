@@ -237,7 +237,7 @@ form#editor:focus-within { border-color: var(--text); }
 #code-hl { background: none; }
 #send svg { display: none; }
 #send span { font-size: 0; }
-#send span::after { content: "Comment"; font-size: 12px; }
+#send span::after { content: "Run"; font-size: 12px; }
 #completions { background: var(--raised); }
 
 /* The side panel is a column of grey cards */
