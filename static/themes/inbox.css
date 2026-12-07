@@ -138,8 +138,8 @@ header h1 a:hover { text-decoration: none; }
 #new-proposal span { font-size: 0; }
 #new-proposal span::after { content: "Compose" / ""; font-size: 14px; }
 
-/* The folders. Each folder is a row with an icon that ends in a round edge. The chat's
-   folder is the Inbox. On the chat page, the home page's tab covers the Inbox's place
+/* The folders. Each folder is a row with an icon that ends in a round edge. The posts
+   page's folder is the Inbox. On the posts page, the home page's tab covers the Inbox's place
    (see the labels below), since the tab goes to the home page. On a narrow screen, the
    home page's tab is a chip, and the Inbox shows only on the other pages. */
 #views { position: fixed; left: 0; top: calc(var(--header-height) + 80px); z-index: 2; width: calc(var(--nav-width) - 16px);
@@ -153,13 +153,13 @@ header h1 a:hover { text-decoration: none; }
                                                                    color: var(--compose-text); font-weight: 700; }
 :is(#views button, .thread-tab)::before { content: ""; flex: none; width: 20px; height: 20px; background: currentColor;
                                           mask: var(--icon-label) center / contain no-repeat; }
-#views button[data-view=chat]::before, .thread-tab:first-child::before { mask-image: var(--icon-inbox); }
+#views button[data-view=posts]::before, .thread-tab:first-child::before { mask-image: var(--icon-inbox); }
 #views button[data-view=rules]::before { mask-image: var(--icon-rules); }
 #views button[data-view=game]::before { mask-image: var(--icon-game); }
-#views button[data-view=chat], .thread-tab:first-child { gap: 0; font-size: 0; }
-#views button[data-view=chat]::after, .thread-tab:first-child::after { content: "Inbox" / ""; margin-left: 18px;
+#views button[data-view=posts], .thread-tab:first-child { gap: 0; font-size: 0; }
+#views button[data-view=posts]::after, .thread-tab:first-child::after { content: "Inbox" / ""; margin-left: 18px;
                                                                        font-size: 14px; }
-#views button[data-view=chat][aria-pressed=true] { visibility: hidden; }
+#views button[data-view=posts][aria-pressed=true] { visibility: hidden; }
 
 /* The threads are labels under the folders */
 #thread-list { position: fixed; left: 0; top: calc(var(--header-height) + 160px); bottom: 0; z-index: 2;
@@ -352,7 +352,7 @@ button.panel-edit { border: 0; border-radius: 10px; background: var(--search); f
   #status { display: none; }
   #views { position: static; order: 0; flex-direction: row; gap: 2px; width: auto; }
   #views button { gap: 8px; height: 36px; padding: 0 12px; border-radius: 18px; }
-  #views button[data-view=chat][aria-pressed=true] { display: none; }
+  #views button[data-view=posts][aria-pressed=true] { display: none; }
   #new-proposal { position: static; order: 0; width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 50%; }
   #new-proposal span { display: none; }
   body[data-page=home]:not(:has(#panes.hidden, #sidebar:not(.hidden))) #new-proposal { position: fixed; top: auto; left: auto;

@@ -195,7 +195,7 @@ form#editor { position: relative; padding: 0 16px 24px; border-top: 0; backgroun
   body::before, body::after { display: none; }
 }
 
-/* The rules page hides the chat's pane, which has the list of channels. So the column of
+/* The rules page hides the posts page's pane, which has the list of channels. So the column of
    channels closes, and the person's name and the settings go in the header. */
 body:has(#panes.hidden) { padding-left: var(--rail-width);
                           background: linear-gradient(to right, var(--rail) var(--rail-width), var(--bg) 0); }

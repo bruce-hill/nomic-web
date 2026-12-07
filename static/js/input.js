@@ -13,16 +13,16 @@ import {withDisplayText, referencesAsHTML} from "./refs.js";
 let history = [], historyPos = 0, draft = "";
 
 // The editor (see NomsuEditor), which initInput makes
-export let chat = null;
+export let codeEditor = null;
 
 // Put some text in the editor in place of the editor's text. Undo brings the old text
 // back. References in the text show as they do elsewhere, like people as their names (see
 // forEditor).
 function editAgain(text) {
-  chat.area.focus();
-  chat.area.select();
-  chat.typeWithReferences(text, true);
-  updateHint(chat);
+  codeEditor.area.focus();
+  codeEditor.area.select();
+  codeEditor.typeWithReferences(text, true);
+  updateHint(codeEditor);
 }
 
 // Send code to run, from the editor or from a button. Returns whether the code was sent.
@@ -36,11 +36,11 @@ function run(text) {
 }
 
 function submit() {
-  if (!run(chat.text().trimEnd())) return;
+  if (!run(codeEditor.text().trimEnd())) return;
   // The log shows the result of the sent code
-  showPage("chat");
-  chat.setText("");
-  updateHint(chat);
+  showPage("posts");
+  codeEditor.setText("");
+  updateHint(codeEditor);
 }
 
 // Ctrl+Up and Ctrl+Down put earlier sent code in the editor. Going past the last sent code
@@ -49,9 +49,9 @@ function submit() {
 function goThroughHistory(e) {
   if (!(e.ctrlKey || e.metaKey) || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return false;
   e.preventDefault();
-  if (historyPos === history.length) draft = chat.text();
+  if (historyPos === history.length) draft = codeEditor.text();
   historyPos = Math.max(0, Math.min(history.length, historyPos + (e.key === "ArrowUp" ? -1 : 1)));
-  chat.setText(historyPos === history.length ? draft : history[historyPos]);
+  codeEditor.setText(historyPos === history.length ? draft : history[historyPos]);
   return true;
 }
 
@@ -60,11 +60,11 @@ export function initInput() {
   on("edit code", editAgain);
   on("welcome", () => $("send").disabled = false);
   on("closed", () => $("send").disabled = true);
-  chat = new NomsuEditor({
+  codeEditor = new NomsuEditor({
     area: $("code"), highlight: $("code-hl"), hints: $("completions"), submitOnEnter: true,
     onSubmit: submit, onKeydown: goThroughHistory,
   });
-  $("editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); chat.area.focus(); });
+  $("editor").addEventListener("submit", (e) => { e.preventDefault(); submit(); codeEditor.area.focus(); });
 
   // Text copied from the page has references (see lib/references.js) in two forms. The
   // plain text has the references as they're shown, like "@Alice Aardvark". The HTML also

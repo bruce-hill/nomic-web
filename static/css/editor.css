@@ -1,7 +1,7 @@
 /* The composer is the part of a thread's page where people type messages and code. The
    home page has no composer. */
 [data-page=home] #composer { display: none; }
-/* The chat's editor. Its row wraps, so a theme can put a heading on a row of its own. */
+/* The code box. Its row wraps, so a theme can put a heading on a row of its own. */
 form#editor { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 10px 16px 14px;
               border-top: 1px solid var(--border); background: var(--panel); }
 /* An editor of Nomsu code (see js/editor.js). The textarea's text is invisible. A

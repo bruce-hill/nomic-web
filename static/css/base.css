@@ -24,8 +24,8 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
 [role=button] { cursor: pointer; }
 main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 #panes { flex: 1; display: flex; min-height: 0; }
-/* The chat column has the log and, on a thread's page, the composer below the log */
-#chat { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+/* The posts page's column has the log and, on a thread's page, the composer below the log */
+#posts { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Icon buttons in the header. The side panel's icon is a window, and the window's right
    side is filled in when the side panel shows. The settings' icon is a gear. */
@@ -43,9 +43,9 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; position: 
 #new-proposal { display: flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 13px; font-weight: 600;
                 white-space: nowrap; }
 #new-proposal svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-/* The sidebar is part of the chat page, so its toggle does nothing on the rules page */
+/* The sidebar is part of the posts page, so its toggle does nothing on the rules page */
 body:has(#rules:not(.hidden)) #toggle-sidebar { visibility: hidden; }
-/* A choice of page: the chat or the rules. On a narrow screen, the sidebar covers the log.
+/* A choice of page: the posts or the rules. On a narrow screen, the sidebar covers the log.
    So in place of the toggle, the choice also includes the sidebar ("Game"). */
 #views, #rules-mode { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--bg); }
 #views button, #rules-mode button { padding: 3px 10px; font-size: 12px; background: none; color: var(--muted); }

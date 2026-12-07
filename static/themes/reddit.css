@@ -78,7 +78,7 @@ body { display: block; height: auto; min-height: 100%; font: 14px/1.43 var(--san
 main { display: grid; grid-template-columns: minmax(0, 756px) 316px; justify-content: center; column-gap: 16px;
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding: 0 24px 24px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 756px); }
-#panes, #chat, #composer { display: contents; }
+#panes, #posts, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
 form#editor { grid-column: 1; grid-row: 5; }
 /* The suggestions come and go as people type, so they don't take room in the page. The
@@ -110,8 +110,8 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
                                color: var(--text); font: 600 14px var(--sans); }
 #views button:hover:not(:disabled), #new-proposal:hover:not(:disabled) { background: var(--pill); filter: none; }
 #views button[aria-pressed=true] { background: var(--pill); box-shadow: none; color: var(--text); }
-#views button[data-view=chat] { font-size: 0; }
-#views button[data-view=chat]::after { content: "Home"; font-size: 14px; }
+#views button[data-view=posts] { font-size: 0; }
+#views button[data-view=posts]::after { content: "Home"; font-size: 14px; }
 #new-proposal { order: 3; gap: 6px; padding-left: 12px; }
 #new-proposal svg { width: 20px; height: 20px; }
 #new-proposal span { font-size: 0; }

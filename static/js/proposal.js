@@ -112,8 +112,8 @@ function request(kind, text, done) {
   return false;
 }
 
-// A check's report has the rules' replies, without the buttons that put code in the
-// chat's editor
+// A check's report has the rules' replies, without the buttons that put code in the code
+// box
 const replyElements = (replies) => replies.map((reply) => element("div", "widgets",
   widgetElements((reply.parts || []).filter((part) => !(part.kind === "button" && part.fill)))));
 
@@ -207,7 +207,7 @@ function publish() {
     const told = replies.flatMap((reply) => reply.parts || []).map((part) => part.text || "").join("\n");
     const made = referencesIn(told).find((ref) => ref.kind === "Post");
     if (made) location.hash = threadAddress(made.text);
-    else showPage("chat");
+    else showPage("posts");
   })) return;
   $("proposal-publish").disabled = true;
   $("proposal-publish").textContent = "Publishing…";

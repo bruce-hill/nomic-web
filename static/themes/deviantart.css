@@ -120,7 +120,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 1
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; max-width: 1280px; margin: 0 auto;
        padding: 0 16px 24px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
-#panes, #chat, #composer { display: contents; }
+#panes, #posts, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
 form#editor { grid-column: 1; grid-row: 5; }
 /* The suggestions are positioned in the comment box's grid cell, on top of the box. The

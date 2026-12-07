@@ -6,7 +6,7 @@ import {fullNameOf} from "./people.js";
 import {complete, completeMention, updateHint, isCycling, endCycle} from "./completion.js";
 import {replaceEmoji} from "./emoji.js";
 
-// An editor of Nomsu code, like the chat's editor and the proposal editor. The editor is
+// An editor of Nomsu code, like the code box and the proposal editor. The editor is
 // a textarea with invisible text over a highlighted copy of the text. References show as
 // they do elsewhere, like a person as "@Alice Aardvark" (see refRanges). Nomsu indents
 // blocks by four spaces, and the editor keeps the indentation as people type. Tab

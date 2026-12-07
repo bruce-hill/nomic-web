@@ -60,12 +60,12 @@ function readAddress() {
 }
 
 // Show the page that the address names: the home page or a reference's page. Going to a page
-// shows the chat page if the rules page is showing.
+// shows the posts page if the rules page is showing.
 function showThread(going = true) {
   readAddress();
   fillStandingMenu($("thread-menu"), thread);
   showThreadList();
-  if (going) showPage("chat");
+  if (going) showPage("posts");
 }
 
 // After connecting, show the page that the address names

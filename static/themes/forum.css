@@ -99,7 +99,7 @@ header { border-bottom: 0; padding: 10px 12px; flex-wrap: wrap; }
 main { border-top: 0; display: grid; grid-template-columns: minmax(0, 1fr) 280px;
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding-bottom: 10px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
-#panes, #chat, #composer { display: contents; }
+#panes, #posts, #composer { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 10px 0 0; }
 /* The suggestions come and go as people type, so they don't take room in the page. They
    are positioned in the reply box's grid cell. The cell names both of its lines, since an

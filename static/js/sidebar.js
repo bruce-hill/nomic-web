@@ -1,19 +1,19 @@
 import {$, load, save} from "./dom.js";
 
-// Which page is showing: "chat" (the log, with the sidebar's panels beside it) or "rules"
-export let page = "chat";
+// Which page is showing: "posts" (the log, with the sidebar's panels beside it) or "rules"
+export let page = "posts";
 export function showPage(name) {
   page = name;
-  $("panes").classList.toggle("hidden", name !== "chat");
+  $("panes").classList.toggle("hidden", name !== "posts");
   $("rules").classList.toggle("hidden", name !== "rules");
   save("nomic-page", name);
   showView();
 }
 
 // The header's buttons for the pages. On a narrow screen, the sidebar covers the log, so the
-// header also has a button for the log ("chat") and a button for the sidebar ("game").
+// header also has a button for the log ("posts") and a button for the sidebar ("game").
 function showView() {
-  const view = page === "chat" && narrow() && !$("sidebar").classList.contains("hidden") ? "game" : page;
+  const view = page === "posts" && narrow() && !$("sidebar").classList.contains("hidden") ? "game" : page;
   for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", b.dataset.view === view);
 }
 
@@ -82,9 +82,9 @@ export function initSidebar() {
   for (const b of document.querySelectorAll("#views button")) {
     b.addEventListener("click", () => {
       const view = b.dataset.view;
-      showPage(view === "rules" ? "rules" : "chat");
+      showPage(view === "rules" ? "rules" : "posts");
       if (view === "game") showSidebar(true);
-      else if (view === "chat" && narrow()) showSidebar(false);
+      else if (view === "posts" && narrow()) showSidebar(false);
     });
   }
   $("toggle-sidebar").addEventListener("click", () => showSidebar($("sidebar").classList.contains("hidden")));
