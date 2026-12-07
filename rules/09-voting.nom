@@ -6,12 +6,17 @@
         $person lacks "a request to cast this vote"
 
 ($person is asking to vote $vote on $prop) means:
-    if ($vote == "no"): return ($person is saying (vote no on $prop))
-    unless ($vote == "yes"): return (no)
-    if ($person is saying (vote yes on $prop)): return (yes)
+    if ($person is saying (vote no on $prop)):
+        return ($vote == "no")
+
+    if ($person is saying (vote yes on $prop)):
+        return ($vote == "yes")
+
     return (
-        ($person == (the author of $prop)) and
-        ..($person is asking to propose (the code of $prop))
+        all of:
+            $person == (the author of $prop)
+            $person is asking to propose (the code of $prop)
+            $vote == "yes"
     )
 
 when $person says (vote yes on $prop): $person voted "yes" on $prop

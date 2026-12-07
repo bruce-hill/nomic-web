@@ -4,15 +4,10 @@
     unless ($thread is a post): deny "Messages go in posts, not in $thread."
     if ($sender == (nil)): return
     check that $sender isn't banned
-    unless ($sender is asking to send $content in $thread):
+    unless ($sender is saying (say $content in $thread)):
         $sender lacks "a request to send this message"
 
     check that $content can be a message
-
-# A person sends a message by saying it in a thread, like with the box at the end of a
-# post's page (see rules/32-threads.nom)
-($sender is asking to send $content in $thread) means
-..($sender is saying (say $content in $thread))
 
 when $person says (say $message in $thread): $person sent $message in $thread
 (announce $message in $thread) means: (nil) sent $message in $thread
