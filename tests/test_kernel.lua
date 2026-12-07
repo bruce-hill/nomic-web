@@ -55,19 +55,6 @@ test("player-sandbox: players' code can't see or change the game", function()
     expect(refused() and #out.told == 0, "players can't define actions")
 end)
 
-test("player-sandbox: only code is run", function()
-    -- The game shows code back to the player, and refuses text that isn't code
-    local game = game_with({"alice", "bob"})
-    for _, text in ipairs({"nice proposal!", "hmm, maybe (or not)", "ok.", "zork\nzork"}) do
-        send(game, "alice", text)
-        expect(refused() and #out.inputs == 0 and #out.told == 0, "(" .. text .. ") isn't code")
-    end
-    for _, code in ipairs({'say "hi"', "say (foo }", "$x = 1", "zork:\n    zork"}) do
-        send(game, "alice", code)
-        expect(out.inputs[1] == code, "(" .. code .. ") is code")
-    end
-end)
-
 test("limits and errors", function()
     local game = game_with({"alice"})
     send(game, "alice", "repeat:\n    do nothing")

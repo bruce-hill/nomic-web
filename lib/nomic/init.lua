@@ -12,8 +12,7 @@
 -- game handles a request with (handle $event) as soon as the action sends it. The action
 -- returns the result of (handle $event) as plain data, like a score. Requests are the
 -- only way to affect the game. Apart from the rules, which are public, requests are also
--- the only way to learn about the game. The game refuses text that isn't code, like "nice
--- proposal!" (see Game:submit).
+-- the only way to learn about the game.
 --
 -- A person in a request, an answer or a panel leaves a sandbox as plain text. The
 -- person's text comes back into a sandbox as the same person.
@@ -522,16 +521,11 @@ end
 -- PlayerSandbox.new). The game reports back to the person with reply(text, kind, view).
 -- The kind is "input", "error" or "view". `view` is non-nil only for a view that the
 -- rules reply with (see Game:handle_entry). The game handles each request as soon as the
--- code sends it. The code gets the answer, or it fails with the problem.
--- Text that isn't code (see PlayerSandbox:is_code) is a problem, since people chat with
--- the rules' views, like the box at the end of a post's page. The game shows code back to
--- the person first with reply(code, "input"). Other people don't see the code.
+-- code sends it. The code gets the answer, or it fails with the problem. The game shows
+-- the code back to the person first with reply(code, "input"). Other people don't see the
+-- code.
 function Game:submit(person, code, reply)
     local sandbox = PlayerSandbox.new(self.sandbox)
-    if not sandbox:is_code(code) then
-        reply("That isn't code. To say something, use the box at the end of a post's page.", "error")
-        return
-    end
     reply(code, "input")
     -- A request that failed is already in the log (see Game:handle_entry)
     local requests, request_failed = 0, false

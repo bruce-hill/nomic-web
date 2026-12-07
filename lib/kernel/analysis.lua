@@ -69,14 +69,6 @@ local function definition_of(sandbox, stub)
     return type(fn) == "function" and fn or nil
 end
 
--- Whether an action in this sandbox is the game's, rather than part of Nomsu. The game's
--- actions are the actions that players can use and the actions that the kernel or the
--- rules define.
-function analysis.is_the_games(sandbox, stub)
-    local fn = definition_of(sandbox, stub)
-    return fn ~= nil and (sandbox.origins[fn] ~= nil or is_games_function(fn))
-end
-
 -- The number of the rule that defines a function, or nil if no rule does. Nomsu keeps the
 -- code of each chunk that it ran, by the chunk's name, like "<anonymous file #3>". A
 -- function's debug info names the function's chunk.

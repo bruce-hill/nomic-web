@@ -8,7 +8,6 @@ local nomsu = require("nomsu")
 local Text = require("text")
 local LuaCode = require("code_obj").LuaCode
 local Sandbox = require("sandbox")
-local analysis = require("kernel.analysis")
 local references = require("references")
 local views = require("kernel.views")
 local Limits = require("nomsu_limits")
@@ -79,36 +78,6 @@ function PlayerSandbox.new(game)
         end
     end
     return self
-end
-
--- Whether a player's text is code, rather than table talk. Text is code if it has an
--- indented line, like a block's, or starts with "do:". Text is also code if it uses a
--- variable or any of the game's actions. A variable is like $x, but not $5. The game's
--- actions are like (everyone) or (say $message). Text can be code even if some of it
--- doesn't parse, so only the player who made a mistake in code sees the mistake. A block
--- doesn't make text code, since smileys like ":P" are blocks. A reference, like "see
--- (Proposal 15)", doesn't make text code either.
--- Table talk can show code in a fenced block. A fenced block starts with a line of ``` or
--- ```nomsu. Text with a line like that isn't code.
-function PlayerSandbox:is_code(text)
-    text = views.trimmed(text)
-    if string.find("\n" .. text, "\n[^%S\n]*```") then return false end
-    if string.find(text, "\n[ \t]+%S") or string.match(text, "^do%s*:") then return true end
-    local ok, tree = pcall(self.nomsu.environment._1_parsed, text)
-    if not ok then return false end
-    local function is_code(t)
-        if type(t) ~= "table" then return false end
-        -- A reference, like "see (Proposal 15)", doesn't make text code. The exception is
-        -- a reference that's also an action that players can use.
-        if self:literal_args(t) and not self.game.player_actions[t:get_stub()] then return false end
-        if t.type == "Var" and (type(t[1]) ~= "string" or string.match(t[1], "^[%a_]")) then return true end
-        if t.type == "Action" and analysis.is_the_games(self, t:get_stub()) then return true end
-        for _, child in ipairs(t) do
-            if is_code(child) then return true end
-        end
-        return false
-    end
-    return is_code(tree)
 end
 
 return PlayerSandbox
