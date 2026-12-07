@@ -108,7 +108,15 @@ button.reaction.mine { color: var(--text); border-color: var(--accent, var(--mut
 
 /* A message in a thread (see message in js/widgets.js). The message's time opens the
    message's menu. */
-.row.message { padding-left: 0; padding-right: 0; border-radius: 6px; }
+.row.message { position: relative; padding-left: 0; padding-right: 0; border-radius: 6px; }
+/* The button that opens a message's menu shows when the message is hovered or focused. A
+   touch screen can't hover, so there the button always shows. */
+button.message-actions { position: absolute; top: 0; right: 4px; padding: 0 8px; font-size: 16px; line-height: 22px;
+                         color: var(--muted); background: var(--panel); border: 1px solid var(--border);
+                         border-radius: 6px; opacity: 0; }
+.row.message:is(:hover, :focus-within) button.message-actions { opacity: 1; }
+button.message-actions:hover { color: var(--text); border-color: var(--muted); }
+@media (hover: none) { button.message-actions { opacity: 1; } }
 .row time.opens-menu { cursor: pointer; }
 .row time.opens-menu:hover { color: var(--text); text-decoration: underline; }
 .row.message .widgets { display: flex; flex-direction: column; gap: 4px; }

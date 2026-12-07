@@ -237,8 +237,8 @@ const OPENS_MENU = ".ref-pill, .opens-menu";
 export function initMenus() {
   on("menu", showMenu);
   // A reference's pill (see referenceNode in format.js) opens the reference's menu when
-  // it's clicked or hovered over, or when Enter or Space is pressed on it. So does a
-  // message's time (see message in widgets.js).
+  // it's clicked or hovered over, or when Enter or Space is pressed on it. So do a
+  // message's time and the message's "⋯" button (see message in widgets.js).
   document.addEventListener("click", (e) => {
     const pill = e.target.closest(OPENS_MENU);
     if (pill) openMenu(pill.dataset.ref, pill);

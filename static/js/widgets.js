@@ -273,8 +273,8 @@ function input(w) {
 }
 
 // A message, with the sender's picture, the sender's name and the time. A message from the
-// game has no sender. The message's time opens the message's menu (see initMenus in
-// menus.js). A message starts with the picture in the gutter and a head with the name and
+// game has no sender. The message's time and the message's "⋯" button open the message's
+// menu (see initMenus in menus.js). A message starts with the picture in the gutter and a head with the name and
 // the time, like a row of the log (see rowFrame in log.js). joinMessages changes the
 // message's elements when the message continues the sender's last message.
 function message(w) {
@@ -292,7 +292,10 @@ function message(w) {
   const name = from ? nameNode(from, "name") : element("span", "name", "The game");
   const head = element("div", "head", [name, time(w.reference)]), gutter = element("div", "gutter", [avatar]);
   const body = element("div", "body", [head, element("div", "widgets", widgetElements(w.parts))]);
-  const row = element("div", from ? "row message first" : "row message game first", [gutter, body],
+  // The button that opens the message's menu, like the time
+  const actions = element("button", "message-actions opens-menu", "⋯", {type: "button", title: "Actions",
+    "aria-label": "Actions on this message", "aria-haspopup": "dialog", dataset: {ref: w.reference}});
+  const row = element("div", from ? "row message first" : "row message game first", [gutter, body, actions],
     {dataset: {from: from || "", time: String(w.time)}});
   if (from) row.style.setProperty("--hue", hueOf(from));
   row.joins = (joins) => {
