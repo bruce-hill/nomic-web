@@ -1,46 +1,20 @@
-# A person can report a message or a post to the moderators, like (Report 3), with a note.
-# A person appeals a hide of their own message or post, or their own ban, by reporting the
-# hide or the ban. A banned person can only report their ban or a hide of their own. Only
-# the person's own request makes a report. A person can make at most 5 reports an hour.
+# A person can report someone else's message or post to the moderators, like (Report 3),
+# with a note. Only the person's own request makes a report.
 ($reporter reported $target saying $note) is an event called (Report $n) with
 ..checks:
     unless ($reporter is saying (report $target saying $note)):
         $reporter lacks "a request to report this"
 
     unless ($reporter can report $target):
-        deny (
-            |You can only report a message, a post, or a hide or a ban of your
-            .. own that's still in force.
-        )
+        deny "You can only report someone else's message or post."
 
     check that $note can be a note
-    if (
-        (the number of reports by $reporter in the last hour) >=
-        ..(the most reports an hour)
-    ):
-        $most = (the most reports an hour)
-        deny "You can make at most $most reports an hour."
 
+# A person can report someone else's message or post, unless they're banned
 ($reporter can report $target) means:
-    if ($target is in force against $reporter): return (yes)
     if ($reporter is banned): return (no)
-    return ($target can be hidden)
-
-# The menus offer to report other people's messages and posts
-($person is offered a report of $target) means:
-    unless ($person can report $target): return (no)
-    return ($person != (the author of the content $target))
-
-(the most reports an hour) means 5
-
-(the number of reports by $person in the last hour) means:
-    $count = 0
-    $since = ((the current time) - (1 hour))
-    for $report in times ($person reported (?) saying (?)) newest first:
-        if ((the time of $report) <= $since): return $count
-        $count += 1
-
-    return $count
+    unless ($target can be hidden): return (no)
+    return ($reporter != (the author of the content $target))
 
 when $person says (report $target saying $note):
     $report = ($person reported $target saying $note)
@@ -49,60 +23,25 @@ when $person says (report $target saying $note):
 
 ($value is a report) means ($value is the time ((?) reported (?) saying (?)))
 
-# Whether $action is the latest ban of $person or the latest hide of their message or
-# post, and is still in force
-($action is in force against $person) means:
-    if ($action is the time ($person was banned by (?) because (?))):
-        return (
-            ($person is banned) and (
-                $action ==
-                ..(the last time ($person was banned by (?) because (?)))
-            )
-        )
-
-    unless ($action is the time (?$target was hidden by (?))): return (no)
-    unless ($person == (the author of the content $target)): return (no)
-    return (
-        ($target is hidden) and
-        ..($action == (the last time ($target was hidden by (?))))
-    )
-
 # The sender of a message or the author of a post
 (the author of the content $target) means:
     if ($target is a post): return (the author of the post $target)
     $target is the time (?$sender sent (?) in (?))
     return $sender
 
-# The moderator who hid something or banned someone, or nil for anything else Whether a
-# moderator can decide a report of $target: not of the moderator's own hide or ban, and
-# not of the moderator's own message or post
-($moderator can decide a report of $target) means:
-    if ($moderator == (the moderator who did $target)): return (no)
-    if ($target can be hidden):
-        return ($moderator != (the author of the content $target))
-
-    return (yes)
-
-(the moderator who did $action) means:
-    if ($action is the time ((?) was banned by ?$source because (?))):
-        return $source
-
-    if ($action is the time ((?) was hidden by ?$source)): return $source
+# A moderator can't decide a report of their own message or post
+($moderator can decide a report of $target) means
+..($moderator != (the author of the content $target))
 
 # A moderator closes a report with a decision that the reporter sees. A moderator can't
-# close a report of their own hide or ban, or a report of their own message or post. To
-# grant an appeal, a moderator shows the target again or unbans the person, and then
-# closes the report.
+# close a report of their own message or post.
 ($report was closed by $moderator saying $decision) is an event with checks:
     unless ($report is a report): deny "Only a report can be closed."
     if ($report is closed): deny "$report is already closed."
     check that $moderator has moderator powers
     $report is the time ((?) reported ?$target saying (?))
     unless ($moderator can decide a report of $target):
-        deny (
-            |Another moderator has to decide a report of your own action or your
-            .. own words.
-        )
+        deny "Another moderator has to decide a report of your own words."
 
     unless ($moderator is saying (close $report saying $decision)):
         $moderator lacks "a request to close this report"
@@ -139,7 +78,7 @@ after ($report was closed by $moderator saying $decision) do
 
     return $open
 
-# Moderators see the queue of open reports, with the appeals among them
+# Moderators see the queue of open reports
 panel "Open reports" for $viewer:
     unless (($viewer is a person) and ($viewer has moderator powers)): return
     $open = (the open reports)
@@ -150,7 +89,7 @@ panel "Open reports" for $viewer:
         show row $report $reporter $target $note
 
 # The reporter and the moderators see a report. A moderator can close an open report,
-# unless the report appeals the moderator's own action.
+# unless it's a report of their own message or post.
 menu "Report" on (Report $id) for $viewer:
     $report = (Report $id)
     unless ($report is a report): return
@@ -167,36 +106,18 @@ menu "Report" on (Report $id) for $viewer:
     text input "Close" placeholder "Decision":
         close $report saying (the typed text)
 
+# The menus offer to report someone else's message or post
+(offer to report $target for $viewer) means:
+    unless ($viewer can report $target): return
+    text input "Report" placeholder "Why should a moderator look at this?":
+        report $target saying (the typed text)
+
 menu "Report" on (Message $id) for $viewer:
     $message = (Message $id)
     unless (($viewer is a person) and ($viewer can see $message)): return
-    unless ($viewer is offered a report of $message): return
-    text input "Report" placeholder "Why should a moderator look at this?":
-        report $message saying (the typed text)
+    offer to report $message for $viewer
 
 menu "Report" on (Post $id) for $viewer:
     $post = (Post $id)
     unless (($viewer is a person) and ($post is a post)): return
-    unless ($viewer is offered a report of $post): return
-    show details "Report this post to the moderators":
-        text input "Report" placeholder
-        .."Why should a moderator look at this post?":
-            report $post saying (the typed text)
-
-# The author of a hidden message or post can appeal the hide
-menu "Appeal" on (Message $id) for $viewer:
-    $message = (Message $id)
-    unless ($message is a message): return
-    show the appeal of the hide of $message for $viewer
-
-menu "Appeal" on (Post $id) for $viewer:
-    $post = (Post $id)
-    unless ($post is a post): return
-    show the appeal of the hide of $post for $viewer
-
-(show the appeal of the hide of $target for $viewer) means:
-    $hide = (the last time ($target was hidden by (?)))
-    unless ($hide and ($hide is in force against $viewer)): return
-    if (($viewer reported $hide saying (?)) happened): return
-    text input "Appeal" placeholder "Why the hide is wrong":
-        report $hide saying (the typed text)
+    offer to report $post for $viewer
