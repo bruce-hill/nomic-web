@@ -99,9 +99,10 @@ details.
   without errors, and that the game's views render. They don't check what a rule decides.
 - A test doesn't check that a removed behavior stays removed. When a behavior changes,
   change or delete the tests of the old behavior instead of adding a test against it.
-- A test doesn't compare text that people read, like a message or a panel's names. It
-  checks events and values. A test finds a widget by the widget's kind or a button's code
-  (`run`), not by the widget's position.
+- A change to what players see shouldn't break a test. So a test of the starting rules
+  doesn't check the contents of messages, panels, menus, feeds or titles. The test only
+  checks that the views render without errors. A kernel test can check a view's contents
+  only when the test's own rules define the view.
 - Keep each test short and about one guarantee. Prefer the small rules in `tests/rules/`,
   since a game with the real starting rules is slow to make.
 
