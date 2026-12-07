@@ -7,15 +7,13 @@
 --
 -- The game has one persistent sandbox, and that sandbox runs everything that happens in
 -- the game, once. Code that a person submits runs in a separate sandbox for that person.
--- The person's sandbox has none of the game in it: only Nomsu
--- without printing, (Person $id), and the request-sending actions that
--- (when $person says ...) rules define. The game handles a request with (handle $event)
--- as soon as the action sends it. The action returns the result of
--- (handle $event) as plain data, like a score. Requests are the only way to affect the
--- game. Apart from the rules, which are public, requests are also the only way to learn
--- about the game. Text that a person sends that isn't code (see PlayerSandbox:is_code),
--- like "nice proposal!", is table talk. The game handles table talk as a (say $message)
--- request.
+-- The person's sandbox has none of the game in it: only Nomsu without printing, (Person
+-- $id), and the request-sending actions that (when $person says ...) rules define. The
+-- game handles a request with (handle $event) as soon as the action sends it. The action
+-- returns the result of (handle $event) as plain data, like a score. Requests are the
+-- only way to affect the game. Apart from the rules, which are public, requests are also
+-- the only way to learn about the game. The game refuses text that isn't code, like "nice
+-- proposal!" (see Game:submit).
 --
 -- A person in a request, an answer or a panel leaves a sandbox as plain text. The
 -- person's text comes back into a sandbox as the same person.

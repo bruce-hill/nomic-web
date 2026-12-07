@@ -163,10 +163,10 @@ ok, err = pcall(fragile.set_profile, fragile, "carol", {username="carol"})
 expect(not ok and err == "disk full" and fragile:profiles().carol == nil
     and #fragile:everyone_ids() == 2, "a profile that can't be saved doesn't change the game")
 fragile:submit("alice", 'say "lost"', ignore)
-expect(#fragile.history == before, "table talk that can't be saved isn't in the history")
+expect(#fragile.history == before, "a request that can't be saved isn't in the history")
 local lost = h.recent(fragile, "alice")
 expect(#lost == 0 or not string.find(lost[#lost].text, "lost", 1, true),
-    "table talk that can't be saved isn't in the chat")
+    "a message that can't be saved isn't in the room")
 saving = true
 fragile:set_profile("carol", {username="carol"})
 expect(#fragile.history == before + 1 and fragile:profiles().carol ~= nil,
