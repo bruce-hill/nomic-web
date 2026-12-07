@@ -211,4 +211,5 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
   #views { margin-left: 0; }
   #views button { padding: 0 10px; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 8px; background: var(--bg); }
+  :is(#thread-list, .feed-item) { border-radius: 0; }
 }

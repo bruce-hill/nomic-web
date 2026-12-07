@@ -389,6 +389,7 @@ button.rule-ref { padding: 0 6px; }
   #views button { flex: 1 1 0; }
   header h1 { margin-right: 8px; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 12px; background: var(--bg); }
+  :is(.feed-item, .feed-empty, .feed-problem, #thread-menu, .feed) { border-radius: 0; }
   .feed-tabs { padding: 0 12px; }
 }
 @media (max-width: 900px) {
