@@ -277,6 +277,9 @@ order. These are the widgets:
   opens the message's menu. The sender is nil for a message from the game. The body's
   widgets are the message's content, like its text and its reactions. The page joins
   consecutive messages from one sender.
+- `(show link $text to the page of $reference)`: A link to a reference's page, like (show
+  link "Alice's messages" to the page of (Person "guest:alice")). The page shows the
+  references in the link's text as plain text.
 - `(show presence of $person)`: A dot that shows whether a person is online. The page
   keeps the dot up to date, so a view never has to be worked out again only because
   someone came or went.

@@ -127,8 +127,8 @@ receive deliveries with (receive $event for $person)
 
     return $people
 
-# Each person sees their conversations, with the number of unread messages in each and in
-# all of them. A person's menu has the conversation.
+# Each person sees links to their conversations, with the number of unread messages in
+# each and in all of them. A person's page has the conversation.
 panel "Direct messages" for $viewer:
     unless ($viewer is a person): return
     $people = (the people who have messages with $viewer)
@@ -138,10 +138,12 @@ panel "Direct messages" for $viewer:
         $total += (the number of unread messages from $other to $viewer)
 
     if ($total > 0): show heading "$total unread"
-    show header "With" "Unread"
-    for $other in $people:
-        show row $other
-        .."$(the number of unread messages from $other to $viewer)"
+    show list:
+        for $other in $people:
+            $unread = (the number of unread messages from $other to $viewer)
+            if ($unread > 0):
+                show link "$other · $unread unread" to the page of $other
+            ..else: show link "$other" to the page of $other
 
 # A person's menu has a button to block the person or to unblock them
 menu "Block" on (Person $who) for $viewer:

@@ -596,6 +596,22 @@ test("views: styled buttons and text inputs", function()
         "a widget without a style has none")
 end)
 
+test("views: a link goes to the page of a reference", function()
+    -- A link has its text and the reference whose page it goes to. Only a reference has a
+    -- page (see `(show link $text to the page of $reference)` in KERNEL.md).
+    local game = game_with({"alice"})
+    enact(game, "alice", [[
+    (Wave $n) is clickable
+    panel "Linked" for $viewer: show link "The wave" to the page of (Wave 3)
+    panel "Unlinked" for $viewer: show link "Nowhere" to the page of "nowhere"]])
+    local panel = find(game:panels("alice"), "name", "Linked")
+    local part = panel and panel.parts[1] or {}
+    expect(part.kind == "link" and part.text == "The wave" and part.reference == "(Wave 3)",
+        "a link has its text and its reference")
+    panel = find(game:panels("alice"), "name", "Unlinked")
+    expect(panel and panel.error, "a link to text that isn't a reference fails")
+end)
+
 test("views: a page has the menu's sections and then its own", function()
     -- A reference's page shows the reference's menu and then the page's own sections. A
     -- menu doesn't show the page's sections (see `page $name on $call for $viewer` in

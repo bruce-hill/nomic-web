@@ -1,10 +1,12 @@
 import {element} from "./dom.js";
 import {on, emit} from "./events.js";
 import {online, send} from "./connection.js";
-import {mentionsMe, personHTML, isOnline, nameOf, avatarNode, nameNode, hueOf, myId} from "./people.js";
+import {mentionsMe, personHTML, isOnline, nameOf, fullNameOf, avatarNode, nameNode, hueOf, myId} from "./people.js";
 import {highlightNomsu, nomsuText} from "./lib/nomsu.js";
 import {formatMessage, formatInline, relativeTime} from "./format.js";
-import {withDisplayText} from "./refs.js";
+import {withDisplayText, displayText} from "./refs.js";
+import {referencesIn} from "./lib/references.js";
+import {threadAddress} from "./messages.js";
 import {reconcile} from "./lib/reconcile.js";
 
 // The widgets of a view. Panels, menus, and messages from the game show views (see the
@@ -196,6 +198,25 @@ function change(w, prev) {
   return node;
 }
 
+// The text of a link, with each reference as plain text (see displayText). A person's
+// name is a .person-name span, so the name changes when the person's profile comes (see
+// setPeople in people.js).
+function linkText(text) {
+  const nodes = [];
+  let at = 0;
+  for (const ref of referencesIn(text)) {
+    nodes.push(text.slice(at, ref.index));
+    if (ref.kind === "Person" && typeof ref.args[0] === "string") {
+      nodes.push("@", element("span", "person-name", fullNameOf(ref.args[0]), {dataset: {id: ref.args[0]}}));
+    } else {
+      nodes.push(displayText(ref));
+    }
+    at = ref.index + ref.length;
+  }
+  nodes.push(text.slice(at));
+  return nodes;
+}
+
 // The kinds of widgets, by name. rules.js adds the "rule" widget (see defineWidget).
 const WIDGETS = {
   text: {show: (w) => isText(w.text) ? element("div", "text", [formatMessage(w.text)]) : null},
@@ -213,6 +234,10 @@ const WIDGETS = {
   button: {group: "buttons", show: button},
   input: {show: input},
   message: {show: message},
+  // A link to a reference's page. The link's text shows its references as plain text,
+  // since a reference's pill can't go inside a link.
+  link: {show: (w) => isText(w.text) && isText(w.reference)
+    ? element("a", "page-link", linkText(w.text), {href: threadAddress(w.reference)}) : null},
   // Consecutive tabs form one bar, and the page shows one tab at a time (see GROUPS)
   tab: {group: "tabs", show: (w) => isText(w.label) && Array.isArray(w.parts)
     ? element("div", "tab", widgetElements(w.parts), {dataset: {label: w.label}}) : null},

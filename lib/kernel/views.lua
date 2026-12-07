@@ -105,6 +105,7 @@ local WIDGETS = {
     list={parts="widgets"}, presence={person="text"},
     message={reference="text", from="text?", time="number", parts="widgets"},
     bar={label="text", count="number", total="number", meaning="text?"},
+    link={text="text", reference="text"},
 }
 
 -- A copy of a widget with only its fields (see WIDGETS). This function raises an error if
