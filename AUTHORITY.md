@@ -91,19 +91,19 @@ from the first event until the second. The rules' `(what $player sees of $messag
 place of a hidden message. A hidden post leaves the feeds, and the post's title doesn't
 show the post's topic.
 
-## Bans, flags and appeals
+## Bans, reports and appeals
 
 `($person was banned by $moderator because $reason)` and `($person was unbanned by
 $moderator)` need moderator powers and the moderator's request. A moderator can't ban
 another moderator. A banned person sees the reason, and can't post, propose, vote, react or
 send messages. The vote counts skip banned people.
 
-A person flags a message or a post for the moderators with `($person flagged $target saying
-$note)`, called (Flag $n). A person can make 5 flags an hour. A moderator closes a flag with
-a decision that the reporter sees.
+A person reports a message or a post to the moderators with `($person reported $target
+saying $note)`, called (Report $n). A person can make 5 reports an hour. A moderator closes
+a report with a decision that the reporter sees.
 
-A person appeals a hide of their own message or post, or their own ban, by flagging the
-hide or the ban. A moderator other than the one who acted closes the flag. To grant the
+A person appeals a hide of their own message or post, or their own ban, by reporting the
+hide or the ban. A moderator other than the one who acted closes the report. To grant the
 appeal, the moderator shows the target again or unbans the person first. Every player can
 read the moderators' actions in the moderation log.
 

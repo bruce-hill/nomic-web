@@ -175,7 +175,7 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   order. The widgets include `show "text"`, `show heading "..."`, `show code $code`,
   `show header "Player" "Points"`, `show row $p ($p's points)`,
   `button "Vote yes": vote yes on (Proposal $id)`,
-  `text input "Flag" placeholder "Why?": flag $post saying (the typed text)` and
+  `text input "Report" placeholder "Why?": report $post saying (the typed text)` and
   `disabled button "Vote yes" because "You voted."` (see `KERNEL.md`). Consecutive rows
   form a table. An action that a view calls can show widgets too, so views can share
   widgets. Rules define views with `panel "Scoreboard" for $viewer: ...` and

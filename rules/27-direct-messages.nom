@@ -75,13 +75,14 @@ when $person says (mark messages from $other read up to $message):
 ($reporter reported $evidence saying $note to $moderator) is a private event
 ..with checks:
     if (the delivered event): return
-    unless ($reporter is saying (report $evidence saying $note)):
-        $reporter lacks "a request to report a message"
+    unless (
+        $reporter is saying (report the attested message $evidence saying $note)
+    ): $reporter lacks "a request to report a message"
 
     check that $note can be a note
 
 # The reviewers are the moderators other than the reporter and the sender
-when $person says (report $evidence saying $note):
+when $person says (report the attested message $evidence saying $note):
     $event = (attested event of $evidence)
     unless ($event.attested_by == $person):
         deny "You can only report a message with your own attestation of it."
@@ -181,7 +182,7 @@ menu "Report" on (Private $scope $number) for $viewer:
     unless ($recipient == $viewer): return
     $evidence = (an attestation of $message)
     text input "Report" placeholder "What is wrong with it?":
-        report $evidence saying (the typed text)
+        report the attested message $evidence saying (the typed text)
 
 # A moderator sees the reports, newest first, with the reported message
 panel "Reports" for $viewer:

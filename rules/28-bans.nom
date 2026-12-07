@@ -37,20 +37,20 @@ when $person says (unban $banned): $banned was unbanned by $person
         $reason = (the reason that $person is banned)
         deny "You're banned from the game: $reason"
 
-# A note, like a flag's note or a ban's reason, is text of at most 1000 codepoints
+# A note, like a report's note or a ban's reason, is text of at most 1000 codepoints
 (check that $note can be a note) means:
     unless ($note is text): deny "A note has to be text."
     if ((the number of codepoints in $note) > 1000):
         deny "A note can be at most 1000 codepoints."
 
-# A banned person sees the ban and its reason, with a button to appeal it by flagging it
-# (see rules/29-flags.nom)
+# A banned person sees the ban and its reason, with a button to appeal it by reporting it
+# (see rules/29-reports.nom)
 panel "Your ban" for $viewer:
     unless (($viewer is a person) and ($viewer is banned)): return
     $ban = (the last time ($viewer was banned by ?$source because ?$reason))
     show "$source banned you: $reason"
     text input "Appeal" placeholder "Why the ban is wrong":
-        flag $ban saying (the typed text)
+        report $ban saying (the typed text)
 
 # A moderator's menu for a person has a button to ban the person or to unban them
 menu "Ban" on (Person $who) for $viewer:

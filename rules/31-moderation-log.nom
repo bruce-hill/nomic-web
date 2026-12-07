@@ -30,10 +30,10 @@ panel "Moderation log" for $viewer:
         add {.time = (the time of $time), .text = "$source unbanned $person."}
         ..to $actions
 
-    for $time in times (?$flag was closed by ?$source saying ?$decision):
+    for $time in times (?$report was closed by ?$source saying ?$decision):
         add {
             .time = (the time of $time)
-            .text = "$source closed $flag: $decision"
+            .text = "$source closed $report: $decision"
         } to $actions
 
     $actions = ($actions sorted by $action -> -$action.time)
