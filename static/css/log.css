@@ -9,16 +9,17 @@
 #log-body { flex: 1 0 auto; }
 #log:focus-visible { outline-offset: -2px; }
 .feed { max-width: 960px; margin: 0 auto; }
-/* The list of the home page and the threads, with the most recently active threads
-   first (see js/threads.js). The list stays at the top of the log, and it scrolls
-   sideways when the tabs don't fit. */
+/* The breadcrumb: the home page, and the thread that's showing (see js/threads.js). The
+   breadcrumb stays at the top of the log, and it scrolls sideways when the links don't
+   fit. */
 #thread-list { position: sticky; top: -8px; z-index: 2; display: flex; gap: 4px; max-width: 960px; margin: -8px auto 8px;
                padding: 8px 16px 6px; overflow-x: auto; scrollbar-width: thin; background: var(--bg);
                border-bottom: 1px solid var(--border); }
 .thread-tab { flex: none; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
               padding: 3px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); }
 .thread-tab:hover { color: var(--text); background: var(--panel); text-decoration: none; }
-.thread-tab[aria-current=page] { color: var(--text); background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
+.thread-tab[aria-current=page] { color: var(--text); font-weight: 600; }
+.thread-separator { align-self: center; color: var(--muted); user-select: none; }
 /* A thread's page starts with a card for the menu of the thread's reference, like a
    proposal and the vote on it. The thread's feed comes below. */
 #thread-menu { display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); max-width: 928px;

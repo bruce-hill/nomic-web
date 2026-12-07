@@ -36,4 +36,4 @@ menu "Hide" on (Post $id) for $viewer:
     if ($post is hidden):
         button "Show post again": unhide $post
     ..else:
-        button "Hide post": hide $post
+        button "Hide post" styled "danger": hide $post

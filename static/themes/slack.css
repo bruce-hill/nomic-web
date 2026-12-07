@@ -138,6 +138,8 @@ header h1 a::after { content: " ⌄" / ""; font-size: 15px; font-weight: 400; ve
                display: flex; flex-direction: column; gap: 0; max-width: none; margin: 0; padding: 0 8px 12px;
                overflow-x: hidden; overflow-y: auto; border: 0; background: var(--column); }
 #thread-list::before { content: "▾  Channels"; padding: 14px 10px 4px; color: var(--column-text); font-size: 15px; }
+/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
+.thread-separator { display: none; }
 .thread-tab { flex: none; max-width: none; height: 28px; padding: 0 10px 0 16px; border-radius: 6px; background: none;
               color: var(--column-text); font-size: 15px; font-weight: 400; line-height: 28px; }
 .thread-tab::before { content: "#" / ""; display: inline-block; width: 22px; font-size: 15px; opacity: .8; }

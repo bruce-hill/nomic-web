@@ -37,7 +37,8 @@ function threadName(reference) {
   return displayText(ref);
 }
 
-// The list above the page: the home page, and the thread that's showing, by its title
+// The breadcrumb above the page: the home page, and the thread that's showing, by its
+// title. A "›" separates the two.
 function showThreadList() {
   const tab = (label, title, address, current) => {
     const link = element("a", "thread-tab", label, {href: address || "#", title});
@@ -45,7 +46,8 @@ function showThreadList() {
     return link;
   };
   const tabs = [tab("Home", "The home page", "", !thread)];
-  if (thread) tabs.push(tab(fullTitle(thread) || threadName(thread), threadName(thread), threadAddress(thread), true));
+  if (thread) tabs.push(element("span", "thread-separator", "›", {"aria-hidden": "true"}),
+    tab(fullTitle(thread) || threadName(thread), threadName(thread), threadAddress(thread), true));
   $("thread-list").replaceChildren(...tabs);
 }
 

@@ -150,6 +150,8 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
                overflow-x: hidden; overflow-y: auto; border: 0; border-right: 1px solid var(--border); background: var(--side); }
 #thread-list::before { content: "Channels"; padding: 8px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 700;
                        letter-spacing: .04em; text-transform: uppercase; }
+/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
+.thread-separator { display: none; }
 .thread-tab { position: relative; flex: none; max-width: none; padding: 2px 8px 2px 30px; border-radius: 4px; color: var(--text);
               font-size: 14px; line-height: 22px; }
 .thread-tab:hover { background: var(--side-hover); color: var(--text); text-decoration: none; }

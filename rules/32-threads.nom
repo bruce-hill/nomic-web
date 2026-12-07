@@ -3,9 +3,12 @@
 menu "Messages" on (Post $id) for $viewer:
     $post = (Post $id)
     unless ($post is a post): return
-    show list:
-        for $message in times ((?) sent (?) in $post):
-            show the message $message for $viewer
+    if ((the number of times ((?) sent (?) in $post)) == 0):
+        show "/No replies yet./"
+    ..else:
+        show list:
+            for $message in times ((?) sent (?) in $post):
+                show the message $message for $viewer
 
     if ($viewer is a person):
         text input "Reply" placeholder "Write a reply":

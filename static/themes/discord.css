@@ -110,6 +110,8 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
                overflow-x: hidden; overflow-y: auto; background: none; border: 0; }
 #thread-list::before { content: "Text channels"; padding: 18px 8px 4px; color: var(--muted); font-size: 12px;
                        font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
+/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
+.thread-separator { display: none; }
 .thread-tab { position: relative; flex: none; max-width: none; padding: 6px 8px; border-radius: 4px;
               color: var(--muted); font-size: 15px; font-weight: 500; }
 .thread-tab::before { content: "#"; display: inline-block; width: 20px; color: var(--channel-icon); font-size: 18px;

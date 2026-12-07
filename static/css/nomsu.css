@@ -17,6 +17,8 @@
                                   background: rgb(from var(--pill) r g b / .16);
                                   box-shadow: 0 0 0 1px rgb(from var(--pill) r g b / .35); }
 .nt-mention { --pill: var(--pill-person); }
+/* A tag looks the same in italic text, like a post's byline */
+em :is(.nt-mention, .ref-pill) { font-style: normal; }
 :is(.nt-ref, .ref-pill)[data-kind=Proposal] { --pill: var(--pill-proposal); }
 :is(.nt-ref, .ref-pill)[data-kind=Rule] { --pill: var(--pill-rule); }
 .code-hl :is(.nt-mention, .nt-ref) { margin: 0 -3px; }

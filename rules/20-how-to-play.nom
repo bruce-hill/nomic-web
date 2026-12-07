@@ -1,27 +1,37 @@
-panel "How to play" for $viewer: show (how to play)
+# The panel starts with a short summary. Each part of the game has a collapsed section, so
+# the panel stays short.
+panel "How to play" for $viewer:
+    show (how to play)
+    show details "Posts and threads": show (how posts work)
+    show details "Proposals and votes": show (how proposals work)
+    show details "Points and winning": show (how to win)
 
-(how to play) means:
+(how to play) means (
+    |Nomic is a game where /any/ of the rules can be changed. You can see the
+    .. rules on the Rules page.
+)
+
+(how posts work) means (
+    |Everything starts with a post. Click "+ New" to start one with a topic, a
+    .. body and, if you like, a proposal. Switch between feeds, like "New" and
+    .. "Top", with the tabs on the home page. Open a post to discuss it in its
+    .. thread, with the box at the end of the post's page. You can react to
+    .. other people's posts and messages with an emoji. To run code, open the
+    .. "Code" bar at the bottom of the page. The code is
+    .. [Nomsu](https://nomsu.bruce-hill.com), and it runs on the server.
+)
+
+# The button names have no-break spaces, so each name stays on one line
+(how proposals work) means:
     $open = (how long (how long proposals stay open) is)
-    $winning = (winning points)
     return (
-        |Nomic is a game where /any/ of the rules can be changed. You can see
-        .. the rules on the Rules page.
-        |
-        |Everything starts with a post. Click "+ New" to start one with a topic,
-        .. a body and, if you like, a proposal. Switch between feeds, like "New"
-        .. and "Top", with the tabs on the home page. Open a post to discuss it
-        .. in its thread, with the box at the end of the post's page. You can
-        .. react to a post or a message with an emoji. To run code, open the
-        .. "Code" bar at the bottom of the page. The code is
-        .. [Nomsu](https://nomsu.bruce-hill.com), and it runs on the server.
-        |
         |To change the rules, use Nomsu code to make a proposal:
         |```nomsu
         |propose:
         |    when $$player says (wave in $$post):
         |        announce "$$player waves." in $$post
         |```
-        |Everyone votes on your proposal with the "✅ Vote yes" and "❌ Vote no"
+        |Everyone votes on your proposal with the "✅ Vote yes" and "❌ Vote no"
         .. buttons. A proposal passes once more than half of the players vote
         .. yes. Otherwise, voting closes after $open, and the proposal passes if
         .. more than half of the votes are yes votes. Changing the rules about
@@ -30,9 +40,13 @@ panel "How to play" for $viewer: show (how to play)
         .. proposal would change and need before you propose it, use `check
         .. proposal:` in place of `propose:`.
         |
-        |You get 3 points for each proposal that passes. The first player with
-        .. more than $winning points wins.
-        |
         |The "Open proposals" panel lists every open proposal. Click a proposal
         .. to vote on it, or open its post to discuss it.
+    )
+
+(how to win) means:
+    $winning = (winning points)
+    return (
+        |You get 3 points for each proposal that passes. The first player with
+        .. more than $winning points wins.
     )

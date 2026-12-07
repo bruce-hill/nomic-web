@@ -132,6 +132,8 @@ header h1 { min-width: 150px; height: 56px; padding: 0 14px; display: grid; plac
 /* The list of threads is the breadcrumb: the index, and then the topic that's showing */
 #thread-list { position: static; display: block; max-width: none; margin: 0 10px 8px; padding: 0; overflow: visible;
                background: none; border: 0; font-weight: bold; font-size: 12px; }
+/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
+.thread-separator { display: none; }
 .thread-tab { display: none; padding: 0; border-radius: 0; color: var(--accent); font-size: 12px; white-space: normal; }
 .thread-tab:hover { color: var(--hover-link); background: none; text-decoration: underline; }
 .thread-tab:first-child, .thread-tab[aria-current=page] { display: inline; }

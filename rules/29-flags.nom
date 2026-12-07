@@ -26,6 +26,12 @@
     if ($reporter is banned): return (no)
     return ($target can be hidden)
 
+# The menus offer to flag other people's messages and posts
+($person is offered a flag of $target) means:
+    unless ($person can flag $target): return (no)
+    if ($target is a post): return ($person != (the author of the post $target))
+    return (not ($target is the time ($person sent (?) in (?))))
+
 (the most flags an hour) means 5
 
 (the number of flags by $person in the last hour) means:
@@ -164,12 +170,18 @@ menu "Flag" on (Flag $id) for $viewer:
 menu "Flag" on (Message $id) for $viewer:
     $message = (Message $id)
     unless (($viewer is a person) and ($viewer can see $message)): return
-    text input "Flag" placeholder "Why?": flag $message saying (the typed text)
+    unless ($viewer is offered a flag of $message): return
+    text input "Flag" placeholder "Why should a moderator look at this?":
+        flag $message saying (the typed text)
 
 menu "Flag" on (Post $id) for $viewer:
     $post = (Post $id)
     unless (($viewer is a person) and ($post is a post)): return
-    text input "Flag" placeholder "Why?": flag $post saying (the typed text)
+    unless ($viewer is offered a flag of $post): return
+    show details "Flag this post for the moderators":
+        text input "Flag" placeholder
+        .."Why should a moderator look at this post?":
+            flag $post saying (the typed text)
 
 # The author of a hidden message or post can appeal the hide
 menu "Appeal" on (Message $id) for $viewer:

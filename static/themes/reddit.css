@@ -118,6 +118,8 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
 /* The threads are pill chips. The first chip goes to the home page. */
 #thread-list { position: static; flex-wrap: wrap; gap: 8px; max-width: none; margin: 0; padding: 16px 0 8px; overflow: visible;
                border: 0; background: none; }
+/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
+.thread-separator { display: none; }
 .thread-tab { max-width: 240px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--pill); color: var(--text);
               font-size: 12px; font-weight: 600; line-height: 32px; }
 .thread-tab:hover { background: var(--pill-hover); color: var(--text); }

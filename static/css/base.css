@@ -154,6 +154,10 @@ a.profile-message { display: block; margin-top: 10px; font-size: 13px; }
                                                border-bottom: 1px solid var(--border); padding: 2px 6px 4px 0; }
 :is(.widgets, .panel-body, .menu-section) td { padding: 3px 6px 3px 0; vertical-align: top; }
 :is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--announce); }
+/* A column of numbers is as narrow as its numbers, and the numbers line up on the right
+   (see markNumberColumns in js/widgets.js) */
+:is(.widgets, .panel-body, .menu-section) :is(th, td).number { width: 1%; padding-right: 0; padding-left: 12px; text-align: right;
+                                                               white-space: nowrap; font-variant-numeric: tabular-nums; }
 :is(.widgets, .panel-body, .menu-section) .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 /* A thread's card puts the buttons of several sections in one row (see .menu-actions in
    log.css) */
@@ -211,7 +215,8 @@ pre.code.changes .change-note { font: 11px/1.6 var(--sans); color: var(--muted);
 .input { display: flex; gap: 6px; align-items: flex-end; }
 .input .input-text { flex: 1; field-sizing: content; min-height: 0; max-height: 40vh; line-height: 20px;
                      resize: none; }
-.input button { padding: 8px 14px; font-size: 13px; line-height: 18px; }
+/* The buttons of inputs have one width, so the boxes of inputs on one page line up */
+.input button { min-width: 80px; padding: 8px 14px; font-size: 13px; line-height: 18px; }
 .tab-bar { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
 .tab-bar button { padding: 3px 10px; border: 0; border-radius: 0; background: none; color: var(--muted); }
 .tab-bar button[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }

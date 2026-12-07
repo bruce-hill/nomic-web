@@ -379,8 +379,22 @@ const GROUPS = {
   tabs: () => element("div", "tabs"),
 };
 
+// Mark the columns of a table whose cells are all numbers with the class "number", so the
+// numbers line up on the right
+function markNumberColumns(table) {
+  const rows = [...table.rows];
+  const body = rows.filter((row) => row.cells[0] && row.cells[0].tagName === "TD");
+  if (!body.length) return;
+  const isNumber = (cell) => /^-?\d+(\.\d+)?$/.test(cell.textContent.trim());
+  const columns = Math.max(...rows.map((row) => row.cells.length));
+  for (let i = 0; i < columns; i++) {
+    if (!body.every((row) => row.cells[i] && isNumber(row.cells[i]))) continue;
+    for (const row of rows) if (row.cells[i]) row.cells[i].classList.add("number");
+  }
+}
+
 // What happens to a group's element once it has all of its widgets
-const FINISH = {tabs: arrangeTabs};
+const FINISH = {tabs: arrangeTabs, table: markNumberColumns};
 
 // A view's widgets as a list of elements. A widget that the page can't show, like a
 // widget of an unknown kind, shows a problem instead.

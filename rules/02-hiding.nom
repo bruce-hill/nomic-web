@@ -37,4 +37,4 @@ menu "Hide" on (Message $id) for $viewer:
     if ($message is hidden):
         button "Show message again": unhide $message
     ..else:
-        button "Hide message": hide $message
+        button "Hide message" styled "danger": hide $message

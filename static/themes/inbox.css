@@ -171,6 +171,8 @@ header h1 a:hover { text-decoration: none; }
 #thread-list::before { content: "Labels"; order: 1; padding: 16px 16px 8px 26px; color: var(--folder-text);
                        font-size: 16px; font-weight: 500; }
 #thread-list:hover { scrollbar-width: thin; }
+/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
+.thread-separator { display: none; }
 .thread-tab { flex: none; max-width: none; order: 2; }
 .thread-tab:first-child { position: fixed; top: calc(var(--header-height) + 80px); left: 0;
                           width: calc(var(--nav-width) - 16px); }
