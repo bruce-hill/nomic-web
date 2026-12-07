@@ -7,34 +7,31 @@ panel "Moderation log" for $viewer:
 
 (the most moderator actions in the log) means 20
 
-# The latest moderator actions, newest first, as {.time, .text}
+# One entry of the moderation log, as {.time, .text}
+(the log entry $text at $time) means {
+    .time = (the time of $time)
+    .text = $text
+}
+
+# The latest moderator actions, newest first
 (the latest moderator actions) means:
     $actions = {}
     for $time in times (?$target was hidden by ?$source):
-        add {.time = (the time of $time), .text = "$source hid $target."} to
-        ..$actions
+        add (the log entry "$source hid $target." at $time) to $actions
 
     for $time in times (?$target was shown again by ?$source):
-        add {
-            .time = (the time of $time)
-            .text = "$source showed $target again."
-        } to $actions
+        add (the log entry "$source showed $target again." at $time) to $actions
 
     for $time in times (?$person was banned by ?$source because ?$reason):
-        add {
-            .time = (the time of $time)
-            .text = "$source banned $person: $reason"
-        } to $actions
+        add (the log entry "$source banned $person: $reason" at $time) to
+        ..$actions
 
     for $time in times (?$person was unbanned by ?$source):
-        add {.time = (the time of $time), .text = "$source unbanned $person."}
-        ..to $actions
+        add (the log entry "$source unbanned $person." at $time) to $actions
 
     for $time in times (?$report was closed by ?$source saying ?$decision):
-        add {
-            .time = (the time of $time)
-            .text = "$source closed $report: $decision"
-        } to $actions
+        add (the log entry "$source closed $report: $decision" at $time) to
+        ..$actions
 
     $actions = ($actions sorted by $action -> -$action.time)
     $most = (the most moderator actions in the log)

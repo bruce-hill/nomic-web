@@ -24,9 +24,11 @@
 when $person says (hide $target): $target was hidden by $person
 when $person says (unhide $target): $target was shown again by $person
 
+# The text that a hidden message shows in place of its content (see (what $player sees of
+# $message) in rules/01-messages.nom).
 (the notice for the hidden $message) means:
     the last time ($message was hidden by ?$source)
-    return {.hidden = "$source"}
+    return "_Hidden by $source._"
 
 # A moderator can hide a message, or show it again. A post's page has the button to hide
 # the post (see 19-post-actions.nom).

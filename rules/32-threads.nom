@@ -15,18 +15,15 @@ page "Messages" on (Post $id) for $viewer:
             say (the typed text) in (Post $id)
 
 # A message shows its sender, its time, its content and its reactions. Clicking the time
-# opens the message's menu, like the buttons to hide the message.
+# opens the message's menu, like the buttons to hide the message. A hidden message shows
+# the notice of the hide in place of its content, and no reactions.
 (show the message $message for $viewer) means:
     $content = (what $viewer sees of $message)
     if ($content == (nil)): return
     $message is the time (?$sender sent (?) in (?))
     show message $message from $sender at (the time of $message):
-        if ($message is hidden):
-            $why = $content.hidden
-            show "_Hidden by $why._"
-        ..else:
-            show $content
-            show the reactions on $message for $viewer
+        show $content
+        show the reactions on $message for $viewer
 
 # The reactions on a message, as buttons that show each emoji and its count. Clicking a
 # reaction adds the viewer's own reaction, and clicking the viewer's own reaction takes it

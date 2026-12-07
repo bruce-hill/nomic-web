@@ -24,11 +24,12 @@ panel "Notifications" for $viewer:
         show heading "$unread unread"
         button "Mark all read": mark notifications read
 
+    $most = (the most notifications to show)
     $shown = 0
     show list:
         for $notification in times ($viewer was notified ?$text about ?$ref)
         ..newest first:
-            if ($shown < (the most notifications to show)):
+            if ($shown < $most):
                 $shown += 1
                 $when = (Timestamp (the time of $notification))
                 show "$when · $text"

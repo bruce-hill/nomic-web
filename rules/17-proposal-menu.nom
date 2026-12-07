@@ -38,10 +38,8 @@ menu "Proposal" on (Post $id) for $viewer:
 
 (show the button that revises $prop) means:
     $post = (the post of $prop)
-    $description = (the body of $post)
-    unless $description: $description = ""
     button "Revise" opens the proposal editor with {
         .title = (the topic of $post)
-        .description = $description
+        .description = ((the body of $post) or "")
         .code = (the code of $prop)
     }

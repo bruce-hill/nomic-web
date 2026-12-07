@@ -25,7 +25,9 @@ when $person says (say $message in $thread): $person sent $message in $thread
     if ((the number of codepoints in $content) > 4000):
         deny "A message can be at most 4000 codepoints."
 
-# What a player sees of a message, or nil. A post's page asks this for each message (see
+# What a player sees of a message: the text to show in its place, or nil for a message
+# that the player can't see. A hidden message's text is the notice of the hide (see
+# rules/02-hiding.nom). A post's page asks this for each message (see
 # rules/32-threads.nom).
 (what $player sees of $message) means:
     $message is the time (?$sender sent ?$content in ?$thread)

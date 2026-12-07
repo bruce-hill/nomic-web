@@ -29,8 +29,7 @@
 # The menus offer to report other people's messages and posts
 ($person is offered a report of $target) means:
     unless ($person can report $target): return (no)
-    if ($target is a post): return ($person != (the author of the post $target))
-    return (not ($target is the time ($person sent (?) in (?))))
+    return ($person != (the author of the content $target))
 
 (the most reports an hour) means 5
 
