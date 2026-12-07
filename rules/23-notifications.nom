@@ -7,36 +7,22 @@
     $person was notified $text about $ref
 
 # Read status is an event, so it carries across devices
-($person read notifications up to $notification) is an event with checks:
-    unless ($person is saying (mark notifications read up to $notification)):
+($person read notifications) is an event with checks:
+    unless ($person is saying (mark notifications read)):
         $person lacks "a request to mark notifications read"
 
-    unless ($notification is the time ($person was notified (?) about (?))):
-        deny "$notification isn't a notification for you."
-
-when $person says (mark notifications read up to $notification):
-    $person read notifications up to $notification
-
+when $person says (mark notifications read): $person read notifications
 (the most notifications to show) means 20
 
-# The number of the last notification that a person read, or 0
-(the last notification that $person read) means:
-    the last time ($person read notifications up to ?$notification)
-    unless $notification: return 0
-    return ($notification as a reference to "Notification")
-
-# Each person sees their newest notifications, newest first. The unread ones are bold, and
-# a button marks them all read.
+# Each person sees their newest notifications, newest first, and a button marks them all
+# read.
 panel "Notifications" for $viewer:
     unless ($viewer is a person): return
-    $read = (the last notification that $viewer read)
-    $newest = (the last time ($viewer was notified (?) about (?)))
-    unless $newest: return
+    if (($viewer was notified (?) about (?)) never happened): return
     $unread = (the number of unread notifications of $viewer)
     if ($unread > 0):
         show heading "$unread unread"
-        $id = ($newest as a reference to "Notification")
-        button "Mark all read": mark notifications read up to (Notification $id)
+        button "Mark all read": mark notifications read
 
     $shown = 0
     show list:
@@ -44,18 +30,12 @@ panel "Notifications" for $viewer:
         ..newest first:
             if ($shown < (the most notifications to show)):
                 $shown += 1
-                $number = ($notification as a reference to "Notification")
                 $when = (Timestamp (the time of $notification))
-                if ($number > $read): show "$when · *$text*"
-                ..else: show "$when · $text"
+                show "$when · $text"
 
+# A person has read the notifications before the person last marked them read
 (the number of unread notifications of $person) means:
-    $read = (the last notification that $person read)
-    $count = 0
-    for $notification in times ($person was notified (?) about (?)) newest first:
-        if (($notification as a reference to "Notification") <= $read):
-            return $count
-
-        $count += 1
-
-    return $count
+    return (
+        the number of times ($person was notified (?) about (?)) since
+        ..($person read notifications)
+    )

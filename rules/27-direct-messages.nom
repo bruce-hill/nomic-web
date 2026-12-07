@@ -42,38 +42,22 @@ when $person says (block $other): $person blocked $other
 when $person says (unblock $other): $person unblocked $other
 
 # Read status is a private event, so it carries across devices
-($person read messages from $other up to $message) is a private event with
-..checks:
-    unless ($person is saying (mark messages from $other read up to $message)):
+($person read messages from $other) is a private event with checks:
+    unless ($person is saying (mark messages from $other read)):
         $person lacks "a request to mark messages read"
 
-    unless ($message is the time ($other messaged $person saying (?))):
-        deny "You can only mark messages read up to a message from $other."
+when $person says (mark messages from $other read):
+    $person read messages from $other
 
-when $person says (mark messages from $other read up to $message):
-    $person read messages from $other up to $message
-
-# The number of a private event, like 3 for (Private "guest:alice" 3)
-(the number of the private event $event) means:
-    $parts = ($event as a reference to "Private")
-    return $parts.2
-
-# A person has read the messages from someone that they marked read, and the messages from
-# someone before their own last message to that person
+# A person has read the messages from someone before the person last marked them read or
+# last sent that someone a message
 (the number of unread messages from $other to $person) means:
-    the last time ($person read messages from $other up to ?$last)
-    $read = ((the number of the private event $last) if $last else 0)
-    $count = 0
-    for $message in times (?$sender messaged ?$recipient saying (?)) newest
-    ..first:
-        if (($sender == $person) and ($recipient == $other)): return $count
-        if (($sender == $other) and ($recipient == $person)):
-            if ((the number of the private event $message) <= $read):
-                return $count
-
-            $count += 1
-
-    return $count
+    return (
+        the number of times ($other messaged $person saying (?)) since {
+            $person messaged $other saying (?)
+            $person read messages from $other
+        }
+    )
 
 # A report holds an attestation of a message (see (an attestation of $event) in
 # KERNEL.md). The reporter's menu on a message makes the attestation, and the report
@@ -177,21 +161,17 @@ page "Messages" on (Person $who) for $viewer:
         show "You blocked $who."
         return
 
-    $last = (nil)
     show list:
         for $message in times (?$sender messaged ?$recipient saying ?$text):
             if (($sender == $who) or ($recipient == $who)):
                 show message $message from $sender at (the time of $message):
                     show $text
 
-                if ($sender == $who): $last = $message
-
     text input "Send" placeholder "Write a message":
         message $who saying (the typed text)
 
-    if ($last and ((the number of unread messages from $who to $viewer) > 0)):
-        button "Mark read" styled "quiet":
-            mark messages from $who read up to $last
+    if ((the number of unread messages from $who to $viewer) > 0):
+        button "Mark read" styled "quiet": mark messages from $who read
 
 # A direct message from someone else can be reported, with a note. The report sends an
 # attestation of the message.
