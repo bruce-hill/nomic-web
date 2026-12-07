@@ -369,18 +369,16 @@ export class NomsuEditor {
   // Enter starts a new line with the line's indentation. After a line that opens a block
   // or leaves parens open, the new line is indented further. With `submitOnEnter`, Enter
   // sends the text instead, unless the text is clearly unfinished: Enter starts a new
-  // line after a line that opens a block or leaves parens open, after an indented line,
-  // and inside an unclosed ``` block of table talk. On a blank indented line, Enter
-  // removes its indentation, so pressing Enter on a blank line sends the text.
-  // Shift+Enter always starts a new line, and so does Enter on a touchscreen.
+  // line after a line that opens a block or leaves parens open, and after an indented
+  // line. On a blank indented line, Enter removes its indentation, so pressing Enter on a
+  // blank line sends the text. Shift+Enter always starts a new line, and so does Enter on
+  // a touchscreen.
   enter(e) {
     const {lineStart, lineEnd, line, before, indent} = this.cursorLine();
     const opens = opensBlock(before) || leavesOpen(before);
     const newLine = () => this.typeText("\n" + indent + (opens ? "    " : ""));
     if (!this.submitOnEnter) return newLine();
-    const start = this.area.selectionStart;
-    const inFence = this.area.value.slice(0, start).split("\n").filter((l) => /^\s*```/.test(l)).length % 2 === 1;
-    if (e.shiftKey || touch || opens || inFence || (indent && line.trim())) {
+    if (e.shiftKey || touch || opens || (indent && line.trim())) {
       newLine();
     } else if (indent) {
       this.deleteText(lineStart, lineEnd);
