@@ -87,6 +87,24 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   inline helpers, and don't define several aliases for one action.
 - Library code doesn't keep functions that only tests use. Test helpers go in the test file.
 
+## Tests
+
+The starting rules change often, so the tests check guarantees, not the game's current
+details.
+
+- A test checks a behavior that other code, a rule's author or a player relies on.
+- `tests/test_kernel.lua` checks the guarantees in `KERNEL.md` and `INVARIANTS.md`. Each
+  test names the guarantee that it checks.
+- The tests of the starting rules only check that the rules compile, that a short game runs
+  without errors, and that the game's views render. They don't check what a rule decides.
+- A test doesn't check that a removed behavior stays removed. When a behavior changes,
+  change or delete the tests of the old behavior instead of adding a test against it.
+- A test doesn't compare text that people read, like a message or a panel's names. It
+  checks events and values. A test finds a widget by the widget's kind or a button's code
+  (`run`), not by the widget's position.
+- Keep each test short and about one guarantee. Prefer the small rules in `tests/rules/`,
+  since a game with the real starting rules is slow to make.
+
 ## Nomsu pitfalls
 
 - Nomsu gives `(foo $x)` and `(foo)` the same Lua name, and a variable `$foo` too. Don't
