@@ -38,6 +38,7 @@
 local sqlite3 = require("lsqlite3")
 local SqliteQueries = require("storage.sqlite_queries")
 local codec = require("storage.argument_codec")
+local hex = require("hex")
 
 local events = {}
 
@@ -52,7 +53,7 @@ local function new_secret()
     local f = assert(io.open("/dev/urandom", "rb"))
     local bytes = f:read(SECRET_BYTES)
     f:close()
-    return (string.gsub(bytes, ".", function(c) return string.format("%02x", string.byte(c)) end))
+    return hex.encode(bytes)
 end
 
 local COLUMNS = {}
@@ -476,13 +477,10 @@ end
 -- hashes nothing while the blocklist is empty.
 function EventLog:has_blocked_text(value)
     if self.blocked_count == 0 then return false end
-    local digest = require("openssl.digest")
     local seen = {}
     local function blocked(v)
         if type(v) == "string" then
-            local hash = string.gsub(digest.new("sha256"):final(v), ".",
-                function(c) return string.format("%02x", string.byte(c)) end)
-            return self:rows(self.select_blocked, hash)[1] ~= nil
+            return self:rows(self.select_blocked, hex.sha256(v))[1] ~= nil
         end
         if type(v) ~= "table" or seen[v] then return false end
         seen[v] = true

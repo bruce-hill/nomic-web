@@ -18,20 +18,13 @@
 -- out of the file. Stage 2 (redaction.rebuild) forgets the events, purges `texts` and
 -- replays the redacted journal. The entry numbers, the sequence numbers and the ordinals
 -- stay the same, so handles don't shift. Stage 2 lists the events whose shape changed.
-local digest = require("openssl.digest")
 local plain_data = require("plain_data")
 local codec = require("storage.argument_codec")
+local hash = require("hex").sha256
 
 local redaction = {}
 
 redaction.PLACEHOLDER = "[removed]"
-
--- The SHA-256 hash of some text, in hex
-function redaction.hash(text)
-    return (string.gsub(digest.new("sha256"):final(text), ".",
-        function(c) return string.format("%02x", string.byte(c)) end))
-end
-local hash = redaction.hash
 
 -- The value at a dotted field of a table, like "request.args.1"
 local function field_of(value, field)

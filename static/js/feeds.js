@@ -5,6 +5,7 @@ import {formatMessage} from "./format.js";
 import {nameNode} from "./people.js";
 import {fullTitle} from "./refs.js";
 import {threadAddress} from "./messages.js";
+import {patchChildren} from "./widgets.js";
 
 // Feeds are lists of posts that the rules define (see feed $name for $viewer in
 // KERNEL.md). The home page shows a tab for each feed, in the order that the rules define
@@ -55,18 +56,30 @@ function tabs(current) {
 function reactionsElement(reactions, reference) {
   if (!Array.isArray(reactions) || !reactions.length) return null;
   const list = element("div", "reactions");
-  for (const {emoji, count, mine} of reactions.filter((r) => r && typeof r.emoji === "string")) {
-    const shown = [element("span", "reaction-emoji", emoji)];
-    if (count > 0) shown.push(element("span", "reaction-count", String(count)));
-    const code = `${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`;
-    list.append(element("button", "reaction" + (mine ? " mine" : ""), shown, {
-      "aria-pressed": String(!!mine),
-      title: mine ? `Take back ${emoji}` : `React with ${emoji}`,
-      dataset: {emoji},
-      onclick: () => send(code),
-    }));
-  }
+  patchReactions(list, reactions, reference);
   return list;
+}
+
+// Change the buttons in a list of reactions to show `reactions`. A button for an emoji
+// stays the same element, so a button that someone clicked keeps its focus.
+function patchReactions(list, reactions, reference) {
+  patchChildren(list, reactions.filter((r) => r && typeof r.emoji === "string"),
+    (reaction) => fillReaction(element("button"), reaction, reference), (reaction) => reaction.emoji,
+    (button, _, reaction) => fillReaction(button, reaction, reference));
+}
+
+// Make a button show a reaction, and return the button
+function fillReaction(button, {emoji, count, mine}, reference) {
+  const shown = [element("span", "reaction-emoji", emoji)];
+  if (count > 0) shown.push(element("span", "reaction-count", String(count)));
+  const code = `${mine ? "take back" : "react"} ${JSON.stringify(emoji)} ${mine ? "from" : "to"} ${reference}`;
+  button.className = "reaction" + (mine ? " mine" : "");
+  button.replaceChildren(...shown);
+  button.setAttribute("aria-pressed", String(!!mine));
+  button.title = mine ? `Take back ${emoji}` : `React with ${emoji}`;
+  button.dataset.emoji = emoji;
+  button.onclick = () => send(code);
+  return button;
 }
 
 // An item for a post in a feed. The item shows the post's topic as a link to the post's
@@ -74,7 +87,7 @@ function reactionsElement(reactions, reference) {
 // the post's reactions.
 function postItem({post, author, body: bodyText, reactions: reacted, replies: count}) {
   const item = element("article", "feed-item");
-  const title = element("a", "feed-title", fullTitle(post) || post, {href: threadAddress(post)});
+  const title = element("a", "feed-title", fullTitle(post) || post, {href: threadAddress(post), dataset: {post}});
   const meta = element("div", "feed-meta");
   const authorId = typeof author === "string" && author.match(PERSON)?.[1];
   meta.append(authorId ? nameNode(authorId, "feed-starter") : element("span", "feed-starter", "Game"));
@@ -88,16 +101,41 @@ function postItem({post, author, body: bodyText, reactions: reacted, replies: co
   return item;
 }
 
+// Change a post's item to show `item`. When only the reactions changed, the item keeps
+// its element and its reaction buttons.
+function updatePostItem(node, old, item) {
+  const list = node.querySelector(":scope > .reactions");
+  const rest = (it) => JSON.stringify({...it, reactions: undefined});
+  if (!list || !Array.isArray(item.reactions) || !item.reactions.length || rest(old) !== rest(item)) {
+    return postItem(item);
+  }
+  patchReactions(list, item.reactions, item.post);
+  return node;
+}
+
+// Show the chosen feed. A post that stays in the feed keeps its item's element.
 function showFeeds() {
   const section = $("post-feeds"), current = currentFeed();
   if (!current) return section.replaceChildren();
-  const items = element("div", "feed-items");
-  if (current.error) items.append(element("p", "feed-problem", `This feed failed: ${current.error}`));
-  else if (!current.items || !current.items.length) items.append(element("p", "feed-empty", "There are no posts yet."));
-  else items.append(...current.items.map(postItem));
-  section.replaceChildren(tabs(current), items);
+  let items = section.querySelector(":scope > .feed-items");
+  const bar = tabs(current);
+  if (items) section.querySelector(":scope > .feed-tabs").replaceWith(bar);
+  else section.replaceChildren(bar, items = element("div", "feed-items"));
+  if (current.error) items.replaceChildren(element("p", "feed-problem", `This feed failed: ${current.error}`));
+  else if (!current.items || !current.items.length) items.replaceChildren(element("p", "feed-empty", "There are no posts yet."));
+  else patchChildren(items, current.items, postItem, (item) => item.post, updatePostItem);
+}
+
+// Show the current titles of the posts in the feed. An item that didn't change keeps its
+// element, so the item's title doesn't change by itself.
+function retitlePosts() {
+  for (const link of $("post-feeds").querySelectorAll(".feed-title[data-post]")) {
+    link.textContent = fullTitle(link.dataset.post) || link.dataset.post;
+  }
 }
 
 export function initFeeds() {
   on("feeds", (msg) => setFeeds(msg.feeds));
+  // The threads keep the titles, and threads.js handles "titles" first (see main.js)
+  on("titles", retitlePosts);
 }

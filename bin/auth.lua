@@ -22,6 +22,7 @@ local http_util = require("http.util")
 local rand = require("openssl.rand")
 local json = require("json")
 local session = require("session")
+local hex = require("hex")
 local recurse_profile = require("recurse_profile")
 local read_secrets = require("secrets")
 
@@ -115,7 +116,7 @@ local function fetch_json(uri, form, token)
 end
 
 local function login(stream)
-    local state = session.hex(rand.bytes(16))
+    local state = hex.encode(rand.bytes(16))
     local query = http_util.dict_to_query({
         client_id=secrets.RC_CLIENT_ID, redirect_uri=redirect_uri, response_type="code", state=state,
     })

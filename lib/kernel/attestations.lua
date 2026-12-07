@@ -5,16 +5,13 @@
 -- that can read the database, can make a proof too. The redaction command adds
 -- `.redacted = (yes)` to an attestation whose text it replaced (see redaction.lua).
 local hmac = require("openssl.hmac")
+local hex = require("hex").encode
 
 local attestations = {}
 
 -- The methods that this module adds to the kernel (see kernel/init.lua)
 local methods = {}
 attestations.methods = methods
-
-local function hex(bytes)
-    return (string.gsub(bytes, ".", function(c) return string.format("%02x", string.byte(c)) end))
-end
 
 -- A value as text that's the same for equal values, whatever order the tables' keys were
 -- added in. Each text has its length before it, so no text can look like the text of

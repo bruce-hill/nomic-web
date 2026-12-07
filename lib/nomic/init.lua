@@ -490,6 +490,13 @@ function Game:profiles()
     return self.sandbox:profiles()
 end
 
+-- Whether two profiles have the same fields with the same text
+local function same_fields(a, b)
+    for k, v in next, a do if b[k] ~= v then return false end end
+    for k in next, b do if a[k] == nil then return false end end
+    return true
+end
+
 -- Set a person's profile, like the person's username. The rules can read a profile's
 -- fields, like $person.username. A profile is a table of text keyed by text. A change to a
 -- profile is an entry of the history, so replaying the history gives the same game.
@@ -504,7 +511,7 @@ function Game:set_profile(person, profile)
     end
     profile = copy
     local current = self.sandbox:profile(person)
-    if current and plain_data.serialize(current) == plain_data.serialize(profile) then return end
+    if current and same_fields(current, profile) then return end
     self:run_due()
     self:commit_kernel_entry({person=person, profile=profile, time=self:now()})
 end

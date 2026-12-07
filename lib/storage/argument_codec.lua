@@ -15,7 +15,7 @@
 --   h: a long argument, followed by its hash in `texts`
 -- An argument that equals another one is kept the same way, so a query can match an
 -- argument by what's kept, even a long argument.
-local digest = require("openssl.digest")
+local sha256 = require("hex").sha256
 local plain_data = require("plain_data")
 
 local codec = {}
@@ -51,9 +51,7 @@ function codec.encode(value, id_of)
     if #kept > MAX_KEPT then
         error("An event's argument can be at most " .. MAX_KEPT .. " bytes, as text or as a table.", 0)
     end
-    local hash = string.gsub(digest.new("sha256"):final(kept), ".",
-        function(c) return string.format("%02x", string.byte(c)) end)
-    return "h" .. hash, kept
+    return "h" .. sha256(kept), kept
 end
 
 -- An argument as it was, decoded from the form that the record keeps. person(id) gives
