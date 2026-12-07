@@ -104,6 +104,14 @@ do
     end
 end
 
+-- Nobody could ever connect: without --guests, someone has to have a session cookie, and
+-- checking a cookie needs a session key (see connection.identify).
+if not config.guests and not config.session_key then
+    io.stderr:write("Nobody could connect to this server. Give --guests, or give --session-key"
+        .. " with a file that has SESSION_KEY in it (see README.md).\n")
+    os.exit(1)
+end
+
 local function log(...)
     io.stderr:write(os.date("[%H:%M:%S] "), table.concat({...}, " "), "\n")
 end

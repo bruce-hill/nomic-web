@@ -70,7 +70,10 @@ function initJoining() {
     // logged in has no text.
     rejected = true;
     guests = msg.guests;
-    $("login-err").textContent = msg.text;
+    // When the server offers neither logins nor guests, nobody can join it. The server
+    // refuses to start that way, so say so instead of leaving the dialog empty.
+    $("login-err").textContent = msg.text || (!msg.login && !guests
+        ? "The server isn't set up for anyone to join." : "");
     $("rc-login").classList.toggle("hidden", !msg.login);
     $("name").classList.toggle("hidden", !guests);
     $("connect").classList.toggle("hidden", !guests && !msg.text);
