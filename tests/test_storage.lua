@@ -68,10 +68,10 @@ storage = Storage.open(path)
 local game
 game = Game.new(h.options({event_log=storage.events, record=function(entry) storage:append(#game.history, entry) end}))
 for _, name in ipairs({"alice", "bob"}) do game:set_profile(name, {username=name}) end
-h.submit(game, "bob", 'say "hi"', ignore, "(Room 1)")
+game:submit("bob", 'say "hi"', ignore)
 game:submit("alice", 'enact the code:\n    give (Person "alice") 2 points\n    give (Person "bob") 3 points', ignore,
     "(Room 1)")
-h.submit(game, "alice", 'say "hello"', ignore, "(Room 1)")
+game:submit("alice", 'say "hello"', ignore)
 storage:close()
 storage = Storage.open(path)
 entries = storage:history()
@@ -118,7 +118,7 @@ do
     local playing = Game.new(options(h.hourly()))
     for _, name in ipairs({"alice", "bob"}) do playing:set_profile(name, {username=name}) end
     for i = 1, 300 do
-        h.submit(playing, i % 2 == 0 and "alice" or "bob", 'say "message ' .. i .. '"', ignore, "(Room 1)")
+        playing:submit(i % 2 == 0 and "alice" or "bob", 'say "message ' .. i .. '"', ignore)
     end
     local entries_then = #playing.history
     long:close()
@@ -137,7 +137,7 @@ do
     local recent = h.recent(restarted, "alice")
     expect(#recent == 300 and string.find(recent[300].text, "message 300", 1, true),
         "a restarted game has its messages")
-    h.submit(restarted, "alice", 'say "after"', ignore, "(Room 1)")
+    restarted:submit("alice", 'say "after"', ignore)
     expect(#restarted.history == entries_then + 1 and long:entry(entries_then + 1).request ~= nil,
         "the game goes on, and saves what's next")
     long:close()
@@ -162,7 +162,7 @@ expect(fragile.event_log:latest() == events_before and fragile.sandbox.event_cou
 ok, err = pcall(fragile.set_profile, fragile, "carol", {username="carol"})
 expect(not ok and err == "disk full" and fragile:profiles().carol == nil
     and #fragile:everyone_ids() == 2, "a profile that can't be saved doesn't change the game")
-h.submit(fragile, "alice", 'say "lost"', ignore, "(Room 1)")
+fragile:submit("alice", 'say "lost"', ignore)
 expect(#fragile.history == before, "table talk that can't be saved isn't in the history")
 local lost = h.recent(fragile, "alice")
 expect(#lost == 0 or not string.find(lost[#lost].text, "lost", 1, true),

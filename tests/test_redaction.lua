@@ -62,13 +62,13 @@ end
 -- handles
 do
     local storage, game = saved_game()
-    h.submit(game, "bob", "this is ILLEGAL", ignore, "(Room 1)")
-    h.submit(game, "alice", 'enact the code:\n    (secret phrase) means "ILLEGAL words"', ignore, "(Room 1)")
-    h.submit(game, "bob", string.rep("long ", 100) .. "ILLEGAL" .. string.rep(" text", 100), ignore, "(Room 1)")
-    h.submit(game, "alice", 'enact the code:\n    ($p noted $t) is a private event with checks: do nothing\n'
-        .. '    when $p says (note $t): $p noted $t', ignore, "(Room 1)")
+    h.say(game, "bob", "this is ILLEGAL", "(Room 1)", ignore)
+    game:submit("alice", 'enact the code:\n    (secret phrase) means "ILLEGAL words"', ignore)
+    h.say(game, "bob", string.rep("long ", 100) .. "ILLEGAL" .. string.rep(" text", 100), "(Room 1)", ignore)
+    game:submit("alice", 'enact the code:\n    ($p noted $t) is a private event with checks: do nothing\n'
+        .. '    when $p says (note $t): $p noted $t', ignore)
     game:answer("bob", {type="note", args={n=1, "a private ILLEGAL note"}})
-    h.submit(game, "bob", "fine", ignore, "(Room 1)")
+    h.say(game, "bob", "fine", "(Room 1)", ignore)
     local before = h.fingerprint(game)
     local messages = #h.recent(game, "alice")
     expect(in_tables(storage, "ILLEGAL"), "the text starts in the database")
@@ -99,8 +99,8 @@ end
 -- text it replaced says so
 do
     local storage, game = saved_game()
-    h.submit(game, "alice", 'enact the code:\n    ($p noted $t) is a private event with checks: do nothing\n'
-        .. '    when $p says (note $t): $p noted $t', ignore, "(Room 1)")
+    game:submit("alice", 'enact the code:\n    ($p noted $t) is a private event with checks: do nothing\n'
+        .. '    when $p says (note $t): $p noted $t', ignore)
     game:answer("bob", {type="note", args={n=1, {body={stub="noted", args={'she said "SECRET"'}}, signature="00"}}})
     game:answer("bob", {type="note", args={n=1, {['a "SECRET" key']=1}}})
     local replace, hash = redaction.target(storage, {text='"SECRET"'})
@@ -120,7 +120,7 @@ end
 -- A whole value that the operator picks by its entry and field is blocked from then on
 do
     local storage, game = saved_game()
-    h.submit(game, "bob", "a doxxing post", ignore, "(Room 1)")
+    h.say(game, "bob", "a doxxing post", "(Room 1)", ignore)
     local entry = #game.history
     storage:close()
     storage = Storage.open(path)
@@ -128,10 +128,10 @@ do
     redaction.scrub(storage, replace, hash)
     game = replayed(storage)
     local problems = {}
-    h.submit(game, "bob", "a doxxing post", function(text, kind) if kind == "error" then problems[1] = text end end,
-        "(Room 1)")
-    expect(problems[1] == "That text was removed from the game, so it can't be sent again.",
-        "the game refuses a value on the blocklist")
+    h.say(game, "bob", "a doxxing post", "(Room 1)", function(text, kind)
+        if kind == "error" then problems[1] = text end
+    end)
+    expect(problems[1] ~= nil, "the game refuses a value on the blocklist")
     expect(not in_files("a doxxing post"), "the refused value isn't saved")
     storage:close()
 end
@@ -140,7 +140,7 @@ end
 -- the problem
 do
     local storage, game = saved_game()
-    h.submit(game, "alice", 'enact the code:\n    (BREAKME phrase) means "ok"', ignore, "(Room 1)")
+    game:submit("alice", 'enact the code:\n    (BREAKME phrase) means "ok"', ignore)
     local replace, hash = redaction.target(storage, {text="BREAKME"}, "((")
     redaction.scrub(storage, replace, hash)
     local _, problems = redaction.rebuild(storage, function(log)
@@ -158,10 +158,11 @@ h.test("daily quota", function()
     h.join(game, "alice")
     local problems = {}
     local function reply(text, kind) if kind == "error" then problems[#problems + 1] = text end end
-    h.submit(game, "alice", string.rep("a", 120), reply, "(Room 1)")
-    h.submit(game, "alice", string.rep("b", 120), reply, "(Room 1)")
-    expect(problems[1] == "You've sent as much as you can today. Try again tomorrow.",
-        "the game refuses a request over the daily quota")
+    -- (The bytes of the events that a request delivers count too)
+    h.say(game, "alice", string.rep("a", 20), "(Room 1)", reply)
+    expect(#problems == 0, "the game takes a request under the daily quota")
+    h.say(game, "alice", string.rep("b", 120), "(Room 1)", reply)
+    expect(#problems == 1, "the game refuses a request over the daily quota")
 end)
 
 clean()

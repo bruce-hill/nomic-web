@@ -6,9 +6,6 @@
 -- each test checks replays without saying so.
 package.path = "lib/?.lua;lib/?/init.lua;" .. package.path
 local Game = require("nomic")
--- (A test file can wrap Game.submit, so the harness keeps the game's own)
-local game_submit = Game.submit
-local PlayerSandbox = require("kernel.player_sandbox")
 local Text = require("text")
 local plain_data = require("plain_data")
 local event_logs = require("storage.events")
@@ -26,7 +23,7 @@ local out = {}
 harness.out = out
 -- The lists of what the games said. `harness.clear` empties these lists and keeps
 -- `out.saved` and `out.rule_updates`.
-local SAID = {"announced", "replies", "told", "logged", "inputs", "marked"}
+local SAID = {"announced", "replies", "told", "logged", "inputs"}
 
 function harness.clear()
     for _, list in ipairs(SAID) do out[list] = {} end
@@ -190,20 +187,16 @@ function harness.reply(text, kind, view)
     out.replies[#out.replies + 1] = kind .. ": " .. rendered(table.concat(lines, "\n"))
 end
 
--- The stub of the rules' message event, which the tests' rules and the game's rules both
--- define (see tests/rules/01-basics.nom and rules/01-messages.nom)
+-- The stub of the tests' rules' message event (see tests/rules/01-basics.nom)
 local SENT = "1 sent 2 in"
 
 -- The messages that a person sees, in chronological order, as the rules' (what $player
--- sees of $message) gives them. The format is {id, sequence, text, from, thread, censored,
--- reactions}. `censored` is the reason for a hidden message, whose text is "".
--- `reactions` is the list from the rules' (the reactions $viewer sees on $target).
+-- sees of $message) gives them. The format is {id, sequence, text, from, thread}.
 function harness.recent(g, person)
     local sandbox = g.sandbox
     if not sandbox.events[SENT] then return {} end
     local env = sandbox.nomsu.environment.RUNTIME_ENV
     local sees = rawget(env, Text.as_lua_id("what 1 sees of"))
-    local reactions = rawget(env, Text.as_lua_id("the reactions 1 sees on"))
     return sandbox:worked_out(g.last_time or 0, function()
         local list = {}
         local viewer = sandbox:person(person)
@@ -217,18 +210,8 @@ function harness.recent(g, person)
             if sees then ok, seen = sandbox:run_view(function() return sees(viewer, handle) end) end
             if ok and seen ~= nil then
                 seen = sandbox:plain(seen)
-                local shown = {id=ordinal, sequence=sequence, from=sender and sandbox.people.ids[sender],
-                    thread=thread}
-                if type(seen) == "table" and seen.hidden ~= nil then
-                    shown.text, shown.censored = "", tostring(seen.hidden)
-                else
-                    shown.text = tostring(seen)
-                    if reactions then
-                        local listed, found = sandbox:run_view(function() return reactions(viewer, handle) end)
-                        shown.reactions = listed and sandbox:plain(found) or nil
-                    end
-                end
-                list[#list + 1] = shown
+                list[#list + 1] = {id=ordinal, sequence=sequence, text=tostring(seen),
+                    from=sender and sandbox.people.ids[sender], thread=thread}
             end
         end
         return list
@@ -259,19 +242,10 @@ function harness.announce_messages(g, entry)
     for _, sequence in ipairs(new) do out.announced[#out.announced + 1] = new[sequence] end
 end
 
--- Someone sends some text, like code, after the lists of what the games said are emptied.
--- Text that isn't code is said in a thread (see harness.submit).
-function harness.send(g, person, text, thread)
+-- Someone submits some code after the lists of what the games said are emptied
+function harness.send(g, person, code)
     harness.clear()
-    harness.submit(g, person, text, harness.reply, thread)
-end
-
--- Like Game:submit, except that text that isn't code is said in a thread, like the box at
--- the end of a post's page. So the tests can talk the way people used to. The tests' rules
--- have rooms, so the default thread is (Room 1).
-function harness.submit(g, person, text, reply, thread)
-    if PlayerSandbox.new(g.sandbox):is_code(text) then return game_submit(g, person, text, reply) end
-    harness.say(g, person, string.match(text, "^%s*(.-)%s*$"), thread, reply)
+    g:submit(person, code, harness.reply)
 end
 
 -- Someone says some text in a thread (see (say $message in $thread) in the rules)
@@ -337,12 +311,6 @@ function harness.inspect(g, code)
     end))
     if not ok then return "error: " .. tostring(err) end
     return rendered((string.gsub(table.concat(printed), "\n$", "")))
-end
-
--- The number of the rule that defines a key now, like "action: winning points" (see
--- Kernel:plan)
-function harness.rule_defining(g, key)
-    return g.sandbox.owners[key]
 end
 
 local only = arg[1]
