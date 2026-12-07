@@ -20,6 +20,11 @@ const cells = (w) => Array.isArray(w.cells) ? w.cells : [];
 const tableRow = (tag, values) => element("tr", null, values.map((value) =>
   element(tag, null, isText(value) ? formatInline(value) : [], tag === "th" ? {scope: "col"} : {})));
 
+// The classes of a button, with the widget's style as the class "style-" and the style's
+// name (see the button's style in KERNEL.md). The class has a prefix, so a style can't
+// be the name of one of the page's own classes.
+const styled = (cls, w) => isText(w.class) && /^[a-z][a-z0-9-]*$/.test(w.class) ? `${cls} style-${w.class}` : cls;
+
 // A button runs its code as if you'd typed it, or opens the proposal editor. Hovering over
 // a button that runs code shows the code. Buttons that run code are enabled only while the
 // page is online (see initWidgets). A button that the widget disables can't be
@@ -39,7 +44,7 @@ function button(w) {
       {onclick: () => emit("open proposal editor", draft)});
   }
   if (!isText(w.run)) return null;
-  return element("button", "run", isText(w.label) ? w.label : w.run, {
+  return element("button", styled("run", w), isText(w.label) ? w.label : w.run, {
     disabled: !online, title: w.run, dataset: {needsConnection: ""},
     onclick: () => emit("run code", w.run),
   });
@@ -254,7 +259,7 @@ function bar(w) {
 function input(w) {
   if (!isText(w.label) || !isText(w.placeholder) || !isText(w.run)) return null;
   const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label, placeholder: w.placeholder});
-  const submit = element("button", "run", w.label, {type: "submit", disabled: !online, title: w.run,
+  const submit = element("button", styled("run", w), w.label, {type: "submit", disabled: !online, title: w.run,
     dataset: {needsConnection: ""}});
   const form = element("form", "input", [box, submit], {onsubmit: (e) => {
     e.preventDefault();

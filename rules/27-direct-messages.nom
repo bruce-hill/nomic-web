@@ -169,7 +169,7 @@ menu "Messages" on (Person $who) for $viewer:
     if ($last and ((the number of unread messages from $who to $viewer) > 0)):
         button "Mark read": mark messages from $who read up to $last
 
-    button "Block": block $who
+    button "Block" styled "danger": block $who
 
 # A direct message from someone else can be reported, with a note. The report sends an
 # attestation of the message.

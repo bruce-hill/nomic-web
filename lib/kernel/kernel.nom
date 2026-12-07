@@ -27,6 +27,12 @@
     $run = (button code for $body)
     return (Lua "kernel_add_part({kind = 'button', label = tostring($($label as lua)), run = $run})")
 
+# A button with a style, like (button "Block" styled "danger": block $who). The page adds the
+# class "style-danger" to the button, and a theme can style the class.
+(button $label styled $class $body) compiles to:
+    $run = (button code for $body)
+    return (Lua "kernel_add_part({kind = 'button', label = tostring($($label as lua)), class = tostring($($class as lua)), run = $run})")
+
 # A text input with a button, like (text input "Reply" placeholder "Say something": say (the
 # typed text)). The placeholder is the hint in the empty box. The body is like a button's
 # body. The page puts the text that the person typed in place of (the typed text), as a
@@ -34,6 +40,12 @@
 (text input $label placeholder $hint $body) compiles to:
     $run = (button code for $body)
     return (Lua "kernel_add_part({kind = 'input', label = tostring($($label as lua)), placeholder = tostring($($hint as lua)), run = $run})")
+
+# A text input with a style, like (text input "Ban" styled "danger" placeholder "Reason": ban $who
+# because (the typed text)). The style is like a button's style.
+(text input $label styled $class placeholder $hint $body) compiles to:
+    $run = (button code for $body)
+    return (Lua "kernel_add_part({kind = 'input', label = tostring($($label as lua)), class = tostring($($class as lua)), placeholder = tostring($($hint as lua)), run = $run})")
 
 # A tab, like (show tab "Votes": ...). Consecutive tabs form one bar of tabs, and the page
 # shows one tab's widgets at a time.

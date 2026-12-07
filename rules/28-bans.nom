@@ -60,5 +60,5 @@ menu "Ban" on (Person $who) for $viewer:
         button "Unban": unban $who
     ..else:
         unless ($who has moderator powers):
-            text input "Ban" placeholder "Reason":
+            text input "Ban" styled "danger" placeholder "Reason":
                 ban $who because (the typed text)

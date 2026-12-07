@@ -90,15 +90,18 @@ end
 -- kernel_md). Each field has a type. "text" is text, and "text?" is text that can be left
 -- out. "number" is a number that isn't negative. "cells" is a list of text. "yes or no?"
 -- is yes or no, and it can be left out.
--- "rule" is a rule's number, and "rule?" is a rule's number that can be left out.
+-- "rule" is a rule's number, and "rule?" is a rule's number that can be left out. "name?"
+-- is a name that can be left out. A name has at most 20 lowercase letters, digits and
+-- hyphens, and it starts with a letter.
 local WIDGETS = {
     text={text="text"}, heading={text="text"}, code={code="text"},
     header={cells="cells"}, row={cells="cells"}, rule={number="rule"},
     change={code="text", old="text?", rule="rule?", amends="yes or no?", once="yes or no?"},
-    button={label="text", run="text?", opens="text?", proposal_title="text?",
+    button={label="text", class="name?", run="text?", opens="text?", proposal_title="text?",
         proposal_description="text?", proposal_code="text?", disabled="yes or no?", reason="text?"},
     details={summary="text", parts="widgets"},
-    input={label="text", placeholder="text", run="text"}, tab={label="text", parts="widgets"}, stack={parts="widgets"},
+    input={label="text", class="name?", placeholder="text", run="text"}, tab={label="text", parts="widgets"},
+    stack={parts="widgets"},
     list={parts="widgets"}, presence={person="text"},
     message={reference="text", from="text?", time="number", parts="widgets"},
     bar={label="text", count="number", total="number", meaning="text?"},
@@ -128,13 +131,16 @@ function views.widget(part)
         elseif (kind == "rule" or (kind == "rule?" and value ~= nil)) and type(value) == "number"
                 and math.tointeger(value) and value >= 1 then
             copy[field] = math.tointeger(value)
+        elseif kind == "name?" and (value == nil or (type(value) == "string" and #value <= 20
+                and string.match(value, "^[a-z][a-z0-9-]*$"))) then
+            copy[field] = value
         elseif (kind == "text" and type(value) == "string")
             or (kind == "text?" and (value == nil or type(value) == "string"))
             or (kind == "rule?" and value == nil) then
             copy[field] = value
         else
             local should = ({cells="a list of text", widgets="a list of widgets", ["yes or no?"]="yes or no",
-                number="a number that isn't negative",
+                ["name?"]="a name of lowercase letters, digits and hyphens", number="a number that isn't negative",
                 rule="a rule's number", ["rule?"]="a rule's number"})[kind] or "text"
             error("A widget's " .. field .. " has to be " .. should .. ", not " .. type(value) .. ".", 0)
         end

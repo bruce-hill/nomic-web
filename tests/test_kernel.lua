@@ -571,8 +571,29 @@ test("views: widgets", function()
     expect(refused_widget({kind="button", label="Go", run="x", opens="proposal editor"}),
         "a button does only one thing")
     expect(refused_widget({kind="input", label="Send", run="x"}), "a text input has a placeholder")
+    expect(not refused_widget({kind="button", label="Go", run="x", class="danger"}), "a button can have a style")
+    expect(refused_widget({kind="button", label="Go", run="x", class="Not a name"}), "a style is a short name")
     expect(refused_widget({kind="nothing"}), "a widget has a kind")
     expect(refused_widget({kind="message", reference="(Message 1)", parts={}}), "a message has a time")
+end)
+
+test("views: styled buttons and text inputs", function()
+    -- A button and a text input can have a style, which the page shows as a class (see the
+    -- views in KERNEL.md)
+    local game = game_with({"alice"})
+    enact(game, "alice", [[
+    when $person says (go): announce "went"
+    when $person says (say $text): announce $text
+    panel "Styled" for $viewer:
+        button "Go" styled "danger": go
+        text input "Say" styled "quiet" placeholder "Words": say (the typed text)
+        text input "Plain" placeholder "More words": say (the typed text)]])
+    local panel = find(game:panels("alice"), "name", "Styled")
+    local parts = panel and panel.parts or {}
+    expect(parts[1] and parts[1].class == "danger", "a button has its style")
+    expect(parts[2] and parts[2].class == "quiet" and parts[2].placeholder == "Words", "a text input has its style")
+    expect(parts[3] and parts[3].class == nil and parts[3].placeholder == "More words",
+        "a widget without a style has none")
 end)
 
 test("requests: requests that fail", function()

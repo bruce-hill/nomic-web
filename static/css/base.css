@@ -163,6 +163,10 @@ a.profile-message { display: block; margin-top: 10px; font-size: 13px; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { background: var(--panel);
                                                                                      color: var(--text);
                                                                                      border: 1px solid var(--border); }
+/* A button's style (see styled in js/widgets.js). The rules choose the names, and a theme
+   can style any name. This stylesheet styles "danger", for buttons that are hard to undo. */
+:is(.widgets, .panel-body, .menu-section, .menu-actions, .input) button.style-danger { background: var(--error);
+                                                                                      color: var(--on-accent); }
 .menu-section pre.code { background: var(--bg); }
 /* Bars (see bar in js/widgets.js). Consecutive bars share columns, so their tracks line
    up. Each bar shows its count, and a theme can show its percentage instead. A bar's
