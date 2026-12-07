@@ -5,12 +5,12 @@ import {on, emit} from "./events.js";
 import {sendJSON} from "./connection.js";
 import {widgetElements} from "./widgets.js";
 
-// The log shows what the code that you run does: your code's problems, the rules' replies
-// to it (startRun, addProblem, addReply, finishRun), notices from the game, like a
-// revert's announcement, and notes about the connection (addSystem). Only you see your
-// log. Messages are in the threads, which the rules show on each post's page (see
-// threads.js).
-const log = $("feed");
+// The log shows notices from the game, like a revert's announcement, and notes about the
+// connection (addSystem). The console's log shows what the code that you run does: your
+// code's problems and the rules' replies to it (startRun, addProblem, addReply,
+// finishRun). The console opens to show them (see input.js). Only you see your logs.
+// Messages are in the threads, which the rules show on each post's page (see threads.js).
+const log = $("feed"), results = $("console-log");
 
 // The code that you're running and its problems. `run` is set from when the server shows
 // the code as "input" until it says that the code is "done". The format is {code,
@@ -29,10 +29,14 @@ export function captureRun(code, done) {
   captured = code === null ? null : {code: code.trim(), done};
 }
 
-// Add a row to the log, and keep the log's length limited
-function addRow(row) {
-  log.append(row);
-  while (log.children.length > 500) log.firstElementChild.remove();
+// Add a row to a log, and keep the log's length limited. A row in the console's log opens
+// the console, and the console's log scrolls to the row.
+function addRow(row, to = log) {
+  to.append(row);
+  while (to.children.length > 500) to.firstElementChild.remove();
+  if (to !== results) return;
+  emit("show console");
+  results.scrollTop = results.scrollHeight;
 }
 
 // A time (in seconds), like "4:05 PM", with the date if it isn't today
@@ -97,7 +101,7 @@ function justYouRow(name, ...contents) {
   const {row, body} = rowFrame("just-you run", myId, Date.now() / 1000,
     [avatarNode(myId), element("span", "name", name), element("span", "tag", "just you")]);
   body.append(...contents);
-  addRow(element("div", "group", [row]));
+  addRow(element("div", "group", [row]), results);
 }
 
 // A reply's view. The reply format is {title, parts}.
@@ -113,7 +117,8 @@ function addProblem(text) {
     captured = null;
     return done({problems: [text], replies: []});
   }
-  addRow(element("div", "row first", [element("div", "gutter"), element("div", "body", [problemElement(text)])]));
+  addRow(element("div", "row first", [element("div", "gutter"), element("div", "body", [problemElement(text)])]),
+    results);
 }
 
 // A view that the rules sent back for code that you ran. The reply format is {title,

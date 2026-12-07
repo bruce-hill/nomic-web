@@ -11,8 +11,8 @@ panel "How to play" for $viewer: show (how to play)
         .. a body and, if you like, a proposal. Switch between feeds, like "New"
         .. and "Top", with the tabs on the home page. Open a post to discuss it
         .. in its thread, with the box at the end of the post's page. You can
-        .. react to a post or a message with an emoji. Code that you type in the
-        .. box at the bottom of the page is
+        .. react to a post or a message with an emoji. To run code, open the
+        .. "Code" bar at the bottom of the page. The code is
         .. [Nomsu](https://nomsu.bruce-hill.com), and it runs on the server.
         |
         |To change the rules, use Nomsu code to make a proposal:

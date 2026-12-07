@@ -69,14 +69,8 @@ header, main { width: 85%; margin: 0 auto; }
 main { display: grid; grid-template-columns: minmax(0, 1fr) 240px; grid-template-rows: repeat(5, auto) 1fr;
        align-items: start; min-height: calc(100vh - 40px); padding-bottom: 16px; background: var(--bg); }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
-#panes, #posts, #composer { display: contents; }
+#panes, #posts { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
-/* The suggestions come and go as people type, so they don't take room in the page. The
-   suggestions are positioned in the comment box's grid cell, on top of the box. The cell
-   names both of its lines, since an absolute item's "auto" line is the page's edge. */
-#completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 40px; right: 8px; bottom: calc(100% - 4px);
-               z-index: 3; }
-form#editor { grid-column: 1; grid-row: 5; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 0; max-height: 100vh;
@@ -228,17 +222,6 @@ button.reaction:is([data-emoji="👍"], [data-emoji="👎"]):not(:has(.reaction-
 .bar-track { height: 8px; border-radius: 0; }
 
 /* The comment box is a plain text area and a grey button under it */
-form#editor { flex-direction: column; align-items: flex-start; gap: 6px; margin: 16px 10px 0 44px; padding: 0;
-              border: 0; background: none; }
-#code-wrap { width: min(100%, 600px); }
-#code, #code-hl { padding: 3px; border: 1px solid var(--control-border); border-radius: 0; font: 13px/1.4 var(--mono); }
-#code { min-height: 6em; }
-#code-hl { background: var(--field); }
-#send { height: auto; padding: 1px 8px; }
-#send svg { display: none; }
-#send span { font-size: 0; }
-#send span::after { content: "run"; font-size: var(--title-size); }
-#completions { border: 1px solid var(--muted); border-radius: 0; background: var(--bg); }
 
 /* The side panel is a column of plain sections, each with a bold title */
 .panel { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
@@ -289,8 +272,6 @@ button.panel-edit:hover:not(:disabled) { background: none; text-decoration: unde
   #new-proposal { padding: 0; }
   #new-proposal span { display: inline; }
   #thread-menu, .feed { padding-left: 10px; }
-  form#editor { margin-left: 10px; }
-  #completions { left: 10px; }
 }
 @media (max-width: 600px) {
   header h1 a { font-size: 0; }

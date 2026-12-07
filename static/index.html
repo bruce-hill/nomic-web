@@ -50,19 +50,6 @@
         <div id="feed" class="feed"></div>
       </div>
     </div>
-    <div id="composer">
-      <div id="completions" class="completions hidden"></div>
-      <form id="editor" aria-label="Run code">
-        <div id="code-wrap" class="code-wrap">
-          <pre id="code-hl" class="code-hl" aria-hidden="true"></pre>
-          <textarea id="code" rows="1" aria-label="Code" spellcheck="false" autocomplete="off" placeholder="Run Nomsu code"></textarea>
-        </div>
-        <button id="send" type="submit" aria-label="Run" disabled>
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 4.5v11l9-5.5z"/></svg>
-          <span>Run</span>
-        </button>
-      </form>
-    </div>
   </div>
   <div id="sidebar-resizer" role="separator" aria-controls="sidebar" aria-orientation="vertical" aria-label="Resize side panel"
        aria-valuemin="280" tabindex="0" title="Drag to resize, double-click to reset"></div>
@@ -85,6 +72,27 @@
   <div id="rules-body"></div>
 </section>
 </main>
+<section id="console" aria-label="Code console">
+  <button id="console-toggle" type="button" aria-expanded="false" aria-controls="console-body"
+          title="Run Nomsu code (Ctrl+`)">
+    <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M4 6l4 4-4 4M10 15h6"/></svg>
+    <span>Code</span>
+  </button>
+  <div id="console-body" hidden>
+    <div id="console-log" role="log" aria-label="Your code's results"></div>
+    <div id="completions" class="completions hidden"></div>
+    <form id="editor" aria-label="Run code">
+      <div id="code-wrap" class="code-wrap">
+        <pre id="code-hl" class="code-hl" aria-hidden="true"></pre>
+        <textarea id="code" rows="1" aria-label="Code" spellcheck="false" autocomplete="off" placeholder="Run Nomsu code"></textarea>
+      </div>
+      <button id="send" type="submit" aria-label="Run" disabled>
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 4.5v11l9-5.5z"/></svg>
+        <span>Run</span>
+      </button>
+    </form>
+  </div>
+</section>
 
 <dialog id="login" aria-labelledby="login-title" closedby="none">
   <form>

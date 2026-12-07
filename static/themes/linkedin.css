@@ -87,17 +87,11 @@ body { display: block; height: auto; min-height: 100%; font: 14px/1.43 var(--san
 main { display: grid; grid-template-columns: 225px minmax(0, 555px) 300px; justify-content: center; column-gap: 24px;
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding: 24px 24px 32px; }
 main:has(#sidebar.hidden) { grid-template-columns: 225px minmax(0, 555px); }
-#panes, #posts, #composer, #log, #log-body { display: contents; }
+#panes, #posts, #log, #log-body { display: contents; }
 #thread-list { grid-column: 1; grid-row: 1 / -1; }
 #post-feeds { grid-column: 2; grid-row: 1; }
 #thread-menu { grid-column: 2; grid-row: 2; }
 .feed { grid-column: 2; grid-row: 3; }
-form#editor { grid-column: 2; grid-row: 5; }
-/* The suggestions come and go as people type, so they don't take room in the page. The
-   suggestions are positioned in the comment box's grid cell, above the box. The cell
-   names both of its lines, since an absolute item's "auto" line is the page's edge. */
-#completions { position: absolute; grid-column: 2 / 3; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%; z-index: 4;
-               border: 0; border-radius: 8px; background: var(--panel); box-shadow: var(--raised-shadow); }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 3; grid-row: 1 / -1; width: auto; position: sticky; top: 76px; max-height: calc(100vh - 100px);
@@ -305,21 +299,6 @@ button.reaction[data-emoji="🎉"]::after { content: "Celebrate"; }
 
 /* The comment box ends the post's card. It has a picture, a round box that says what to
    write, and a blue Post button below the box. */
-form#editor { flex-wrap: wrap; align-items: flex-start; gap: 8px; margin: 0; padding: 8px 16px 12px; border: 0;
-              border-radius: 0 0 8px 8px; background: var(--panel); box-shadow: var(--card-shadow);
-              clip-path: inset(0 -1px -1px); }
-form#editor::before { content: ""; width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--ghost) center / cover; }
-#code-wrap { flex: 1; min-width: 0; border: 1px solid var(--field-border); border-radius: 24px; }
-#code-wrap:focus-within { box-shadow: 0 0 0 1px var(--text); }
-#code, #code-hl { padding: 10px 16px; border: 0; border-radius: 24px; font-size: 14px; }
-#code { min-height: 40px; }
-#code:focus { outline: 0; }
-#code-hl { background: none; }
-#send { flex: none; margin-left: auto; height: 28px; padding: 0 12px; font-size: 14px; }
-#send svg { display: none; }
-#send span { font-size: 0; }
-#send span::after { content: "Run"; font-size: 14px; }
-form#editor:has(#send:disabled) #send { display: none; }
 
 /* The side panel is a column of white cards */
 #game { gap: 8px; }
@@ -381,8 +360,6 @@ button.rule-ref { padding: 0 6px; }
   #post-feeds { grid-column: 1; grid-row: 2; }
   #thread-menu { grid-column: 1; grid-row: 3; }
   .feed { grid-column: 1; grid-row: 4; }
-  form#editor { grid-column: 1; grid-row: 6; }
-  #completions { grid-column: 1 / 2; grid-row: 6 / 7; }
   #sidebar { grid-column: 2; }
 }
 /* On a narrow screen, the page is one column. The header's links are icons, and the
@@ -412,7 +389,6 @@ button.rule-ref { padding: 0 6px; }
   #views button { flex: 1 1 0; }
   header h1 { margin-right: 8px; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 12px; background: var(--bg); }
-  :is(.feed-item, .feed-empty, .feed-problem, #thread-menu, .feed, form#editor) { border-radius: 0; }
   .feed-tabs { padding: 0 12px; }
 }
 @media (max-width: 900px) {
@@ -423,7 +399,4 @@ button.rule-ref { padding: 0 6px; }
    the right of the comment box's last line */
 @media (max-width: 600px) {
   button.reaction::after, #thread-menu .menu-actions button::after { content: none !important; }
-  #send { position: static; width: auto; height: 28px; padding: 0 12px; }
-  #send span { display: inline; }
-  #code, #code-hl { padding-right: 16px; }
 }

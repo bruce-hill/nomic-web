@@ -1,9 +1,17 @@
-/* The composer is the part of a thread's page where people type messages and code. The
-   home page has no composer. */
-[data-page=home] #composer { display: none; }
+/* The console at the bottom of every page (see js/input.js). The console stays at the
+   bottom of the window, even when the whole page scrolls. Collapsed, the console is a bar
+   with the button that opens it. Open, the console has the results of your code above
+   the code box. */
+#console { position: sticky; bottom: 0; z-index: 5; flex: none; border-top: 1px solid var(--border);
+           background: var(--panel); color: var(--text); }
+#console-toggle { display: flex; align-items: center; gap: 6px; padding: 4px 16px; font-size: 12px; background: none;
+                  color: var(--muted); border-radius: 0; }
+#console-toggle:hover, #console.open #console-toggle { color: var(--text); }
+#console-toggle svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#console-log { max-height: 40vh; overflow-y: auto; padding-bottom: 4px; }
+#console-log:empty { display: none; }
 /* The code box. Its row wraps, so a theme can put a heading on a row of its own. */
-form#editor { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 10px 16px 14px;
-              border-top: 1px solid var(--border); background: var(--panel); }
+form#editor { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 4px 16px 12px; }
 /* An editor of Nomsu code (see js/editor.js). The textarea's text is invisible. A
    highlighted copy of the text shows through from behind. */
 .code-wrap { position: relative; display: flex; }

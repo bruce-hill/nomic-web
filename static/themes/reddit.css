@@ -78,14 +78,8 @@ body { display: block; height: auto; min-height: 100%; font: 14px/1.43 var(--san
 main { display: grid; grid-template-columns: minmax(0, 756px) 316px; justify-content: center; column-gap: 16px;
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding: 0 24px 24px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 756px); }
-#panes, #posts, #composer { display: contents; }
+#panes, #posts { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
-form#editor { grid-column: 1; grid-row: 5; }
-/* The suggestions come and go as people type, so they don't take room in the page. The
-   suggestions are positioned in the comment box's grid cell, on top of the box. The cell
-   names both of its lines, since an absolute item's "auto" line is the page's edge. */
-#completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%; z-index: 4;
-               border: 0; border-radius: 16px; box-shadow: var(--raised-shadow); }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 16px 0 0; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 72px; max-height: calc(100vh - 88px);
@@ -227,18 +221,6 @@ button.reaction[data-emoji="👎"] { order: -1; margin-left: -4px; padding-left:
 .bar-track { height: 8px; border-radius: 4px; }
 
 /* The comment box is a rounded box with a blue Comment button */
-form#editor { flex-direction: column; align-items: flex-end; gap: 8px; margin: 16px 0 0; padding: 8px;
-              border: 1px solid var(--field-border); border-radius: 20px; background: var(--bg); }
-form#editor:focus-within { border-color: var(--text); }
-#code-wrap { width: 100%; }
-#code, #code-hl { padding: 4px 8px; border: 0; border-radius: 0; }
-#code { min-height: 48px; }
-#code:focus { outline: 0; }
-#code-hl { background: none; }
-#send svg { display: none; }
-#send span { font-size: 0; }
-#send span::after { content: "Run"; font-size: 12px; }
-#completions { background: var(--raised); }
 
 /* The side panel is a column of grey cards */
 #game { gap: 16px; }

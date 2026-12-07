@@ -99,16 +99,8 @@ header { border-bottom: 0; padding: 10px 12px; flex-wrap: wrap; }
 main { border-top: 0; display: grid; grid-template-columns: minmax(0, 1fr) 280px;
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding-bottom: 10px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
-#panes, #posts, #composer { display: contents; }
+#panes, #posts { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 10px 0 0; }
-/* The suggestions come and go as people type, so they don't take room in the page. They
-   are positioned in the reply box's grid cell. The cell names both of its lines, since an
-   absolute item's "auto" line is the page's edge. The suggestions sit on top of the reply
-   box. */
-#completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 10px; right: 10px;
-                              z-index: 3; }
-#completions { bottom: calc(100% - 10px); box-shadow: var(--raised-shadow); }
-form#editor { grid-column: 1; grid-row: 5; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 0; max-height: 100vh; }
@@ -269,15 +261,6 @@ button.panel-edit { border-radius: 2px; font: bold 9px var(--sans); line-height:
 :is(.widgets, .panel-body, .menu-section) .buttons button { padding: 2px 8px; font-size: 11px; line-height: 16px; }
 
 /* The editor is the box for posting a reply, at the end of the topic */
-form#editor { margin: 10px 10px 0; border: 1px solid var(--line); background: var(--row2); }
-#completions { border: 1px solid var(--line); background: var(--row1); }
-form#editor::before { content: "Post a reply"; flex-basis: 100%; margin: -10px -16px 6px; padding: 5px 16px;
-                      color: var(--head-label); font-weight: bold; font-size: 11px;
-                      background: linear-gradient(var(--head), var(--head2)); }
-#code, #code-hl { border-radius: 0; border-color: var(--field-border); }
-#code-hl { background: var(--field); }
-#send { padding: 0 14px; }
-#completions { background: var(--row1); }
 
 /* The rules are the board's sticky topics */
 #rules h2 { font: bold 18px "Trebuchet MS", var(--sans); }

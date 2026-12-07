@@ -120,13 +120,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 1
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; max-width: 1280px; margin: 0 auto;
        padding: 0 16px 24px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
-#panes, #posts, #composer { display: contents; }
+#panes, #posts { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
-form#editor { grid-column: 1; grid-row: 5; }
-/* The suggestions are positioned in the comment box's grid cell, on top of the box. The
-   cell names both of its lines, since an absolute item's "auto" line is the page's edge. */
-#completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%; z-index: 4;
-               border: 1px solid var(--button-border); border-radius: 0; box-shadow: var(--raised-shadow); }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 16px 0 0; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 60px; max-height: calc(100vh - 76px);
@@ -281,19 +276,6 @@ button.reaction.mine { border-color: var(--bar-bottom); background: var(--button
 .bar-track { height: 8px; border-radius: 0; }
 
 /* The comment box is a white field on a pale panel, with a green Submit Comment button */
-form#editor { flex-direction: column; align-items: flex-end; gap: 6px; margin: 12px 0 0; padding: 10px;
-              border: 1px solid var(--border); background: var(--panel); box-shadow: var(--highlight); }
-#code-wrap { width: 100%; }
-#code, #code-hl { padding: 6px 8px; border: 1px solid var(--field-border); border-radius: 0; }
-#code { min-height: 72px; }
-#code:focus { outline: 0; border-color: var(--bar-top); }
-#code-hl { background: var(--field); }
-#send { height: 26px; padding: 0 12px; border-color: var(--green-edge); background: var(--green-button);
-        color: var(--on-green); text-shadow: var(--green-text-shadow); }
-#send svg { display: none; }
-#send span { font-size: 0; }
-#send span::after { content: "Run"; font-size: 12px; }
-#completions { background: var(--light); }
 
 /* The side panel is a column of pale panels with bold green headings on a darker band */
 #game { gap: 12px; }

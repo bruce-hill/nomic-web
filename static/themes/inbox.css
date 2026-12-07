@@ -103,9 +103,11 @@
    content is a card beside the column. The Compose button and the folders are in
    the header's markup, so they're fixed in place over the column. */
 body { display: grid; grid-template-columns: var(--nav-width) minmax(0, 1fr);
-       grid-template-rows: var(--header-height) minmax(0, 1fr); font: 14px/1.43 var(--sans); }
+       grid-template-rows: var(--header-height) minmax(0, 1fr) auto; font: 14px/1.43 var(--sans); }
 main { grid-column: 2; grid-row: 2; margin: 0 16px 16px 0; overflow: hidden; border-radius: 16px;
        background: var(--panel); }
+/* The console is a card under the page's card */
+#console { grid-column: 2; grid-row: 3; margin: 0 16px 16px 0; overflow: hidden; border: 0; border-radius: 16px; }
 button { font-family: var(--sans); }
 button:hover:not(:disabled) { filter: brightness(.97); }
 
@@ -258,16 +260,6 @@ button.reaction.mine { background: var(--selected); color: var(--compose-text); 
 .nt-mention.me:not(.code-hl *) { color: var(--mention-me-text); background: var(--mention-me); box-shadow: none; }
 
 /* The reply box is a raised card, with the Send button at the bottom left */
-form#editor { flex-direction: column; align-items: flex-start; gap: 8px; margin: 12px 24px 16px 72px; padding: 12px 16px;
-              border: 0; border-radius: 16px; background: var(--panel); box-shadow: var(--card-shadow); }
-#code-wrap { width: 100%; }
-#code, #code-hl { padding: 4px 0; border: 0; border-radius: 0; }
-#code { min-height: 64px; }
-#code-hl { background: none; }
-#send { height: 36px; padding: 0 24px; border-radius: 18px; font: 500 14px var(--sans); }
-#send svg { display: none; }
-#completions { margin: 0 24px 0 72px; border: 0; border-radius: 12px; }
-#completions { background: var(--bg); }
 
 /* The side panel is inside the card, on the right. Each panel is a pale rounded card. */
 #sidebar { padding: 16px 16px 16px 12px; background: var(--panel); }
@@ -380,15 +372,10 @@ button.panel-edit { border: 0; border-radius: 10px; background: var(--search); f
   #thread-menu { padding: 16px; }
   .row { padding: 0 16px 0 12px; gap: 12px; }
   .feed > button.older { margin-left: 16px; }
-  form#editor, #completions { margin-left: 12px; margin-right: 12px; }
   #sidebar { background: var(--panel); }
 }
 @media (max-width: 600px) {
   #views button { padding: 0 10px; }
   #views button::before { display: none; }
-  form#editor { position: static; }
-  #send { position: static; width: auto; height: 36px; padding: 0 24px; border-radius: 18px; }
-  #send span { display: inline; }
-  #code, #code-hl { padding-right: 0; }
   #propose { width: 100%; height: 100%; margin: 0; border-radius: 0; }
 }

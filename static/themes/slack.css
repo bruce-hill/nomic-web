@@ -146,7 +146,7 @@ header h1 a::after { content: " ⌄" / ""; font-size: 15px; font-weight: 400; ve
 .thread-tab:first-child { font-size: 0; }
 .thread-tab:first-child::after { content: "general" / ""; font-size: 15px; }
 
-/* The messages scroll, and the composer stays at the bottom of the main pane */
+/* The messages scroll */
 #log { padding: 0 0 12px; }
 .feed { max-width: none; margin: 0; padding: 0; }
 .feed > button.older { margin: 8px 20px; height: 28px; border: 1px solid var(--button-border);
@@ -239,24 +239,6 @@ button.reaction.mine { border-color: var(--reaction-mine-border); background: va
 
 /* The message box has a strip of formatting buttons at its top, the text, and a row with
    more buttons and the green Send button at its bottom */
-form#editor { align-items: center; gap: 0; margin: 0 20px 20px; padding: 0; overflow: hidden;
-              border: 1px solid var(--control-border); border-radius: 8px; background: var(--input); }
-form#editor:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
-form#editor::before { content: "𝐁    𝐼    S̶    🔗    ⋮≡    1≡    </>" / ""; flex-basis: 100%; height: 34px; padding: 0 12px;
-                      background: var(--toolbar); color: var(--toolbar-icons); font: 15px/34px var(--sans);
-                      white-space: pre; }
-form#editor::after { content: "＋    Aa    ☺    @" / ""; order: 2; margin-right: auto; padding: 0 12px;
-                     color: var(--toolbar-icons); font: 15px/40px var(--sans); white-space: pre; }
-#code-wrap { flex-basis: 100%; }
-#code, #code-hl { padding: 8px 12px; border: 0; border-radius: 0; font-size: 14px; }
-#code { min-height: 44px; }
-#code:focus { outline: 0; }
-#code-hl { background: none; }
-#send { order: 3; width: 32px; height: 28px; margin: 6px 8px; padding: 0; justify-content: center; border-radius: 4px;
-        background: var(--green); color: var(--on-green); }
-#send:disabled { background: none; color: var(--disabled); }
-#send span { display: none; }
-#completions { margin: 0 20px; border: 1px solid var(--border); border-radius: 8px 8px 0 0; background: var(--raised); }
 
 /* The side panel is the channel's details pane */
 #sidebar-resizer { display: none; }
@@ -324,13 +306,10 @@ button.rule-ref { padding: 0 6px; }
   .thread-tab::before { width: auto; margin-right: 2px; }
   #post-feeds::before { display: none; }
   #sidebar { width: auto; border: 0; }
-  form#editor { margin: 0 8px 8px; }
-  #completions { margin-left: 8px; margin-right: 8px; }
   .row { padding-left: 12px; padding-right: 12px; }
   .feed-item { padding-left: 60px; padding-right: 12px; }
   .feed-item::before { left: 12px; }
 }
 @media (max-width: 600px) {
   header h1 { display: none; }
-  #send { position: static; }
 }

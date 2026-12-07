@@ -62,16 +62,8 @@ body { display: block; height: auto; min-height: 100%; font: 15px/1.34 var(--san
 main { display: grid; grid-template-columns: minmax(0, 680px) 340px; justify-content: center; column-gap: 16px;
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding: 16px; }
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 680px); }
-#panes, #posts, #composer { display: contents; }
+#panes, #posts { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
-form#editor { grid-column: 1; grid-row: 5; }
-/* The suggestions come and go as people type, so they don't take room in the page. They
-   are positioned in the comment box's grid cell. The cell names both of its lines, since
-   an absolute item's "auto" line is the page's edge. The suggestions sit above the comment
-   box. */
-#completions { position: absolute; grid-column: 1 / 2; grid-row: 5 / 6; left: 0; right: 0; bottom: 100%;
-                              z-index: 3; }
-#completions { z-index: 4; border-radius: 8px; box-shadow: var(--raised-shadow); border: 0; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; padding: 0; background: none;
@@ -187,15 +179,6 @@ body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child)
 :is(.widgets, .panel-body, .menu-section) .buttons button { padding: 6px 12px; font-size: 15px; line-height: 20px; }
 
 /* The box for writing a comment, with a round send button in its corner */
-form#editor { position: relative; margin: 0; padding: 8px 16px 16px; border-top: 0; border-radius: 0 0 8px 8px;
-              background: var(--panel); }
-#code, #code-hl { padding: 8px 48px 8px 12px; border: 0; border-radius: 18px; }
-#code { min-height: 36px; }
-#code-hl { background: var(--bubble); }
-#send { position: absolute; right: 22px; bottom: 20px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
-        justify-content: center; background: var(--accent); color: var(--on-accent); }
-#send span { display: none; }
-#completions { background: var(--panel); }
 
 /* The side panel is a column of cards */
 .panel { margin-bottom: 16px; border: 0; border-radius: 8px; background: var(--panel); box-shadow: var(--card-shadow); }
@@ -228,5 +211,4 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
   #views { margin-left: 0; }
   #views button { padding: 0 10px; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 8px; background: var(--bg); }
-  :is(#thread-list, form#editor, .feed-item) { border-radius: 0; }
 }

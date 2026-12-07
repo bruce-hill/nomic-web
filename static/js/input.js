@@ -3,22 +3,34 @@ import {send} from "./connection.js";
 import {on} from "./events.js";
 import {NomsuEditor} from "./editor.js";
 import {updateHint} from "./completion.js";
-import {showPage} from "./sidebar.js";
 import {referencesIn} from "./lib/references.js";
 import {withDisplayText, referencesAsHTML} from "./refs.js";
 
-// The editor at the bottom of the page, where people type code to run (see editor.js).
-// People chat with the rules' views instead, like the box at the end of a post's page.
-// Enter sends finished code, and Ctrl+Up and Ctrl+Down go through the code sent before.
+// The console at the bottom of every page, where people run code (see editor.js). The
+// console starts collapsed. Open, it shows the results of the code that you ran (see
+// log.js) above the box to type code in. Enter runs finished code, and Ctrl+Up and
+// Ctrl+Down go through the code run before. Ctrl+` opens and closes the console.
 let history = [], historyPos = 0, draft = "";
 
 // The editor (see NomsuEditor), which initInput makes
-export let codeEditor = null;
+let codeEditor = null;
 
-// Put some text in the editor in place of the editor's text. Undo brings the old text
-// back. References in the text show as they do elsewhere, like people as their names (see
-// forEditor).
+// Whether the console is open
+const isOpen = () => !$("console-body").hidden;
+
+// Open or close the console. An open console shows its newest results.
+function showConsole(open) {
+  $("console-body").hidden = !open;
+  $("console").classList.toggle("open", open);
+  $("console-toggle").setAttribute("aria-expanded", String(open));
+  if (open) $("console-log").scrollTop = $("console-log").scrollHeight;
+}
+
+// Put some text in the editor in place of the editor's text, and open the console. Undo
+// brings the old text back. References in the text show as they do elsewhere, like people
+// as their names (see forEditor).
 function editAgain(text) {
+  showConsole(true);
   codeEditor.area.focus();
   codeEditor.area.select();
   codeEditor.typeWithReferences(text, true);
@@ -37,8 +49,6 @@ function run(text) {
 
 function submit() {
   if (!run(codeEditor.text().trimEnd())) return;
-  // The log shows the result of the sent code
-  showPage("posts");
   codeEditor.setText("");
   updateHint(codeEditor);
 }
@@ -58,6 +68,18 @@ function goThroughHistory(e) {
 export function initInput() {
   on("run code", (text) => run(text));
   on("edit code", editAgain);
+  // The console opens to show a result (see log.js)
+  on("show console", () => showConsole(true));
+  $("console-toggle").addEventListener("click", () => {
+    showConsole(!isOpen());
+    if (isOpen()) codeEditor.area.focus();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "`" || !e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    showConsole(!isOpen());
+    if (isOpen()) codeEditor.area.focus();
+  });
   on("welcome", () => $("send").disabled = false);
   on("closed", () => $("send").disabled = true);
   codeEditor = new NomsuEditor({

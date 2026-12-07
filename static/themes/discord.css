@@ -172,15 +172,6 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 button.panel-edit { background: var(--selected); color: var(--text); border: 0; }
 
 /* The box for typing a message. The send button is a round button in the box's corner. */
-form#editor { position: relative; padding: 0 16px 24px; border-top: 0; background: var(--bg); }
-#code, #code-hl { padding: 11px 52px 11px 16px; border: 0; border-radius: 8px; }
-#code { min-height: 44px; }
-#code-hl { background: var(--input); }
-#send { position: absolute; right: 26px; bottom: 30px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
-        justify-content: center; }
-#send span { display: none; }
-#completions { margin: 0 16px; border-top: 0; border-radius: 8px 8px 0 0;
-               background: var(--panel); }
 
 /* Popups, dialogs and the rules */
 #profile, #menu { border-radius: 8px; }

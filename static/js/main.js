@@ -15,7 +15,7 @@ import {initFeeds} from "./feeds.js";
 import {initSidebar} from "./sidebar.js";
 import {initActions} from "./actions.js";
 import {loadEmoji} from "./emoji.js";
-import {initInput, codeEditor} from "./input.js";
+import {initInput} from "./input.js";
 import {initProposalEditor} from "./proposal.js";
 import {initSettings} from "./settings.js";
 import {initWidgets} from "./widgets.js";
@@ -47,7 +47,6 @@ function initJoining() {
     save("nomic-name", msg.name);
     $("login").close();
     setStatus(true, msg.name);
-    codeEditor.area.focus();
   });
   on("rejected", (msg) => {
     // The person isn't logged in, or there was a problem. A rejection for not being
