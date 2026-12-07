@@ -232,19 +232,22 @@ export function openMenu(reference, anchor, hover = false) {
   if (!hover) menuPopup.node.focus({preventScroll: true});
 }
 
+const OPENS_MENU = ".ref-pill, .opens-menu";
+
 export function initMenus() {
   on("menu", showMenu);
   // A reference's pill (see referenceNode in format.js) opens the reference's menu when
-  // it's clicked or hovered over, or when Enter or Space is pressed on it
+  // it's clicked or hovered over, or when Enter or Space is pressed on it. So does a
+  // message's time (see message in widgets.js).
   document.addEventListener("click", (e) => {
-    const pill = e.target.closest(".ref-pill");
+    const pill = e.target.closest(OPENS_MENU);
     if (pill) openMenu(pill.dataset.ref, pill);
   });
   document.addEventListener("keydown", (e) => {
-    const pill = (e.key === "Enter" || e.key === " ") && e.target.closest(".ref-pill");
+    const pill = (e.key === "Enter" || e.key === " ") && e.target.closest(OPENS_MENU);
     if (!pill) return;
     e.preventDefault();
     openMenu(pill.dataset.ref, pill);
   });
-  onHover(".ref-pill", (pill) => openMenu(pill.dataset.ref, pill, true));
+  onHover(OPENS_MENU, (pill) => openMenu(pill.dataset.ref, pill, true));
 }

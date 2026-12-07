@@ -697,6 +697,16 @@ function actions.of(self)
         show_tab=function(label, fn) add_part({kind="tab", label=Text(label), parts=self:collect(fn)}) end,
         show_stack=function(fn) add_part({kind="stack", parts=self:collect(fn)}) end,
         show_list=function(fn) add_part({kind="list", parts=self:collect(fn)}) end,
+        -- Show a message from a person, or from the game if `sender` is nil. `time` is in
+        -- seconds since 1970. fn() adds the message's widgets.
+        show_message=function(message, sender, time, fn)
+            local from = nil
+            if sender ~= nil then
+                from = self.people.ids[sender]
+                if not from then error("A message is from a person or from the game.", 0) end
+            end
+            add_part({kind="message", reference=Text(message), from=from, time=time, parts=self:collect(fn)})
+        end,
         button_code=function(templates, values) return views.button_code(self, templates, values) end,
         -- Send a request (plain data) from a player's action to the game (see (when
         -- $person says ...)). In the game's own sandbox, sending a request does nothing.

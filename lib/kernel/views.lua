@@ -100,6 +100,7 @@ local WIDGETS = {
     details={summary="text", parts="widgets"},
     input={label="text", run="text"}, tab={label="text", parts="widgets"}, stack={parts="widgets"},
     list={parts="widgets"}, presence={person="text"},
+    message={reference="text", from="text?", time="number", parts="widgets"},
     bar={label="text", count="number", total="number", meaning="text?"},
 }
 
@@ -171,6 +172,8 @@ function views.text_of(parts)
             local inner = views.text_of(part.parts)
             if inner ~= "" then lines[#lines + 1] = inner end
         end
+        -- A message's text starts with the message's reference
+        if kind == "message" then lines[#lines + 1] = part.reference .. ": " .. views.text_of(part.parts) end
         if kind == "change" and (parts[i - 1] or {}).kind == "change" then
             lines[#lines] = string.sub(lines[#lines], 1, -5) .. part.code .. "\n```"
         elseif kind == "code" or kind == "change" then

@@ -1,9 +1,9 @@
 import {element} from "./dom.js";
 import {on, emit} from "./events.js";
 import {online, send} from "./connection.js";
-import {mentionsMe, personHTML, isOnline, nameOf} from "./people.js";
+import {mentionsMe, personHTML, isOnline, nameOf, avatarNode, nameNode, hueOf} from "./people.js";
 import {highlightNomsu, nomsuText} from "./lib/nomsu.js";
-import {formatMessage, formatInline} from "./format.js";
+import {formatMessage, formatInline, relativeTime} from "./format.js";
 import {withDisplayText} from "./refs.js";
 import {reconcile} from "./lib/reconcile.js";
 
@@ -209,6 +209,7 @@ const WIDGETS = {
   bar: {group: "bars", show: bar},
   button: {group: "buttons", show: button},
   input: {show: input},
+  message: {show: message},
   // Consecutive tabs form one bar, and the page shows one tab at a time (see GROUPS)
   tab: {group: "tabs", show: (w) => isText(w.label) && Array.isArray(w.parts)
     ? element("div", "tab", widgetElements(w.parts), {dataset: {label: w.label}}) : null},
@@ -257,11 +258,59 @@ function input(w) {
   const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label});
   const submit = element("button", "run", w.label, {type: "submit", disabled: !online, title: w.run,
     dataset: {needsConnection: ""}});
-  return element("form", "input", [box, submit], {onsubmit: (e) => {
+  const form = element("form", "input", [box, submit], {onsubmit: (e) => {
     e.preventDefault();
     if (!box.value.trim()) return;
     if (send(w.run.replaceAll("(the typed text)", () => nomsuText(box.value)))) box.value = "";
   }});
+  // Enter sends the text, and Shift+Enter starts a new line
+  box.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    e.preventDefault();
+    if (!submit.disabled) form.requestSubmit();
+  });
+  return form;
+}
+
+// A message, with the sender's picture, the sender's name and the time. A message from the
+// game has no sender. The message's time opens the message's menu (see initMenus in
+// menus.js). Each message has a head with the name and the time, and a second time in the
+// gutter. A message that continues the sender's last message shows only the gutter's time,
+// on hover (see joinMessages).
+function message(w) {
+  if (!isText(w.reference) || !Number.isFinite(w.time) || !Array.isArray(w.parts)) return null;
+  const from = isText(w.from) ? w.from : null;
+  const time = (raw) => {
+    const node = relativeTime(w.time, raw);
+    node.classList.add("opens-menu");
+    Object.assign(node, {tabIndex: 0, role: "button"});
+    node.setAttribute("aria-haspopup", "dialog");
+    node.dataset.ref = w.reference;
+    return node;
+  };
+  const avatar = from ? avatarNode(from) : element("span", "avatar", "N", {"aria-hidden": "true"});
+  const name = from ? nameNode(from, "name") : element("span", "name", "The game");
+  const row = element("div", from ? "row message first" : "row message game first", [
+    element("div", "gutter", [avatar, time("")]),
+    element("div", "body", [element("div", "head", [name, time(w.reference)]),
+      element("div", "widgets", widgetElements(w.parts))]),
+  ], {dataset: {from: from || "", time: String(w.time)}});
+  if (from) row.style.setProperty("--hue", hueOf(from));
+  return row;
+}
+
+// Join each message to the message before it when one sender sent both within a few
+// minutes. A joined message has no head (see message).
+const JOIN_SECONDS = 5 * 60;
+function joinMessages(nodes) {
+  let prev = null;
+  for (const node of nodes) {
+    const current = node.classList.contains("message") ? node : null;
+    const joins = current && prev && current.dataset.from === prev.dataset.from
+      && Number(current.dataset.time) - Number(prev.dataset.time) < JOIN_SECONDS;
+    if (current) current.classList.toggle("first", !joins);
+    prev = current;
+  }
 }
 
 // A list of widgets that shows its last LIST_PAGE blocks (see blocks), with a button that
@@ -346,6 +395,7 @@ export function widgetElements(parts) {
     group.last = w;
   }
   for (const done of groups) if (FINISH[done.kind]) FINISH[done.kind](done.node);
+  joinMessages(out);
   return out;
 }
 
@@ -411,6 +461,7 @@ function patchBlocks(container, list) {
     node.showParts(w.parts);
     return node;
   });
+  joinMessages(container.children);
 }
 
 // Change a container's children into a view's widgets, and keep the elements of the

@@ -77,7 +77,7 @@ const rawText = (raw) => element("span", "raw", raw, {"aria-hidden": "true"});
 // A time in seconds since 1970, shown as how long ago it was. Hovering shows the time
 // itself. keepTimesFresh keeps the "how long ago" text up to date. A time too far away to
 // be a date shows as its reference. `raw` is the time's reference.
-function relativeTime(seconds, raw) {
+export function relativeTime(seconds, raw) {
   const date = new Date(seconds * 1000);
   if (Number.isNaN(date.getTime())) return element("span", null, raw);
   return element("time", "relative", [element("span", "when", formatRelative(seconds)), rawText(raw)],

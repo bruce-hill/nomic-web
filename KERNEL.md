@@ -262,6 +262,11 @@ order. These are the widgets:
 - `show stack: ...`: Widgets side by side.
 - `show list: ...`: A list whose items are the widgets in its body. The page shows the last
   20 items, with a button that shows earlier ones.
+- `show message $message from $sender at $time: ...`: A message, like a reply in a
+  thread. The page shows the sender's picture and name, and the time. Clicking the time
+  opens the message's menu. The sender is nil for a message from the game. The body's
+  widgets are the message's content, like its text and its reactions. The page joins
+  consecutive messages from one sender.
 - `(show presence of $person)`: A dot that shows whether a person is online. The page
   keeps the dot up to date, so a view never has to be worked out again only because
   someone came or went.
