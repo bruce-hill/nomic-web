@@ -1,7 +1,9 @@
 /* The log shows the page that the address names (see js/pages.js). The page starts at
    the top. #log-body fills the log. */
-#log { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px 0 16px; display: flex; }
-#log-body { flex: 1 1 auto; min-width: 0; }
+/* The log has no padding at the bottom. The bottom padding is the log body's, so that a box
+   that sticks to the bottom of the log (see .style-reply) sits at the log's edge. */
+#log { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px 0 0; display: flex; }
+#log-body { flex: 1 1 auto; min-width: 0; padding-bottom: 16px; }
 #log:focus-visible { outline-offset: -2px; }
 .feed { max-width: 960px; margin: 0 auto; }
 /* The breadcrumb: the home page, and the page that's showing (see js/pages.js). The
@@ -14,7 +16,11 @@
               padding: 3px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); }
 .crumb:hover { color: var(--text); background: var(--panel); text-decoration: none; }
 .crumb[aria-current=page] { color: var(--text); font-weight: 600; }
-.crumb-separator { align-self: center; position: relative; top: -2px; color: var(--muted); user-select: none; }
+/* The separator is a drawn chevron, so that it's level with the text in any font */
+.crumb-separator { align-self: center; font-size: 0; color: var(--muted); user-select: none; }
+.crumb-separator::before { content: ""; display: block; width: 5px; height: 5px; margin: 0 3px 2px 0;
+                           border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor;
+                           transform: rotate(45deg); }
 /* A reference's page starts with a card for the reference's menu, like a
    proposal and the vote on it. The page's feed comes below. */
 #page-menu { display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); max-width: 928px;

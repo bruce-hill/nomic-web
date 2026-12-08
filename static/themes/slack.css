@@ -149,7 +149,8 @@ header h1 a::after { content: " ⌄" / ""; font-size: 15px; font-weight: 400; ve
 .crumb:first-child::after { content: "general" / ""; font-size: 15px; }
 
 /* The messages scroll */
-#log { padding: 0 0 12px; }
+#log { padding: 0; }
+#log-body { padding-bottom: 12px; }
 .feed { max-width: none; margin: 0; padding: 0; }
 .feed > button.older { margin: 8px 20px; height: 28px; border: 1px solid var(--button-border);
                        background: var(--button); color: var(--text); font-size: 13px; }

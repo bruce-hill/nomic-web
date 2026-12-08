@@ -121,7 +121,7 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 .crumb[aria-current=page] { background: var(--selected); color: var(--bright); box-shadow: none; }
 
 /* The chat. Each group of messages starts with the sender's round picture and name. */
-#log { padding: 0 0 16px; }
+#log { padding: 0; }
 .feed { max-width: none; }
 .row { gap: 16px; }
 .row.first { margin-top: 17px; padding-top: 2px; }

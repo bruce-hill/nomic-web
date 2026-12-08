@@ -164,8 +164,8 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 .crumb:first-child::before { padding-left: 20px; }
 
 /* The message list */
-#log { padding: 0 0 12px; }
-#log-body { padding: 0 16px; }
+#log { padding: 0; }
+#log-body { padding: 0 16px 12px; }
 .feed { max-width: none; margin: 0; }
 
 /* The home page is the "Recent conversations" table. Its filter buttons are the feeds,
@@ -335,7 +335,7 @@ button.rule-ref { padding: 0 6px; }
   #breadcrumb::before { content: none; }
   .crumb { padding: 2px 10px; }
   .crumb:first-child { padding-left: 8px; }
-  #log-body { padding: 0 8px; }
+  #log-body { padding: 0 8px 12px; }
   #breadcrumb { margin: 0 -8px; }
   .feed-item { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-rows: auto auto; padding: 6px 10px; row-gap: 2px; }
   .feed-item::after { display: none; }
