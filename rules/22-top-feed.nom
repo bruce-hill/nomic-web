@@ -13,10 +13,17 @@ feed "Top Posts" for $viewer:
 
 (the number of posts in the Top feed) means 25
 
-(the net score of $post) means (
-    (length of (the people who reacted "👍" to $post)) -
-    ..(length of (the people who reacted "👎" to $post))
-)
+(the net score of $post) means:
+    $score = 0
+    for $_ in times ((?) reacted ?$emoji to $post):
+        if ($emoji == "👍"): $score += 1
+        if ($emoji == "👎"): $score -= 1
+
+    for $_ in times ((?) took back ?$emoji from $post):
+        if ($emoji == "👍"): $score -= 1
+        if ($emoji == "👎"): $score += 1
+
+    return $score
 
 # The score counts first, and then the post's time breaks a tie, since a time in
 # seconds is less than 1,000,000,000,000.

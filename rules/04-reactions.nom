@@ -57,6 +57,26 @@ when $person says (take back $emoji from $target):
 
     return $reactors
 
+# A table mapping each emoji to a list of people who reacted with it. A person's reactions
+# and take-backs alternate, so the person is in the list if the person reacted once more
+# than the person took back. The people are in the order of their first reactions.
+(the reactions to $target) means:
+    $reactions = ($emoji = {} for $emoji in (the standard reaction emojis))
+    $balances = ($emoji = {} for $emoji in (the standard reaction emojis))
+    for $time in times (?$person reacted ?$emoji to $target):
+        $balance = $balances.$emoji
+        if $balance:
+            unless $balance.$person: add $person to $reactions.$emoji
+            $balance.$person = (($balance.$person or 0) + 1)
+
+    for $time in times (?$person took back ?$emoji from $target):
+        $balance = $balances.$emoji
+        if $balance:
+            $balance.$person = (($balance.$person or 0) - 1)
+            if ($balance.$person == 0): remove $person from $reactions.$emoji
+
+    return $reactions
+
 # The item format is {.emoji, .count, .mine}. A count can be 0 only for a reaction that a
 # post always shows. The game asks this for each message that it shows, and the feed items
 # ask it for each post (see rules/06-posts.nom).
@@ -66,17 +86,18 @@ when $person says (take back $emoji from $target):
     if (($target is a post) and ($viewer can react to $target)):
         $always = (the reactions that a post always shows)
 
-    $reactions = {}
+    $shown = {}
+    $reactions = (the reactions to $target)
     for $emoji in (the standard reaction emojis):
-        $reactors = (the people who reacted $emoji to $target)
+        $reactors = $reactions.$emoji
         if (($reactors is not empty) or ($always contains $emoji)):
             add {
                 .emoji = $emoji
                 .count = (length of $reactors)
                 .mine = ($reactors contains $viewer)
-            } to $reactions
+            } to $shown
 
-    return $reactions
+    return $shown
 
 menu "React" on (Reply $id) for $viewer:
     $reply = (Reply $id)
