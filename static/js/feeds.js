@@ -1,7 +1,7 @@
 import {$, element, load, save, tabKeys, tabStops} from "./dom.js";
 import {on} from "./events.js";
 import {send} from "./connection.js";
-import {formatMessage} from "./format.js";
+import {formatMessage, withReferences} from "./format.js";
 import {nameNode} from "./people.js";
 import {fullTitle} from "./refs.js";
 import {pageAddress} from "./address.js";
@@ -95,15 +95,26 @@ function fillReaction(button, {emoji, count, mine}, reference) {
 
 // An item for a post in a feed. The item shows the post's topic as a link to the post's
 // page, the post's starter, the number of replies, the start of the post's body and the
-// post's reactions.
-function postItem({post, author, body: bodyText, reactions: reacted, replies: count}) {
+// post's reactions. A post with a proposal also has the proposal's pill and status, and the
+// item has the class "has-proposal" and the status as data-status, so that themes can style
+// the item.
+function postItem({post, author, body: bodyText, reactions: reacted, replies: count, proposal, status}) {
   const item = element("article", "feed-item");
+  if (typeof proposal === "string") {
+    item.classList.add("has-proposal");
+    if (typeof status === "string") item.dataset.status = status;
+  }
   const title = element("a", "feed-title", fullTitle(post) || post, {href: pageAddress(post), dataset: {post}});
   const meta = element("div", "feed-meta");
   const authorId = typeof author === "string" && author.match(PERSON)?.[1];
   meta.append(authorId ? nameNode(authorId, "feed-starter") : element("span", "feed-starter", "Game"));
   if (Number.isInteger(count)) {
     meta.append(element("span", "feed-replies", count === 1 ? "1 reply" : `${count} replies`));
+  }
+  if (typeof proposal === "string") {
+    const badge = element("span", "feed-proposal", withReferences(proposal));
+    if (typeof status === "string") badge.append(element("span", "feed-status", status));
+    meta.prepend(badge);
   }
   item.append(title, meta);
   if (typeof bodyText === "string") item.append(element("div", "feed-body", [formatMessage(bodyText)]));

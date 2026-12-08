@@ -307,8 +307,9 @@ writes to the server's output.
 - `feed $name for $viewer: ...`: Define a feed, a list of items for one viewer. The body
   returns a list of at most 200 tables, best first. Each table has a `.post`, a reference
   of a clickable action, like (Post 3). The rules decide the table's other fields. The
-  page knows `.author` (a person), `.body` (text) and `.reactions` (a list like the list
-  of `(the reactions $viewer sees on $target)`), and it ignores other fields. The page
+  page knows `.author` (a person), `.body` (text), `.reactions` (a list like the list
+  of `(the reactions $viewer sees on $target)`), `.proposal` (a reference) and `.status`
+  (text, which the page shows beside the proposal), and it ignores other fields. The page
   shows each feed as a tab, in the order that the rules first defined the feeds, and the
   first feed is the default. A new feed with an existing feed's name replaces the old one,
   in its place. The game works out a feed like a panel, so nothing that the feed does

@@ -106,8 +106,9 @@ after ($target was shown again by $source) do (show the title of $target)
 (the most bytes of a body in a feed) means 600
 
 # A feed's item for a post. The item format is {.post, .author, .body, .reactions,
-# .replies}. `.replies` is the number of replies to the post.
+# .replies, .proposal, .status}. `.replies` is the number of replies to the post.
 # `.author` is nil for a post from the game, and `.body` is nil for a post without a body.
+# `.proposal` and `.status` are nil for a post without a proposal.
 # The body is cut short, with "…" at its end, for a feed, and `.reactions` is the list
 # that the viewer sees (see rules/04-reactions.nom).
 (the feed item of $post for $viewer) means:
@@ -116,12 +117,17 @@ after ($target was shown again by $source) do (show the title of $target)
         $cut = ($body cut short to (the most bytes of a body in a feed) bytes)
         if ($cut != $body): $body = "$($cut)…"
 
+    $prop = (the proposal of $post)
+    $status = (nil)
+    if $prop: $status = (the status of the proposal $prop)
     return {
         .post = $post
         .author = (the author of the post $post)
         .body = $body
         .reactions = (the reactions $viewer sees on $post)
         .replies = (the number of times ((?) sent (?) in $post))
+        .proposal = $prop
+        .status = $status
     }
 
 (the feed items of $posts for $viewer) means

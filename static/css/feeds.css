@@ -9,6 +9,15 @@ button.feed-tab:hover { color: var(--text); }
 button.feed-tab[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent, var(--muted)); }
 .feed-items { display: flex; flex-direction: column; gap: 8px; }
 .feed-item { padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+/* A post with a proposal has a stripe on its left edge. The stripe's color is the proposal's
+   status, and a theme can set --proposal-color. The badge in the item's meta has the
+   proposal's pill and its status. */
+.feed-item.has-proposal { border-left: 4px solid var(--proposal-color, var(--accent, var(--muted))); }
+.feed-item[data-status=enacted] { --proposal-color: var(--result, #2e9d57); }
+.feed-item[data-status=rejected] { --proposal-color: var(--error, #c0453d); }
+.feed-proposal { display: inline-flex; align-items: center; gap: 6px; }
+.feed-status { font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: .03em;
+               color: var(--proposal-color, var(--accent, var(--muted))); }
 .feed-title { font-size: 15px; font-weight: 600; color: var(--text); }
 .feed-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 2px; font-size: 12px; color: var(--muted); }
 .feed-body { margin-top: 4px; max-height: 6em; overflow: hidden; font-size: 13px; }
