@@ -30,8 +30,13 @@ let welcomed = false, rejected = false, replaced = false;
 // `joinedAs` is the name of the last join. `retryMs` is the wait before the next try, and
 // it doubles after each failed try, up to MAX_RETRY_MS. `retryMs` is 0 while the page
 // isn't reconnecting.
-let joinedAs = null, retryMs = 0, retryTimer = null;
+let joinedAs = null, retryMs = 0, retryTimer = null, waitTimer = null;
 const FIRST_RETRY_MS = 1000, MAX_RETRY_MS = 30 * 1000;
+// After the server's code changes, the server replays the whole history before it answers
+// anyone. The connection stays open and silent until then, so the page explains the wait.
+const STARTING_MS = 3000;
+const STARTING_TEXT = "The server is starting up. Starting up can take a few minutes after "
+    + "an update. The page will connect when the server is ready.";
 
 function setStatus(online, text) {
   $("status").className = online ? "online" : "offline";
@@ -41,9 +46,13 @@ function setStatus(online, text) {
 // Connect as the person in the session cookie, or as a guest named `name`
 function join(name) {
   clearTimeout(retryTimer);
+  clearTimeout(waitTimer);
   joinedAs = name;
   welcomed = rejected = replaced = false;
   connect(name);
+  waitTimer = setTimeout(() => {
+    if (!welcomed && !rejected) $("login-err").textContent = STARTING_TEXT;
+  }, STARTING_MS);
 }
 
 // Try to connect again after a wait
@@ -59,6 +68,7 @@ function retry() {
 function initJoining() {
   on("welcome", (msg) => {
     welcomed = true;
+    clearTimeout(waitTimer);
     if (retryMs) addSystem("Reconnected.");
     retryMs = 0;
     save("nomic-name", msg.name);
@@ -69,6 +79,7 @@ function initJoining() {
     // The person isn't logged in, or there was a problem. A rejection for not being
     // logged in has no text.
     rejected = true;
+    clearTimeout(waitTimer);
     guests = msg.guests;
     // When the server offers neither logins nor guests, nobody can join it. The server
     // refuses to start that way, so say so instead of leaving the dialog empty.
@@ -83,6 +94,7 @@ function initJoining() {
   // is closing
   on("replaced", () => replaced = true);
   on("closed", () => {
+    clearTimeout(waitTimer);
     setStatus(false, "offline");
     // A connection in another tab replaced this one, so a reconnection here would replace
     // that one in turn
