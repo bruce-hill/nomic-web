@@ -23,18 +23,9 @@ when $person says (give up moderator powers): $person lost moderator powers
     unless ($moderator has moderator powers):
         $moderator lacks "moderator powers"
 
-(the moderators) means:
-    $moderators = {}
-    for $person in (everyone):
-        if ($person has moderator powers): add $person to $moderators
-
-    return $moderators
+(the moderators) means ($p for $p in (everyone) if ($p has moderator powers))
 
 # A moderator can give up their own powers from their menu.
-menu "Moderator" on (Person $who) for $viewer:
-    unless (
-        ($viewer is a person) and ($viewer == $who) and
-        ..($who has moderator powers)
-    ): return
-
-    button "Give up moderator powers": give up moderator powers
+menu "Moderator" on (Person $subject) for $viewer:
+    if (($subject == $viewer) and ($viewer has moderator powers)):
+        button "Give up moderator powers": give up moderator powers
