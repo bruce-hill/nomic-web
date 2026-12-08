@@ -53,40 +53,26 @@ when $person says (report $target saying $note):
 when $person says (close $report saying $decision):
     $report was closed by $person saying $decision
 
-after ($reporter reported $target saying $note) do
-..(tell the moderators about the report by $reporter)
-
-(tell the moderators about the report by $reporter) means:
-    $report = (the last time ($reporter reported ?$target saying (?)))
-    for $moderator in (the moderators):
-        notify $moderator about $report saying "$reporter reported $target."
-
 after ($report was closed by $moderator saying $decision) do
-..(tell the reporter that $report was closed)
+..(tell the reporter that $report was closed saying $decision)
 
-(tell the reporter that $report was closed) means:
+(tell the reporter that $report was closed saying $decision) means:
     $report is the time (?$reporter reported ?$target saying (?))
-    the last time ($report was closed by (?) saying ?$decision)
     notify $reporter about $report saying
     .."Your report of $target was closed: $decision"
 
-# The open reports, oldest first
-(the open reports) means:
-    $open = {}
-    for $report in times ((?) reported (?) saying (?)):
-        unless ($report is closed): add $report to $open
-
-    return $open
-
-# Moderators see the queue of open reports
+# Moderators see the queue of open reports, oldest first
 panel "Open reports" for $viewer:
     unless (($viewer is a person) and ($viewer has moderator powers)): return
-    $open = (the open reports)
-    if ($open is empty): return
-    show header "Report" "From" "About" "Note"
-    for $report in $open:
-        $report is the time (?$reporter reported ?$target saying ?$note)
-        show row $report $reporter $target $note
+    $reports = {}
+    for $report in times ((?) reported (?) saying (?)):
+        unless ($report is closed): add $report to $reports
+
+    unless ($reports is empty):
+        show header "Report" "From" "About" "Note"
+        for $report in $reports:
+            $report is the time (?$reporter reported ?$target saying ?$note)
+            show row $report $reporter $target $note
 
 # The reporter and the moderators see a report. A moderator can close an open report,
 # unless it's a report of their own message or post.
