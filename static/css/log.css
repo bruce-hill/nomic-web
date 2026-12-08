@@ -57,8 +57,10 @@ a.avatar:hover { text-decoration: none; }
 .row time { color: var(--muted); font-size: 11px; white-space: nowrap; }
 /* The rows after the first row in a group show their time beside them when hovered.
    Hover-only elements are transparent rather than hidden, so screen readers and the
-   keyboard can still reach them. */
-.gutter time { opacity: 0; padding-top: 3px; font-size: 10px; }
+   keyboard can still reach them. The time wraps, since a long time like "2 minutes ago"
+   is wider than the gutter. */
+.gutter time { opacity: 0; padding-top: 3px; font-size: 10px; line-height: 1.2; text-align: center;
+               white-space: normal; overflow-wrap: anywhere; }
 .row:hover .gutter time, .row:focus-within .gutter time { opacity: 1; }
 .text { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
 /* A row that's just for you (see justYouRow), like the reply to your code, is tinted, with
