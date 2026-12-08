@@ -1,5 +1,6 @@
 import {$, element, selectedByDrag, load, save, scrollBehavior, rangeOfBytes} from "./dom.js";
 import {on} from "./events.js";
+import {pageAddress, ruleNumber} from "./address.js";
 import {defineWidget} from "./widgets.js";
 import {highlightNomsu} from "./lib/nomsu.js";
 import {indexesOfBytes} from "./lib/bytes.js";
@@ -37,7 +38,7 @@ const NOTES = {
 // listeners}, and the format of each listener is {rule, label}. `commands` is a list of
 // {pattern, rule}. The server works these out in Game:rule_info.
 function showRules(rules, enactments, links, events, commands) {
-  const grew = info && enactments.length > info.enactments.length;
+  const first = !info, grew = info && enactments.length > info.enactments.length;
   info = {rules, enactments, links, events, commands};
   usedBy = new Map();
   rules.forEach((_, i) => {
@@ -49,6 +50,9 @@ function showRules(rules, enactments, links, events, commands) {
   const place = page === "rules" && readingPlace();
   renderRules();
   if (place) keepPlace(place);
+  // The page can open at a rule's address before the rules arrive
+  const address = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } })();
+  if (first && ruleNumber(address)) goToRule(ruleNumber(address));
   // Point out the rules that changed, without scrolling away from the reading place
   if (grew) for (const [number] of enactments.at(-1).rules) for (const card of cardsOf(number)) flash(card);
   // Update the rules that menus show to their current text
@@ -321,7 +325,7 @@ function flash(card) {
 }
 
 // A rule as a view shows it (see the rule widget in widgets.js). The view has the rule's
-// origin, the rule's code, and a button that goes to the rule on the rules page.
+// origin and the rule's code.
 function ruleView(number) {
   const rule = ruleAt(number);
   const shown = rule ? element("div", "rule-view") : element("div", "menu-note", `There's no rule ${number}.`);
@@ -329,19 +333,31 @@ function ruleView(number) {
   shown.dataset.ruleView = number;
   if (!rule) return shown;
   const latest = latestOf(rule), pre = element("pre", "code", {innerHTML: highlightNomsu(latest.code, {personHTML})});
-  const go = element("button", "secondary", "Go to the rule", {onclick: () => showRule(number)});
   const head = element("div", "rule-origin",
     [`Rule ${number} · `, versionOrigin(latest, versionVerb(latest, rule.versions.length - 1))]);
-  shown.append(head, pre, element("div", "buttons", [go]));
+  shown.append(head, pre);
   return shown;
 }
 
-// Show a rule on the "all" part of the rules page. If `defined` is the [start, stop] of
-// something in the rule, as byte offsets, highlight that thing. A rule that isn't in force
-// shows with the other rules that aren't in force.
-let flashed = null;
+// Go to a rule's page, which is the rule on the "all" part of the rules page. The address
+// of the page is "#(Rule 3)", so the browser's history has each rule that the person
+// went to. If `defined` is the [start, stop] of something in the rule, as byte offsets,
+// the page highlights that thing.
+let flashed = null, pendingDefined = null;
 function showRule(number, defined) {
-  const rule = ruleAt(number);
+  if (!ruleAt(number)) return;
+  const address = pageAddress(`(Rule ${number})`);
+  pendingDefined = defined;
+  if (location.hash === address) goToRule(number);
+  else location.hash = address;
+}
+
+// Show a rule on the "all" part of the rules page, with the thing that `showRule` was
+// given to highlight. A rule that isn't in force shows with the other rules that aren't
+// in force.
+function goToRule(number) {
+  const rule = ruleAt(number), defined = pendingDefined;
+  pendingDefined = null;
   if (!rule) return;
   view = "all";
   save("nomic-rules-view", view);
@@ -372,6 +388,7 @@ export function initRules() {
   on("rules", (msg) => showRules(msg.rules || [], msg.enactments || [], msg.links || [], msg.events || [],
     msg.commands || []));
   on("show rule", showRule);
+  on("rule address", goToRule);
   defineWidget("rule", {show: (w) => Number.isInteger(w.number) ? ruleView(w.number) : null});
   for (const b of document.querySelectorAll("#rules-mode button")) {
     b.addEventListener("click", () => {

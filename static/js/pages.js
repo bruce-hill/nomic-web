@@ -1,11 +1,11 @@
 import {$, element} from "./dom.js";
-import {on} from "./events.js";
+import {on, emit} from "./events.js";
 import {fillStandingMenu} from "./menus.js";
 import {showPage} from "./sidebar.js";
 import {referenceAt} from "./lib/references.js";
 import {setTitles, fullTitle, displayText} from "./refs.js";
 import {renameReferences} from "./format.js";
-import {pageAddress} from "./address.js";
+import {pageAddress, ruleNumber} from "./address.js";
 import {profileElements} from "./profile.js";
 import {hueOf} from "./people.js";
 
@@ -69,7 +69,7 @@ function showPageProfile() {
 function readAddress() {
   let address;
   try { address = decodeURIComponent(location.hash.slice(1)); } catch { address = ""; }
-  pageReference = /^\(.+\)$/.test(address) ? address : null;
+  pageReference = /^\(.+\)$/.test(address) && !ruleNumber(address) ? address : null;
   document.body.dataset.page = pageReference ? "reference" : "home";
   return address;
 }
@@ -77,11 +77,12 @@ function readAddress() {
 // Show the page that the address names: the home page or a reference's page. Going to a
 // page shows the posts page if the rules page is showing.
 function showReferencePage(going = true) {
-  readAddress();
+  const address = readAddress(), rule = ruleNumber(address);
   fillStandingMenu($("page-menu"), pageReference);
   showBreadcrumb();
   showPageProfile();
-  if (going) showPage("posts");
+  if (rule) emit("rule address", rule);
+  else if (going) showPage("posts");
 }
 
 // After connecting, show the page that the address names

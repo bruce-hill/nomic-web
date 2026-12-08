@@ -223,7 +223,7 @@ order. These are the widgets:
   some Nomsu code. The text can have references, *bold*, and the rest of chat's
   formatting.
 - `(show rule $number)`: A rule, by its number. The page shows the code of the rule's
-  latest version, with a button that goes to the rule on the Rules page.
+  latest version.
 - `(show changes $code)`: Some code, like a proposal, shown as the changes that the code
   would make to the rules if the code were enacted now. Each statement that changes a rule
   shows the rule's old code. Each statement that replaces definitions in other rules shows

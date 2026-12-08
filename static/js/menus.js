@@ -2,7 +2,7 @@ import {element} from "./dom.js";
 import {on} from "./events.js";
 import {online, sendJSON} from "./connection.js";
 import {widgetElements, patchChildren, patchWidgets} from "./widgets.js";
-import {pageAddress} from "./address.js";
+import {pageAddress, ruleNumber} from "./address.js";
 import {fullTitle} from "./refs.js";
 
 // Menus that the rules define for clicked things, like a message or a person (see
@@ -227,12 +227,19 @@ export function openMenu(reference, anchor, hover = false) {
     menuPopup = popup("menu", "--menu-anchor", ".buttons button, .discuss");
     menuPopup.node.setAttribute("aria-label", "Menu");
     menuBox = element("div", "menu-box");
-    discussLink = element("a", "discuss", "💬 Open the page");
+    discussLink = element("a", "discuss", "");
+    // Clicking a link to the address that's showing doesn't change the address, so the
+    // page wouldn't go back to the page's top or the rule's place
+    discussLink.addEventListener("click", () => {
+      if (location.hash === discussLink.getAttribute("href")) window.dispatchEvent(new window.Event("hashchange"));
+    });
     menuPopup.node.append(menuBox, discussLink);
   }
   if (!isShownBeside(anchor)) {
     fillMenu(menuBox, reference, "There's nothing to do with this.", hover);
     discussLink.href = pageAddress(reference);
+    discussLink.textContent = ruleNumber(reference) ? "📜 Show in the rules"
+      : reference.startsWith("(Person ") ? "✉️ Send a message" : "💬 Read and reply";
     discussLink.classList.toggle("hidden", fullTitle(reference) === undefined && !reference.startsWith("(Person "));
   }
   menuPopup.show(anchor, hover);
