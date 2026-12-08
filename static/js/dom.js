@@ -22,6 +22,22 @@ export function element(tag, cls, text, props) {
   return node;
 }
 
+// Make a textarea grow to fit its text, in a browser without "field-sizing: content" (like
+// iOS before 26). The CSS gives the textarea's least and greatest heights. autoGrow returns
+// a function that fits the textarea, for after code changes its text. The textarea also
+// fits when it gets focus, since a hidden textarea can't measure its text.
+export function autoGrow(box) {
+  if (CSS.supports("field-sizing", "content")) return () => {};
+  const fit = () => {
+    box.style.height = "auto";
+    const height = box.scrollHeight + box.offsetHeight - box.clientHeight;
+    box.style.height = box.scrollHeight ? height + "px" : "";
+  };
+  box.addEventListener("input", fit);
+  box.addEventListener("focus", fit);
+  return fit;
+}
+
 // Whether a click event ended a drag that selected text. A plain click or a click from a key
 // returns false.
 export const selectedByDrag = (click) => click.detail > 0 && !document.getSelection().isCollapsed;

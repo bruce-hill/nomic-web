@@ -9,7 +9,7 @@
 // Closing the dialog leaves the page as it was. The drafting helper can write the code
 // from the description, and it can fix the code after a check finds problems (see
 // bin/draft.lua). The browser keeps the draft, so the draft survives a reload.
-import {$, element, load, save} from "./dom.js";
+import {$, autoGrow, element, load, save} from "./dom.js";
 import {on} from "./events.js";
 import {send} from "./connection.js";
 import {widgetElements} from "./widgets.js";
@@ -22,6 +22,7 @@ import {nomsuText} from "./lib/nomsu.js";
 import {pageAddress} from "./address.js";
 
 const title = $("proposal-title"), description = $("proposal-description");
+autoGrow(description);
 const dialog = $("propose");
 const DRAFT_KEY = "nomic-proposal-draft";
 

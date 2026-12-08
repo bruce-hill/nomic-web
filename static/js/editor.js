@@ -1,5 +1,6 @@
 import {highlightNomsu} from "./lib/nomsu.js";
 import {on} from "./events.js";
+import {autoGrow} from "./dom.js";
 import {referencesIn, referenceAt, personReference} from "./lib/references.js";
 import {displayText, referencesAsHTML, referencesFromHTML} from "./refs.js";
 import {fullNameOf} from "./people.js";
@@ -88,6 +89,7 @@ export class NomsuEditor {
     this.lastValue = "";
     // Tab's place in the actions or people that fit (see completion.js)
     this.cycle = this.mentionCycle = null;
+    this.fit = autoGrow(area);
     editors.push(this);
     this.listen();
   }
@@ -242,6 +244,7 @@ export class NomsuEditor {
     this.followEdit();
     const {value} = this.area;
     this.highlight.innerHTML = highlightNomsu(value, {ranges: this.refRanges}) + (value.endsWith("\n") ? " " : "");
+    this.fit();
     this.syncScroll();
     if (this.onChange) this.onChange();
   }

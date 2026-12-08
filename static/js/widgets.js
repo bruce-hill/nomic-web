@@ -1,4 +1,4 @@
-import {element, tabKeys, tabStops} from "./dom.js";
+import {autoGrow, element, tabKeys, tabStops} from "./dom.js";
 import {on, emit} from "./events.js";
 import {online, send} from "./connection.js";
 import {mentionsMe, personHTML, isOnline, nameOf, fullNameOf, avatarNode, nameNode, hueOf, myId} from "./people.js";
@@ -291,12 +291,13 @@ function input(w) {
   const enterSends = matchMedia("(pointer: fine)").matches;
   const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label, placeholder: w.placeholder,
     enterkeyhint: enterSends ? "send" : "enter"});
+  const fit = autoGrow(box);
   const submit = element("button", styled("run", w), w.label, {type: "submit", disabled: !online, title: w.run,
     dataset: {needsConnection: ""}});
   const form = element("form", "input", [box, submit], {onsubmit: (e) => {
     e.preventDefault();
     if (!box.value.trim()) return;
-    if (send(w.run.replaceAll("(the typed text)", () => nomsuText(box.value)))) box.value = "";
+    if (send(w.run.replaceAll("(the typed text)", () => nomsuText(box.value)))) { box.value = ""; fit(); }
   }});
   // Pressing the button while the box has focus leaves the focus in the box, so the
   // on-screen keyboard stays open for the next message.
