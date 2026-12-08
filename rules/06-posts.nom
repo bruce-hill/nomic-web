@@ -42,7 +42,6 @@ when $person says (start a post about $topic saying $body):
     start a post about $topic by $person saying $body
 
 (start a post about $topic by $person saying $body) means:
-    if (the game is over): deny "The game is over."
     $post = (record a post about $topic by $person saying $body)
     reply "Your post" to the request: show "You started $post."
     return $post
@@ -93,12 +92,13 @@ after ($target was shown again by $source) do (show the title of $target)
 
 ($post is shown in feeds) means (not ($post is hidden))
 
-# The newest posts that show in feeds, newest first. The list has at most $most posts.
-(the newest $most posts) means:
+# The newest posts that show in feeds, newest first. The list has at most $n posts.
+(the newest $n posts) means:
     $posts = {}
     for $post in times ((?) posted (?) saying (?)) newest first:
-        if ((length of $posts) >= $most): return $posts
-        if ($post is shown in feeds): add $post to $posts
+        if ($post is shown in feeds):
+            add $post to $posts
+            if ((length of $posts) >= $n): stop
 
     return $posts
 
@@ -124,10 +124,9 @@ after ($target was shown again by $source) do (show the title of $target)
         .replies = (the number of times ((?) sent (?) in $post))
     }
 
-(the feed items of $posts for $viewer) means:
-    $items = {}
-    for $post in $posts: add (the feed item of $post for $viewer) to $items
-    return $items
+(the feed items of $posts for $viewer) means (
+    (the feed item of $p for $viewer) for $p in $posts
+)
 
 # The post's title, byline and body come first on the post's page. The proposal's votes, the
 # reactions and the other actions follow (see rules/17-proposal-menu.nom and
