@@ -89,10 +89,17 @@
 }
 
 /* The page is a board on a darker background. The window scrolls the whole board. */
-body { display: block; height: auto; min-height: 100%; font: 12px/1.4 var(--sans); background: var(--page);
-       padding: 10px; }
-header, main { max-width: 1400px; width: 100%; margin: 0 auto; background: var(--bg); border: 2px solid var(--line); }
+body { display: flex; flex-direction: column; height: auto; min-height: 100dvh; font: 12px/1.4 var(--sans);
+       background: var(--page); padding: 10px; }
+header, main, #console { flex: none; max-width: 1400px; width: 100%; margin: 0 auto; background: var(--bg);
+                         border: 2px solid var(--line); }
 header { border-bottom: 0; padding: 10px 12px; flex-wrap: wrap; }
+/* The console is the bottom of the board */
+main { flex: 1 0 auto; }
+#console { border-top: 1px solid var(--line); background: var(--row1); }
+#console :is(textarea, .code-wrap) { border-radius: 0; border-color: var(--field-border); background: var(--field); }
+#console-toggle { padding: 3px 12px; font-weight: bold; color: var(--accent); }
+#console-toggle:hover, #console.open #console-toggle { color: var(--hover-link); }
 /* The main column has the page's content, and the side panel is on the right. The side
    panel spans the main column's rows, and the last row takes the rest of the side panel's
    height, so the main column's rows don't stretch. */
@@ -156,6 +163,8 @@ button.feed-tab::before { content: ""; display: inline-block; width: 11px; heigh
 button.feed-tab:hover { color: var(--hover-link); text-decoration: underline; }
 button.feed-tab[aria-selected=true] { color: var(--text); }
 .feed-items { gap: 1px; padding: 1px; background: var(--line); }
+.feed-items::before { content: "Topics"; padding: 5px 8px; color: var(--head-label); font: bold 11px var(--sans);
+                      background: linear-gradient(var(--head), var(--head2)); }
 .feed-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 8px; border: 0;
              border-radius: 0; background: var(--row1); }
 .feed-item:nth-child(even) { background: var(--row2); }
@@ -165,13 +174,50 @@ button.feed-tab[aria-selected=true] { color: var(--text); }
              font-size: 10px; color: var(--text); white-space: nowrap; }
 .feed-meta .person-name { font-weight: bold; color: var(--accent); cursor: pointer; }
 .feed-body, .reactions { grid-column: 1; margin: 0; font-size: 11px; }
-.feed-empty, .feed-problem { padding: 6px 8px; background: var(--row1); }
+.feed-empty, .feed-problem { margin: 0; padding: 6px 8px; background: var(--row1); }
 
 /* A page's topic, like a proposal and its vote, is the page's poll at the top */
 :is(#page-menu, #page-profile) { width: auto; max-width: none; margin: 0 10px 10px; padding: 8px 10px; gap: 8px;
-                                     border-radius: 0; font-size: 12px; background: var(--row1); }
-#page-menu .heading { font-size: 16px; }
+                                     border: 1px solid var(--line); border-radius: 0; font-size: 12px;
+                                     background: var(--row1); }
+/* A page's heading is the blue header of its box */
+#page-menu .heading { margin: -8px -10px 0; padding: 5px 10px; color: var(--head-label); font: bold 13px var(--sans);
+                      background: linear-gradient(var(--head), var(--head2)); }
+#page-menu .heading a { color: inherit; }
 #page-menu .menu-actions { padding-top: 8px; border-top: 1px dotted var(--rule-line); }
+
+/* A reply on a topic's page (see message in js/widgets.js) is a post. The author's name,
+   the time and the picture are in the shaded column on the left, and the message is on the
+   right. A message that continues the author's last message has its time in the column. */
+.row.message { display: grid; grid-template-columns: var(--author) minmax(0, 1fr); grid-template-rows: auto 1fr;
+               align-items: start; margin: 0 0 -1px; padding: 0; border: 1px solid var(--line); border-radius: 0;
+               background: linear-gradient(to right, var(--row2) var(--author), var(--line) var(--author)
+                                           calc(var(--author) + 1px), var(--row1) calc(var(--author) + 1px)); }
+.row.message:hover, .row.message.mine, .row.message.mine:hover { background: linear-gradient(to right,
+    var(--row2) var(--author), var(--line) var(--author) calc(var(--author) + 1px),
+    var(--row1) calc(var(--author) + 1px)); }
+.row.message.first { margin-top: 8px; min-height: 100px; }
+.row.message.first:first-child { margin-top: 0; }
+.row.message > .body { display: contents; }
+.row.message.first .head { grid-column: 1; grid-row: 1; flex-direction: column; align-items: flex-start; gap: 2px;
+                           padding: 8px 8px 0; }
+.row.message .head .name { font-size: 12px; font-weight: bold; overflow-wrap: anywhere; }
+.row.message .head time { font-size: 10px; color: var(--time); }
+.row.message > .gutter { grid-column: 1; grid-row: 2; display: flex; justify-content: flex-start; width: auto;
+                         padding: 6px 8px 8px; }
+.row.message:not(.first) > .gutter { grid-row: 1; justify-content: flex-end; padding: 6px 8px; }
+.row.message:not(.first) > .gutter time { font-size: 10px; color: var(--time-faint); opacity: 1; }
+.row.message:not(.first) { min-height: 0; border-top-style: dotted; }
+.row.message .widgets { grid-column: 2; grid-row: 1 / span 2; padding: 8px 40px 8px 10px; }
+button.message-actions { top: 4px; right: 4px; opacity: 1; padding: 0 5px; border-radius: 0; font-size: 12px;
+                         line-height: 14px; color: var(--small-button-text); border: 1px solid var(--frame-edge);
+                         background: linear-gradient(var(--button-top), var(--button-bottom)); }
+.list, .list-items { gap: 0; }
+.list { gap: 8px; }
+.input { margin-top: 8px; align-items: stretch; }
+.input .input-text { padding: 5px 8px; border: 1px solid var(--field-border); border-radius: 0; background: var(--field);
+                     font: 12px var(--sans); }
+.input button { min-width: 0; padding: 0 16px; font-size: 11px; }
 
 /* A group of messages from one author is a post (see .group in js/log.js). The author's
    name and picture are in the shaded column on the left. The messages are on the right,
@@ -258,6 +304,7 @@ button.panel-edit { border-radius: 2px; font: bold 9px var(--sans); line-height:
                                                font-size: 11px;
                                                border: 0; padding: 4px 6px; }
 :is(.widgets, .panel-body, .menu-section) td { background: var(--bg); padding: 4px 6px; }
+:is(.widgets, .panel-body, .menu-section) :is(th, td).number { padding-left: 6px; padding-right: 6px; }
 :is(.widgets, .panel-body, .menu-section) tr:nth-child(even) td { background: var(--row2); }
 :is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--text); font-weight: bold; }
 :is(.widgets, .panel-body, .menu-section) .buttons button { padding: 2px 8px; font-size: 11px; line-height: 16px; }
