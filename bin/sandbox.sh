@@ -11,6 +11,11 @@
 # server can write is the state/ directory. The server runs on the fork of Lua in
 # vendor/lua. `make lua` builds the fork.
 #
+# Ctrl-C and SIGTERM stop the server cleanly. The script sends SIGTERM to the server inside
+# the sandbox, and the server closes its database before it exits. The sandbox is in a new
+# session, so a Ctrl-C in the terminal can't reach the server. Without the script's signal,
+# the server would be killed in the middle of its work when bwrap exits.
+#
 # The login helper's secrets are in secrets.env, and the server can't see that file. The
 # server sees only the SESSION_KEY from secrets.env. The server checks people's session
 # cookies with SESSION_KEY (see bin/auth.lua).
@@ -44,7 +49,24 @@ case $HOST in
 esac
 
 echo "serving http://$ADDR/ from a sandbox" >&2
-exec systemd-socket-activate --now --listen="$ADDR" \
+
+# Print the process IDs of all descendants of the process $1
+descendants() {
+    for pid in $(pgrep -P "$1" || true); do
+        echo "$pid"
+        descendants "$pid"
+    done
+}
+
+# systemd-socket-activate replaces itself with bwrap, so $sandbox is the process ID of bwrap.
+# The server is the last descendant of bwrap.
+stop_server() {
+    server=$(descendants "$sandbox" | tail -n 1)
+    kill -TERM "${server:-$sandbox}" 2>/dev/null || true
+}
+trap stop_server INT TERM
+
+systemd-socket-activate --now --listen="$ADDR" \
     bwrap \
     --unshare-all \
     --die-with-parent \
@@ -72,4 +94,13 @@ exec systemd-socket-activate --now --listen="$ADDR" \
     --dir /run \
     --ro-bind-try "$KEY_FILE" /run/session.env \
     --chdir /nomic \
-    /nomic/vendor/lua/lua /nomic/bin/server.lua --listen-fd 3 "$@"
+    /nomic/vendor/lua/lua /nomic/bin/server.lua --listen-fd 3 "$@" &
+sandbox=$!
+# A trap ends a wait early. The loop then waits again until the sandbox has exited, so the
+# server has time to stop. The script exits with the sandbox's status.
+status=0
+wait "$sandbox" || status=$?
+while kill -0 "$sandbox" 2>/dev/null; do
+    wait "$sandbox" || status=$?
+done
+exit "$status"
