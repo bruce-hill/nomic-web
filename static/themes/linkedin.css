@@ -2,8 +2,8 @@
    three columns of white cards. The header is a white bar with a blue square logo on the
    left and the links on the right. Each link is an icon over a small label, and the open
    page's link has a dark line under it. The left column is a card with a cover, a picture
-   and the recent threads. The middle column is the feed: each post is a card with the
-   author's picture and name, the time, the post's text, and a bar of actions. A thread's
+   and the recent posts. The middle column is the feed: each post is a card with the
+   author's picture and name, the time, the post's text, and a bar of actions. A post's
    page is the post's card with the comments in grey bubbles below it. The right column is
    the side panel's cards. The whole page scrolls. In the dark mode, the page is black, the
    cards are a dark slate, and the blue is lighter. */
@@ -78,9 +78,9 @@
   --ghost: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' fill='%2338434f'/><circle cx='24' cy='19' r='8' fill='%238c99a6'/><path d='M8 44c1.5-9.5 8-14 16-14s14.5 4.5 16 14z' fill='%238c99a6'/></svg>");
 }
 
-/* The window scrolls the whole page. The page has three columns: the recent threads, the
+/* The window scrolls the whole page. The page has three columns: the recent posts, the
    feed or the post, and the side panel. The log and its body don't make boxes, so the
-   list of threads and the feed are items of the page's grid. The side columns span the
+   list of posts and the feed are items of the page's grid. The side columns span the
    middle column's rows, and the last row takes the rest of their height, so the middle
    column's rows don't stretch. */
 body { display: block; height: auto; min-height: 100%; font: 14px/1.43 var(--sans); background: var(--bg); }
@@ -88,9 +88,9 @@ main { display: grid; grid-template-columns: 225px minmax(0, 555px) 300px; justi
        grid-template-rows: repeat(5, auto) 1fr; align-items: start; padding: 24px 24px 32px; }
 main:has(#sidebar.hidden) { grid-template-columns: 225px minmax(0, 555px); }
 #panes, #posts, #log, #log-body { display: contents; }
-#thread-list { grid-column: 1; grid-row: 1 / -1; }
+#breadcrumb { grid-column: 1; grid-row: 1 / -1; }
 #post-feeds { grid-column: 2; grid-row: 1; }
-#thread-menu { grid-column: 2; grid-row: 2; }
+#page-menu { grid-column: 2; grid-row: 2; }
 .feed { grid-column: 2; grid-row: 3; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
 #sidebar-resizer { display: none; }
@@ -145,28 +145,28 @@ header h1 a::before { content: "N" / "Nomic.party"; display: grid; place-items: 
 #toggle-sidebar[aria-expanded=true] { color: var(--muted); }
 header :is(#new-proposal, #open-settings, #toggle-sidebar) svg { display: none; }
 
-/* The left column is a card with a cover, a picture and the recent threads. The cover is
+/* The left column is a card with a cover, a picture and the recent posts. The cover is
    the card's background, the picture is the card's first pseudo-element and the "Recent"
-   heading is the second. Each thread is a link with a "#". */
-#thread-list { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 0; max-width: none; margin: 0;
+   heading is the second. Each post is a link with a "#". */
+#breadcrumb { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 0; max-width: none; margin: 0;
                padding: 64px 0 8px; overflow: hidden; border: 0; border-radius: 8px; box-shadow: var(--card-shadow);
                background: linear-gradient(var(--cover), var(--cover)) top / 100% 56px no-repeat, var(--panel); }
-#thread-list::before { content: ""; position: absolute; left: 50%; top: 16px; width: 72px; height: 72px; margin-left: -36px;
+#breadcrumb::before { content: ""; position: absolute; left: 50%; top: 16px; width: 72px; height: 72px; margin-left: -36px;
                        border: 2px solid var(--panel); border-radius: 50%; background: var(--ghost) center / cover; }
-#thread-list::after { content: "Recent"; order: -1; margin: 40px 0 0; padding: 12px 12px 4px; border-top: 1px solid var(--border);
+#breadcrumb::after { content: "Recent"; order: -1; margin: 40px 0 0; padding: 12px 12px 4px; border-top: 1px solid var(--border);
                       color: var(--text); font-size: 12px; font-weight: 600; }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { max-width: none; padding: 4px 12px; border-radius: 0; background: none; color: var(--muted); font-size: 12px;
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { max-width: none; padding: 4px 12px; border-radius: 0; background: none; color: var(--muted); font-size: 12px;
               font-weight: 600; line-height: 1.33; }
-.thread-tab::before { content: "# " / ""; color: var(--muted); }
-.thread-tab:hover { background: var(--flat-hover); color: var(--text); text-decoration: none; }
-.thread-tab[aria-current=page] { background: none; box-shadow: inset 2px 0 0 var(--green); color: var(--text); }
-.thread-tab:first-child { font-size: 0; }
-.thread-tab:first-child::before { content: "⌂ Home feed" / "Home"; font-size: 12px; color: inherit; }
+.crumb::before { content: "# " / ""; color: var(--muted); }
+.crumb:hover { background: var(--flat-hover); color: var(--text); text-decoration: none; }
+.crumb[aria-current=page] { background: none; box-shadow: inset 2px 0 0 var(--green); color: var(--text); }
+.crumb:first-child { font-size: 0; }
+.crumb:first-child::before { content: "⌂ Home feed" / "Home"; font-size: 12px; color: inherit; }
 
 /* The home page is the feed. Above the posts is a line with "Sort by:" and the feeds. */
-[data-page=home] :is(.feed, #thread-menu) { display: none; }
+[data-page=home] :is(.feed, #page-menu) { display: none; }
 #post-feeds { max-width: none; margin: 0; padding: 0; }
 .feed-tabs { align-items: center; gap: 4px; margin: 0 0 8px; border: 0; }
 .feed-tabs::before { content: ""; order: -2; flex: 1; height: 1px; margin-right: 8px; background: var(--field-border); }
@@ -219,37 +219,37 @@ button.reaction[data-emoji="🎉"]::after { content: "Celebrate"; }
 .row .reactions { gap: 2px; margin: 2px 0 0 4px; }
 .row button.reaction { flex: none; height: 24px; padding: 0 6px; font-size: 12px; }
 
-/* A thread's page is the post's card: the author's picture, name and time, the post's
+/* A reference's page is the post's card: the author's picture, name and time, the post's
    text, and the bar of actions. The comments and the comment box are below the card, in
    the same white column. */
-#thread-menu { width: auto; max-width: none; margin: 0; padding: 12px 16px 0; gap: 8px; border: 0; border-radius: 8px 8px 0 0;
+#page-menu { width: auto; max-width: none; margin: 0; padding: 12px 16px 0; gap: 8px; border: 0; border-radius: 8px 8px 0 0;
                background: var(--panel); box-shadow: var(--card-shadow); font-size: 14px; }
-#thread-menu .menu-section:has(> .heading + .text > em:first-child) { display: grid; grid-template-columns: 48px minmax(0, 1fr);
+#page-menu .menu-section:has(> .heading + .text > em:first-child) { display: grid; grid-template-columns: 48px minmax(0, 1fr);
                                                                       column-gap: 8px; }
-#thread-menu .menu-section:has(> .heading + .text > em:first-child)::before { content: ""; grid-column: 1; grid-row: 1;
+#page-menu .menu-section:has(> .heading + .text > em:first-child)::before { content: ""; grid-column: 1; grid-row: 1;
   width: 48px; height: 48px; border-radius: 50%; background: var(--ghost) center / cover; }
-#thread-menu .menu-section > * { grid-column: 1 / -1; }
-#thread-menu .heading + .text:has(> em:first-child) { grid-column: 2; grid-row: 1; align-self: center; }
-#thread-menu .heading + .text > em:first-child { display: flex; flex-direction: column; font-size: 0; font-style: normal; }
-#thread-menu .heading + .text > em:first-child .nt-mention { align-self: flex-start; color: var(--text); font-size: 14px; }
-#thread-menu .heading + .text > em:first-child .who::before { content: attr(data-name); }
-#thread-menu .heading + .text > em:first-child time { display: flex; align-items: center; gap: 4px; color: var(--muted);
+#page-menu .menu-section > * { grid-column: 1 / -1; }
+#page-menu .heading + .text:has(> em:first-child) { grid-column: 2; grid-row: 1; align-self: center; }
+#page-menu .heading + .text > em:first-child { display: flex; flex-direction: column; font-size: 0; font-style: normal; }
+#page-menu .heading + .text > em:first-child .nt-mention { align-self: flex-start; color: var(--text); font-size: 14px; }
+#page-menu .heading + .text > em:first-child .who::before { content: attr(data-name); }
+#page-menu .heading + .text > em:first-child time { display: flex; align-items: center; gap: 4px; color: var(--muted);
                                                       font-size: 12px; }
-#thread-menu .heading + .text > em:first-child time::after { content: "• " / ""; }
-#thread-menu .heading + .text > em:first-child time::before { content: ""; order: 1; width: 14px; height: 14px;
+#page-menu .heading + .text > em:first-child time::after { content: "• " / ""; }
+#page-menu .heading + .text > em:first-child time::before { content: ""; order: 1; width: 14px; height: 14px;
   background: currentColor; mask: var(--icon-globe) center / contain no-repeat; }
-#thread-menu .heading { margin-top: 12px; font: 600 16px/1.4 var(--sans); }
-#thread-menu .menu-actions { gap: 0; margin: 0 -8px; padding: 4px 0; border-top: 1px solid var(--border); }
+#page-menu .heading { margin-top: 12px; font: 600 16px/1.4 var(--sans); }
+#page-menu .menu-actions { gap: 0; margin: 0 -8px; padding: 4px 0; border-top: 1px solid var(--border); }
 .menu-actions .buttons + .buttons > button:first-child { margin-left: 0; }
-#thread-menu .menu-actions .buttons button { flex: 1 1 auto; height: 40px; padding: 0 8px; border: 0; border-radius: 4px;
+#page-menu .menu-actions .buttons button { flex: 1 1 auto; height: 40px; padding: 0 8px; border: 0; border-radius: 4px;
                                              background: none; box-shadow: none; color: var(--muted); font: 600 14px var(--sans); }
-#thread-menu .menu-actions .buttons button:hover:not(:disabled) { background: var(--flat-hover); color: var(--text); }
-#thread-menu .menu-actions button[title^='react "👍"']::after { content: " Like"; }
-#thread-menu .menu-actions button[title^='react "👎"']::after { content: " Dislike"; }
-#thread-menu .menu-actions button[title^='react "❤️"']::after { content: " Love"; }
-#thread-menu .menu-actions button[title^='react "😂"']::after { content: " Funny"; }
-#thread-menu .menu-actions button[title^='react "🤔"']::after { content: " Insightful"; }
-#thread-menu .menu-actions button[title^='react "🎉"']::after { content: " Celebrate"; }
+#page-menu .menu-actions .buttons button:hover:not(:disabled) { background: var(--flat-hover); color: var(--text); }
+#page-menu .menu-actions button[title^='react "👍"']::after { content: " Like"; }
+#page-menu .menu-actions button[title^='react "👎"']::after { content: " Dislike"; }
+#page-menu .menu-actions button[title^='react "❤️"']::after { content: " Love"; }
+#page-menu .menu-actions button[title^='react "😂"']::after { content: " Funny"; }
+#page-menu .menu-actions button[title^='react "🤔"']::after { content: " Insightful"; }
+#page-menu .menu-actions button[title^='react "🎉"']::after { content: " Celebrate"; }
 /* The other buttons in cards, like a proposal's vote, are pills */
 :is(.widgets, .panel-body, .menu-section) .buttons button { padding: 6px 16px; border: 0; border-radius: 24px;
   box-shadow: inset 0 0 0 1px var(--blue); background: none; color: var(--blue); font: 600 14px/20px var(--sans); }
@@ -290,7 +290,7 @@ button.reaction[data-emoji="🎉"]::after { content: "Celebrate"; }
 .row.system { margin: 8px 0; }
 .text code, .text pre.fenced, :is(.widgets, .panel-body, .menu-section) pre.code { border: 0; border-radius: 4px;
                                                                                    background: var(--panel); }
-#thread-menu pre.code, .panel-body pre.code { background: var(--bubble); }
+#page-menu pre.code, .panel-body pre.code { background: var(--bubble); }
 
 /* People and references are blue links */
 :is(.nt-mention, .ref-pill):not(.code-hl *) { padding: 0; border-radius: 0; background: none; box-shadow: none; color: var(--blue);
@@ -358,30 +358,30 @@ button.rule-ref { padding: 0 6px; }
   main { grid-template-columns: minmax(0, 1fr) 300px; }
   main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
   main { grid-template-rows: repeat(6, auto) 1fr; }
-  #thread-list { grid-column: 1; grid-row: 1; }
+  #breadcrumb { grid-column: 1; grid-row: 1; }
   #post-feeds { grid-column: 1; grid-row: 2; }
-  #thread-menu { grid-column: 1; grid-row: 3; }
+  #page-menu { grid-column: 1; grid-row: 3; }
   .feed { grid-column: 1; grid-row: 4; }
   #sidebar { grid-column: 2; }
 }
 /* On a narrow screen, the page is one column. The header's links are icons, and the
-   recent threads are a row of chips that scrolls sideways. */
+   recent posts are a row of chips that scrolls sideways. */
 @media (max-width: 1000px) {
   main { row-gap: 0; }
-  #thread-list { position: static; flex-direction: row; gap: 8px; margin: 0 0 12px; padding: 0; overflow-x: auto;
+  #breadcrumb { position: static; flex-direction: row; gap: 8px; margin: 0 0 12px; padding: 0; overflow-x: auto;
                  border-radius: 0; box-shadow: none; background: none; scrollbar-width: none; }
-  #thread-list::before, #thread-list::after { content: none; }
-  .thread-tab { flex: none; max-width: 200px; height: 32px; padding: 0 12px; border-radius: 16px;
+  #breadcrumb::before, #breadcrumb::after { content: none; }
+  .crumb { flex: none; max-width: 200px; height: 32px; padding: 0 12px; border-radius: 16px;
                 box-shadow: inset 0 0 0 1px var(--chip-border); font-size: 14px; line-height: 32px; }
-  .thread-tab:first-child::before { font-size: 14px; }
-  .thread-tab[aria-current=page] { box-shadow: none; background: var(--green); color: var(--on-green); }
-  .thread-tab[aria-current=page]::before { color: var(--on-green); }
-  .thread-tab:hover { background: var(--flat-hover); }
-  .thread-tab[aria-current=page]:hover { background: var(--green); color: var(--on-green); }
+  .crumb:first-child::before { font-size: 14px; }
+  .crumb[aria-current=page] { box-shadow: none; background: var(--green); color: var(--on-green); }
+  .crumb[aria-current=page]::before { color: var(--on-green); }
+  .crumb:hover { background: var(--flat-hover); }
+  .crumb[aria-current=page]:hover { background: var(--green); color: var(--on-green); }
 }
 @media (max-width: 900px) {
   main { grid-template-columns: minmax(0, 1fr); padding: 12px 0 16px; }
-  #thread-list { padding: 0 12px; }
+  #breadcrumb { padding: 0 12px; }
   header { padding: 0 8px; }
   :is(#views button, #new-proposal, #open-settings, #toggle-sidebar) { min-width: 44px;
                                                                        flex: 1 1 0; font-size: 0; }
@@ -391,7 +391,7 @@ button.rule-ref { padding: 0 6px; }
   #views button { flex: 1 1 0; }
   header h1 { margin-right: 8px; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 12px; background: var(--bg); }
-  :is(.feed-item, .feed-empty, .feed-problem, #thread-menu, .feed) { border-radius: 0; }
+  :is(.feed-item, .feed-empty, .feed-problem, #page-menu, .feed) { border-radius: 0; }
   .feed-tabs { padding: 0 12px; }
 }
 @media (max-width: 900px) {
@@ -401,5 +401,5 @@ button.rule-ref { padding: 0 6px; }
 /* On a phone, the bar's buttons are only their emoji, and the Post button is a pill at
    the right of the comment box's last line */
 @media (max-width: 600px) {
-  button.reaction::after, #thread-menu .menu-actions button::after { content: none !important; }
+  button.reaction::after, #page-menu .menu-actions button::after { content: none !important; }
 }

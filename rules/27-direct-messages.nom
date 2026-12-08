@@ -3,7 +3,7 @@
 # the delivery makes the recipient's copy (see (deliver $event to $person) in KERNEL.md).
 # Only the two people can read the copies. A person can block another person, and then the
 # blocker's page leaves out the other person's direct messages. A block doesn't hide
-# messages in threads. The other person can't tell. A person can report a message to the
+# replies to posts. The other person can't tell. A person can report a message to the
 # moderators with an attestation of the message.
 ($sender messaged $recipient saying $text) is a private event with checks:
     if (the delivered event): return
@@ -156,7 +156,7 @@ menu "Block" on (Person $who) for $viewer:
 # one. Clicking a message's time opens the message's menu, which has the box to report the
 # message. The viewer can mark the messages read. Sending a message also marks the
 # messages before it read (see (the number of unread messages from $other to $person)).
-page "Messages" on (Person $who) for $viewer:
+page "Direct messages" on (Person $who) for $viewer:
     if ($viewer == $who): return
     if ($viewer has blocked $who):
         show "You blocked $who."

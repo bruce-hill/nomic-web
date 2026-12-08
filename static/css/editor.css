@@ -32,7 +32,7 @@ form#editor { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 4px 16px 12
 .completions .language { opacity: .6; }
 .completions .more { color: var(--muted); }
 .completions .chosen { outline: 1px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
-/* The code box at the bottom of a thread's page starts one line tall. The Run button
+/* The code box at the bottom of a reference's page starts one line tall. The Run button
    stays at the bottom of the box, one line tall. */
 #code { min-height: 0; }
 #send { display: flex; align-items: center; gap: 6px; align-self: flex-end; padding: 8px 16px; }

@@ -191,7 +191,7 @@ end
 local SENT = "1 sent 2 in"
 
 -- The messages that a person sees, in chronological order, as the rules' (what $player
--- sees of $message) gives them. The format is {id, sequence, text, from, thread}.
+-- sees of $message) gives them. The format is {id, sequence, text, from, post}.
 function harness.recent(g, person)
     local sandbox = g.sandbox
     if not sandbox.events[SENT] then return {} end
@@ -203,15 +203,15 @@ function harness.recent(g, person)
         local each = sandbox.event_log:each(SENT, "???", {n=0}, sandbox.id_of, sandbox.person_of,
             sandbox.event_count, false)
         while true do
-            local sequence, ordinal, sender, content, thread = each()
+            local sequence, ordinal, sender, content, post = each()
             if not sequence then break end
-            local handle = "(Message " .. ordinal .. ")"
+            local handle = "(Reply " .. ordinal .. ")"
             local ok, seen = true, content
             if sees then ok, seen = sandbox:run_view(function() return sees(viewer, handle) end) end
             if ok and seen ~= nil then
                 seen = sandbox:plain(seen)
                 list[#list + 1] = {id=ordinal, sequence=sequence, text=tostring(seen),
-                    from=sender and sandbox.people.ids[sender], thread=thread}
+                    from=sender and sandbox.people.ids[sender], post=post}
             end
         end
         return list
@@ -248,9 +248,9 @@ function harness.send(g, person, code)
     g:submit(person, code, harness.reply)
 end
 
--- Someone says some text in a thread (see (say $message in $thread) in the rules)
-function harness.say(g, person, text, thread, reply)
-    local ok, problem = g:answer(person, {type="say 1 in", args={n=2, text, thread or "(Room 1)"}}, reply)
+-- Someone says some text in a post (see (say $reply in $post) in the rules)
+function harness.say(g, person, text, post, reply)
+    local ok, problem = g:answer(person, {type="say 1 in", args={n=2, text, post or "(Room 1)"}}, reply)
     if not ok then (reply or harness.reply)(problem, "error") end
 end
 
@@ -261,7 +261,7 @@ function harness.handle(g, person, request)
     if not ok then harness.reply(problem, "error") end
 end
 
--- The number of the last message, like 12 for (Message 12), or 0
+-- The number of the last message, like 12 for (Reply 12), or 0
 function harness.latest_message(g)
     if not g.sandbox.events[SENT] then return 0 end
     return g.event_log:next_ordinal(SENT) - 1

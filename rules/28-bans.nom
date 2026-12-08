@@ -1,6 +1,6 @@
 # A moderator can ban a person from the game, with a reason that the person sees. A banned
-# person can't post, propose, vote, react or send messages. The vote counts still count
-# them (see rules/09-voting.nom).
+# person can't post, propose, vote, react, reply or send messages. The vote counts still
+# count them (see rules/09-voting.nom).
 # A moderator can't ban another moderator. $mod is the moderator who banned the person.
 ($person was banned by $mod because $reason) is an event with checks:
     unless ($person is a person): deny "Only a person can be banned."

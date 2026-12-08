@@ -30,7 +30,7 @@ export function forEditor(text) {
   let out = "", at = 0;
   const ranges = [];
   for (const ref of referencesIn(text)) {
-    if (ref.kind === "Message" || ref.kind === "Timestamp") continue;
+    if (ref.kind === "Reply" || ref.kind === "Timestamp") continue;
     const shown = displayText(ref);
     out += text.slice(at, ref.index);
     ranges.push({start: out.length, end: out.length + shown.length, text: ref.text});

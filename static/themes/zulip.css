@@ -1,8 +1,8 @@
 /* The zulip theme: a team chat that's organized by topic. The navbar is a thin bar across
    the top, with a round gradient logo. The left sidebar lists the one channel, #nomic, and
-   the threads are the channel's topics below it. The home page is the "Recent
+   the posts are the channel's topics below it. The home page is the "Recent
    conversations" table: each post is a row with its channel, its topic, its starter, its
-   number of replies and its time. A thread's page starts with a recipient bar in the
+   number of replies and its time. A reference's page starts with a recipient bar in the
    channel's color, and the messages are in a bordered box below the bar. The compose box
    is a strip at the bottom with a blue Send button. The right sidebar is the game's
    panels. The page doesn't scroll, and the message list scrolls. The light mode is white
@@ -145,23 +145,23 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 
 /* The left sidebar has the channel, and the channel's topics below the channel. The home
    page is the channel's own row. */
-#thread-list { position: fixed; left: 0; top: calc(var(--navbar) + 1px); bottom: 0; width: var(--left); z-index: 2;
+#breadcrumb { position: fixed; left: 0; top: calc(var(--navbar) + 1px); bottom: 0; width: var(--left); z-index: 2;
                display: flex; flex-direction: column; gap: 0; max-width: none; margin: 0; padding: 6px 8px 12px;
                overflow-x: hidden; overflow-y: auto; border: 0; border-right: 1px solid var(--border); background: var(--side); }
-#thread-list::before { content: "Channels"; padding: 8px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 700;
+#breadcrumb::before { content: "Channels"; padding: 8px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 700;
                        letter-spacing: .04em; text-transform: uppercase; }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { position: relative; flex: none; max-width: none; padding: 2px 8px 2px 30px; border-radius: 4px; color: var(--text);
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { position: relative; flex: none; max-width: none; padding: 2px 8px 2px 30px; border-radius: 4px; color: var(--text);
               font-size: 14px; line-height: 22px; }
-.thread-tab:hover { background: var(--side-hover); color: var(--text); text-decoration: none; }
-.thread-tab[aria-current=page] { background: var(--selected); box-shadow: none; color: var(--text); font-weight: 600; }
-.thread-tab:first-child { margin-bottom: 2px; padding-left: 8px; font-size: 0; line-height: 0; }
-.thread-tab:first-child::before { content: "nomic" / "Home"; display: block; font-size: 15px; font-weight: 600;
+.crumb:hover { background: var(--side-hover); color: var(--text); text-decoration: none; }
+.crumb[aria-current=page] { background: var(--selected); box-shadow: none; color: var(--text); font-weight: 600; }
+.crumb:first-child { margin-bottom: 2px; padding-left: 8px; font-size: 0; line-height: 0; }
+.crumb:first-child::before { content: "nomic" / "Home"; display: block; font-size: 15px; font-weight: 600;
                                   line-height: 22px; }
-.thread-tab:first-child::after { content: ""; position: absolute; left: 8px; top: 7px; width: 14px; height: 14px;
+.crumb:first-child::after { content: ""; position: absolute; left: 8px; top: 7px; width: 14px; height: 14px;
                                  background: var(--channel-dark); mask: var(--icon-hash) center / contain no-repeat; }
-.thread-tab:first-child::before { padding-left: 20px; }
+.crumb:first-child::before { padding-left: 20px; }
 
 /* The message list */
 #log { padding: 0 0 12px; }
@@ -171,7 +171,7 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 /* The home page is the "Recent conversations" table. Its filter buttons are the feeds,
    and each post is a row of the table: the channel, the topic, the starter, the number of
    replies and the time. The column headings are drawn behind the top of the table. */
-[data-page=home] :is(.feed, #thread-menu) { display: none; }
+[data-page=home] :is(.feed, #page-menu) { display: none; }
 #post-feeds { max-width: none; margin: 0; padding: 12px 0 0; }
 .feed-tabs { gap: 6px; margin: 0 0 10px; border: 0; }
 button.feed-tab { height: 28px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: 4px;
@@ -212,22 +212,22 @@ button.reaction:hover:not(:disabled) { border-color: var(--reaction-hover-border
 button.reaction.mine { border-color: var(--mine-border); background: var(--mine); box-shadow: none;
                        color: var(--mine-text); }
 
-/* A thread's page starts with the recipient bar: the channel's name in the channel's
+/* A reference's page starts with the recipient bar: the channel's name in the channel's
    color, and the topic on grey. The first message is below the bar, and the rest of the
    messages continue in the same bordered box. */
-#thread-menu { position: relative; width: auto; max-width: none; margin: 14px 0 0; padding: 0 0 10px; gap: 8px;
+#page-menu { position: relative; width: auto; max-width: none; margin: 14px 0 0; padding: 0 0 10px; gap: 8px;
                border: 1px solid var(--border); border-bottom: 0; border-radius: 6px 6px 0 0; background: var(--bg);
                font-size: 15px; }
-#thread-menu::before { content: "nomic"; position: absolute; left: -1px; top: -1px; height: 31px; width: 96px; padding: 0 0 0 28px; box-sizing: border-box;
+#page-menu::before { content: "nomic"; position: absolute; left: -1px; top: -1px; height: 31px; width: 96px; padding: 0 0 0 28px; box-sizing: border-box;
                        border-radius: 6px 0 0 0; background: var(--channel); color: var(--channel-text);
                        font: 600 14px/31px var(--sans); }
-#thread-menu::after { content: ""; position: absolute; left: 9px; top: 8px; width: 14px; height: 14px;
+#page-menu::after { content: ""; position: absolute; left: 9px; top: 8px; width: 14px; height: 14px;
                       background: var(--channel-text); mask: var(--icon-hash) center / contain no-repeat; }
-#thread-menu .heading { min-height: 30px; margin: 0 -12px; padding: 5px 12px 5px 106px; border-radius: 0 6px 0 0;
+#page-menu .heading { min-height: 30px; margin: 0 -12px; padding: 5px 12px 5px 106px; border-radius: 0 6px 0 0;
                         background: var(--topic-bar); color: var(--text); font: 600 14px/20px var(--sans); }
-#thread-menu .heading::before { content: "› " / ""; color: var(--muted); }
-#thread-menu > :not(.heading) { padding: 0 12px; }
-#thread-menu .menu-actions { gap: 6px; }
+#page-menu .heading::before { content: "› " / ""; color: var(--muted); }
+#page-menu > :not(.heading) { padding: 0 12px; }
+#page-menu .menu-actions { gap: 6px; }
 .menu-actions .buttons + .buttons > button:first-child { margin-left: 6px; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { height: 28px; padding: 0 12px;
   border: 1px solid var(--control-border); border-radius: 4px; background: var(--control); color: var(--text);
@@ -235,8 +235,8 @@ button.reaction.mine { border-color: var(--mine-border); background: var(--mine)
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button:hover:not(:disabled) { background: var(--hover-tint); filter: none; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { border-color: var(--send); background: var(--send);
                                                                                      color: var(--on-send); }
-#thread-menu .menu-actions .buttons button { height: 24px; padding: 0 8px; font-size: 13px; }
-[data-page=thread] .feed, #thread-menu:not(:empty) + .feed { padding: 0 0 6px; border: 1px solid var(--border); border-top: 0;
+#page-menu .menu-actions .buttons button { height: 24px; padding: 0 8px; font-size: 13px; }
+[data-page=reference] .feed, #page-menu:not(:empty) + .feed { padding: 0 0 6px; border: 1px solid var(--border); border-top: 0;
                                                             border-radius: 0 0 6px 6px; }
 .feed > button.older { margin: 6px 12px; height: 26px; border: 1px solid var(--control-border);
                        background: var(--control); color: var(--text); }
@@ -330,13 +330,13 @@ button.rule-ref { padding: 0 6px; }
   #status, #users { display: none; }
   #new-proposal { margin-left: auto; }
   #new-proposal span { display: none; }
-  #thread-list { position: sticky; top: 0; bottom: auto; width: auto; flex-direction: row; gap: 4px; margin: 0 -16px;
+  #breadcrumb { position: sticky; top: 0; bottom: auto; width: auto; flex-direction: row; gap: 4px; margin: 0 -16px;
                  padding: 6px 12px; overflow-x: auto; scrollbar-width: none; border-right: 0; border-bottom: 1px solid var(--border); }
-  #thread-list::before { content: none; }
-  .thread-tab { padding: 2px 10px; }
-  .thread-tab:first-child { padding-left: 8px; }
+  #breadcrumb::before { content: none; }
+  .crumb { padding: 2px 10px; }
+  .crumb:first-child { padding-left: 8px; }
   #log-body { padding: 0 8px; }
-  #thread-list { margin: 0 -8px; }
+  #breadcrumb { margin: 0 -8px; }
   .feed-item { grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-rows: auto auto; padding: 6px 10px; row-gap: 2px; }
   .feed-item::after { display: none; }
   .feed-title { grid-column: 2 / -1; }

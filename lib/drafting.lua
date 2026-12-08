@@ -193,7 +193,7 @@ Panels, menus, pages and posts are views. A view shows widgets, like `show "text
 `show header "Player" "Points"`, `show row $p ($p's points)` and
 `button "Vote yes": vote yes on (Proposal $id)`. A button runs actions that players can
 say. Panels, menus and pages can't change the game. A reference's page shows the
-reference's menu and then the page's own sections, like a post's thread. Rules define
+reference's menu and then the page's own sections, like a post's replies. Rules define
 those sections with `page $name on (Post $id) for $viewer: ...`.
 
 ```nomsu

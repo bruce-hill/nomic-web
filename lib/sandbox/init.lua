@@ -254,7 +254,7 @@ function Sandbox:run(code, effects)
     return pcall(self.plain, self, b)
 end
 
--- The argument of a reference of the kind `stub`, like 42 for "(Message 42)", or `value`
+-- The argument of a reference of the kind `stub`, like 42 for "(Reply 42)", or `value`
 -- itself if it isn't a reference. This function fails for a reference of another kind.
 function Sandbox:referred(value, stub)
     if type(value) ~= "string" or not string.match(value, "^%(.*%)$") then return value end

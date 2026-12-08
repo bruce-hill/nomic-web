@@ -1,7 +1,7 @@
 import {element, selectedByDrag} from "./dom.js";
 import {personReference} from "./lib/references.js";
 import {fillMenu, popup, onHover, isShownBeside} from "./menus.js";
-import {threadAddress} from "./messages.js";
+import {pageAddress} from "./address.js";
 import {myId, nameOf, fullNameOf, hueOf, profileOf, profileUrl, fillAvatar} from "./people.js";
 
 // The popup with a person's picture, name, other profile facts, and menu, beside
@@ -30,14 +30,14 @@ function showProfile(id, anchor, focus, hover = false) {
   // A link to the person's page, which has the direct messages with the person and the
   // box to send one (see rules/27-direct-messages.nom)
   if (id !== myId) {
-    node.append(element("a", "profile-message", "Open conversation", {href: threadAddress(personReference(id))}));
+    node.append(element("a", "profile-message", "Open conversation", {href: pageAddress(personReference(id))}));
   }
   profilePopup.show(anchor, hover);
   if (focus) node.focus({preventScroll: true});
 }
 
 // A person's picture, name, other profile facts, and links. The profile popup and the
-// person's page show them (see threads.js). The element that holds them sets --hue to the
+// person's page show them (see pages.js). The element that holds them sets --hue to the
 // person's hue.
 export function profileElements(id) {
   const profile = profileOf(id), url = profileUrl(id);

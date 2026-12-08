@@ -5,7 +5,7 @@
 // and shows the second step. If the check found problems, the second step shows them, and
 // the player goes back to fix the code. Otherwise, the second step shows a preview of the
 // post and a button that publishes it with "start a post about $topic saying $body
-// proposing: $code" (see rules/07-proposals.nom). Publishing opens the new post's thread.
+// proposing: $code" (see rules/07-proposals.nom). Publishing opens the new post's page.
 // Closing the dialog leaves the page as it was. The drafting helper can write the code
 // from the description, and it can fix the code after a check finds problems (see
 // bin/draft.lua). The browser keeps the draft, so the draft survives a reload.
@@ -19,7 +19,7 @@ import {showPage} from "./sidebar.js";
 import {NomsuEditor, forEditor} from "./editor.js";
 import {referencesIn} from "./lib/references.js";
 import {nomsuText} from "./lib/nomsu.js";
-import {threadAddress} from "./messages.js";
+import {pageAddress} from "./address.js";
 
 const title = $("proposal-title"), description = $("proposal-description");
 const dialog = $("propose");
@@ -203,10 +203,10 @@ function publish() {
     dialog.close();
     clear();
     // The rules tell the author the new post's number (see (start a post about $topic by
-    // $person saying $body)), and the page opens the post's thread
+    // $person saying $body)), and the page opens the post's page
     const told = replies.flatMap((reply) => reply.parts || []).map((part) => part.text || "").join("\n");
     const made = referencesIn(told).find((ref) => ref.kind === "Post");
-    if (made) location.hash = threadAddress(made.text);
+    if (made) location.hash = pageAddress(made.text);
     else showPage("posts");
   })) return;
   $("proposal-publish").disabled = true;

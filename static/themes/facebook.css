@@ -1,6 +1,6 @@
 /* The facebook theme: a social network's group. The header has the group's cover, name
-   and tabs. The home page is the group's feed: each thread is a post card, with the post's
-   title, who posted it, and its comments. A thread's page is one post card. The thread's
+   and tabs. The home page is the group's feed: each post is a post card, with the post's
+   title, who posted it, and its comments. A reference's page is one post card. The post's
    topic, like a proposal and its poll, is at the top, the messages are comments in grey
    bubbles, and the box for writing a comment is at the end. The whole page scrolls, and
    the side panel is a column of cards on the right. The light mode has white cards on a
@@ -92,7 +92,7 @@ header h1::after { content: "Group · Changing the rules is how you play"; displ
 
 /* The home page is the group's feed (see js/feeds.js). Tabs sort the feed, and each post is
    a card. The meta line under the title has who posted it and the number of comments. */
-[data-page=home] :is(#thread-list, .feed, #thread-menu) { display: none; }
+[data-page=home] :is(#breadcrumb, .feed, #page-menu) { display: none; }
 #post-feeds { max-width: none; margin: 0; padding: 0; }
 .feed-tabs { gap: 8px; margin-bottom: 12px; border: 0; }
 button.feed-tab { padding: 6px 14px; border: 0; border-radius: 18px; background: var(--control); color: var(--text);
@@ -105,27 +105,27 @@ button.feed-tab[aria-selected=true] { background: var(--accent); color: var(--on
 .feed-title { color: var(--text); font-size: 17px; font-weight: 600; }
 .feed-meta .person-name { color: var(--text); font-weight: 600; cursor: pointer; }
 
-/* A thread's page is one post card: the title, the thread's topic, the comments, and the
+/* A reference's page is one post card: the title, the post's topic, the comments, and the
    box for writing a comment */
-#thread-list { position: static; display: block; max-width: none; margin: 0; padding: 12px 16px 4px; overflow: visible;
+#breadcrumb { position: static; display: block; max-width: none; margin: 0; padding: 12px 16px 4px; overflow: visible;
                border: 0; border-radius: 8px 8px 0 0; background: var(--panel); }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { display: none; padding: 0; white-space: normal; }
-.thread-tab[aria-current=page] { display: block; max-width: none; background: none; box-shadow: none; color: var(--text);
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { display: none; padding: 0; white-space: normal; }
+.crumb[aria-current=page] { display: block; max-width: none; background: none; box-shadow: none; color: var(--text);
                                  font-size: 20px; font-weight: 700; }
-.thread-tab[aria-current=page]:hover { text-decoration: none; }
+.crumb[aria-current=page]:hover { text-decoration: none; }
 /* A post's card shows the post's title, so the title doesn't show twice */
-body:has(#thread-menu .heading) .thread-tab[aria-current=page]:not(:first-child) { display: none; }
+body:has(#page-menu .heading) .crumb[aria-current=page]:not(:first-child) { display: none; }
 /* The list's first tab goes to the home page, so it's the link back to the feed above
    the post's title. */
-.thread-tab:first-child { display: inline-block; margin-bottom: 4px; font-size: 0; }
-.thread-tab:first-child::before { content: "← Recent posts"; color: var(--muted); font-size: 13px; font-weight: 600; }
-.thread-tab:first-child:hover { text-decoration: underline; text-decoration-color: var(--muted); }
-:is(#thread-menu, #thread-profile) { width: auto; max-width: none; margin: 0; padding: 4px 16px 12px; border: 0;
+.crumb:first-child { display: inline-block; margin-bottom: 4px; font-size: 0; }
+.crumb:first-child::before { content: "← Recent posts"; color: var(--muted); font-size: 13px; font-weight: 600; }
+.crumb:first-child:hover { text-decoration: underline; text-decoration-color: var(--muted); }
+:is(#page-menu, #page-profile) { width: auto; max-width: none; margin: 0; padding: 4px 16px 12px; border: 0;
                                      border-radius: 0; background: var(--panel); font-size: 15px; }
-#thread-menu .heading { font-size: 24px; }
-#thread-menu .menu-actions { padding-top: 8px; border-top: 1px solid var(--border); }
+#page-menu .heading { font-size: 24px; }
+#page-menu .menu-actions { padding-top: 8px; border-top: 1px solid var(--border); }
 .feed { max-width: none; margin: 0; padding: 4px 16px 8px; background: var(--panel);
         border-top: 1px solid var(--border); }
 .feed > button.older { margin: 8px 0; padding: 0; background: none; border: 0; color: var(--muted); font-weight: 600; }
@@ -213,5 +213,5 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
   #views { margin-left: 0; }
   #views button { padding: 0 10px; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; padding: 8px; background: var(--bg); }
-  :is(#thread-list, .feed-item) { border-radius: 0; }
+  :is(#breadcrumb, .feed-item) { border-radius: 0; }
 }

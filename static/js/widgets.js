@@ -6,7 +6,7 @@ import {highlightNomsu, nomsuText} from "./lib/nomsu.js";
 import {formatMessage, formatInline, relativeTime} from "./format.js";
 import {withDisplayText, displayText} from "./refs.js";
 import {referencesIn} from "./lib/references.js";
-import {threadAddress} from "./messages.js";
+import {pageAddress} from "./address.js";
 import {reconcile} from "./lib/reconcile.js";
 
 // The widgets of a view. Panels, menus, and messages from the game show views (see the
@@ -237,7 +237,7 @@ const WIDGETS = {
   // A link to a reference's page. The link's text shows its references as plain text,
   // since a reference's pill can't go inside a link.
   link: {show: (w) => isText(w.text) && isText(w.reference)
-    ? element("a", "page-link", linkText(w.text), {href: threadAddress(w.reference)}) : null},
+    ? element("a", "page-link", linkText(w.text), {href: pageAddress(w.reference)}) : null},
   // Consecutive tabs form one bar, and the page shows one tab at a time (see GROUPS)
   tab: {group: "tabs", show: (w) => isText(w.label) && Array.isArray(w.parts)
     ? element("div", "tab", widgetElements(w.parts), {dataset: {label: w.label}}) : null},
@@ -323,7 +323,7 @@ function message(w) {
   const body = element("div", "body", [head, element("div", "widgets", widgetElements(w.parts))]);
   // The button that opens the message's menu, like the time
   const actions = element("button", "message-actions opens-menu", "⋯", {type: "button", title: "Actions",
-    "aria-label": "Actions on this message", "aria-haspopup": "dialog", dataset: {ref: w.reference}});
+    "aria-label": "More actions", "aria-haspopup": "dialog", dataset: {ref: w.reference}});
   const row = element("div", from ? "row message first" : "row message game first", [gutter, body, actions],
     {dataset: {from: from || "", time: String(w.time)}});
   if (from) row.style.setProperty("--hue", hueOf(from));
@@ -359,7 +359,7 @@ function joinMessages(nodes) {
 // the blocks that it shows and the number of pages that it shows.
 const LIST_PAGE = 20;
 function pagedList(parts) {
-  // A log, so screen readers announce a message that arrives in a thread
+  // A log, so screen readers announce a reply that arrives on a post's page
   const items = element("div", "list-items", {role: "log"});
   const more = element("button", "list-more", "Show earlier", {type: "button", onclick: () => {
     shown += LIST_PAGE;

@@ -1,4 +1,4 @@
-# A person can report someone else's message or post to the moderators, like (Report 3),
+# A person can report someone else's reply or post to the moderators, like (Report 3),
 # with a note. Only the person's own request makes a report.
 ($reporter reported $target saying $note) is an event called (Report $n) with
 ..checks:
@@ -6,14 +6,14 @@
         $reporter lacks "a request to report this"
 
     unless ($reporter can report $target):
-        deny "You can only report someone else's message or post."
+        deny "You can only report someone else's reply or post."
 
     check that $note can be a note
 
-# A person can report someone else's message or post, unless they're banned
+# A person can report someone else's reply or post, unless they're banned
 ($reporter can report $target) means:
     if ($reporter is banned): return (no)
-    unless (($target is a post) or ($target is a message)): return (no)
+    unless (($target is a post) or ($target is a reply)): return (no)
     return ($reporter != (the author of the content $target))
 
 when $person says (report $target saying $note):
@@ -23,18 +23,18 @@ when $person says (report $target saying $note):
 
 ($value is a report) means ($value is the time ((?) reported (?) saying (?)))
 
-# The sender of a message or the author of a post
+# The sender of a reply or the author of a post
 (the author of the content $target) means:
     if ($target is a post): return (the author of the post $target)
     $target is the time (?$sender sent (?) in (?))
     return $sender
 
-# A moderator can't decide a report of their own message or post
+# A moderator can't decide a report of their own reply or post
 ($moderator can decide a report of $target) means
 ..($moderator != (the author of the content $target))
 
 # A moderator closes a report with a decision that the reporter sees. A moderator can't
-# close a report of their own message or post.
+# close a report of their own reply or post.
 ($report was closed by $moderator saying $decision) is an event with checks:
     unless ($report is a report): deny "Only a report can be closed."
     if ($report is closed): deny "$report is already closed."
@@ -75,7 +75,7 @@ panel "Open reports" for $viewer:
             show row $report $reporter $target $note
 
 # The reporter and the moderators see a report. A moderator can close an open report,
-# unless it's a report of their own message or post.
+# unless it's a report of their own reply or post.
 menu "Report" on (Report $id) for $viewer:
     $report = (Report $id)
     $report is the time (?$reporter reported ?$target saying ?$note)
@@ -91,15 +91,15 @@ menu "Report" on (Report $id) for $viewer:
     text input "Close" placeholder "Decision":
         close $report saying (the typed text)
 
-# The menus offer to report someone else's message or post
+# The menus offer to report someone else's reply or post
 (offer to report $target for $viewer) means:
     unless ($viewer can report $target): return
     text input "Report" placeholder "Why should a moderator look at this?":
         report $target saying (the typed text)
 
-menu "Report" on (Message $id) for $viewer:
-    $message = (Message $id)
-    offer to report $message for $viewer
+menu "Report" on (Reply $id) for $viewer:
+    $reply = (Reply $id)
+    offer to report $reply for $viewer
 
 menu "Report" on (Post $id) for $viewer:
     $post = (Post $id)

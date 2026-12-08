@@ -12,7 +12,7 @@ People are everyone who has come to the game.
 
 - `(print $text)`: Write some text in the server's log. People's code can't print.
   People's code shows things to people with the actions that the rules give it, like
-  (say $message in $thread).
+  (say $reply in $post).
 - `(Person $id)`: The person with an ID, like "guest:alice", or with the text of a person
   reference, like '(Person "guest:alice")'. Each person is one object, so rules can
   compare people and use people as keys. Rules can read $person.id, $person.username and
@@ -23,10 +23,10 @@ People are everyone who has come to the game.
   has come to the game once the kernel has recorded ($person set their profile to
   $profile) for them.
 - `($value is a person)`: Whether a value is a person.
-- Messages, threads, reactions and hiding are events and views that the rules define. The
+- Replies, reactions and hiding are events and views that the rules define. The
   kernel knows nothing about them. A post's page has the post's menu and then the page's
-  own sections. The rules end the page with the thread's messages and a box to reply (see
-  rules/32-threads.nom).
+  own sections. The rules end the page with the post's replies and a box to reply (see
+  rules/32-post-pages.nom).
 - Notifications are events that the rules define, like ($person was notified $text about
   $ref). The kernel knows nothing about them. The rules show them in a panel (see
   rules/23-notifications.nom).
@@ -40,7 +40,7 @@ People are everyone who has come to the game.
 - `reply $title to the request: ...`: Send a view (see below) back to the person whose
   request the rules are handling, like (reply "Your proposal" to the request: ...). Only
   that person sees the reply. The page shows the reply with its title in place of the
-  person's code. A reply isn't a message, so no thread keeps it. Only the rules
+  person's code. A reply isn't kept by any post's page. Only the rules
   that handle a request can reply, at most 8 times for each request. A reply from code
   that's being tried goes nowhere.
 - `($text as a reference to $name)`: The argument of a reference of the named kind. For
@@ -273,8 +273,8 @@ order. These are the widgets:
 - `show stack: ...`: Widgets side by side.
 - `show list: ...`: A list whose items are the widgets in its body. The page shows the last
   20 items, with a button that shows earlier ones.
-- `show message $message from $sender at $time: ...`: A message, like a reply in a
-  thread. The page shows the sender's picture and name, and the time. Clicking the time
+- `show message $message from $sender at $time: ...`: A message, like a reply under
+  a post. The page shows the sender's picture and name, and the time. Clicking the time
   opens the message's menu. The sender is nil for a message from the game. The body's
   widgets are the message's content, like its text and its reactions. The page joins
   consecutive messages from one sender.
@@ -315,7 +315,7 @@ writes to the server's output.
   lasts, and the game works out a feed again only after a new rule or a new event of a
   kind that the feed read. So a feed that reads reaction events runs again on every
   reaction. A feed that reads only post and ranking events doesn't. The page fills in each
-  item's reply count from the post's thread.
+  item's reply count from the post's replies.
 - `(remove feed $name)`: Stop showing a feed.
 - `($call is clickable)`: Make calls of an action clickable, like (Proposal $n). The page
   shows a call of the action with literal arguments, like (Proposal 15), as a pill
@@ -332,12 +332,12 @@ writes to the server's output.
 - `(stop showing $name on $call)`: Stop showing a section of a call's menu, like (stop
   showing "Vote" on (Proposal $n)).
 - `page $name on $call for $viewer: ...`: Make a call clickable, and define a section of
-  its page. The page is the call's own place on the site, like a post with its thread or
+  its page. The page is the call's own place on the site, like a post with its replies or
   a person with the direct messages. The page shows the call's menu and then the page's
   sections. A popup of the menu doesn't show the page's sections. A page's section is like
   a section of a menu in every other way.
 - `(stop showing page $name on $call)`: Stop showing a section of a call's page, like (stop
-  showing page "Messages" on (Post $id)).
+  showing page "Replies" on (Post $id)).
 - `($event is an event with checks: ...)`: Define ($event), like ($player voted $vote),
   with the checks that the kernel runs each time before the event happens. The checks are
   a block whose variables are the event's own variables. A check stops the event by
@@ -493,8 +493,8 @@ statement's syntax:
 | `after (…) do (…)`, `stop doing (…) after (…)` | "listener" | The event's pattern and the action's call, like "after ($1 voted $2 on $3): decide $3" |
 | `panel $name for $viewer: …`, `remove panel $name` | "panel" | The panel's name |
 | `feed $name for $viewer: …`, `remove feed $name` | "feed" | The feed's name |
-| `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Message: Reply" |
-| `page $name on (…) for $viewer: …`, `stop showing page $name on (…)` | "page" | The clickable stub and the name, like "Post: Messages" |
+| `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Reply: Reply" |
+| `page $name on (…) for $viewer: …`, `stop showing page $name on (…)` | "page" | The clickable stub and the name, like "Post: Replies" |
 | `(…) is clickable` | "clickable" | The stub |
 | `protect definitions with (…)` | "hook" | "protection" |
 | `titles are recorded by (…)` | "hook" | "titles" |

@@ -550,7 +550,7 @@ function Game:submit(person, code, reply)
     end
 end
 
-for _, part in ipairs({"nomic.threads", "nomic.panels", "nomic.menus",
+for _, part in ipairs({"nomic.titles", "nomic.panels", "nomic.menus",
     "nomic.rules_page"}) do
     for name, method in pairs(require(part)) do Game[name] = method end
 end

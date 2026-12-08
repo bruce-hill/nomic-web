@@ -1,5 +1,5 @@
 /* The discord theme: a gamer chat app's server. A rail and a list of channels are on the
-   left. The home page and the threads are the channels, and the server's name is above
+   left. The home page and the crumbs are the channels, and the server's name is above
    them. The bar below the channels has the person's name and the settings. The header is
    the channel's bar, and the side panel is the member list on the right. The game's
    messages with more than text, like a proposal and its vote, are embedded cards. The
@@ -104,21 +104,21 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
                  padding: 6px; color: var(--muted); background: none; }
 #open-settings:hover { background: var(--hovered); color: var(--text); filter: none; }
 
-/* The home page and the thread are the channels. */
-#thread-list { position: fixed; left: var(--rail-width); top: 48px; bottom: 52px; width: var(--channels); z-index: 2;
+/* The home page and the crumb are the channels. */
+#breadcrumb { position: fixed; left: var(--rail-width); top: 48px; bottom: 52px; width: var(--channels); z-index: 2;
                display: flex; flex-direction: column; gap: 2px; max-width: none; margin: 0; padding: 0 8px 8px;
                overflow-x: hidden; overflow-y: auto; background: none; border: 0; }
-#thread-list::before { content: "Text channels"; padding: 18px 8px 4px; color: var(--muted); font-size: 12px;
+#breadcrumb::before { content: "Text channels"; padding: 18px 8px 4px; color: var(--muted); font-size: 12px;
                        font-weight: 700; text-transform: uppercase; letter-spacing: .02em; }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { position: relative; flex: none; max-width: none; padding: 6px 8px; border-radius: 4px;
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { position: relative; flex: none; max-width: none; padding: 6px 8px; border-radius: 4px;
               color: var(--muted); font-size: 15px; font-weight: 500; }
-.thread-tab::before { content: "#"; display: inline-block; width: 20px; color: var(--channel-icon); font-size: 18px;
+.crumb::before { content: "#"; display: inline-block; width: 20px; color: var(--channel-icon); font-size: 18px;
                       font-weight: 400; line-height: 1; }
-.thread-tab:first-child { text-transform: lowercase; }
-.thread-tab:hover { background: var(--hovered); color: var(--text); text-decoration: none; }
-.thread-tab[aria-current=page] { background: var(--selected); color: var(--bright); box-shadow: none; }
+.crumb:first-child { text-transform: lowercase; }
+.crumb:hover { background: var(--hovered); color: var(--text); text-decoration: none; }
+.crumb[aria-current=page] { background: var(--selected); color: var(--bright); box-shadow: none; }
 
 /* The chat. Each group of messages starts with the sender's round picture and name. */
 #log { padding: 0 0 16px; }
@@ -154,8 +154,8 @@ header { height: 48px; padding: 0 16px; background: var(--bg); border-bottom: 1p
 .nt-mention:not(.code-hl *) { --pill: var(--pill-person); background: var(--mention-tint); }
 .ref-pill:hover:not(.code-hl *) { background: rgb(from var(--pill) r g b / .35); }
 
-/* A thread's topic, like a proposal and its vote, is a pinned card at the top */
-:is(#thread-menu, #thread-profile) { margin: 16px auto 8px; border: 0; border-left: 4px solid var(--accent);
+/* A page's topic, like a proposal and its vote, is a pinned card at the top */
+:is(#page-menu, #page-profile) { margin: 16px auto 8px; border: 0; border-left: 4px solid var(--accent);
                                       border-radius: 4px; }
 
 /* The side panel is the member list */
@@ -209,10 +209,10 @@ body:has(#panes.hidden) #status::before, body:has(#panes.hidden) #status::after 
                                        box-shadow: none; border: 0; }
   header h1::after, #status::before, #status::after { content: none; }
   header h1 { order: -2; }
-  #thread-list { position: sticky; top: 0; flex-direction: row; width: auto; padding: 8px 16px 6px;
+  #breadcrumb { position: sticky; top: 0; flex-direction: row; width: auto; padding: 8px 16px 6px;
                  overflow-x: auto; background: var(--bg); border-bottom: 1px solid var(--rail); }
-  #thread-list::before { content: none; }
-  .thread-tab { font-size: 14px; }
+  #breadcrumb::before { content: none; }
+  .crumb { font-size: 14px; }
   #sidebar { width: auto; }
   .row { padding-right: 16px; }
 }

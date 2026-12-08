@@ -6,7 +6,7 @@
    page gives themes these hooks:
    - Each panel has a data-panel attribute with the panel's name, so a theme can place
      panels one at a time.
-   - The body's data-page attribute is "home", "thread" or "messages" (see js/threads.js).
+   - The body's data-page attribute is "home" or "reference" (see js/pages.js).
    - The home page has the feeds (#post-feeds), with a tab for each feed (see js/feeds.js).
    - Each group of messages from one sender is in a .group element (see js/log.js). */
 :root {

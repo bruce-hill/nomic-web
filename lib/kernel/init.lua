@@ -44,7 +44,7 @@ end
 local kernel_code = read(HERE .. "kernel.nom")
 
 -- The starting rules in a directory, like rules/, in the order of their numbers. Each
--- starting rule has its own file, like rules/01-messages.nom. Rules run in order. So a
+-- starting rule has its own file, like rules/01-replies.nom. Rules run in order. So a
 -- later rule, like a rule that a proposal adds, can redefine anything that an earlier
 -- rule defined.
 local function starting_rules(dir)

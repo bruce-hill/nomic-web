@@ -2,7 +2,7 @@
    design. The header is a dark green-grey bar with a green logo, the links and a bright
    green Submit button. The page is a pale grey-green, and the content sits in lighter
    panels with thin borders. The home page is a grid of framed thumbnails, each with its
-   title in bold green and "by ~artist" in grey below it. A thread's page is a deviation: the
+   title in bold green and "by ~artist" in grey below it. A reference's page is a deviation: the
    artwork on a darker green stage, the title, the artist, the description and a row of
    classic buttons, and then the comments in pale green boxes. The side panel is a column
    of pale panels. The whole page scrolls. The dark mode keeps the layout, but the page and
@@ -166,23 +166,23 @@ header h1 a::before { content: "" / ""; width: 17px; height: 24px; background: v
 :is(#toggle-sidebar, #open-settings):hover { background: var(--bar-icon-hover);
                                              color: var(--bar-text); }
 
-/* The threads are a band of small tabs under the header. The first tab goes to the home
+/* The crumbs are a band of small tabs under the header. The first tab goes to the home
    page. */
-#thread-list { position: static; flex-wrap: wrap; gap: 4px; max-width: none; margin: 0 -16px; padding: 8px 16px;
+#breadcrumb { position: static; flex-wrap: wrap; gap: 4px; max-width: none; margin: 0 -16px; padding: 8px 16px;
                overflow: visible; border: 0; border-bottom: 1px solid var(--border); background: var(--band-2); }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { max-width: 240px; height: 24px; padding: 0 10px; border: 1px solid var(--button-border);
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { max-width: 240px; height: 24px; padding: 0 10px; border: 1px solid var(--button-border);
               border-radius: 3px; background: var(--button); box-shadow: var(--highlight); color: var(--link);
               font-size: 11px; font-weight: 700; line-height: 22px; }
-.thread-tab:hover { background: var(--button-hover); color: var(--link); }
-.thread-tab[aria-current=page] { border-color: var(--bar-bottom); background: var(--bar-top); box-shadow: none;
+.crumb:hover { background: var(--button-hover); color: var(--link); }
+.crumb[aria-current=page] { border-color: var(--bar-bottom); background: var(--bar-top); box-shadow: none;
                                  color: var(--bar-text); }
-.thread-tab:first-child { font-size: 0; }
-.thread-tab:first-child::before { content: "« Browse" / "Home"; font-size: 11px; }
+.crumb:first-child { font-size: 0; }
+.crumb:first-child::before { content: "« Browse" / "Home"; font-size: 11px; }
 
 /* The feeds are tabs on top of the gallery's panel. The current tab joins the panel. */
-[data-page=home] :is(.feed, #thread-menu) { display: none; }
+[data-page=home] :is(.feed, #page-menu) { display: none; }
 #post-feeds { max-width: none; margin: 16px 0 0; padding: 0; }
 .feed-tabs { gap: 2px; margin: 0; padding: 0 0 0 8px; border: 0; }
 button.feed-tab { position: relative; top: 1px; height: 28px; padding: 0 14px; border: 1px solid var(--border);
@@ -226,20 +226,20 @@ button.reaction.mine { border-color: var(--bar-bottom); background: var(--button
                        color: var(--text); }
 .feed-item button.reaction { height: 20px; padding: 0 5px; font-size: 10px; }
 
-/* A thread's page is a deviation. The artwork is framed on a darker green stage, and the
+/* A reference's page is a deviation. The artwork is framed on a darker green stage, and the
    title, the artist, the description and the buttons are on a pale panel below it. */
-:is(#thread-menu, #thread-profile) { width: auto; max-width: none; margin: 16px 0 0; padding: 0 16px 14px;
+:is(#page-menu, #page-profile) { width: auto; max-width: none; margin: 16px 0 0; padding: 0 16px 14px;
                                      gap: 8px; border: 1px solid var(--border); border-radius: 0; background: var(--light);
                                      box-shadow: var(--highlight); }
-#thread-profile { padding-top: 14px; }
+#page-profile { padding-top: 14px; }
 /* The stage is the top of the panel's background, and the artwork is framed in its middle */
-#thread-menu { background: linear-gradient(var(--band) 0 400px, var(--border) 400px 401px, var(--light) 401px); }
-#thread-menu::before { content: ""; align-self: center; width: min(80%, 480px); height: 320px; margin: 34px 0 30px;
+#page-menu { background: linear-gradient(var(--band) 0 400px, var(--border) 400px 401px, var(--light) 401px); }
+#page-menu::before { content: ""; align-self: center; width: min(80%, 480px); height: 320px; margin: 34px 0 30px;
                        border: 6px solid var(--frame); outline: 1px solid var(--frame-edge);
                        box-shadow: var(--frame-shadow-large); background: var(--art-1); }
-#thread-menu .heading { color: var(--text); font: 700 24px/1.2 var(--title-font); }
-#thread-menu .menu-section { font-size: 12px; }
-#thread-menu .menu-actions { gap: 6px; padding-top: 8px; border-top: 1px solid var(--band); }
+#page-menu .heading { color: var(--text); font: 700 24px/1.2 var(--title-font); }
+#page-menu .menu-section { font-size: 12px; }
+#page-menu .menu-actions { gap: 6px; padding-top: 8px; border-top: 1px solid var(--band); }
 .menu-actions .buttons + .buttons > button:first-child { margin-left: 0; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { height: 26px; padding: 0 12px; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button.secondary { border-color: var(--green-edge);
@@ -334,8 +334,8 @@ button.rule-ref { padding: 0 5px; }
   #new-proposal { margin-left: auto; padding: 0 8px; }
   #new-proposal span { display: none; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; margin: 0; padding: 8px; background: var(--bg); }
-  #thread-list { flex-wrap: nowrap; margin: 0 -8px; padding: 8px; overflow-x: auto; scrollbar-width: none; }
+  #breadcrumb { flex-wrap: nowrap; margin: 0 -8px; padding: 8px; overflow-x: auto; scrollbar-width: none; }
   .feed-items { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 14px 6px; }
-  #thread-menu { background: linear-gradient(var(--band) 0 260px, var(--border) 260px 261px, var(--light) 261px); }
-  #thread-menu::before { height: 200px; margin: 24px 0 24px; }
+  #page-menu { background: linear-gradient(var(--band) 0 260px, var(--border) 260px 261px, var(--light) 261px); }
+  #page-menu::before { height: 200px; margin: 24px 0 24px; }
 }

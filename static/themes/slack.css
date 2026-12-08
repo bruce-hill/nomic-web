@@ -1,6 +1,6 @@
 /* The slack theme: a team chat app in its classic aubergine colors. A dark aubergine bar
    runs across the top of the window. The workspace's name, the button for a new post and
-   the channels are in an aubergine column on the left. The home page and the threads are
+   the channels are in an aubergine column on the left. The home page and the crumbs are
    the channels, and the home page is "# general". In the light mode, the main pane is
    white, with the channel's name in a bar at its top. In the dark mode, the main pane is
    a near-black grey, and the aubergine is darker. Each message has a square picture with
@@ -134,19 +134,19 @@ header h1 a::after { content: " ⌄" / ""; font-size: 15px; font-weight: 400; ve
 #new-proposal span { display: none; }
 
 /* The channels are a list below the workspace's name. The selected channel is blue. */
-#thread-list { position: fixed; left: 0; top: calc(var(--top) + 50px); bottom: 0; z-index: 2; width: var(--channels);
+#breadcrumb { position: fixed; left: 0; top: calc(var(--top) + 50px); bottom: 0; z-index: 2; width: var(--channels);
                display: flex; flex-direction: column; gap: 0; max-width: none; margin: 0; padding: 0 8px 12px;
                overflow-x: hidden; overflow-y: auto; border: 0; background: var(--column); }
-#thread-list::before { content: "▾  Channels"; padding: 14px 10px 4px; color: var(--column-text); font-size: 15px; }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { flex: none; max-width: none; height: 28px; padding: 0 10px 0 16px; border-radius: 6px; background: none;
+#breadcrumb::before { content: "▾  Channels"; padding: 14px 10px 4px; color: var(--column-text); font-size: 15px; }
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { flex: none; max-width: none; height: 28px; padding: 0 10px 0 16px; border-radius: 6px; background: none;
               color: var(--column-text); font-size: 15px; font-weight: 400; line-height: 28px; }
-.thread-tab::before { content: "#" / ""; display: inline-block; width: 22px; font-size: 15px; opacity: .8; }
-.thread-tab:hover { background: var(--column-hover); color: var(--column-text); text-decoration: none; }
-.thread-tab[aria-current=page] { background: var(--selected); box-shadow: none; color: var(--column-bright); }
-.thread-tab:first-child { font-size: 0; }
-.thread-tab:first-child::after { content: "general" / ""; font-size: 15px; }
+.crumb::before { content: "#" / ""; display: inline-block; width: 22px; font-size: 15px; opacity: .8; }
+.crumb:hover { background: var(--column-hover); color: var(--column-text); text-decoration: none; }
+.crumb[aria-current=page] { background: var(--selected); box-shadow: none; color: var(--column-bright); }
+.crumb:first-child { font-size: 0; }
+.crumb:first-child::after { content: "general" / ""; font-size: 15px; }
 
 /* The messages scroll */
 #log { padding: 0 0 12px; }
@@ -156,7 +156,7 @@ header h1 a::after { content: " ⌄" / ""; font-size: 15px; font-weight: 400; ve
 
 /* The home page is "# general": the channel's name and its tabs, and then the posts as
    messages */
-[data-page=home] :is(.feed, #thread-menu) { display: none; }
+[data-page=home] :is(.feed, #page-menu) { display: none; }
 #post-feeds { max-width: none; margin: 0; padding: 0; }
 #post-feeds::before { content: "# general"; position: sticky; top: 0; z-index: 1; display: block; height: 40px; padding: 10px 20px 0;
                       background: var(--bg); font: 900 18px var(--sans); }
@@ -168,7 +168,7 @@ button.feed-tab:hover { background: none; color: var(--text); filter: none; }
 button.feed-tab[aria-selected=true] { border-bottom-color: var(--column); color: var(--text); }
 .feed-items { gap: 0; }
 /* Each post is a message: a square picture, the starter's name and the time, the title as
-   a bold link, the start of the body, the reactions and a link to the thread's replies */
+   a bold link, the start of the body, the reactions and a link to the post's replies */
 .feed-item { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0;
              padding: 8px 20px 8px 72px; border: 0; border-radius: 0; background: none; }
 .feed-item::before { content: ""; position: absolute; left: 20px; top: 12px; width: 36px; height: 36px; border-radius: 8px;
@@ -193,11 +193,11 @@ button.reaction:hover:not(:disabled) { border-color: var(--control-border); back
 button.reaction.mine { border-color: var(--reaction-mine-border); background: var(--reaction-mine); box-shadow: none;
                        color: var(--accent); }
 
-/* A thread's page has the channel's name in a bar at the top, and the post below it */
-#thread-menu { width: auto; max-width: none; margin: 0 0 4px; padding: 10px 20px 14px; gap: 6px; border: 0;
+/* A reference's page has the channel's name in a bar at the top, and the post below it */
+#page-menu { width: auto; max-width: none; margin: 0 0 4px; padding: 10px 20px 14px; gap: 6px; border: 0;
                border-bottom: 1px solid var(--border); border-radius: 0; background: var(--bg); }
-#thread-menu .heading { font: 900 18px/1.3 var(--sans); }
-#thread-menu .heading::before { content: "# " / ""; }
+#page-menu .heading { font: 900 18px/1.3 var(--sans); }
+#page-menu .heading::before { content: "# " / ""; }
 .menu-actions .buttons + .buttons > button:first-child { margin-left: 0; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { height: 28px; padding: 0 12px;
   border: 1px solid var(--button-border); border-radius: 4px; background: var(--button); color: var(--text);
@@ -300,12 +300,12 @@ button.rule-ref { padding: 0 6px; }
   #status, #users { display: none; }
   #views { margin-left: auto; }
   #views button { padding: 0 8px; }
-  #thread-list { position: sticky; top: 0; flex-direction: row; gap: 2px; width: auto; padding: 6px 8px; overflow-x: auto;
+  #breadcrumb { position: sticky; top: 0; flex-direction: row; gap: 2px; width: auto; padding: 6px 8px; overflow-x: auto;
                  scrollbar-width: none; }
-  #thread-list::before { content: none; }
-  .thread-tab { padding: 0 10px; }
+  #breadcrumb::before { content: none; }
+  .crumb { padding: 0 10px; }
   .feed-tabs { top: 40px; }
-  .thread-tab::before { width: auto; margin-right: 2px; }
+  .crumb::before { width: auto; margin-right: 2px; }
   #post-feeds::before { display: none; }
   #sidebar { width: auto; border: 0; }
   .row { padding-left: 12px; padding-right: 12px; }

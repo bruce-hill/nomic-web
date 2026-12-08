@@ -1,6 +1,6 @@
 /* The hackernews theme: a link aggregator's plain page. The page is a beige column on a
    white background, under an orange bar with the logo and the links. The home page is a
-   numbered list of posts, each with a line of small grey text under it. A thread's page is
+   numbered list of posts, each with a line of small grey text under it. A reference's page is
    the post's title and text, and then the comments. Each group of messages is a comment
    with a grey line of its author and its time, and there are no pictures. The side panel
    is a narrow column of plain sections on the right. Everything is in small Verdana. In
@@ -118,23 +118,23 @@ header h1 a::before { content: "N" / ""; display: grid; place-items: center; wid
 :is(#toggle-sidebar, #open-settings) svg { width: 15px; height: 15px; }
 #toggle-sidebar[aria-expanded=true] { color: var(--on-accent); }
 
-/* The threads are a line of small grey links under the bar. The current thread is black. */
-#thread-list { position: static; flex-wrap: wrap; gap: 0; max-width: none; margin: 0; padding: 6px 10px 2px;
+/* The crumbs are a line of small grey links under the bar. The current crumb is black. */
+#breadcrumb { position: static; flex-wrap: wrap; gap: 0; max-width: none; margin: 0; padding: 6px 10px 2px;
                overflow: visible; border: 0; background: none; font-size: var(--sub-size); }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { max-width: 240px; padding: 0; border-radius: 0; color: var(--muted); font-size: var(--sub-size); }
-.thread-tab:hover { background: none; color: var(--muted); text-decoration: underline; }
-.thread-tab:not(:first-child)::before { content: "|" / ""; margin: 0 4px; color: var(--muted); }
-.thread-tab:first-child { font-size: 0; }
-.thread-tab:first-child::after { content: "front page"; font-size: var(--sub-size); }
-.thread-tab[aria-current=page] { background: none; box-shadow: none; color: var(--text); }
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { max-width: 240px; padding: 0; border-radius: 0; color: var(--muted); font-size: var(--sub-size); }
+.crumb:hover { background: none; color: var(--muted); text-decoration: underline; }
+.crumb:not(:first-child)::before { content: "|" / ""; margin: 0 4px; color: var(--muted); }
+.crumb:first-child { font-size: 0; }
+.crumb:first-child::after { content: "front page"; font-size: var(--sub-size); }
+.crumb[aria-current=page] { background: none; box-shadow: none; color: var(--text); }
 
 /* The home page is the front page: the feeds are links at the top, and the posts are a
    numbered list (see js/feeds.js). Each post has its title, and then a grey line with its
    starter, its last time, its replies and its reactions. The vote arrows are in a column
    between the rank and the title. */
-[data-page=home] :is(.feed, #thread-menu) { display: none; }
+[data-page=home] :is(.feed, #page-menu) { display: none; }
 #post-feeds { max-width: none; margin: 0; padding: 4px 10px 10px; }
 .feed-tabs { gap: 0; margin: 0 0 8px; border: 0; }
 button.feed-tab { padding: 0; border: 0; color: var(--muted); font-size: var(--sub-size); font-weight: 400; }
@@ -178,12 +178,12 @@ button.reaction[data-emoji="👍"] .reaction-count::after { content: " up"; }
 button.reaction[data-emoji="👎"] .reaction-count::after { content: " down"; }
 button.reaction:is([data-emoji="👍"], [data-emoji="👎"]):not(:has(.reaction-count)) { padding: 0; }
 
-/* A thread's page starts with the post: its title, its grey lines, and its buttons */
-#thread-menu { width: auto; max-width: none; margin: 0; padding: 8px 10px 8px 44px; gap: 6px; border: 0; border-radius: 0;
+/* A reference's page starts with the post: its title, its grey lines, and its buttons */
+#page-menu { width: auto; max-width: none; margin: 0; padding: 8px 10px 8px 44px; gap: 6px; border: 0; border-radius: 0;
                background: none; font-size: var(--comment-size); }
-#thread-menu .heading { font: var(--title-size)/1.35 var(--sans); }
-#thread-menu .text { color: var(--muted); font-size: var(--sub-size); }
-#thread-menu .menu-actions { gap: 4px; }
+#page-menu .heading { font: var(--title-size)/1.35 var(--sans); }
+#page-menu .text { color: var(--muted); font-size: var(--sub-size); }
+#page-menu .menu-actions { gap: 4px; }
 .feed { max-width: none; margin: 0; padding: 4px 10px 0 44px; }
 .feed > button.older { margin: 4px 0 8px; padding: 0; border: 0; background: none; color: var(--muted);
                        font-size: var(--sub-size); }
@@ -273,7 +273,7 @@ button.panel-edit:hover:not(:disabled) { background: none; text-decoration: unde
   #sidebar { position: absolute; inset: 0; max-height: none; padding: 10px; background: var(--bg); }
   #new-proposal { padding: 0; }
   #new-proposal span { display: inline; }
-  #thread-menu, .feed { padding-left: 10px; }
+  #page-menu, .feed { padding-left: 10px; }
 }
 @media (max-width: 600px) {
   header h1 a { font-size: 0; }

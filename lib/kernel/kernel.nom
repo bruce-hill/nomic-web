@@ -58,8 +58,8 @@
     $fn = (\(func \$body) as lua)
     return (Lua "kernel_show_stack($fn)")
 
-# A list of widgets that the page shows a page at a time, newest last, like the messages of
-# a thread. Each widget in the body is an item of the list.
+# A list of widgets that the page shows a page at a time, newest last, like the replies of
+# a post. Each widget in the body is an item of the list.
 (show list $body) compiles to:
     $fn = (\(func \$body) as lua)
     return (Lua "kernel_show_list($fn)")
@@ -85,7 +85,7 @@
     $call_lua = (clickable call $call)
     return (Lua "kernel_remove_menu($call_lua, $($name as lua));")
 
-# A section of a clickable call's page, like (page "Messages" on (Post $id) for $viewer:
+# A section of a clickable call's page, like (page "Replies" on (Post $id) for $viewer:
 # ...). The page shows the call's menu and then the page's sections. A menu doesn't show
 # the page's sections.
 (page $name on $call for $viewer $body) compiles to:

@@ -1,12 +1,12 @@
-# A reaction is an emoji on a message or a post, like 👍. Only a person's own request
-# reacts or takes a reaction back.
+# A reaction is an emoji on a reply or a post, like 👍. Only a person's own request reacts
+# or takes a reaction back.
 ($person reacted $emoji to $target) is an event with checks:
     unless ($person is saying (react $emoji to $target)):
         $person lacks "a request to react to this"
 
     check that $person isn't banned
-    unless (($target is a message) or ($target is a post)):
-        deny "You can only react to a message or a post."
+    unless (($target is a reply) or ($target is a post)):
+        deny "You can only react to a reply or a post."
 
     unless ((the standard reaction emojis) contains $emoji):
         deny "You can't react with $emoji."
@@ -39,7 +39,7 @@ when $person says (take back $emoji from $target):
 # reacts with them
 (the reactions that a post always shows) means {"👍", "👎"}
 
-# You can't react to your own messages and posts
+# You can't react to your own replies and posts
 ($person can react to $target) means:
     if ($target is hidden): return (no)
     if ($target is a post): return ($person != (the author of the post $target))
@@ -78,11 +78,11 @@ when $person says (take back $emoji from $target):
 
     return $reactions
 
-menu "React" on (Message $id) for $viewer:
-    $message = (Message $id)
-    unless ($viewer can react to $message): return
+menu "React" on (Reply $id) for $viewer:
+    $reply = (Reply $id)
+    unless ($viewer can react to $reply): return
     for $emoji in (the standard reaction emojis):
-        if ($viewer has reacted $emoji to $message):
-            button "-$emoji": take back $emoji from (Message $id)
+        if ($viewer has reacted $emoji to $reply):
+            button "-$emoji": take back $emoji from (Reply $id)
         ..else:
-            button "$emoji": react $emoji to (Message $id)
+            button "$emoji": react $emoji to (Reply $id)

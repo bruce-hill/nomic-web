@@ -1,12 +1,12 @@
 // References (see lib/references.lua) are calls of clickable actions whose arguments are
-// numbers or quoted text, like (Proposal 15), (Message 42) or (Person "guest:alice"). The
+// numbers or quoted text, like (Proposal 15), (Reply 42) or (Person "guest:alice"). The
 // page keeps and sends a reference's text. The page shows a reference as something else,
 // like a person's name, but that display is an add-on, and the text works without it (see
 // refs.js). The server says which actions are clickable, as patterns with "$" for each
 // argument, like "Proposal $" (see Sandbox:clickable_list). The page knows the kernel's
 // clickable actions before the server says.
 const LITERAL = String.raw`([0-9]+(?:\.[0-9]+)?|"[^"\n$]*")`;
-const KERNEL = ["Person $", "Message $", "Timestamp $", "Rule $"];
+const KERNEL = ["Person $", "Reply $", "Timestamp $", "Rule $"];
 let patterns = [];
 
 // Set the clickable actions. The list's format is [{stub, pattern, rule}].

@@ -4,16 +4,16 @@
 
 # A message is an event. Only a person's own request sends a message from them. A message
 # from the game has no sender.
-($sender sent $content in $thread) is an event called (Message $n) with checks:
+($sender sent $content in $post) is an event called (Reply $n) with checks:
     if ($sender == (nil)): return
     unless (
-        ($sender is saying (say $content in $thread)) or
-        ..(($thread == (Room 1)) and ($sender is saying (say $content)))
+        ($sender is saying (say $content in $post)) or
+        ..(($post == (Room 1)) and ($sender is saying (say $content)))
     ): $sender lacks "a request to send this message"
 
 ($value is a message) means ($value is the time ((?) sent (?) in (?)))
-# The kernel's tests talk in a room, since every message goes in a thread. Text that a test
-# says without a thread goes in (Room 1) (see harness.say).
+# The kernel's tests talk in a room, since every reply goes in a post. Text that a test
+# says without a post goes in (Room 1) (see harness.say).
 (Room $n) is clickable
 (announce $message) means: (nil) sent $message in (Room 1)
 

@@ -29,10 +29,10 @@ export function fullTitle(text) {
 const EMOJI = {Proposal: "📝", Rule: "📜"};
 
 // A reference as plain text, the way the page shows it. A person shows as "@" and their
-// name, and a time as the date and time. Anything else shows
-// as the reference's text without parentheses, with the emoji of its kind, like "📝
-// Proposal 15". The full title shows where there's room, like when someone hovers over a
-// thread's name in the list of threads (see fullTitle).
+// name, and a time as the date and time. Anything else shows as the reference's text
+// without parentheses, with the emoji of its kind, like "📝 Proposal 15". The full title
+// shows where there's room, like when someone hovers over a page's name in the breadcrumb
+// (see fullTitle).
 export function displayText(ref) {
   if (ref.kind === "Person" && typeof ref.args[0] === "string") return "@" + fullNameOf(ref.args[0]);
   // A private event, like a direct message, shows as its number in its owner's scope

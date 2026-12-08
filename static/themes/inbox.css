@@ -1,7 +1,7 @@
 /* The inbox theme: a webmail inbox. The header has the mail's logo and the person's
    status. The column on the left has the Compose button, the Inbox and Rules folders, and
-   the threads as labels. The home page is the inbox: each feed is a category tab, and each
-   post is one line with its starter, its title and the start of its body. A thread's page
+   the crumbs as labels. The home page is the inbox: each feed is a category tab, and each
+   post is one line with its starter, its title and the start of its body. A reference's page
    is a conversation of emails. Each group of messages is one email, and the box for
    writing a message is a reply box. The proposal editor is a compose window in the
    corner. The rules page has a search bar and filter chips. The light mode is white cards
@@ -146,39 +146,39 @@ header h1 a:hover { text-decoration: none; }
    home page's tab is a chip, and the Inbox shows only on the other pages. */
 #views { position: fixed; left: 0; top: calc(var(--header-height) + 80px); z-index: 2; width: calc(var(--nav-width) - 16px);
          flex-direction: column; gap: 0; padding: 0; border-radius: 0; background: none; }
-#views button, .thread-tab { display: flex; align-items: center; gap: 18px; height: 32px; padding: 0 12px 0 26px;
+#views button, .crumb { display: flex; align-items: center; gap: 18px; height: 32px; padding: 0 12px 0 26px;
                              border-radius: 0 16px 16px 0; background: none; box-shadow: none;
                              color: var(--folder-text); font: 400 14px var(--sans); text-align: left; }
-#views button:hover, .thread-tab:hover { background: var(--control-hover); color: var(--folder-text); filter: none;
+#views button:hover, .crumb:hover { background: var(--control-hover); color: var(--folder-text); filter: none;
                                          text-decoration: none; }
-#views button[aria-pressed=true], .thread-tab[aria-current=page] { background: var(--selected); box-shadow: none;
+#views button[aria-pressed=true], .crumb[aria-current=page] { background: var(--selected); box-shadow: none;
                                                                    color: var(--compose-text); font-weight: 700; }
-:is(#views button, .thread-tab)::before { content: ""; flex: none; width: 20px; height: 20px; background: currentColor;
+:is(#views button, .crumb)::before { content: ""; flex: none; width: 20px; height: 20px; background: currentColor;
                                           mask: var(--icon-label) center / contain no-repeat; }
-#views button[data-view=posts]::before, .thread-tab:first-child::before { mask-image: var(--icon-inbox); }
+#views button[data-view=posts]::before, .crumb:first-child::before { mask-image: var(--icon-inbox); }
 #views button[data-view=rules]::before { mask-image: var(--icon-rules); }
 #views button[data-view=game]::before { mask-image: var(--icon-game); }
-#views button[data-view=posts], .thread-tab:first-child { gap: 0; font-size: 0; }
-#views button[data-view=posts]::after, .thread-tab:first-child::after { content: "Inbox" / ""; margin-left: 18px;
+#views button[data-view=posts], .crumb:first-child { gap: 0; font-size: 0; }
+#views button[data-view=posts]::after, .crumb:first-child::after { content: "Inbox" / ""; margin-left: 18px;
                                                                        font-size: 14px; }
 #views button[data-view=posts][aria-pressed=true] { visibility: hidden; }
 
-/* The threads are labels under the folders */
-#thread-list { position: fixed; left: 0; top: calc(var(--header-height) + 160px); bottom: 0; z-index: 2;
+/* The crumbs are labels under the folders */
+#breadcrumb { position: fixed; left: 0; top: calc(var(--header-height) + 160px); bottom: 0; z-index: 2;
                display: flex; flex-direction: column; gap: 0; width: calc(var(--nav-width) - 16px); max-width: none;
                margin: 0; padding: 0 0 16px; overflow-x: hidden; overflow-y: auto; background: none; border: 0;
                scrollbar-width: none; }
-#thread-list::before { content: "Labels"; order: 1; padding: 16px 16px 8px 26px; color: var(--folder-text);
+#breadcrumb::before { content: "Labels"; order: 1; padding: 16px 16px 8px 26px; color: var(--folder-text);
                        font-size: 16px; font-weight: 500; }
-#thread-list:hover { scrollbar-width: thin; }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { flex: none; max-width: none; order: 2; }
-.thread-tab:first-child { position: fixed; top: calc(var(--header-height) + 80px); left: 0;
+#breadcrumb:hover { scrollbar-width: thin; }
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { flex: none; max-width: none; order: 2; }
+.crumb:first-child { position: fixed; top: calc(var(--header-height) + 80px); left: 0;
                           width: calc(var(--nav-width) - 16px); }
-.thread-tab:not(:first-child) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.crumb:not(:first-child) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
                                 line-height: 32px; }
-.thread-tab:not(:first-child)::before { display: inline-block; margin-right: 18px; vertical-align: -5px; }
+.crumb:not(:first-child)::before { display: inline-block; margin-right: 18px; vertical-align: -5px; }
 
 /* The inbox. Each feed is a category tab, and the selected tab has a bar under it. */
 #log { padding: 0; }
@@ -216,11 +216,11 @@ button.feed-tab[aria-selected=true]::after { content: ""; position: absolute; le
 .feed-starter, .feed-item .reactions { position: relative; z-index: 1; }
 .feed-empty, .feed-problem { margin: 0; padding: 16px 24px; }
 
-/* A thread's page is a conversation. The title is at the top, with a chip for its folder. */
-#thread-menu { width: auto; max-width: none; margin: 0; padding: 20px 24px 8px 72px; border: 0; border-radius: 0;
+/* A reference's page is a conversation. The title is at the top, with a chip for its folder. */
+#page-menu { width: auto; max-width: none; margin: 0; padding: 20px 24px 8px 72px; border: 0; border-radius: 0;
                background: none; }
-#thread-menu .heading { font: 400 22px/28px var(--sans); }
-#thread-menu > .menu-section:first-child > h3 + .heading::after { content: "Inbox" / ""; margin-left: 10px;
+#page-menu .heading { font: 400 22px/28px var(--sans); }
+#page-menu > .menu-section:first-child > h3 + .heading::after { content: "Inbox" / ""; margin-left: 10px;
   padding: 1px 6px; border-radius: 4px; background: var(--chip); color: var(--label); font-size: 12px;
   vertical-align: 4px; }
 .feed { max-width: none; padding: 0 0 8px; }
@@ -352,16 +352,16 @@ button.panel-edit { border: 0; border-radius: 10px; background: var(--search); f
   body[data-page=home]:not(:has(#panes.hidden, #sidebar:not(.hidden))) #new-proposal { position: fixed; top: auto; left: auto;
     right: 16px; bottom: 16px; width: auto; height: 56px; padding: 0 20px 0 16px; border-radius: 16px; box-shadow: var(--card-shadow); }
   body[data-page=home]:not(:has(#panes.hidden, #sidebar:not(.hidden))) #new-proposal span { display: inline; }
-  #thread-list { position: sticky; top: 0; bottom: auto; flex-direction: row; gap: 8px; width: auto; padding: 8px 16px;
+  #breadcrumb { position: sticky; top: 0; bottom: auto; flex-direction: row; gap: 8px; width: auto; padding: 8px 16px;
                  overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--border); }
-  #thread-list::before { content: none; }
-  .thread-tab, .thread-tab:first-child { position: static; width: auto; max-width: 240px; height: 32px; gap: 8px;
+  #breadcrumb::before { content: none; }
+  .crumb, .crumb:first-child { position: static; width: auto; max-width: 240px; height: 32px; gap: 8px;
                                          padding: 0 12px; border: 1px solid var(--chip-border); border-radius: 8px;
                                          line-height: 30px; }
-  .thread-tab[aria-current=page] { border-color: transparent; }
-  .thread-tab:not(:first-child)::before { margin-right: 8px; }
-  .thread-tab:first-child { gap: 0; }
-  .thread-tab:first-child::after { margin-left: 8px; }
+  .crumb[aria-current=page] { border-color: transparent; }
+  .crumb:not(:first-child)::before { margin-right: 8px; }
+  .crumb:first-child { gap: 0; }
+  .crumb:first-child::after { margin-left: 8px; }
   .feed-tabs { padding: 0; overflow-x: auto; }
   button.feed-tab { flex: none; padding: 0 16px; }
   .feed-item { grid-template-columns: minmax(0, 1fr) auto auto; padding: 10px 16px; }
@@ -371,7 +371,7 @@ button.panel-edit { border: 0; border-radius: 10px; background: var(--search); f
   .feed-body { grid-column: 1 / -1; grid-row: 3; padding-left: 0; }
   .feed-body::before { content: none; }
   .feed-item .reactions { grid-column: 1 / -1; grid-row: 4; margin: 6px 0 0; }
-  #thread-menu { padding: 16px; }
+  #page-menu { padding: 16px; }
   .row { padding: 0 16px 0 12px; gap: 12px; }
   .feed > button.older { margin-left: 16px; }
   #sidebar { background: var(--panel); }

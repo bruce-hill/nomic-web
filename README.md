@@ -180,8 +180,8 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   form a table. An action that a view calls can show widgets too, so views can share
   widgets. Rules define views with `panel "Scoreboard" for $viewer: ...` and
   `menu "Vote" on (Proposal $n) for $viewer: ...`. A post's page shows the post's menu and
-  then the sections that `page "Messages" on (Post $id) for $viewer: ...` defines, like
-  the post's thread (see `rules/32-threads.nom`). A popup of the menu doesn't show the
+  then the sections that `page "Replies" on (Post $id) for $viewer: ...` defines, like
+  the post's replies (see `rules/32-post-pages.nom`). A popup of the menu doesn't show the
   page's sections.
 - **Buttons only run actions that players can say.** A button's code is calls of actions
   that players can say, with the arguments written out as the page shows them, like `vote
@@ -191,13 +191,13 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
 - **Panels, menus and pages can't change the game.** The game works out a panel, a menu
   or a page, and then undoes every change that its code made. The game only works out
   panels for people who are online.
-- **References are code.** Text mentions a clickable thing, like a person or a message, as
-  a call with literal arguments. Examples are `(Person "rc:1234")`, `(Message 42)` and
-  `(Proposal 15)`. A reference means the same in a message as in code. The page shows
+- **References are code.** Text mentions a clickable thing, like a person or a reply, as
+  a call with literal arguments. Examples are `(Person "rc:1234")`, `(Reply 42)` and
+  `(Proposal 15)`. A reference means the same in a reply as in code. The page shows
   references as pills. Clicking a pill opens a menu that rules define with `menu "Vote" on
   (Proposal $n) for $viewer: ...`. In people's code, a clickable call returns its text, so
-  a request has the text. A message's reference is the handle of the message's event, so
-  rules read a message with `($ref is the time ((?) sent ?$content in (?)))`. Rules
+  a request has the text. A reply's reference is the handle of the reply's event, so
+  rules read a reply with `($ref is the time ((?) sent ?$content in (?)))`. Rules
   read other references with `(Person $ref)` or `($ref as a reference to "Proposal")`. Clickable actions are capitalized, like types, so
   they don't clash with variables. For example, Nomsu would give the variable `$message`
   the same Lua name as an action named `(message $ref)`.

@@ -574,7 +574,7 @@ test("views: widgets", function()
     expect(not refused_widget({kind="button", label="Go", run="x", class="danger"}), "a button can have a style")
     expect(refused_widget({kind="button", label="Go", run="x", class="Not a name"}), "a style is a short name")
     expect(refused_widget({kind="nothing"}), "a widget has a kind")
-    expect(refused_widget({kind="message", reference="(Message 1)", parts={}}), "a message has a time")
+    expect(refused_widget({kind="message", reference="(Reply 1)", parts={}}), "a message has a time")
 end)
 
 test("views: styled buttons and text inputs", function()
@@ -1040,8 +1040,7 @@ end)
 
 test("view-reads: a query of one value reads only that value", function()
     -- A query that needs an argument to equal a value depends only on the new events with
-    -- that value. So a view of one thread doesn't change with a message in another
-    -- thread.
+    -- that value. So a view of one post doesn't change with a reply in another post.
     local game = game_with({"alice", "bob"})
     local sandbox = game.sandbox
     local function reads_of(code)
@@ -1053,11 +1052,11 @@ test("view-reads: a query of one value reads only that value", function()
     local any = reads_of("return (the number of times ((?) sent (?) in (?)))")
     h.say(game, "bob", "hi", "(Room 2)")
     expect(not sandbox:changed_since(room1) and sandbox:changed_since(any),
-        "a message in another thread doesn't change a read of one thread")
+        "a reply in another post doesn't change a read of one post")
     h.say(game, "bob", "hi", "(Room 1)")
-    expect(sandbox:changed_since(room1), "a message in the thread changes a read of the thread")
+    expect(sandbox:changed_since(room1), "a reply in the post changes a read of the post")
     -- A handle's event never changes once it has happened
-    local message = "(Message " .. h.latest_message(game) .. ")"
+    local message = "(Reply " .. h.latest_message(game) .. ")"
     local matched = reads_of("return (" .. message .. " is the time ((?) sent (?) in (?)))")
     h.say(game, "bob", "more", "(Room 1)")
     expect(not sandbox:changed_since(matched), "a new event doesn't change a read of a handle's event")

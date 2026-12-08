@@ -27,8 +27,8 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   event's argument is kept. `sqlite_queries.lua` is the base class of the two. Nothing in
   the folder depends on the kernel.
 - `lib/nomic/`: the game. `init.lua` keeps the kernel and the history of entries. The other
-  files add the methods for titles, panels, menus and the rules page. Messages, threads
-  and direct messages are the rules' events and views (see `rules/32-threads.nom` and
+  files add the methods for titles, panels, menus and the rules page. Replies
+  and direct messages are the rules' events and views (see `rules/32-post-pages.nom` and
   `rules/27-direct-messages.nom`).
 - `static/js/`: the page's scripts. `main.js` joins the game and starts each part of the
   page. Each part handles the server's messages about that part with `on` (see

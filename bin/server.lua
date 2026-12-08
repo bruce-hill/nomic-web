@@ -24,7 +24,7 @@
 -- for when a rule breaks the game.
 --
 -- With --rules, a new game starts with the starting rules in DIR instead of rules/. DIR
--- has a file for each starting rule, like rules/01-messages.nom. The database keeps the
+-- has a file for each starting rule, like rules/01-replies.nom. The database keeps the
 -- rules, but the game runs the starting rules again when it replays the whole history. So
 -- give the same --rules each time that the server starts.
 --

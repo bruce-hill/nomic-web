@@ -1,26 +1,25 @@
-# A reply notifies the people who engaged with the thread, if they can see the reply
-after ($sender sent $content in $thread) do (notify about the reply in $thread)
+# A reply notifies the people who engaged with the post, if they can see the reply
+after ($sender sent $content in $post) do (notify about the reply in $post)
 
-(notify about the reply in $thread) means:
-    $message = (the last time (?$sender sent (?) in $thread))
+(notify about the reply in $post) means:
+    $reply = (the last time (?$sender sent (?) in $post))
     if ($sender == (nil)): return
-    for $person in (the people who engaged with $thread):
+    for $person in (the people who engaged with $post):
         if ($person != $sender):
-            notify $person about $thread saying "$sender replied in $thread."
+            notify $person about $post saying "$sender replied in $post."
 
-# The people who engaged with a thread: the post's author, the people who sent a message
-# in the thread, and the people who voted on the post's proposal. The list has each person
-# once.
-(the people who engaged with $thread) means:
+# The people who engaged with a post: the post's author, the people who replied to it, and
+# the people who voted on the post's proposal. The list has each person once.
+(the people who engaged with $post) means:
     $people = {}
-    unless ($thread is a post): return $people
-    $author = (the author of the post $thread)
+    unless ($post is a post): return $people
+    $author = (the author of the post $post)
     if $author: add $author to $people
-    for $time in times (?$person sent (?) in $thread):
+    for $time in times (?$person sent (?) in $post):
         if ($person and (not ($people contains $person))):
             add $person to $people
 
-    $prop = (the proposal of $thread)
+    $prop = (the proposal of $post)
     if $prop:
         for $time in times (?$person voted (?) on $prop):
             unless ($people contains $person): add $person to $people

@@ -9,7 +9,7 @@ import {widgetElements} from "./widgets.js";
 // connection (addSystem). The console's log shows what the code that you run does: your
 // code's problems and the rules' replies to it (startRun, addProblem, addReply,
 // finishRun). The console opens to show them (see input.js). Only you see your logs.
-// Messages are in the threads, which the rules show on each post's page (see threads.js).
+// Replies are on the posts' pages, which the rules define (see pages.js).
 const log = $("feed"), results = $("console-log");
 
 // The code that you're running and its problems. `run` is set from when the server shows

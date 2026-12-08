@@ -1,5 +1,5 @@
 /* The forum theme: a message board from around 2003. The home page is the index of
-   topics, and each thread is a topic. A topic's page has the topic's posts from oldest to
+   topics, and each post is a topic. A topic's page has the topic's posts from oldest to
    newest, with the box for posting a reply at the end. The whole page scrolls, and the
    side panel is a column of boxes on the right. Each message is a post, with its author in
    a column on the left. Panels, menus and the rules are tables with blue headers. The text
@@ -129,24 +129,24 @@ header h1 { min-width: 150px; height: 56px; padding: 0 14px; display: grid; plac
 #toggle-sidebar, #open-settings { border: 0; background: none; color: var(--accent); border-radius: 0; }
 #toggle-sidebar:hover, #open-settings:hover { background: none; color: var(--hover-link); }
 
-/* The list of threads is the breadcrumb: the index, and then the topic that's showing */
-#thread-list { position: static; display: block; max-width: none; margin: 0 10px 8px; padding: 0; overflow: visible;
+/* The list of posts is the breadcrumb: the index, and then the topic that's showing */
+#breadcrumb { position: static; display: block; max-width: none; margin: 0 10px 8px; padding: 0; overflow: visible;
                background: none; border: 0; font-weight: bold; font-size: 12px; }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { display: none; padding: 0; border-radius: 0; color: var(--accent); font-size: 12px; white-space: normal; }
-.thread-tab:hover { color: var(--hover-link); background: none; text-decoration: underline; }
-.thread-tab:first-child, .thread-tab[aria-current=page] { display: inline; }
-.thread-tab:first-child { font-size: 0; }
-.thread-tab:first-child::before { content: "Nomic.party Index"; font-size: 12px; }
-.thread-tab[aria-current=page]:not(:first-child) { color: var(--text); background: none; box-shadow: none; }
-.thread-tab[aria-current=page]:not(:first-child)::before { content: "->"; margin: 0 6px; color: var(--text); }
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { display: none; padding: 0; border-radius: 0; color: var(--accent); font-size: 12px; white-space: normal; }
+.crumb:hover { color: var(--hover-link); background: none; text-decoration: underline; }
+.crumb:first-child, .crumb[aria-current=page] { display: inline; }
+.crumb:first-child { font-size: 0; }
+.crumb:first-child::before { content: "Nomic.party Index"; font-size: 12px; }
+.crumb[aria-current=page]:not(:first-child) { color: var(--text); background: none; box-shadow: none; }
+.crumb[aria-current=page]:not(:first-child)::before { content: "->"; margin: 0 6px; color: var(--text); }
 .feed { max-width: none; margin: 0 10px; }
 .feed > button.older { margin: 0 0 8px; }
 
 /* The home page is the board index: tabs to sort the topics, and a table of topics (see
    js/feeds.js) */
-[data-page=home] :is(.feed, #thread-menu) { display: none; }
+[data-page=home] :is(.feed, #page-menu) { display: none; }
 #post-feeds { margin: 0 10px; padding: 0; max-width: none; }
 .feed-tabs { gap: 14px; margin-bottom: 4px; border: 0; }
 button.feed-tab { padding: 0; border: 0; background: none; color: var(--accent); font: bold 11px var(--sans); }
@@ -167,11 +167,11 @@ button.feed-tab[aria-selected=true] { color: var(--text); }
 .feed-body, .reactions { grid-column: 1; margin: 0; font-size: 11px; }
 .feed-empty, .feed-problem { padding: 6px 8px; background: var(--row1); }
 
-/* A thread's topic, like a proposal and its vote, is the thread's poll at the top */
-:is(#thread-menu, #thread-profile) { width: auto; max-width: none; margin: 0 10px 10px; padding: 8px 10px; gap: 8px;
+/* A page's topic, like a proposal and its vote, is the page's poll at the top */
+:is(#page-menu, #page-profile) { width: auto; max-width: none; margin: 0 10px 10px; padding: 8px 10px; gap: 8px;
                                      border-radius: 0; font-size: 12px; background: var(--row1); }
-#thread-menu .heading { font-size: 16px; }
-#thread-menu .menu-actions { padding-top: 8px; border-top: 1px dotted var(--rule-line); }
+#page-menu .heading { font-size: 16px; }
+#page-menu .menu-actions { padding-top: 8px; border-top: 1px dotted var(--rule-line); }
 
 /* A group of messages from one author is a post (see .group in js/log.js). The author's
    name and picture are in the shaded column on the left. The messages are on the right,

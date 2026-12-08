@@ -4,7 +4,7 @@ import {send} from "./connection.js";
 import {formatMessage} from "./format.js";
 import {nameNode} from "./people.js";
 import {fullTitle} from "./refs.js";
-import {threadAddress} from "./messages.js";
+import {pageAddress} from "./address.js";
 import {patchChildren} from "./widgets.js";
 
 // Feeds are lists of posts that the rules define (see feed $name for $viewer in
@@ -94,11 +94,11 @@ function fillReaction(button, {emoji, count, mine}, reference) {
 }
 
 // An item for a post in a feed. The item shows the post's topic as a link to the post's
-// thread, the post's starter, the number of replies, the start of the post's body and
-// the post's reactions.
+// page, the post's starter, the number of replies, the start of the post's body and the
+// post's reactions.
 function postItem({post, author, body: bodyText, reactions: reacted, replies: count}) {
   const item = element("article", "feed-item");
-  const title = element("a", "feed-title", fullTitle(post) || post, {href: threadAddress(post), dataset: {post}});
+  const title = element("a", "feed-title", fullTitle(post) || post, {href: pageAddress(post), dataset: {post}});
   const meta = element("div", "feed-meta");
   const authorId = typeof author === "string" && author.match(PERSON)?.[1];
   meta.append(authorId ? nameNode(authorId, "feed-starter") : element("span", "feed-starter", "Game"));
@@ -151,6 +151,6 @@ function retitlePosts() {
 
 export function initFeeds() {
   on("feeds", (msg) => setFeeds(msg.feeds));
-  // The threads keep the titles, and threads.js handles "titles" first (see main.js)
+  // The pages keep the titles, and pages.js handles "titles" first (see main.js)
   on("titles", retitlePosts);
 }

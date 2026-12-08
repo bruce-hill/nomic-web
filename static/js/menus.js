@@ -2,7 +2,7 @@ import {element} from "./dom.js";
 import {on} from "./events.js";
 import {online, sendJSON} from "./connection.js";
 import {widgetElements, patchChildren, patchWidgets} from "./widgets.js";
-import {threadAddress} from "./messages.js";
+import {pageAddress} from "./address.js";
 import {fullTitle} from "./refs.js";
 
 // Menus that the rules define for clicked things, like a message or a person (see
@@ -17,8 +17,8 @@ import {fullTitle} from "./refs.js";
 let requests = 0;
 // The open menu, or null. The format is {request, box, empty, shown}.
 let current = null;
-// The menu at the top of a thread's page (see threads.js), or null. The format is
-// {box, reference}. The server keeps one open menu for each person, so closeMenuIn asks for
+// The menu at the top of a reference's page (see pages.js), or null. The format is {box,
+// reference}. The server keeps one open menu for each person, so closeMenuIn asks for
 // this menu again when a popup's menu closes.
 let standing = null;
 // How long a menu's buttons stay disabled after it changes. The delay keeps a click that
@@ -36,7 +36,7 @@ export function fillMenu(box, reference, empty, settleFirst = false) {
 }
 
 // Ask for the menu of something like fillMenu does, but keep the box's contents until the
-// answers come. The box at the top of a thread's page gets the thing's page, which has
+// answers come. The box at the top of a reference's page gets the thing's page, which has
 // the menu's sections and then the page's own sections (see Kernel:menu).
 function askForMenu(box, reference, empty, settleFirst = false) {
   const request = ++requests;
@@ -51,7 +51,7 @@ function askForMenu(box, reference, empty, settleFirst = false) {
 }
 
 // If the open menu is inside `container`, like a popup that was closed, close it and tell
-// the server. The menu at the top of a thread's page keeps its old contents while the
+// the server. The menu at the top of a reference's page keeps its old contents while the
 // page asks for the menu again. Emptying the menu would shrink the log, and then Firefox
 // would lose the log's scroll position.
 function closeMenuIn(container) {
@@ -62,8 +62,8 @@ function closeMenuIn(container) {
   if (standing && standing.box.isConnected) askForMenu(standing.box, standing.reference);
 }
 
-// Show the menu of a thread's topic at the top of the thread's page. Show nothing if the
-// thread has no topic.
+// Show the menu of a page's topic at the top of the page. Show nothing if the page has no
+// topic.
 export function fillStandingMenu(box, reference) {
   if (standing && standing.box === box && standing.reference === reference) return;
   standing = reference ? {box, reference} : null;
@@ -80,13 +80,13 @@ function sectionElement(section) {
   return element("section", "menu-section", [element("h3", null, String(section.name)), ...shown]);
 }
 
-// Show a thread's page. The page doesn't show the sections' names. A run of sections that
-// have only buttons, like a post's reactions and its other actions, is one row of
+// Show a reference's page. The page doesn't show the sections' names. A run of sections
+// that have only buttons, like a post's reactions and its other actions, is one row of
 // buttons. The other sections are blocks of their own, like a post's byline and body, and
-// the thread's messages with the box to reply. Each block keeps its element, and the
-// element keeps the widgets that didn't change, so the text that someone is typing in the
-// box to reply survives a new message.
-function showThreadMenu(box, sections) {
+// the page's replies with the box to reply. Each block keeps its element, and the element
+// keeps the widgets that didn't change, so the text that someone is typing in the box to
+// reply survives a new message.
+function showPageMenu(box, sections) {
   const blocks = [];
   let actions = null;
   for (const section of sections) {
@@ -119,7 +119,7 @@ function showMenu(msg) {
   if (msg.error !== undefined && !menu.empty) replace();
   else if (msg.error !== undefined) replace(element("div", "problem", String(msg.error)));
   else if (!sections.length) replace(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
-  else if (standing && menu.box === standing.box) showThreadMenu(menu.box, sections);
+  else if (standing && menu.box === standing.box) showPageMenu(menu.box, sections);
   // A changed menu keeps the sections that didn't change
   else patchChildren(menu.box, sections, sectionElement);
   if (menu.shown) settle(menu.box);
@@ -218,9 +218,9 @@ export function onHover(selector, open) {
 // The popup with a menu, beside `anchor`. `anchor` is the clicked or hovered element. The
 // menu's sections come first. A link to the reference's page comes last if the reference
 // has a title, like a post, or is a person, whose page has the direct messages (see
-// threads.js). The buttons in the
-// menu's sections and the link close the popup. The buttons settle when hovering opens the
-// popup, since it can open under a pointer that's passing by.
+// pages.js). The buttons in the menu's sections and the link close the popup. The buttons
+// settle when hovering opens the popup, since it can open under a pointer that's passing
+// by.
 let menuPopup = null, menuBox = null, discussLink = null;
 export function openMenu(reference, anchor, hover = false) {
   if (!menuPopup) {
@@ -232,7 +232,7 @@ export function openMenu(reference, anchor, hover = false) {
   }
   if (!isShownBeside(anchor)) {
     fillMenu(menuBox, reference, "There's nothing to do with this.", hover);
-    discussLink.href = threadAddress(reference);
+    discussLink.href = pageAddress(reference);
     discussLink.classList.toggle("hidden", fullTitle(reference) === undefined && !reference.startsWith("(Person "));
   }
   menuPopup.show(anchor, hover);

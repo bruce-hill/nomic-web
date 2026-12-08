@@ -319,7 +319,7 @@ end
 
 -- The keys that a top-level statement defines, from the statement's syntax alone. Each
 -- key is a kind and a name, like "action: greet 1", "event: 1 waved", "handler: approve",
--- "panel: Scoreboard", "menu: Message: Reply", "page: Post: Messages", "title: Proposal",
+-- "panel: Scoreboard", "menu: Reply: Reply", "page: Post: Replies", "title: Proposal",
 -- "clickable: Post" and "listener: after ($1 voted $2): tally $2" (see
 -- analysis.listener_key). A definition defines an action (see DEFINERS), an event, a
 -- request's handler, a panel, a section of a menu or a page, a title, a clickable action,

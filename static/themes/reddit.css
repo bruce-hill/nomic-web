@@ -1,8 +1,8 @@
 /* The reddit theme: a community on a link aggregator. The header has a round logo, the
-   links as pill tabs, and a Create button. The threads are pill chips under the header.
+   links as pill tabs, and a Create button. The crumbs are pill chips under the header.
    The home page has the community's banner, the feeds as sort chips, and each post as a
    card with its starter and time, its title, the start of its body, and a row of pill
-   buttons. A thread's page is the post, and then the comments. Each group of messages is
+   buttons. A reference's page is the post, and then the comments. Each group of messages is
    a comment with a round picture and a line down from the picture. The side panel is a
    column of grey cards on the right. The whole page scrolls. The light mode is white with
    grey pills. The dark mode is near-black with dark grey pills and cards, and the logo
@@ -34,8 +34,8 @@
   /* The community's own colors: the logo's orange, the pills' grey, a hovered card's grey,
      and the side panel's cards */
   --brand: #ff4500; --pill: #e5ebee; --pill-hover: #d5dfe3; --card-hover: #f6f8f9; --side: #f6f8f9;
-  /* The text on the logo's orange and on the current thread's chip.
-     The current thread's chip has the text color as its background. */
+  /* The text on the logo's orange and on the current crumb's chip.
+     The current crumb's chip has the text color as its background. */
   --on-brand: #ffffff; --on-text: #ffffff;
   /* The community's banner: its gradient, its name's color and its name's shadow */
   --banner: linear-gradient(120deg, #ff4500, #ff8717 45%, #ffb000 70%, #0dd3bb);
@@ -115,21 +115,21 @@ header h1 a::before { content: "n" / ""; display: grid; place-items: center; wid
 :is(#toggle-sidebar, #open-settings):hover { background: var(--pill); color: var(--text); }
 :is(#toggle-sidebar, #open-settings) svg { width: 20px; height: 20px; }
 
-/* The threads are pill chips. The first chip goes to the home page. */
-#thread-list { position: static; flex-wrap: wrap; gap: 8px; max-width: none; margin: 0; padding: 16px 0 8px; overflow: visible;
+/* The crumbs are pill chips. The first chip goes to the home page. */
+#breadcrumb { position: static; flex-wrap: wrap; gap: 8px; max-width: none; margin: 0; padding: 16px 0 8px; overflow: visible;
                border: 0; background: none; }
-/* The theme's thread list has its own look, so it leaves out the breadcrumb's "›" */
-.thread-separator { display: none; }
-.thread-tab { max-width: 240px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--pill); color: var(--text);
+/* The theme's breadcrumb has its own look, so it leaves out the breadcrumb's "›" */
+.crumb-separator { display: none; }
+.crumb { max-width: 240px; height: 32px; padding: 0 12px; border-radius: 999px; background: var(--pill); color: var(--text);
               font-size: 12px; font-weight: 600; line-height: 32px; }
-.thread-tab:hover { background: var(--pill-hover); color: var(--text); }
-.thread-tab[aria-current=page] { background: var(--text); box-shadow: none; color: var(--on-text); }
-.thread-tab:first-child { font-size: 0; }
-.thread-tab:first-child::before { content: "← Home" / "Home"; font-size: 12px; }
+.crumb:hover { background: var(--pill-hover); color: var(--text); }
+.crumb[aria-current=page] { background: var(--text); box-shadow: none; color: var(--on-text); }
+.crumb:first-child { font-size: 0; }
+.crumb:first-child::before { content: "← Home" / "Home"; font-size: 12px; }
 
 /* The home page is the community: its banner, the feeds as sort chips, and the posts as
    cards with lines between them (see js/feeds.js) */
-[data-page=home] :is(.feed, #thread-menu) { display: none; }
+[data-page=home] :is(.feed, #page-menu) { display: none; }
 #post-feeds { max-width: none; margin: 0; padding: 0; }
 #post-feeds::before { content: "r/nomic"; display: flex; align-items: flex-end; height: 112px; margin-bottom: 12px;
                       padding: 0 20px 14px; border-radius: 8px; color: var(--banner-text); font: 800 28px var(--sans);
@@ -177,11 +177,11 @@ button.reaction.mine[data-emoji="👎"] { background: var(--downvote); }
 button.reaction[data-emoji="👍"] { order: -2; padding-right: 6px; border-radius: 999px 0 0 999px; }
 button.reaction[data-emoji="👎"] { order: -1; margin-left: -4px; padding-left: 6px; border-radius: 0 999px 999px 0; }
 
-/* A thread's page is the post: its title, its text and its buttons, and then the comments */
-#thread-menu { width: auto; max-width: none; margin: 0; padding: 8px 0 16px; gap: 8px; border: 0;
+/* A reference's page is the post: its title, its text and its buttons, and then the comments */
+#page-menu { width: auto; max-width: none; margin: 0; padding: 8px 0 16px; gap: 8px; border: 0;
                border-bottom: 1px solid var(--border); border-radius: 0; background: none; }
-#thread-menu .heading { font: 700 24px/1.25 var(--sans); }
-#thread-menu .menu-actions { gap: 8px; }
+#page-menu .heading { font: 700 24px/1.25 var(--sans); }
+#page-menu .menu-actions { gap: 8px; }
 .menu-actions .buttons + .buttons > button:first-child { margin-left: 0; }
 :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button { height: 32px; padding: 0 12px; border: 0;
   border-radius: 999px; background: var(--pill); color: var(--text); font: 600 12px var(--sans); }
@@ -273,7 +273,7 @@ button.rule-ref { padding: 0 6px; }
   #new-proposal span { display: none; }
   #sidebar { position: absolute; inset: 0; top: 0; max-height: none; margin: 0; padding: 12px; background: var(--bg); }
   #post-feeds::before { height: 72px; font-size: 22px; }
-  #thread-list { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #breadcrumb { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 }
 @media (max-width: 600px) {
   #views button { padding: 0 10px; }

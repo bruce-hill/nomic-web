@@ -1,17 +1,14 @@
-# A moderator can hide a message or a post, or show it again. $mod is the moderator
-# who hid it. A hidden post leaves the feeds, and its topic isn't shown.
+# A moderator can hide a reply or a post, or show it again. $mod is the moderator who hid
+# it. A hidden post leaves the feeds, and its topic isn't shown.
 ($target was hidden by $mod) is an event with checks:
-    unless (($target is a message) or ($target is a post)):
-        deny "Only a message or a post can be hidden."
+    unless (($target is a reply) or ($target is a post)):
+        deny "Only a reply or a post can be hidden."
 
     check that $mod is a mod
-    unless ($mod is saying (hide $target)):
-        $mod lacks "a request to hide this"
+    unless ($mod is saying (hide $target)): $mod lacks "a request to hide this"
 
 ($target was shown again by $mod) is an event with checks:
-    unless ($target is hidden):
-        deny "The target is not hidden."
-
+    unless ($target is hidden): deny "The target is not hidden."
     check that $mod is a mod
     unless ($mod is saying (unhide $target)):
         $mod lacks "a request to show this again"
@@ -23,17 +20,17 @@ when $person says (hide $target): $target was hidden by $person
 when $person says (unhide $target): $target was shown again by $person
 
 # The text that a hidden message shows in place of its content (see (what $player sees of
-# $message) in rules/01-messages.nom).
-(the notice for the hidden $message) means:
-    the last time ($message was hidden by ?$mod)
-    return "/Hidden by $($mod)./"
+# $reply) in rules/01-replies.nom).
+(the notice for the hidden $reply) means:
+    the last time ($reply was hidden by ?$mod)
+    return "/Hidden by $mod./"
 
-# A moderator can hide a message, or show it again. A post's page has the button to hide
-# the post (see 19-post-actions.nom).
-menu "Hide" on (Message $id) for $viewer:
-    $message = (Message $id)
+# A moderator can hide a reply, or show it again. A post's page has the button to hide the
+# post (see 19-post-actions.nom).
+menu "Hide" on (Reply $id) for $viewer:
+    $reply = (Reply $id)
     unless ($viewer is a mod): return
-    if ($message is hidden):
-        button "Show message again": unhide $message
+    if ($reply is hidden):
+        button "Show reply again": unhide $reply
     ..else:
-        button "Hide message" styled "danger": hide $message
+        button "Hide reply" styled "danger": hide $reply

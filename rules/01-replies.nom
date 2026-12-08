@@ -1,0 +1,23 @@
+# A reply, like (Reply 12), goes under a post. Only a person's own request sends a reply
+# from them. A reply from the game has no sender.
+($sender sent $content in $post) is an event called (Reply $n) with checks:
+    unless ($post is a post): deny "Replies go under posts, not under $post."
+    if ($sender == (nil)): return
+    check that $sender isn't banned
+    unless ($sender is saying (say $content in $post)):
+        $sender lacks "a request to send this reply"
+
+    check that $content can be a message
+
+when $person says (say $reply in $post): $person sent $reply in $post
+(announce $reply in $post) means: (nil) sent $reply in $post
+
+(check that $content can be a message) means:
+    unless ($content is text): deny "Only text can be sent."
+    if (($content with whitespace trimmed) == ""):
+        deny "The text can't be empty."
+
+    if ((the number of codepoints in $content) > 4000):
+        deny "The text can be at most 4000 codepoints."
+
+($value is a reply) means ($value is the time ((?) sent (?) in (?)))
