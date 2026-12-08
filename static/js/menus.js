@@ -146,10 +146,9 @@ let shown = null, hoverTimer = 0;
 // A popup with the id `id` (see #menu and #profile in base.css). show(anchor, hover) puts
 // the popup beside the clicked or hovered element by the anchor name `anchorName`. The
 // popup is a popover, so clicking outside it or pressing Escape closes it. Clicking a
-// button inside the popup that `closers` selects also closes it. Clicking a reference
-// inside the popup doesn't close it, since a reference can open another menu. Closing the
-// popup closes the menu inside it. A popup that hovering opened closes when the pointer
-// leaves both the popup and the anchor, unless a click opened it again.
+// button inside the popup that `closers` selects also closes it. Closing the popup closes
+// the menu inside it. A popup that hovering opened closes when the pointer leaves both the
+// popup and the anchor, unless a click opened it again.
 export function popup(id, anchorName, closers) {
   const node = element("div", null, {id, popover: "auto", role: "dialog", tabIndex: -1});
   node.addEventListener("click", (e) => { if (e.target.closest(closers)) node.hidePopover(); });
@@ -228,11 +227,7 @@ export function openMenu(reference, anchor, hover = false) {
     menuPopup.node.setAttribute("aria-label", "Menu");
     menuBox = element("div", "menu-box");
     discussLink = element("a", "discuss", "");
-    // Clicking a link to the address that's showing doesn't change the address, so the
-    // page wouldn't go back to the page's top or the rule's place
-    discussLink.addEventListener("click", () => {
-      if (location.hash === discussLink.getAttribute("href")) window.dispatchEvent(new window.Event("hashchange"));
-    });
+    discussLink.addEventListener("click", () => showAgain(discussLink.getAttribute("href")));
     menuPopup.node.append(menuBox, discussLink);
   }
   if (!isShownBeside(anchor)) {
@@ -248,20 +243,39 @@ export function openMenu(reference, anchor, hover = false) {
 
 const OPENS_MENU = ".ref-pill, .opens-menu";
 
+// A reference inside a popup's menu goes to the reference's page, since a menu that opens
+// over a menu would only stack previews. A page's standing menu is the page's own content,
+// like a post and its replies, so a reference there opens a menu.
+const INSIDE_MENU = ".menu-box, .profile-menu";
+
+// Show the page of an address again, if the address is the one that's showing. Setting the
+// same address doesn't make the browser say that the address changed.
+const showAgain = (address) => location.hash === address && window.dispatchEvent(new window.Event("hashchange"));
+
+// Go to a reference's page and close the popup that has the reference
+function goToPage(pill) {
+  const address = pageAddress(pill.dataset.ref);
+  if (!showAgain(address)) location.hash = address;
+  pill.closest("[popover]")?.hidePopover();
+}
+
 export function initMenus() {
   on("menu", showMenu);
   // A reference's pill (see referenceNode in format.js) opens the reference's menu when
   // it's clicked or hovered over, or when Enter or Space is pressed on it. So do a
-  // message's time and the message's "⋯" button (see message in widgets.js).
+  // message's time and the message's "⋯" button (see message in widgets.js). Inside a
+  // menu, clicking or pressing a key goes to the reference's page, and hovering does
+  // nothing.
+  const activate = (pill) => pill.closest(INSIDE_MENU) ? goToPage(pill) : openMenu(pill.dataset.ref, pill);
   document.addEventListener("click", (e) => {
     const pill = e.target.closest(OPENS_MENU);
-    if (pill) openMenu(pill.dataset.ref, pill);
+    if (pill) activate(pill);
   });
   document.addEventListener("keydown", (e) => {
     const pill = (e.key === "Enter" || e.key === " ") && e.target.closest(OPENS_MENU);
     if (!pill) return;
     e.preventDefault();
-    openMenu(pill.dataset.ref, pill);
+    activate(pill);
   });
-  onHover(OPENS_MENU, (pill) => openMenu(pill.dataset.ref, pill, true));
+  onHover(OPENS_MENU, (pill) => { if (!pill.closest(INSIDE_MENU)) openMenu(pill.dataset.ref, pill, true); });
 }
