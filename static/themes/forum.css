@@ -189,7 +189,7 @@ button.feed-tab[aria-selected=true] { color: var(--text); }
 /* A reply on a topic's page (see message in js/widgets.js) is a post. The author's name,
    the time and the picture are in the shaded column on the left, and the message is on the
    right. A message that continues the author's last message has its time in the column. */
-.row.message { display: grid; grid-template-columns: var(--author) minmax(0, 1fr); grid-template-rows: auto 1fr;
+.row.message { display: grid; grid-template-columns: var(--author) minmax(0, 1fr); grid-template-rows: auto auto 1fr; gap: 0;
                align-items: start; margin: 0 0 -1px; padding: 0; border: 1px solid var(--line); border-radius: 0;
                background: linear-gradient(to right, var(--row2) var(--author), var(--line) var(--author)
                                            calc(var(--author) + 1px), var(--row1) calc(var(--author) + 1px)); }
@@ -199,16 +199,16 @@ button.feed-tab[aria-selected=true] { color: var(--text); }
 .row.message.first { margin-top: 8px; min-height: 100px; }
 .row.message.first:first-child { margin-top: 0; }
 .row.message > .body { display: contents; }
-.row.message.first .head { grid-column: 1; grid-row: 1; flex-direction: column; align-items: flex-start; gap: 2px;
-                           padding: 8px 8px 0; }
+.row.message.first .head { grid-column: 1; grid-row: 1; flex-direction: column; align-items: center; gap: 2px;
+                           margin: 0; padding: 8px 8px 0; text-align: center; }
 .row.message .head .name { font-size: 12px; font-weight: bold; overflow-wrap: anywhere; }
 .row.message .head time { font-size: 10px; color: var(--time); }
-.row.message > .gutter { grid-column: 1; grid-row: 2; display: flex; justify-content: flex-start; width: auto;
-                         padding: 6px 8px 8px; }
+.row.message > .gutter { grid-column: 1; grid-row: 2; display: flex; justify-content: center; width: auto; margin: 0;
+                         padding: 8px 8px 10px; }
 .row.message:not(.first) > .gutter { grid-row: 1; justify-content: flex-end; padding: 6px 8px; }
 .row.message:not(.first) > .gutter time { font-size: 10px; color: var(--time-faint); opacity: 1; }
 .row.message:not(.first) { min-height: 0; border-top-style: dotted; }
-.row.message .widgets { grid-column: 2; grid-row: 1 / span 2; padding: 8px 40px 8px 10px; }
+.row.message .widgets { grid-column: 2; grid-row: 1 / span 3; padding: 8px 40px 8px 10px; }
 button.message-actions { top: 4px; right: 4px; opacity: 1; padding: 0 5px; border-radius: 0; font-size: 12px;
                          line-height: 14px; color: var(--small-button-text); border: 1px solid var(--frame-edge);
                          background: linear-gradient(var(--button-top), var(--button-bottom)); }
