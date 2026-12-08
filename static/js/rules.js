@@ -387,6 +387,13 @@ function goToRule(number) {
 export function initRules() {
   on("rules", (msg) => showRules(msg.rules || [], msg.enactments || [], msg.links || [], msg.events || [],
     msg.commands || []));
+  // The rules arrive before the clickable actions (see setClickables in actions.js), so the
+  // references in them, like a rule's proposal, show again as clickable
+  on("actions", () => {
+    const place = page === "rules" && readingPlace();
+    renderRules();
+    if (place) keepPlace(place);
+  });
   on("show rule", showRule);
   on("rule address", goToRule);
   defineWidget("rule", {show: (w) => Number.isInteger(w.number) ? ruleView(w.number) : null});
