@@ -81,9 +81,6 @@ titles are recorded by ($thing was titled $title)
 (show the title of $target) means:
     if ($target is a post): $target was titled (the topic of $target)
 
-after ($target was hidden by $source) do (hide the title of $target)
-after ($target was shown again by $source) do (show the title of $target)
-
 # A post's body, or nil for a post without a body or a hidden post
 (the body of $post) means:
     if ($post is hidden): return (nil)

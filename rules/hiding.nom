@@ -34,3 +34,7 @@ menu "Hide" on (Reply $id) for $viewer:
         button "Show reply again": unhide $reply
     ..else:
         button "Hide reply" styled "danger": hide $reply
+
+# A hidden post gets a placeholder title (see rules/posts.nom).
+after ($target was hidden by $source) do (hide the title of $target)
+after ($target was shown again by $source) do (show the title of $target)
