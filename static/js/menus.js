@@ -108,6 +108,21 @@ function showPageMenu(box, sections) {
     block), (block) => block.key, (node, _old, block) => fill(node, block));
 }
 
+// Go to the page that a section of the standing page redirects to. Returns true if the page
+// is going. A redirect to the page that's showing does nothing.
+function redirectTo(sections) {
+  for (const section of sections) {
+    for (const part of Array.isArray(section.parts) ? section.parts : []) {
+      if (part.kind !== "redirect" || typeof part.reference !== "string") continue;
+      const address = pageAddress(part.reference);
+      if (location.hash === address) return false;
+      location.replace(address);
+      return true;
+    }
+  }
+  return false;
+}
+
 // Show the server's answer to a request for a menu, or the menu's new contents after a
 // change
 function showMenu(msg) {
@@ -119,6 +134,7 @@ function showMenu(msg) {
   if (msg.error !== undefined && !menu.empty) replace();
   else if (msg.error !== undefined) replace(element("div", "problem", String(msg.error)));
   else if (!sections.length) replace(...(menu.empty ? [element("div", "menu-note", menu.empty)] : []));
+  else if (standing && menu.box === standing.box && redirectTo(sections)) return;
   else if (standing && menu.box === standing.box) showPageMenu(menu.box, sections);
   // A changed menu keeps the sections that didn't change
   else patchChildren(menu.box, sections, sectionElement);

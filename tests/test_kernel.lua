@@ -639,6 +639,21 @@ test("views: a link goes to the page of a reference", function()
     expect(panel and panel.error, "a link to text that isn't a reference fails")
 end)
 
+test("views: a redirect names the reference whose page to show", function()
+    -- A redirect has the reference to go to. Only a reference has a page (see `(redirect to
+    -- the page of $reference)` in KERNEL.md).
+    local game = game_with({"alice"})
+    enact(game, "alice", [[
+    (Wave $n) is clickable
+    page "Go" on (Wave $n) for $viewer: redirect to the page of (Wave 4)
+    page "Nowhere" on (Wave $n) for $viewer: redirect to the page of "nowhere"]])
+    local sections = game:menu("alice", "(Wave 3)", true)
+    local go, nowhere = find(sections, "name", "Go"), find(sections, "name", "Nowhere")
+    local part = go and go.parts[1] or {}
+    expect(part.kind == "redirect" and part.reference == "(Wave 4)", "a redirect has its reference")
+    expect(nowhere and nowhere.error, "a redirect to text that isn't a reference fails")
+end)
+
 test("views: a page has the menu's sections and then its own", function()
     -- A reference's page shows the reference's menu and then the page's own sections. A
     -- menu doesn't show the page's sections (see `page $name on $call for $viewer` in

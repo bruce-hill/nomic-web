@@ -238,6 +238,9 @@ const WIDGETS = {
   // since a reference's pill can't go inside a link.
   link: {show: (w) => isText(w.text) && isText(w.reference)
     ? element("a", "page-link", linkText(w.text), {href: pageAddress(w.reference)}) : null},
+  // A redirect goes to another page when it's on a page (see showMenu in menus.js). It
+  // shows nothing.
+  redirect: {show: () => null},
   // Consecutive tabs form one bar, and the page shows one tab at a time (see GROUPS)
   tab: {group: "tabs", show: (w) => isText(w.label) && Array.isArray(w.parts)
     ? element("div", "tab", widgetElements(w.parts), {dataset: {label: w.label}}) : null},

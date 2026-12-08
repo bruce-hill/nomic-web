@@ -281,6 +281,9 @@ order. These are the widgets:
 - `(show link $text to the page of $reference)`: A link to a reference's page, like (show
   link "Alice's messages" to the page of (Person "guest:alice")). The page shows the
   references in the link's text as plain text.
+- `(redirect to the page of $reference)`: Make the page go to a reference's page, like
+  (redirect to the page of (Post 4)). The redirect works only in a section of a page. The
+  popup of a menu ignores the redirect. A redirect to the page that's showing does nothing.
 - `(show presence of $person)`: A dot that shows whether a person is online. The page
   keeps the dot up to date, so a view never has to be worked out again only because
   someone came or went.

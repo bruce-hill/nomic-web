@@ -11,6 +11,11 @@ menu "Proposal" on (Proposal $id) for $viewer:
     if $description: show $description
     show the menu of the proposal $prop for $viewer
 
+# A proposal's page is its post's page
+page "Post" on (Proposal $id) for $viewer:
+    $prop = (Proposal $id)
+    if ($prop is a proposal): redirect to the page of (the post of $prop)
+
 menu "Proposal" on (Post $id) for $viewer:
     $prop = (the proposal of (Post $id))
     if $prop: show the menu of the proposal $prop for $viewer

@@ -559,6 +559,13 @@ function actions.of(self)
             if not self:reference(reference) then error("A link goes to the page of a reference, like (Post 4).", 0) end
             add_part({kind="link", text=Text(text), reference=reference})
         end,
+        ["redirect to the page of"]=function(reference)
+            reference = Text(reference)
+            if not self:reference(reference) then
+                error("A redirect goes to the page of a reference, like (Post 4).", 0)
+            end
+            add_part({kind="redirect", reference=reference})
+        end,
         ["show bar 1 at 2 of"]=show_bar,
         ["show bar 1 at 2 of 3 as"]=show_bar,
         ["show changes"]=function(code)
