@@ -1,11 +1,14 @@
 # A proposal's menu shows on the proposal and on its post. The proposal's own menu starts
-# with the proposal's author. The proposal's page shows its post's details first.
+# with the proposal's author and description. The post's menu already shows the post's
+# author and body.
 menu "Proposal" on (Proposal $id) for $viewer:
     $prop = (Proposal $id)
     unless ($prop is a proposal): return
     $author = (the author of $prop)
     $when = (the time of $prop)
     show "$author proposed $prop $(Timestamp $when):"
+    $description = (the body of (the post of $prop))
+    if $description: show $description
     show the menu of the proposal $prop for $viewer
 
 menu "Proposal" on (Post $id) for $viewer:
