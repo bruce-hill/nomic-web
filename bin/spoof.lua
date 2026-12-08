@@ -291,9 +291,12 @@ for i = #open, 2, -1 do
     open[i], open[j] = open[j], open[i]
 end
 
--- The clock's start is chosen so that the last post is about now
+-- The clock's start is chosen so that the last post is about now. The waits inside a post
+-- push the clock past its schedule, so each post starts at its scheduled time or later. The
+-- game never lets an entry's time go back, and the last entry can't be after now.
 local older_spacing = (SPAN - #open * RECENT_SPACING) // #older
-now = math.tointeger(os.time() * 1000) - SPAN - 5 * MINUTE
+local scheduled = math.tointeger(os.time() * 1000) - SPAN - 2 * HOUR
+now = scheduled
 for _, person in ipairs(PLAYERS) do game:set_profile(person, {username=person}) end
 -- Playing takes a few seconds, so the command shows its progress
 local total, played = #older + #open, 0
@@ -304,12 +307,14 @@ end
 for _, item in ipairs(older) do
     item[1](item[2])
     played_one()
-    now = now + older_spacing
+    scheduled = scheduled + older_spacing
+    now = math.max(now, scheduled)
 end
 for _, item in ipairs(open) do
     item[1](item[2])
     played_one()
-    now = now + RECENT_SPACING
+    scheduled = scheduled + RECENT_SPACING
+    now = math.max(now, scheduled)
 end
 
 print("Played " .. #game.history .. " entries into " .. database .. ".")
