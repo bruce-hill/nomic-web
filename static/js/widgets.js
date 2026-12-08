@@ -1,4 +1,4 @@
-import {element} from "./dom.js";
+import {element, tabKeys, tabStops} from "./dom.js";
 import {on, emit} from "./events.js";
 import {online, send} from "./connection.js";
 import {mentionsMe, personHTML, isOnline, nameOf, fullNameOf, avatarNode, nameNode, hueOf, myId} from "./people.js";
@@ -359,7 +359,8 @@ function joinMessages(nodes) {
 // the blocks that it shows and the number of pages that it shows.
 const LIST_PAGE = 20;
 function pagedList(parts) {
-  const items = element("div", "list-items");
+  // A log, so screen readers announce a message that arrives in a thread
+  const items = element("div", "list-items", {role: "log"});
   const more = element("button", "list-more", "Show earlier", {type: "button", onclick: () => {
     shown += LIST_PAGE;
     show();
@@ -379,14 +380,24 @@ function pagedList(parts) {
 }
 
 // A bar of tabs for the tabs in a group, with the first tab shown
+let tabGroups = 0;
 function arrangeTabs(node) {
-  const tabs = [...node.children];
-  const select = (chosen) => tabs.forEach((tab, i) => {
-    tab.hidden = tab !== chosen;
-    bar.children[i].setAttribute("aria-selected", String(tab === chosen));
-  });
-  const bar = element("div", "tab-bar", tabs.map((tab) => element("button", null, tab.dataset.label,
-    {type: "button", role: "tab", onclick: () => select(tab)})), {role: "tablist"});
+  const tabs = [...node.children], group = ++tabGroups;
+  const select = (chosen) => {
+    tabs.forEach((tab, i) => {
+      tab.hidden = tab !== chosen;
+      bar.children[i].setAttribute("aria-selected", String(tab === chosen));
+    });
+    tabStops(bar);
+  };
+  const bar = element("div", "tab-bar", tabs.map((tab, i) => {
+    tab.id = `tab-panel-${group}-${i}`;
+    tab.setAttribute("role", "tabpanel");
+    tab.setAttribute("aria-labelledby", `tab-${group}-${i}`);
+    return element("button", null, tab.dataset.label,
+      {type: "button", role: "tab", id: `tab-${group}-${i}`, "aria-controls": tab.id, onclick: () => select(tab)});
+  }), {role: "tablist"});
+  tabKeys(bar);
   node.prepend(bar);
   select(tabs[0]);
 }

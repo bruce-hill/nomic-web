@@ -42,13 +42,14 @@
 <main>
 <div id="panes">
   <div id="posts">
-    <div id="log" role="log" aria-label="Game log" tabindex="0">
+    <div id="log" role="region" aria-label="Page" tabindex="0">
       <div id="log-body">
         <nav id="thread-list" aria-label="Breadcrumb"></nav>
         <section id="post-feeds" aria-label="Posts"></section>
+        <p id="feed-status" class="sr-only" role="status"></p>
         <div id="thread-profile" hidden></div>
         <div id="thread-menu"></div>
-        <div id="feed" class="feed"></div>
+        <div id="feed" class="feed" role="log" aria-label="Notices"></div>
       </div>
     </div>
   </div>

@@ -1,4 +1,4 @@
-import {$, element, load, save} from "./dom.js";
+import {$, element, load, save, tabKeys, tabStops} from "./dom.js";
 import {on} from "./events.js";
 import {send} from "./connection.js";
 import {formatMessage} from "./format.js";
@@ -37,14 +37,25 @@ function chooseFeed(name) {
   selected = name;
   save(SELECTED_KEY, name);
   showFeeds();
+  announceFeed();
+}
+
+// Tell screen readers which feed the person chose, and how many posts the feed has
+function announceFeed() {
+  const current = currentFeed();
+  if (!current) return;
+  const count = current.items ? current.items.length : 0;
+  $("feed-status").textContent = `${current.name}: ${count === 1 ? "1 post" : `${count} posts`}`;
 }
 
 function tabs(current) {
-  const bar = element("div", "feed-tabs", {role: "tablist"});
+  const bar = element("div", "feed-tabs", {role: "tablist", "aria-label": "Feeds"});
   for (const feed of feeds) {
-    bar.append(element("button", "feed-tab", feed.name,
-      {role: "tab", "aria-selected": String(feed === current), onclick: () => chooseFeed(feed.name)}));
+    bar.append(element("button", "feed-tab", feed.name, {role: "tab", "aria-controls": "feed-items",
+      "aria-selected": String(feed === current), onclick: () => chooseFeed(feed.name)}));
   }
+  tabKeys(bar);
+  tabStops(bar);
   return bar;
 }
 
@@ -119,8 +130,12 @@ function showFeeds() {
   if (!current) return section.replaceChildren();
   let items = section.querySelector(":scope > .feed-items");
   const bar = tabs(current);
+  // Replacing the bar would drop the focus from a tab that the person is using
+  const focused = section.querySelector(":scope > .feed-tabs [role=tab]:focus");
   if (items) section.querySelector(":scope > .feed-tabs").replaceWith(bar);
-  else section.replaceChildren(bar, items = element("div", "feed-items"));
+  else section.replaceChildren(bar, items = element("div", "feed-items", {id: "feed-items", role: "tabpanel"}));
+  items.setAttribute("aria-label", current.name);
+  if (focused) bar.querySelector("[aria-selected=true]").focus();
   if (current.error) items.replaceChildren(element("p", "feed-problem", `This feed failed: ${current.error}`));
   else if (!current.items || !current.items.length) items.replaceChildren(element("p", "feed-empty", "There are no posts yet."));
   else patchChildren(items, current.items, postItem, (item) => item.post, updatePostItem);

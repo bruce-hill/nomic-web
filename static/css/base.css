@@ -12,7 +12,9 @@ header h1 a { color: inherit; text-decoration: none; }
 #status { color: var(--muted); font-size: 13px; user-select: none; }
 #status::before { content: "● "; content: "● " / ""; }
 #status.online::before { color: var(--result); }
-#status.offline::before { color: var(--error); }
+#status.offline::before { color: var(--error); content: "○ "; content: "○ " / ""; }
+/* Text for screen readers only */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #users { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
 #users b { color: var(--text); font-weight: 500; }
 #users a { color: inherit; }
@@ -54,6 +56,11 @@ body:has(#rules:not(.hidden)) #toggle-sidebar { visibility: hidden; }
 @media (max-width: 900px) {
   #toggle-sidebar { display: none; }
   #views button[data-view=game] { display: block; }
+}
+/* People who prefer reduced motion get no transitions (the spinner in proposal.css slows
+   down instead, since it shows that the page is working) */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition: none !important; }
 }
 textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* A box for prose. A Nomsu editor's box looks different (see editor.css). */

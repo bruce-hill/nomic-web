@@ -30,6 +30,27 @@ export const selectedByDrag = (click) => click.detail > 0 && !document.getSelect
 // prefer reduced motion.
 export const scrollBehavior = () => matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 
+// Make a bar of tabs work with the keyboard. Only the selected tab is in the Tab order.
+// The arrow keys, Home and End move to another tab and select it, and the arrow keys wrap
+// around. The tabs are the elements with role "tab" in `bar`. Call tabStops(bar) again
+// after the selected tab changes.
+export function tabKeys(bar) {
+  bar.addEventListener("keydown", (e) => {
+    const tabs = [...bar.querySelectorAll("[role=tab]")], at = tabs.indexOf(document.activeElement);
+    const to = {ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1}[e.key];
+    if (at < 0 || to === undefined) return;
+    e.preventDefault();
+    const next = tabs[(to + tabs.length) % tabs.length];
+    next.focus();
+    next.click();
+  });
+}
+
+// Put only the selected tab of a bar in the Tab order (see tabKeys)
+export function tabStops(bar) {
+  for (const tab of bar.querySelectorAll("[role=tab]")) tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+}
+
 // Read and write localStorage. localStorage can be missing or refuse access, like in a
 // private window.
 export function load(key) {
