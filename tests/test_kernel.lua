@@ -55,6 +55,33 @@ test("player-sandbox: players' code can't see or change the game", function()
     expect(refused() and #out.told == 0, "players can't define actions")
 end)
 
+-- The usual form of a reference is read without Nomsu's parser. Both ways have to give
+-- the same answer for each text. (The first lines of the list are the usual forms.)
+test("references: a reference reads the same with and without the fast path", function()
+    local g = game_with({"alice"})
+    local Sandbox = require("sandbox")
+    local texts = {'(Rule 6)', '(Person "alice")', '(Private "alice" 3)', '(Rule 03)', '(Rule 0)', '(Person "")',
+        '(Person "a b")', '(Rule 3.5)', '(Rule 1e3)', '(Rule 12345678901234567890)', '(Rule 3 4)', '(Rule)',
+        '(rule 6)', '(Foo 6)', '(Rule  6)', '(Rule\t6)', '(Person "a\\b")', '(Person "x$y")', '(Person "a\tb")',
+        '(Person "a\1b")', '(Person "\xC3")', '(Person "é")', '(Rule 6) ', ' (Rule 6)', '(Rule 6))', '((Rule 6))',
+        '(Rule 6 (Rule 7))', 'Rule 6', ''}
+    local function same(a, b)
+        if a == nil or b == nil then return a == b end
+        if #a ~= #b then return false end
+        for i = 1, #a do if a[i] ~= b[i] or math.type(a[i]) ~= math.type(b[i]) then return false end end
+        return true
+    end
+    for _, text in ipairs(texts) do
+        local fast_stub, fast_args = g.sandbox:reference(text)
+        local plain_reference = Sandbox.plain_reference
+        Sandbox.plain_reference = function() return nil end
+        local ok, stub, args = pcall(g.sandbox.reference, g.sandbox, text)
+        Sandbox.plain_reference = plain_reference
+        expect(ok, "the parser reads " .. string.format("%q", text))
+        expect(fast_stub == stub and same(fast_args, args), "the references agree on " .. string.format("%q", text))
+    end
+end)
+
 test("limits and errors", function()
     local game = game_with({"alice"})
     send(game, "alice", "repeat:\n    do nothing")

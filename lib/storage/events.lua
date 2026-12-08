@@ -90,6 +90,14 @@ local QUERIES = {
 -- has :bound<i>, which is 1 if the argument has to equal a value or 0 if it doesn't, and
 -- :value<i>, which is that value (see query). The query uses the index of argument number
 -- `indexed`, or the index of the stub alone if `indexed` is 0.
+--
+-- SQLite is built with STAT4. With STAT4, a statement is prepared again after each bind
+-- of a parameter that the planner could use to pick an index, and preparing this
+-- statement takes ten times longer than running it. The planner can use :reader to pick
+-- the scope's index and the indexed argument's :value to pick that argument's index. So
+-- the unary + keeps the planner from using :reader, and the unary + in front of the
+-- indexed :value keeps the planner from reading the value. The other parameters don't
+-- make a new preparation.
 local function where(text, indexed)
     -- Without the unary +, SQLite picks the stub's index for the sequence range, and a
     -- query for an argument that few events have scans every event with the stub.
@@ -97,8 +105,8 @@ local function where(text, indexed)
     -- A query reads the public events and the private events of its reader (see
     -- EventLog.reader)
     local conditions = {"stub = (SELECT id FROM stubs WHERE stub = :stub) AND " .. range .. " > :after AND "
-        .. range .. " <= :upto AND (scope IS NULL OR scope IS :reader)"}
-    if indexed > 0 then conditions[2] = string.format("a%d IS :value%d", indexed, indexed) end
+        .. range .. " <= :upto AND (+scope IS NULL OR +scope IS :reader)"}
+    if indexed > 0 then conditions[2] = string.format("a%d IS +:value%d", indexed, indexed) end
     for i = 1, MAX_ARGUMENTS do
         conditions[#conditions + 1] = string.format("(:bound%d = 0 OR a%d IS :value%d)", i, i, i)
     end

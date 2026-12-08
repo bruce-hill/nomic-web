@@ -99,7 +99,11 @@ end
 -- A copy of a value that's leaving a sandbox. The copy has each person as their reference
 -- text. This function fails if the value isn't plain data.
 function Sandbox:plain(value, seen, count)
-    if type(value) ~= "table" then return nomsu.plain_copy(value) end
+    local kind = type(value)
+    -- (nomsu.plain_copy makes two tables for each call, even for a value that it returns
+    -- as it is)
+    if kind == "string" or kind == "number" or kind == "boolean" or kind == "nil" then return value end
+    if kind ~= "table" then return nomsu.plain_copy(value) end
     local id = self.people.ids[value]
     if id then return references.person(id) end
     if getmetatable(value) ~= nil then
@@ -270,6 +274,8 @@ end
 -- the limits, so text that's too long isn't a reference.
 function Sandbox:reference(text)
     if type(text) ~= "string" or #text > MAX_REFERENCE then return nil end
+    local usual_stub, usual_args = self:plain_reference(text)
+    if usual_stub ~= nil then return usual_stub or nil, usual_args end
     local ok, tree = pcall(self.nomsu.environment._1_parsed, text)
     if not ok or type(tree) ~= "table" or tree.type ~= "File" or #tree ~= 1 then return nil end
     local args = self:literal_args(tree[1])
@@ -277,6 +283,40 @@ function Sandbox:reference(text)
     local stub = tree[1]:get_stub()
     local _, arity = string.gsub(self.clickables[stub].pattern, "%$", "")
     if #args == arity then return stub, args end
+end
+
+-- Reads the usual form of a reference without Nomsu's parser, which takes twenty times as
+-- long. The usual form is a capitalized word, and then arguments that are whole numbers
+-- or quoted text with no backslash or control character, each after one space. This
+-- function returns the same stub and arguments as the parser, false if the text isn't a
+-- reference, or nil for text in another form, which only the parser can read.
+function Sandbox:plain_reference(text)
+    local name, rest = string.match(text, "^%((%u%a*)(.*)%)$")
+    if not name then return nil end
+    local args, i = {}, 1
+    while i <= #rest do
+        local number = string.match(rest, "^ (%d+)", i)
+        if number then
+            -- (A longer number can lose digits or be a fraction, and the parser decides)
+            if #number > 15 then return nil end
+            args[#args + 1] = tonumber(number)
+            i = i + 1 + #number
+        else
+            local quoted = string.match(rest, '^ "([^"%c$\\]*)"', i)
+            if not quoted or not utf8.len(quoted) then return nil end
+            args[#args + 1] = quoted
+            i = i + 3 + #quoted
+        end
+        -- A number is followed by the end or by a space, like "3 4", and not by a letter
+        -- or a point
+        local following = string.sub(rest, i, i)
+        if following ~= "" and following ~= " " then return nil end
+    end
+    local clickable = self.clickables[name]
+    if not clickable then return false end
+    local _, arity = string.gsub(clickable.pattern, "%$", "")
+    if #args ~= arity then return false end
+    return name, args
 end
 
 -- The list of arguments of a call of a clickable action, as a syntax tree, or nil unless
