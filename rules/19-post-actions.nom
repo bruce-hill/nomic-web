@@ -7,7 +7,7 @@
 menu "React" on (Post $id) for $viewer:
     $post = (Post $id)
     if ($post is hidden): return
-    for $emoji in (the reactions to choose from):
+    for $emoji in (the standard reaction emojis):
         show the reaction $emoji on $post for $viewer
 
 (show the reaction $emoji on $post for $viewer) means:
