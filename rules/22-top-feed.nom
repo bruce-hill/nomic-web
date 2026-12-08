@@ -2,7 +2,7 @@
 # Players can change the algorithm like any other rule. A post's score is its 👍 count
 # minus its 👎 count. A post with the same score as another post comes after the newer
 # post.
-feed "Top" for $viewer:
+feed "Top Posts" for $viewer:
     $n = (the number of posts in the Top feed)
     $posts = (
         (the newest $n posts) sorted by $post ->
