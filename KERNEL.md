@@ -262,7 +262,8 @@ order. These are the widgets:
   can't be clicked. The button shows the reason when someone hovers over it.
 - `text input $label placeholder $hint: ...`: A text box with a button, like (text input
   "Reply" placeholder "Write a reply": say (the typed text)). The label is the button's
-  text, and the placeholder is the hint in the empty box. The body is like a button's
+  text, and it can be a symbol like "➤". The placeholder is the hint in the empty box, and
+  it's also the box's name for screen readers. The body is like a button's
   body. When the person clicks the button, the page puts the typed text in place of `(the
   typed text)`, as a text literal, and runs the code.
 - `text input $label styled $style placeholder $hint: ...`: A text input with a style, like

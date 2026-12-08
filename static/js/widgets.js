@@ -289,7 +289,7 @@ function input(w) {
   // With a mouse, Enter sends the text. On a touch screen, the keyboard's Enter key starts a
   // new line, and the button sends the text.
   const enterSends = matchMedia("(pointer: fine)").matches;
-  const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label, placeholder: w.placeholder,
+  const box = element("textarea", "input-text", {rows: 1, "aria-label": w.placeholder, placeholder: w.placeholder,
     enterkeyhint: enterSends ? "send" : "enter"});
   const fit = autoGrow(box);
   const submit = element("button", styled("run", w), w.label, {type: "submit", disabled: !online, title: w.run,
