@@ -130,11 +130,16 @@ titles are recorded by ($thing was titled $title)
 (the feed items of $posts for $viewer) means
 ..((the feed item of $p for $viewer) for $p in $posts)
 
-# The post's title, byline and body come first on the post's page. The proposal's votes, the
-# reactions and the other actions follow (see rules/proposal-menu.nom and
-# rules/post-actions.nom).
-menu "Post" on (Post $id) for $viewer:
-    $post = (Post $id)
+# The post's title, byline and body come first on the post's page. The proposal's page
+# starts the same way. The proposal's votes, the reactions and the other actions follow
+# (see rules/proposal-menu.nom and rules/post-actions.nom).
+menu "Post" on (Post $id) for $viewer: show the title and body of (Post $id)
+
+menu "Post" on (Proposal $id) for $viewer:
+    $prop = (Proposal $id)
+    if ($prop is a proposal): show the title and body of (the post of $prop)
+
+(show the title and body of $post) means:
     show heading (the title of $post)
     $author = (the author of the post $post)
     $when = (the time of $post)

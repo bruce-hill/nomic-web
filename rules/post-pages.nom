@@ -1,7 +1,14 @@
 # A post's page ends with its replies that the viewer sees, oldest first, and a box to
 # reply. The page shows the last replies, and earlier ones when someone asks.
 page "Replies" on (Post $id) for $viewer:
-    $post = (Post $id)
+    show the replies and reply box of (Post $id) for $viewer
+
+page "Replies" on (Proposal $id) for $viewer:
+    $prop = (Proposal $id)
+    if ($prop is a proposal):
+        show the replies and reply box of (the post of $prop) for $viewer
+
+(show the replies and reply box of $post for $viewer) means:
     if ((the number of times ((?) sent (?) in $post)) == 0):
         show "/No replies yet./"
     ..else:
@@ -9,6 +16,7 @@ page "Replies" on (Post $id) for $viewer:
             for $reply in times ((?) sent (?) in $post):
                 show the reply $reply for $viewer
 
+    $id = ($post as a reference to "Post")
     text input "Reply" placeholder "Write a reply":
         say (the typed text) in (Post $id)
 
