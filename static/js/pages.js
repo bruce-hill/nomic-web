@@ -11,13 +11,13 @@ import {hueOf} from "./people.js";
 
 // A reference's page, like the page of "(Post 7)", comes from the rules. The rules define
 // the page as the reference's menu followed by the page's own sections. A post's page
-// ends with the post's replies and a box to reply (see rules/32-post-pages.nom). The
+// ends with the post's replies and a box to reply (see rules/post-pages.nom). The
 // address of a reference's page is "#" and the reference, like "#(Post%207)".
 //
 // The page has two kinds of pages, and the body's data-page says which one is showing.
 // "home" is the page at "#", which shows the feeds (see feeds.js). "reference" is the
 // page of a reference, like a post or a person. A person's page has the direct messages
-// with the person (see rules/27-direct-messages.nom).
+// with the person (see rules/direct-messages.nom).
 
 // The reference whose page is showing, or null for the home page
 export let pageReference = null;

@@ -91,7 +91,7 @@ The server limits the bytes of requests that each person can send in a day, with
 
 Players send each other direct messages from each other's pages. A direct message is a
 private event: the sender and the recipient each keep a copy that only they can read (see
-`KERNEL.md` and `rules/27-direct-messages.nom`). No other player's code reads them. A
+`KERNEL.md` and `rules/direct-messages.nom`). No other player's code reads them. A
 person can block another person, and then the blocker's page leaves out the other person's
 messages. A person who was sent a message can report it to the moderators with an
 attestation of the message. The server's operator can read all direct messages in the
@@ -133,8 +133,8 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   `(require majority approval)`. The kernel records a definition event before each
   statement that defines something, so every change to a definition needs approval.
   Changing a protected definition, like the vote counter, needs a supermajority. A
-  proposal's dry run shows what it still needs and what it would do. rules/12-approval.nom
-  and rules/14-protection.nom define all of this, and `AUTHORITY.md` explains the design.
+  proposal's dry run shows what it still needs and what it would do. rules/approval.nom
+  and rules/protection.nom define all of this, and `AUTHORITY.md` explains the design.
 - **A statement defines one thing, in its syntax.** A statement can't define several
   things, and it can't define something inside an `if` or a loop.
 - **Only rules define things.** A rule defines actions, the actions that players can say,
@@ -182,7 +182,7 @@ after a restart. `INVARIANTS.md` has the invariants behind these points, and
   widgets. Rules define views with `panel "Scoreboard" for $viewer: ...` and
   `menu "Vote" on (Proposal $n) for $viewer: ...`. A post's page shows the post's menu and
   then the sections that `page "Replies" on (Post $id) for $viewer: ...` defines, like
-  the post's replies (see `rules/32-post-pages.nom`). A popup of the menu doesn't show the
+  the post's replies (see `rules/post-pages.nom`). A popup of the menu doesn't show the
   page's sections.
 - **Buttons only run actions that players can say.** A button's code is calls of actions
   that players can say, with the arguments written out as the page shows them, like `vote

@@ -32,7 +32,7 @@ local PLAYERS = {"alice", "bob", "carol", "dave", "erin", "frank", "grace", "hei
 local MINUTE, HOUR = 60 * 1000, 60 * 60 * 1000
 local SPAN = 5 * 24 * HOUR
 -- The newest posts are close together, so the proposals that are still open haven't
--- reached their deadline (see rules/10-timers.nom).
+-- reached their deadline (see rules/timers.nom).
 local RECENT_SPACING = 75 * MINUTE
 
 -- The proposals. Each has a topic, a body, the code that the proposal enacts and an outcome:

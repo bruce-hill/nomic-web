@@ -19,7 +19,7 @@ const SELECTED_KEY = "nomic-feed";
 const PERSON = /^\(Person "([^"]+)"\)$/;
 // The feeds as the server sent them: a list of {name, items} or {name, error} (see
 // Game:feeds). An item is {post, author, body, reactions, replies}. The rules decide an item's
-// fields (see rules/06-posts.nom), and only `post` is required.
+// fields (see rules/posts.nom), and only `post` is required.
 let feeds = [];
 let selected = load(SELECTED_KEY);
 
@@ -63,7 +63,7 @@ function tabs(current) {
 // reactions. `reactions` is a list of {emoji, count, mine}, and `reference` is the post's
 // reference. A button with a count of 0 shows only the emoji. Clicking a button reacts
 // with the emoji, or takes the reaction back if the person reacted with it (see
-// rules/04-reactions.nom). Themes style the buttons.
+// rules/reactions.nom). Themes style the buttons.
 function reactionsElement(reactions, reference) {
   if (!Array.isArray(reactions) || !reactions.length) return null;
   const list = element("div", "reactions");

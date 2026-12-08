@@ -187,7 +187,7 @@ function harness.reply(text, kind, view)
     out.replies[#out.replies + 1] = kind .. ": " .. rendered(table.concat(lines, "\n"))
 end
 
--- The stub of the tests' rules' message event (see tests/rules/01-basics.nom)
+-- The stub of the tests' rules' message event (see tests/rules/basics.nom)
 local SENT = "1 sent 2 in"
 
 -- The messages that a person sees, in chronological order, as the rules' (what $player

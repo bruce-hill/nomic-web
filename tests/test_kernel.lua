@@ -16,13 +16,13 @@ local new_game, game_with, join, reply, handle = h.new_game, h.game_with, h.join
 local last_said, send, find = h.last_said, h.send, h.find
 local hourly, history_from, copy_of_events, options = h.hourly, h.history_from, h.copy_of_events, h.options
 
--- Someone enacts some code at once, without a vote (see tests/rules/01-basics.nom). The
+-- Someone enacts some code at once, without a vote (see tests/rules/basics.nom). The
 -- code has to be indented like a block. The lists of what the games said start empty.
 local function enact(g, author, code)
     send(g, author, "enact the code:\n" .. code)
 end
 
--- Alice tries some code as a proposal (see tests/rules/01-basics.nom). The result is the
+-- Alice tries some code as a proposal (see tests/rules/basics.nom). The result is the
 -- problem with enacting the proposal, or nil. The lists of what the games said start empty.
 local function trial(g, code)
     send(g, "alice", "try the code:\n" .. string.gsub("    " .. code, "\n", "\n    "))

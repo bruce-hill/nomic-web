@@ -1,5 +1,5 @@
 # Feeds are lists of items for posts that show as tabs on the home page. A feed item is
-# {.post, .author, .body, .reactions} (see rules/06-posts.nom).
+# {.post, .author, .body, .reactions} (see rules/posts.nom).
 feed "New Posts" for $viewer:
     $n = (the most posts in a feed)
     return (the feed items of (the newest $n posts) for $viewer)

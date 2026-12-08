@@ -1,7 +1,7 @@
 # A proposal, like (Proposal 3), is code that players vote on. A proposal goes in the post
 # that its request starts, and the post's topic and body are the proposal's title and
 # description. Only the author's own request makes a proposal. Checking some code makes a
-# proposal without a post, and then undoes it (see rules/08-checking-proposals.nom).
+# proposal without a post, and then undoes it (see rules/checking-proposals.nom).
 ($author proposed $code in $post) is an event called (Proposal $n) with checks:
     if ($author is saying (check proposal: $code)): return
     unless ($author is asking to propose $code):

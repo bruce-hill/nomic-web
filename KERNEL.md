@@ -26,12 +26,12 @@ People are everyone who has come to the game.
 - Replies, reactions and hiding are events and views that the rules define. The
   kernel knows nothing about them. A post's page has the post's menu and then the page's
   own sections. The rules end the page with the post's replies and a box to reply (see
-  rules/32-post-pages.nom).
+  rules/post-pages.nom).
 - Notifications are events that the rules define, like ($person was notified $text about
   $ref). The kernel knows nothing about them. The rules show them in a panel (see
-  rules/23-notifications.nom).
+  rules/notifications.nom).
 - Direct messages, blocks, read markers and reports are private events that the rules
-  define (see rules/27-direct-messages.nom and `($event is a private event with checks:
+  define (see rules/direct-messages.nom and `($event is a private event with checks:
   ...)` below). The kernel knows nothing about them.
 - Titles: A reference's title, like the title of (Post 3), is the title in the latest
   time of the rules' title event (see `titles are recorded by $call`). A rule's title comes
@@ -465,7 +465,7 @@ events" below). A rule's code includes the comment just before the statement, un
 blank line comes between them. A comment on its own isn't a rule, and neither is a
 statement that only does something, like `give (Person "guest:alice") 1 points`. That
 statement runs once, as the code is enacted. The starting files in rules/*.nom run in
-order, and their definitions are the first rules.
+the order that rules/ORDER lists them, and their definitions are the first rules.
 
 A definition of something that's already defined is a new rule, and the page shows the
 older rules as its earlier versions. A removal, like `remove panel "Scoreboard"`, is a
@@ -513,7 +513,7 @@ statement's syntax:
 
 The kernel doesn't decide who can do what. The rules decide, with events' checks and
 these primitives. AUTHORITY.md describes how the starting rules use them (see
-rules/12-approval.nom and rules/14-protection.nom).
+rules/approval.nom and rules/protection.nom).
 
 - `(everything that $definitions calls)`, `(the calls in rule $rule)`, `(the calls in code
   $code)`: The call graph. The first is some definitions and everything that they call,

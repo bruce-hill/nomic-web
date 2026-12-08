@@ -2,8 +2,8 @@
 
 The rules say what each change to the game needs. Every change to the game is an event,
 and an event's checks, which the rules write, say what the event needs (see KERNEL.md).
-Any code can make an event without checks happen. rules/12-approval.nom
-defines approval, and rules/14-protection.nom defines protection, with plain predicates.
+Any code can make an event without checks happen. rules/approval.nom
+defines approval, and rules/protection.nom defines protection, with plain predicates.
 The kernel knows nothing about votes or approval, so players can change all of it.
 
 ## Summary
@@ -105,7 +105,7 @@ reporter sees. Every player can read the moderators' actions in the moderation l
 
 ## Direct messages
 
-Direct messages are private events (see rules/27-direct-messages.nom). A person who is
+Direct messages are private events (see rules/direct-messages.nom). A person who is
 banned from the game can't message anyone. A person blocks and unblocks other people with
 no approval. A block is the blocker's private event, and it only hides the other person's
 messages on the blocker's page, so the other person can't tell.

@@ -11,7 +11,7 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
 - `INVARIANTS.md`: the invariants that the code and the tests cite.
 - `AUTHORITY.md`: approval, protection, and what each change to the game needs.
 - `rules/*.nom`: the starting rules. Each definition is a rule, numbered in order across
-  the files by its definition event. A file's number only orders the files.
+  the files by its definition event. `rules/ORDER` lists the files in the order that they run.
 - `lib/kernel/`: the kernel, which keeps the rules, their definitions and the events, and
   handles each entry of the history. `init.lua` is the `Kernel`. `kernel.nom` has the
   kernel's macros, and `actions.lua` has everything that the rules' code can call. Other
@@ -28,8 +28,8 @@ shows it. The rules run in the kernel's sandbox (`lib/sandbox/`).
   the folder depends on the kernel.
 - `lib/nomic/`: the game. `init.lua` keeps the kernel and the history of entries. The other
   files add the methods for titles, panels, menus and the rules page. Replies
-  and direct messages are the rules' events and views (see `rules/32-post-pages.nom` and
-  `rules/27-direct-messages.nom`).
+  and direct messages are the rules' events and views (see `rules/post-pages.nom` and
+  `rules/direct-messages.nom`).
 - `static/js/`: the page's scripts. `main.js` joins the game and starts each part of the
   page. Each part handles the server's messages about that part with `on` (see
   `events.js`). The scripts don't import each other in a cycle. A part that needs to act

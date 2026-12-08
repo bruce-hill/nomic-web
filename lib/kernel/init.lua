@@ -43,20 +43,29 @@ end
 -- The kernel's Nomsu code
 local kernel_code = read(HERE .. "kernel.nom")
 
--- The starting rules in a directory, like rules/, in the order of their numbers. Each
--- starting rule has its own file, like rules/01-replies.nom. Rules run in order. So a
--- later rule, like a rule that a proposal adds, can redefine anything that an earlier
--- rule defined.
+-- The starting rules in a directory, like rules/, in the order that the directory's ORDER
+-- file lists them. ORDER has one file name per line, like replies.nom. Each starting rule
+-- has its own file. Rules run in order. So a later rule, like a rule that a proposal adds,
+-- can redefine anything that an earlier rule defined. The function raises an error when
+-- ORDER and the directory's .nom files differ.
 local function starting_rules(dir)
-    local paths = {}
+    local listed, in_order = {}, {}
+    for name in string.gmatch(read(dir .. "/ORDER"), "[^\n]+") do
+        assert(not listed[name], dir .. "/ORDER lists " .. name .. " twice.")
+        listed[name] = true
+        table.insert(in_order, name)
+    end
     for _, path in ipairs(assert(require("files").list(dir), "Couldn't list " .. dir)) do
-        if string.match(path, "/%d%d%-[^/]*%.nom$") then
-            table.insert(paths, path)
+        local name = string.match(path, "([^/]*%.nom)$")
+        if name then
+            assert(listed[name], dir .. "/ORDER doesn't list " .. name .. ". Add it to ORDER.")
+            listed[name] = nil
         end
     end
-    table.sort(paths)
+    local missing = next(listed)
+    assert(not missing, dir .. "/ORDER lists " .. tostring(missing) .. ", which doesn't exist. Remove it from ORDER.")
     local rules = {}
-    for _, path in ipairs(paths) do table.insert(rules, read(path)) end
+    for _, name in ipairs(in_order) do table.insert(rules, read(dir .. "/" .. name)) end
     return rules
 end
 

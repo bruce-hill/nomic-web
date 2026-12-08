@@ -12,7 +12,7 @@
 
 # The requests that start a post, with the topic and the body that each request gives. A
 # request without a body gives an empty body. A request that proposes without a topic gets
-# the summary of the code as its topic (see rules/07-proposals.nom).
+# the summary of the code as its topic (see rules/proposals.nom).
 ($author is asking to post $topic saying $body) means (
     any of:
         $author is saying (start a post about $topic saying $body)
@@ -110,7 +110,7 @@ after ($target was shown again by $source) do (show the title of $target)
 # `.author` is nil for a post from the game, and `.body` is nil for a post without a body.
 # `.proposal` and `.status` are nil for a post without a proposal.
 # The body is cut short, with "…" at its end, for a feed, and `.reactions` is the list
-# that the viewer sees (see rules/04-reactions.nom).
+# that the viewer sees (see rules/reactions.nom).
 (the feed item of $post for $viewer) means:
     $body = (the body of $post)
     if $body:
@@ -134,8 +134,8 @@ after ($target was shown again by $source) do (show the title of $target)
 ..((the feed item of $p for $viewer) for $p in $posts)
 
 # The post's title, byline and body come first on the post's page. The proposal's votes, the
-# reactions and the other actions follow (see rules/17-proposal-menu.nom and
-# rules/19-post-actions.nom).
+# reactions and the other actions follow (see rules/proposal-menu.nom and
+# rules/post-actions.nom).
 menu "Post" on (Post $id) for $viewer:
     $post = (Post $id)
     show heading (the title of $post)
