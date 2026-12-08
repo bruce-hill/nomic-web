@@ -355,3 +355,6 @@ button.panel-edit { border-radius: 2px; font: bold 9px var(--sans); line-height:
   :is(#page-menu, #page-profile) { margin-left: 6px; margin-right: 6px; }
   #breadcrumb { margin-left: 6px; margin-right: 6px; }
 }
+
+/* This theme keeps the reply box in place */
+.input.style-reply { position: static; margin: 8px 0 0; padding: 0; background: none; box-shadow: none; }

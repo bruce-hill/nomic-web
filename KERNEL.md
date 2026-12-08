@@ -267,7 +267,9 @@ order. These are the widgets:
   typed text)`, as a text literal, and runs the code.
 - `text input $label styled $style placeholder $hint: ...`: A text input with a style, like
   (text input "Ban" styled "danger" placeholder "Reason": ban $who because (the typed text)).
-  The style is like a button's style.
+  The style is like a button's style. The page adds the class to the input's form and to the
+  input's button. The default theme keeps a text input styled "reply" at the bottom of the
+  page while the page scrolls, like the box of a chat.
 - `show tab $label: ...`: A tab with its own widgets. Consecutive tabs form one bar, and
   the page shows one tab at a time.
 - `show stack: ...`: Widgets side by side.

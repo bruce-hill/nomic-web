@@ -344,3 +344,6 @@ button.rule-ref { padding: 0 5px; }
   main { padding-left: 8px; padding-right: 8px; }
   :is(#page-menu, #page-profile) { padding-left: 10px; padding-right: 10px; }
 }
+
+/* This theme keeps the reply box in place */
+.input.style-reply { position: static; margin: 0; padding: 0; background: none; box-shadow: none; }

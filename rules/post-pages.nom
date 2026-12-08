@@ -9,7 +9,7 @@ page "Replies" on (Post $id) for $viewer:
             for $reply in times ((?) sent (?) in $post):
                 show the reply $reply for $viewer
 
-    text input "Reply" placeholder "Write a reply":
+    text input "Reply" styled "reply" placeholder "Write a reply":
         say (the typed text) in (Post $id)
 
 # A reply shows its sender, its time, its content and its reactions. Clicking the time

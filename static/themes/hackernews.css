@@ -286,3 +286,6 @@ button.panel-edit:hover:not(:disabled) { background: none; text-decoration: unde
   .feed { padding-right: 6px; }
   #breadcrumb { padding-left: 6px; padding-right: 6px; }
 }
+
+/* This theme keeps the reply box in place */
+.input.style-reply { position: static; margin: 0; padding: 0; background: none; box-shadow: none; }

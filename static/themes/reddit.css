@@ -284,3 +284,6 @@ button.rule-ref { padding: 0 6px; }
   main { padding: 0 8px 16px; }
   .feed-item { padding: 8px 10px; }
 }
+
+/* This theme keeps the reply box in place */
+.input.style-reply { position: static; margin: 0; padding: 0; background: none; box-shadow: none; }

@@ -294,7 +294,7 @@ function input(w) {
   const fit = autoGrow(box);
   const submit = element("button", styled("run", w), w.label, {type: "submit", disabled: !online, title: w.run,
     dataset: {needsConnection: ""}});
-  const form = element("form", "input", [box, submit], {onsubmit: (e) => {
+  const form = element("form", styled("input", w), [box, submit], {onsubmit: (e) => {
     e.preventDefault();
     if (!box.value.trim()) return;
     if (send(w.run.replaceAll("(the typed text)", () => nomsuText(box.value)))) { box.value = ""; fit(); }

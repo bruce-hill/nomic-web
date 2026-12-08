@@ -145,3 +145,12 @@ button.message-actions:hover { color: var(--text); border-color: var(--muted); }
   :where(.row) .avatar { width: 28px; height: 28px; font-size: 13px; }
   #page-menu, #page-profile { padding-left: 10px; padding-right: 10px; }
 }
+/* A text input styled "reply" (see (text input) in KERNEL.md) stays at the bottom of the
+   page while the replies above it scroll, like the box of a chat. The input stretches to
+   the sides of the card that it's in. A theme can put the input back in place with
+   "position: static". */
+.input.style-reply { position: sticky; bottom: 0; z-index: 1; margin: 0 -14px; padding: 8px 14px;
+                     background: var(--panel); box-shadow: 0 -1px var(--border); }
+@media (max-width: 600px) {
+  .input.style-reply { margin: 0 -10px; padding: 8px 10px; }
+}
