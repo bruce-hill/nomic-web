@@ -1,7 +1,7 @@
 * { box-sizing: border-box; }
 /* Code blocks wrap, rather than scrolling sideways */
 pre { font-family: var(--mono); line-height: 1.45; tab-size: 4; white-space: pre-wrap; word-break: break-word; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; height: 100dvh; margin: 0; }
 body { background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans);
        display: flex; flex-direction: column; }
 header { display: flex; align-items: center; gap: 12px; padding: 8px 16px;
@@ -235,3 +235,30 @@ pre.code.changes .change-note { font: 11px/1.6 var(--sans); color: var(--muted);
 .widget-block { display: contents; }
 .presence { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .presence.online { background: var(--result); }
+
+/* Phones and tablets. Buttons ignore double-tap zoom. Text boxes are 16px, since iOS zooms
+   the page when a smaller box gets focus. The code editor's highlighted copy has the same
+   font as the textarea, so the two stay lined up. Buttons and tabs are big enough to tap. */
+button, [role=button], select { touch-action: manipulation; }
+@media (pointer: coarse) {
+  input, select, textarea, .code-wrap textarea, .code-hl { font-size: 16px; }
+  #toggle-sidebar, #open-settings { min-width: 40px; min-height: 40px; }
+  #views button, #rules-mode button, .tab-bar button, button.feed-tab, .thread-tab { min-height: 36px; }
+  :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button, .input button, button.edit-run,
+  button.panel-edit, button.rule-edit, button.rule-ref, button.rule-link { min-height: 36px; }
+  button.message-actions, button.reaction, .row.message .buttons button { min-height: 32px; min-width: 32px; }
+  .panel summary { padding: 11px 10px; }
+}
+/* On a notched screen, the header and the console keep clear of the notch and the home bar */
+header { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right));
+         padding-top: max(8px, env(safe-area-inset-top)); }
+#console { padding-bottom: env(safe-area-inset-bottom); }
+#sidebar { overscroll-behavior: contain; }
+@media (max-width: 600px) {
+  header { gap: 8px; padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+  header h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #status { font-size: 0; }
+  #status::before { font-size: 13px; }
+  #profile { width: calc(100vw - 24px); max-width: 300px; }
+  #menu { max-width: calc(100vw - 24px); }
+}
