@@ -8,8 +8,10 @@ export function initViewport() {
   const root = document.documentElement;
   const fit = () => {
     root.style.setProperty("--viewport-height", viewport.height + "px");
-    // The browser scrolls the page up to show the focused box. The page doesn't scroll.
-    if (window.scrollY || viewport.offsetTop) window.scrollTo(0, 0);
+    // The browser scrolls the page up to show the focused box. In the layout where the log
+    // scrolls, the page itself doesn't scroll. A theme can make the window scroll instead.
+    const pageScrolls = root.scrollHeight > root.clientHeight + 1;
+    if (!pageScrolls && (window.scrollY || viewport.offsetTop)) window.scrollTo(0, 0);
   };
   viewport.addEventListener("resize", fit);
   viewport.addEventListener("scroll", fit);
