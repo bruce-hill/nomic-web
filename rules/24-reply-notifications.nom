@@ -5,7 +5,7 @@ after ($sender sent $content in $thread) do (notify about the reply in $thread)
     $message = (the last time (?$sender sent (?) in $thread))
     if ($sender == (nil)): return
     for $person in (the people who engaged with $thread):
-        if (($person != $sender) and ((what $person sees of $message) != (nil))):
+        if ($person != $sender):
             notify $person about $thread saying "$sender replied in $thread."
 
 # The people who engaged with a thread: the post's author, the people who sent a message

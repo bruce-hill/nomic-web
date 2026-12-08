@@ -47,7 +47,7 @@ when $person says (take back $emoji from $target):
     if ($target is hidden): return (no)
     if ($target is a post): return ($person != (the author of the post $target))
     if ($target is the time ($person sent (?) in (?))): return (no)
-    return ((what $person sees of $target) != (nil))
+    return (yes)
 
 # The people are in the order of their first reactions.
 (the people who reacted $emoji to $target) means:

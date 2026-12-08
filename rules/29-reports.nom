@@ -13,7 +13,7 @@
 # A person can report someone else's message or post, unless they're banned
 ($reporter can report $target) means:
     if ($reporter is banned): return (no)
-    unless ($target can be hidden): return (no)
+    unless (($target is a post) or ($target is a message)): return (no)
     return ($reporter != (the author of the content $target))
 
 when $person says (report $target saying $note):
@@ -100,7 +100,7 @@ menu "Report" on (Report $id) for $viewer:
 
 menu "Report" on (Message $id) for $viewer:
     $message = (Message $id)
-    unless (($viewer is a person) and ($viewer can see $message)): return
+    unless ($viewer is a person): return
     offer to report $message for $viewer
 
 menu "Report" on (Post $id) for $viewer:

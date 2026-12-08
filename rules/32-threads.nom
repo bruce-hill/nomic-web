@@ -18,9 +18,8 @@ page "Messages" on (Post $id) for $viewer:
 # opens the message's menu, like the buttons to hide the message. A hidden message shows
 # the notice of the hide in place of its content, and no reactions.
 (show the message $message for $viewer) means:
-    $content = (what $viewer sees of $message)
-    if ($content == (nil)): return
-    $message is the time (?$sender sent (?) in (?))
+    $message is the time (?$sender sent ?$content in (?))
+    if ($message is hidden): $content = (the notice for the hidden $message)
     show message $message from $sender at (the time of $message):
         show $content
         show the reactions on $message for $viewer

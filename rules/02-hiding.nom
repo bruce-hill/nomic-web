@@ -1,7 +1,7 @@
 # A moderator can hide a message or a post, or show it again. $source is the moderator
 # who hid it. A hidden post leaves the feeds, and its topic isn't shown.
 ($target was hidden by $source) is an event with checks:
-    unless ($target can be hidden):
+    unless (($target is a message) or ($target is a post)):
         deny "Only a message or a post can be hidden."
 
     check that $source has moderator powers
@@ -9,14 +9,12 @@
         $source lacks "a request to hide this"
 
 ($target was shown again by $source) is an event with checks:
-    unless ($target can be hidden):
-        deny "Only a message or a post can be shown again."
+    unless ($target is hidden):
+        deny "The target is not hidden."
 
     check that $source has moderator powers
     unless ($source is saying (unhide $target)):
         $source lacks "a request to show this again"
-
-($target can be hidden) means (($target is a message) or ($target is a post))
 
 ($target is hidden) is true from ($target was hidden by (?)) until
 ..($target was shown again by (?))
