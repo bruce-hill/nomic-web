@@ -25,6 +25,7 @@ development.
 
     make run          # http://127.0.0.1:8080/, where anyone can play as a guest
     make test         # check syntax, lint, and run the tests
+    make spoof        # fill a new game with fake proposals and discussions (see bin/spoof.lua)
 
 `make run` runs the server in a bubblewrap sandbox (see `bin/sandbox.sh`). The sandbox gives
 the server no network access of its own, and the server can only write to `state/`. Set

@@ -23,10 +23,10 @@ ADMIN_FLAGS := $(foreach id,$(ADMINS),--admin $(id))
 export LUA_PATH := $(shell luarocks --lua-version=5.5 path --lr-path);;
 export LUA_CPATH := $(shell luarocks --lua-version=5.5 path --lr-cpath);;
 
-LUA_SOURCES := bin/server.lua bin/auth.lua bin/draft.lua bin/redact.lua $(wildcard lib/*.lua) $(wildcard lib/*/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
+LUA_SOURCES := bin/server.lua bin/auth.lua bin/draft.lua bin/redact.lua bin/spoof.lua $(wildcard lib/*.lua) $(wildcard lib/*/*.lua) $(wildcard tests/*.lua) $(wildcard tools/*.lua)
 TESTS := $(wildcard tests/test_*.lua)
 
-.PHONY: run live check fmt claude-hooks test clean lua
+.PHONY: run live spoof check fmt claude-hooks test clean lua
 
 # Build the fork of Lua
 lua:
@@ -66,6 +66,12 @@ live: lua
 	$(if $(DRAFTS),./bin/draft.sh $(HOST) $(DRAFT_PORT) & draft=$$!;) \
 	cloudflared tunnel --config "$$ingress" run $(TUNNEL) & tunnel=$$!; \
 	./bin/sandbox.sh $(HOST) $(PORT) $(if $(DRAFTS),--draft-url /draft) $(ADMIN_FLAGS)
+
+# Fill a new game's database with fake gameplay: 20 proposals (enacted, rejected and open)
+# and 10 posts with only discussion (see bin/spoof.lua). Stop the server first. The command
+# refuses to add to a game that has entries, so run `make clean` first to start over.
+spoof: lua
+	$(LUA) bin/spoof.lua
 
 # Compile every Lua file to bytecode and discard the bytecode, to catch syntax errors.
 # Then lint the Lua files with luacheck (see .luacheckrc), and lint the page's scripts with
