@@ -1,7 +1,7 @@
 /* The log shows the page that the address names (see js/pages.js). The page starts at
    the top. #log-body fills the log. */
 #log { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: 8px 0 16px; display: flex; }
-#log-body { flex: 1 0 auto; min-width: 0; }
+#log-body { flex: 1 1 auto; min-width: 0; }
 #log:focus-visible { outline-offset: -2px; }
 .feed { max-width: 960px; margin: 0 auto; }
 /* The breadcrumb: the home page, and the page that's showing (see js/pages.js). The
@@ -14,7 +14,7 @@
               padding: 3px 10px; border-radius: 6px; font-size: 13px; color: var(--muted); }
 .crumb:hover { color: var(--text); background: var(--panel); text-decoration: none; }
 .crumb[aria-current=page] { color: var(--text); font-weight: 600; }
-.crumb-separator { align-self: center; color: var(--muted); user-select: none; }
+.crumb-separator { align-self: center; position: relative; top: -2px; color: var(--muted); user-select: none; }
 /* A reference's page starts with a card for the reference's menu, like a
    proposal and the vote on it. The page's feed comes below. */
 #page-menu { display: flex; flex-direction: column; gap: 10px; width: calc(100% - 32px); max-width: 928px;
@@ -46,7 +46,7 @@
 a.avatar:hover { text-decoration: none; }
 .row.game .avatar { border-radius: 50%; color: var(--announce); background: var(--panel);
                     border: 1px solid rgb(from var(--announce) r g b / .45); font-family: var(--serif); }
-.head { display: flex; align-items: baseline; gap: 8px; line-height: 1.3; }
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; line-height: 1.3; }
 .name { font-weight: 700; color: hsl(var(--hue) 70% var(--name-lightness)); }
 .row.game .name { color: var(--announce); }
 .row time { color: var(--muted); font-size: 11px; white-space: nowrap; }
@@ -126,7 +126,8 @@ button.message-actions:hover { color: var(--text); border-color: var(--muted); }
 @media (hover: none) { button.message-actions { opacity: 1; } }
 .row time.opens-menu { cursor: pointer; }
 .row time.opens-menu:hover { color: var(--text); text-decoration: underline; }
-.row.message .widgets { display: flex; flex-direction: column; gap: 4px; }
+.row.message .widgets { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.row.message .widgets > * { min-width: 0; overflow-wrap: anywhere; }
 /* The buttons in a message, like the message's reactions, are small pills */
 .row.message .buttons { display: flex; flex-wrap: wrap; gap: 4px; }
 .row.message .buttons button { padding: 0 8px; font-size: 12.5px; font-weight: 400; line-height: 22px;

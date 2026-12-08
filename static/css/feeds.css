@@ -2,13 +2,15 @@
    The feeds show only on the home page. Themes can restyle the tabs and the items. */
 #post-feeds { display: none; max-width: 960px; margin: 0 auto 12px; padding: 0 16px; }
 [data-page=home] #post-feeds { display: block; }
-.feed-tabs { display: flex; gap: 4px; margin-bottom: 8px; border-bottom: 1px solid var(--border); }
-button.feed-tab { padding: 4px 12px; font-size: 13px; font-weight: 500; color: var(--muted); background: none;
+.feed-tabs { display: flex; gap: 4px; margin-bottom: 8px; border-bottom: 1px solid var(--border); overflow-x: auto;
+             scrollbar-width: thin; }
+button.feed-tab { flex: none; padding: 4px 12px; font-size: 13px; font-weight: 500; color: var(--muted); background: none;
                   border: none; border-bottom: 2px solid transparent; border-radius: 0; }
 button.feed-tab:hover { color: var(--text); }
 button.feed-tab[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent, var(--muted)); }
-.feed-items { display: flex; flex-direction: column; gap: 8px; }
-.feed-item { padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.feed-items { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.feed-item { min-width: 0; overflow-wrap: anywhere; padding: 8px 12px; background: var(--panel);
+             border: 1px solid var(--border); border-radius: 8px; }
 /* A post with a proposal has a stripe on its left edge. The stripe's color is the proposal's
    status, and a theme can set --proposal-color. The badge in the item's meta has the
    proposal's pill and its status. */
