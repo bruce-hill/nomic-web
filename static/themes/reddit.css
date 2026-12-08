@@ -80,6 +80,7 @@ main { display: grid; grid-template-columns: minmax(0, 756px) 316px; justify-con
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 756px); }
 #panes, #posts { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
+#log-body { padding-bottom: 0; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 16px 0 0; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 72px; max-height: calc(100vh - 88px);

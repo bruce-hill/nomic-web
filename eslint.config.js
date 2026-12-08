@@ -4,7 +4,7 @@ import js from "@eslint/js";
 // The browser globals that the page's scripts use. A script that uses another one needs it
 // added here.
 const browserGlobals = Object.fromEntries([
-  "AbortController", "CSS", "DOMParser", "Highlight", "Node", "NodeFilter", "TextDecoderStream",
+  "AbortController", "CSS", "DOMParser", "Highlight", "Node", "NodeFilter", "ResizeObserver", "TextDecoderStream",
   "URLSearchParams", "WebSocket", "clearInterval", "clearTimeout", "confirm", "document", "fetch",
   "history", "localStorage", "location", "matchMedia", "prompt", "setInterval", "setTimeout",
   "window",

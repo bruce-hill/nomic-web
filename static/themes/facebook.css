@@ -64,6 +64,7 @@ main { display: grid; grid-template-columns: minmax(0, 680px) 340px; justify-con
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 680px); }
 #panes, #posts { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
+#log-body { padding-bottom: 0; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; padding: 0; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; padding: 0; background: none;
@@ -222,3 +223,6 @@ button.panel-edit { font: 600 12px var(--sans); background: var(--control); bord
   #breadcrumb { padding-left: 12px; padding-right: 12px; }
   .feed { padding-left: 12px; padding-right: 12px; }
 }
+/* The window scrolls, and the console is stuck to the window's bottom. The reply box sticks
+   above the console. */
+.input.style-reply { bottom: var(--console-height, 0px); }

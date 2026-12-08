@@ -66,6 +66,11 @@ function goThroughHistory(e) {
 }
 
 export function initInput() {
+  // A theme where the window scrolls can keep a box above the console (see --console-height
+  // in themes/facebook.css)
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--console-height", $("console").offsetHeight + "px");
+  }).observe($("console"));
   on("run code", (text) => run(text));
   on("edit code", editAgain);
   // The console opens to show a result (see log.js)

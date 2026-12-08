@@ -182,6 +182,7 @@ header h1 a:hover { text-decoration: none; }
 
 /* The inbox. Each feed is a category tab, and the selected tab has a bar under it. */
 #log { padding: 0; }
+#log-body { padding-bottom: 0; }
 #post-feeds { max-width: none; margin: 0; padding: 8px 0 0; }
 .feed-tabs { gap: 0; margin: 0; padding: 0 8px; border-bottom: 1px solid var(--border); }
 button.feed-tab { position: relative; display: flex; align-items: center; gap: 16px; flex: 0 1 240px; height: 56px;

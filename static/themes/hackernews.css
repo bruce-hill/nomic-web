@@ -71,6 +71,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 240px; grid-template
 main:has(#sidebar.hidden) { grid-template-columns: minmax(0, 1fr); }
 #panes, #posts { display: contents; }
 #log { grid-column: 1; grid-row: 1; display: block; overflow: visible; padding: 0; }
+#log-body { padding-bottom: 0; }
 #rules { grid-column: 1 / -1; grid-row: 1 / -1; overflow: visible; }
 #sidebar-resizer { display: none; }
 #sidebar { grid-column: 2; grid-row: 1 / -1; width: auto; position: sticky; top: 0; max-height: 100vh;

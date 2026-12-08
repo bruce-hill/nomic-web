@@ -411,3 +411,6 @@ button.rule-ref { padding: 0 6px; }
   #page-menu { padding-left: 12px; padding-right: 12px; }
   .feed { padding-left: 10px; padding-right: 10px; }
 }
+/* The window scrolls, and the console is stuck to the window's bottom. The reply box sticks
+   above the console. */
+.input.style-reply { bottom: var(--console-height, 0px); }
