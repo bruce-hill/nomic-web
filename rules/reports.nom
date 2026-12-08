@@ -94,13 +94,10 @@ menu "Report" on (Report $id) for $viewer:
 # The menus offer to report someone else's reply or post
 (offer to report $target for $viewer) means:
     unless ($viewer can report $target): return
-    text input "Report" placeholder "Why should a moderator look at this?":
-        report $target saying (the typed text)
+    show details "Report":
+        text input "Report" placeholder "Why should a moderator look at this?":
+            report $target saying (the typed text)
 
 menu "Report" on (Reply $id) for $viewer:
     $reply = (Reply $id)
     offer to report $reply for $viewer
-
-menu "Report" on (Post $id) for $viewer:
-    $post = (Post $id)
-    offer to report $post for $viewer

@@ -35,3 +35,8 @@ menu "Hide" on (Post $id) for $viewer:
         button "Show post again": unhide $post
     ..else:
         button "Hide post" styled "danger": hide $post
+
+# The menu offers to report the post after its reactions
+menu "Report" on (Post $id) for $viewer:
+    $post = (Post $id)
+    offer to report $post for $viewer
