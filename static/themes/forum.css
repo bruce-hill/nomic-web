@@ -349,3 +349,9 @@ button.panel-edit { border-radius: 2px; font: bold 9px var(--sans); line-height:
   .group { min-height: 76px; }
   header h1 { min-width: 0; height: auto; padding: 4px 8px; font-size: 18px; }
 }
+/* A phone's side margins are small */
+@media (max-width: 600px) {
+  #post-feeds { margin: 0 6px; }
+  :is(#page-menu, #page-profile) { margin-left: 6px; margin-right: 6px; }
+  #breadcrumb { margin-left: 6px; margin-right: 6px; }
+}

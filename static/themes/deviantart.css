@@ -339,3 +339,8 @@ button.rule-ref { padding: 0 5px; }
   #page-menu { background: linear-gradient(var(--band) 0 260px, var(--border) 260px 261px, var(--light) 261px); }
   #page-menu::before { height: 200px; margin: 24px 0 24px; }
 }
+/* A phone's side margins are small */
+@media (max-width: 600px) {
+  main { padding-left: 8px; padding-right: 8px; }
+  :is(#page-menu, #page-profile) { padding-left: 10px; padding-right: 10px; }
+}

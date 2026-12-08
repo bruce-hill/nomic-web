@@ -403,3 +403,11 @@ button.rule-ref { padding: 0 6px; }
 @media (max-width: 600px) {
   button.reaction::after, #page-menu .menu-actions button::after { content: none !important; }
 }
+/* A phone's side margins are small */
+@media (max-width: 600px) {
+  #breadcrumb { padding: 0 8px; }
+  .feed-tabs { padding: 0 8px; }
+  .feed-item { padding-left: 12px; padding-right: 12px; }
+  #page-menu { padding-left: 12px; padding-right: 12px; }
+  .feed { padding-left: 10px; padding-right: 10px; }
+}

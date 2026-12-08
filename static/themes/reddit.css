@@ -279,3 +279,8 @@ button.rule-ref { padding: 0 6px; }
   #views button { padding: 0 10px; }
   .feed-title { font-size: 16px; }
 }
+/* A phone's side margins are small */
+@media (max-width: 600px) {
+  main { padding: 0 8px 16px; }
+  .feed-item { padding: 8px 10px; }
+}

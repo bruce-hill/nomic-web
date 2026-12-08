@@ -80,3 +80,10 @@ details.rule-versions > summary { cursor: pointer; color: var(--accent); }
 /* Words of actions in the rules. Clicking a word goes to the rule that defines the action. */
 #rules-body .def { cursor: pointer; }
 #rules-body .def:hover { text-decoration: underline; text-decoration-color: var(--accent); }
+@media (max-width: 600px) {
+  #rules { padding-left: 8px; padding-right: 8px; }
+  /* The views of the rules are one row that scrolls sideways, and the search fills the next row */
+  #rules-mode { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  #rules-mode button { flex: none; }
+  #rules-search { flex: 1 1 100%; margin-left: 0; }
+}

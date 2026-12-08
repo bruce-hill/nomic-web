@@ -345,3 +345,7 @@ button.rule-ref { padding: 0 6px; }
   .feed-items { padding-top: 0; background: none; }
   #sidebar { width: auto; border-left: 0; }
 }
+/* A phone's side margins are small */
+@media (max-width: 600px) {
+  .row { padding-left: 8px; padding-right: 8px; }
+}

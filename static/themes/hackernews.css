@@ -279,3 +279,10 @@ button.panel-edit:hover:not(:disabled) { background: none; text-decoration: unde
   header h1 a { font-size: 0; }
   #users { display: none; }
 }
+/* A phone's side margins are small */
+@media (max-width: 600px) {
+  #post-feeds { padding: 4px 6px 10px; }
+  #page-menu { padding-right: 6px; }
+  .feed { padding-right: 6px; }
+  #breadcrumb { padding-left: 6px; padding-right: 6px; }
+}

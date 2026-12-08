@@ -134,3 +134,9 @@ button.message-actions:hover { color: var(--text); border-color: var(--muted); }
                                background: var(--bg); color: var(--muted); border: 1px solid var(--border);
                                border-radius: 12px; }
 .row.message .buttons button:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
+/* On a phone, the page's side margins are small. */
+@media (max-width: 600px) {
+  #breadcrumb { padding-left: 8px; padding-right: 8px; }
+  #page-menu, #page-profile { width: calc(100% - 16px); }
+  .row { padding-left: 8px; padding-right: 8px; }
+}

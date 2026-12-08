@@ -216,3 +216,8 @@ body:has(#panes.hidden) #status::before, body:has(#panes.hidden) #status::after 
   #sidebar { width: auto; }
   .row { padding-right: 16px; }
 }
+/* A phone's side margins are small */
+@media (max-width: 600px) {
+  header { padding: 0 10px; }
+  .row { padding-right: 8px; }
+}
