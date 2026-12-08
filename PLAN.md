@@ -259,8 +259,8 @@ understand it. A hook, like the protection predicate, is a statement of its own,
 This phase changes only the starting rules, on the current design. A reply in phase 8
 replaces the reports.
 
-- The first player of a new game gets moderator powers. Without a moderator, nobody can
-  act on abuse.
+- A proposal with majority approval makes a person a moderator. A new game has no
+  moderator until a proposal makes one.
 - A moderator can ban a person from the game and unban them, with a reason that the
   person sees. A moderator can't ban another moderator.
 - The checks for posting, proposing, voting and reacting deny a banned person. The rules

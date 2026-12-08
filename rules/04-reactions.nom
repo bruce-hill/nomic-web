@@ -83,7 +83,6 @@ when $person says (take back $emoji from $target):
 
 menu "React" on (Message $id) for $viewer:
     $message = (Message $id)
-    unless ($message is a message): return
     unless ($viewer can react to $message): return
     for $emoji in (the reactions to choose from):
         if ($viewer has reacted $emoji to $message):

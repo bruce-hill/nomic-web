@@ -1,23 +1,23 @@
 # A moderator can ban a person from the game, with a reason that the person sees. A banned
 # person can't post, propose, vote, react or send messages. The vote counts still count
 # them (see rules/09-voting.nom).
-# A moderator can't ban another moderator. $source is the moderator who banned the person.
-($person was banned by $source because $reason) is an event with checks:
+# A moderator can't ban another moderator. $mod is the moderator who banned the person.
+($person was banned by $mod because $reason) is an event with checks:
     unless ($person is a person): deny "Only a person can be banned."
     if ($person is banned): deny "$person is already banned."
-    if ($person has moderator powers): deny "A moderator can't be banned."
-    check that $source has moderator powers
-    unless ($source is saying (ban $person because $reason)):
-        $source lacks "a request to ban this person"
+    if ($person is a mod): deny "A moderator can't be banned."
+    check that $mod is a mod
+    unless ($mod is saying (ban $person because $reason)):
+        $mod lacks "a request to ban this person"
 
     check that $reason can be a note
 
 # Only a moderator's request unbans a person
-($person was unbanned by $source) is an event with checks:
+($person was unbanned by $mod) is an event with checks:
     unless ($person is banned): deny "$person isn't banned."
-    check that $source has moderator powers
-    unless ($source is saying (unban $person)):
-        $source lacks "a request to unban this person"
+    check that $mod is a mod
+    unless ($mod is saying (unban $person)):
+        $mod lacks "a request to unban this person"
 
 ($person is banned) is true from ($person was banned by (?) because (?)) until
 ..($person was unbanned by (?))
@@ -45,21 +45,20 @@ when $person says (unban $banned): $banned was unbanned by $person
 
 # A banned person sees the ban and its reason
 panel "Your ban" for $viewer:
-    unless (($viewer is a person) and ($viewer is banned)): return
-    the last time ($viewer was banned by ?$source because ?$reason)
-    show "$source banned you: $reason"
+    if ($viewer is banned):
+        the last time ($viewer was banned by ?$mod because ?$reason)
+        show "$mod banned you: $reason"
 
 # A moderator's menu for a person has a box to ban the person, or a button to unban them.
 # The box and the button are in a collapsed section, so that nobody bans someone by
 # mistake.
 menu "Ban" on (Person $who) for $viewer:
-    unless ($viewer is a person): return
-    unless (($viewer != $who) and ($viewer has moderator powers)): return
+    unless (($viewer != $who) and ($viewer is a mod)): return
     if ($who is banned):
         show details "Moderation":
             button "Unban": unban $who
     ..else:
-        unless ($who has moderator powers):
+        unless ($who is a mod):
             show details "Moderation":
                 text input "Ban" styled "danger" placeholder
                 .."Reason for the ban": ban $who because (the typed text)

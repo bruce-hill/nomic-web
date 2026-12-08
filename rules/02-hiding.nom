@@ -1,20 +1,20 @@
-# A moderator can hide a message or a post, or show it again. $source is the moderator
+# A moderator can hide a message or a post, or show it again. $mod is the moderator
 # who hid it. A hidden post leaves the feeds, and its topic isn't shown.
-($target was hidden by $source) is an event with checks:
+($target was hidden by $mod) is an event with checks:
     unless (($target is a message) or ($target is a post)):
         deny "Only a message or a post can be hidden."
 
-    check that $source has moderator powers
-    unless ($source is saying (hide $target)):
-        $source lacks "a request to hide this"
+    check that $mod is a mod
+    unless ($mod is saying (hide $target)):
+        $mod lacks "a request to hide this"
 
-($target was shown again by $source) is an event with checks:
+($target was shown again by $mod) is an event with checks:
     unless ($target is hidden):
         deny "The target is not hidden."
 
-    check that $source has moderator powers
-    unless ($source is saying (unhide $target)):
-        $source lacks "a request to show this again"
+    check that $mod is a mod
+    unless ($mod is saying (unhide $target)):
+        $mod lacks "a request to show this again"
 
 ($target is hidden) is true from ($target was hidden by (?)) until
 ..($target was shown again by (?))
@@ -25,15 +25,14 @@ when $person says (unhide $target): $target was shown again by $person
 # The text that a hidden message shows in place of its content (see (what $player sees of
 # $message) in rules/01-messages.nom).
 (the notice for the hidden $message) means:
-    the last time ($message was hidden by ?$source)
-    return "/Hidden by $($source)./"
+    the last time ($message was hidden by ?$mod)
+    return "/Hidden by $($mod)./"
 
 # A moderator can hide a message, or show it again. A post's page has the button to hide
 # the post (see 19-post-actions.nom).
 menu "Hide" on (Message $id) for $viewer:
     $message = (Message $id)
-    unless (($viewer is a person) and ($message is a message)): return
-    unless ($viewer has moderator powers): return
+    unless ($viewer is a mod): return
     if ($message is hidden):
         button "Show message again": unhide $message
     ..else:

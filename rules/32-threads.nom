@@ -2,7 +2,6 @@
 # a box to reply. The page shows the last messages, and earlier ones when someone asks.
 page "Messages" on (Post $id) for $viewer:
     $post = (Post $id)
-    unless ($post is a post): return
     if ((the number of times ((?) sent (?) in $post)) == 0):
         show "/No replies yet./"
     ..else:
@@ -10,9 +9,8 @@ page "Messages" on (Post $id) for $viewer:
             for $message in times ((?) sent (?) in $post):
                 show the message $message for $viewer
 
-    if ($viewer is a person):
-        text input "Reply" placeholder "Write a reply":
-            say (the typed text) in (Post $id)
+    text input "Reply" placeholder "Write a reply":
+        say (the typed text) in (Post $id)
 
 # A message shows its sender, its time, its content and its reactions. Clicking the time
 # opens the message's menu, like the buttons to hide the message. A hidden message shows

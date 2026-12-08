@@ -134,7 +134,6 @@ after ($target was shown again by $source) do (show the title of $target)
 # rules/19-post-actions.nom).
 menu "Post" on (Post $id) for $viewer:
     $post = (Post $id)
-    unless ($post is a post): return
     show heading (the title of $post)
     $author = (the author of the post $post)
     $when = (the time of $post)

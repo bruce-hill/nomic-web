@@ -1,31 +1,31 @@
 # Moderators hide messages, ban people and close reports. A proposal with majority
 # approval makes a person a moderator. A proposal with majority approval also takes a
-# person's moderator powers away, unless the person asks to give them up.
-($person gained moderator powers) is an event with checks:
+# person's moderator position, unless the person asks to give them up.
+($person became a mod) is an event with checks:
     unless ($person is a person): deny "Only a person can be a moderator."
-    if ($person has moderator powers): deny "$person is already a moderator."
+    if ($person is a mod): deny "$person is already a moderator."
     require majority approval
 
-($person lost moderator powers) is an event with checks:
-    unless ($person has moderator powers): deny "$person isn't a moderator."
-    if ($person is saying (give up moderator powers)): return
+($person stopped being a mod) is an event with checks:
+    unless ($person is a mod): deny "$person isn't a moderator."
+    if ($person is saying (resign as mod)): return
     require majority approval
 
-($person has moderator powers) is true from ($person gained moderator powers)
-..until ($person lost moderator powers)
+($person is a mod) is true from ($person became a mod)
+..until ($person stopped being a mod)
 
-# A person gives up their own moderator powers by saying so
-when $person says (give up moderator powers): $person lost moderator powers
+# A person gives up their own moderator position by saying so
+when $person says (resign as mod): $person stopped being a mod
 
 # Each moderator action is a request from a moderator. The action's checks call this, so a
 # proposal can't act in a moderator's name.
-(check that $moderator has moderator powers) means:
-    unless ($moderator has moderator powers):
+(check that $moderator is a mod) means:
+    unless ($moderator is a mod):
         $moderator lacks "moderator powers"
 
-(the moderators) means ($p for $p in (everyone) if ($p has moderator powers))
+(the moderators) means ($p for $p in (everyone) if ($p is a mod))
 
-# A moderator can give up their own powers from their menu.
+# A moderator can give up their own position from their menu.
 menu "Moderator" on (Person $subject) for $viewer:
-    if (($subject == $viewer) and ($viewer has moderator powers)):
-        button "Give up moderator powers": give up moderator powers
+    if (($subject == $viewer) and ($viewer is a mod)):
+        button "Resign as moderator": resign as mod

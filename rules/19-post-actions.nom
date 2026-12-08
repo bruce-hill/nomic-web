@@ -6,7 +6,6 @@
 # sees only the reactions that other people chose.
 menu "React" on (Post $id) for $viewer:
     $post = (Post $id)
-    unless ($post is a post): return
     if ($post is hidden): return
     for $emoji in (the reactions to choose from):
         show the reaction $emoji on $post for $viewer
@@ -31,8 +30,7 @@ menu "React" on (Post $id) for $viewer:
 # A moderator can hide a post, or show it again
 menu "Hide" on (Post $id) for $viewer:
     $post = (Post $id)
-    unless (($viewer is a person) and ($post is a post)): return
-    unless ($viewer has moderator powers): return
+    unless ($viewer is a mod): return
     if ($post is hidden):
         button "Show post again": unhide $post
     ..else:

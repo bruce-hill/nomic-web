@@ -38,7 +38,7 @@ when $person says (report $target saying $note):
 ($report was closed by $moderator saying $decision) is an event with checks:
     unless ($report is a report): deny "Only a report can be closed."
     if ($report is closed): deny "$report is already closed."
-    check that $moderator has moderator powers
+    check that $moderator is a mod
     $report is the time ((?) reported ?$target saying (?))
     unless ($moderator can decide a report of $target):
         deny "Another moderator has to decide a report of your own words."
@@ -63,7 +63,7 @@ after ($report was closed by $moderator saying $decision) do
 
 # Moderators see the queue of open reports, oldest first
 panel "Open reports" for $viewer:
-    unless (($viewer is a person) and ($viewer has moderator powers)): return
+    unless ($viewer is a mod): return
     $reports = {}
     for $report in times ((?) reported (?) saying (?)):
         unless ($report is closed): add $report to $reports
@@ -78,16 +78,15 @@ panel "Open reports" for $viewer:
 # unless it's a report of their own message or post.
 menu "Report" on (Report $id) for $viewer:
     $report = (Report $id)
-    unless ($report is a report): return
     $report is the time (?$reporter reported ?$target saying ?$note)
-    unless (($viewer == $reporter) or ($viewer has moderator powers)): return
+    unless (($viewer == $reporter) or ($viewer is a mod)): return
     show "$reporter reported $target: $note"
     if ($report is closed):
         the last time ($report was closed by ?$moderator saying ?$decision)
         show "$moderator closed it: $decision"
         return
 
-    unless ($viewer has moderator powers): return
+    unless ($viewer is a mod): return
     unless ($viewer can decide a report of $target): return
     text input "Close" placeholder "Decision":
         close $report saying (the typed text)
@@ -100,10 +99,8 @@ menu "Report" on (Report $id) for $viewer:
 
 menu "Report" on (Message $id) for $viewer:
     $message = (Message $id)
-    unless ($viewer is a person): return
     offer to report $message for $viewer
 
 menu "Report" on (Post $id) for $viewer:
     $post = (Post $id)
-    unless (($viewer is a person) and ($post is a post)): return
     offer to report $post for $viewer

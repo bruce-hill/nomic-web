@@ -80,22 +80,22 @@ proposal that doesn't call the majority's code.
 
 ## Moderators, and hiding messages and posts
 
-`($person gained moderator powers)` needs majority approval. `($person lost moderator
-powers)` needs majority approval too, unless the moderator asks to give up their own powers.
-The first person in the game becomes a moderator without approval, so someone can act on
-abuse. A moderator's action is a request, and the action's checks confirm that the
-moderator is making it, so a proposal can't act in a moderator's name.
+`($person became a mod)` needs majority approval. `($person stopped being a
+mod)` needs majority approval too, unless the moderator asks to give up their
+own position. The first moderator is the first person whom a proposal makes a
+moderator. A moderator's action is a request, and the action's checks confirm
+that the moderator is making it, so a proposal can't act in a moderator's name.
 
-`($target was hidden by $moderator)` and `($target was shown again)` need moderator
-powers and the moderator's request. The target is a message or a post. `($target is hidden)` is true
+`($target was hidden by $mod)` and `($target was shown again by $mod)` need a moderator
+and the moderator's request. The target is a message or a post. `($target is hidden)` is true
 from the first event until the second. The rules' `(what $player sees of $message)` shows the reason in
 place of a hidden message. A hidden post leaves the feeds, and the game titles it "A hidden post"
 until it's shown again.
 
 ## Bans and reports
 
-`($person was banned by $moderator because $reason)` and `($person was unbanned by
-$moderator)` need moderator powers and the moderator's request. A moderator can't ban
+`($person was banned by $mod because $reason)` and `($person was unbanned by
+$mod)` need a moderator and the moderator's request. A moderator can't ban
 another moderator. A banned person sees the reason, and can't post, propose, vote, react or
 send messages. The vote counts skip banned people.
 

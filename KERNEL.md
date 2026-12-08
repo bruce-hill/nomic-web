@@ -63,7 +63,7 @@ People are everyone who has come to the game.
   The proposal's own lacks count as met, so the dry run takes the path that the real run
   takes once the proposal has them. `.events` lists the events that the dry run recorded,
   in order, as {.handle, .text}. `.text` is the event as code, like
-  `(Person "carol") became a moderator`. A dry run doesn't count against the limits of the
+  `(Person "carol") became a mod`. A dry run doesn't count against the limits of the
   code that asks for it, and it has fixed limits of its own. The kernel keeps the report
   while the game stays the same. A dry run can't start while code is being enacted.
 - `(try enacting $code as $proposal)`: Run some code like its dry run, and make the slower

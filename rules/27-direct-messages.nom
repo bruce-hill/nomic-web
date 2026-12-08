@@ -130,7 +130,6 @@ receive deliveries with (receive $event for $person)
 # Each person sees links to their conversations, with the number of unread messages in
 # each and in all of them. A person's page has the conversation.
 panel "Direct messages" for $viewer:
-    unless ($viewer is a person): return
     $people = (the people who have messages with $viewer)
     if ($people is empty): return
     $total = 0
@@ -147,7 +146,7 @@ panel "Direct messages" for $viewer:
 
 # A person's menu has a button to block the person or to unblock them
 menu "Block" on (Person $who) for $viewer:
-    unless (($viewer is a person) and ($viewer != $who)): return
+    if ($viewer == $who): return
     if ($viewer has blocked $who):
         button "Unblock": unblock $who
     ..else:
@@ -158,7 +157,7 @@ menu "Block" on (Person $who) for $viewer:
 # message. The viewer can mark the messages read. Sending a message also marks the
 # messages before it read (see (the number of unread messages from $other to $person)).
 page "Messages" on (Person $who) for $viewer:
-    unless (($viewer is a person) and ($viewer != $who)): return
+    if ($viewer == $who): return
     if ($viewer has blocked $who):
         show "You blocked $who."
         return
@@ -189,7 +188,7 @@ menu "Report" on (Private $scope $number) for $viewer:
 
 # A moderator sees the reports, newest first, with the reported message
 panel "Reports" for $viewer:
-    unless (($viewer is a person) and ($viewer has moderator powers)): return
+    unless ($viewer is a mod): return
     for $report in times
     ..(?$reporter reported ?$evidence saying ?$note to $viewer) newest first:
         try:

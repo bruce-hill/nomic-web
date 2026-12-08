@@ -17,7 +17,6 @@ when $person says (mark notifications read): $person read notifications
 # Each person sees their newest notifications, newest first, and a button marks them all
 # read.
 panel "Notifications" for $viewer:
-    unless ($viewer is a person): return
     if (($viewer was notified (?) about (?)) never happened): return
     $unread = (the number of unread notifications of $viewer)
     if ($unread > 0):
