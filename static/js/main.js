@@ -19,6 +19,7 @@ import {initInput} from "./input.js";
 import {initProposalEditor} from "./proposal.js";
 import {initSettings} from "./settings.js";
 import {initWidgets} from "./widgets.js";
+import {initViewport} from "./viewport.js";
 
 // Whether the server lets people play as guests. The server says so when it turns someone
 // away.
@@ -132,6 +133,7 @@ initPanels();
 initInput();
 initProposalEditor();
 initSettings();
+initViewport();
 initJoining();
 loadEmoji();
 

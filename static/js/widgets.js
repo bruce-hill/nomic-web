@@ -286,7 +286,11 @@ function bar(w) {
 // send the code.
 function input(w) {
   if (!isText(w.label) || !isText(w.placeholder) || !isText(w.run)) return null;
-  const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label, placeholder: w.placeholder});
+  // With a mouse, Enter sends the text. On a touch screen, the keyboard's Enter key starts a
+  // new line, and the button sends the text.
+  const enterSends = matchMedia("(pointer: fine)").matches;
+  const box = element("textarea", "input-text", {rows: 1, "aria-label": w.label, placeholder: w.placeholder,
+    enterkeyhint: enterSends ? "send" : "enter"});
   const submit = element("button", styled("run", w), w.label, {type: "submit", disabled: !online, title: w.run,
     dataset: {needsConnection: ""}});
   const form = element("form", "input", [box, submit], {onsubmit: (e) => {
@@ -294,9 +298,12 @@ function input(w) {
     if (!box.value.trim()) return;
     if (send(w.run.replaceAll("(the typed text)", () => nomsuText(box.value)))) box.value = "";
   }});
-  // Enter sends the text, and Shift+Enter starts a new line
+  // Pressing the button while the box has focus leaves the focus in the box, so the
+  // on-screen keyboard stays open for the next message.
+  submit.addEventListener("mousedown", (e) => { if (document.activeElement === box) e.preventDefault(); });
+  // Shift+Enter starts a new line
   box.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+    if (!enterSends || e.key !== "Enter" || e.shiftKey || e.isComposing) return;
     e.preventDefault();
     if (!submit.disabled) form.requestSubmit();
   });

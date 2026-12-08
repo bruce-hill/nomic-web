@@ -1,7 +1,8 @@
 * { box-sizing: border-box; }
 /* Code blocks wrap, rather than scrolling sideways */
 pre { font-family: var(--mono); line-height: 1.45; tab-size: 4; white-space: pre-wrap; word-break: break-word; }
-html, body { height: 100%; height: 100dvh; margin: 0; }
+/* --viewport-height is the height above the on-screen keyboard (see js/viewport.js) */
+html, body { height: 100%; height: 100dvh; height: var(--viewport-height, 100dvh); margin: 0; overflow: hidden; }
 body { background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans);
        display: flex; flex-direction: column; }
 header { display: flex; align-items: center; gap: 12px; padding: 8px 16px;
@@ -165,7 +166,7 @@ details.details[open] > summary { margin-bottom: 6px; }
 :is(.widgets, .panel-body, .menu-section) table { width: 100%; border-collapse: collapse; font-size: 13px; }
 :is(.widgets, .panel-body, .menu-section) th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px;
                                                border-bottom: 1px solid var(--border); padding: 2px 6px 4px 0; }
-:is(.widgets, .panel-body, .menu-section) td { padding: 3px 6px 3px 0; vertical-align: top; }
+:is(.widgets, .panel-body, .menu-section) td { padding: 3px 6px 3px 0; vertical-align: top; overflow-wrap: anywhere; }
 :is(.widgets, .panel-body, .menu-section) tr.me td { color: var(--announce); }
 /* A column of numbers is as narrow as its numbers, and the numbers line up on the right
    (see markNumberColumns in js/widgets.js) */
@@ -247,13 +248,19 @@ pre.code.changes .change-note { font: 11px/1.6 var(--sans); color: var(--muted);
    the page when a smaller box gets focus. The code editor's highlighted copy has the same
    font as the textarea, so the two stay lined up. Buttons and tabs are big enough to tap. */
 button, [role=button], select { touch-action: manipulation; }
-@media (pointer: coarse) {
+@media (pointer: coarse), (hover: none) {
   input, select, textarea, .code-wrap textarea, .code-hl { font-size: 16px; }
+}
+@media (pointer: coarse) {
   #toggle-sidebar, #open-settings { min-width: 40px; min-height: 40px; }
   #views button, #rules-mode button, .tab-bar button, button.feed-tab, .crumb { min-height: 36px; }
+  .crumb { padding-top: 8px; padding-bottom: 8px; }
   :is(.widgets, .panel-body, .menu-section, .menu-actions) .buttons button, .input button, button.edit-run,
   button.panel-edit, button.rule-edit, button.rule-ref, button.rule-link { min-height: 36px; }
-  button.message-actions, button.reaction, .row.message .buttons button { min-height: 32px; min-width: 32px; }
+  button.reaction, .row.message .buttons button { min-height: 32px; min-width: 32px; }
+  /* The "⋯" button stays short, since a one-line message is short. Its hit area is bigger. */
+  button.message-actions { min-width: 32px; }
+  button.message-actions::after { content: ""; position: absolute; inset: -6px -4px; }
   .panel summary { padding: 11px 10px; }
 }
 /* On a notched screen, the header and the console keep clear of the notch and the home bar */
