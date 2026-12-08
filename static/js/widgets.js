@@ -309,8 +309,8 @@ function input(w) {
 function message(w) {
   if (!isText(w.reference) || !Number.isFinite(w.time) || !Array.isArray(w.parts)) return null;
   const from = isText(w.from) ? w.from : null;
-  const time = (raw) => {
-    const node = relativeTime(w.time, raw);
+  const time = (raw, short = false) => {
+    const node = relativeTime(w.time, raw, short);
     node.classList.add("opens-menu");
     Object.assign(node, {tabIndex: 0, role: "button"});
     node.setAttribute("aria-haspopup", "dialog");
@@ -333,7 +333,7 @@ function message(w) {
     row.classList.toggle("first", !joins);
     if (joins) head.remove();
     else body.prepend(head);
-    gutter.replaceChildren(joins ? time(w.reference) : avatar);
+    gutter.replaceChildren(joins ? time(w.reference, true) : avatar);
   };
   return row;
 }

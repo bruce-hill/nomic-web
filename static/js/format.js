@@ -76,16 +76,18 @@ const rawText = (raw) => element("span", "raw", raw, {"aria-hidden": "true"});
 
 // A time in seconds since 1970, shown as how long ago it was. Hovering shows the time
 // itself. keepTimesFresh keeps the "how long ago" text up to date. A time too far away to
-// be a date shows as its reference. `raw` is the time's reference.
-export function relativeTime(seconds, raw) {
+// be a date shows as its reference. `raw` is the time's reference. A `short` time has
+// the short text, like "2m ago".
+export function relativeTime(seconds, raw, short = false) {
   const date = new Date(seconds * 1000);
   if (Number.isNaN(date.getTime())) return element("span", null, raw);
-  return element("time", "relative", [element("span", "when", formatRelative(seconds)), rawText(raw)],
-    {dateTime: date.toISOString(), title: date.toLocaleString(), dataset: {seconds: String(seconds)}});
+  return element("time", "relative", [element("span", "when", formatRelative(seconds, short)), rawText(raw)],
+    {dateTime: date.toISOString(), title: date.toLocaleString(),
+     dataset: {seconds: String(seconds), ...(short && {short: "1"})}});
 }
 function keepTimesFresh() {
   for (const node of document.querySelectorAll("time.relative > .when")) {
-    node.textContent = formatRelative(Number(node.parentNode.dataset.seconds));
+    node.textContent = formatRelative(Number(node.parentNode.dataset.seconds), "short" in node.parentNode.dataset);
   }
 }
 setInterval(keepTimesFresh, 30000);
@@ -186,8 +188,10 @@ export function formatInline(text, budget = {lookahead: 10 * text.length + 10 * 
 const UNITS = [["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600],
   ["minute", 60]];
 const RELATIVE = new Intl.RelativeTimeFormat(undefined, {numeric: "auto"});
-function formatRelative(seconds, now = Date.now() / 1000) {
+const SHORT_RELATIVE = new Intl.RelativeTimeFormat(undefined, {numeric: "always", style: "narrow"});
+function formatRelative(seconds, short, now = Date.now() / 1000) {
+  const format = short ? SHORT_RELATIVE : RELATIVE;
   const unit = UNITS.find(([, size]) => Math.abs(now - seconds) >= size);
-  if (!unit) return RELATIVE.format(0, "second");
-  return RELATIVE.format(Math.round((seconds - now) / unit[1]), unit[0]);
+  if (!unit) return format.format(0, "second");
+  return format.format(Math.round((seconds - now) / unit[1]), unit[0]);
 }
