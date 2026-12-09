@@ -1,207 +1,188 @@
 # Rule packages
 
-Players should be able to choose a feature from a catalog and propose its rules together.
-Adding emoji reactions or direct messages should take one proposal, even when the feature
-needs many definitions. This lets the starting game stay small while giving players useful
-ways to grow it.
+Players should be able to add a feature to the game with one proposal. Adding emoji
+reactions or direct messages should not need players to write many definitions. This lets
+the starting game stay small while giving players useful ways to grow it.
 
-A package supplies the source for an ordinary proposal. Players review and vote on the
-expanded code. After enactment, each definition is an ordinary rule that players can change
-independently. The kernel needs no concept of packages.
+A package is a file of ordinary Nomsu source. Players load it into the proposal editor,
+review and edit it, and publish it as a proposal. The kernel has no concept of packages.
+After enactment, each definition is an ordinary rule that players can change on their own.
 
-## Existing support
+## How a player adopts a package
 
-The game already accepts proposals with many definitions. The proposal editor can receive
-a title, description and code, and the check request shows the changes, required approval
-and effects of enacting the code. Enactment is atomic: a failure leaves none of its changes
-in force. Definition events record each new rule and the proposal responsible for it.
+The catalog page lists the files in `packages/`. Each entry shows the file's header
+comment, which describes the feature. A player selects **Load into editor**. The page puts
+the file's text in the existing proposal editor, with a suggested title and description.
 
-Packages can use this path without introducing another way to enact code. The current
-approval and protection rules govern every change, including changes to dependencies and
-shared helpers. A catalog's recommendation gives a proposal no additional authority.
+The player can edit everything. The player then uses the existing check and publish flow.
+Loading a package does not publish a proposal or cast a vote.
 
-The starting files are useful source material, but they are not independent packages yet.
-For example, `rules/posts.nom` calls reaction helpers when building feed items, and
-`rules/top-feed.nom` ranks posts using reaction events. Reaction menus also live in
-`rules/post-actions.nom`. Moving `rules/reactions.nom` alone would leave dependencies behind.
+The check already reports compile errors, the definitions that the code replaces, the
+required approval and the effects of enacting it. It serves as the compatibility report.
+No other builder, resolver or pre-check exists.
 
-## Player experience
+Players can also copy a file by hand. They can write and submit any proposal that the
+game's rules allow.
 
-The catalog describes each feature, its behavior, its dependencies and any changes it
-makes to existing rules. A player chooses a release and selects **Prepare proposal**.
+## What a package file contains
 
-The builder compares the release's requirements with the game's current public rules. It
-shows which dependencies are already satisfied, which would be added, and which definitions
-conflict. Dependencies that would be added appear in the same review as the chosen feature.
-The player must be able to see the full scope before opening the proposal editor.
+A package is one `.nom` file in `packages/`. Its header comment has three parts:
 
-When the requirements match, the builder fills the existing editor with a suggested title,
-description and the complete code. The player can edit everything, check the proposal and
-publish it through the existing flow. Choosing a package does not publish a proposal or
-cast a vote.
+- A description of what the feature does and who it affects.
+- The definitions that the file requires, and the package that usually supplies each one.
+- The definitions that the file replaces in the starting rules.
 
-For example, choosing emoji reactions in a game with posts but no reactions produces one
-proposal containing the reaction events, checks, queries and menus. Choosing a Top Posts
-feed as well includes its rules after the reaction rules. The preview shows both features
-and all replacements.
+The rest of the file is plain Nomsu. It has no install scripts, network imports or code
+generators. Definitions keep game data in events, so the replay and no-rule-variables
+invariants hold.
 
-If the game has incompatible local changes, the builder explains which definitions need
-adaptation and offers the package source for manual drafting. It does not silently overwrite
-those changes. Players can still write and submit any proposal that the game's rules allow.
+A package that needs another package says so in its header. The player proposes the
+required package first. A player can also paste both files into one proposal.
 
-## Package contents
+## Extension points in the starting rules
 
-Keep the initial collection in this repository under `packages/`. Each release contains a
-manifest, a short description and ordered Nomsu source files. Releases have a stable package
-ID and an immutable version. A catalog entry identifies the repository revision and a
-digest of the manifest and source files, so the builder can verify the exact release.
+A package replaces definitions that the starting rules provide as small defaults. A
+default does nothing useful by itself. For example, `(the reactions $viewer sees on $post)`
+returns an empty list until the reactions package redefines it.
 
-The manifest describes:
+Feeds, reply views and menus call these defaults. This lets the starting game render and
+play without any package. It also means that a package usually replaces a known default,
+and the check shows the replacement as a diff.
 
-- The package ID, version, title, summary and source license.
-- The kernel contract and starting rules baseline it targets.
-- Exact dependency releases, with no version ranges in the first version.
-- Source files in enactment order.
-- Definitions it adds and definitions it deliberately replaces.
-- The expected current source of definitions it requires or replaces.
+Add a default only when a concrete package needs it. Do not build a general extension
+framework. Keep the defaults small, so that players can redefine them one at a time.
 
-The builder uses the same definition identities as the kernel, including actions, events,
-handlers, listeners, menus, panels and registration hooks. It must account for the kernel's
-shared identity for an action and an event with the same name. Human titles and file names
-are insufficient for detecting collisions.
+## Packages
 
-Expected source is compared using a specified canonical representation: normalized line
-endings and the project's Nomsu formatter. Formatting differences alone should not make a
-game incompatible. A matching source digest establishes an exact supported definition;
-it does not establish that all behavior reachable from that definition is unchanged.
+The first packages come from the starting rules. Line counts are estimates.
 
-Package releases contain plain Nomsu. They have no install scripts, network imports or code
-generators. The builder concatenates verified source in a deterministic order, with comments
-marking package and file boundaries. The initial version supports definitions and required
-registrations only; one-time data migrations need a separately written proposal.
+| Package | Lines removed | Left in the starting rules |
+|---|---|---|
+| Reactions | ~150 | A default for the reactions on a post, and menus that don't need reactions. |
+| Top Posts | ~31 | Nothing. It requires reactions. |
+| Direct messages | ~200 | Nothing. It requires moderation, which stays in the starting rules. |
+| Scoring (points, rewards, winning) | ~60 | No-op defaults for giving points and rewards. |
+| Notifications | ~78 | A no-op default for notifying a person. |
 
-## Dependencies and compatibility
+These remove about 500 lines of the starting rules' 1,464, or about 34%.
 
-Resolve the complete dependency graph before preparing code. Reject cycles, incompatible
-requests for the same dependency, duplicate definition ownership and undeclared
-replacements. Put dependencies before their dependents and use manifest order within each
-release. The same releases and game snapshot must produce the same draft.
+New packages can add features that the starting rules never had, such as polls, pinned
+posts or tags. They need no changes to the starting rules.
 
-A dependency is satisfied by matching current definitions, rather than by finding a record
-that its package was once adopted. Players may have changed or repealed those definitions.
-If only some definitions match, report a partial match as a conflict; do not reinstall the
-rest automatically. When a dependency matches fully, omit its source from the proposal.
+### Reactions and Top Posts
 
-An addition conflicts if its definition already exists. A declared replacement is allowed
-only when its expected current source matches. A missing required definition or an unknown
-kernel contract also prevents automatic preparation. These are limits of the builder, not
-new restrictions on what players may propose.
+The reactions package supplies the reaction events, checks, queries and menus. The
+starting rules separate reaction menus from moderation menus. The starting feeds render
+without reactions. Top Posts ranks posts with reaction events, so it requires reactions.
 
-The first catalog targets the supported minimal baseline and tested combinations of its
-packages. It does not promise to recognize equivalent implementations in divergent games.
-Exact checks catch known incompatibilities; the normal dry run remains necessary to find
-compilation errors, unmet requirements, effects and broken views. Neither check proves
+### Direct messages
+
+Direct messages include private delivery, blocks, read markers, conversation views and
+reporting through attestations. The package's description must explain three things:
+
+- Who receives message copies.
+- How blocking affects display.
+- How reports disclose evidence to moderators.
+
+The package registers a delivery hook. If the game already has another delivery hook, the
+check reports the replacement. The player must adapt the package by hand. Two packages
+that need different hooks conflict until the rules can compose delivery handlers. That
+composition is deferred until a second package needs it.
+
+### Later candidates
+
+Replies (about 60 lines) and the moderation log (39 lines) could move out. Replies are
+the target of hiding, reports and reactions, so extracting them changes moderation. Leave
+both until the first packages work.
+
+## What stays in the starting rules
+
+The starting rules keep a playable governance loop and moderation.
+
+- **The adoption path:** posts, proposals, checking, voting, approval, protection,
+  deciding, timers and the voting deadline. Without these, players can't adopt a package.
+- **Moderation:** moderators, hiding, bans, reports and the moderation log. Moderation
+  remains a core feature, including for content that packages add.
+- **Views:** the new feed, proposal pages, menus and the how-to-play page. These explain
+  and expose the loop.
+
+These are about 850 to 900 lines. Removing optional features from `rules/ORDER` also
+requires updating the views and instructions. Deleting file names alone is not enough.
+
+## Compatibility
+
+The check is the only compatibility test. It describes the game state that it ran against.
+The game can change before enactment, and the existing proposal rules decide whether the
+code can be enacted. A catalog's recommendation gives a proposal no additional authority.
+
+A package does not detect equivalent implementations in a game that players have changed.
+The check shows the diff, and the player decides how to adapt the code. If a required
+definition is missing, the check reports an error. Neither the catalog nor the check proves
 that a feature behaves correctly in every future state.
-
-The game can change between preparation, checking, voting and enactment. A check describes
-the state it ran against. The existing proposal rules continue to decide whether code can
-be enacted later. Compatibility results are drafting advice and do not reserve definitions
-or freeze the game while a vote is open.
-
-## A smaller starting game
-
-Keep a playable governance loop: player requests, proposal posts, checking, voting,
-decisions, deadlines, protection, and views that explain and expose those actions. Keep
-moderator appointment, bans, reports, hiding and the moderation log. Moderation remains a
-core feature, including for the content introduced by optional packages.
-
-The first extraction should be emoji reactions. Separate reaction menus from moderation
-menus and let baseline feeds render without reactions. The Top Posts feed becomes a
-separate package that depends on reactions. Keep small helpers that players can redefine
-individually, and use the existing named menus and views where they allow features to
-compose. Do not introduce a general extension framework before a concrete feature needs it.
-
-Direct messages are the second package. Include private delivery, blocks, read markers,
-conversation views and reporting through attestations. Its description must explain who
-receives message copies, how blocking affects display, and how reports disclose evidence
-to moderators. Its dependency on moderation is part of the feature.
-
-Direct messages currently register a delivery hook. A package must declare that registration
-as a replacement when another hook exists. Until there is a rule-defined way to compose
-delivery handlers, two packages that require different hooks conflict. The builder must
-not resolve this by letting whichever package runs last win.
-
-Points, rewards, winning and extra notifications are candidates for later extraction.
-Decide their boundaries after the first two features work independently. Removing optional
-features from `rules/ORDER` also requires updating the baseline's views and instructions;
-deleting file names alone is insufficient.
 
 ## Source history and later changes
 
-The prepared proposal includes the exact package IDs, versions, source revision and digests
-in its suggested description and source comments. This records where an unedited draft
-came from. If a player edits the code, describe it as adapted from those releases. The
-submitted code is always the authoritative content of the proposal.
+A package's text becomes the proposal's code. The journal stores that code. Enactment and
+replay never fetch a package or consult the catalog. Changing or removing a package file
+cannot change an existing game.
 
-The journal stores the expanded proposal code. Enactment and replay never fetch a package
-or consult the catalog. Removing a catalog entry or changing a repository cannot change an
-existing game. Packages create definitions through the existing definition events and keep
-game data in events, preserving the replay and no-rule-variables invariants.
+The suggested description names the package files that the draft came from. The submitted
+code is always the authoritative content of the proposal.
 
-There is no installed-package registry in the first version. After adoption, the game's
-current definitions determine what exists. Updating a package means preparing another
-proposal against those definitions. Locally modified rules require explicit adaptation.
-There are no automatic updates.
+There is no installed-package registry. After adoption, the game's current definitions
+determine what exists. Updating a package means proposing new code against those
+definitions. There are no automatic updates and no automatic uninstall. Removing a feature
+needs a proposal that considers its dependents, views and existing events. Repealing
+definitions does not erase history or private message copies.
 
-There is also no automatic uninstall. Removing a feature needs a proposal that considers
-its dependents, views and existing events. Repealing definitions does not erase history or
-private message copies. A package may document a removal approach, but reversing its
-original source changes is not generally sufficient.
+## Implementation
 
-## Catalog and implementation boundary
+The catalog is a page that ships with the application. It reads the files in `packages/`
+as text and does not execute them. Adding a file changes what the application lists. It
+does not add rules to any running game.
 
-Start with a curated catalog shipped with the application. Players can inspect its sources
-in the repository and copy code manually before the catalog UI exists. Adding a catalog
-entry changes what the application recommends; it does not add rules to any running game.
+The page needs only a list of files, their header comments and their text. It opens the
+existing editor through an event, like the other parts of the page. Existing request and
+proposal limits apply. If a package is too large to submit, the check says so.
 
-Keep manifest parsing, source verification, dependency resolution and draft assembly outside
-the kernel. A browser library under `static/js/lib/` can handle the pure parts, with the
-catalog UI opening the existing proposal editor. Reuse the kernel's parsing and definition
-analysis through a narrow read-only interface where needed, rather than maintaining a
-second interpretation of Nomsu definitions in JavaScript.
+## Delivery order
 
-The builder needs only public current definitions and the kernel contract version. It
-does not read private events or call the AI drafting helper. Serve catalog files as text
-and data; do not execute repository code to discover package metadata. Use existing request
-and proposal limits, and report when the expanded code is too large to submit.
+1. Refactor the starting rules. Add the defaults, separate reaction menus from moderation
+   menus, and make feeds render without reactions. Move reactions and Top Posts to
+   `packages/`. Then move direct messages, scoring and notifications.
+2. Add the catalog page and its **Load into editor** button.
+3. Write one or two new packages, such as polls, to check that the format works for
+   additions.
 
-External repositories can follow later. Resolve them to immutable, verified releases before
-opening the editor. Repository access and trust remain outside the game's sandbox and
-replay path. Version solving, automatic merging, package registries in game events and
-automatic migrations are deferred.
+Step 1 can ship alone, because players can copy the files by hand.
 
-## Delivery and validation
+## Tests
 
-1. Extract a reaction package and its dependent Top Posts package. Make the baseline render
-   and support proposals without either. Document the required definitions and replacements.
-2. Extract direct messages with its moderation support. Confirm that the baseline works
-   without the delivery registration and conversation views.
-3. Add manifests and an offline builder that verifies sources, checks the dependency graph
-   and produces deterministic proposal code. This makes the format reviewable before a UI.
-4. Add the curated catalog and compatibility report, then connect preparation to the
-   existing editor, check and publish flow.
+Compile and enact each supported combination through an ordinary proposal: the starting
+rules alone, with reactions, with reactions and Top Posts, with direct messages, and with
+all of them. Include adoption after the game has accumulated history. Render each view
+without errors. The harness replays each game and checks the replay invariant.
 
-Test the builder's guarantees with small fixtures: deterministic assembly, dependency
-deduplication, conflicts, cycles, source tampering and partial matches. Test any new
-read-only kernel interface with the small test rules and name the guarantee it provides.
+Tests of the starting rules and the packages check that the rules compile, that a short
+game runs, and that the views render. They do not assert current message wording, menu
+contents or policy choices.
 
-Package integration tests should compile each supported combination, enact it through an
-ordinary proposal and render its views without errors. Include adoption after the game has
-already accumulated history. The harness should replay each game and verify the existing
-replay invariant. Starting-rule and package tests should avoid assertions about current
-message wording, menu contents or policy choices.
+Run `make test` for implementation changes.
 
-Run `make test` for implementation changes. The first release is ready when a player can
-start from the minimal game, prepare and pass one proposal for reactions, and then do the
-same for direct messages, with conflicts explained before publication and no catalog access
+The first release is ready when a player can start from the minimal game, load and pass one
+proposal for reactions, and then do the same for direct messages. No catalog access is
 needed to restart or replay the game.
+
+## Deferred
+
+These are not part of the first version:
+
+- Dependency resolution and version pinning.
+- Manifests, digests and pre-publication conflict reports.
+- External package repositories.
+- Composition of delivery handlers.
+- Automatic updates, merges, uninstalls and data migrations.
+
+If players meet real conflicts that the check does not explain, add a read-only kernel
+method that reports which definitions a package adds and which already exist. Reuse the
+kernel's parsing for it, so that the page does not need a second interpretation of Nomsu.
