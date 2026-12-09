@@ -118,14 +118,15 @@ end
 -- "hi") defines (greeting).
 -- An event's checks are part of the event's definition, so the event calls what the
 -- checks call. A state predicate, like (($message is hidden) is true from ($message was
--- hidden by (?)) until ($message was shown again)), defines an action.
-local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true, ["when 1 says"]=true,
-    ["1 is an event"]=true, ["1 is an event with checks"]=true, ["1 is an event called 2 with checks"]=true,
-    ["1 is a private event with checks"]=true, ["1 is true from 2 until"]=true}
+-- hidden by (?)) until ($message was shown again)), defines an action. Each stub's value
+-- is the kind of definition that the statement makes.
+local DEFINERS = {["1 means"]="action", ["1 compiles to"]="action", ["1 parses as"]="action", ["when 1 says"]="handler",
+    ["1 is an event"]="event", ["1 is an event with checks"]="event", ["1 is an event called 2 with checks"]="event",
+    ["1 is a private event with checks"]="event", ["1 is true from 2 until"]="action"}
 -- The stubs of the actions whose arguments are patterns of events or requests, like (the
 -- last time ($person voted (?))), or names of definitions, like (the definition of action
--- (decide $prop)). A pattern isn't a call (see
--- analysis.calls_by_definition). A block argument, like a loop's body, is code.
+-- (decide $prop)). A pattern isn't a call (see analysis.calls_by_definition). A block
+-- argument, like a loop's body, is code.
 local PATTERNS = {["the last time"]=true, ["the last time 1 since"]=true, ["the number of times"]=true,
     ["the number of times 1 since"]=true, ["1 is the time"]=true, ["for 1 in times"]=true,
     ["for 1 in times 2 newest first"]=true, ["the person who is saying"]=true, ["1 is saying"]=true,
@@ -135,26 +136,19 @@ local PATTERNS = {["the last time"]=true, ["the last time 1 since"]=true, ["the 
 -- The first argument of these patterns' actions is code that runs, like (the author of
 -- $p) in ((the author of $p) is the time ...). So that argument's calls count.
 local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
-
--- The kind of definition that each defining action makes, if the kind isn't "action"
-local DEFINED_KINDS = {["when 1 says"]="handler", ["1 is an event"]="event", ["1 is an event with checks"]="event",
-    ["1 is an event called 2 with checks"]="event", ["1 is a private event with checks"]="event"}
-
 -- The statements that define or remove a panel, a feed, a section of a menu or a page, or
 -- a clickable action, by stub. The format is {kind, name, call, removes}. `kind` is the
 -- kind of the statement's key. `name` is the position of the argument that's the name as
 -- plain text, and `call` is the position of the argument that's the clickable call. A key
 -- has the call's stub, then ": " and the name, or only the one that the statement has.
--- `removes` is true for a statement that removes the definition.
+-- `removes` is true for a statement that removes the definition. `key` is the whole key
+-- after the kind, like the name of the hook that a statement registers (see kernel_hook).
 local SHAPES = {["panel 1 for"]={"panel", name=2}, ["feed 1 for"]={"feed", name=2},
     ["remove panel"]={"panel", name=3, removes=true}, ["remove feed"]={"feed", name=3, removes=true},
     ["menu 1 on 2 for"]={"menu", name=2, call=4}, ["stop showing 1 on"]={"menu", name=3, call=5, removes=true},
     ["page 1 on 2 for"]={"page", name=2, call=4}, ["stop showing page 1 on"]={"page", name=4, call=6, removes=true},
-    ["1 is clickable"]={"clickable", call=1}}
-
--- The statements that register a hook, by stub, with the hook's name (see kernel_hook)
-local HOOK_STATEMENTS = {["protect the definitions listed by"]="protection", ["receive deliveries with"]="delivery",
-    ["titles are recorded by"]="titles"}
+    ["1 is clickable"]={"clickable", call=1}, ["protect the definitions listed by"]={"hook", key="protection"},
+    ["receive deliveries with"]={"hook", key="delivery"}, ["titles are recorded by"]={"hook", key="titles"}}
 
 -- The actions that a defining action defines. The result is each variant of the defining
 -- action's first argument that is an action. For example, ({a, b} means ...) defines (a)
@@ -341,19 +335,17 @@ local function keys_of(statement)
         local name = shape.name and plain_text(statement[shape.name])
         local call = shape.call and statement[shape.call]
         call = type(call) == "table" and call.type == "Action" and call:get_stub()
-        local key = name or call
+        local key = shape.key or name or call
         if shape.name and shape.call then key = name and call and call .. ": " .. name end
         if key then keys[1] = shape[1] .. ": " .. key end
         removes = shape.removes == true
-    elseif HOOK_STATEMENTS[stub] then
-        keys[1] = "hook: " .. HOOK_STATEMENTS[stub]
     elseif stub == "stop doing 1 after" then
         keys = listener_keys(statement[5], statement[3])
         removes, several = true, #keys > 1
     elseif DEFINERS[stub] then
         -- (when $player says ...) defines an action that players can do. A function with
         -- the same name doesn't replace a player's action.
-        local kind = DEFINED_KINDS[stub] or "action"
+        local kind = DEFINERS[stub]
         for _, action in ipairs(defined_by(statement)) do keys[#keys + 1] = kind .. ": " .. action:get_stub() end
     elseif stub == "after 1 do" then
         keys = listener_keys(statement[2], statement[4])
