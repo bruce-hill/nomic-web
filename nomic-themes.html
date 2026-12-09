@@ -1,0 +1,1521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nomic Theme Mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=UnifrakturMaguntia&family=Oswald:wght@400;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;600&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap">
+<style>
+/* ───────────── The switcher between mockups ───────────── */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: #222; font: 14px/1.45 system-ui, sans-serif; display: flex; flex-direction: column; }
+#switcher { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+            padding: 8px 16px; background: #111; color: #aaa; border-bottom: 1px solid #333;
+            font: 13px/1.3 -apple-system, "Segoe UI", "Noto Sans", Roboto, Arial, sans-serif; }
+#switcher b { color: #eee; font-weight: 600; margin-right: 4px; }
+#switcher button { font: inherit; border: 1px solid #444; background: #1b1b1b; color: #ccc; border-radius: 6px;
+                   padding: 4px 10px; cursor: pointer; }
+#switcher button[aria-pressed=true] { background: #eee; color: #111; border-color: #eee; }
+#switcher .about { flex-basis: 100%; color: #888; font-size: 12px; }
+/* Each mockup fills the window under the switcher, and scrolls inside itself */
+.theme { display: none; }
+.theme.shown { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+[hidden] { display: none !important; }
+pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+button { font: inherit; }
+
+/* ═════════════ 1. THE GAZETTE: law, statute books, parliamentary minutes ═════════════ */
+.t-gazette { --paper: #f4eee0; --deep: #ebe3cf; --ink: #1d1a15; --faint: #6d6455; --rule: #c4b89e; --red: #9b1c1c;
+             --blue: #1f3a5f; --gold: #8a6a12;
+             background: var(--paper); color: var(--ink); font: 16px/1.5 "EB Garamond", Georgia, serif; }
+.t-gazette .g-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 22px; padding: 8px 20px;
+                     border-bottom: 3px double var(--ink); }
+.t-gazette h1 { font: 400 32px/1 "UnifrakturMaguntia", serif; margin: 0; }
+.t-gazette .g-date { font-size: 13px; color: var(--faint); letter-spacing: .06em; text-transform: uppercase; }
+.t-gazette .tabs { display: flex; gap: 18px; }
+.t-gazette .tabs button { background: none; border: 0; padding: 4px 0; cursor: pointer; color: var(--faint);
+                          font: 18px "EB Garamond", serif; font-variant: small-caps; letter-spacing: .08em;
+                          border-bottom: 2px solid transparent; }
+.t-gazette .tabs button[aria-selected=true] { color: var(--ink); border-color: var(--red); }
+.t-gazette .g-who { margin-left: auto; font-size: 14px; color: var(--faint); font-style: italic; }
+.t-gazette .g-who b { font-style: normal; color: var(--ink); font-variant: small-caps; }
+.t-gazette .g-body { flex: 1; min-height: 0; display: flex; }
+.t-gazette .g-body > [data-pane] { flex: 1; min-height: 0; }
+.t-gazette .chamber { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.t-gazette .g-log { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--rule); }
+.t-gazette .g-feed { flex: 1; overflow: auto; padding: 14px 24px; }
+.t-gazette .g-feed h2 { margin: 0 0 12px; font-size: 14px; font-weight: 400; text-align: center; color: var(--faint);
+                        font-variant: small-caps; letter-spacing: .14em; }
+.t-gazette .e { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 10px; margin-bottom: 7px; }
+.t-gazette .e time { font-size: 13px; color: var(--faint); padding-top: 2px; font-variant-numeric: tabular-nums; }
+.t-gazette .e p { margin: 0; }
+.t-gazette .spk { font-variant: small-caps; font-weight: 600; letter-spacing: .03em; color: hsl(var(--h) 45% 28%); }
+.t-gazette .e.clerk p { font-style: italic; color: var(--faint); }
+.t-gazette .e.clerk p::before { content: "Clerk. "; font-style: normal; font-variant: small-caps; letter-spacing: .06em; }
+.t-gazette .bill { border: 1px solid var(--ink); background: #faf6ea; box-shadow: 3px 3px 0 var(--rule); margin: 4px 0 12px; }
+.t-gazette .bill-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 14px;
+                        border-bottom: 1px solid var(--rule); }
+.t-gazette .bill-head b { font-size: 18px; }
+.t-gazette .bill-head .no { font-variant: small-caps; letter-spacing: .1em; font-size: 14px; }
+.t-gazette .bill-head .by { font-style: italic; font-size: 14px; color: var(--faint); }
+.t-gazette .seg { margin-left: auto; display: inline-flex; border: 1px solid var(--ink); }
+.t-gazette .seg button { background: none; border: 0; padding: 1px 10px; font: 14px "EB Garamond", serif; font-variant: small-caps;
+                         letter-spacing: .06em; cursor: pointer; color: var(--ink); }
+.t-gazette .seg button + button { border-left: 1px solid var(--ink); }
+.t-gazette .seg button[aria-selected=true] { background: var(--ink); color: var(--paper); }
+.t-gazette .bill pre { padding: 10px 14px; }
+.t-gazette .bill .note { padding: 0 14px 10px; font-size: 15px; }
+.t-gazette del { color: var(--red); }
+.t-gazette ins { text-decoration: none; color: var(--blue); border-bottom: 1px solid var(--blue); }
+.t-gazette .bill-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 14px;
+                        border-top: 1px solid var(--rule); background: var(--deep); font-size: 15px; }
+.t-gazette .code { font: 14.5px/1.65 "Libre Caslon Text", "EB Garamond", Georgia, serif; tab-size: 4; }
+.t-gazette .code .c { color: var(--faint); font-style: italic; }
+.t-gazette .code .s { color: var(--gold); }
+.t-gazette .code .v { color: var(--blue); }
+.t-gazette .code .dl { display: block; background: #f3dcd6; color: var(--red); }
+.t-gazette .code .il { display: block; background: #dbe3ee; color: var(--blue); }
+.t-gazette .code .dl::before { content: "− "; } .t-gazette .code .il::before { content: "+ "; }
+.t-gazette .code .sl::before { content: "  "; }
+.t-gazette .g-compose { flex: none; border-top: 1px solid var(--ink); background: var(--deep); padding: 10px 24px 8px; }
+.t-gazette .g-compose form { display: flex; gap: 10px; }
+.t-gazette textarea { flex: 1; min-height: 52px; max-height: 200px; resize: vertical; padding: 6px 10px;
+                      font: 16px/1.4 "EB Garamond", serif; color: var(--ink); background: #fbf8ef; border: 1px solid var(--ink); }
+.t-gazette textarea:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
+.t-gazette .btn { background: var(--ink); color: var(--paper); border: 1px solid var(--ink); padding: 4px 16px; cursor: pointer;
+                  font: 600 16px "EB Garamond", serif; font-variant: small-caps; letter-spacing: .08em; }
+.t-gazette .btn.line { background: none; color: var(--ink); }
+.t-gazette .btn.aye { background: var(--blue); border-color: var(--blue); }
+.t-gazette .btn.nay { background: var(--red); border-color: var(--red); }
+.t-gazette .btn:disabled { opacity: .35; cursor: default; }
+.t-gazette .hint { font-size: 13px; color: var(--faint); margin-top: 4px; font-style: italic; }
+.t-gazette kbd { font: 11px "IBM Plex Mono", monospace; border: 1px solid var(--rule); background: #fbf8ef; padding: 0 3px; font-style: normal; }
+.t-gazette aside { overflow: auto; padding: 14px 20px; }
+.t-gazette aside section { margin-bottom: 22px; }
+.t-gazette aside h3 { margin: 0 0 6px; font-size: 15px; font-variant: small-caps; letter-spacing: .1em; font-weight: 600;
+                      border-bottom: 2px solid var(--ink); }
+.t-gazette .division { display: flex; height: 10px; border: 1px solid var(--ink); margin: 8px 0 4px; }
+.t-gazette .division i { display: block; }
+.t-gazette .division .a { background: var(--blue); } .t-gazette .division .n { background: var(--red); }
+.t-gazette .division-key { display: flex; justify-content: space-between; font-size: 14px; }
+.t-gazette .roll { list-style: none; margin: 8px 0; padding: 0; font-size: 15px; }
+.t-gazette .roll li { display: flex; justify-content: space-between; border-bottom: 1px dotted var(--rule); padding: 1px 0; }
+.t-gazette .roll .aye-t { color: var(--blue); } .t-gazette .roll .nay-t { color: var(--red); }
+.t-gazette .roll .wait { color: var(--faint); font-style: italic; }
+.t-gazette .votes { display: flex; gap: 8px; } .t-gazette .votes .btn { flex: 1; padding: 6px; }
+.t-gazette .voted { font-size: 14px; font-style: italic; margin-top: 6px; color: var(--faint); }
+.t-gazette .register { width: 100%; border-collapse: collapse; font-size: 15px; }
+.t-gazette .register td { padding: 2px 0; }
+.t-gazette .register td:first-child { font-variant: small-caps; width: 64px; }
+.t-gazette .register .bar { position: relative; height: 8px; background: var(--deep); border: 1px solid var(--rule); }
+.t-gazette .register .bar i { position: absolute; inset: 0 auto 0 0; background: var(--ink); }
+.t-gazette .register td:last-child { text-align: right; width: 34px; font-variant-numeric: tabular-nums; }
+.t-gazette .small { font-size: 13px; font-style: italic; color: var(--faint); margin: 4px 0 0; }
+.t-gazette .acts { list-style: none; padding: 0; margin: 0; font-size: 15px; }
+.t-gazette .acts li { padding: 2px 0; }
+.t-gazette .acts .ok { color: var(--blue); } .t-gazette .acts .lost { color: var(--red); }
+.t-gazette a { color: var(--blue); }
+/* The statute book: contents on the left, sections on the right */
+.t-gazette .statutes { display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+.t-gazette .toc { border-right: 1px solid var(--rule); padding: 16px 20px; overflow: auto; }
+.t-gazette .toc h3 { margin: 0 0 8px; font-variant: small-caps; letter-spacing: .1em; font-size: 15px; }
+.t-gazette .toc ol { list-style: none; margin: 0; padding: 0; }
+.t-gazette .toc a { display: block; padding: 2px 0; color: var(--ink); text-decoration: none; }
+.t-gazette .toc a:hover { color: var(--red); }
+.t-gazette .toc a span { display: inline-block; width: 34px; color: var(--faint); }
+.t-gazette .sections { overflow: auto; padding: 16px 28px; }
+.t-gazette .sec { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 0 20px; margin-bottom: 22px; max-width: 900px; }
+.t-gazette .sec h3 { grid-column: 1 / -1; margin: 0 0 4px; font-size: 20px; font-weight: 600; border-bottom: 1px solid var(--rule); }
+.t-gazette .sec h3 span { color: var(--faint); font-weight: 400; margin-right: 6px; }
+.t-gazette .sec pre { background: #faf6ea; border: 1px solid var(--rule); padding: 8px 12px; }
+.t-gazette .sec .margin { font-size: 13px; font-style: italic; color: var(--red); border-left: 1px solid var(--rule); padding-left: 10px; }
+.t-gazette .sec .margin .btn { margin-top: 8px; font-size: 14px; padding: 2px 8px; font-style: normal; }
+@media (max-width: 860px) {
+  .t-gazette .chamber, .t-gazette .statutes { display: block; overflow: auto; }
+  .t-gazette .g-log { border: 0; min-height: 70vh; }
+  .t-gazette aside { border-top: 3px double var(--ink); overflow: visible; }
+  .t-gazette .g-feed, .t-gazette .g-compose { padding-left: 16px; padding-right: 16px; }
+  .t-gazette .toc { border: 0; border-bottom: 1px solid var(--rule); }
+  .t-gazette .sec { grid-template-columns: 1fr; }
+  .t-gazette .sec .margin { border: 0; padding: 4px 0 0; }
+  .t-gazette .g-who { display: none; }
+}
+
+/* ═════════════ 2. THE MESSAGE BOARD: a 2003 bulletin board ═════════════ */
+.t-forum { --head: #006699; --head2: #0a4f78; --row1: #efefef; --row2: #dee3e7; --row3: #d1d7dc; --line: #98aab1;
+           --link: #006699; --text: #000; background: #e5e5e5; color: var(--text);
+           font: 12px/1.4 Verdana, Arial, Helvetica, sans-serif; padding: 10px 16px 40px; }
+.t-forum .wrap { max-width: 1100px; width: 100%; margin: 0 auto; background: #fff; border: 2px solid var(--line); padding: 10px; }
+.t-forum a { color: var(--link); }
+.t-forum a:hover { color: #dd6900; }
+.t-forum .banner { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding-bottom: 8px; }
+.t-forum .logo { width: 150px; height: 64px; border: 1px solid var(--line); display: grid; place-items: center;
+                 background: linear-gradient(#fff, #cfe0ea); font: bold italic 30px/1 "Trebuchet MS", Verdana, sans-serif;
+                 color: var(--head); text-shadow: 2px 2px 0 #fff, 3px 3px 0 #9cc; letter-spacing: -1px; }
+.t-forum .title h1 { margin: 0; font: bold 22px "Trebuchet MS", Verdana, sans-serif; color: #000; }
+.t-forum .title p { margin: 2px 0 6px; font-size: 11px; }
+.t-forum .navlinks { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; font-weight: bold; }
+.t-forum .navlinks a::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px;
+                               background: linear-gradient(135deg, #ffd34d, #e39b12); border: 1px solid #a26a00; border-radius: 2px; }
+.t-forum .crumb { font-weight: bold; font-size: 12px; margin: 10px 0 6px; }
+.t-forum .crumb span { color: #555; font-weight: normal; }
+.t-forum table { border-collapse: separate; border-spacing: 1px; width: 100%; background: var(--line); margin-bottom: 10px; }
+.t-forum th { background: linear-gradient(var(--head), var(--head2)); color: #ffa34f; font-size: 11px; padding: 5px 6px;
+              text-align: left; white-space: nowrap; }
+.t-forum th.cat { color: #fff; }
+.t-forum td { background: var(--row1); padding: 5px 6px; vertical-align: top; }
+.t-forum td.alt { background: var(--row2); }
+.t-forum td.bar { background: var(--row3); }
+.t-forum .poll td { font-size: 12px; }
+.t-forum .meter { display: inline-flex; align-items: center; height: 13px; vertical-align: middle; }
+.t-forum .meter i { display: block; height: 13px; border: 1px solid #555; border-width: 1px 0;
+                    background: linear-gradient(#ffcc66, #f39c12 60%, #c87800); }
+.t-forum .meter i.r { background: linear-gradient(#9ecbff, #3d7fc7 60%, #1c4f8a); }
+.t-forum .meter::before, .t-forum .meter::after { content: ""; width: 3px; height: 13px; background: #555; border-radius: 2px; }
+.t-forum .btn { display: inline-block; font: bold 11px Verdana, sans-serif; color: #000; background: linear-gradient(#fff, #d6d6d6);
+                border: 1px solid #555; padding: 2px 8px; cursor: pointer; border-radius: 2px; }
+.t-forum .btn.main { background: linear-gradient(#fafafa, #c2d6e3); }
+.t-forum .post-user { width: 150px; font-size: 10px; }
+.t-forum .post-user .name { font-size: 12px; font-weight: bold; }
+.t-forum .post-user .name.admin { color: #aa0000; }
+.t-forum .post-user .name.mod { color: #006600; }
+.t-forum .avatar { width: 64px; height: 64px; margin: 6px 0; border: 1px solid #888; display: grid; place-items: center;
+                   font: bold 28px Georgia, serif; color: #fff; text-shadow: 1px 1px 0 #000; }
+.t-forum .stars { color: #e3a11a; letter-spacing: -1px; }
+.t-forum .post-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 10px;
+                      border-bottom: 1px solid #c2cdd6; padding-bottom: 3px; margin-bottom: 6px; color: #444; }
+.t-forum .post-head .tools { display: flex; gap: 3px; }
+.t-forum .post-head .tools span { border: 1px solid #888; background: linear-gradient(#fff, #ddd); padding: 0 4px;
+                                  font: bold 9px Verdana, sans-serif; color: #333; }
+.t-forum .body { font-size: 12px; min-height: 40px; }
+.t-forum .sig { margin-top: 10px; font-size: 10px; color: #555; }
+.t-forum .sig::before { content: "_________________"; display: block; }
+.t-forum .codetitle, .t-forum .quotetitle { font-size: 11px; font-weight: bold; margin: 8px 0 1px 10px; }
+.t-forum .codebox { margin: 0 10px 6px; border: 1px solid #c2cdd6; background: #fafafa; padding: 6px;
+                    font: 11px/1.5 "Courier New", monospace; color: #006600; }
+.t-forum .codebox .c { color: #ff8000; }
+.t-forum .codebox .s { color: #dd0000; }
+.t-forum .codebox .v { color: #0000bb; }
+.t-forum .quote { margin: 0 10px 6px; border: 1px solid #c2cdd6; background: #fafafa; padding: 6px; font-size: 11px; }
+.t-forum .announce { background: #fff7d6; border: 1px solid #e3c25a; padding: 4px 6px; font-size: 11px; }
+.t-forum .announce b { color: #aa0000; }
+.t-forum .layout { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 10px; }
+.t-forum .side table td { font-size: 11px; }
+.t-forum .side .num { text-align: right; font-weight: bold; }
+.t-forum .reply textarea { width: 100%; height: 80px; font: 12px Verdana, sans-serif; border: 1px solid #555; }
+.t-forum .reply .bb { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 4px; }
+.t-forum .reply .bb span { border: 1px solid #555; background: linear-gradient(#fff, #ddd); padding: 0 5px;
+                           font: 11px Verdana, sans-serif; }
+.t-forum .online { font-size: 11px; }
+.t-forum .online td:first-child { width: 46px; text-align: center; background: var(--row3); }
+.t-forum .footer { text-align: center; font-size: 10px; color: #555; margin-top: 6px; }
+.t-forum .blink { animation: blink 1s steps(1) infinite; color: #c00; font-weight: bold; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (max-width: 860px) {
+  .t-forum .layout { grid-template-columns: 1fr; }
+  .t-forum .post-user { width: 96px; }
+  .t-forum .avatar { width: 48px; height: 48px; font-size: 20px; }
+}
+
+/* ═════════════ 3. #nomic: a 90s IRC client ═════════════ */
+.t-irc { --face: #c0c0c0; --hi: #fff; --lo: #808080; --dk: #000; --title: linear-gradient(90deg, #000080, #1084d0);
+         background: #008080; padding: 14px; font: 12px/1.3 Tahoma, "MS Sans Serif", Verdana, sans-serif; color: #000; }
+.t-irc .win { flex: 1; min-height: 480px; display: flex; flex-direction: column; background: var(--face);
+              border: 2px solid; border-color: var(--hi) var(--dk) var(--dk) var(--hi); box-shadow: inset -1px -1px var(--lo), inset 1px 1px #dfdfdf;
+              padding: 3px; max-width: 1200px; width: 100%; margin: 0 auto; }
+.t-irc .titlebar { background: var(--title); color: #fff; font-weight: bold; padding: 3px 4px; display: flex; align-items: center; gap: 6px; }
+.t-irc .titlebar .ico { width: 14px; height: 14px; background: radial-gradient(circle at 40% 40%, #ffeb3b, #e65100); border-radius: 50%; }
+.t-irc .titlebar .ctl { margin-left: auto; display: flex; gap: 2px; }
+.t-irc .titlebar .ctl span { width: 16px; height: 14px; background: var(--face); color: #000; display: grid; place-items: center;
+                             font: bold 10px/1 Tahoma, sans-serif; border: 1px solid; border-color: var(--hi) var(--dk) var(--dk) var(--hi); }
+.t-irc .menubar { display: flex; gap: 2px; padding: 2px 0; }
+.t-irc .menubar span { padding: 1px 6px; }
+.t-irc .menubar span::first-letter { text-decoration: underline; }
+.t-irc .toolbar { display: flex; gap: 2px; padding: 2px; border-top: 1px solid var(--lo); border-bottom: 1px solid var(--hi); flex-wrap: wrap; }
+.t-irc .tb { min-width: 24px; height: 24px; padding: 0 6px; display: grid; place-items: center; background: var(--face); cursor: pointer;
+             border: 1px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi); font: 11px Tahoma, sans-serif; color: #000; }
+.t-irc .tb:active { border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
+.t-irc .tb.sep { border: 0; min-width: 6px; padding: 0; cursor: default; }
+.t-irc .switchbar { display: flex; gap: 2px; padding: 3px 2px 0; flex-wrap: wrap; }
+.t-irc .switchbar span { padding: 2px 10px; background: var(--face); border: 1px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi); cursor: pointer; }
+.t-irc .switchbar span.on { border-color: var(--lo) var(--hi) var(--hi) var(--lo); background: #dcdcdc; font-weight: bold; }
+.t-irc .switchbar span.new { color: #c00000; }
+.t-irc .main { flex: 1; min-height: 0; display: grid; grid-template-columns: 150px minmax(0, 1fr) 170px; gap: 3px; padding-top: 3px; }
+.t-irc .sunk { background: #fff; border: 2px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); box-shadow: inset 1px 1px var(--dk); }
+.t-irc .tree { padding: 4px; overflow: auto; }
+.t-irc .tree div { padding: 1px 2px; white-space: nowrap; cursor: pointer; }
+.t-irc .tree .net { font-weight: bold; }
+.t-irc .tree .ch { padding-left: 16px; }
+.t-irc .tree .on { background: #000080; color: #fff; }
+.t-irc .tree .new { color: #c00000; }
+.t-irc .chan { display: flex; flex-direction: column; min-height: 0; gap: 3px; }
+.t-irc .topic { padding: 3px 6px; background: #fff; font: 12px "Courier New", monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-irc .buf { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px; font: 13px/1.35 "Fixedsys Excelsior", "Lucida Console", "IBM Plex Mono", monospace; }
+.t-irc .buf div { white-space: pre-wrap; word-break: break-word; padding-left: 8ch; text-indent: -8ch; }
+.t-irc .ts { color: #808080; }
+.t-irc .act { color: #9c009c; }
+.t-irc .ntc { color: #7f0000; }
+.t-irc .sys { color: #009300; }
+.t-irc .tp { color: #fc7f00; }
+.t-irc .nk { font-weight: bold; }
+.t-irc .n-alice { color: #c00000; } .t-irc .n-bruce { color: #00007f; } .t-irc .n-carol { color: #009300; }
+.t-irc .n-dmitri { color: #9c009c; } .t-irc .n-bot { color: #7f7f00; }
+.t-irc .buf .paste { background: #eeeeee; color: #000; border-left: 3px solid #7f7f00; margin: 0 0 0 8ch; padding: 2px 6px; text-indent: 0; }
+.t-irc .paste .c { color: #808080; } .t-irc .paste .s { color: #7f0000; } .t-irc .paste .v { color: #00007f; font-weight: bold; }
+.t-irc .hl { background: #ffff9c; }
+.t-irc .input { display: flex; gap: 3px; }
+.t-irc .input .me { padding: 3px 6px; background: var(--face); border: 1px solid; border-color: var(--hi) var(--lo) var(--lo) var(--hi); }
+.t-irc .input input { flex: 1; min-width: 0; padding: 3px 4px; font: 13px "Lucida Console", "IBM Plex Mono", monospace; border: 2px solid;
+                      border-color: var(--lo) var(--hi) var(--hi) var(--lo); outline: 0; }
+.t-irc .side { display: flex; flex-direction: column; gap: 3px; min-height: 0; }
+.t-irc .nicks { flex: 1; overflow: auto; padding: 3px; font: 12px "Lucida Console", "IBM Plex Mono", monospace; }
+.t-irc .nicks div { display: flex; justify-content: space-between; padding: 1px 3px; cursor: pointer; }
+.t-irc .nicks div:hover { background: #000080; color: #fff; }
+.t-irc .nicks small { color: #808080; }
+.t-irc .nicks .head { color: #808080; cursor: default; border-bottom: 1px dotted #aaa; margin-bottom: 2px; }
+.t-irc .nicks .head:hover { background: none; color: #808080; }
+.t-irc .ub { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.t-irc .ub .tb { width: 100%; }
+.t-irc .ub .tb.wide { grid-column: 1 / -1; }
+.t-irc .ub .tb:disabled { color: var(--lo); text-shadow: 1px 1px var(--hi); cursor: default; }
+.t-irc .ballotbox { padding: 4px 6px; font-size: 11px; }
+.t-irc .ballotbox b { display: block; margin-bottom: 2px; }
+.t-irc .meter { height: 12px; border: 1px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); background: #fff; display: flex; margin: 3px 0; }
+.t-irc .meter i { display: block; background: repeating-linear-gradient(90deg, #000080 0 7px, #fff 7px 8px); }
+.t-irc .meter i.r { background: repeating-linear-gradient(90deg, #c00000 0 7px, #fff 7px 8px); }
+.t-irc .statusbar { display: flex; gap: 3px; padding-top: 3px; }
+.t-irc .statusbar span { padding: 1px 6px; border: 1px solid; border-color: var(--lo) var(--hi) var(--hi) var(--lo); }
+.t-irc .statusbar span:first-child { flex: 1; }
+@media (max-width: 860px) {
+  .t-irc { padding: 0; }
+  .t-irc .main { grid-template-columns: 1fr; }
+  .t-irc .tree { display: none; }
+  .t-irc .side { order: -1; flex-direction: row; }
+  .t-irc .nicks { flex: 1; max-height: 110px; }
+  .t-irc .ub { flex: 1; }
+  .t-irc .buf { min-height: 50vh; }
+}
+
+/* ═════════════ 4. THE BALLOT: civic democracy, election posters ═════════════ */
+.t-ballot { --cream: #f3ead3; --deep: #e9dfc4; --navy: #1b2a4a; --red: #c0392b; --ink: #1b1b1b; --gold: #d9a521; --card: #fffaf0;
+            --muted: #6f685a;
+            background: var(--cream); color: var(--ink); font: 15px/1.5 "Source Serif 4", Georgia, serif; }
+.t-ballot .b-head { flex: none; background: var(--navy); color: var(--cream); display: flex; align-items: center; flex-wrap: wrap;
+                    gap: 6px 24px; padding: 8px 20px; border-bottom: 6px solid var(--red);
+                    box-shadow: 0 3px 0 var(--cream), 0 6px 0 var(--red); margin-bottom: 6px; }
+.t-ballot h1 { margin: 0; font: 700 24px/1 "Oswald", Impact, sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+.t-ballot h1 span { color: var(--gold); font-size: 14px; vertical-align: 4px; }
+.t-ballot .tabs { display: flex; gap: 4px; }
+.t-ballot .tabs button { background: none; border: 0; color: var(--cream); opacity: .7; padding: 4px 12px; cursor: pointer;
+                         font: 600 14px "Oswald", sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.t-ballot .tabs button[aria-selected=true] { opacity: 1; background: var(--cream); color: var(--navy); }
+.t-ballot .polls { margin-left: auto; font: 600 13px "Oswald", sans-serif; letter-spacing: .1em; text-transform: uppercase; }
+.t-ballot .polls i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #5bd16b; margin-right: 6px;
+                     box-shadow: 0 0 0 3px #5bd16b44; }
+.t-ballot .b-body { flex: 1; min-height: 0; display: flex; }
+.t-ballot .b-body > [data-pane] { flex: 1; min-height: 0; }
+.t-ballot .hall { display: grid; grid-template-columns: minmax(0, 1fr) 400px; }
+.t-ballot .b-log { display: flex; flex-direction: column; min-height: 0; }
+.t-ballot .b-feed { flex: 1; overflow: auto; padding: 14px 24px; display: flex; flex-direction: column; gap: 8px; }
+.t-ballot .msg { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: start; }
+.t-ballot .msg + .msg.same { margin-top: -4px; }
+.t-ballot .msg.same .tag { visibility: hidden; height: 0; }
+.t-ballot .tag { background: var(--red); color: #fff; border-radius: 4px; text-align: center; overflow: hidden;
+                 font: 600 8px/1 "Oswald", sans-serif; letter-spacing: .14em; box-shadow: 1px 1px 0 var(--navy); }
+.t-ballot .tag small { display: block; padding: 3px 0 2px; }
+.t-ballot .tag b { display: block; background: #fff; color: var(--ink); font: 600 14px/1 "Source Serif 4", serif;
+                   letter-spacing: 0; padding: 4px 2px 5px; margin: 0 2px 2px; border-radius: 2px; }
+.t-ballot .bubble { background: var(--card); border: 1px solid #cbbf9f; border-left: 3px solid var(--navy); padding: 5px 10px; }
+.t-ballot .bubble time { float: right; font: 12px "Oswald", sans-serif; letter-spacing: .08em; color: var(--muted); margin-left: 10px; }
+.t-ballot .notice { align-self: center; border: 2px solid var(--navy); background: var(--deep); padding: 4px 14px; text-align: center;
+                    font: 600 13px "Oswald", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--navy); }
+.t-ballot .notice a { color: var(--red); }
+.t-ballot .podium { flex: none; padding: 10px 24px 8px; border-top: 3px solid var(--navy); background: var(--deep); }
+.t-ballot .podium form { display: flex; gap: 10px; }
+.t-ballot textarea { flex: 1; min-height: 50px; max-height: 200px; resize: vertical; border: 2px solid var(--navy); background: var(--card);
+                     padding: 6px 10px; font: 15px/1.4 "Source Serif 4", serif; color: var(--ink); }
+.t-ballot textarea:focus { outline: 3px solid var(--gold); outline-offset: -1px; }
+.t-ballot .bt { background: var(--navy); color: var(--cream); border: 0; font: 700 15px "Oswald", sans-serif; letter-spacing: .12em;
+                text-transform: uppercase; padding: 6px 18px; cursor: pointer; }
+.t-ballot .bt.red { background: var(--red); color: #fff; }
+.t-ballot .bt.line { background: none; color: var(--navy); border: 2px solid var(--navy); padding: 4px 12px; }
+.t-ballot .bt:disabled { opacity: .35; cursor: default; }
+.t-ballot .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.t-ballot kbd { font: 11px "IBM Plex Mono", monospace; border: 1px solid #bbb; background: var(--card); padding: 0 3px; }
+.t-ballot aside { overflow: auto; padding: 14px 20px; border-left: 3px solid var(--navy); }
+.t-ballot .card { background: var(--card); border: 2px solid var(--ink); margin-bottom: 18px; position: relative; }
+.t-ballot .card .head { background: var(--ink); color: var(--card); padding: 5px 12px; font: 700 14px "Oswald", sans-serif;
+                        letter-spacing: .12em; text-transform: uppercase; display: flex; justify-content: space-between; }
+.t-ballot .card .inner { padding: 12px; }
+.t-ballot .measure { font: 700 18px/1.2 "Oswald", sans-serif; text-transform: uppercase; letter-spacing: .03em; margin: 0; }
+.t-ballot .summary { font-size: 14px; margin: 4px 0 8px; }
+.t-ballot .code { background: #f1ecdd; border-left: 4px solid var(--red); padding: 8px 10px; font: 13px/1.65 "Libre Baskerville", Georgia, serif; }
+.t-ballot .code .c { color: #7a7363; font-style: italic; }
+.t-ballot .code .s { color: var(--red); }
+.t-ballot .code .v { color: var(--navy); font-weight: 600; }
+.t-ballot .code mark { background: #ffe58a; color: inherit; outline: 1px solid var(--gold); }
+.t-ballot .change { font-size: 13px; margin-top: 6px; }
+.t-ballot .change del { color: var(--red); } .t-ballot .change ins { text-decoration: none; font-weight: 600; color: var(--navy); }
+.t-ballot .choices { margin-top: 10px; border-top: 2px solid var(--ink); }
+.t-ballot .choice { display: flex; width: 100%; align-items: center; gap: 14px; padding: 8px 4px; border: 0; border-bottom: 1px solid #bbb;
+                    background: none; cursor: pointer; font: 600 17px "Oswald", sans-serif; letter-spacing: .1em; color: var(--ink); text-align: left; }
+.t-ballot .choice:hover:not(:disabled) { background: #f4ecd4; }
+.t-ballot .choice:disabled { cursor: default; color: var(--muted); }
+.t-ballot .choice small { margin-left: auto; font: 13px "Source Serif 4", serif; letter-spacing: 0; color: var(--muted); }
+.t-ballot .oval { width: 32px; height: 17px; border: 2px solid var(--ink); border-radius: 50%; flex: none; }
+.t-ballot .choice[aria-pressed=true] .oval { background: var(--ink); }
+.t-ballot .cast { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.t-ballot .cast .bt { flex: none; }
+.t-ballot .cast span { font-size: 13px; font-style: italic; color: var(--muted); }
+.t-ballot .sticker { position: absolute; right: -14px; bottom: -18px; width: 80px; height: 80px; border-radius: 50%; background: #fff;
+                     border: 3px solid var(--navy); display: grid; place-items: center; text-align: center; transform: rotate(-12deg);
+                     font: 700 15px/1 "Oswald", sans-serif; color: var(--red); box-shadow: 2px 3px 6px #0004; }
+.t-ballot .sticker small { display: block; font-size: 9px; color: var(--navy); letter-spacing: .1em; }
+.t-ballot .roll { list-style: none; margin: 0; padding: 0; }
+.t-ballot .roll li { display: grid; grid-template-columns: 1fr auto; padding: 4px 0; border-bottom: 1px dashed #bbb; }
+.t-ballot .roll li:last-child { border: 0; }
+.t-ballot .roll b { font: 600 14px "Oswald", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+.t-ballot .roll .yes { color: var(--navy); font-weight: 600; } .t-ballot .roll .no { color: var(--red); font-weight: 600; }
+.t-ballot .roll .wait { color: var(--muted); font-style: italic; }
+.t-ballot .tally { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; border-bottom: 2px solid var(--ink); }
+.t-ballot .tally div { padding: 4px 0; }
+.t-ballot .tally div + div { border-left: 2px solid var(--ink); }
+.t-ballot .tally b { display: block; font: 700 28px/1 "Oswald", sans-serif; }
+.t-ballot .tally span { font: 11px "Oswald", sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+.t-ballot .tally .yes b { color: var(--navy); } .t-ballot .tally .no b { color: var(--red); }
+.t-ballot .need { font-size: 13px; padding: 6px 12px 0; }
+.t-ballot .returns .row { display: grid; grid-template-columns: 64px 1fr 30px; gap: 8px; align-items: center; margin: 5px 0; }
+.t-ballot .returns .row b { font: 600 14px "Oswald", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+.t-ballot .returns .track { height: 14px; background: var(--deep); border: 1px solid var(--navy); }
+.t-ballot .returns .fill { height: 100%; background: repeating-linear-gradient(135deg, var(--navy) 0 5px, #2c3f66 5px 10px); }
+.t-ballot .returns .num { font: 700 17px "Oswald", sans-serif; text-align: right; }
+.t-ballot .returns .goal { font-size: 13px; font-style: italic; margin-top: 4px; color: var(--muted); }
+/* The charter: articles in a column, with the code of each */
+.t-ballot .charter { overflow: auto; padding: 20px 24px; }
+.t-ballot .charter-in { max-width: 860px; margin: 0 auto; }
+.t-ballot .charter h2 { font: 700 26px "Oswald", sans-serif; text-transform: uppercase; letter-spacing: .08em; margin: 0; text-align: center; }
+.t-ballot .charter .preamble { text-align: center; font-style: italic; color: var(--muted); margin: 2px 0 18px; }
+.t-ballot .filter { display: flex; gap: 8px; margin-bottom: 14px; }
+.t-ballot .filter input { flex: 1; border: 2px solid var(--navy); background: var(--card); padding: 5px 10px; font: 15px "Source Serif 4", serif; }
+.t-ballot .article { background: var(--card); border: 2px solid var(--ink); margin-bottom: 14px; }
+.t-ballot .article .head { display: flex; align-items: baseline; gap: 12px; padding: 6px 12px; border-bottom: 1px solid #bbb; flex-wrap: wrap; }
+.t-ballot .article .art { font: 700 14px "Oswald", sans-serif; color: var(--red); letter-spacing: .08em; }
+.t-ballot .article h3 { margin: 0; font: 700 17px "Oswald", sans-serif; text-transform: uppercase; letter-spacing: .04em; }
+.t-ballot .article .hist { font-size: 12px; font-style: italic; color: var(--muted); }
+.t-ballot .article .head .bt { margin-left: auto; font-size: 12px; padding: 2px 10px; }
+.t-ballot .article .code { border-left: 0; margin: 0; }
+.t-ballot .article.pending { border-color: var(--red); }
+.t-ballot .article.pending .hist { color: var(--red); font-weight: 600; }
+@media (max-width: 900px) {
+  .t-ballot .hall { display: block; overflow: auto; }
+  .t-ballot .b-log { min-height: 70vh; }
+  .t-ballot aside { border: 0; border-top: 3px solid var(--navy); overflow: visible; }
+  .t-ballot .b-feed, .t-ballot .podium { padding-left: 16px; padding-right: 16px; }
+  .t-ballot .msg { grid-template-columns: 1fr; gap: 2px; }
+  .t-ballot .msg .tag { width: 96px; }
+  .t-ballot .msg.same .tag { display: none; }
+  .t-ballot .polls { display: none; }
+  .t-ballot .sticker { right: 6px; }
+}
+
+/* ═════════════ 5. GROUP: a social network's group page ═════════════ */
+.t-group { --bg: #f0f2f5; --card: #fff; --text: #050505; --muted: #65676b; --blue: #1877f2; --line: #ced0d4; --hover: #f2f2f2;
+           background: var(--bg); color: var(--text); font: 15px/1.34 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+/* The page scrolls, so its parts keep their heights */
+.t-group > *, .t-link > * { flex: none; }
+.t-group .topbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 6px 16px;
+                   background: var(--card); box-shadow: 0 1px 2px #0002; }
+.t-group .logo { width: 40px; height: 40px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center;
+                 font: 700 22px/1 Georgia, serif; flex: none; }
+.t-group .search { background: var(--bg); border-radius: 20px; padding: 9px 14px; color: var(--muted); width: 240px; max-width: 40vw; }
+.t-group .me { margin-left: auto; }
+.t-group .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none;
+               background: hsl(var(--h) 45% 48%); }
+.t-group .av.sm { width: 32px; height: 32px; font-size: 13px; }
+.t-group .head-card { background: var(--card); box-shadow: 0 1px 2px #0002; }
+.t-group .head-in { max-width: 1060px; margin: 0 auto; padding: 0 16px; }
+.t-group .cover { height: 180px; border-radius: 0 0 8px 8px; background: radial-gradient(circle at 20% 30%, #ffffff33 0 60px, transparent 61px),
+                  radial-gradient(circle at 80% 70%, #ffffff22 0 90px, transparent 91px), linear-gradient(120deg, #2d6a4f, #1b4332 50%, #40916c); }
+.t-group .title { padding: 14px 0 10px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; border-bottom: 1px solid var(--line); }
+.t-group .title h1 { margin: 0; font-size: 30px; }
+.t-group .title p { margin: 2px 0 0; color: var(--muted); }
+.t-group .members { display: flex; }
+.t-group .members .av { width: 30px; height: 30px; font-size: 12px; border: 2px solid var(--card); margin-left: -8px; }
+.t-group .members .av:first-child { margin-left: 0; }
+.t-group .title .btns { margin-left: auto; display: flex; gap: 8px; }
+.t-group .b { border: 0; border-radius: 6px; padding: 8px 12px; font-weight: 600; cursor: pointer; background: #e4e6eb; color: var(--text); }
+.t-group .b.blue { background: var(--blue); color: #fff; }
+.t-group .gtabs { display: flex; gap: 4px; }
+.t-group .gtabs span { padding: 14px 14px; color: var(--muted); font-weight: 600; cursor: pointer; }
+.t-group .gtabs span.on { color: var(--blue); border-bottom: 3px solid var(--blue); }
+.t-group .cols { max-width: 1060px; margin: 16px auto; padding: 0 16px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.t-group .card { background: var(--card); border-radius: 8px; box-shadow: 0 1px 2px #0002; padding: 12px 16px; margin-bottom: 16px; }
+.t-group .composer { display: flex; gap: 8px; align-items: center; }
+.t-group .composer span { flex: 1; background: var(--bg); border-radius: 20px; padding: 10px 14px; color: var(--muted); }
+.t-group .post-head { display: flex; gap: 8px; align-items: center; }
+.t-group .post-head b { display: block; }
+.t-group .post-head small { color: var(--muted); }
+.t-group .badge { font-size: 12px; background: #e7f3ff; color: var(--blue); border-radius: 4px; padding: 1px 6px; margin-left: 4px; font-weight: 600; }
+.t-group .post p { margin: 10px 0; }
+.t-group .code { background: #f7f8fa; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 13px/1.5 "IBM Plex Mono", monospace; }
+.t-group .code .c { color: #8a8d91; } .t-group .code .s { color: #b3261e; } .t-group .code .v { color: var(--blue); }
+.t-group .poll { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 10px; }
+.t-group .poll h4 { margin: 0 0 2px; }
+.t-group .poll small { color: var(--muted); }
+.t-group .opt { position: relative; display: flex; width: 100%; align-items: center; gap: 8px; margin-top: 8px; border: 1px solid var(--line);
+                border-radius: 6px; padding: 9px 12px; background: none; cursor: pointer; font: inherit; color: inherit; overflow: hidden; text-align: left; }
+.t-group .opt:hover:not(:disabled) { background: var(--hover); }
+.t-group .opt:disabled { cursor: default; }
+.t-group .opt i { position: absolute; inset: 0 auto 0 0; background: #e7f3ff; z-index: 0; transition: width .3s; }
+.t-group .opt.mine { border-color: var(--blue); }
+.t-group .opt > :not(i) { position: relative; z-index: 1; }
+.t-group .opt b { margin-left: auto; color: var(--muted); }
+.t-group .stats { display: flex; justify-content: space-between; color: var(--muted); padding: 10px 0 8px; border-bottom: 1px solid var(--line); }
+.t-group .actions { display: flex; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.t-group .actions button { flex: 1; border: 0; background: none; padding: 8px; border-radius: 6px; color: var(--muted); font-weight: 600; cursor: pointer; font: inherit; font-weight: 600; }
+.t-group .actions button:hover { background: var(--hover); }
+.t-group .comments { padding-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.t-group .cm { display: flex; gap: 6px; align-items: flex-start; }
+.t-group .cm .bub { background: var(--bg); border-radius: 18px; padding: 8px 12px; }
+.t-group .cm .bub b { display: block; font-size: 13px; }
+.t-group .cm .meta { font-size: 12px; color: var(--muted); padding: 2px 12px; font-weight: 600; }
+.t-group .cm.sys { color: var(--muted); font-size: 13px; padding-left: 38px; }
+.t-group .write { display: flex; gap: 6px; margin-top: 8px; }
+.t-group .write input { flex: 1; border: 0; background: var(--bg); border-radius: 18px; padding: 8px 12px; font: inherit; }
+.t-group h3 { margin: 0 0 8px; font-size: 17px; }
+.t-group .side p { margin: 0 0 8px; color: var(--muted); }
+.t-group .rank { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.t-group .rank span { margin-left: auto; color: var(--muted); }
+.t-group .grules { margin: 0; padding-left: 20px; }
+.t-group .grules li { padding: 4px 0; }
+.t-group .grules small { display: block; color: var(--muted); }
+@media (max-width: 860px) {
+  .t-group .cols { grid-template-columns: 1fr; }
+  .t-group .cover { height: 110px; }
+  .t-group .search { display: none; }
+}
+
+/* ═════════════ 6. LINK BOARD: a voting link aggregator's community ═════════════ */
+.t-link { --bg: #dae0e6; --card: #fff; --text: #1c1c1c; --muted: #787c7e; --orange: #ff4500; --blue: #0079d3; --down: #7193ff; --line: #edeff1;
+          background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, "Segoe UI", "Noto Sans", Arial, sans-serif; }
+.t-link .topbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; padding: 6px 16px; background: var(--card);
+                  border-bottom: 1px solid var(--line); }
+.t-link .logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; }
+.t-link .logo i { width: 32px; height: 32px; border-radius: 50%; background: var(--orange); color: #fff; display: grid; place-items: center; font-style: normal; }
+.t-link .search { flex: 1; max-width: 560px; background: #f6f7f8; border: 1px solid var(--line); border-radius: 20px; padding: 7px 14px; color: var(--muted); }
+.t-link .user { margin-left: auto; color: var(--muted); }
+.t-link .banner { height: 64px; background: linear-gradient(90deg, #33a8ff, #0079d3); }
+.t-link .comm { background: var(--card); }
+.t-link .comm-in { max-width: 980px; margin: 0 auto; padding: 0 16px; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.t-link .icon { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff; background: var(--blue); margin-top: -18px; display: grid;
+                place-items: center; color: #fff; font: 700 30px/1 Georgia, serif; }
+.t-link .comm h1 { margin: 0; font-size: 26px; }
+.t-link .comm small { color: var(--muted); }
+.t-link .join { margin-left: auto; margin-bottom: 10px; background: var(--blue); color: #fff; border: 0; border-radius: 20px; padding: 6px 18px; font-weight: 700; }
+.t-link .ltabs { max-width: 980px; margin: 0 auto; padding: 0 16px; display: flex; gap: 18px; }
+.t-link .ltabs span { padding: 10px 2px; font-weight: 600; color: var(--muted); }
+.t-link .ltabs span.on { color: var(--text); border-bottom: 3px solid var(--blue); }
+.t-link .cols { max-width: 980px; margin: 16px auto; padding: 0 16px; display: grid; grid-template-columns: minmax(0, 1fr) 312px; gap: 24px; align-items: start; }
+.t-link .card { background: var(--card); border: 1px solid #ccc; border-radius: 4px; margin-bottom: 16px; }
+.t-link .post { display: flex; }
+.t-link .votes { width: 44px; flex: none; background: #f8f9fa; display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 2px; border-radius: 4px 0 0 4px; }
+.t-link .arrow { border: 0; background: none; cursor: pointer; font-size: 18px; line-height: 1; color: #878a8c; padding: 2px 6px; border-radius: 2px; }
+.t-link .arrow:hover:not(:disabled) { background: #e8e8e8; }
+.t-link .arrow:disabled { cursor: default; }
+.t-link .arrow.up.on { color: var(--orange); } .t-link .arrow.down.on { color: var(--down); }
+.t-link .score { font-weight: 700; font-size: 12px; }
+.t-link .pbody { padding: 8px 12px 4px; min-width: 0; flex: 1; }
+.t-link .meta { font-size: 12px; color: var(--muted); }
+.t-link .meta b { color: var(--text); }
+.t-link .flair { display: inline-block; border-radius: 12px; padding: 1px 8px; font-size: 12px; font-weight: 600; margin-right: 4px; }
+.t-link .flair.p { background: #ffd635; } .t-link .flair.w { background: #edeff1; color: var(--muted); }
+.t-link h2 { font-size: 20px; margin: 4px 0 8px; font-weight: 600; }
+.t-link .code { background: #f6f7f8; border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; font: 13px/1.5 "IBM Plex Mono", monospace; }
+.t-link .code .c { color: var(--muted); } .t-link .code .s { color: #a5300d; } .t-link .code .v { color: var(--blue); }
+.t-link .tally { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.t-link .pact { display: flex; gap: 4px; margin-top: 4px; }
+.t-link .pact span { padding: 6px 8px; font-size: 12px; font-weight: 700; color: var(--muted); border-radius: 2px; cursor: pointer; }
+.t-link .pact span:hover { background: #e8e8e8; }
+.t-link .reply-box { padding: 4px 16px 16px 56px; }
+.t-link .reply-box small { color: var(--muted); }
+.t-link .reply-box form { border: 1px solid #ccc; border-radius: 4px; margin-top: 4px; }
+.t-link .reply-box textarea { width: 100%; border: 0; min-height: 80px; padding: 8px; font: inherit; resize: vertical; display: block; }
+.t-link .reply-box .bar { display: flex; justify-content: flex-end; background: #f6f7f8; padding: 4px; }
+.t-link .reply-box button { background: var(--blue); color: #fff; border: 0; border-radius: 20px; padding: 4px 16px; font-weight: 700; cursor: pointer; }
+.t-link .sort { padding: 0 16px 8px 56px; font-size: 12px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
+.t-link .thread { padding: 8px 16px 16px; }
+.t-link .cmt { display: flex; gap: 8px; margin-top: 12px; }
+.t-link .cmt .av { width: 28px; height: 28px; border-radius: 50%; background: hsl(var(--h) 50% 55%); flex: none; color: #fff; display: grid;
+                   place-items: center; font-size: 12px; font-weight: 700; }
+.t-link .cmt .rest { flex: 1; min-width: 0; }
+.t-link .cmt .rest > p { margin: 2px 0; }
+.t-link .cmt .acts { font-size: 12px; font-weight: 700; color: var(--muted); display: flex; gap: 10px; }
+.t-link .children { border-left: 2px solid var(--line); padding-left: 14px; margin-left: 13px; }
+.t-link .cmt.sys .rest > p { color: var(--muted); font-style: italic; }
+.t-link .side h3 { margin: 0; padding: 10px 12px; font-size: 14px; background: var(--blue); color: #fff; border-radius: 4px 4px 0 0; }
+.t-link .side .in { padding: 12px; }
+.t-link .side p { margin: 0 0 8px; }
+.t-link .side .nums { display: flex; gap: 24px; padding: 8px 0; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.t-link .side .nums b { display: block; font-size: 16px; }
+.t-link .side .nums small { color: var(--muted); }
+.t-link details { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.t-link details:last-child { border: 0; }
+.t-link summary { cursor: pointer; font-weight: 600; }
+.t-link details .code { margin-top: 6px; font-size: 12px; }
+.t-link .lb { display: flex; justify-content: space-between; padding: 4px 0; }
+.t-link .lb b { color: var(--muted); font-weight: 400; }
+@media (max-width: 860px) { .t-link .cols { grid-template-columns: 1fr; } .t-link .search { display: none; } }
+
+/* ═════════════ 7. CHAT SERVER: a gamer chat app's server ═════════════ */
+.t-chat { --rail: #1e1f22; --side: #2b2d31; --main: #313338; --text: #dbdee1; --muted: #949ba4; --hi: #f2f3f5; --accent: #5865f2;
+          --green: #23a55a; --red: #da373c; --line: #3f4147; --hover: #2e3035;
+          background: var(--main); color: var(--text); font: 15px/1.375 "gg sans", "Noto Sans", -apple-system, "Segoe UI", sans-serif; }
+.t-chat .app { flex: 1; min-height: 520px; display: grid; grid-template-columns: 72px 240px minmax(0, 1fr) 240px; }
+.t-chat .rail { background: var(--rail); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; }
+.t-chat .srv { width: 48px; height: 48px; border-radius: 50%; background: var(--main); display: grid; place-items: center; color: var(--hi);
+               font-weight: 700; cursor: pointer; transition: border-radius .15s; position: relative; }
+.t-chat .srv:hover, .t-chat .srv.on { border-radius: 16px; background: var(--accent); }
+.t-chat .srv.on::before { content: ""; position: absolute; left: -12px; width: 4px; height: 40px; border-radius: 0 4px 4px 0; background: var(--hi); }
+.t-chat .srv.add { color: var(--green); font-size: 24px; font-weight: 400; }
+.t-chat .rail hr { width: 32px; border: 0; border-top: 2px solid var(--line); margin: 0; }
+.t-chat .chans { background: var(--side); display: flex; flex-direction: column; min-height: 0; }
+.t-chat .srvname { padding: 12px 16px; font-weight: 700; color: var(--hi); border-bottom: 1px solid var(--rail); box-shadow: 0 1px 0 #0002; }
+.t-chat .clist { flex: 1; overflow: auto; padding: 8px; }
+.t-chat .cat { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; padding: 16px 8px 4px; }
+.t-chat .ch { padding: 6px 8px; border-radius: 4px; color: var(--muted); cursor: pointer; display: flex; gap: 6px; }
+.t-chat .ch:hover { background: var(--hover); color: var(--text); }
+.t-chat .ch.on { background: #404249; color: var(--hi); }
+.t-chat .ch.unread { color: var(--hi); font-weight: 600; }
+.t-chat .ch .badge { margin-left: auto; background: var(--red); color: #fff; border-radius: 8px; font-size: 12px; padding: 0 6px; font-weight: 700; }
+.t-chat .userbar { background: #232428; padding: 8px; display: flex; align-items: center; gap: 8px; }
+.t-chat .userbar small { display: block; color: var(--muted); font-size: 12px; }
+.t-chat .av { width: 40px; height: 40px; border-radius: 50%; background: hsl(var(--h) 55% 55%); color: #fff; display: grid; place-items: center;
+              font-weight: 700; flex: none; position: relative; }
+.t-chat .av.sm { width: 32px; height: 32px; font-size: 13px; }
+.t-chat .av.dot::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%;
+                         background: var(--green); border: 3px solid var(--side); }
+.t-chat .main { display: flex; flex-direction: column; min-height: 0; }
+.t-chat .chead { padding: 12px 16px; border-bottom: 1px solid var(--rail); box-shadow: 0 1px 0 #0002; display: flex; gap: 8px; align-items: center;
+                 white-space: nowrap; overflow: hidden; }
+.t-chat .chead b { color: var(--hi); }
+.t-chat .chead span { color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid var(--line); padding-left: 8px; }
+.t-chat .msgs { flex: 1; overflow: auto; padding: 16px 0; }
+.t-chat .m { display: flex; gap: 16px; padding: 2px 16px; margin-top: 16px; }
+.t-chat .m:hover { background: #2e3035; }
+.t-chat .m.cont { margin-top: 0; padding-left: 72px; }
+.t-chat .m .who { color: hsl(var(--h) 70% 72%); font-weight: 600; }
+.t-chat .m time { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.t-chat .bot { background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; border-radius: 4px; padding: 1px 4px; margin-left: 4px; vertical-align: 2px; }
+.t-chat .m .t { min-width: 0; }
+.t-chat .m.sys { color: var(--muted); font-size: 14px; margin-top: 8px; }
+.t-chat .m.sys::before { content: "→"; color: var(--green); width: 40px; text-align: center; flex: none; }
+.t-chat .mention { background: #5865f24d; color: #c9cdfb; border-radius: 3px; padding: 0 2px; }
+.t-chat .m.hl { background: #f0b13214; box-shadow: inset 2px 0 #f0b132; }
+.t-chat .embed { margin-top: 4px; max-width: 520px; background: var(--side); border-left: 4px solid var(--accent); border-radius: 4px; padding: 10px 14px; }
+.t-chat .embed .et { color: var(--hi); font-weight: 700; margin-bottom: 4px; }
+.t-chat .code { background: var(--rail); border: 1px solid #1a1b1e; border-radius: 4px; padding: 8px; font: 13px/1.5 "IBM Plex Mono", monospace; margin: 6px 0; }
+.t-chat .code .c { color: #80848e; } .t-chat .code .s { color: #f0b132; } .t-chat .code .v { color: #00a8fc; }
+.t-chat .fields { display: flex; gap: 24px; font-size: 14px; margin: 6px 0; }
+.t-chat .fields b { display: block; color: var(--hi); font-size: 12px; }
+.t-chat .ebar { height: 6px; background: var(--rail); border-radius: 3px; display: flex; overflow: hidden; }
+.t-chat .ebar i { display: block; transition: width .3s; }
+.t-chat .ebar .a { background: var(--green); } .t-chat .ebar .r { background: var(--red); }
+.t-chat .ebtns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.t-chat .eb { border: 0; border-radius: 3px; padding: 6px 16px; color: #fff; font: 500 14px inherit; font-family: inherit; cursor: pointer; }
+.t-chat .eb.ok { background: var(--green); } .t-chat .eb.no { background: var(--red); } .t-chat .eb.grey { background: #4e5058; }
+.t-chat .eb:disabled { opacity: .5; cursor: default; }
+.t-chat .reacts { display: flex; gap: 4px; margin-top: 4px; }
+.t-chat .reacts span { background: var(--side); border: 1px solid transparent; border-radius: 8px; padding: 0 6px; font-size: 14px; }
+.t-chat .reacts span.mine { border-color: var(--accent); background: #5865f226; }
+.t-chat .input { margin: 0 16px 20px; background: #383a40; border-radius: 8px; display: flex; align-items: center; gap: 12px; padding: 0 16px; }
+.t-chat .input .plus { width: 24px; height: 24px; border-radius: 50%; background: #b5bac1; color: #383a40; display: grid; place-items: center; font-weight: 700; flex: none; }
+.t-chat .input input { flex: 1; min-width: 0; background: none; border: 0; color: var(--text); padding: 11px 0; font: inherit; outline: 0; }
+.t-chat .members { background: var(--side); overflow: auto; padding: 8px; }
+.t-chat .members .cat { padding-top: 16px; }
+.t-chat .mem { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border-radius: 4px; cursor: pointer; }
+.t-chat .mem:hover { background: var(--hover); }
+.t-chat .mem b { color: hsl(var(--h) 70% 72%); font-weight: 600; display: block; }
+.t-chat .mem small { color: var(--muted); font-size: 12px; }
+@media (max-width: 1000px) { .t-chat .app { grid-template-columns: 72px 200px minmax(0, 1fr); } .t-chat .members { display: none; } }
+@media (max-width: 700px) { .t-chat .app { grid-template-columns: minmax(0, 1fr); } .t-chat .rail, .t-chat .chans { display: none; } }
+</style>
+</head>
+<body>
+
+<div id="switcher" role="group" aria-label="Mockup">
+  <b>Nomic mockups</b>
+  <button type="button" data-theme="gazette" aria-pressed="true">1 · The Gazette</button>
+  <button type="button" data-theme="forum" aria-pressed="false">2 · Message Board</button>
+  <button type="button" data-theme="irc" aria-pressed="false">3 · #nomic</button>
+  <button type="button" data-theme="ballot" aria-pressed="false">4 · The Ballot</button>
+  <button type="button" data-theme="group" aria-pressed="false">5 · Group</button>
+  <button type="button" data-theme="link" aria-pressed="false">6 · Link Board</button>
+  <button type="button" data-theme="chat" aria-pressed="false">7 · Chat Server</button>
+  <span class="about" id="about"></span>
+</div>
+
+<!-- ═════════════════════════════ 1. THE GAZETTE ═════════════════════════════ -->
+<section class="theme t-gazette" data-name="gazette" data-tabs data-me="Dmitri" data-about="Law and parliament. The chat is the minutes of the Assembly, a proposal is a bill you can read as text or as changes, the vote is a division, and the rules are a statute book. You're Dmitri, who hasn't voted yet: try voting, typing, or proposing an amendment from the Statute Book.">
+  <header class="g-head">
+    <h1>The Nomic Gazette</h1>
+    <span class="g-date">No. 7 · Sat 21 Nov 2026</span>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="minutes" aria-selected="true">Minutes</button>
+      <button type="button" role="tab" data-tab="statutes" aria-selected="false">Statute Book</button>
+    </nav>
+    <span class="g-who">Four members sitting · you are <b>Dmitri</b></span>
+  </header>
+
+  <div class="g-body">
+    <div class="chamber" data-pane="minutes">
+      <div class="g-log">
+        <div class="g-feed" data-feed>
+          <h2>Minutes of Proceedings</h2>
+          <div class="e clerk"><time>3:01 pm</time><p>Proposal 6 was enacted. Alice is awarded 3 points for a successful proposal (§ 8).</p></div>
+          <div class="e"><time>3:02 pm</time><p><span class="spk" style="--h:0">Alice:</span> Does anyone else think a hundred points is far too distant a goal? At three points a proposal we'll be here until spring.</p></div>
+          <div class="e"><time>3:04 pm</time><p><span class="spk" style="--h:220">Bruce:</span> I think it's fine. A long game is the point of the game.</p></div>
+          <div class="e"><time>3:09 pm</time><p><span class="spk" style="--h:110">Carol:</span> Then let's at least make proposing worth it. I beg leave to introduce a bill.</p></div>
+          <div class="e"><time>3:09 pm</time><div>
+            <div class="bill" id="g-bill" data-tabs>
+              <div class="bill-head">
+                <span class="no">Bill No. 7</span><b>The Rewards (Amendment) Bill</b><span class="by">introduced by Carol</span>
+                <span class="seg" role="tablist"><button type="button" data-tab="text" aria-selected="true">Text</button><button type="button" data-tab="changes" aria-selected="false">Changes</button></span>
+              </div>
+              <pre class="code" data-pane="text"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 5 points (because <span class="s">"a successful proposal"</span>)</pre>
+              <div data-pane="changes" hidden>
+                <pre class="code"><span class="sl">after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:</span>
+<span class="dl">    give $author 3 points (because "a successful proposal")</span><span class="il">    give $author 5 points (because "a successful proposal")</span></pre>
+                <div class="note">In § 8 (Rewards), for <del>“3 points”</del> substitute <ins>“5 points”</ins>.</div>
+              </div>
+              <div class="bill-foot">
+                <span><b data-count="approve">2</b> Ayes · <b data-count="reject">1</b> No · <span data-count="undecided">1</span> yet to vote</span>
+                <span class="votes" style="margin-left:auto"><button type="button" class="btn aye" data-vote="approve">Aye</button><button type="button" class="btn nay" data-vote="reject">No</button></span>
+              </div>
+            </div>
+          </div></div>
+          <div class="e clerk"><time>3:11 pm</time><p>Carol and Alice vote Aye.</p></div>
+          <div class="e"><time>3:15 pm</time><p><span class="spk" style="--h:220">Bruce:</span> Five is a great deal. I'll vote against, though I commend the member's ambition.</p></div>
+          <div class="e clerk"><time>3:15 pm</time><p>Bruce votes No.</p></div>
+          <div class="e"><time>3:16 pm</time><p><span class="spk" style="--h:0">Alice:</span> <a href="#">@Dmitri</a>, it's down to you.</p></div>
+        </div>
+        <div class="g-compose">
+          <form data-say>
+            <textarea aria-label="Message or code" placeholder="Address the Assembly, or run code like propose: or approve"></textarea>
+            <button type="submit" class="btn">Speak</button>
+          </form>
+          <div class="hint"><kbd>Enter</kbd> speaks · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line · code runs, and only you see what it prints</div>
+        </div>
+      </div>
+
+      <aside>
+        <section>
+          <h3>Order Paper</h3>
+          <div><a href="#g-bill" data-jump>Bill No. 7</a> — The Rewards (Amendment) Bill. Changes the reward in § 8 from 3 points to 5.</div>
+          <div class="division"><i class="a" data-bar="approve" style="width:50%"></i><i class="n" data-bar="reject" style="width:25%"></i></div>
+          <div class="division-key"><span>Ayes <b data-count="approve">2</b></span><span>Noes <b data-count="reject">1</b></span><span>To vote <b data-count="undecided">1</b></span></div>
+          <ul class="roll">
+            <li><span>Alice</span><span class="aye-t">Aye</span></li>
+            <li><span>Bruce</span><span class="nay-t">No</span></li>
+            <li><span>Carol <i style="color:var(--faint)">(author)</i></span><span class="aye-t">Aye</span></li>
+            <li><span>Dmitri <i style="color:var(--faint)">(you)</i></span><span class="wait" data-you>not yet voted</span></li>
+          </ul>
+          <div class="votes"><button type="button" class="btn aye" data-vote="approve">Aye</button><button type="button" class="btn nay" data-vote="reject">No</button></div>
+          <p class="small">A majority of the active members carries a bill (§ 7).</p>
+        </section>
+        <section>
+          <h3>Register of Members</h3>
+          <table class="register">
+            <tr><td>Alice</td><td><div class="bar"><i style="width:23%"></i></div></td><td>23</td></tr>
+            <tr><td>Bruce</td><td><div class="bar"><i style="width:19%"></i></div></td><td>19</td></tr>
+            <tr><td>Carol</td><td><div class="bar"><i style="width:16%"></i></div></td><td>16</td></tr>
+            <tr><td>Dmitri</td><td><div class="bar"><i style="width:10%"></i></div></td><td>10</td></tr>
+          </table>
+          <p class="small">A member with more than 100 points wins (§ 9).</p>
+        </section>
+        <section>
+          <h3>Recent Acts</h3>
+          <ul class="acts">
+            <li><span class="ok">Enacted</span> — Proposal 6, by Alice: tie votes are rejected</li>
+            <li><span class="lost">Rejected</span> — Proposal 5, by Bruce: a points tax</li>
+            <li><span class="ok">Enacted</span> — Proposal 4, by Carol: a wait between proposals</li>
+          </ul>
+        </section>
+      </aside>
+    </div>
+
+    <div class="statutes" data-pane="statutes" hidden>
+      <nav class="toc">
+        <h3>Contents</h3>
+        <ol>
+          <li><a href="#g-s3" data-jump><span>§ 3</span>Points</a></li>
+          <li><a href="#g-s5" data-jump><span>§ 5</span>Proposals</a></li>
+          <li><a href="#g-s6" data-jump><span>§ 6</span>Voting</a></li>
+          <li><a href="#g-s8" data-jump><span>§ 8</span>Rewards</a></li>
+          <li><a href="#g-s9" data-jump><span>§ 9</span>Winning</a></li>
+        </ol>
+      </nav>
+      <div class="sections">
+        <div class="sec" id="g-s3"><h3><span>§ 3</span>Points</h3>
+          <pre class="code"><span class="c"># Each player has some number of points</span>
+<span class="v">$game</span>.points = {}
+(<span class="v">$someone</span>'s points) means (<span class="v">$game</span>.points.<span class="v">$someone</span> or (starting points))
+(starting points) means 10</pre>
+          <div class="margin">Original.<br><button type="button" class="btn line" data-amend>Propose an amendment</button></div></div>
+        <div class="sec" id="g-s5"><h3><span>§ 5</span>Proposals</h3>
+          <pre class="code"><span class="c"># Players can propose rule changes:</span>
+when <span class="v">$person</span> says (propose: <span class="v">$code</span>):
+    check that <span class="v">$person</span> can propose <span class="v">$code</span>
+    <span class="v">$id</span> = (next proposal ID)
+    <span class="v">$game</span>.proposal = {.id = <span class="v">$id</span>, .code = <span class="v">$code</span>, .author = <span class="v">$person</span>, .votes = {}}
+    <span class="v">$person</span> submitted proposal <span class="v">$game</span>.proposal with ID <span class="v">$id</span></pre>
+          <div class="margin">Amended by Proposal 4 (a wait between proposals).<br><button type="button" class="btn line" data-amend>Propose an amendment</button></div></div>
+        <div class="sec" id="g-s6"><h3><span>§ 6</span>Voting</h3>
+          <pre class="code"><span class="c"># Players can approve or reject proposals</span>
+when <span class="v">$person</span> says (approve): tally <span class="s">"approve"</span> from <span class="v">$person</span>
+when <span class="v">$person</span> says (reject): tally <span class="s">"reject"</span> from <span class="v">$person</span></pre>
+          <div class="margin">Original.<br><button type="button" class="btn line" data-amend>Propose an amendment</button></div></div>
+        <div class="sec" id="g-s8"><h3><span>§ 8</span>Rewards</h3>
+          <pre class="code"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 3 points (because <span class="s">"a successful proposal"</span>)</pre>
+          <div class="margin">Bill No. 7 would amend this section. <a href="#g-bill" data-jump data-tab-to="minutes">Read it</a>.<br><button type="button" class="btn line" data-amend>Propose an amendment</button></div></div>
+        <div class="sec" id="g-s9"><h3><span>§ 9</span>Winning</h3>
+          <pre class="code"><span class="c"># Someone wins when they have more than the winning points</span>
+(<span class="v">$player</span> has won) means ((<span class="v">$player</span>'s points) &gt; (winning points))
+(winning points) means 100</pre>
+          <div class="margin">Original.<br><button type="button" class="btn line" data-amend>Propose an amendment</button></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════ 2. THE MESSAGE BOARD ═════════════════════════════ -->
+<section class="theme t-forum" data-name="forum" data-about="A bulletin board from around 2003. The chat is a thread of posts with ranks, avatars and signatures, the vote is the thread's poll, and the scoreboard and rules sit in boxes on the side.">
+<div class="wrap">
+  <div class="banner">
+    <div class="logo">nomic</div>
+    <div class="title">
+      <h1>Nomic Message Board</h1>
+      <p>The game where changing the rules is a move</p>
+      <div class="navlinks"><a href="#forum">FAQ</a><a href="#forum">Search</a><a href="#forum">Memberlist</a><a href="#forum">The Rules</a><a href="#forum">Profile</a><a href="#forum">You have 1 new message</a><a href="#forum">Log out [ bruce ]</a></div>
+    </div>
+  </div>
+
+  <div class="announce"><b>Announcement:</b> Proposal 6 was enacted! <a href="#forum">alice</a> gained 3 points for a successful proposal (<a href="#forum">Rule 8</a>).</div>
+
+  <div class="crumb"><a href="#forum">Nomic Forum Index</a> -&gt; <a href="#forum">The Floor</a> -&gt; Proposal 7: More points for good proposals <span>(Page 1 of 1)</span></div>
+
+  <div class="layout">
+    <div>
+      <table class="poll">
+        <tr><th class="cat" colspan="3">Poll: Enact Proposal 7? <span class="blink">VOTING OPEN</span></th></tr>
+        <tr><td class="alt" style="text-align:right;width:90px"><b>Approve</b></td><td class="alt"><span class="meter"><i style="width:160px"></i></span> <b>50%</b></td><td class="alt" style="width:40px">[ 2 ]</td></tr>
+        <tr><td class="alt" style="text-align:right"><b>Reject</b></td><td class="alt"><span class="meter"><i class="r" style="width:80px"></i></span> <b>25%</b></td><td class="alt">[ 1 ]</td></tr>
+        <tr><td class="alt" style="text-align:right"><b>Undecided</b></td><td class="alt"><span class="meter"><i class="r" style="width:80px;filter:grayscale(1)"></i></span> <b>25%</b></td><td class="alt">[ 1 ]</td></tr>
+        <tr><td class="bar" colspan="3" style="text-align:center"><span class="btn main">Approve</span> <span class="btn">Reject</span></td></tr>
+      </table>
+
+      <table>
+        <tr><th class="cat" style="width:150px">Author</th><th class="cat">Message</th></tr>
+
+        <tr>
+          <td class="post-user">
+            <div class="name mod">carol</div>Legislator<br><span class="stars">★★★</span>
+            <div class="avatar" style="background:linear-gradient(135deg,#6a8f3d,#2f4f1b)">C</div>
+            Joined: 03 Nov 2026<br>Posts: 61<br>Points: 16
+          </td>
+          <td>
+            <div class="post-head"><span>Posted: Sat Nov 21, 2026 3:09 pm &nbsp; Post subject: Proposal 7: More points for good proposals</span><span class="tools"><span>quote</span><span>edit</span></span></div>
+            <div class="body">
+              alice is right that 100 is a long way off. I'm proposing we bump the reward for a successful proposal from 3 to 5. Vote in the poll above!!
+              <div class="codetitle">Code:</div>
+              <pre class="codebox"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 5 points (because <span class="s">"a successful proposal"</span>)</pre>
+            </div>
+            <div class="sig">"The rules are whatever we say they are." — Rule 0, probably</div>
+          </td>
+        </tr>
+
+        <tr>
+          <td class="post-user alt">
+            <div class="name admin">alice</div>Speaker of the House<br><span class="stars">★★★★★</span>
+            <div class="avatar" style="background:linear-gradient(135deg,#c0392b,#6d1a12)">A</div>
+            Joined: 01 Nov 2026<br>Posts: 142<br>Points: 23
+          </td>
+          <td class="alt">
+            <div class="post-head"><span>Posted: Sat Nov 21, 2026 3:11 pm &nbsp; Post subject: Re: Proposal 7</span><span class="tools"><span>quote</span></span></div>
+            <div class="body">
+              <div class="quotetitle">carol wrote:</div>
+              <div class="quote">bump the reward for a successful proposal from 3 to 5</div>
+              +1, approved. :D
+            </div>
+            <div class="sig">Currently winning. Not that anyone's counting.</div>
+          </td>
+        </tr>
+
+        <tr>
+          <td class="post-user">
+            <div class="name">bruce</div>Backbencher<br><span class="stars">★★</span>
+            <div class="avatar" style="background:linear-gradient(135deg,#3d6fa8,#1b3557)">B</div>
+            Joined: 01 Nov 2026<br>Posts: 98<br>Points: 19
+          </td>
+          <td>
+            <div class="post-head"><span>Posted: Sat Nov 21, 2026 3:15 pm &nbsp; Post subject: Re: Proposal 7</span><span class="tools"><span>quote</span><span>edit</span></span></div>
+            <div class="body">5 is a lot. I'm rejecting this one, sorry carol. A long game is the point of the game.</div>
+            <div class="sig">Proposal 2 was robbed.</div>
+          </td>
+        </tr>
+
+        <tr>
+          <td class="post-user alt">
+            <div class="name">dmitri</div>New Member<br><span class="stars">★</span>
+            <div class="avatar" style="background:linear-gradient(135deg,#8e6bb0,#40285a)">D</div>
+            Joined: 18 Nov 2026<br>Posts: 4<br>Points: 10
+          </td>
+          <td class="alt">
+            <div class="post-head"><span>Posted: Sat Nov 21, 2026 3:17 pm &nbsp; Post subject: Re: Proposal 7</span><span class="tools"><span>quote</span></span></div>
+            <div class="body">still thinking about it... :?</div>
+          </td>
+        </tr>
+
+        <tr><td class="bar" colspan="2"><b>Post a reply</b></td></tr>
+        <tr>
+          <td class="post-user" style="font-size:11px">Say something, or run code with the <b>[code]</b> button.</td>
+          <td class="reply">
+            <div class="bb"><span><b>B</b></span><span><i>i</i></span><span><u>u</u></span><span>Quote</span><span>Code</span><span>propose:</span><span>approve</span></div>
+            <textarea aria-label="Message or code"></textarea>
+            <div style="margin-top:4px"><span class="btn">Preview</span> <span class="btn main">Submit</span></div>
+          </td>
+        </tr>
+      </table>
+
+      <table class="online">
+        <tr><th class="cat" colspan="2">Who is Online</th></tr>
+        <tr><td>👥</td><td>In total there are <b>4</b> users online :: 4 Registered, 0 Hidden and 2 Guests<br>Registered Users: <a href="#forum"><b style="color:#a00">alice</b></a>, <a href="#forum">bruce</a>, <a href="#forum"><b style="color:#060">carol</b></a>, <a href="#forum">dmitri</a></td></tr>
+      </table>
+    </div>
+
+    <div class="side">
+      <table>
+        <tr><th class="cat" colspan="2">Standings</th></tr>
+        <tr><td>1. <a href="#forum">alice</a></td><td class="num">23</td></tr>
+        <tr><td class="alt">2. <a href="#forum">bruce</a></td><td class="alt num">19</td></tr>
+        <tr><td>3. <a href="#forum">carol</a></td><td class="num">16</td></tr>
+        <tr><td class="alt">4. <a href="#forum">dmitri</a></td><td class="alt num">10</td></tr>
+        <tr><td class="bar" colspan="2">More than <b>100</b> points wins.</td></tr>
+      </table>
+      <table>
+        <tr><th class="cat">Sticky: The Rules</th></tr>
+        <tr><td><a href="#forum">Rule 3</a>: Points</td></tr>
+        <tr><td class="alt"><a href="#forum">Rule 5</a>: Proposals <i>(edited)</i></td></tr>
+        <tr><td><a href="#forum">Rule 6</a>: Voting</td></tr>
+        <tr><td class="alt"><a href="#forum">Rule 7</a>: Majority rule</td></tr>
+        <tr><td><a href="#forum">Rule 8</a>: Rewards</td></tr>
+        <tr><td class="alt"><a href="#forum">Rule 9</a>: Winning</td></tr>
+      </table>
+      <table>
+        <tr><th class="cat">Recent Proposals</th></tr>
+        <tr><td>#7 by carol — <b>pending</b></td></tr>
+        <tr><td class="alt">#6 by alice — enacted</td></tr>
+        <tr><td>#5 by bruce — rejected</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="footer">Powered by NomBB © 2026 · All times are UTC − 5 Hours</div>
+</div>
+</section>
+
+<!-- ═════════════════════════════ 3. #nomic ═════════════════════════════ -->
+<section class="theme t-irc" data-name="irc" data-me="dmitri" data-about="A 90s IRC client. The game is a channel, its bot announces and pastes proposals, votes are actions, the topic shows the tally, and the nick list shows everyone's points. Buttons under the nick list do what /approve, /reject and /rules would. You're dmitri: try voting or typing.">
+  <div class="win">
+    <div class="titlebar"><span class="ico"></span>nIRC32 - [#nomic (4) [+nt]: Proposal 7 is pending]<span class="ctl"><span>_</span><span>□</span><span>×</span></span></div>
+    <div class="menubar"><span>File</span><span>View</span><span>Favorites</span><span>Tools</span><span>Commands</span><span>Window</span><span>Help</span></div>
+    <div class="toolbar">
+      <span class="tb" title="Connect">⚡</span><span class="tb" title="Options">⚙</span><span class="tb sep"></span>
+      <span class="tb" title="Channels">#</span><span class="tb" title="Rules">§</span><span class="tb" title="Scores">★</span><span class="tb sep"></span>
+      <span class="tb" title="Propose">propose:</span>
+    </div>
+    <div class="switchbar"><span>Status</span><span class="on">#nomic</span><span class="new">#nomic-rules</span><span>carol</span></div>
+    <div class="main">
+      <div class="tree sunk">
+        <div class="net">irc.nomic.games</div>
+        <div class="ch">Status</div>
+        <div class="ch on">#nomic</div>
+        <div class="ch new">#nomic-rules</div>
+        <div class="net">Queries</div>
+        <div class="ch">carol</div>
+      </div>
+      <div class="chan">
+        <div class="topic sunk" title="Topic">Proposal 7 (carol): reward 3 → 5 | <span data-topic>2 approve, 1 reject, 1 to vote</span> | /approve /reject /rules</div>
+        <div class="buf sunk" data-feed>
+<div><span class="ts">[15:00]</span> <span class="sys">* Now talking in #nomic</span></div>
+<div><span class="ts">[15:00]</span> <span class="sys">* Topic is 'Proposal 6 (alice): tie votes are rejected | /approve /reject /rules'</span></div>
+<div><span class="ts">[15:01]</span> <span class="ntc">-<span class="nk n-bot">NomicBot</span>- Proposal 6 was enacted. alice gains 3 points for a successful proposal (Rule 8).</span></div>
+<div><span class="ts">[15:02]</span> &lt;<span class="nk n-alice">alice</span>&gt; anyone else think 100 points is way too far off?</div>
+<div><span class="ts">[15:04]</span> &lt;<span class="nk n-bruce">bruce</span>&gt; nah it's fine, a long game is the point of the game</div>
+<div><span class="ts">[15:09]</span> &lt;<span class="nk n-carol">carol</span>&gt; then let's make proposing worth it</div>
+<div><span class="ts">[15:09]</span> <span class="ntc">-<span class="nk n-bot">NomicBot</span>- carol proposed Proposal 7:</span></div>
+<div class="paste"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 5 points (because <span class="s">"a successful proposal"</span>)</div>
+<div><span class="ts">[15:09]</span> <span class="tp">* NomicBot changes topic to 'Proposal 7 (carol): reward 3 → 5 | 1 approve, 0 reject, 3 to vote | /approve /reject /rules'</span></div>
+<div><span class="ts">[15:11]</span> <span class="act">* <span class="nk">alice</span> votes to approve</span></div>
+<div><span class="ts">[15:11]</span> &lt;<span class="nk n-alice">alice</span>&gt; +1 :D</div>
+<div><span class="ts">[15:15]</span> &lt;<span class="nk n-bruce">bruce</span>&gt; 5 is a lot. rejecting, sorry carol</div>
+<div><span class="ts">[15:15]</span> <span class="act">* <span class="nk">bruce</span> votes to reject</span></div>
+<div class="hl"><span class="ts">[15:16]</span> &lt;<span class="nk n-alice">alice</span>&gt; dmitri: it's down to you</div>
+        </div>
+        <form class="input" data-say>
+          <span class="me">dmitri</span>
+          <input aria-label="Message or code" placeholder="Say something, or /approve, /reject, /propose…" autocomplete="off">
+        </form>
+      </div>
+      <div class="side">
+        <div class="nicks sunk">
+          <div class="head"><span>4 people</span><small>pts</small></div>
+          <div><span class="n-bot">@NomicBot</span><small></small></div>
+          <div><span>+alice</span><small>23</small></div>
+          <div><span>+bruce</span><small>19</small></div>
+          <div><span>+carol</span><small>16</small></div>
+          <div><span data-nick-me>dmitri</span><small>10</small></div>
+        </div>
+        <div class="ballotbox sunk">
+          <b>Proposal 7</b>
+          approve <span data-count="approve">2</span><div class="meter"><i data-bar="approve" style="width:50%"></i></div>
+          reject <span data-count="reject">1</span><div class="meter"><i class="r" data-bar="reject" style="width:25%"></i></div>
+          <span data-count="undecided">1</span> to vote · + means voted
+        </div>
+        <div class="ub">
+          <button type="button" class="tb" data-vote="approve">Approve</button>
+          <button type="button" class="tb" data-vote="reject">Reject</button>
+          <button type="button" class="tb">Rules</button>
+          <button type="button" class="tb">Whois</button>
+          <button type="button" class="tb wide">Propose…</button>
+        </div>
+      </div>
+    </div>
+    <div class="statusbar"><span>Connected to irc.nomic.games · lag 0.04s</span><span>[dmitri(+i)]</span><span>3:17 PM</span></div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════ 4. THE BALLOT ═════════════════════════════ -->
+<section class="theme t-ballot" data-name="ballot" data-tabs data-me="Dmitri" data-about="Civic democracy and election posters. The chat is a town hall, a proposal is a ballot measure: you mark your choice, then cast it. The roll, the tally and the returns update, and the charter lists the rules with their history. You're Dmitri, who hasn't voted yet.">
+  <header class="b-head">
+    <h1><span>★</span> The Nomic Assembly <span>★</span></h1>
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="hall" aria-selected="true">Town Hall</button>
+      <button type="button" role="tab" data-tab="charter" aria-selected="false">The Charter</button>
+    </nav>
+    <span class="polls"><i></i>Polls open · Measure 7</span>
+  </header>
+
+  <div class="b-body">
+    <div class="hall" data-pane="hall">
+      <div class="b-log">
+        <div class="b-feed" data-feed>
+          <div class="notice">★ Measure 6 <a href="#">passed</a> · Alice gains 3 points under Article 8 ★</div>
+          <div class="msg"><div class="tag"><small>HELLO my name is</small><b>Alice</b></div>
+            <div class="bubble"><time>3:02 pm</time>Does anyone else think 100 points is way too far off?</div></div>
+          <div class="msg"><div class="tag"><small>HELLO my name is</small><b>Bruce</b></div>
+            <div class="bubble"><time>3:04 pm</time>It's fine. A long game is the point of the game.</div></div>
+          <div class="msg"><div class="tag"><small>HELLO my name is</small><b>Carol</b></div>
+            <div class="bubble"><time>3:09 pm</time>Then let's make proposing worth it.</div></div>
+          <div class="msg same"><div class="tag"><small>HELLO my name is</small><b>Carol</b></div>
+            <div class="bubble"><time>3:09 pm</time>I've put Measure 7 on the ballot. It raises the reward to 5.</div></div>
+          <div class="notice">★ Carol placed <a href="#">Measure 7</a> on the ballot ★</div>
+          <div class="msg"><div class="tag"><small>HELLO my name is</small><b>Bruce</b></div>
+            <div class="bubble"><time>3:15 pm</time>Five is a lot. I'm voting no, sorry Carol.</div></div>
+          <div class="msg"><div class="tag"><small>HELLO my name is</small><b>Alice</b></div>
+            <div class="bubble"><time>3:16 pm</time><a href="#">@Dmitri</a>, it's down to you.</div></div>
+        </div>
+        <div class="podium">
+          <form data-say>
+            <textarea aria-label="Message or code" placeholder="Take the floor, or run code like propose: or approve"></textarea>
+            <button type="submit" class="bt">Speak</button>
+          </form>
+          <div class="hint"><kbd>Enter</kbd> speaks · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</div>
+        </div>
+      </div>
+
+      <aside>
+        <div class="card" data-ballot>
+          <div class="head"><span>Official Ballot</span><span>Measure 7</span></div>
+          <div class="inner">
+            <p class="measure">More points for successful proposals</p>
+            <p class="summary">Proposed by Carol. A player whose proposal is enacted gets 5 points instead of 3.</p>
+            <pre class="code"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> <mark>5</mark> points (because <span class="s">"a successful proposal"</span>)</pre>
+            <div class="change">Changes Article 8: <del>3 points</del> → <ins>5 points</ins></div>
+            <div class="choices">
+              <button type="button" class="choice" data-pick="approve" aria-pressed="false"><span class="oval"></span>Yes<small>approve</small></button>
+              <button type="button" class="choice" data-pick="reject" aria-pressed="false"><span class="oval"></span>No<small>reject</small></button>
+            </div>
+            <div class="cast"><button type="button" class="bt red" data-cast disabled>Cast ballot</button><span data-cast-note>Mark a choice, then cast it. Votes are final.</span></div>
+          </div>
+          <div class="sticker" hidden data-sticker><div>I VOTED<small>NOMIC</small></div></div>
+        </div>
+
+        <div class="card">
+          <div class="head"><span>The Count</span><span>4 voters</span></div>
+          <div class="tally">
+            <div class="yes"><b data-count="approve">2</b><span>Yes</span></div>
+            <div class="no"><b data-count="reject">1</b><span>No</span></div>
+            <div><b data-count="undecided">1</b><span>To vote</span></div>
+          </div>
+          <div class="need">A majority of active players passes it: <b>3 of 4</b>.</div>
+          <div class="inner"><ul class="roll">
+            <li><b>Alice</b><span class="yes">✔ Yes</span></li>
+            <li><b>Bruce</b><span class="no">✘ No</span></li>
+            <li><b>Carol</b><span class="yes">✔ Yes · author</span></li>
+            <li><b>Dmitri</b><span class="wait" data-you>you haven't voted</span></li>
+          </ul></div>
+        </div>
+
+        <div class="card returns">
+          <div class="head"><span>Returns</span><span>Points</span></div>
+          <div class="inner">
+            <div class="row"><b>Alice</b><div class="track"><div class="fill" style="width:23%"></div></div><span class="num">23</span></div>
+            <div class="row"><b>Bruce</b><div class="track"><div class="fill" style="width:19%"></div></div><span class="num">19</span></div>
+            <div class="row"><b>Carol</b><div class="track"><div class="fill" style="width:16%"></div></div><span class="num">16</span></div>
+            <div class="row"><b>Dmitri</b><div class="track"><div class="fill" style="width:10%"></div></div><span class="num">10</span></div>
+            <div class="goal">A full bar is 100 points. Whoever passes it wins (Article 9).</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div class="charter" data-pane="charter" hidden>
+      <div class="charter-in">
+        <h2>The Charter</h2>
+        <p class="preamble">The rules in force, as amended by the players</p>
+        <div class="filter"><input type="search" aria-label="Filter articles" placeholder="Filter articles, like “points”" data-filter></div>
+        <div class="article" data-article><div class="head"><span class="art">ART. 3</span><h3>Points</h3><span class="hist">Original</span><button type="button" class="bt line" data-amend>Amend</button></div>
+          <pre class="code"><span class="c"># Each player has some number of points</span>
+<span class="v">$game</span>.points = {}
+(<span class="v">$someone</span>'s points) means (<span class="v">$game</span>.points.<span class="v">$someone</span> or (starting points))
+(starting points) means 10</pre></div>
+        <div class="article" data-article><div class="head"><span class="art">ART. 5</span><h3>Proposals</h3><span class="hist">Amended by Measure 4</span><button type="button" class="bt line" data-amend>Amend</button></div>
+          <pre class="code"><span class="c"># Players can propose rule changes:</span>
+when <span class="v">$person</span> says (propose: <span class="v">$code</span>):
+    check that <span class="v">$person</span> can propose <span class="v">$code</span>
+    <span class="v">$id</span> = (next proposal ID)
+    <span class="v">$game</span>.proposal = {.id = <span class="v">$id</span>, .code = <span class="v">$code</span>, .author = <span class="v">$person</span>, .votes = {}}
+    <span class="v">$person</span> submitted proposal <span class="v">$game</span>.proposal with ID <span class="v">$id</span></pre></div>
+        <div class="article" data-article><div class="head"><span class="art">ART. 6</span><h3>Voting</h3><span class="hist">Original</span><button type="button" class="bt line" data-amend>Amend</button></div>
+          <pre class="code"><span class="c"># Players can approve or reject proposals</span>
+when <span class="v">$person</span> says (approve): tally <span class="s">"approve"</span> from <span class="v">$person</span>
+when <span class="v">$person</span> says (reject): tally <span class="s">"reject"</span> from <span class="v">$person</span></pre></div>
+        <div class="article pending" data-article><div class="head"><span class="art">ART. 8</span><h3>Rewards</h3><span class="hist">Measure 7 on the ballot would change this</span><button type="button" class="bt line" data-amend>Amend</button></div>
+          <pre class="code"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 3 points (because <span class="s">"a successful proposal"</span>)</pre></div>
+        <div class="article" data-article><div class="head"><span class="art">ART. 9</span><h3>Winning</h3><span class="hist">Original</span><button type="button" class="bt line" data-amend>Amend</button></div>
+          <pre class="code"><span class="c"># Someone wins when they have more than the winning points</span>
+(<span class="v">$player</span> has won) means ((<span class="v">$player</span>'s points) &gt; (winning points))
+(winning points) means 100</pre></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════ 5. GROUP ═════════════════════════════ -->
+<section class="theme t-group" data-name="group" data-me="Dmitri" data-about="A social network's group page. A proposal is a post with a poll attached, people comment under it, the group's rules sit in the sidebar, and the standings are its top contributors. You're Dmitri: vote in the poll, or write a comment.">
+  <div class="topbar">
+    <div class="logo">n</div>
+    <div class="search">🔍 Search Nomic</div>
+    <div class="av sm me" style="--h:280">D</div>
+  </div>
+  <div class="head-card">
+    <div class="head-in">
+      <div class="cover"></div>
+      <div class="title">
+        <div>
+          <h1>Nomic Players</h1>
+          <p>🔒 Private group · 4 members · The game where changing the rules is a move</p>
+        </div>
+        <div class="members"><div class="av" style="--h:0">A</div><div class="av" style="--h:220">B</div><div class="av" style="--h:110">C</div><div class="av" style="--h:280">D</div></div>
+        <div class="btns"><button type="button" class="b">✓ Joined</button><button type="button" class="b blue">+ Invite</button></div>
+      </div>
+      <div class="gtabs"><span class="on">Discussion</span><span>Rules</span><span>Members</span><span>Media</span></div>
+    </div>
+  </div>
+  <div class="cols">
+    <div>
+      <div class="card composer"><div class="av sm" style="--h:280">D</div><span>Write something, or propose a change…</span></div>
+
+      <div class="card post">
+        <div class="post-head">
+          <div class="av" style="--h:110">C</div>
+          <div><b>Carol <span class="badge">Proposal 7</span></b><small>15m · Pending · 👥</small></div>
+        </div>
+        <p>Alice is right that 100 is a long way off. I'm proposing we bump the reward for a successful proposal from 3 to 5. Vote below!</p>
+        <pre class="code"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 5 points (because <span class="s">"a successful proposal"</span>)</pre>
+        <div class="poll">
+          <h4>Enact Proposal 7?</h4>
+          <small>A majority of active players passes it · <span data-count="undecided">1</span> still to vote</small>
+          <button type="button" class="opt" data-vote="approve"><i data-bar="approve" style="width:50%"></i><span>👍 Approve</span><b><span data-count="approve">2</span> votes</b></button>
+          <button type="button" class="opt" data-vote="reject"><i data-bar="reject" style="width:25%"></i><span>👎 Reject</span><b><span data-count="reject">1</span> vote</b></button>
+        </div>
+        <div class="stats"><span>👍❤️ 3</span><span>4 comments</span></div>
+        <div class="actions"><button type="button">👍 Like</button><button type="button">💬 Comment</button><button type="button">✏️ Amend</button></div>
+        <div class="comments" data-feed>
+          <div class="cm"><div class="av sm" style="--h:0">A</div><div><div class="bub"><b>Alice</b>+1, approved. 😄</div><div class="meta">Like · Reply · 13m</div></div></div>
+          <div class="cm"><div class="av sm" style="--h:220">B</div><div><div class="bub"><b>Bruce</b>5 is a lot. I'm rejecting this one, sorry Carol. A long game is the point of the game.</div><div class="meta">Like · Reply · 9m</div></div></div>
+          <div class="cm"><div class="av sm" style="--h:110">C</div><div><div class="bub"><b>Carol</b>Fair, but at 3 a proposal we'll be here until spring.</div><div class="meta">Like · Reply · 8m</div></div></div>
+          <div class="cm"><div class="av sm" style="--h:0">A</div><div><div class="bub"><b>Alice</b>@Dmitri it's down to you</div><div class="meta">Like · Reply · 2m</div></div></div>
+        </div>
+        <form class="write" data-say><div class="av sm" style="--h:280">D</div><input aria-label="Comment, or run code" placeholder="Write a comment, or approve / reject…"></form>
+      </div>
+
+      <div class="card post">
+        <div class="post-head">
+          <div class="av" style="--h:0">A</div>
+          <div><b>Alice <span class="badge">Proposal 6</span></b><small>2h · Enacted</small></div>
+        </div>
+        <p>Tie votes are rejected now. Thanks all! 🎉</p>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h3>About</h3>
+        <p>We play Nomic: the rules are code that runs the game, and changing them is how you play.</p>
+        <p>🔒 Private · Visible to members · Since Nov 1, 2026</p>
+      </div>
+      <div class="card">
+        <h3>Top contributors</h3>
+        <div class="rank"><div class="av sm" style="--h:0">A</div>Alice<span>23 pts</span></div>
+        <div class="rank"><div class="av sm" style="--h:220">B</div>Bruce<span>19 pts</span></div>
+        <div class="rank"><div class="av sm" style="--h:110">C</div>Carol<span>16 pts</span></div>
+        <div class="rank"><div class="av sm" style="--h:280">D</div>Dmitri<span>10 pts</span></div>
+        <p style="margin-top:8px">More than 100 points wins.</p>
+      </div>
+      <div class="card">
+        <h3>Group rules from the players</h3>
+        <ol class="grules">
+          <li>Points<small>Everyone starts with 10.</small></li>
+          <li>Proposals<small>One at a time, with a wait between them.</small></li>
+          <li>Voting<small>Approve or reject the pending proposal.</small></li>
+          <li>Rewards<small>3 points for an enacted proposal. Proposal 7 would make it 5.</small></li>
+          <li>Winning<small>More than 100 points.</small></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════ 6. LINK BOARD ═════════════════════════════ -->
+<section class="theme t-link" data-name="link" data-me="dmitri" data-about="A link aggregator's community. A proposal is a post, the up and down arrows approve and reject it, the discussion is a threaded comment tree, and the community's rules are the game's rules, which expand to show their code. You're dmitri: vote with the arrows, or comment.">
+  <div class="topbar">
+    <div class="logo"><i>n</i>nomic board</div>
+    <div class="search">🔍 Search n/nomic</div>
+    <div class="user">u/dmitri · 10 pts</div>
+  </div>
+  <div class="banner"></div>
+  <div class="comm">
+    <div class="comm-in">
+      <div class="icon">§</div>
+      <div><h1>Nomic: changing the rules is a move</h1><small>n/nomic</small></div>
+      <button type="button" class="join">Joined</button>
+    </div>
+    <div class="ltabs"><span class="on">Posts</span><span>Rules</span><span>Wiki</span></div>
+  </div>
+  <div class="cols">
+    <div>
+      <div class="card">
+        <div class="post">
+          <div class="votes">
+            <button type="button" class="arrow up" data-vote="approve" title="Approve">▲</button>
+            <span class="score" data-score>1</span>
+            <button type="button" class="arrow down" data-vote="reject" title="Reject">▼</button>
+          </div>
+          <div class="pbody">
+            <div class="meta"><span class="flair p">Proposal 7</span><span class="flair w">Pending</span> Posted by <b>u/carol</b> 15 minutes ago</div>
+            <h2>More points for good proposals</h2>
+            <p style="margin:0 0 8px">Alice is right that 100 is a long way off. This bumps the reward for a successful proposal from 3 to 5.</p>
+            <pre class="code"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 5 points (because <span class="s">"a successful proposal"</span>)</pre>
+            <div class="tally">▲ <span data-count="approve">2</span> approve · ▼ <span data-count="reject">1</span> reject · <span data-count="undecided">1</span> to vote · 3 approvals pass it</div>
+            <div class="pact"><span>💬 5 Comments</span><span>↗ Share</span><span>✏️ Amend</span><span>⋯</span></div>
+          </div>
+        </div>
+        <div class="reply-box">
+          <small>Comment as <b>u/dmitri</b></small>
+          <form data-say>
+            <textarea aria-label="Comment, or run code" placeholder="What are your thoughts? (or: approve, reject)"></textarea>
+            <div class="bar"><button type="submit">Comment</button></div>
+          </form>
+        </div>
+        <div class="sort">Sort by: Best ▾</div>
+        <div class="thread" data-feed>
+          <div class="cmt"><div class="av" style="--h:0">A</div><div class="rest">
+            <div class="meta"><b>alice</b> · 13 min. ago · <b>12</b> points</div>
+            <p>+1, approved. 100 points at 3 a pop is a marathon.</p>
+            <div class="acts"><span>▲ ▼</span><span>Reply</span><span>Share</span></div>
+            <div class="children">
+              <div class="cmt"><div class="av" style="--h:220">B</div><div class="rest">
+                <div class="meta"><b>bruce</b> · 9 min. ago · <b>4</b> points</div>
+                <p>A marathon is the point. Rejecting, sorry carol.</p>
+                <div class="acts"><span>▲ ▼</span><span>Reply</span><span>Share</span></div>
+                <div class="children">
+                  <div class="cmt"><div class="av" style="--h:110">C</div><div class="rest">
+                    <div class="meta"><b>carol</b> <span class="flair w">OP</span> · 8 min. ago · <b>6</b> points</div>
+                    <p>Fair, but at this rate we'll be here until spring.</p>
+                    <div class="acts"><span>▲ ▼</span><span>Reply</span><span>Share</span></div>
+                  </div></div>
+                </div>
+              </div></div>
+            </div>
+          </div></div>
+          <div class="cmt"><div class="av" style="--h:0">A</div><div class="rest">
+            <div class="meta"><b>alice</b> · 2 min. ago · <b>3</b> points</div>
+            <p>u/dmitri it's down to you</p>
+            <div class="acts"><span>▲ ▼</span><span>Reply</span><span>Share</span></div>
+          </div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="side">
+      <div class="card">
+        <h3>About Community</h3>
+        <div class="in">
+          <p>Nomic is a game whose rules are code, and changing them is how you play.</p>
+          <div class="nums"><div><b>4</b><small>Players</small></div><div><b>4</b><small>Online</small></div><div><b>7</b><small>Proposals</small></div></div>
+          <small style="color:var(--muted)">🎂 Created Nov 1, 2026</small>
+        </div>
+      </div>
+      <div class="card">
+        <h3>n/nomic Rules</h3>
+        <div class="in">
+          <details><summary>3. Points</summary><pre class="code"><span class="c"># Each player has some number of points</span>
+(starting points) means 10</pre></details>
+          <details><summary>5. Proposals</summary><pre class="code">when <span class="v">$person</span> says (propose: <span class="v">$code</span>): …</pre></details>
+          <details><summary>6. Voting</summary><pre class="code">when <span class="v">$person</span> says (approve): tally <span class="s">"approve"</span> from <span class="v">$person</span></pre></details>
+          <details open><summary>8. Rewards · Proposal 7 pending</summary><pre class="code">after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 3 points (because <span class="s">"a successful proposal"</span>)</pre></details>
+          <details><summary>9. Winning</summary><pre class="code">(winning points) means 100</pre></details>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Leaderboard</h3>
+        <div class="in">
+          <div class="lb">1. u/alice<b>23</b></div><div class="lb">2. u/bruce<b>19</b></div>
+          <div class="lb">3. u/carol<b>16</b></div><div class="lb">4. u/dmitri<b>10</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════════════════════ 7. CHAT SERVER ═════════════════════════════ -->
+<section class="theme t-chat" data-name="chat" data-me="dmitri" data-about="A chat app's server. The game is a server with channels, a bot posts each proposal as a card with vote buttons and a tally bar, people react with emoji, and the member list shows everyone's points. You're dmitri: vote on the card, or type approve or reject.">
+  <div class="app">
+    <nav class="rail">
+      <div class="srv on">N</div><hr>
+      <div class="srv" style="background:#404249">G</div>
+      <div class="srv add">+</div>
+    </nav>
+    <div class="chans">
+      <div class="srvname">Nomic ▾</div>
+      <div class="clist">
+        <div class="cat">Text channels</div>
+        <div class="ch on"># general</div>
+        <div class="ch unread"># proposals <span class="badge">1</span></div>
+        <div class="ch"># rules</div>
+        <div class="ch"># off-topic</div>
+        <div class="cat">Voice</div>
+        <div class="ch">🔊 The Floor</div>
+      </div>
+      <div class="userbar"><div class="av sm dot" style="--h:280">D</div><div>dmitri<small>10 points</small></div></div>
+    </div>
+    <div class="main">
+      <div class="chead"><b># general</b><span>Changing the rules is the game. Proposal 7 is pending.</span></div>
+      <div class="msgs" data-feed>
+        <div class="m"><div class="av" style="--h:45">§</div><div class="t"><span class="who" style="--h:45">NomicBot</span><span class="bot">BOT</span><time>Today at 3:01 PM</time><div>Proposal 6 was enacted. <span class="mention">@alice</span> gains 3 points (Rule 8).</div></div></div>
+        <div class="m"><div class="av" style="--h:0">A</div><div class="t"><span class="who" style="--h:0">alice</span><time>Today at 3:02 PM</time><div>anyone else think 100 points is way too far off?</div></div></div>
+        <div class="m"><div class="av" style="--h:220">B</div><div class="t"><span class="who" style="--h:220">bruce</span><time>Today at 3:04 PM</time><div>nah, a long game is the point of the game</div></div></div>
+        <div class="m"><div class="av" style="--h:110">C</div><div class="t"><span class="who" style="--h:110">carol</span><time>Today at 3:09 PM</time><div>then let's make proposing worth it</div></div></div>
+        <div class="m"><div class="av" style="--h:45">§</div><div class="t"><span class="who" style="--h:45">NomicBot</span><span class="bot">BOT</span><time>Today at 3:09 PM</time>
+          <div class="embed">
+            <div class="et">Proposal 7 · carol</div>
+            <div>More points for good proposals: the reward goes from 3 to 5.</div>
+            <pre class="code"><span class="c"># Players get points when their proposals are enacted</span>
+after (<span class="v">$author</span>'s proposal <span class="v">$id</span> was enacted) do <span class="s">"reward"</span>:
+    give <span class="v">$author</span> 5 points (because <span class="s">"a successful proposal"</span>)</pre>
+            <div class="fields"><div><b>Approve</b><span data-count="approve">2</span></div><div><b>Reject</b><span data-count="reject">1</span></div><div><b>To vote</b><span data-count="undecided">1</span></div><div><b>Passes at</b>3</div></div>
+            <div class="ebar"><i class="a" data-bar="approve" style="width:50%"></i><i class="r" data-bar="reject" style="width:25%"></i></div>
+            <div class="ebtns"><button type="button" class="eb ok" data-vote="approve">Approve</button><button type="button" class="eb no" data-vote="reject">Reject</button><button type="button" class="eb grey">Amend</button></div>
+          </div>
+          <div class="reacts"><span>👍 2</span><span>🤔 1</span></div>
+        </div></div>
+        <div class="m"><div class="av" style="--h:220">B</div><div class="t"><span class="who" style="--h:220">bruce</span><time>Today at 3:15 PM</time><div>5 is a lot. rejecting, sorry carol</div></div></div>
+        <div class="m hl"><div class="av" style="--h:0">A</div><div class="t"><span class="who" style="--h:0">alice</span><time>Today at 3:16 PM</time><div><span class="mention">@dmitri</span> it's down to you</div></div></div>
+      </div>
+      <form class="input" data-say><span class="plus">+</span><input aria-label="Message, or run code" placeholder="Message #general (or: approve, reject)" autocomplete="off"></form>
+    </div>
+    <aside class="members">
+      <div class="cat">Leading — 1</div>
+      <div class="mem"><div class="av sm dot" style="--h:0">A</div><div><b style="--h:0">alice</b><small>23 points</small></div></div>
+      <div class="cat">Players — 3</div>
+      <div class="mem"><div class="av sm dot" style="--h:220">B</div><div><b style="--h:220">bruce</b><small>19 points · voted</small></div></div>
+      <div class="mem"><div class="av sm dot" style="--h:110">C</div><div><b style="--h:110">carol</b><small>16 points · voted</small></div></div>
+      <div class="mem"><div class="av sm dot" style="--h:280">D</div><div><b style="--h:280">dmitri</b><small data-you>10 points · to vote</small></div></div>
+      <div class="cat">Bots — 1</div>
+      <div class="mem"><div class="av sm" style="--h:45">§</div><div><b style="--h:45">NomicBot</b><small>Running the rules</small></div></div>
+    </aside>
+  </div>
+</section>
+
+<script>
+const $$ = (root, sel) => [...root.querySelectorAll(sel)];
+const escape = (text) => text.replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+const now = () => new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}).toLowerCase();
+const now24 = () => new Date().toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", hour12: false});
+
+// Switching between mockups
+const buttons = document.querySelectorAll("#switcher button");
+const section = (n) => document.querySelector(`.theme[data-name="${n}"]`);
+function show(name) {
+  if (!section(name)) name = "gazette";
+  for (const b of buttons) b.setAttribute("aria-pressed", b.dataset.theme === name);
+  for (const s of document.querySelectorAll(".theme")) s.classList.toggle("shown", s === section(name));
+  document.getElementById("about").textContent = section(name).dataset.about;
+}
+for (const b of buttons) b.addEventListener("click", () => { history.replaceState(null, "", "#" + b.dataset.theme); show(b.dataset.theme); });
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+show(location.hash.slice(1));
+
+// Tabs: a [data-tab] button shows the [data-pane] of the same name in its [data-tabs] scope
+function selectTab(scope, name) {
+  for (const t of $$(scope, "[data-tab]")) if (t.closest("[data-tabs]") === scope) t.setAttribute("aria-selected", t.dataset.tab === name);
+  for (const p of $$(scope, "[data-pane]")) if (p.closest("[data-tabs]") === scope) p.hidden = p.dataset.pane !== name;
+}
+for (const t of document.querySelectorAll("[data-tab]")) t.addEventListener("click", () => selectTab(t.closest("[data-tabs]"), t.dataset.tab));
+
+// Links within a mockup scroll to what they name, switching tabs first if they say to
+for (const a of document.querySelectorAll("[data-jump]")) a.addEventListener("click", (e) => {
+  e.preventDefault();
+  const theme = a.closest(".theme");
+  if (a.dataset.tabTo) selectTab(theme, a.dataset.tabTo);
+  theme.querySelector(a.getAttribute("href"))?.scrollIntoView({behavior: "smooth", block: "start"});
+});
+
+// What a new message from you looks like in each mockup
+const render = {
+  gazette: (t, me) => `<div class="e"><time>${now()}</time><p><span class="spk" style="--h:280">${me}:</span> ${t}</p></div>`,
+  irc: (t, me) => `<div><span class="ts">[${now24()}]</span> &lt;<span class="nk n-dmitri">${me}</span>&gt; ${t}</div>`,
+  ballot: (t, me, last) => `<div class="msg${last?.querySelector(".tag b")?.textContent === me ? " same" : ""}"><div class="tag"><small>HELLO my name is</small><b>${me}</b></div><div class="bubble"><time>${now()}</time>${t}</div></div>`,
+  group: (t, me) => `<div class="cm"><div class="av sm" style="--h:280">D</div><div><div class="bub"><b>${me}</b>${t}</div><div class="meta">Like · Reply · Just now</div></div></div>`,
+  link: (t, me) => `<div class="cmt"><div class="av" style="--h:280">D</div><div class="rest"><div class="meta"><b>${me}</b> · just now · <b>1</b> point</div><p>${t}</p><div class="acts"><span>▲ ▼</span><span>Reply</span><span>Share</span></div></div></div>`,
+  chat: (t, me, last) => last?.dataset.from === me
+    ? `<div class="m cont" data-from="${me}"><div class="t">${t}</div></div>`
+    : `<div class="m" data-from="${me}"><div class="av" style="--h:280">D</div><div class="t"><span class="who" style="--h:280">${me}</span><time>Today at ${now()}</time><div>${t}</div></div></div>`,
+};
+const notices = {
+  gazette: (t) => `<div class="e clerk"><time>${now()}</time><p>${t}</p></div>`,
+  irc: (t) => `<div><span class="ts">[${now24()}]</span> <span class="act">* ${t}</span></div>`,
+  ballot: (t) => `<div class="notice">★ ${t} ★</div>`,
+  group: (t) => `<div class="cm sys">${t}</div>`,
+  link: (t) => `<div class="cmt sys"><div class="av" style="--h:45">§</div><div class="rest"><div class="meta"><b>NomicBot</b> · just now</div><p>${t}</p></div></div>`,
+  chat: (t) => `<div class="m"><div class="av" style="--h:45">§</div><div class="t"><span class="who" style="--h:45">NomicBot</span><span class="bot">BOT</span><time>Today at ${now()}</time><div>${t}</div></div></div>`,
+};
+function post(theme, html) {
+  const feed = theme.querySelector("[data-feed]");
+  feed.insertAdjacentHTML("beforeend", html);
+  feed.scrollTop = feed.scrollHeight;
+}
+
+// Voting, as Dmitri: counts, bars and the roll update, and the buttons are spent
+function vote(theme, choice) {
+  const name = theme.dataset.name, me = theme.dataset.me;
+  for (const el of $$(theme, `[data-count="${choice}"]`)) el.textContent = +el.textContent + 1;
+  for (const el of $$(theme, '[data-count="undecided"]')) el.textContent = +el.textContent - 1;
+  for (const bar of $$(theme, "[data-bar]")) bar.style.width = (+theme.querySelector(`[data-count="${bar.dataset.bar}"]`).textContent / 4 * 100) + "%";
+  for (const b of $$(theme, "[data-vote], [data-pick], [data-cast]")) b.disabled = true;
+  const label = {gazette: {approve: "Aye", reject: "No"}, ballot: {approve: "✔ Yes", reject: "✘ No"}}[name]?.[choice] ?? choice;
+  const you = theme.querySelector("[data-you]");
+  if (you && name !== "chat") { you.textContent = label; you.className = name === "gazette" ? (choice === "approve" ? "aye-t" : "nay-t") : (choice === "approve" ? "yes" : "no"); }
+  const passed = +theme.querySelector('[data-count="approve"]').textContent >= 3;
+  if (name === "gazette") post(theme, notices.gazette(`${me} votes ${label}.` + (passed ? " The bill is carried, and § 8 is amended." : "")));
+  if (name === "irc") {
+    post(theme, notices.irc(`<span class="nk">${me}</span> votes to ${choice}`));
+    theme.querySelector("[data-nick-me]").textContent = "+" + me;
+    theme.querySelector("[data-topic]").textContent = passed ? "passed!" : "2 approve, 2 reject";
+    if (passed) post(theme, `<div><span class="ts">[${now24()}]</span> <span class="ntc">-<span class="nk n-bot">NomicBot</span>- Proposal 7 passed! carol gains 3 points (Rule 8).</span></div>`);
+  }
+  if (name === "ballot") {
+    theme.querySelector("[data-sticker]").hidden = false;
+    theme.querySelector("[data-cast-note]").textContent = "Your ballot was cast.";
+    post(theme, notices.ballot(passed ? "Measure 7 <a href='#'>passed</a> · Article 8 is amended" : "Dmitri voted on Measure 7"));
+  }
+  if (name === "group") {
+    theme.querySelector(`[data-vote="${choice}"]`).classList.add("mine");
+    post(theme, notices.group(`${me} voted to ${choice}.` + (passed ? " Proposal 7 passed, and Carol gains 3 points." : "")));
+  }
+  if (name === "link") {
+    theme.querySelector(`.arrow.${choice === "approve" ? "up" : "down"}`).classList.add("on");
+    const count = (c) => +theme.querySelector(`[data-count="${c}"]`).textContent;
+    theme.querySelector("[data-score]").textContent = count("approve") - count("reject");
+    post(theme, notices.link(passed ? "Proposal 7 passed! Rule 8 now gives 5 points." : `u/${me} voted to ${choice}.`));
+  }
+  if (name === "chat") {
+    you.textContent = "10 points · voted";
+    post(theme, notices.chat(`<span class="mention">@${me}</span> voted to ${choice}.` + (passed ? " Proposal 7 passed! 🎉" : "")));
+  }
+}
+for (const b of document.querySelectorAll("[data-vote]")) b.addEventListener("click", () => vote(b.closest(".theme"), b.dataset.vote));
+
+// The ballot: mark a choice, then cast it
+for (const c of document.querySelectorAll("[data-pick]")) c.addEventListener("click", () => {
+  const ballot = c.closest("[data-ballot]");
+  for (const o of $$(ballot, "[data-pick]")) o.setAttribute("aria-pressed", o === c);
+  const cast = ballot.querySelector("[data-cast]");
+  cast.disabled = false;
+  cast.dataset.choice = c.dataset.pick;
+  ballot.querySelector("[data-cast-note]").textContent = `You marked ${c.dataset.pick === "approve" ? "Yes" : "No"}. Votes are final.`;
+});
+for (const c of document.querySelectorAll("[data-cast]")) c.addEventListener("click", () => vote(c.closest(".theme"), c.dataset.choice));
+
+// Saying things: Enter sends, Shift+Enter is a new line
+for (const form of document.querySelectorAll("[data-say]")) {
+  const theme = form.closest(".theme"), field = form.querySelector("textarea, input");
+  const send = () => {
+    const text = field.value.trim();
+    if (!text) return;
+    const name = theme.dataset.name, me = theme.dataset.me;
+    const command = text.match(/^\/?(approve|reject)$/);
+    if (command && !theme.querySelector("[data-vote], [data-pick]")?.disabled) vote(theme, command[1]);
+    else post(theme, render[name](escape(text).replace(/\n/g, "<br>"), me, theme.querySelector("[data-feed]").lastElementChild));
+    field.value = "";
+  };
+  form.addEventListener("submit", (e) => { e.preventDefault(); send(); });
+  field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+}
+
+// Proposing an amendment puts the rule in the editor as a proposal, on the chat's tab
+for (const b of document.querySelectorAll("[data-amend]")) b.addEventListener("click", () => {
+  const theme = b.closest(".theme"), code = b.closest(".sec, [data-article]").querySelector("pre").textContent;
+  selectTab(theme, theme.querySelector("[data-tab]").dataset.tab);
+  const field = theme.querySelector("[data-say] textarea");
+  field.value = "propose:\n" + code.replace(/^/gm, "    ");
+  field.focus();
+});
+
+// Filtering the charter's articles
+for (const f of document.querySelectorAll("[data-filter]")) f.addEventListener("input", () => {
+  const q = f.value.trim().toLowerCase();
+  for (const a of $$(f.closest(".theme"), "[data-article]")) a.hidden = q && !a.textContent.toLowerCase().includes(q);
+});
+</script>
+</body>
+</html>

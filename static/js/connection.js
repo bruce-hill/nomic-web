@@ -16,17 +16,28 @@ const HEARTBEAT_MS = 25 * 1000;
 // Connect as the person in the session cookie, or as a guest named `name`. Close the
 // previous connection first, if there is one.
 export function connect(name) {
-  if (socket) socket.onclose = null, socket.close();
+  const previous = socket;
+  socket = null;
+  online = false;
+  if (previous) previous.close();
   clearInterval(heartbeat);
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const query = name ? `?name=${encodeURIComponent(name)}` : "";
-  socket = new WebSocket(`${proto}//${location.host}/ws${query}`);
-  socket.onmessage = (ev) => {
+  const current = new WebSocket(`${proto}//${location.host}/ws${query}`);
+  socket = current;
+  current.onmessage = (ev) => {
+    if (socket !== current) return;
     const message = JSON.parse(ev.data);
     if (message.type === "welcome") online = true;
     emit(message.type, message);
   };
-  socket.onclose = (ev) => { clearInterval(heartbeat); online = false; emit("closed", ev); };
+  current.onclose = (ev) => {
+    if (socket !== current) return;
+    socket = null;
+    clearInterval(heartbeat);
+    online = false;
+    emit("closed", ev);
+  };
   heartbeat = setInterval(() => sendJSON({ping: true}), HEARTBEAT_MS);
 }
 

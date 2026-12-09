@@ -294,25 +294,12 @@ local function call_game(problem, method, ...)
     return nil, problem
 end
 
-local function play(server, ws, id, profile)
-    local conn = {ws=ws, id=id, out={}, queued=0, wake=condition.new()}
-    -- Someone who connects again, like from another tab or after the person's laptop
-    -- slept, replaces the person's old connection. The server tells the old connection
-    -- why. The server closes the old connection after sending the messages that were
-    -- queued for it. The person keeps the same place in user_order.
-    local old = by_id[id]
-    if old then
-        log(id, "connected again, which replaces their old connection")
-        old.replaced = true
-        queue_json(old, {type="replaced"})
-    else
-        user_order[#user_order + 1] = id
-    end
-    by_id[id] = conn
+-- Send the initial views and handle messages until the connection ends. play always
+-- cleans up the connection, including when this function raises an error.
+local function play_session(server, conn, profile)
+    local ws, id = conn.ws, conn.id
     server.cq:wrap(write_messages, conn)
     log(id, "connected")
-    -- A failure to set the profile must not skip the cleanup below. The same goes for a
-    -- failed submission.
     call_game(nil, "set_profile", id, profile)
     queue_json(conn, {type="welcome", id=id, name=profile.username, admin=config.admins[id],
         draft_url=config.draft_url, entries=#game.history})
@@ -379,6 +366,26 @@ local function play(server, ws, id, profile)
             end
         end
     end
+end
+
+local function play(server, ws, id, profile)
+    local conn = {ws=ws, id=id, out={}, queued=0, wake=condition.new()}
+    -- Someone who connects again, like from another tab or after the person's laptop
+    -- slept, replaces the person's old connection. The server tells the old connection
+    -- why. The server closes the old connection after sending the messages that were
+    -- queued for it. The person keeps the same place in user_order.
+    local old = by_id[id]
+    if old then
+        log(id, "connected again, which replaces their old connection")
+        old.replaced = true
+        queue_json(old, {type="replaced"})
+    else
+        user_order[#user_order + 1] = id
+    end
+    by_id[id] = conn
+
+    local ok, err = xpcall(play_session, debug.traceback, server, conn, profile)
+    if not ok then log(id, "connection failed:", tostring(err)) end
 
     if by_id[id] == conn then
         by_id[id] = nil

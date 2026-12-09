@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nomic Web: the planned design</title>
+<style>
+:root {
+  --bg: #f6f6f2; --panel: #ffffff; --ink: #1c2230; --muted: #596277; --line: #d9dde6;
+  --kernel: #2563eb; --kernel-bg: #e2ebfd;
+  --rules: #15803d; --rules-bg: #dbf2e3;
+  --private: #7c3aed; --private-bg: #ebe3fc;
+  --attest: #b45309; --attest-bg: #fbebcd;
+  --redact: #c0262d; --redact-bg: #fadfe0;
+  --public: #4b5563; --public-bg: #e7e9ee;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 6px 20px rgba(0,0,0,.05);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1218; --panel: #171b24; --ink: #e8ebf2; --muted: #9ba5b9; --line: #2a3140;
+    --kernel: #7aa7ff; --kernel-bg: #162548;
+    --rules: #5fd18a; --rules-bg: #12301f;
+    --private: #b69cff; --private-bg: #2a1f4d;
+    --attest: #f0b25a; --attest-bg: #3a2a10;
+    --redact: #ff7b80; --redact-bg: #3d1519;
+    --public: #aab2c2; --public-bg: #232937;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 6px 20px rgba(0,0,0,.3);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+       font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+h1, h2, h3, h4 { line-height: 1.2; margin: 0; }
+code, pre, .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+code { font-size: .88em; background: var(--public-bg); padding: 1px 5px; border-radius: 5px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+small { color: var(--muted); }
+
+/* Navigation */
+nav.top { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--bg) 88%, transparent);
+          backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+nav.top .wrap { display: flex; gap: 4px; overflow-x: auto; padding-top: 8px; padding-bottom: 8px; }
+nav.top a { flex: none; color: var(--muted); text-decoration: none; font-size: .85rem; padding: 4px 10px;
+            border-radius: 999px; }
+nav.top a:hover { background: var(--public-bg); color: var(--ink); }
+
+/* Hero */
+.hero { padding: 56px 0 24px; }
+.hero h1 { font-size: clamp(2rem, 5vw, 3.2rem); letter-spacing: -.02em; }
+.hero p.sub { font-size: 1.2rem; color: var(--muted); max-width: 46ch; margin: 12px 0 28px; }
+.ribbon { overflow: hidden; border-radius: 12px; border: 1px solid var(--line); background: var(--panel);
+          padding: 14px 0; position: relative; margin-bottom: 8px; }
+.ribbon .track { display: flex; gap: 8px; width: max-content; animation: slide 40s linear infinite; }
+.ribbon .cell { width: 44px; height: 30px; border-radius: 6px; flex: none; background: var(--public-bg);
+                border: 1.5px solid var(--public); }
+.ribbon .cell.p { background: var(--private-bg); border-color: var(--private); }
+.ribbon .cell.p::after { content: "🔒"; font-size: 12px; display: block; text-align: center; line-height: 27px; }
+.ribbon .cell.d { background: var(--kernel-bg); border-color: var(--kernel); }
+@keyframes slide { to { transform: translateX(-50%); } }
+.ribbon-label { font-size: .85rem; color: var(--muted); margin: 0 0 28px; }
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.idea { text-decoration: none; color: inherit; display: block; padding: 14px; border-radius: 14px;
+        border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow);
+        transition: transform .2s, border-color .2s; }
+.idea:hover { transform: translateY(-3px); border-color: var(--c); }
+.idea .ico { font-size: 1.6rem; display: block; margin-bottom: 6px; }
+.idea b { display: block; margin-bottom: 4px; }
+.idea span.t { color: var(--muted); font-size: .9rem; }
+
+/* Sections */
+section { padding: 56px 0 8px; scroll-margin-top: 40px; }
+section h2 { font-size: 1.8rem; letter-spacing: -.01em; }
+.lead { color: var(--muted); margin: 6px 0 20px; max-width: 62ch; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+        padding: 16px; }
+.callout { border-left: 4px solid var(--attest); background: var(--attest-bg); padding: 10px 14px;
+           border-radius: 0 10px 10px 0; margin: 16px 0; max-width: 70ch; }
+.scroll { overflow-x: auto; overflow-y: hidden; }
+
+/* Chips and tags */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+        border: 1.5px solid var(--c, var(--line)); background: var(--cb, transparent); font-size: .85rem;
+        white-space: nowrap; }
+.chip[hidden] { display: none; }
+.k { --c: var(--kernel); --cb: var(--kernel-bg); --hotc: var(--kernel); }
+.r { --c: var(--rules); --cb: var(--rules-bg); --hotc: var(--rules); }
+.p { --c: var(--private); --cb: var(--private-bg); --hotc: var(--private); }
+.a { --c: var(--attest); --cb: var(--attest-bg); --hotc: var(--attest); }
+.x { --c: var(--redact); --cb: var(--redact-bg); --hotc: var(--redact); }
+.pub { --c: var(--public); --cb: var(--public-bg); --hotc: var(--public); }
+
+/* Segmented buttons and plain buttons */
+.seg { display: inline-flex; border: 1.5px solid var(--line); border-radius: 999px; overflow: hidden;
+       background: var(--panel); }
+.seg button { border: 0; background: transparent; padding: 6px 14px; font-size: .9rem; }
+.seg button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.btn { border: 1.5px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 14px;
+       font-size: .9rem; transition: border-color .15s, background .15s; }
+.btn:hover { border-color: var(--ink); }
+.btn.main { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.btn:disabled { opacity: .4; cursor: default; }
+.row-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
+
+/* Stepper */
+.stepper .stage { position: relative; padding: 14px 8px 10px; }
+.stepper .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.stepper .dots { display: flex; gap: 6px; margin-left: 4px; }
+.stepper .dots button { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--muted);
+                        background: transparent; padding: 0; }
+.stepper .dots button.done { background: var(--muted); }
+.stepper .dots button.cur { background: var(--ink); border-color: var(--ink); transform: scale(1.3); }
+.stepper .caption { margin: 12px 0 0; min-height: 3.2em; font-size: 1.02rem; max-width: 72ch; }
+.stepper .caption .num { display: inline-block; min-width: 3.6em; margin-right: .5em; color: var(--muted); font-size: .85rem;
+                         font-variant-numeric: tabular-nums; }
+.node { border: 2px solid var(--line); background: var(--panel); border-radius: 12px; padding: 10px 12px;
+        transition: border-color .3s, box-shadow .3s, background .3s; }
+.node.k, .node.r, .node.p, .node.a, .node.x { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); }
+.node.hot { border-color: var(--hotc, var(--ink)); box-shadow: 0 0 0 5px color-mix(in srgb, var(--hotc, var(--ink)) 22%, transparent); }
+.node h4 { font-size: .95rem; }
+.node small { display: block; }
+.reveal { opacity: 0; transform: translateY(6px); transition: opacity .4s, transform .4s; pointer-events: none; }
+.reveal.on { opacity: 1; transform: none; pointer-events: auto; }
+.packet { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); z-index: 6;
+          transition: left .8s cubic-bezier(.55,0,.2,1), top .8s cubic-bezier(.55,0,.2,1), opacity .3s;
+          background: var(--attest); color: #fff; padding: 3px 10px; border-radius: 999px; font-size: .78rem;
+          font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0;
+          box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.packet.show { opacity: 1; }
+.packet.k { background: var(--kernel); color: #fff; }
+
+/* Kernel and rules chips */
+.kr { display: grid; grid-template-columns: 1fr 1.5fr; gap: 14px; align-items: start; }
+.box { border-radius: 16px; padding: 14px; border: 2px solid var(--c); background: color-mix(in srgb, var(--cb) 55%, var(--panel)); }
+.box h3 { font-size: 1.1rem; }
+.box p { margin: 2px 0 12px; color: var(--muted); font-size: .9rem; }
+.box .chips { display: flex; flex-wrap: wrap; gap: 8px; min-height: 120px; align-content: flex-start; }
+.box .chip { background: var(--panel); }
+.chip.new { border-style: dashed; font-weight: 600; }
+.chip.bad { --c: var(--redact); --cb: var(--redact-bg); background: var(--redact-bg); }
+@media (max-width: 640px) { .kr { grid-template-columns: 1fr; } }
+
+/* Flow diagram */
+.flow { display: grid; grid-template-columns: 1fr 1fr 1.1fr 1.3fr 1fr; gap: 28px; min-width: 860px; }
+.flow .node { height: 100%; }
+.tag { display: inline-block; font-size: .78rem; padding: 2px 8px; border-radius: 6px; margin-top: 8px;
+       background: var(--public-bg); }
+.tag.ok { background: var(--rules-bg); }
+.req { margin-top: 8px; font-family: ui-monospace, monospace; font-size: .76rem; padding: 4px 6px;
+       border: 1px dashed var(--muted); border-radius: 6px; }
+.logrow { font-size: .8rem; padding: 3px 6px; border-radius: 6px; background: var(--public-bg); margin-top: 5px; }
+.logrow.new { background: var(--kernel-bg); }
+.view { font-size: .82rem; padding: 5px 8px; border-radius: 8px; margin-top: 6px; border: 1.5px solid var(--line);
+        transition: background .3s, border-color .3s; }
+.view em { display: block; font-style: normal; color: var(--muted); font-size: .74rem; }
+.view.on { background: var(--attest-bg); border-color: var(--attest); }
+.view.on.hot { background: var(--rules-bg); border-color: var(--rules); }
+.pg { font-size: .82rem; padding: 5px 8px; border-radius: 8px; margin-top: 6px; background: var(--public-bg); }
+
+/* Pages (phones) */
+.pages { display: grid; grid-template-columns: 1fr 2.4fr; gap: 14px; }
+@media (max-width: 760px) { .pages { grid-template-columns: 1fr; } }
+.loglist { font-size: .85rem; display: flex; flex-direction: column; gap: 6px; }
+.loglist .le { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 8px;
+               background: var(--public-bg); animation: pop .4s; }
+.loglist .le.priv { background: var(--private-bg); }
+.phones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 560px) { .phones { grid-template-columns: 1fr; } }
+.phone { border: 2px solid var(--line); border-radius: 16px; background: var(--panel); padding: 8px; min-height: 250px;
+         display: flex; flex-direction: column; gap: 6px; }
+.phone h4 { font-size: .85rem; text-align: center; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+.bub { font-size: .82rem; padding: 6px 9px; border-radius: 12px; background: var(--public-bg); animation: pop .4s;
+       transition: opacity .3s, max-height .3s, margin .3s, padding .3s; max-height: 120px; overflow: hidden; }
+.bub b { display: block; font-size: .72rem; color: var(--muted); }
+.bub.dm { background: var(--private-bg); }
+.bub.leaving { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin: -3px 0; }
+.phone .note { font-size: .74rem; color: var(--muted); margin-top: auto; }
+@keyframes pop { from { opacity: 0; transform: scale(.92) translateY(6px); } }
+pre.code { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--public-bg); font-size: .82rem;
+           overflow-x: auto; }
+
+/* Changed views */
+.vgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+@media (max-width: 860px) { .vgrid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 480px) { .vgrid { grid-template-columns: 1fr; } }
+.vcard { border: 2px solid var(--line); border-radius: 12px; padding: 10px; background: var(--panel); position: relative;
+         transition: border-color .3s; }
+.vcard.flash { animation: flash .9s; }
+@keyframes flash { 0% { background: var(--rules-bg); border-color: var(--rules); } 100% { background: var(--panel); } }
+.vcard h4 { display: flex; justify-content: space-between; font-size: .9rem; gap: 6px; }
+.vcard .cnt { font-size: .72rem; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.vcard .reads { font-size: .72rem; color: var(--muted); margin: 4px 0 6px; min-height: 2.2em; }
+.vcard ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-height: 70px; }
+.vcard li { font-size: .8rem; padding: 3px 7px; border-radius: 8px; background: var(--public-bg); animation: pop .4s; }
+.vcard input { width: 100%; margin-top: 8px; font: inherit; font-size: .82rem; padding: 5px 8px; border-radius: 8px;
+               border: 1.5px solid var(--line); background: var(--bg); color: var(--ink); }
+.vsum { margin: 12px 0 0; font-weight: 600; min-height: 1.6em; }
+.toast { color: var(--redact); font-size: .78rem; min-height: 1.1em; margin: 2px 0 0; }
+
+/* Who can read what */
+.readers { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.readers button { border: 1.5px solid var(--line); background: var(--panel); border-radius: 10px; padding: 6px 12px;
+                  font-size: .88rem; text-align: left; }
+.readers button[aria-pressed=true] { border-color: var(--private); background: var(--private-bg); }
+.evlist { display: flex; flex-direction: column; gap: 6px; }
+.ev { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; border: 1.5px solid var(--line);
+      background: var(--panel); transition: opacity .35s, filter .35s, border-color .35s, background .35s; }
+.ev .who { margin-left: auto; }
+.ev .lockmark { width: 1.4em; text-align: center; }
+.ev.no { opacity: .35; filter: blur(2.5px); }
+.ev.yes { border-color: var(--rules); background: var(--rules-bg); }
+.qline { margin-top: 12px; }
+.qline .why { color: var(--muted); margin: 8px 0 0; max-width: 70ch; }
+
+/* Attestation */
+.att { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 28px; min-width: 820px; }
+.blob { font-family: ui-monospace, monospace; font-size: .78rem; line-height: 1.5; padding: 8px 10px;
+        border: 2px solid var(--attest); border-radius: 10px; background: var(--attest-bg); margin-top: 10px; }
+.blob div { transition: opacity .4s, transform .4s; opacity: 0; transform: translateX(-8px); }
+.blob div.on { opacity: 1; transform: none; }
+.blob div.hot { background: color-mix(in srgb, var(--attest) 30%, transparent); }
+.msg { font-size: .82rem; padding: 6px 9px; border-radius: 10px; background: var(--private-bg); margin-top: 8px; }
+.try { margin-top: 20px; }
+.verdict { margin-top: 12px; padding: 10px 14px; border-radius: 10px; min-height: 3.6em; border: 1.5px solid var(--line); }
+.verdict.good { background: var(--rules-bg); border-color: var(--rules); }
+.verdict.bad { background: var(--redact-bg); border-color: var(--redact); }
+.verdict.warn { background: var(--attest-bg); border-color: var(--attest); }
+
+/* Redaction */
+.rd { display: grid; grid-template-columns: 1.7fr 1fr; gap: 18px; }
+@media (max-width: 800px) { .rd { grid-template-columns: 1fr; } }
+.stores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
+@media (max-width: 520px) { .stores { grid-template-columns: 1fr; } }
+.store h4 small { display: inline; font-weight: 400; }
+.store.derived { border-style: dashed; }
+.srow { font-size: .78rem; padding: 4px 7px; border-radius: 7px; margin-top: 5px; background: var(--public-bg);
+        transition: background .3s, color .3s; overflow-wrap: anywhere; }
+.srow .after { display: none; }
+.srow.on { background: var(--redact-bg); outline: 1.5px solid var(--redact); }
+.srow.scrub { background: var(--public-bg); outline: 1.5px solid var(--rules); }
+.srow.scrub .before { display: none; }
+.srow.scrub .after { display: inline; font-style: italic; }
+.xx { font-family: ui-monospace, monospace; letter-spacing: -1px; }
+.file { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; margin-top: 8px; }
+.file i { height: 14px; border-radius: 2px; background: var(--public-bg); transition: background .5s; }
+.file i.hit { background: var(--redact); }
+.file.scrub i.hit { background: var(--public-bg); outline: 1px solid var(--rules); }
+.opcol { display: flex; flex-direction: column; gap: 10px; align-content: start; }
+.term { font-family: ui-monospace, monospace; font-size: .76rem; padding: 8px 10px; border-radius: 10px;
+        background: #12151c; color: #d7e0f5; overflow-wrap: anywhere; }
+.finds { display: flex; flex-direction: column; gap: 6px; }
+.finds .chip { white-space: normal; }
+.replay { text-align: center; font-weight: 600; padding: 6px; border-radius: 10px; border: 2px dashed var(--kernel);
+          background: var(--kernel-bg); }
+.node.hot.derived { animation: pulse 1.2s 2; }
+@keyframes pulse { 50% { background: var(--kernel-bg); } }
+
+/* Shell */
+.shell { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; align-items: start; }
+@media (max-width: 800px) { .shell { grid-template-columns: 1fr; } }
+.browser { border: 2px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); position: relative; }
+.browser .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--kernel-bg);
+                border-bottom: 2px solid var(--kernel); font-size: .85rem; }
+.browser .bar span.sp { flex: 1; }
+.browser .rulearea { padding: 12px; min-height: 200px; background: var(--rules-bg); position: relative; }
+.browser .rulearea .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.browser .rulearea .tabs span { font-size: .8rem; padding: 3px 10px; border-radius: 8px; background: var(--panel); }
+.browser .rulearea .tabs span:first-child { font-weight: 700; border-bottom: 2px solid var(--rules); }
+.post { background: var(--panel); border-radius: 10px; padding: 10px; font-size: .88rem; }
+.post .acts { display: flex; gap: 8px; margin-top: 8px; }
+.rulearea.broken .post, .rulearea.broken .tabs { display: none; }
+.rulearea .oops { display: none; background: var(--panel); border: 2px dashed var(--redact); border-radius: 10px; padding: 12px;
+                  font-size: .88rem; }
+.rulearea.broken .oops { display: block; }
+.browser .terminal { background: #12151c; color: #d7e0f5; font-family: ui-monospace, monospace; font-size: .8rem; padding: 10px 12px;
+                     min-height: 110px; border-top: 2px solid var(--kernel); }
+.terminal div { margin: 2px 0; }
+.terminal .rep { color: #86e0a7; }
+.confirm { position: absolute; inset: 0; background: rgba(0,0,0,.5); display: none; align-items: center; justify-content: center; z-index: 5; }
+.confirm.show { display: flex; }
+.confirm .dlg { background: var(--panel); border-radius: 12px; padding: 16px; max-width: 320px; margin: 12px; }
+.confirm .dlg code { display: block; margin: 8px 0 12px; padding: 6px 8px; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+
+/* Roadmap */
+.phases { display: grid; grid-template-columns: repeat(9, minmax(104px, 1fr)); gap: 8px; overflow-x: auto; padding: 8px 2px 4px; }
+.ph { border: 2px solid var(--line); background: var(--panel); border-radius: 12px; padding: 8px; text-align: left;
+      display: flex; flex-direction: column; gap: 4px; position: relative; transition: transform .2s, border-color .2s; }
+.ph .n { font-size: 1.3rem; font-weight: 800; color: var(--c); }
+.ph .tt { font-size: .8rem; line-height: 1.25; }
+.ph[aria-pressed=true] { border-color: var(--c); background: var(--cb); transform: translateY(-4px); }
+.ph.gate { clip-path: none; border-style: dashed; }
+.marks { display: grid; grid-template-columns: repeat(9, minmax(104px, 1fr)); gap: 8px; margin-top: 6px; min-height: 22px; }
+.marks span { font-size: .72rem; color: var(--attest); font-weight: 700; text-align: center; }
+.detail { margin-top: 14px; min-height: 190px; }
+.detail ul { margin: 8px 0 0; padding-left: 20px; }
+.detail li { margin: 4px 0; }
+.gates { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 16px; }
+
+/* Power */
+.power { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.pw h3 { font-size: 1.05rem; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.pw h3 i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); display: inline-block; }
+.pw h5 { margin: 10px 0 4px; font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.pw ul { margin: 0; padding-left: 18px; font-size: .9rem; }
+footer { padding: 40px 0 60px; color: var(--muted); font-size: .9rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+                           transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .ribbon .track { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<nav class="top"><div class="wrap">
+  <a href="#ideas">Overview</a>
+  <a href="#kernel">Kernel and rules</a>
+  <a href="#click">One click</a>
+  <a href="#pages">Pages</a>
+  <a href="#changed">Updates</a>
+  <a href="#private">Private events</a>
+  <a href="#attest">Attestations</a>
+  <a href="#redact">Redaction</a>
+  <a href="#shell">Fixed shell</a>
+  <a href="#roadmap">Phases</a>
+  <a href="#power">Power</a>
+</div></nav>
+
+<header class="hero" id="ideas"><div class="wrap">
+  <h1>Nomic Web, after the plan</h1>
+  <p class="sub">A small kernel records events. The rules decide everything that people see.</p>
+  <div class="ribbon" aria-hidden="true"><div class="track" id="ribbon"></div></div>
+  <p class="ribbon-label">The event log. Gray cells are public events, purple cells are private events and blue cells are the kernel's own.</p>
+  <div class="ideas">
+    <a class="idea" href="#kernel" style="--c:var(--kernel)"><span class="ico">🧱</span><b>Everything is an event</b>
+      <span class="t">Messages, reactions and blocks are events. The kernel has no idea what they mean.</span></a>
+    <a class="idea" href="#pages" style="--c:var(--rules)"><span class="ico">🪟</span><b>Pages are functions</b>
+      <span class="t">The rules decide what each person sees. The page just draws widgets.</span></a>
+    <a class="idea" href="#private" style="--c:var(--private)"><span class="ico">🔒</span><b>Some events are private</b>
+      <span class="t">A private event has a list of readers. Nothing public depends on it.</span></a>
+    <a class="idea" href="#attest" style="--c:var(--attest)"><span class="ico">✍️</span><b>Players can prove events</b>
+      <span class="t">A signed blob lets a player share a private event with a chosen reader.</span></a>
+    <a class="idea" href="#redact" style="--c:var(--redact)"><span class="ico">🧽</span><b>The operator can scrub text</b>
+      <span class="t">Illegal text leaves every table and the file. The game still replays.</span></a>
+  </div>
+</div></header>
+
+<main class="wrap">
+
+<!-- ========================= Kernel and rules ========================= -->
+<section id="kernel">
+  <h2>The kernel gets smaller</h2>
+  <p class="lead">Today the kernel knows about messages, threads and notifications. After the plan, the rules own all of them. Press the buttons to compare.</p>
+  <div class="row-ctl">
+    <div class="seg" role="group" aria-label="Design">
+      <button id="kr-before" aria-pressed="true">Today</button>
+      <button id="kr-after" aria-pressed="false">After the plan</button>
+    </div>
+    <small>Dashed chips are new.</small>
+  </div>
+  <div class="kr">
+    <div class="box k"><h3>Kernel</h3><p>Gives capabilities.</p><div class="chips" id="boxK"></div></div>
+    <div class="box r"><h3>Rules</h3><p>Decide what people see and what they may do.</p><div class="chips" id="boxR"></div></div>
+  </div>
+  <p class="callout" style="--attest:var(--redact);--attest-bg:var(--redact-bg)">No Lua file will name a rule's action or event. A test checks this. The rules register their names, and the kernel stores them as data.</p>
+</section>
+
+<!-- ========================= One click ========================= -->
+<section id="click">
+  <h2>One click, step by step</h2>
+  <p class="lead">Follow one message from a person's button to every page that shows it.</p>
+  <div class="card stepper" id="flow">
+    <div class="scroll"><div class="stage flow">
+      <div class="node" id="f-alice"><h4>Alice's page</h4><small>Thread 7</small>
+        <div class="req reveal" id="f-req">say in thread 7: "hi"</div></div>
+      <div class="node r" id="f-rules"><h4>Rules</h4><small>Handler and checks</small>
+        <div class="tag ok reveal" id="f-ok">Checks passed</div></div>
+      <div class="node k" id="f-log"><h4>Event log</h4>
+        <div class="logrow">bob posted in 9</div><div class="logrow">carol voted yes</div>
+        <div class="logrow new reveal" id="f-new">alice posted in 7</div></div>
+      <div class="node k" id="f-views"><h4>Views</h4><small>What each one read</small>
+        <div class="view" id="f-v7">Thread 7<em>posted in 7</em></div>
+        <div class="view" id="f-v9">Thread 9<em>posted in 9</em><div class="tag reveal" id="f-same">Unchanged</div></div>
+        <div class="view" id="f-vf">Feed<em>posted in anything</em></div></div>
+      <div class="node" id="f-pages"><h4>Pages</h4><small>Subscribed viewers</small>
+        <div class="pg" id="f-pa">Alice <span class="tag ok reveal" id="f-pa2">+1 message</span></div>
+        <div class="pg" id="f-pb">Bob <span class="tag ok reveal" id="f-pb2">+1 message</span></div></div>
+      <span class="packet" id="f-p">request</span>
+      <span class="packet k" id="f-q" data-dx="14">patch</span>
+    </div></div>
+    <div class="controls"><button class="btn" data-act="prev">◀ Back</button><button class="btn main" data-act="play">▶ Play</button>
+      <button class="btn" data-act="next">Next ▶</button><div class="dots"></div></div>
+    <p class="caption" aria-live="polite"></p>
+  </div>
+</section>
+
+<!-- ========================= Pages ========================= -->
+<section id="pages">
+  <h2>One log, many pages</h2>
+  <p class="lead">A page is a function: <code>render(history, viewer, view)</code>. The kernel fills in the viewer, so a rule can't render for someone else. Try the buttons.</p>
+  <div class="card">
+    <div class="row-ctl">
+      <button class="btn" id="pg-block">Alice blocks Bob</button>
+      <button class="btn" id="pg-dm">Bob sends Alice a message</button>
+      <button class="btn" id="pg-post">Bob posts publicly</button>
+      <button class="btn" id="pg-reset">Reset</button>
+    </div>
+    <div class="pages">
+      <div><h4 style="margin-bottom:8px">The event log</h4><div class="loglist" id="pg-log"></div></div>
+      <div><h4 style="margin-bottom:8px">What each person's page shows</h4><div class="phones" id="pg-phones"></div></div>
+    </div>
+<pre class="code">render(history, viewer, "Thread 7"):
+  show each event that the viewer may read
+  skip messages from authors that the viewer blocked</pre>
+  </div>
+  <p class="callout" style="--attest:var(--kernel);--attest-bg:var(--kernel-bg)">A block is a private event of the blocker. Bob's message still arrives. Alice's page leaves it out, and Bob can't tell.</p>
+</section>
+
+<!-- ========================= Changed ========================= -->
+<section id="changed">
+  <h2>Only what changed is redrawn</h2>
+  <p class="lead">Each view records what it read. A new event re-renders only the views that read something like it. The page then patches the widgets by key. The feed reads every post, so it re-renders each time. Post in a thread while you type a draft in thread 7.</p>
+  <div class="card">
+    <div class="row-ctl">
+      <span>Reads:</span>
+      <div class="seg" id="ch-reads"><button data-v="stub" aria-pressed="true">Event kind only (today)</button><button data-v="arg" aria-pressed="false">Kind and arguments (plan)</button></div>
+      <span>Page update:</span>
+      <div class="seg" id="ch-upd"><button data-v="replace" aria-pressed="true">Replace everything</button><button data-v="keyed" aria-pressed="false">Patch by key</button></div>
+    </div>
+    <div class="row-ctl">
+      <button class="btn" data-ev="post:7">Someone posts in thread 7</button>
+      <button class="btn" data-ev="post:9">Someone posts in thread 9</button>
+      <button class="btn" data-ev="post:12">Someone posts in thread 12</button>
+      <button class="btn" data-ev="react:7">Someone reacts in thread 7</button>
+    </div>
+    <div class="vgrid" id="ch-grid"></div>
+    <p class="vsum" id="ch-sum" aria-live="polite">Press a button to post.</p>
+  </div>
+  <p class="callout">The cost budget: a new message should re-render the open threads in under 50 milliseconds per viewer. Phase 3 measures this before any large change.</p>
+</section>
+
+<!-- ========================= Private ========================= -->
+<section id="private">
+  <h2>Who can read what</h2>
+  <p class="lead">A private event has a scope, which is its one owner. A private message is a copy in each person's scope. Every query of the log names its owner. Pick a reader to see its view of the log.</p>
+  <div class="card">
+    <div class="readers" id="pv-readers"></div>
+    <div class="evlist" id="pv-events"></div>
+    <div class="qline"><code id="pv-q"></code><p class="why" id="pv-why"></p></div>
+  </div>
+  <p class="callout" style="--attest:var(--private);--attest-bg:var(--private-bg)">No public event depends on a private event. A test runs every query with a private event in the log and checks that a public query never returns it.</p>
+</section>
+
+<!-- ========================= Attestation ========================= -->
+<section id="attest">
+  <h2>Proving a private event</h2>
+  <p class="lead">An attestation is an opaque text blob. Alice can show a private message to a moderator without logging it in public.</p>
+  <div class="card stepper" id="att">
+    <div class="scroll"><div class="stage att">
+      <div>
+        <div class="node p" id="a-dm"><h4>Alice's private log</h4><div class="msg">🔒 @bob sent @alice "you'll regret this"</div></div>
+        <div class="node p reveal" id="a-out" style="margin-top:14px"><h4>Alice → moderator</h4><small>A private message</small>
+          <div class="msg">📎 attestation blob</div></div>
+      </div>
+      <div>
+        <div class="node k" id="a-kernel"><h4>Kernel</h4><small>🔑 Holds the game's secret</small>
+          <div class="blob">
+            <div id="a-f1">time: 10:02</div><div id="a-f2">owner: @alice</div><div id="a-f3">to: [@mod]</div>
+            <div id="a-f4">event: @bob sent @alice "you'll regret this"</div><div id="a-f5">proof: 9f3a…c1 (HMAC)</div>
+          </div></div>
+        <div class="node a reveal" id="a-verify" style="margin-top:14px"><h4>(attested event of $blob)</h4><small>Checks the proof and the recipients</small></div>
+      </div>
+      <div>
+        <div class="node" id="a-mod"><h4>Moderator's rule</h4><small>Receives the blob in a private message</small>
+          <div class="node r reveal" id="a-result" style="margin-top:10px"><small style="color:var(--ink)">Gets the event, the time and the owner.</small></div></div>
+      </div>
+      <span class="packet" id="a-p">event</span>
+    </div></div>
+    <div class="controls"><button class="btn" data-act="prev">◀ Back</button><button class="btn main" data-act="play">▶ Play</button>
+      <button class="btn" data-act="next">Next ▶</button><div class="dots"></div></div>
+    <p class="caption" aria-live="polite"></p>
+  </div>
+  <div class="card try">
+    <h3 style="font-size:1.05rem;margin-bottom:10px">Try to open the blob</h3>
+    <div class="row-ctl" id="at-btns">
+      <button class="btn" data-t="mod">The moderator opens it</button>
+      <button class="btn" data-t="carol">Carol opens it</button>
+      <button class="btn" data-t="edit">Someone edits the text</button>
+      <button class="btn" data-t="redacted">The operator redacted the text</button>
+      <button class="btn" data-t="public">Alice pastes it into a public post</button>
+    </div>
+    <div class="verdict" id="at-out">Pick a case.</div>
+  </div>
+  <p class="callout">The operator holds the database, so the operator can forge a proof. The documents say so. Attestations work inside the game and not off the platform.</p>
+</section>
+
+<!-- ========================= Redaction ========================= -->
+<section id="redact">
+  <h2>Removing illegal text</h2>
+  <p class="lead">Illegal text can sit in a post, in a rule's code, in a long value or in a direct message. Redaction removes it everywhere, and the game still replays.</p>
+  <div class="card stepper" id="red">
+    <div class="stage rd">
+      <div class="stores">
+        <div class="node store" id="r-journal"><h4>Journal <small>Source of truth</small></h4>
+          <div class="srow">#40 alice: vote yes on 12</div>
+          <div class="srow" id="r-j1">#41 bob: post “<span class="x"><span class="before xx">▓▓▓▓▓▓</span><span class="after">[removed]</span></span>”</div>
+          <div class="srow" id="r-j2">#42 carol: rule code “… <span class="before xx">▓▓▓▓</span><span class="after">[removed]</span> …”</div></div>
+        <div class="node store derived" id="r-events"><h4>Events <small>Derived</small></h4>
+          <div class="srow">alice voted yes on 12</div>
+          <div class="srow" id="r-e1">bob posted “<span class="before xx">▓▓▓▓▓▓</span><span class="after">[removed]</span>”</div></div>
+        <div class="node store derived" id="r-texts"><h4>Texts <small>Long values by hash</small></h4>
+          <div class="srow">3a9f → (a long essay)</div>
+          <div class="srow" id="r-t1">7c1e → <span class="before xx">▓▓▓▓▓▓▓▓</span><span class="after">[removed]</span></div></div>
+        <div class="node store" id="r-dms"><h4>Direct messages</h4>
+          <div class="srow" id="r-d1">bob → alice: “<span class="before xx">▓▓▓▓▓▓</span><span class="after">[removed]</span>”</div>
+          <div class="srow">carol → alice: “lunch?”</div></div>
+        <div class="node" id="r-file" style="grid-column:1/-1"><h4>The database file <small>Bytes on disk</small></h4><div class="file" id="r-bytes"></div></div>
+        <div class="replay reveal" id="r-replay" style="grid-column:1/-1">⟳ Stage 2: replay the redacted journal</div>
+      </div>
+      <div class="opcol">
+        <div class="node x" id="r-host"><h4>Operator's host</h4><div class="term">$ <span class="reveal" id="r-cmd">redact --entry 41 --field text</span></div><small>No rule and no player can call this.</small></div>
+        <div class="finds reveal" id="r-finds">
+          <span class="chip x">By entry and field</span><span class="chip x">By the hash of a value</span><span class="chip x">By an exact string</span></div>
+        <div class="chip a reveal" id="r-evid">📦 Export the evidence first (legal)</div>
+        <div class="chip k reveal" id="r-same">✔ Handles and numbers unchanged</div>
+        <div class="node x reveal" id="r-log"><h4>Operator's log <small>Outside the event log</small></h4>
+          <small style="color:var(--ink)">Time, entry numbers and a hash. Never the text.</small></div>
+        <div class="chip x reveal" id="r-block">🚫 Hash goes on the blocklist</div>
+      </div>
+    </div>
+    <div class="controls"><button class="btn" data-act="prev">◀ Back</button><button class="btn main" data-act="play">▶ Play</button>
+      <button class="btn" data-act="next">Next ▶</button><div class="dots"></div></div>
+    <p class="caption" aria-live="polite"></p>
+  </div>
+  <p class="callout" style="--attest:var(--redact);--attest-bg:var(--redact-bg)">If a rule's definition no longer loads after stage 1, the illegal text is already gone. The operator runs stage 2 again with that statement replaced by a comment. Backups need the same scrub.</p>
+</section>
+
+<!-- ========================= Shell ========================= -->
+<section id="shell">
+  <h2>The fixed shell</h2>
+  <p class="lead">A few parts of the page stay outside the rules. If a bad rule breaks the rule-defined pages, people can still vote from the terminal.</p>
+  <div class="card shell">
+    <div class="browser" id="s-browser">
+      <div class="bar"><b>Login: alice</b><span class="sp"></span><span>Rules viewer</span><span>Action list</span></div>
+      <div class="rulearea" id="s-area">
+        <div class="tabs"><span>Feed</span><span>Thread 7</span><span>Proposal editor</span></div>
+        <div class="post">Rule 12 changes the quorum to 3 players.
+          <div class="acts">
+            <button class="btn" data-send="vote yes on 12">Vote yes</button>
+            <button class="btn" data-send="vote no on 12">♥ Like</button>
+          </div></div>
+        <div class="oops"><b>This view failed to render.</b><br>Rule 31 has an error. The terminal and the rules viewer still work, so use them to fix it.</div>
+      </div>
+      <div class="terminal" id="s-term"><div>Type a request, or press a suggestion.</div></div>
+      <div class="confirm" id="s-confirm"><div class="dlg"><b>This button will send:</b><code id="s-req"></code>
+        <button class="btn main" id="s-ok">Send</button> <button class="btn" id="s-cancel">Cancel</button></div></div>
+    </div>
+    <div>
+      <div class="row-ctl">
+        <button class="btn" id="s-break">Break a rule's page</button>
+        <button class="btn" data-cmd="vote yes on 12">Terminal: vote yes on 12</button>
+        <button class="btn" data-cmd="propose: raise the quorum">Terminal: propose</button>
+      </div>
+      <div class="legend"><span class="chip k">Fixed shell</span><span class="chip r">Defined by the rules</span></div>
+      <p style="margin-top:14px">The fixed shell has the login, the rules viewer, the action list and the terminal. The proposal editor and the dry-run panel are rule-defined pages.</p>
+      <p>Rules own the buttons, so a label can lie. Press <b>♥ Like</b> and read the dialog. Phase 5 decides when the page shows the request: before each click, on hover, or only for a new request.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ========================= Roadmap ========================= -->
+<section id="roadmap">
+  <h2>Nine phases</h2>
+  <p class="lead">Each phase ships on its own, and <code>make test</code> passes after each one. Click a phase for its work.</p>
+  <div class="scroll"><div class="phases" id="ph-row"></div><div class="marks" id="ph-marks"></div></div>
+  <div class="card detail" id="ph-detail"></div>
+  <div class="gates">
+    <div class="card" style="border-color:var(--attest)"><h3 style="font-size:1rem">🚧 Launch gates</h3>
+      <ul style="margin:8px 0 0;padding-left:20px"><li>Keep the game to a closed group until phases 1, 2 and 9 are done.</li>
+      <li>Keep it away from places with erasure and export laws until account deletion and data export exist.</li></ul></div>
+    <div class="card"><h3 style="font-size:1rem">⏳ Deferred</h3>
+      <ul style="margin:8px 0 0;padding-left:20px"><li>Account deletion and data export.</li><li>Group scopes, which would need immutable reader sets, and image widgets.</li>
+      <li>Fewer read markers and signed exports.</li><li>Removing the <code>--admin</code> rollback.</li></ul></div>
+  </div>
+</section>
+
+<!-- ========================= Power ========================= -->
+<section id="power">
+  <h2>Who holds power</h2>
+  <p class="lead">Nobody holds power outside the rules, except the operator's power to redact and to set limits.</p>
+  <div class="power">
+    <div class="card pw r"><h3><i></i>Players</h3>
+      <h5>Can</h5><ul><li>Propose and vote on rules.</li><li>Send public and private events.</li><li>Block people.</li><li>Attest an event to a chosen reader.</li></ul>
+      <h5>Can't</h5><ul><li>Read other people's private events.</li><li>Forge an attestation.</li></ul></div>
+    <div class="card pw r"><h3><i></i>Rules</h3>
+      <h5>Can</h5><ul><li>Define every page, check and action.</li><li>Register timers, panels and checks.</li></ul>
+      <h5>Can't</h5><ul><li>Read private events in a public check.</li><li>Write outside an event's scope.</li><li>Redact text.</li></ul></div>
+    <div class="card pw k"><h3><i></i>Kernel</h3>
+      <h5>Can</h5><ul><li>Record events and run the sandbox with limits.</li><li>Enforce scopes and byte quotas.</li><li>Sign attestations.</li></ul>
+      <h5>Can't</h5><ul><li>Name a rule's action in its source.</li><li>Decide what people see.</li></ul></div>
+    <div class="card pw x"><h3><i></i>Operator</h3>
+      <h5>Can</h5><ul><li>Redact text from the whole record.</li><li>Set size and storage limits.</li><li>Forge a proof, because the operator holds the database.</li></ul>
+      <h5>Can't</h5><ul><li>Act inside the game without the rules.</li><li>Call redaction from a rule.</li></ul></div>
+  </div>
+</section>
+
+</main>
+
+<footer><div class="wrap">This page explains <code>PLAN.md</code>. The plan is the source of truth, and nothing here is built yet.</div></footer>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const byId = id => document.getElementById(id);
+
+/* ───────── Hero ribbon ───────── */
+(() => {
+  const kinds = "u u p u d u p p u u d u p u u u p u d u".split(" ");
+  const html = kinds.map(k => `<div class="cell ${k === "u" ? "" : k}"></div>`).join("");
+  byId("ribbon").innerHTML = html + html;
+})();
+
+/* ───────── Generic stepper ─────────
+   A step has: text, on/off (ids, or "id:class"), hot (ids) and pk ({packetId: nodeId | null}). */
+function stepper(id, steps, ms = 3400) {
+  const root = byId(id), stage = $(".stage", root), cap = $(".caption", root), dots = $(".dots", root);
+  const playBtn = $("[data-act=play]", root), prev = $("[data-act=prev]", root), next = $("[data-act=next]", root);
+  const onKeys = new Set(), hotKeys = new Set(), packets = new Set();
+  steps.forEach(s => {
+    [...(s.on || []), ...(s.off || [])].forEach(k => onKeys.add(k));
+    (s.hot || []).forEach(k => hotKeys.add(k));
+    Object.keys(s.pk || {}).forEach(k => packets.add(k));
+  });
+  steps.forEach((_, i) => {
+    const b = document.createElement("button");
+    b.setAttribute("aria-label", "Step " + (i + 1));
+    b.onclick = () => { stop(); apply(i); };
+    dots.appendChild(b);
+  });
+  let cur = 0, timer = null;
+
+  function place() {
+    const pk = {};
+    for (let i = 0; i <= cur; i++) Object.assign(pk, steps[i].pk || {});
+    const sr = stage.getBoundingClientRect();
+    packets.forEach(p => {
+      const el = byId(p), t = pk[p];
+      if (!t) { el.classList.remove("show"); return; }
+      const tr = byId(t).getBoundingClientRect();
+      const x = tr.left - sr.left + tr.width / 2 + Number(el.dataset.dx || 0), y = tr.top - sr.top;
+      if (!el.classList.contains("show")) {
+        el.style.transition = "none";
+        el.style.left = x + "px"; el.style.top = y + "px";
+        el.offsetWidth;
+        el.style.transition = "";
+        el.classList.add("show");
+      } else { el.style.left = x + "px"; el.style.top = y + "px"; }
+    });
+  }
+  function apply(n) {
+    cur = n;
+    const on = new Set();
+    for (let i = 0; i <= n; i++) {
+      (steps[i].on || []).forEach(k => on.add(k));
+      (steps[i].off || []).forEach(k => on.delete(k));
+    }
+    onKeys.forEach(k => { const [i, c = "on"] = k.split(":"); byId(i).classList.toggle(c, on.has(k)); });
+    const hot = new Set(steps[n].hot || []);
+    hotKeys.forEach(k => byId(k).classList.toggle("hot", hot.has(k)));
+    place();
+    cap.innerHTML = `<span class="num">${n + 1} / ${steps.length}</span>` + steps[n].text;
+    [...dots.children].forEach((d, i) => { d.classList.toggle("cur", i === n); d.classList.toggle("done", i < n); });
+    prev.disabled = n === 0; next.disabled = n === steps.length - 1;
+    if (!timer) playBtn.textContent = n === steps.length - 1 ? "↻ Replay" : "▶ Play";
+  }
+  function stop() { clearInterval(timer); timer = null; playBtn.textContent = cur === steps.length - 1 ? "↻ Replay" : "▶ Play"; }
+  function play() {
+    if (cur === steps.length - 1) apply(0);
+    playBtn.textContent = "❚❚ Pause";
+    timer = setInterval(() => { if (cur >= steps.length - 1) { stop(); return; } apply(cur + 1); if (cur === steps.length - 1) stop(); }, ms);
+  }
+  playBtn.onclick = () => timer ? stop() : play();
+  prev.onclick = () => { stop(); apply(cur - 1); };
+  next.onclick = () => { stop(); apply(cur + 1); };
+  addEventListener("resize", place);
+  apply(0);
+  if (!reduced && "IntersectionObserver" in window) {
+    const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); setTimeout(play, 600); } }, { threshold: .6 });
+    io.observe(root);
+  }
+}
+
+/* ───────── Kernel and rules chips (FLIP) ───────── */
+(() => {
+  // [label, where today ("k", "r" or null), where after, extra class]
+  const DEF = [
+    ["Accounts and login", "k", "k"], ["Event log", "k", "k"], ["Sandbox and limits", "k", "k"],
+    ["Rule definitions", "k", "k"], ["Timers", "k", "k"],
+    ["Scoped storage", null, "k", "new"], ["Attestations", null, "k", "new"], ["Page updates", null, "k", "new"],
+    ["Hard-coded rule names", "k", null, "bad"],
+    ["Messages", "k", "r"], ["Threads", "k", "r"], ["Reactions", "k", "r"], ["Hiding", "k", "r"],
+    ["Notifications", "k", "r"], ["Direct messages", "k", "r"], ["Evidence and reports", "k", "r"], ["Table talk", "k", "r"],
+    ["Voting", "r", "r"], ["Proposals", "r", "r"], ["Protection", "r", "r"], ["Panels and feeds", "r", "r"],
+    ["Page layouts", null, "r", "new"], ["Proposal editor", null, "r", "new"], ["Blocks and mutes", null, "r", "new"],
+    ["Moderation", null, "r", "new"],
+  ];
+  const boxes = { k: byId("boxK"), r: byId("boxR") };
+  const chips = DEF.map(([label, before, after, cls]) => {
+    const el = document.createElement("span");
+    el.className = "chip " + (cls === "bad" ? "bad" : "pub");
+    el.textContent = label;
+    return { el, before, after, cls };
+  });
+  let mode = false;
+  function layout(next, animate) {
+    const first = new Map(chips.map(c => [c, c.el.hidden ? null : c.el.getBoundingClientRect()]));
+    mode = next;
+    chips.forEach(c => {
+      const where = mode ? c.after : c.before;
+      c.el.hidden = !where;
+      c.el.classList.toggle("new", mode && c.cls === "new");
+      if (where) boxes[where].appendChild(c.el);
+    });
+    byId("kr-before").setAttribute("aria-pressed", String(!mode));
+    byId("kr-after").setAttribute("aria-pressed", String(mode));
+    if (!animate || reduced) return;
+    chips.forEach(c => {
+      if (c.el.hidden) return;
+      const a = first.get(c), b = c.el.getBoundingClientRect();
+      if (!a) c.el.animate([{ opacity: 0, transform: "scale(.6)" }, { opacity: 1, transform: "none" }], { duration: 500, easing: "ease-out" });
+      else c.el.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }],
+                        { duration: 700, easing: "cubic-bezier(.4,0,.2,1)" });
+    });
+  }
+  layout(false, false);
+  byId("kr-before").onclick = () => layout(false, true);
+  byId("kr-after").onclick = () => layout(true, true);
+  if (!reduced && "IntersectionObserver" in window) {
+    const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); setTimeout(() => layout(true, true), 1400); } }, { threshold: .7 });
+    io.observe(byId("boxK"));
+  }
+})();
+
+/* ───────── One click ───────── */
+stepper("flow", [
+  { text: "Alice types a message in thread 7. Before she confirms, the page shows the exact request that the button will send.",
+    on: ["f-req"], hot: ["f-alice"], pk: { "f-p": "f-alice" } },
+  { text: "The kernel binds Alice as the viewer. Then it runs the rule's handler in the sandbox.",
+    hot: ["f-rules"], pk: { "f-p": "f-rules" } },
+  { text: "The rule's checks pass. Alice isn't banned, and she has quota left.", on: ["f-ok"], hot: ["f-rules"] },
+  { text: "The kernel appends one event to the log.", on: ["f-new"], hot: ["f-log"], pk: { "f-p": "f-log" } },
+  { text: "Each view recorded what it read. Thread 7 and the feed read this kind of event, so they are out of date. Thread 9 read something else.",
+    on: ["f-v7", "f-vf", "f-same"], hot: ["f-views"], pk: { "f-p": "f-views" } },
+  { text: "The kernel renders only those two views again, once for each person who is watching them.",
+    hot: ["f-v7", "f-vf"] },
+  { text: "Each page gets a small patch. Scroll position, drafts and focus stay as they are.",
+    on: ["f-pa2", "f-pb2"], hot: ["f-pages"], pk: { "f-p": null, "f-q": "f-pages" } },
+]);
+
+/* ───────── One log, many pages ───────── */
+(() => {
+  const PEOPLE = ["alice", "bob", "carol"];
+  const start = () => [
+    { id: 1, from: "alice", text: "Has anyone read rule 12?", scope: null },
+    { id: 2, from: "bob", text: "Yes. It's far too long.", scope: null },
+    { id: 3, from: "bob", text: "Vote for my proposal or else.", scope: ["alice", "bob"] },
+    { id: 4, from: "carol", text: "Lunch later?", scope: ["alice", "carol"] },
+  ];
+  const DMS = ["Please unblock me.", "Hello? Are you there?", "Why are you ignoring me?"];
+  let log, nextId, dmCount, blocked;
+  const logEl = byId("pg-log"), phonesEl = byId("pg-phones"), blockBtn = byId("pg-block");
+
+  phonesEl.innerHTML = PEOPLE.map(p => `<div class="phone" data-p="${p}"><h4>${p[0].toUpperCase() + p.slice(1)}'s page</h4><div class="list" style="display:flex;flex-direction:column;gap:6px"></div><div class="note"></div></div>`).join("");
+
+  const readable = (e, v) => !e.scope || e.scope.includes(v);
+  const isBlocked = (v, who) => {
+    let b = false;
+    log.forEach(e => { if (e.kind === "block" && e.from === v && e.target === who) b = e.on; });
+    return b;
+  };
+  // The render function of the page. It sees only what the viewer may read.
+  function visible(v) {
+    return log.filter(e => !e.kind && readable(e, v) && !isBlocked(v, e.from));
+  }
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+
+  function addLogRow(e) {
+    const d = document.createElement("div");
+    d.className = "le" + (e.scope ? " priv" : "");
+    const what = e.kind ? `${cap(e.from)} ${e.on ? "blocked" : "unblocked"} ${cap(e.target)}` : `${cap(e.from)}: “${e.text}”`;
+    d.innerHTML = `<span>${what}</span><small>${e.scope ? "🔒 a copy in " + e.scope.map(x => cap(x) + "'s").join(" and ") + " scopes" : "🌐 public"}</small>`;
+    logEl.appendChild(d);
+  }
+  function renderPhones() {
+    $$(".phone", phonesEl).forEach(ph => {
+      const v = ph.dataset.p, list = $(".list", ph), want = visible(v);
+      const have = new Map($$("[data-id]", list).filter(x => !x.classList.contains("leaving")).map(x => [x.dataset.id, x]));
+      have.forEach((el, id) => {
+        if (!want.some(e => String(e.id) === id)) { el.classList.add("leaving"); setTimeout(() => el.remove(), 350); }
+      });
+      want.forEach(e => {
+        if (have.has(String(e.id))) return;
+        const b = document.createElement("div");
+        b.className = "bub" + (e.scope ? " dm" : "");
+        b.dataset.id = e.id;
+        b.innerHTML = `<b>${cap(e.from)}${e.scope ? " · private" : ""}</b>${e.text}`;
+        list.appendChild(b);
+      });
+      [...list.children].filter(x => !x.classList.contains("leaving")).sort((a, b) => a.dataset.id - b.dataset.id).forEach(x => list.appendChild(x));
+      const note = $(".note", ph);
+      note.textContent = v === "alice" && isBlocked("alice", "bob") ? "Bob's messages are left out."
+        : v === "bob" && isBlocked("alice", "bob") ? "Nothing looks different here. Bob can't tell." : "";
+    });
+    blockBtn.textContent = isBlocked("alice", "bob") ? "Alice unblocks Bob" : "Alice blocks Bob";
+  }
+  function push(e) { e.id = nextId++; log.push(e); addLogRow(e); renderPhones(); }
+  function reset() {
+    log = start(); nextId = 5; dmCount = 0; logEl.innerHTML = "";
+    $$(".list", phonesEl).forEach(l => (l.innerHTML = ""));
+    log.forEach(addLogRow); renderPhones();
+  }
+  blockBtn.onclick = () => push({ kind: "block", from: "alice", target: "bob", on: !isBlocked("alice", "bob"), scope: ["alice"] });
+  byId("pg-dm").onclick = () => push({ from: "bob", text: DMS[dmCount++ % DMS.length], scope: ["alice", "bob"] });
+  byId("pg-post").onclick = () => push({ from: "bob", text: "Anyone want to vote on rule 13?", scope: null });
+  byId("pg-reset").onclick = reset;
+  reset();
+})();
+
+/* ───────── Only what changed ───────── */
+(() => {
+  const VIEWS = [
+    { id: "7", name: "Thread 7", reads: [["posted in", "7"], ["reacted in", "7"]], draft: true },
+    { id: "9", name: "Thread 9", reads: [["posted in", "9"]] },
+    { id: "12", name: "Thread 12", reads: [["posted in", "12"]] },
+    { id: "feed", name: "Feed", reads: [["posted in", "*"]] },
+  ];
+  const state = { reads: "stub", upd: "replace" };
+  const model = {}, renders = {};
+  const grid = byId("ch-grid"), sum = byId("ch-sum");
+  let n = 0;
+
+  function readsText(v) {
+    const names = state.reads === "stub" ? v.reads.map(r => r[0]) : v.reads.map(r => `${r[0]} ${r[1] === "*" ? "anything" : r[1]}`);
+    return "reads: " + [...new Set(names)].join(", ");
+  }
+  function itemsHtml(v) { return model[v.id].map(t => `<li>${t}</li>`).join(""); }
+  function build(v) {
+    return `<h4>${v.name}<span class="cnt">rendered <span class="c">${renders[v.id]}</span>×</span></h4>
+      <div class="reads">${readsText(v)}</div><ul>${itemsHtml(v)}</ul>` +
+      (v.draft ? `<input placeholder="Type a draft here…" aria-label="Draft message"><p class="toast"></p>` : "");
+  }
+  function init() {
+    n = 0;
+    VIEWS.forEach(v => { model[v.id] = v.id === "feed" ? ["Thread 9: hello"] : ["hello"]; renders[v.id] = 1; });
+    grid.innerHTML = VIEWS.map(v => `<div class="vcard" id="vc-${v.id}">${build(v)}</div>`).join("");
+    sum.textContent = "Press a button to post.";
+  }
+  const reads = (v, ev) => v.reads.some(r => r[0] === ev.kind && (state.reads === "stub" || r[1] === "*" || r[1] === ev.arg));
+  function changes(v, ev) {   // does the view's content really change?
+    if (v.id === "feed") return ev.kind === "posted in";
+    return v.id === ev.arg;
+  }
+  function fire(ev) {
+    n++;
+    const text = ev.kind === "posted in" ? `new post ${n}` : "♥ reaction";
+    let count = 0;
+    VIEWS.forEach(v => {
+      if (changes(v, ev)) { const line = v.id === "feed" ? `Thread ${ev.arg}: ${text}` : text; model[v.id][v.id === "feed" ? "unshift" : "push"](line); }
+      if (!reads(v, ev)) return;
+      count++; renders[v.id]++;
+      const card = byId("vc-" + v.id);
+      card.classList.remove("flash"); card.offsetWidth; card.classList.add("flash");
+      if (state.upd === "replace") {
+        const had = v.draft ? $("input", card).value : "";
+        card.innerHTML = build(v);
+        if (v.draft && had) $(".toast", card).textContent = "Your draft was lost.";
+      } else {
+        $(".c", card).textContent = renders[v.id];
+        if (changes(v, ev)) {
+          const li = document.createElement("li"); li.textContent = v.id === "feed" ? `Thread ${ev.arg}: ${text}` : text;
+          const ul = $("ul", card);
+          if (v.id === "feed") ul.prepend(li); else ul.appendChild(li);
+        }
+      }
+    });
+    sum.textContent = `Re-rendered ${count} of ${VIEWS.length} views.`;
+  }
+  $$("[data-ev]").forEach(b => (b.onclick = () => { const [kind, arg] = b.dataset.ev.split(":"); fire({ kind: kind === "post" ? "posted in" : "reacted in", arg }); }));
+  [["ch-reads", "reads"], ["ch-upd", "upd"]].forEach(([id, key]) => {
+    $$("button", byId(id)).forEach(b => (b.onclick = () => {
+      state[key] = b.dataset.v;
+      $$("button", byId(id)).forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      if (key === "reads") VIEWS.forEach(v => ($(".reads", byId("vc-" + v.id)).textContent = readsText(v)));
+    }));
+  });
+  init();
+})();
+
+/* ───────── Who can read what ───────── */
+(() => {
+  const EV = [
+    { t: "Alice posted in thread 7", s: null },
+    { t: "Alice voted yes on rule 12", s: null },
+    { t: "Bob sent Alice a message (Bob's copy)", s: ["bob"] },
+    { t: "Bob sent Alice a message (Alice's copy)", s: ["alice"] },
+    { t: "Carol sent Alice a message (Carol's copy)", s: ["carol"] },
+    { t: "Carol sent Alice a message (Alice's copy)", s: ["alice"] },
+    { t: "Alice blocked Bob", s: ["alice"] },
+    { t: "Bob read thread 7", s: ["bob"] },
+  ];
+  const mine = p => e => !e.s || e.s.includes(p);
+  const pub = e => !e.s;
+  const READERS = [
+    { n: "Alice's page", q: 'EventLog:query{ readers = {"alice"} }', f: mine("alice"),
+      why: "Rendering reads the public events and the private events that name the viewer." },
+    { n: "Bob's page", q: 'EventLog:query{ readers = {"bob"} }', f: mine("bob"),
+      why: "Bob never sees Alice's copy, Carol's messages or Alice's block." },
+    { n: "Check of Alice's private message", q: 'EventLog:query{ readers = {"alice"} }', f: mine("alice"),
+      why: "A check of a private event reads the public events and the private events that the event's author can read." },
+    { n: "Check of a public event", q: "EventLog:query{ readers = {} }", f: pub,
+      why: "A check of a public event reads only public events. So no public event depends on a private event." },
+    { n: "Timer or kernel code", q: "EventLog:query{ readers = {} }", f: pub,
+      why: "Timers and the kernel's own code read only public events." },
+    { n: "Listener on Bob's message", q: "event.arguments  -- and writes only to {alice, bob}", f: (e, i) => i === 2,
+      why: "The listener reads the event's arguments. It writes only events in Bob's scope." },
+    { n: "Drafting helper", q: "SELECT … WHERE scope IS NULL", f: pub,
+      why: "Tools that read the database directly select only the rows without a scope." },
+  ];
+  const rEl = byId("pv-readers"), eEl = byId("pv-events");
+  eEl.innerHTML = EV.map(e => `<div class="ev"><span class="lockmark">${e.s ? "🔒" : "🌐"}</span><span>${e.t}</span>
+    <span class="who chip ${e.s ? "p" : "pub"}">${e.s ? e.s.map(x => x[0].toUpperCase() + x.slice(1)).join(", ") : "public"}</span></div>`).join("");
+  rEl.innerHTML = READERS.map((r, i) => `<button data-i="${i}" aria-pressed="false">${r.n}</button>`).join("");
+  function pick(i) {
+    const r = READERS[i];
+    $$("button", rEl).forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+    $$(".ev", eEl).forEach((el, k) => { const ok = r.f(EV[k], k); el.classList.toggle("yes", ok); el.classList.toggle("no", !ok); });
+    byId("pv-q").textContent = r.q; byId("pv-why").textContent = r.why;
+  }
+  $$("button", rEl).forEach(b => (b.onclick = () => pick(Number(b.dataset.i))));
+  pick(0);
+})();
+
+/* ───────── Attestation ───────── */
+stepper("att", [
+  { text: "Bob sent Alice a message. Each of them holds a private copy that nobody else can read.",
+    hot: ["a-dm"], pk: { "a-p": "a-dm" } },
+  { text: "Alice wants a moderator to see it. She asks the kernel to attest the event for the moderator.",
+    hot: ["a-kernel"], pk: { "a-p": "a-kernel" } },
+  { text: "The kernel starts the blob with a timestamp, the owner who asked and the recipients. The blob has no event number.",
+    on: ["a-f1", "a-f2", "a-f3"], hot: ["a-kernel"] },
+  { text: "The blob also holds the event with its text. The proof is an HMAC, and its key comes from the game's secret fact.",
+    on: ["a-f4", "a-f5"], hot: ["a-f5"] },
+  { text: "Alice sends the blob in a private message to the moderator. The public log never sees it.",
+    on: ["a-out"], hot: ["a-out"], pk: { "a-p": "a-out" } },
+  { text: "The moderator's rule calls (attested event of $blob). The kernel checks the proof and checks that the code runs for a recipient.",
+    on: ["a-verify"], hot: ["a-verify"], pk: { "a-p": "a-verify" } },
+  { text: "The rule gets the event, the time and the owner. A rule can't use the event without passing this check.",
+    on: ["a-result"], hot: ["a-mod"], pk: { "a-p": "a-mod" } },
+]);
+(() => {
+  const CASES = {
+    mod: ["good", "Verified. The rule gets @bob sent @alice “you'll regret this”, at 10:02, owned by @alice."],
+    carol: ["bad", "Fails. The code runs for Carol, and she isn't among the recipients."],
+    edit: ["bad", "Fails. The proof doesn't match the changed text."],
+    redacted: ["warn", "Fails with a clear reason: the text was removed. The flag tells a removal apart from a forgery."],
+    public: ["warn", "Nobody gets a verified event. The proof is bound to the recipients, and the post reveals only what Alice could paste anyway."],
+  };
+  const out = byId("at-out");
+  $$("#at-btns button").forEach(b => (b.onclick = () => {
+    const [cls, text] = CASES[b.dataset.t];
+    out.className = "verdict " + cls; out.textContent = text;
+  }));
+})();
+
+/* ───────── Redaction ───────── */
+(() => {
+  const bytes = byId("r-bytes");
+  const hits = new Set([5, 6, 7, 8, 17, 18, 24]);
+  bytes.innerHTML = Array.from({ length: 32 }, (_, i) => `<i class="${hits.has(i) ? "hit" : ""}"></i>`).join("");
+})();
+stepper("red", [
+  { text: "A player puts illegal text in the game. Copies sit in the journal, in the derived events, in the long texts and in a direct message.",
+    on: ["r-j1", "r-j2", "r-e1", "r-t1", "r-d1"] },
+  { text: "The operator runs the redaction command on the server's host. No rule and no player can call it.",
+    on: ["r-cmd"], hot: ["r-host"] },
+  { text: "The command finds text three ways. The first two never show the text to the operator.",
+    on: ["r-finds"], hot: ["r-finds"] },
+  { text: "Reporting is a legal procedure. The operator can export the evidence before the text is removed.",
+    on: ["r-evid"], hot: ["r-evid"] },
+  { text: "Stage 1 replaces the text in every table at once. It needs no replay.",
+    on: ["r-j1:scrub", "r-j2:scrub", "r-e1:scrub", "r-t1:scrub", "r-d1:scrub"], hot: ["r-journal", "r-events", "r-texts", "r-dms"] },
+  { text: "Then the command runs secure delete, checkpoints the write-ahead log and vacuums. The bytes leave the file.",
+    on: ["r-bytes:scrub"], hot: ["r-file"] },
+  { text: "Stage 2 forgets the derived events, purges the long texts and replays the redacted journal.",
+    on: ["r-replay"], hot: ["r-events", "r-texts", "r-replay"] },
+  { text: "The entry numbers, sequence numbers and handles stay the same. The command compares the events before and after and lists the differences.",
+    on: ["r-same"], hot: ["r-same"] },
+  { text: "The operator's log keeps the time, the entry numbers and a hash, and never the text. The hash joins a blocklist, so an identical re-post is refused.",
+    on: ["r-log", "r-block"], hot: ["r-log"] },
+], 3800);
+
+/* ───────── Fixed shell ───────── */
+(() => {
+  const area = byId("s-area"), term = byId("s-term"), dlg = byId("s-confirm");
+  const REPLY = { "vote yes on 12": "Your vote is recorded.", "vote no on 12": "Your vote is recorded." };
+  let pending = null;
+  function run(cmd) {
+    const r = cmd.startsWith("propose:") ? "Proposal 13 is created." : REPLY[cmd] || "Done.";
+    term.insertAdjacentHTML("beforeend", `<div>&gt; ${cmd}</div><div class="rep">${r}</div>`);
+    term.scrollTop = term.scrollHeight;
+  }
+  $$("[data-send]").forEach(b => (b.onclick = () => {
+    if (area.classList.contains("broken")) return;
+    pending = b.dataset.send; byId("s-req").textContent = pending; dlg.classList.add("show");
+  }));
+  byId("s-ok").onclick = () => { dlg.classList.remove("show"); run(pending); };
+  byId("s-cancel").onclick = () => dlg.classList.remove("show");
+  $$("[data-cmd]").forEach(b => (b.onclick = () => run(b.dataset.cmd)));
+  byId("s-break").onclick = e => {
+    const broken = area.classList.toggle("broken");
+    e.target.textContent = broken ? "Fix the rule's page" : "Break a rule's page";
+  };
+})();
+
+/* ───────── Roadmap ───────── */
+(() => {
+  const KIND = { rules: ["r", "Rules only"], tool: ["x", "Tool"], gate: ["a", "Go / no-go"], kernel: ["k", "Kernel"],
+                 page: ["k", "Page"], privacy: ["p", "Privacy"], legal: ["pub", "Documents"] };
+  const PH = [
+    { t: "Moderation rules", k: "rules", d: [
+      "The first player of a new game becomes a moderator.",
+      "A moderator can ban and unban a person, with a reason that the person sees. A moderator can't ban another moderator.",
+      "A person can report a post or message, with at most 5 reports an hour. Moderators work through a queue.",
+      "A person can appeal, and a different moderator decides the appeal.",
+      "Every moderator action is an event that any player can read."] },
+    { t: "Redaction", k: "tool", d: [
+      "Write the command with both stages, the three ways to find text, the blocklist and the operator's log.",
+      "Turn on secure delete, and add a daily byte quota for each account.",
+      "Test that redacting leaves the same handles and removes the text from every table and from the file.",
+      "Add an invariant: replaying a redacted journal gives the rebuilt data."] },
+    { t: "Cost tests", k: "gate", d: [
+      "Render a thread of 200 messages for 100 viewers, and measure one new message.",
+      "Add reads that include arguments, and measure the difference.",
+      "Render a public feed for 100 viewers and measure one new post. This is the likelier failure.",
+      "Measure private copies: the write cost at 2 readers, and a query for everything private to one player with 2,000 conversations.",
+      "Measure the replay of 100,000 and of 1,000,000 entries.",
+      "If the budget fails, change the design before phase 5. The options are a checkpoint of derived data, shared public renders and a smaller widget tree."] },
+    { t: "Kernel contract", k: "kernel", d: [
+      "Replace each place where Lua names a rule's action or event.",
+      "Enact proposals with (enact $code as $proposal). The kernel defines the definition event and the timer's cancel event.",
+      "Delete the stub constants, and add a test that no file in lib/ holds a rule's stub."] },
+    { t: "Page protocol and shell", k: "page", d: [
+      "Design the widgets against a long thread with a composer and the proposal editor with its dry run.",
+      "Write the reconciler in a folder that Node can load, with fixture tests in make test.",
+      "Build the fixed shell with the terminal.",
+      "Move the proposal editor and notifications into rules. Decide when the page shows a button's request, and build it."] },
+    { t: "Messages and threads as rules", k: "page", d: [
+      "Define threads and posts as rule-defined views with paged lists.",
+      "Delete the message, reaction and hiding code from the kernel.",
+      "Delete the table-talk request.",
+      "Test each view for sample viewers against saved fixtures."] },
+    { t: "Private events", k: "privacy", d: [
+      "A private message is one copy for each person. Decide which requests may write a copy into another player's scope.",
+      "Add the scope column. Every query takes its readers, with no default.",
+      "Add the read contexts for rendering, checks and listeners.",
+      "Move direct messages, blocks and read markers into events.",
+      "Extend the redaction command for scopes."] },
+    { t: "Attestations and reports", k: "privacy", d: [
+      "Add (attest $event for $recipients) and (attested event of $attestation).",
+      "A report becomes a private message to the moderators that holds an attestation.",
+      "Extend redaction for blobs, and delete the kernel's evidence code."] },
+    { t: "Documents and login terms", k: "legal", d: [
+      "The login asks for acceptance of the terms and a minimum age.",
+      "Publish the terms, the content policy and the privacy policy, and show a contact address.",
+      "Register a designated agent for copyright notices.",
+      "Document the operator's procedure for child sexual abuse material before text is removed."] },
+  ];
+  const row = byId("ph-row"), det = byId("ph-detail"), marks = byId("ph-marks");
+  row.innerHTML = PH.map((p, i) => { const [c] = KIND[p.k];
+    return `<button class="ph ${c} ${p.k === "gate" ? "gate" : ""}" aria-pressed="false" data-i="${i}"><span class="n">${i + 1}</span><span class="tt">${p.t}</span><span class="chip ${c}" style="font-size:.7rem;padding:1px 7px">${KIND[p.k][1]}</span></button>`; }).join("");
+  marks.innerHTML = PH.map((_, i) => `<span>${[0, 1, 8].includes(i) ? "🚧 gate" : i === 2 ? "◆ decide" : ""}</span>`).join("");
+  let auto = null;
+  function pick(i) {
+    const p = PH[i], [c, label] = KIND[p.k];
+    $$(".ph", row).forEach((b, j) => b.setAttribute("aria-pressed", String(i === j)));
+    det.className = "card detail " + c;
+    det.innerHTML = `<h3>Phase ${i + 1}: ${p.t} <span class="chip ${c}" style="margin-left:6px">${label}</span></h3><ul>${p.d.map(x => `<li>${x}</li>`).join("")}</ul>`;
+  }
+  $$(".ph", row).forEach(b => (b.onclick = () => { clearInterval(auto); pick(Number(b.dataset.i)); }));
+  pick(0);
+  if (!reduced && "IntersectionObserver" in window) {
+    const io = new IntersectionObserver(es => { if (es[0].isIntersecting) { io.disconnect(); let i = 0;
+      auto = setInterval(() => { i++; if (i >= PH.length) { clearInterval(auto); pick(0); return; } pick(i); }, 2200); } }, { threshold: .6 });
+    io.observe(row);
+  }
+})();
+</script>
+</body>
+</html>
