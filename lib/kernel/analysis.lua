@@ -574,7 +574,7 @@ end
 -- Some definitions and everything that they call, directly or not, as a sorted list of
 -- keys (see methods:calls_of_key). `roots` is a list of keys, or one key. This work is
 -- the kernel's, so it doesn't count against the limits.
-function methods:reach(roots)
+function methods:reachable_from(roots)
     return Limits.run_unlimited(function()
         local reached, queue = {}, {}
         for _, key in ipairs(type(roots) == "table" and roots or {roots}) do queue[#queue + 1] = key end
@@ -597,7 +597,7 @@ function methods:protected_keys()
     local lister = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
     if not lister then error("The protection hook's action (" .. stub .. ") isn't defined.", 0) end
     local keys = {}
-    for _, key in ipairs(self:reach(lister())) do keys[key] = true end
+    for _, key in ipairs(self:reachable_from(lister())) do keys[key] = true end
     return keys
 end
 

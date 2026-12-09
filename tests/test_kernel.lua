@@ -1238,7 +1238,7 @@ test("event-checks: events with checks", function()
     end
     -- A check runs as the rule that defines the event, so its calls are the event's calls
     enact(game, "alice", "    ($person nodded) is an event with checks: give $person 0 points")
-    expect(has(game.sandbox:reach({"event: 1 nodded"}), "action: give 1 2 points"),
+    expect(has(game.sandbox:reachable_from({"event: 1 nodded"}), "action: give 1 2 points"),
         "the call graph counts an event's checks")
 end)
 
@@ -1463,11 +1463,11 @@ test("call graph keys", function()
     ($p was poked) is an event with checks: do nothing
     (the poked one) means (Person "alice")
     (was the poked one poked $t) means ((the poked one) is the time ((?) was poked))]])
-    local reach = game.sandbox:reach({"action: outer"})
+    local reach = game.sandbox:reachable_from({"action: outer"})
     expect(not has(reach, "action: helper"), "a local helper isn't a call of the global helper")
-    expect(has(game.sandbox:reach({"handler: greet"}), "action: helper"), "a handler reaches what it calls")
-    expect(has(game.sandbox:reach({"action: other"}), "action: helper"), "an action reaches what it calls")
-    reach = game.sandbox:reach({"action: was the poked one poked"})
+    expect(has(game.sandbox:reachable_from({"handler: greet"}), "action: helper"), "a handler reaches what it calls")
+    expect(has(game.sandbox:reachable_from({"action: other"}), "action: helper"), "an action reaches what it calls")
+    reach = game.sandbox:reachable_from({"action: was the poked one poked"})
     expect(has(reach, "action: the poked one") and not has(reach, "event: 1 was poked"),
         "a query's subject is a call, and the query's pattern isn't")
 end)
