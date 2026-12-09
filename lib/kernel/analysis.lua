@@ -123,12 +123,15 @@ local DEFINERS = {["1 means"]=true, ["1 compiles to"]=true, ["1 parses as"]=true
     ["1 is an event"]=true, ["1 is an event with checks"]=true, ["1 is an event called 2 with checks"]=true,
     ["1 is a private event with checks"]=true, ["1 is true from 2 until"]=true}
 -- The stubs of the actions whose arguments are patterns of events or requests, like (the
--- last time ($person voted (?))). A pattern isn't a call (see
+-- last time ($person voted (?))), or names of definitions, like (the definition of action
+-- (decide $prop)). A pattern isn't a call (see
 -- analysis.calls_by_definition). A block argument, like a loop's body, is code.
 local PATTERNS = {["the last time"]=true, ["the last time 1 since"]=true, ["the number of times"]=true,
     ["the number of times 1 since"]=true, ["1 is the time"]=true, ["for 1 in times"]=true,
     ["for 1 in times 2 newest first"]=true, ["the person who is saying"]=true, ["1 is saying"]=true,
-    ["1 never happened"]=true, ["1 happened"]=true, ["the last timer for"]=true}
+    ["1 never happened"]=true, ["1 happened"]=true, ["the last timer for"]=true,
+    ["the definition of action"]=true, ["the definition of event"]=true,
+    ["the definition of the handler for"]=true, ["the definition of the listener doing 1 after"]=true}
 -- The first argument of these patterns' actions is code that runs, like (the author of
 -- $p) in ((the author of $p) is the time ...). So that argument's calls count.
 local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
@@ -150,7 +153,7 @@ local SHAPES = {["panel 1 for"]={"panel", name=2}, ["feed 1 for"]={"feed", name=
     ["1 is clickable"]={"clickable", call=1}}
 
 -- The statements that register a hook, by stub, with the hook's name (see kernel_hook)
-local HOOK_STATEMENTS = {["protect definitions with"]="protection", ["receive deliveries with"]="delivery",
+local HOOK_STATEMENTS = {["protect the definitions listed by"]="protection", ["receive deliveries with"]="delivery",
     ["titles are recorded by"]="titles"}
 
 -- The actions that a defining action defines. The result is each variant of the defining
@@ -584,6 +587,26 @@ function methods:reach(roots)
         end
         return tables.sorted_keys(reached)
     end)
+end
+
+-- The keys of the protected definitions: the ones that the protection hook's action lists,
+-- and everything that they call. The action has no arguments and gives a list of keys.
+function methods:protected_keys()
+    local stub = self.hooks.protection
+    if not stub then return {} end
+    local lister = rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
+    if not lister then error("The protection hook's action (" .. stub .. ") isn't defined.", 0) end
+    local keys = {}
+    for _, key in ipairs(self:reach(lister())) do keys[key] = true end
+    return keys
+end
+
+-- Whether a definition is protected. An action and an event with the same name are one
+-- definition.
+function methods:is_protected(kind, name)
+    local keys = self:protected_keys()
+    local other = ({action="event", event="action"})[kind]
+    return keys[kind .. ": " .. name] or (other ~= nil and keys[other .. ": " .. name]) or false
 end
 
 return analysis

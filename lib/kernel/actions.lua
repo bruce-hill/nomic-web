@@ -42,7 +42,7 @@ local actions = {}
 
 -- The kernel's hooks, with the number of arguments of each hook's action (see
 -- kernel_hook)
-local HOOKS = {protection=2, delivery=2, titles=2}
+local HOOKS = {protection=0, delivery=2, titles=2}
 -- The most events that one request can deliver (see kernel_deliver)
 local MAX_DELIVERIES = 20
 actions.HOOKS = HOOKS
@@ -196,6 +196,19 @@ function macros.listener_of(env, event, call)
     end
     return Text.as_lua(event:get_stub()) .. ", " .. Text.as_lua(call:get_stub()) .. ", {"
         .. table.concat(positions, ", ") .. "}, " .. Text.as_lua(label)
+end
+
+-- The key of a definition, as Lua code for the key's text, like "action: decide" for the
+-- action (decide $prop). `kind` is "action", "event", "handler" or "listener". A
+-- listener's definition is the call after an event (see analysis.listener_key).
+function macros.definition_key(env, kind, tree, call)
+    check_action(env, tree, "a call, like (the definition of action (decide $prop))")
+    local key = tree:get_stub()
+    if kind == "listener" then
+        key = analysis.listener_key(tree, call)
+        if not key then env.at_1_fail(call, "Compile error: Each argument has to be one of the event's variables.") end
+    end
+    return Text.as_lua(kind .. ": " .. key)
 end
 
 -- A query of an event (see macros.match_query). The event's first arguments match `mask`
@@ -622,9 +635,8 @@ function actions.of(self)
         ["the proposal being enacted"]=function() return self.proposal end,
         -- An action as people write it, like "censor $message $why", from its stub
         ["the action pattern for"]=function(stub) return analysis.event_pattern(self, stub) end,
-        -- Some definitions and everything that they call (see reach in
-        -- kernel/analysis.lua)
-        ["everything that 1 calls"]=function(keys) return self:reach(keys) end,
+        -- Whether a definition is protected (see Kernel:is_protected)
+        ["the 1 2 is protected"]=function(kind, name) return self:is_protected(kind, name) end,
         -- The actions that a rule's code calls, as a sorted list of stubs. A rule is a
         -- number or a reference, like (Rule 6).
         ["the calls in rule"]=function(rule)
@@ -816,7 +828,7 @@ function actions.of(self)
         end,
         fire=function(...) return self:fire(...) end,
         -- Register a hook: an action that the kernel calls by its stub to ask the rules
-        -- something, like whether a definition is protected (see Kernel:hook). The titles
+        -- something, like which definitions are protected (see Kernel:hook). The titles
         -- hook is an event that the kernel reads instead (see Kernel:titles_after).
         -- `count` is the number of the action's or the event's arguments, which has to be
         -- the hook's.
@@ -1015,6 +1027,9 @@ function actions.of(self)
         stub_of=function(tree, example)
             return macros.stub_of(self.nomsu.environment, tree, example or "an action, like (censor $message $why)",
                 self.named)
+        end,
+        definition_key=function(kind, tree, call)
+            return macros.definition_key(self.nomsu.environment, kind, tree, call)
         end,
         match_query=macros.match_query,
         timer_query=macros.timer_query,

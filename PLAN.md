@@ -54,8 +54,8 @@ has a replacement.
 The rules register the checks of a kernel event by defining the event again with checks,
 like `(($timer was cancelled) is an event with checks: ...)`. The event keeps the kernel's
 name. Phase 4 chose this syntax, since the call graph and the protection list already
-understand it. A hook, like the protection predicate, is a statement of its own, like
-`protect definitions with (the $kind $name is protected)`, with the key "hook: protection".
+understand it. A hook, like the list of protected definitions, is a statement of its own, like
+`protect the definitions listed by (the protected definitions)`, with the key "hook: protection".
 
 ### Pages
 

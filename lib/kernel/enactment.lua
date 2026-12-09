@@ -99,14 +99,12 @@ function methods:enact_code(prop, code, checks)
 end
 
 -- The key of a running listener that isn't protected, or nil. A listener is protected
--- only if the rules' protection hook gives true for "listener" and the key (see
--- kernel_hook). Without the hook, no listener is protected.
+-- only if the protection hook's definitions reach it (see methods:protected_keys).
+-- Without the hook, no listener is protected.
 function methods:unprotected_listener()
-    local stub = self.hooks.protection
-    local protected = stub and rawget(self.nomsu.environment.RUNTIME_ENV, Text.as_lua_id(stub))
+    local ok, protected = pcall(self.protected_keys, self)
     for _, key in ipairs(self.listener_stack) do
-        local ok, answer = pcall(protected, "listener", key)
-        if not (ok and answer == true) then return key end
+        if not (ok and protected["listener: " .. key]) then return key end
     end
 end
 

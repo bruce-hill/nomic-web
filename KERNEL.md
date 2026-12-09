@@ -373,12 +373,19 @@ writes to the server's output.
   as $code), called (Rule $n), and ($timer was cancelled). The rules register the checks
   of these two events by defining them again with checks, like (($timer was cancelled)
   is an event with checks: require majority approval). The event keeps the kernel's name.
-- `protect definitions with $call`: Register the hook that says whether a definition is
-  protected, like (protect definitions with (the $kind $name is protected)). The kernel
-  calls the hook's action by its stub, with a kind and a name (see `($subject lacks
-  $reason)`). The action has to have 2 arguments. The statement is a rule, with the key
-  "hook: protection", and the hook calls its action in the call graph. Without the hook,
-  no listener is protected.
+- `protect the definitions listed by $call`: Register the hook that lists the protected
+  definitions, like (protect the definitions listed by (the protected definitions)). The
+  kernel calls the hook's action by its stub. The action has no arguments and gives a list
+  of definitions, like {(the definition of action (decide $prop))}. The kernel protects
+  the listed definitions and everything that they call. The statement is a rule, with the
+  key "hook: protection", and the hook calls its action in the call graph. Without the
+  hook, nothing is protected.
+- `(the definition of action $call)`, `(the definition of event $call)`, `(the definition
+  of the handler for $call)`, `(the definition of the listener doing $call after $event)`,
+  `(the definition of the protection hook)`: The key of a definition, like "action:
+  decide". A name in these isn't a call in the call graph.
+- `(the $kind $name is protected)`: Whether a definition is protected. An action and an
+  event with the same name are one definition.
 - `titles are recorded by $call`: Register the event that titles things, like (titles are
   recorded by ($thing was titled $title)). The event has 2 arguments: a reference's text
   and the title. A reference's title is the title in the event's latest time with the
@@ -392,10 +399,10 @@ writes to the server's output.
   phrase that people read. In the dry run of a proposal, a lack whose subject is the
   proposal is recorded in the report, and the code goes on. A lack for another subject
   fails the dry run as usual. In code that a listener runs, a lack for a proposal counts
-  only if every listener whose action is running is protected. The kernel asks the
-  protection hook about each one, with "listener" and keys like
-  "after ($1 voted $2 on $3): decide $3". Otherwise the lack is an error: "Only a
-  protected listener can say that a proposal lacks something."
+  only if every listener whose action is running is protected. The kernel looks up
+  each one's key, like "after ($1 voted $2 on $3): decide $3", among the protected
+  definitions. Otherwise the lack is an error: "Only a protected listener can say that a
+  proposal lacks something."
 - `(the person who is saying $pattern)`, `($person is saying $pattern)`: The person who
   sent the request that the game is handling, if the request matches the pattern, like
   (vote yes on $prop). The result is nil otherwise, and the second action is then false.
@@ -503,7 +510,7 @@ statement's syntax:
 | `menu $name on (…) for $viewer: …`, `stop showing $name on (…)` | "menu" | The clickable stub and the name, like "Reply: Reply" |
 | `page $name on (…) for $viewer: …`, `stop showing page $name on (…)` | "page" | The clickable stub and the name, like "Post: Replies" |
 | `(…) is clickable` | "clickable" | The stub |
-| `protect definitions with (…)` | "hook" | "protection" |
+| `protect the definitions listed by (…)` | "hook" | "protection" |
 | `titles are recorded by (…)` | "hook" | "titles" |
 
 - A statement can define only one thing. Variants of one action, like
@@ -521,17 +528,16 @@ The kernel doesn't decide who can do what. The rules decide, with events' checks
 these primitives. AUTHORITY.md describes how the starting rules use them (see
 rules/approval.nom and rules/protection.nom).
 
-- `(everything that $definitions calls)`, `(the calls in rule $rule)`, `(the calls in code
-  $code)`: The call graph. The first is some definitions and everything that they call,
-  directly or not, as a sorted list of keys like "action: decide 1" and "handler: vote yes
-  on". The keys have the kinds and names in "Definition events". A call of a stub reaches
-  the action or the event that defines the stub now, and a listener calls its action. An
-  event's checks are the event's calls. The pattern in a query, like
-  `(the last time ($p voted (?)))`, isn't a call, and a call of a helper that a definition
-  defines locally isn't a call of the global action. The result includes the roots. The
-  second is the actions that a rule's own code calls, as a sorted list of stubs. The
-  third is the calls of each definition in some code, by the definition's stub, with the
-  code's own calls under "".
+- `(the calls in rule $rule)`, `(the calls in code $code)`: The call graph. The first is
+  the actions that a rule's own code calls, as a sorted list of stubs. The second is the
+  calls of each definition in some code, by the definition's stub, with the code's own
+  calls under "".
+- The protected definitions are the listed ones and everything that they reach, directly
+  or not. A key is like "action: decide" or "handler: vote yes on" (see "Definition
+  events"). A call of a stub reaches the action or the event that defines the stub now,
+  and a listener calls its action. An event's checks are the event's calls. The pattern
+  in a query, like `(the last time ($p voted (?)))`, isn't a call, and a call of a helper
+  that a definition defines locally isn't a call of the global action.
 - `(the action pattern for $stub)`: An action as people write it, like "censor $message
   $why".
 - `(action: $call)`, `(actions: $calls)`: The stub of an action, like "censor" for

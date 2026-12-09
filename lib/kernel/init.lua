@@ -279,7 +279,7 @@ function Kernel.new(event_log, time, starting)
     --   Kernel:fire).
     -- - handlers: the handler for each type of request, from (when $player says ...).
     -- - hooks: the stub of the action of each hook that the rules registered, by the hook's
-    --   name, like "the 1 2 is protected" for "protection" (see kernel_hook).
+    --   name, like "the protected definitions" for "protection" (see kernel_hook).
     -- - timing: how many timers' actions are running (see timers.run).
     -- - proposal: the proposal whose code is running, or nil (see Kernel:enact_proposal).
     -- - dry_run: the dry run that's running, or nil (see Kernel:dry_run_of).

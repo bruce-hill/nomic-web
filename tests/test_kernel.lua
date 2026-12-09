@@ -1350,8 +1350,8 @@ test("dry-run: dry runs", function()
     -- the proposal lacks and the events that the code made happen.
     local game = game_with({"alice", "bob"})
     enact(game, "alice", [[
-    (the $kind $name is protected) means (no)
-    protect definitions with (the $kind $name is protected)
+    (the protected definitions) means {}
+    protect the definitions listed by (the protected definitions)
     ($person nudged $other) is an event with checks:
         $prop = (the proposal being enacted)
         if $prop: $prop lacks "the right to nudge"
@@ -1398,14 +1398,16 @@ test("dry-run: dry runs", function()
     said = dry_run('(Person "alice") poked (Person "bob")')
     expect(said:match("^lacks: ; ") and said:match("problem: no$"),
         "a lack from a listener that isn't protected doesn't count")
-    enact(game, "alice", "    (the $kind $name is protected) means ($kind == \"listener\")")
+    enact(game, "alice", "    (the protected definitions) means:\n"
+        .. "        return {(the definition of the listener doing (require a blessing after $person poked $other) "
+        .. "after ($person poked $other))}")
     said = dry_run('(Person "alice") poked (Person "bob")')
     expect(said:match("^lacks: a blessing; "), "a protected listener's lack is recorded")
     said = dry_run('schedule (require a blessing after (Person "alice") poked (Person "bob")) in 0')
     expect(said:match('events: %(require a blessing after @"alice" poked @"bob"%) was scheduled for '),
         "a dry run shows a timer as its call")
-    enact(game, "alice", "    protect definitions with (the $kind $name is protected $why)")
-    expect(refused(), "the protection hook's action has 2 arguments")
+    enact(game, "alice", "    protect the definitions listed by (the protected definitions $why)")
+    expect(refused(), "the protection hook's action has no arguments")
     -- The proposal being enacted is set for the whole run of its code, including
     -- listeners
     enact(game, "bob", '    (Person "alice") poked (Person "bob")')

@@ -1,27 +1,31 @@
-# The ways into the game's decisions are protected, along with everything that they reach
+# The kernel protects these definitions and everything that they call. Changing one needs
+# a supermajority (see the definition event below).
 (the protected definitions) means {
-    "action: handle"
-    "handler: start a post about 1 saying 2 proposing"
-    "handler: check proposal"
-    "handler: vote yes on"
-    "handler: vote no on"
-    "listener: after ($$1 voted $$2 on $$3): decide $$3"
-    "listener: after (voting on $$1 ended): decide $$1"
-    "listener: after (proposal $$1 was enacted): require majority approval for $$1"
-    "event: 1 defined the 2 3 as"
-    "hook: protection"
+    # The requests that propose, check proposals and vote, and the action that handles them
+    the definition of action (handle $event)
+    the definition of the handler for
+    ..(start a post about $topic saying $body proposing: $code)
+
+    the definition of the handler for (check proposal: $code)
+    the definition of the handler for (vote yes on $prop)
+    the definition of the handler for (vote no on $prop)
+
+    # What decides each proposal, after each vote and when voting ends
+    the definition of the listener doing (decide $prop) after
+    ..($voter voted $vote on $prop)
+
+    the definition of the listener doing (decide $prop) after
+    ..(voting on $prop ended)
+
+    the definition of the listener doing (require majority approval for $prop)
+    ..after (proposal $prop was enacted)
+
+    # What each change needs, and the hook that makes the kernel read this list
+    the definition of event ($definer defined the $kind $name as $code)
+    the definition of the protection hook
 }
 
-# An action and an event with the same name are one definition. The kernel asks this about
-# each listener that says a proposal lacks something (see the hook below).
-(the $kind $name is protected) means:
-    $protected = (everything that (the protected definitions) calls)
-    if ($protected contains "$kind: $name"): return (yes)
-    if ($kind == "action"): return ($protected contains "event: $name")
-    if ($kind == "event"): return ($protected contains "action: $name")
-    return (no)
-
-protect definitions with (the $kind $name is protected)
+protect the definitions listed by (the protected definitions)
 
 # The kernel records this before each statement that changes a definition. These are the
 # event's checks. The starting rules skip them.

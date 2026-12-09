@@ -3,8 +3,8 @@
 The rules say what each change to the game needs. Every change to the game is an event,
 and an event's checks, which the rules write, say what the event needs (see KERNEL.md).
 Any code can make an event without checks happen. rules/approval.nom
-defines approval, and rules/protection.nom defines protection, with plain predicates.
-The kernel knows nothing about votes or approval, so players can change all of it.
+defines approval, and rules/protection.nom lists the protected definitions. The kernel
+knows nothing about votes or approval, so players can change all of it.
 
 ## Summary
 
@@ -50,19 +50,19 @@ again after each vote.
 
 ## Protection
 
-`(the $kind $name is protected)` is true for each definition that a protected definition
-reaches in the call graph (see `(everything that $definitions calls)` in KERNEL.md). The
-protected definitions are the ways into the game's decisions:
+`(the protected definitions)` in rules/protection.nom lists the ways into the game's
+decisions. The kernel protects each listed definition and everything that it reaches in
+the call graph (see KERNEL.md). The list has:
 
 - the action that handles every request, `(handle $event)`,
 - the requests that propose, check proposals and vote,
 - the listeners that decide proposals after each vote and when voting ends,
 - the listener that requires a majority for every proposal,
 - the definition event, whose checks decide what each change needs, and
-- the protection hook, which tells the kernel which action says what's protected.
+- the protection hook, which tells the kernel to read the list.
 
 So the vote counter, `(check that $person can propose $code)`, `(decide $prop)`, the
-approval predicates and the protection predicate itself are protected. Changing them
+approval predicates and the list itself are protected. Changing them
 needs a supermajority, and the definition event's old checks decide that. An event's
 checks are the event's calls. A query names an event without calling it, so a query
 doesn't reach the event's checks. An action and an event with the same name are one
@@ -73,9 +73,9 @@ definition. So redefining a protected action as an event needs a supermajority t
 Only a protected listener can say that a proposal lacks something. A proposal's code
 chooses the actions and events that it calls, and their checks can say that the proposal
 lacks something. A listener runs because of an event, so the proposal doesn't choose it.
-In code that a listener runs, the kernel asks the protection hook (`(the "listener" $key is
-protected)`) about each listener on its stack. If any answer isn't true, a lack for a proposal is an error,
-and the listener's caller swallows the error. So a majority can't add a requirement to a
+In code that a listener runs, the kernel checks each listener on the stack against the
+protected definitions. If one isn't protected, a lack for a proposal is an error, and the
+listener's caller swallows the error. So a majority can't add a requirement to a
 proposal that doesn't call the majority's code.
 
 ## Moderators, and hiding messages and posts
