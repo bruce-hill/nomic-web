@@ -4,15 +4,15 @@
 // file doesn't touch the page. The caller gives the operations on the nodes, so Node can
 // test the reconciler with fake nodes (see tests/js/reconcile.test.js).
 
-// The keys of some items, made unique. The second item with the key "a" gets "a#2", and
-// so on. keyOf(item) gives each item's key.
+// The keys of some items, made unique by encoding each key and its occurrence number
+// together. keyOf(item) gives each item's key.
 export function uniqueKeys(items, keyOf) {
   const seen = new Map();
   return items.map((item) => {
     const key = String(keyOf(item));
     const count = (seen.get(key) || 0) + 1;
     seen.set(key, count);
-    return count === 1 ? key : `${key}#${count}`;
+    return JSON.stringify([key, count]);
   });
 }
 

@@ -71,10 +71,24 @@ test("a changed item keeps its node through update", () => {
 });
 
 test("duplicate keys are made unique", () => {
-  assert.deepEqual(uniqueKeys(["x", "y", "x", "x"], (k) => k), ["x", "y", "x#2", "x#3"]);
+  const keys = uniqueKeys(["x", "y", "x", "x"], (k) => k);
+  assert.equal(new Set(keys).size, 4);
   const parent = fakeParent();
   const shown = reconcile([], items("x", "x"), parent.ops);
   reconcile(shown, items("x", "x", "x"), parent.ops);
   assert.equal(parent.children.length, 3);
   assert.equal(parent.made, 3);
+});
+
+test("duplicate keys don't collide with literal suffixes or encoded keys", () => {
+  const parent = fakeParent();
+  const list = items("x", "x", "x#2", '["x",2]');
+  let shown = reconcile([], list, parent.ops);
+  const nodes = [...parent.children];
+  for (let i = 0; i < 3; i++) shown = reconcile(shown, list, parent.ops);
+  assert.deepEqual(parent.children, nodes);
+  assert.equal(parent.made, 4);
+  assert.equal(parent.moves, 0);
+  reconcile(shown, [], parent.ops);
+  assert.equal(parent.children.length, 0);
 });
