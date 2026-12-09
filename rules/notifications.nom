@@ -28,10 +28,10 @@ panel "Notifications" for $viewer:
     show list:
         for $notification in times ($viewer was notified ?$text about ?$ref)
         ..newest first:
-            if ($shown < $most):
-                $shown += 1
-                $when = (Timestamp (the time of $notification))
-                show "$when · $text"
+            if ($shown >= $most): stop
+            $shown += 1
+            $when = (Timestamp (the time of $notification))
+            show "$when · $text"
 
 # A person has read the notifications before the person last marked them read
 (the number of unread notifications of $person) means:
