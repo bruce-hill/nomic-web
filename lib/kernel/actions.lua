@@ -40,12 +40,8 @@ end
 
 local actions = {}
 
--- The kernel's hooks, with the number of arguments of each hook's action (see
--- kernel_hook)
-local HOOKS = {protection=0, delivery=2, titles=2}
 -- The most events that one request can deliver (see kernel_deliver)
 local MAX_DELIVERIES = 20
-actions.HOOKS = HOOKS
 
 -- The events that only the kernel records, so only the kernel defines them (see
 -- kernel.nom)
@@ -829,17 +825,10 @@ function actions.of(self)
         fire=function(...) return self:fire(...) end,
         -- Register a hook: an action that the kernel calls by its stub to ask the rules
         -- something, like which definitions are protected (see Kernel:hook). The titles
-        -- hook is an event that the kernel reads instead (see Kernel:titles_after).
-        -- `count` is the number of the action's or the event's arguments, which has to be
-        -- the hook's.
-        hook=function(name, stub, count)
+        -- hook is an event that the kernel reads instead (see Kernel:titles_after). The
+        -- macros check the number of the action's or the event's arguments.
+        hook=function(name, stub)
             self:may_define("Hooks")
-            local wanted = HOOKS[name]
-            if not wanted then error("The kernel has no hook called " .. tostring(name) .. ".", 0) end
-            if count ~= wanted then
-                error("The kernel calls the " .. name .. " hook with " .. wanted .. " arguments, so the action "
-                    .. "has to have " .. wanted .. " arguments.", 0)
-            end
             self:changed_definition("hook ", nil, name, "hook: " .. name)
             self.hooks[name] = stub
         end,

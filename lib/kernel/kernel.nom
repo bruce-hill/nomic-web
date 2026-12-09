@@ -119,10 +119,10 @@
 # protects those definitions and everything that they call (see Kernel:protected_keys).
 (protect the definitions listed by $call) compiles to:
     $example = "an action, like (protect the definitions listed by (the protected definitions))"
-    $args = (with $call: get args)
-    $count = "$(length of $args)"
     $stub = (stub of $call $example)
-    return (Lua "kernel_hook('protection', $stub, $count);")
+    unless ((length of (with $call: get args)) == 0):
+        at $call fail "Compile error: The protection hook's action has no arguments."
+    return (Lua "kernel_hook('protection', $stub);")
 
 # The definition of an action, an event, a request's handler or a listener, like (the
 # definition of action (decide $prop)) or (the definition of the listener doing (decide
@@ -148,20 +148,20 @@
 # The hook's action decides what happens in the recipient's scope.
 (receive deliveries with $call) compiles to:
     $example = "an action, like (receive deliveries with (receive $$event for $$person))"
-    $args = (with $call: get args)
-    $count = "$(length of $args)"
     $stub = (stub of $call $example)
-    return (Lua "kernel_hook('delivery', $stub, $count);")
+    unless ((length of (with $call: get args)) == 2):
+        at $call fail "Compile error: The delivery hook's action has 2 arguments."
+    return (Lua "kernel_hook('delivery', $stub);")
 
 # Register the event that titles things, like (titles are recorded by ($thing was titled
 # $title)). A reference's title is the title in the reference's latest time of the event,
 # and the page shows the reference by that title (see Kernel:titles_after).
 (titles are recorded by $call) compiles to:
     $example = "an event, like (titles are recorded by ($$thing was titled $$title))"
-    $args = (with $call: get args)
-    $count = "$(length of $args)"
     $stub = (stub of $call $example)
-    return (Lua "kernel_hook('titles', $stub, $count);")
+    unless ((length of (with $call: get args)) == 2):
+        at $call fail "Compile error: The titles hook's action has 2 arguments."
+    return (Lua "kernel_hook('titles', $stub);")
 
 # The rule that some code is in, as a reference to the rule, like "(Rule 6)". Each
 # top-level statement is a rule. The kernel finds the rule when Nomsu compiles the code.
