@@ -43,13 +43,12 @@ local actions = {}
 -- The most events that one request can deliver (see kernel_deliver)
 local MAX_DELIVERIES = 20
 
--- The events that only the kernel records, so only the kernel defines them (see
--- kernel.nom)
-local KERNEL_ONLY = {["proposal 1 was enacted"]=true, ["1 went off at"]=true, ["1 set their profile to"]=true,
-    [SCHEDULED]=true}
 -- The stubs of the events that the kernel reads
 local ENACTED, DEFINED = "proposal 1 was enacted", "1 defined the 2 3 as"
 local PROFILED = "1 set their profile to"
+-- The events that only the kernel records and defines (see kernel.nom). Rules define
+-- DEFINED, but only the kernel records it.
+local KERNEL_ONLY = {[ENACTED]=true, [PROFILED]=true, ["1 went off at"]=true, [SCHEDULED]=true}
 actions.ENACTED, actions.DEFINED, actions.PROFILED, actions.KERNEL_ONLY = ENACTED, DEFINED, PROFILED, KERNEL_ONLY
 
 -- The stdlib: general-purpose actions for text, lists and lengths of time, by stub.
