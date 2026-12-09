@@ -6,7 +6,7 @@
 // argument, like "Proposal $" (see Sandbox:clickable_list). The page knows the kernel's
 // clickable actions before the server says.
 const LITERAL = String.raw`([0-9]+(?:\.[0-9]+)?|"[^"\n$]*")`;
-const KERNEL = ["Person $", "Reply $", "Timestamp $", "Rule $"];
+const KERNEL = ["Person $", "Timestamp $", "Rule $", "Event $", "Private $ $"];
 let patterns = [];
 
 // Set the clickable actions. The list's format is [{stub, pattern, rule}].
