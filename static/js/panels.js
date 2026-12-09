@@ -50,9 +50,12 @@ function showPanels(panels) {
       details.open ? closedPanels.delete(name) : closedPanels.add(name);
       save("nomic-closed-panels", JSON.stringify([...closedPanels]));
     });
+    details.showPanel(panel);
     return details;
-  }, undefined, (node) => node);
-  for (const {node, item} of box.shownItems) node.showPanel(item.panel);
+  }, (item) => item.key, (node, _, {panel}) => {
+    node.showPanel(panel);
+    return node;
+  });
 }
 
 export function initPanels() {
