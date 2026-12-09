@@ -28,10 +28,10 @@ const NOTES = {
   all: "Each rule is one statement. A rule keeps its number when a proposal changes it.",
 };
 
-// Show the rules. The format of `rules` is a list of {versions, in_force}, with a version
-// format of {code, kind, enactment}. The format of `enactments` is a list of {proposal,
-// time, rules}. Each item of an enactment's `rules` is [number, version], and
-// `version` counts from 1. `links` has a list for each rule. The format of each entry is
+// Show the rules. The format of `rules` is a list of {code, kind, enactment, previous,
+// in_force}. `previous` is the preceding definition's rule number, or false. The format
+// of `enactments` is a list of {proposal, time, rules}, where `rules` lists rule numbers.
+// `links` has a list for each rule. The format of each entry is
 // [start, stop, rule, action_start, action_stop, defined_start, defined_stop], as byte
 // offsets. Each entry links an action's words to the rule that defines the action, and
 // gives the action that contains the words. `events` is a list of {pattern, rule,
@@ -54,13 +54,18 @@ function showRules(rules, enactments, links, events, commands) {
   const address = (() => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ""; } })();
   if (first && ruleNumber(address)) goToRule(ruleNumber(address));
   // Point out the rules that changed, without scrolling away from the reading place
-  if (grew) for (const [number] of enactments.at(-1).rules) for (const card of cardsOf(number)) flash(card);
+  if (grew) for (const number of enactments.at(-1).rules) for (const card of cardsOf(number)) flash(card);
   // Update the rules that menus show to their current text
   for (const shown of document.querySelectorAll("[data-rule-view]")) shown.replaceWith(ruleView(Number(shown.dataset.ruleView)));
 }
 
-const latestOf = (rule) => rule.versions[rule.versions.length - 1];
 const ruleAt = (number) => info && info.rules[number - 1];
+
+// A definition and its preceding definitions, newest first. Follow the chain only when
+// showing a rule's history or searching its older code.
+function* versionsOf(rule) {
+  for (; rule; rule = ruleAt(rule.previous)) yield rule;
+}
 
 // The numbers of the other rules whose actions a rule uses, in increasing order
 function usesOf(number) {
@@ -110,9 +115,9 @@ function versionOrigin(version, verb) {
 }
 
 // What a version of a rule did to the rule, like "Added" or "Repealed"
-function versionVerb(version, index) {
+function versionVerb(version) {
   if (version.kind === "removal") return "Repealed";
-  if (index > 0) return "Changed";
+  if (version.previous) return "Changed";
   if (version.kind === "once") return "Ran once";
   return "Added";
 }
@@ -120,7 +125,7 @@ function versionVerb(version, index) {
 // A label that says why a rule isn't in force, or null for a rule in force
 function statusBadge(rule) {
   if (rule.in_force) return null;
-  const kind = latestOf(rule).kind;
+  const kind = rule.kind;
   const text = kind === "once" ? "Ran once" : kind === "removal" ? "Repealed" : "Replaced";
   return element("span", "rule-badge", text);
 }
@@ -152,28 +157,28 @@ function ruleList(label, numbers) {
 // rule uses and that use it, and the rule's older versions. A definition in force has an
 // edit button that proposes the definition again, so that the person can change it.
 function ruleCard(number) {
-  const rule = ruleAt(number), latest = latestOf(rule), card = element("article", "rule-card");
+  const rule = ruleAt(number), card = element("article", "rule-card");
   card.dataset.rule = number;
   if (!rule.in_force) card.classList.add("not-in-force");
   const head = element("div", "rule-head");
   head.append(element("strong", "", `Rule ${number}`), " · ",
-              versionOrigin(latest, versionVerb(latest, rule.versions.length - 1)));
+              versionOrigin(rule, versionVerb(rule)));
   const badge = statusBadge(rule);
   if (badge) head.append(badge);
-  if (rule.in_force && latest.kind === "definition") {
-    head.append(element("button", "rule-edit", "Propose a change", {onclick: () => proposeEdit(latest.code)}));
+  if (rule.in_force && rule.kind === "definition") {
+    head.append(element("button", "rule-edit", "Propose a change", {onclick: () => proposeEdit(rule.code)}));
   }
-  card.append(head, codeOf(number, latest.code, true));
+  card.append(head, codeOf(number, rule.code, true));
   const uses = usesOf(number), users = usedBy.get(number) || [];
   if (uses.length) card.append(ruleList("Uses", uses));
   if (users.length) card.append(ruleList("Used by", users));
-  if (rule.versions.length > 1) {
-    const summary = `${rule.versions.length - 1} older ${rule.versions.length > 2 ? "versions" : "version"}`;
+  if (rule.previous) {
+    const versions = [...versionsOf(ruleAt(rule.previous))];
+    const summary = `${versions.length} older ${versions.length > 1 ? "versions" : "version"}`;
     const older = element("details", "rule-versions", [element("summary", null, summary)]);
-    for (let i = rule.versions.length - 2; i >= 0; i--) {
-      const version = rule.versions[i];
+    for (const version of versions) {
       older.append(element("div", "rule-version",
-        [versionOrigin(version, versionVerb(version, i)), codeOf(number, version.code, false)]));
+        [versionOrigin(version, versionVerb(version)), codeOf(number, version.code, false)]));
     }
     card.append(older);
   }
@@ -188,14 +193,14 @@ function renderChanges() {
   for (let e = info.enactments.length - 1; e >= 0; e--) {
     const enactment = info.enactments[e];
     if (!enactment.proposal && !enactment.time) continue;
-    const changed = enactment.rules.filter(([n, v]) => matches(ruleAt(n).versions[v - 1].code));
+    const changed = enactment.rules.filter((n) => matches(ruleAt(n).code));
     if (!changed.length) continue;
     const head = element("div", "change-head", [versionOrigin({enactment: e + 1}, "Enacted")]);
     if (enactment.time) head.append(element("span", "change-time", new Date(enactment.time).toLocaleString()));
     const rows = element("ul");
-    for (const [number, index] of changed) {
-      const version = ruleAt(number).versions[index - 1];
-      rows.append(element("li", null, [`${versionVerb(version, index - 1)} `, ruleButton(number), " ",
+    for (const number of changed) {
+      const version = ruleAt(number);
+      rows.append(element("li", null, [`${versionVerb(version)} `, ruleButton(number), " ",
         inlineCode(version.code.split("\n").find((l) => !l.startsWith("#")) || "", "change-summary")]));
     }
     list.append(element("li", null, [head, rows]));
@@ -230,7 +235,7 @@ function table(headings, rows) {
 function renderCommands() {
   const rows = [];
   for (const {pattern, rule} of info.commands) {
-    const code = latestOf(ruleAt(rule)).code, about = description(code);
+    const code = ruleAt(rule).code, about = description(code);
     if (!matches(pattern, code)) continue;
     const what = element("td", about ? "" : "rules-empty", about || "The rule doesn't say.");
     const said = element("td", null, [inlineCode(pattern)]), where = element("td", null, [ruleButton(rule)]);
@@ -243,7 +248,7 @@ function renderCommands() {
 function renderEvents() {
   const list = element("div", "rule-events");
   for (const event of info.events) {
-    const code = event.rule ? latestOf(ruleAt(event.rule)).code : "";
+    const code = event.rule ? ruleAt(event.rule).code : "";
     if (!matches(event.pattern, code, ...event.listeners.map((l) => l.label))) continue;
     const head = element("div", "rule-head", [inlineCode(event.pattern)]);
     if (event.rule) head.append(" ", ruleButton(event.rule));
@@ -267,6 +272,12 @@ function renderEvents() {
   return list;
 }
 
+// Search a rule's code and its history without keeping copies of the history.
+function matchesHistory(rule) {
+  for (const version of versionsOf(rule)) if (matches(version.code)) return true;
+  return false;
+}
+
 function renderAll() {
   const box = element("input", null, {type: "checkbox", checked: everyRule, onchange: () => {
     everyRule = box.checked;
@@ -276,7 +287,7 @@ function renderAll() {
   const wrap = element("div", null, [element("label", "rules-every", [box, " Show the rules that aren't in force"])]);
   let shown = 0;
   info.rules.forEach((rule, i) => {
-    if ((rule.in_force || everyRule) && matches(...rule.versions.map((v) => v.code))) {
+    if ((rule.in_force || everyRule) && matchesHistory(rule)) {
       wrap.append(ruleCard(i + 1));
       shown++;
     }
@@ -332,9 +343,9 @@ function ruleView(number) {
   // showRules uses this to update the view when the rules change
   shown.dataset.ruleView = number;
   if (!rule) return shown;
-  const latest = latestOf(rule), pre = element("pre", "code", {innerHTML: highlightNomsu(latest.code, {personHTML})});
+  const pre = element("pre", "code", {innerHTML: highlightNomsu(rule.code, {personHTML})});
   const head = element("div", "rule-origin",
-    [`Rule ${number} · `, versionOrigin(latest, versionVerb(latest, rule.versions.length - 1))]);
+    [`Rule ${number} · `, versionOrigin(rule, versionVerb(rule))]);
   shown.append(head, pre);
   return shown;
 }

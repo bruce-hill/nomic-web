@@ -14,39 +14,35 @@ function Game:rules()
 end
 
 -- Each rule, for the rules page, by number. Each rule is a definition event (see
--- Kernel.rules). The format is {versions, in_force}. `versions` lists the rules that
--- defined the same thing up to this rule, in order, ending with this rule. The version
--- format is {code, kind, enactment}. `kind` is "definition", or "removal" for a rule that
--- removed a definition. `enactment` is the number of the version's enactment (see
--- Game:enactments).
+-- Kernel.rules). The format is {code, kind, enactment, previous, in_force}. `kind` is
+-- "definition", or "removal" for a rule that removed a definition. `enactment` is the
+-- number of the rule's enactment (see Game:enactments). `previous` is the number of the
+-- preceding rule that defined the same thing, or false for its first definition.
 function Game:rule_list()
     local sandbox, list, history = self.sandbox, {}, {}
     local _, enactments = self:enactment_groups()
     for number, rule in ipairs(sandbox.rules) do
-        local versions = history[rule.key] or {}
-        versions = {table.unpack(versions)}
-        versions[#versions + 1] = {code=rule.code or "", kind=rule.code and "definition" or "removal",
-            enactment=enactments[number]}
-        history[rule.key] = versions
-        list[number] = {versions=versions, in_force=sandbox:rule_in_force(number)}
+        list[number] = {code=rule.code or "", kind=rule.code and "definition" or "removal",
+            enactment=enactments[number], previous=history[rule.key] or false,
+            in_force=sandbox:rule_in_force(number)}
+        history[rule.key] = number
     end
     return list
 end
 
 -- The groups of rules that came from the same proposal, or from the starting rules, in
 -- the order that the rules were defined. The format is {list, numbers}. `list` has each
--- group as {definer, time, rules}. `rules` lists the group's rules as {number, version}.
+-- group as {definer, time, rules}. `rules` lists the group's rule numbers.
 -- `numbers` has each rule's group number, by the rule's number.
 function Game:enactment_groups()
-    local sandbox, list, numbers, versions = self.sandbox, {}, {}, {}
+    local sandbox, list, numbers = self.sandbox, {}, {}
     for number, rule in ipairs(sandbox.rules) do
-        versions[rule.key] = (versions[rule.key] or 0) + 1
         local last = list[#list]
         if not last or last.definer ~= rule.definer then
             last = {definer=rule.definer, time=rule.time, rules={}}
             list[#list + 1] = last
         end
-        last.rules[#last.rules + 1] = {number, versions[rule.key]}
+        last.rules[#last.rules + 1] = number
         numbers[number] = #list
     end
     return list, numbers
@@ -57,7 +53,7 @@ end
 -- never reads the rules' proposal event, so the page shows the proposal's title instead of
 -- its author. `time` is the time
 -- that the proposal was enacted, in milliseconds since 1970, or false for the starting
--- rules. `rules` lists the enactment's rules in order, as {number, version}.
+-- rules. `rules` lists the enactment's rule numbers in order.
 function Game:enactments()
     local list = {}
     for i, group in ipairs((self:enactment_groups())) do
