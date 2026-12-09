@@ -10,15 +10,12 @@
     check that $topic can be a post's topic
     check that $body can be a post's body
 
-# The requests that start a post, with the topic and the body that each request gives. A
-# request without a body gives an empty body. A request that proposes without a topic gets
-# the summary of the code as its topic (see rules/proposals.nom).
+# The requests that start a post, with the topic and the body that each request gives. The
+# body can be empty. A request can also propose code (see rules/proposals.nom).
 ($author is asking to post $topic saying $body) means (
     any of:
         $author is saying (start a post about $topic saying $body)
         $author is saying (start a post about $topic saying $body proposing: ?)
-        ($body == "") and ($author is saying (start a post about $topic))
-        ($body == "") and ($author is saying (propose: ?))
 )
 
 (check that $topic can be a post's topic) means:
@@ -34,9 +31,6 @@
     unless ($body is text): deny "A post's body has to be text."
     if ((the number of codepoints in $body) > 10000):
         deny "A post's body can be at most 10000 codepoints."
-
-when $person says (start a post about $topic):
-    start a post about $topic by $person saying ""
 
 when $person says (start a post about $topic saying $body):
     start a post about $topic by $person saying $body

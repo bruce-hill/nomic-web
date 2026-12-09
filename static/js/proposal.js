@@ -1,14 +1,14 @@
 // The composer, a dialog that starts a post. A player writes a topic and a body, and can
 // add a proposal's code. A post without code is published at once, with "start a post
-// about $topic" or "start a post about $topic saying $body" (see rules/posts.nom). For
-// a post with code, the player clicks Next. Next checks the code with "check proposal:"
-// and shows the second step. If the check found problems, the second step shows them, and
-// the player goes back to fix the code. Otherwise, the second step shows a preview of the
-// post and a button that publishes it with "start a post about $topic saying $body
-// proposing: $code" (see rules/proposals.nom). Publishing opens the new post's page.
-// Closing the dialog leaves the page as it was. The drafting helper can write the code
-// from the description, and it can fix the code after a check finds problems (see
-// bin/draft.lua). The browser keeps the draft, so the draft survives a reload.
+// about $topic saying $body" (see rules/posts.nom). For a post with code, the player
+// clicks Next. Next checks the code with "check proposal:" and shows the second step. If
+// the check found problems, the second step shows them, and the player goes back to fix
+// the code. Otherwise, the second step shows a preview of the post and a button that
+// publishes it with "start a post about $topic saying $body proposing: $code" (see
+// rules/proposals.nom). Publishing opens the new post's page. Closing the dialog leaves
+// the page as it was. The drafting helper can write the code from the description, and it
+// can fix the code after a check finds problems (see bin/draft.lua). The browser keeps
+// the draft, so the draft survives a reload.
 import {$, autoGrow, element, load, save} from "./dom.js";
 import {on} from "./events.js";
 import {send} from "./connection.js";
@@ -188,14 +188,13 @@ function next() {
   setStatus("Checking the proposal.", true);
 }
 
-// The request that starts the post. A post with no body is just the topic, and a post
-// with a proposal and no body says the topic.
+// The request that starts the post. A post with no body has an empty body.
 function postRequest() {
   const topic = title.value.trim(), body = description.value.trim(), proposal = proposalCode();
   if (proposal.trim()) {
     return `start a post about ${nomsuText(topic)} saying ${nomsuText(body)} proposing:\n` + indent(proposal);
   }
-  return body ? `start a post about ${nomsuText(topic)} saying ${nomsuText(body)}` : `start a post about ${nomsuText(topic)}`;
+  return `start a post about ${nomsuText(topic)} saying ${nomsuText(body)}`;
 }
 
 function publish() {

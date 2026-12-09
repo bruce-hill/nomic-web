@@ -27,7 +27,7 @@ panel "How to play" for $viewer:
     return (
         |To change the rules, use Nomsu code to make a proposal:
         |```nomsu
-        |propose:
+        |start a post about "Waving" saying "Let's wave." proposing:
         |    when $$player says (wave in $$post):
         |        announce "$$player waves." in $$post
         |```
@@ -38,7 +38,7 @@ panel "How to play" for $viewer:
         .. proposing and voting needs more than two thirds in place of half.
         .. Each proposal's post says what the proposal needs. To see what a
         .. proposal would change and need before you propose it, use `check
-        .. proposal:` in place of `propose:`.
+        .. proposal:` in place of `proposing:`.
         |
         |The "Open proposals" panel lists every open proposal. Click a proposal
         .. to vote on it, or open its post to discuss it.

@@ -10,10 +10,8 @@
     unless ($post == (the last time ($author posted (?) saying (?)))):
         deny "A proposal goes in the post that its request starts."
 
-($author is asking to propose $code) means (
-    ($author is saying (propose: $code)) or
-    ..($author is saying (start a post about (?) saying (?) proposing: $code))
-)
+($author is asking to propose $code) means:
+    return ($author is saying (start a post about (?) saying (?) proposing: $code))
 
 ($value is a proposal) means ($value is the time ((?) proposed (?) in (?)))
 
@@ -30,14 +28,6 @@
     return $post
 
 (the proposal of $post) means (the last time ((?) proposed (?) in $post))
-
-# A proposal that's made on its own starts a post about a summary of the code, without a
-# body
-when $person says (propose: $code):
-    $topic = (the summary of the code $code in 48 codepoints)
-    if ($topic == ""): $topic = "A proposal"
-    $post = (start a post about $topic by $person saying "")
-    propose $code by $person in $post
 
 when $person says (start a post about $topic saying $body proposing: $code):
     $post = (start a post about $topic by $person saying $body)

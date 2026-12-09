@@ -1,7 +1,6 @@
 # The ways into the game's decisions are protected, along with everything that they reach
 (the protected definitions) means {
     "action: handle"
-    "handler: propose"
     "handler: start a post about 1 saying 2 proposing"
     "handler: check proposal"
     "handler: vote yes on"
