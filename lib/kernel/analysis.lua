@@ -150,6 +150,20 @@ local SHAPES = {["panel 1 for"]={"panel", name=2}, ["feed 1 for"]={"feed", name=
     ["1 is clickable"]={"clickable", call=1}, ["protect the definitions listed by"]={"hook", key="protection"},
     ["receive deliveries with"]={"hook", key="delivery"}, ["titles are recorded by"]={"hook", key="titles"}}
 
+-- Fail if a stub in the tables above names no macro and no action. A macro or action that
+-- changes its name would otherwise drop out of the analysis without any error. `env` is
+-- the environment that has the macros and the actions.
+function analysis.check_stub_tables(env)
+    for table_name, stubs in pairs({DEFINERS=DEFINERS, PATTERNS=PATTERNS, SUBJECTS=SUBJECTS, SHAPES=SHAPES}) do
+        for stub in pairs(stubs) do
+            if not env.COMPILE_RULES[stub] and env[Text.as_lua_id(stub)] == nil then
+                error("The analysis's " .. table_name .. " table names (" .. stub .. "), but no macro or action has "
+                    .. "that stub. Change the table to the new stub.", 0)
+            end
+        end
+    end
+end
+
 -- The actions that a defining action defines. The result is each variant of the defining
 -- action's first argument that is an action. For example, ({a, b} means ...) defines (a)
 -- and (b), and ((give $n {point, points}) means ...) defines both variants of (give $n).

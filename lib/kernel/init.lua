@@ -342,6 +342,9 @@ function Kernel.new(event_log, time, starting)
     self.nomsu.limits, self.loading_kernel = nil, true
     assert(self.nomsu:run("use \"kernel\""))
     self.nomsu.limits, self.loading_kernel = REPLAYED_LIMITS, nil
+    -- Sealing drops some macros that the analysis names, like (1 compiles to), so the
+    -- check comes first.
+    analysis.check_stub_tables(self.nomsu.environment)
     self:seal()
     -- The rules can't exit, and they can't ask for the server's input. Asking for input
     -- would stop the game while the server waits. The starting rules define the players'
