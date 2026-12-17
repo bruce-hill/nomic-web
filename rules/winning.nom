@@ -25,8 +25,5 @@ after ($player's points went from $old to $new $why via $source) do
     |The winner is: $(the winner) 🏆
 )
 
-after ($player won the game) do (post the winner)
-(post the winner) means: the game posts "Game over" saying (game over message)
-
 panel "Game Over" for $viewer:
     if (the game is over): show (game over message)

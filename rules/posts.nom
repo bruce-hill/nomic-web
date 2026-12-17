@@ -18,18 +18,18 @@
         $author is saying (start a post about $topic saying $body proposing: ?)
 )
 
-(check that $topic can be a post's topic) means:
-    unless ($topic is text): deny "A post's topic has to be text."
-    if (($topic with whitespace trimmed) == ""):
+(check that $text can be a post's topic) means:
+    unless ($text is text): deny "A post's topic has to be text."
+    if (($text with whitespace trimmed) == ""):
         deny "A post's topic can't be empty."
 
-    if ($topic contains (newline)): deny "A post's topic has to be one line."
-    if ((the number of codepoints in $topic) > 80):
+    if ($text contains (newline)): deny "A post's topic has to be one line."
+    if ((the number of codepoints in $text) > 80):
         deny "A post's topic can be at most 80 codepoints."
 
-(check that $body can be a post's body) means:
-    unless ($body is text): deny "A post's body has to be text."
-    if ((the number of codepoints in $body) > 10000):
+(check that $text can be a post's body) means:
+    unless ($text is text): deny "A post's body has to be text."
+    if ((the number of codepoints in $text) > 10000):
         deny "A post's body can be at most 10000 codepoints."
 
 when $person says (start a post about $topic saying $body):
@@ -39,9 +39,6 @@ when $person says (start a post about $topic saying $body):
     $post = (record a post about $topic by $person saying $body)
     reply "Your post" to the request: show "You started $post."
     return $post
-
-(the game posts $topic saying $body) means:
-    return (record a post about $topic by (nil) saying $body)
 
 # A new post's title is its topic
 (record a post about $topic by $author saying $body) means:
@@ -98,10 +95,9 @@ titles are recorded by ($thing was titled $title)
 
 # A feed's item for a post. The item format is {.post, .author, .body, .reactions,
 # .replies, .proposal, .status}. `.replies` is the number of replies to the post.
-# `.author` is nil for a post from the game, and `.body` is nil for a post without a body.
-# `.proposal` and `.status` are nil for a post without a proposal.
-# The body is cut short, with "…" at its end, for a feed, and `.reactions` is the list
-# that the viewer sees (see rules/reactions.nom).
+# and `.body` is nil for a post without a body. `.proposal` and `.status` are nil
+# for a post without a proposal. The body is cut short, with "…" at its end, for a
+# feed, and `.reactions` is the list that the viewer sees (see rules/reactions.nom).
 (the feed item of $post for $viewer) means:
     $body = (the body of $post)
     if $body:
