@@ -20,4 +20,4 @@ when $person says (say $reply in $post): $person sent $reply in $post
     if ((the number of codepoints in $content) > 4000):
         deny "The text can be at most 4000 codepoints."
 
-($value is a reply) means ($value is the time ((?) sent (?) in (?)))
+($value is a reply) means ($value is the event ((?) sent (?) in (?)))

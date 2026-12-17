@@ -13,18 +13,18 @@
 ($author is asking to propose $code) means:
     return ($author is saying (start a post about (?) saying (?) proposing: $code))
 
-($value is a proposal) means ($value is the time ((?) proposed (?) in (?)))
+($value is a proposal) means ($value is the event ((?) proposed (?) in (?)))
 
 (the code of $prop) means:
-    $prop is the time ((?) proposed ?$code in (?))
+    $prop is the event ((?) proposed ?$code in (?))
     return $code
 
 (the author of $prop) means:
-    $prop is the time (?$author proposed (?) in (?))
+    $prop is the event (?$author proposed (?) in (?))
     return $author
 
 (the post of $prop) means:
-    $prop is the time ((?) proposed (?) in ?$post)
+    $prop is the event ((?) proposed (?) in ?$post)
     return $post
 
 (the proposal of $post) means (the last time ((?) proposed (?) in $post))

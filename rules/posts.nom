@@ -49,14 +49,14 @@ when $person says (start a post about $topic saying $body):
     $post was titled $topic
     return $post
 
-($value is a post) means ($value is the time ((?) posted (?) saying (?)))
+($value is a post) means ($value is the event ((?) posted (?) saying (?)))
 
 (the author of the post $post) means:
-    $post is the time (?$author posted (?) saying (?))
+    $post is the event (?$author posted (?) saying (?))
     return $author
 
 (the topic of $post) means:
-    $post is the time ((?) posted ?$topic saying (?))
+    $post is the event ((?) posted ?$topic saying (?))
     return $topic
 
 # A thing's title, like a post's title. The page shows a reference, like (Post 3), by the
@@ -78,7 +78,7 @@ titles are recorded by ($thing was titled $title)
 # A post's body, or nil for a post without a body or a hidden post
 (the body of $post) means:
     if ($post is hidden): return (nil)
-    $post is the time ((?) posted (?) saying ?$body)
+    $post is the event ((?) posted (?) saying ?$body)
     if ($body != ""): return $body
 
 ($post is shown in feeds) means (not ($post is hidden))

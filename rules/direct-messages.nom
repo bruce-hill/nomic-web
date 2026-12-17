@@ -22,7 +22,7 @@ when $person says (message $recipient saying $text):
     deliver ($person messaged $recipient saying $text) to $recipient
 
 ($value is a direct message) means
-..($value is the time ((?) messaged (?) saying (?)))
+..($value is the event ((?) messaged (?) saying (?)))
 
 # A block is the blocker's private event
 ($person blocked $other) is a private event with checks:
@@ -103,12 +103,12 @@ when $person says (report the attested message $evidence saying $note):
 
 # The delivery hook makes the recipient's copy of a direct message or a report
 (receive $event for $person) means:
-    if ($event is the time (?$sender messaged ?$recipient saying ?$text)):
+    if ($event is the event (?$sender messaged ?$recipient saying ?$text)):
         if ($recipient == $person): $sender messaged $recipient saying $text
         return
 
     if (
-        $event is the time
+        $event is the event
         ..(?$reporter reported ?$evidence saying ?$note to ?$moderator)
     ):
         if ($moderator == $person):
@@ -178,7 +178,7 @@ page "Direct messages" on (Person $who) for $viewer:
 # attestation of the message.
 menu "Report" on (Private $scope $number) for $viewer:
     $message = (Private $scope $number)
-    unless ($message is the time (?$sender messaged ?$recipient saying (?))):
+    unless ($message is the event (?$sender messaged ?$recipient saying (?))):
         return
 
     unless ($recipient == $viewer): return

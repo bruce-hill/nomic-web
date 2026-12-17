@@ -48,12 +48,12 @@ function Game:enactment_groups()
     return list, numbers
 end
 
--- Each enactment: the rules that one proposal defined, or the starting rules. The format
--- is {proposal, time, rules}. `proposal` is the proposal's reference, or false. The kernel
--- never reads the rules' proposal event, so the page shows the proposal's title instead of
--- its author. `time` is the time
--- that the proposal was enacted, in milliseconds since 1970, or false for the starting
--- rules. `rules` lists the enactment's rule numbers in order.
+-- Each enactment: the rules that one proposal defined, or the starting rules.
+-- The format is {proposal, time, rules}. `proposal` is the proposal's
+-- reference, or false. The kernel never reads the rules' proposal event, so
+-- the page shows the proposal's title instead of its author. `time` is the
+-- time that the proposal was enacted, in milliseconds since 1970, or false for
+-- the starting rules. `rules` lists the enactment's rule numbers in order.
 function Game:enactments()
     local list = {}
     for i, group in ipairs((self:enactment_groups())) do

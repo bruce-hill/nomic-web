@@ -439,7 +439,7 @@ writes to the server's output.
   captured variables. The first goes in chronological order, and `newest first` goes in
   reverse chronological order. Both include the event that's happening now, if there is
   one.
-- `($reference is the time $event)`: Whether a reference is the handle of a time of the
+- `($reference is the event $event)`: Whether a reference is the handle of a time of the
   event, with arguments that match. The query also sets the captured variables. The
   reference is code that runs, so the call graph counts its calls.
 - `($event happened)`, `($event never happened)`: Whether an event has happened, like

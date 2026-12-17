@@ -890,7 +890,7 @@ function actions.of(self)
         end,
         -- Whether a handle is a time that an event happened, with arguments that match.
         -- If `set` is given, set(...) gets the captured arguments, or nils.
-        is_the_time=function(handle, stub, mask, values, set)
+        is_the_event=function(handle, stub, mask, values, set)
             local upto = query(stub, QUERY_COST)
             local sequence, found_stub, _, scope = self:occurrence(handle)
             local found = {}

@@ -16,7 +16,7 @@ page "Replies" on (Post $id) for $viewer:
 # opens the reply's menu, like the buttons to hide the reply. A hidden reply shows the
 # notice of the hide in place of its content, and no reactions.
 (show the reply $reply for $viewer) means:
-    $reply is the time (?$sender sent ?$content in (?))
+    $reply is the event (?$sender sent ?$content in (?))
     if ($reply is hidden): $content = (the notice for the hidden $reply)
     show message $reply from $sender at (the time of $reply):
         show $content

@@ -128,14 +128,14 @@ local DEFINERS = {["1 means"]="action", ["1 compiles to"]="action", ["1 parses a
 -- (decide $prop)). A pattern isn't a call (see analysis.calls_by_definition). A block
 -- argument, like a loop's body, is code.
 local PATTERNS = {["the last time"]=true, ["the last time 1 since"]=true, ["the number of times"]=true,
-    ["the number of times 1 since"]=true, ["1 is the time"]=true, ["for 1 in times"]=true,
+    ["the number of times 1 since"]=true, ["1 is the event"]=true, ["for 1 in times"]=true,
     ["for 1 in times 2 newest first"]=true, ["the person who is saying"]=true, ["1 is saying"]=true,
     ["1 never happened"]=true, ["1 happened"]=true, ["the last timer for"]=true,
     ["the definition of action"]=true, ["the definition of event"]=true,
     ["the definition of the handler for"]=true, ["the definition of the listener doing 1 after"]=true}
 -- The first argument of these patterns' actions is code that runs, like (the author of
--- $p) in ((the author of $p) is the time ...). So that argument's calls count.
-local SUBJECTS = {["1 is the time"]=true, ["1 is saying"]=true}
+-- $p) in ((the author of $p) is the event ...). So that argument's calls count.
+local SUBJECTS = {["1 is the event"]=true, ["1 is saying"]=true}
 -- The statements that define or remove a panel, a feed, a section of a menu or a page, or
 -- a clickable action, by stub. The format is {kind, name, call, removes}. `kind` is the
 -- kind of the statement's key. `name` is the position of the argument that's the name as

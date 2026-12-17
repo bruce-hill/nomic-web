@@ -21,12 +21,12 @@ when $person says (report $target saying $note):
     reply "Your report" to the request:
         show "You reported $target. The moderators will look at $report."
 
-($value is a report) means ($value is the time ((?) reported (?) saying (?)))
+($value is a report) means ($value is the event ((?) reported (?) saying (?)))
 
 # The sender of a reply or the author of a post
 (the author of the content $target) means:
     if ($target is a post): return (the author of the post $target)
-    $target is the time (?$sender sent (?) in (?))
+    $target is the event (?$sender sent (?) in (?))
     return $sender
 
 # A moderator can't decide a report of their own reply or post
@@ -39,7 +39,7 @@ when $person says (report $target saying $note):
     unless ($report is a report): deny "Only a report can be closed."
     if ($report is closed): deny "$report is already closed."
     check that $moderator is a mod
-    $report is the time ((?) reported ?$target saying (?))
+    $report is the event ((?) reported ?$target saying (?))
     unless ($moderator can decide a report of $target):
         deny "Another moderator has to decide a report of your own words."
 
@@ -57,7 +57,7 @@ after ($report was closed by $moderator saying $decision) do
 ..(tell the reporter that $report was closed saying $decision)
 
 (tell the reporter that $report was closed saying $decision) means:
-    $report is the time (?$reporter reported ?$target saying (?))
+    $report is the event (?$reporter reported ?$target saying (?))
     notify $reporter about $report saying
     .."Your report of $target was closed: $decision"
 
@@ -71,14 +71,14 @@ panel "Open reports" for $viewer:
     unless ($reports is empty):
         show header "Report" "From" "About" "Note"
         for $report in $reports:
-            $report is the time (?$reporter reported ?$target saying ?$note)
+            $report is the event (?$reporter reported ?$target saying ?$note)
             show row $report $reporter $target $note
 
 # The reporter and the moderators see a report. A moderator can close an open report,
 # unless it's a report of their own reply or post.
 menu "Report" on (Report $id) for $viewer:
     $report = (Report $id)
-    $report is the time (?$reporter reported ?$target saying ?$note)
+    $report is the event (?$reporter reported ?$target saying ?$note)
     unless (($viewer == $reporter) or ($viewer is a mod)): return
     show "$reporter reported $target: $note"
     if ($report is closed):

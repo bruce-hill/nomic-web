@@ -1099,7 +1099,7 @@ test("view-reads: a query of one value reads only that value", function()
     expect(sandbox:changed_since(room1), "a reply in the post changes a read of the post")
     -- A handle's event never changes once it has happened
     local message = "(Reply " .. h.latest_message(game) .. ")"
-    local matched = reads_of("return (" .. message .. " is the time ((?) sent (?) in (?)))")
+    local matched = reads_of("return (" .. message .. " is the event ((?) sent (?) in (?)))")
     h.say(game, "bob", "more", "(Room 1)")
     expect(not sandbox:changed_since(matched), "a new event doesn't change a read of a handle's event")
 end)
@@ -1297,11 +1297,11 @@ test("queries: handles", function()
     local answered = out.announced[#out.announced]
     expect(answered and answered:match("^answered %(Event %d+%)$"), "another event's handle is (Event $n)")
     expect(inspect(game, [[
-$yes = ((Question 2) is the time (?$who asked ?$what))
+$yes = ((Question 2) is the event (?$who asked ?$what))
 print "$yes $who $what"
-$no = ((Question 2) is the time ((Person "bob") asked (?)))
-$none = ((Question 9) is the time ((?) asked (?)))
-print "$no $none"]]) == 'yes @"alice" how\nno no', "(is the time) only matches the time that it names")
+$no = ((Question 2) is the event ((Person "bob") asked (?)))
+$none = ((Question 9) is the event ((?) asked (?)))
+print "$no $none"]]) == 'yes @"alice" how\nno no', "(is the event) only matches the time that it names")
     expect(inspect(game, 'print (the last time ((?) asked (?)))') == "(Question 2)"
             and inspect(game, 'print (the last time ((?) asked (?)) since ((?) answered (?)))') == "nil"
             and inspect(game, 'print (the last time ((?) asked (?)) since ((?) waved))') == "(Question 2)",
@@ -1364,7 +1364,7 @@ test("dry-run: dry runs", function()
 
     after ($person poked $other) do (note who's being enacted)
     when $person says (dry run $prop):
-        $prop is the time ((?) proposed ?$code)
+        $prop is the event ((?) proposed ?$code)
         $report = (the effects of enacting $code as $prop)
         $lacks = (($report.lacks or {}) joined with ", ")
         $events = ((($e.text for $e in ($report.events or {})) joined with "; "))
@@ -1462,7 +1462,7 @@ test("call graph keys", function()
     when $person says (greet): other
     ($p was poked) is an event with checks: do nothing
     (the poked one) means (Person "alice")
-    (was the poked one poked $t) means ((the poked one) is the time ((?) was poked))]])
+    (was the poked one poked $t) means ((the poked one) is the event ((?) was poked))]])
     local reach = game.sandbox:reachable_from({"action: outer"})
     expect(not has(reach, "action: helper"), "a local helper isn't a call of the global helper")
     expect(has(game.sandbox:reachable_from({"handler: greet"}), "action: helper"), "a handler reaches what it calls")
@@ -1521,7 +1521,7 @@ test("read-contexts: private events and deliveries", function()
         deliver ($person whispered $text to $other) to $other
         return "sent"
     (receive $event for $person) means:
-        $event is the time (?$sender whispered ?$text to ?$recipient)
+        $event is the event (?$sender whispered ?$text to ?$recipient)
         if ($text == "drop me"): return
         $sender whispered $text to $recipient
     receive deliveries with (receive $event for $person)
@@ -1529,7 +1529,7 @@ test("read-contexts: private events and deliveries", function()
         for $time in times (?$who noted ?$text): show "note: $text"
         for $time in times (?$who whispered ?$text to (?)): show "whisper from $who: $text"
     panel "Copy" for $viewer:
-        if ((Private "bob" 2) is the time ((?) whispered (?) to (?))): show "the copy"
+        if ((Private "bob" 2) is the event ((?) whispered (?) to (?))): show "the copy"
     ($thing was leaked) is an event with checks: do nothing
     (leak $text) means: $text was leaked
     after ($person noted $text) do (leak $text)
@@ -1562,7 +1562,7 @@ test("read-contexts: private events and deliveries", function()
     expect(game.sandbox.delivered_bytes > 0, "a delivered event counts its bytes")
     local copy_panel = find(game:panels("bob"), "name", "Copy")
     expect(copy_panel and #copy_panel.parts == 1, "a view in the scope reads a private event by its handle")
-    expect(inspect(game, 'print ((Private "bob" 2) is the time ((?) whispered (?) to (?)))') == "no",
+    expect(inspect(game, 'print ((Private "bob" 2) is the event ((?) whispered (?) to (?)))') == "no",
         "code without the scope can't read a private event by its handle")
 end)
 

@@ -287,12 +287,12 @@
     return (Lua "kernel_last_time($args, $since)")
 
 # Whether a handle is a time that an event happened, with arguments that match, like
-# ($vote is the time (?$voter voted "yes" on $prop)). The query also sets the captured
+# ($vote is the event (?$voter voted "yes" on $prop)). The query also sets the captured
 # variables.
-($reference is the time $event) compiles to:
-    $example = "an event, like ($$handle is the time (?$$voter voted (?) on $$prop))"
+($reference is the event $event) compiles to:
+    $example = "an event, like ($$handle is the event (?$$voter voted (?) on $$prop))"
     $args = (match query (nomsu environment) $event $example).args
-    return (Lua "kernel_is_the_time($($reference as lua expr), $args)")
+    return (Lua "kernel_is_the_event($($reference as lua expr), $args)")
 
 ($event never happened) parses as ((the last time $event) == (nil))
 ($event happened) parses as ((the last time $event) != (nil))

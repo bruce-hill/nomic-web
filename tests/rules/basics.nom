@@ -11,14 +11,14 @@
         ..(($post == (Room 1)) and ($sender is saying (say $content)))
     ): $sender lacks "a request to send this message"
 
-($value is a message) means ($value is the time ((?) sent (?) in (?)))
+($value is a message) means ($value is the event ((?) sent (?) in (?)))
 # The kernel's tests talk in a room, since every reply goes in a post. Text that a test
 # says without a post goes in (Room 1) (see harness.say).
 (Room $n) is clickable
 (announce $message) means: (nil) sent $message in (Room 1)
 
 (what $player sees of $message) means:
-    $message is the time (?$sender sent ?$content in (?))
+    $message is the event (?$sender sent ?$content in (?))
     return $content
 
 # People talk with these actions. A message without a room goes in (Room 1).
